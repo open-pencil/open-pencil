@@ -105,6 +105,7 @@
   "scopeFontFamily": "字体",
   "exportDesignTokens": "导出为设计令牌",
   "importDesignTokens": "导入设计令牌",
+  "importDesignTokensFolder": "导入设计令牌文件夹",
   "libraryCollection": "库",
   "libraryCollectionHint": "来自库。请在库的文件中更改并重新发布。",
   "addedToLibraryCollection": "在这里添加。Figma 不会显示添加到库集合中的变量。",
