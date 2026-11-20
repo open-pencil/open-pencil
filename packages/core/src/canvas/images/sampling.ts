@@ -43,7 +43,6 @@ function landsOnOutputPixels(
   return (upright || quarterTurned) && isWholePixel(tx) && isWholePixel(ty)
 }
 
-/** A picture a shader lays out later lands off the output's pixel grid, wherever it is drawn. */
 export function drawLaidOutByShader<T>(r: SkiaRenderer, draw: () => T): T {
   const output = r.images.supersampledOutput
   const laidOut = r.images.laidOutByShader

@@ -172,13 +172,17 @@ function scenePictureMissReason(
   if (hasPositionPreview) return 'position-preview'
   if (hasTransientPreviews(r, graph)) return 'transient-preview'
   if (sceneContentDependsOnOverlay(overlays)) return 'volatile-overlay'
-  if (r.wholeScene.pictures.size === 0) return 'missing-picture'
+  if (r.wholeScene.pictures.size === 0) {
+    return 'missing-picture'
+  }
   if (graph.positionPreviewVersion !== r.wholeScene.positionPreviewVersion)
     return 'position-preview-version'
   if (sceneVersion !== r.wholeScene.version) return 'scene-version'
   if (r.fontGeneration !== r.wholeScene.fontGeneration) return 'font-generation'
   if (r.pageId !== r.wholeScene.pageId) return 'page'
-  if (!scenePictureAtDetail(r)) return 'image-sampling'
+  if (!scenePictureAtDetail(r)) {
+    return 'image-sampling'
+  }
   return 'unknown'
 }
 

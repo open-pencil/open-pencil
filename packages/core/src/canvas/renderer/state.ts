@@ -56,7 +56,9 @@ export function invalidateScenePicture(r: SkiaRenderer): void {
 }
 
 export function clearNodePictures(r: Pick<SkiaRenderer, 'nodePictures'>): void {
-  for (const slots of r.nodePictures.values()) slots.release()
+  for (const slots of r.nodePictures.values()) {
+    slots.release()
+  }
   r.nodePictures.clear()
 }
 

@@ -354,7 +354,9 @@ function setImageShader(
     paint.setShader(shader)
     markShaded(r, paint)
   } finally {
-    for (const shader of made) shader.delete()
+    for (const shader of made) {
+      shader.delete()
+    }
   }
   return true
 }

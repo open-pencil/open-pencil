@@ -54,7 +54,9 @@ export class RenderChunkPictureCache {
 
   get(renderer: SkiaRenderer, graph: SceneGraph, chunk: RenderChunk): SkPicture {
     const cached = this.sampledAlike(renderer, chunk.id)
-    if (cached && this.current(renderer, cached)) return cached.picture
+    if (cached && this.current(renderer, cached)) {
+      return cached.picture
+    }
     if (cached) {
       this.dropStale(chunk.id, cached)
     }
@@ -82,7 +84,9 @@ export class RenderChunkPictureCache {
   }
 
   clear(): void {
-    for (const slots of this.entries.values()) slots.release()
+    for (const slots of this.entries.values()) {
+      slots.release()
+    }
     this.entries.clear()
   }
 
