@@ -31,7 +31,6 @@ export interface ScenePicture extends SampledPicture {
   picture: SkPicture
 }
 
-/** The whole page, a picture per sampling regime, and what they were recorded for. */
 export interface WholeScenePicture {
   readonly pictures: SamplingSlots<ScenePicture>
   version: number

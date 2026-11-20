@@ -13,7 +13,6 @@ function overlaps(a: SamplingDetailRange, b: SamplingDetailRange): boolean {
   return a.min < b.max && b.min < a.max
 }
 
-/** One picture per sampling regime, so a tile level and its backdrop stop recording over each other. */
 export class SamplingSlots<T extends SampledPicture> {
   private entries: T[] = []
 

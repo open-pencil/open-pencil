@@ -8,8 +8,10 @@ import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 const SCALE_TOLERANCE = 1e-6
 const PIXEL_TOLERANCE = 1e-3
 
-function isUnitScale(value: number): boolean {
-  return Math.abs(Math.abs(value) - 1) < SCALE_TOLERANCE
+function isWholeScale(value: number): boolean {
+  return (
+    Math.abs(value) >= 1 - SCALE_TOLERANCE && Math.abs(value - Math.round(value)) < SCALE_TOLERANCE
+  )
 }
 
 function isZero(value: number): boolean {
@@ -20,7 +22,7 @@ function isWholePixel(value: number): boolean {
   return Math.abs(value - Math.round(value)) < PIXEL_TOLERANCE
 }
 
-/** Smoothing a supersampled export's 1:1 image blurs it where Figma keeps it sharp. */
+/** Figma keeps an export's image sharp where its pixels land on whole output pixels, even at 1:1. */
 function landsOnOutputPixels(
   r: SkiaRenderer,
   node: SceneNode,
@@ -36,8 +38,8 @@ function landsOnOutputPixels(
     getWorldMatrix(node, graph),
     localMatrix
   )
-  const upright = isUnitScale(xx) && isUnitScale(yy) && isZero(xy) && isZero(yx)
-  const quarterTurned = isZero(xx) && isZero(yy) && isUnitScale(xy) && isUnitScale(yx)
+  const upright = isWholeScale(xx) && isWholeScale(yy) && isZero(xy) && isZero(yx)
+  const quarterTurned = isZero(xx) && isZero(yy) && isWholeScale(xy) && isWholeScale(yx)
   return (upright || quarterTurned) && isWholePixel(tx) && isWholePixel(ty)
 }
 
@@ -109,7 +111,10 @@ export function smallestSingularValue(matrix: number[]): number {
   return longest > 0 ? determinant / longest : 0
 }
 
-/** Figma samples nearest where every image pixel covers more than a device pixel, as a GPU's magnification filter. */
+/**
+ * Figma samples nearest where every image pixel covers more than a device pixel, as a GPU's
+ * magnification filter.
+ */
 function magnifiedOnDevice(
   r: SkiaRenderer,
   node: SceneNode,
@@ -133,17 +138,22 @@ function magnifiedOnDevice(
   return magnified
 }
 
-export function samplesNearest(
+export type ImageSampling = 'smooth' | 'nearest' | 'nearest-at-output-pixel-centres'
+
+export function imageSampling(
   r: SkiaRenderer,
   node: SceneNode,
   graph: SceneGraph,
   localMatrix: number[],
   drawsOriginalPixels: boolean
-): boolean {
-  return (
-    landsOnOutputPixels(r, node, graph, localMatrix) ||
-    magnifiedOnDevice(r, node, graph, localMatrix, drawsOriginalPixels)
-  )
+): ImageSampling {
+  if (landsOnOutputPixels(r, node, graph, localMatrix)) {
+    return 'nearest'
+  }
+  if (!magnifiedOnDevice(r, node, graph, localMatrix, drawsOriginalPixels)) {
+    return 'smooth'
+  }
+  return r.images.supersampledOutput ? 'nearest-at-output-pixel-centres' : 'nearest'
 }
 
 function imageTileMode(r: SkiaRenderer, scaleMode: NonNullable<Fill['imageScaleMode']>) {

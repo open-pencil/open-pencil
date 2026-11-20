@@ -10,7 +10,7 @@ import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import { hasImageAdjustments, makeAdjustedImageShader } from '#core/canvas/images/adjustments'
 import { sampledOncePerOutputPixel } from '#core/canvas/images/output-grid'
 import { previewEdge } from '#core/canvas/images/previews'
-import { drawLaidOutByShader, makeImageShader, samplesNearest } from '#core/canvas/images/sampling'
+import { drawLaidOutByShader, imageSampling, makeImageShader } from '#core/canvas/images/sampling'
 import { resolveGradientStopColor } from '#core/canvas/renderer/colors'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawOutline, withNodeOutline } from '#core/canvas/shapes'
@@ -335,15 +335,18 @@ function setImageShader(
   )
   const drawsOriginalPixels =
     !preview || (imgW >= preview.originalWidth && imgH >= preview.originalHeight)
-  const nearest = samplesNearest(r, node, graph, localMatrix, drawsOriginalPixels)
+  const sampling = imageSampling(r, node, graph, localMatrix, drawsOriginalPixels)
   const made: Shader[] = []
   const keep = (shader: Shader): Shader => {
     made.push(shader)
     return shader
   }
   try {
-    const image = keep(makeImageShader(r, img, scaleMode, localMatrix, nearest))
-    const gridded = nearest ? sampledOncePerOutputPixel(r, node, graph, image) : null
+    const image = keep(makeImageShader(r, img, scaleMode, localMatrix, sampling !== 'smooth'))
+    const gridded =
+      sampling === 'nearest-at-output-pixel-centres'
+        ? sampledOncePerOutputPixel(r, node, graph, image)
+        : null
     const sampled = gridded ? keep(gridded) : image
     const shader = hasImageAdjustments(fill.filters)
       ? keep(makeAdjustedImageShader(r, sampled, fill.filters))

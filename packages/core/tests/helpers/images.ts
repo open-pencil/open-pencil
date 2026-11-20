@@ -23,7 +23,6 @@ export function rgbaInfo(ck: CanvasKit, width: number, height: number) {
   }
 }
 
-/** Left half one colour, right half another: any smoothing shows as a third colour between them. */
 export function twoColourImage(size: number): TestImage {
   const pixels = new Uint8Array(size * size * 4)
   for (let y = 0; y < size; y++) {
@@ -34,7 +33,6 @@ export function twoColourImage(size: number): TestImage {
   return { width: size, height: size, pixels }
 }
 
-/** One-pixel columns of two colours: an edge between every pair of pixels. */
 export function stripesImage(size: number): TestImage {
   const pixels = new Uint8Array(size * size * 4)
   for (let y = 0; y < size; y++) {
@@ -52,10 +50,6 @@ function nearestSources(centre: number, count: number): number[] {
   return onEdge ? [source - 1, Math.min(source, count - 1)] : [Math.min(source, count - 1)]
 }
 
-/**
- * The pixels of `output`, `image` stretched to `width` × `height`, that are not the image pixel
- * nearest their centre, with either pixel taken where the centre falls on an edge.
- */
 export function pixelsNotNearestAtCentres(
   output: Uint8Array,
   image: TestImage,
@@ -82,7 +76,6 @@ export function pixelsNotNearestAtCentres(
   return wrong
 }
 
-/** Opaque noise, the same every run: smoothing turns almost every pixel into a new colour. */
 export function noiseImage(width: number, height: number): TestImage {
   const pixels = new Uint8Array(width * height * 4)
   for (let index = 0; index < pixels.length; index++) {
@@ -119,7 +112,6 @@ function colourKey(pixels: Uint8Array, offset: number): number {
   return (pixels[offset] << 16) | (pixels[offset + 1] << 8) | pixels[offset + 2]
 }
 
-/** The share of opaque `output` pixels whose colour is one of `image`'s own. */
 export function shareOfImageColours(output: Uint8Array, image: TestImage): number {
   const colours = new Set<number>()
   for (let offset = 0; offset < image.pixels.length; offset += 4) {

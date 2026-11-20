@@ -12,10 +12,13 @@ import {
 import type { Canvas, CanvasKit, SkPicture } from '@open-pencil/canvaskit'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { imageFillMatrix } from '@open-pencil/scene-graph/images'
+import Matrix from '@open-pencil/scene-graph/matrix'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { SkiaRenderer } from '#core/canvas'
 import { applyImageFill } from '#core/canvas/fills/paint'
+import { imageSampling, type ImageSampling } from '#core/canvas/images/sampling'
 import { RenderChunkIndex, RenderChunkPictureCache } from '#core/canvas/renderer/chunks'
 
 let ck: CanvasKit
@@ -208,5 +211,51 @@ describe('image sampling of a preview', () => {
     const share = await previewShare(image, image, { width: 64, height: 64 })
 
     expect(share).toBeGreaterThan(0.9)
+  })
+})
+
+describe('image sampling in a supersampled export', () => {
+  function exportSampling(
+    layer: Partial<SceneNode>,
+    exportScale: number,
+    supersampled = true
+  ): ImageSampling {
+    const { graph, node } = graphWithImage(noiseImage(16, 16), layer)
+    const renderer = makeRenderer()
+    const outputFromWorld = Matrix.scaled(exportScale, exportScale)
+    renderer.images.supersampledOutput = supersampled ? { outputFromWorld } : null
+    renderer.images.detailScale = exportScale
+    const localMatrix = imageFillMatrix(node.fills[0], node, 16, 16)
+    return imageSampling(renderer, node, graph, localMatrix, true)
+  }
+
+  test.each([
+    ['at its own size', { width: 16, height: 16 }, 1],
+    ['doubled', { width: 32, height: 32 }, 1],
+    ['at its own size exported at 3x', { width: 16, height: 16 }, 3],
+    ['doubled at a whole pixel offset', { x: 5, y: 7, width: 32, height: 32 }, 1],
+    ['doubled and turned a quarter', { x: 32, width: 32, height: 32, rotation: 90 }, 1],
+    ['doubled and flipped', { width: 32, height: 32, flipX: true }, 1]
+  ])(
+    'samples an image %s nearest without moving samples to output pixel centres',
+    (_, layer, scale) => {
+      expect(exportSampling(layer, scale)).toBe('nearest')
+    }
+  )
+
+  test.each([
+    ['scaled 1.5x', { width: 24, height: 24 }, 1],
+    ['doubled at half a pixel', { x: 0.5, width: 32, height: 32 }, 1],
+    ['at its own size exported at 1.5x', { width: 16, height: 16 }, 1.5]
+  ])('moves samples of an image %s to output pixel centres', (_, layer, scale) => {
+    expect(exportSampling(layer, scale)).toBe('nearest-at-output-pixel-centres')
+  })
+
+  test('smooths an image at its own size off the output pixel grid', () => {
+    expect(exportSampling({ x: 0.5, width: 16, height: 16 }, 1)).toBe('smooth')
+  })
+
+  test('samples an enlarged image nearest when the export is not supersampled', () => {
+    expect(exportSampling({ width: 24, height: 24 }, 1, false)).toBe('nearest')
   })
 })
