@@ -104,6 +104,38 @@ describe('image sampling on the canvas', () => {
 
     expect(shownFourTimes(atDetail(4))).toBeGreaterThan(0.9)
   })
+
+  test('a tile level and its backdrop each keep their own picture', () => {
+    const { graph, node } = graphWithImage(noiseImage(32, 24), { width: 32, height: 24 })
+    const { index } = RenderChunkIndex.build(graph, graph.getPages()[0].id)
+    cleanups.push(() => index.dispose())
+    const chunk = expectDefined(index.getChunksForNode(node.id)[0], 'chunk')
+    const cache = new RenderChunkPictureCache()
+    cleanups.push(() => cache.clear())
+    const renderer = makeRenderer()
+    const atDetail = (detail: number) => {
+      renderer.images.detailScale = detail
+      return cache.get(renderer, graph, chunk)
+    }
+
+    const visible = atDetail(2)
+    const backdrop = atDetail(0.5)
+
+    const named = (picture: SkPicture) => {
+      if (picture === visible) {
+        return 'visible'
+      }
+      return picture === backdrop ? 'backdrop' : 'recorded again'
+    }
+
+    expect(backdrop).not.toBe(visible)
+    expect([atDetail(2), atDetail(0.5), atDetail(1), atDetail(2)].map(named)).toEqual([
+      'visible',
+      'backdrop',
+      'backdrop',
+      'visible'
+    ])
+  })
 })
 
 describe('image sampling of the whole scene picture', () => {
@@ -127,8 +159,11 @@ describe('image sampling of the whole scene picture', () => {
     }
 
     renderAtZoom(0.5)
+    const shrunk = expectDefined(renderer.wholeScene.pictures.at(0.5), 'shrunk scene picture')
 
     expect(shareOfImageColours(renderAtZoom(4), image)).toBeGreaterThan(0.9)
+    renderAtZoom(0.5)
+    expect(renderer.wholeScene.pictures.at(0.5)).toBe(shrunk)
   })
 })
 

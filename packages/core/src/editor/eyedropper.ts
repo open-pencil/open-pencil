@@ -14,7 +14,12 @@ export type EyedropperTarget = 'fill' | 'stroke'
 
 type SampleRenderer = Pick<
   SkiaRenderer,
-  'worldViewport' | 'viewportImageRendering' | 'presentationColorSpace' | 'renderNode' | 'images'
+  | 'worldViewport'
+  | 'viewportImageRendering'
+  | 'presentationColorSpace'
+  | 'renderNode'
+  | 'images'
+  | 'dpr'
 >
 
 /** A square of the document's pixels: RGBA rows, `size` pixels a side, the centre one sampled. */
@@ -66,7 +71,7 @@ export function sampleScenePixels(
     renderer.worldViewport = { x: x - reach, y: y - reach, w: reach * 2, h: reach * 2 }
     renderer.viewportImageRendering = false
     renderer.presentationColorSpace = graph.documentColorSpace
-    renderer.images.detailScale = scale
+    renderer.images.detailScale = scale * renderer.dpr
     for (const childId of page.childIds) renderer.renderNode(canvas, graph, childId, {})
     surface.flush()
     const data = canvas.readPixels(0, 0, {

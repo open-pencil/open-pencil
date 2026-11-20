@@ -8,6 +8,7 @@ import { fillGeometryMatchesRegions, hasRegionFills } from '@open-pencil/scene-g
 
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import { hasImageAdjustments, makeAdjustedImageShader } from '#core/canvas/images/adjustments'
+import { sampledOncePerOutputPixel } from '#core/canvas/images/output-grid'
 import { previewEdge } from '#core/canvas/images/previews'
 import { drawLaidOutByShader, makeImageShader, samplesNearest } from '#core/canvas/images/sampling'
 import { resolveGradientStopColor } from '#core/canvas/renderer/colors'
@@ -334,21 +335,23 @@ function setImageShader(
   )
   const drawsOriginalPixels =
     !preview || (imgW >= preview.originalWidth && imgH >= preview.originalHeight)
-  const image = makeImageShader(
-    r,
-    img,
-    scaleMode,
-    localMatrix,
-    samplesNearest(r, node, graph, localMatrix, drawsOriginalPixels)
-  )
-  let shader = image
+  const nearest = samplesNearest(r, node, graph, localMatrix, drawsOriginalPixels)
+  const made: Shader[] = []
+  const keep = (shader: Shader): Shader => {
+    made.push(shader)
+    return shader
+  }
   try {
-    if (hasImageAdjustments(fill.filters)) shader = makeAdjustedImageShader(r, image, fill.filters)
+    const image = keep(makeImageShader(r, img, scaleMode, localMatrix, nearest))
+    const gridded = nearest ? sampledOncePerOutputPixel(r, node, graph, image) : null
+    const sampled = gridded ? keep(gridded) : image
+    const shader = hasImageAdjustments(fill.filters)
+      ? keep(makeAdjustedImageShader(r, sampled, fill.filters))
+      : sampled
     paint.setShader(shader)
     markShaded(r, paint)
   } finally {
-    if (shader !== image) shader.delete()
-    image.delete()
+    for (const shader of made) shader.delete()
   }
   return true
 }

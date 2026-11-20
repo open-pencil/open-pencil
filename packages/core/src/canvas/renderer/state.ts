@@ -1,7 +1,7 @@
 import type { SkPicture } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
-import { EVERY_DETAIL, type SamplingDetailRange } from '#core/canvas/images/sampling'
+import { type SampledPicture, SamplingSlots } from '#core/canvas/renderer/sampling-slots'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { changesShaping } from '#core/canvas/text/paragraph/inputs'
 
@@ -21,46 +21,43 @@ export function createFeedbackMarks(): FeedbackMarks {
   return { flashes: [], aiActive: new Set(), aiDone: [] }
 }
 
-/**
- * A node's picture of itself with its effects, good while the font generation holds and at the
- * device details its images sample alike at.
- */
-export interface NodePictureEntry {
+/** A node's picture of itself with its effects, good while the font generation holds. */
+export interface NodePictureEntry extends SampledPicture {
   picture: SkPicture
   fontGeneration: number
-  samplingDetail: SamplingDetailRange
 }
 
-/** The whole page in one picture, with what it was recorded for; stale when any of those moved. */
+export interface ScenePicture extends SampledPicture {
+  picture: SkPicture
+}
+
+/** The whole page, a picture per sampling regime, and what they were recorded for. */
 export interface WholeScenePicture {
-  picture: SkPicture | null
+  readonly pictures: SamplingSlots<ScenePicture>
   version: number
   fontGeneration: number
   positionPreviewVersion: number
   pageId: string | null
-  samplingDetail: SamplingDetailRange
 }
 
 export function createWholeScenePicture(): WholeScenePicture {
   return {
-    picture: null,
+    pictures: new SamplingSlots(),
     version: -1,
     fontGeneration: -1,
     positionPreviewVersion: -1,
-    pageId: null,
-    samplingDetail: EVERY_DETAIL
+    pageId: null
   }
 }
 
 export function invalidateScenePicture(r: SkiaRenderer): void {
-  r.wholeScene.picture?.delete()
-  r.wholeScene.picture = null
+  r.wholeScene.pictures.release()
   r.wholeScene.version = -1
   r.wholeScene.fontGeneration = -1
 }
 
 export function clearNodePictures(r: Pick<SkiaRenderer, 'nodePictures'>): void {
-  for (const { picture } of r.nodePictures.values()) picture.delete()
+  for (const slots of r.nodePictures.values()) slots.release()
   r.nodePictures.clear()
 }
 
@@ -83,11 +80,8 @@ export function invalidateNodePicture(
   })
   r.textFonts.readiness.delete(nodeId)
   r.renderedBounds.forget(nodeId)
-  const cached = r.nodePictures.get(nodeId)
-  if (cached) {
-    cached.picture.delete()
-    r.nodePictures.delete(nodeId)
-  }
+  r.nodePictures.get(nodeId)?.release()
+  r.nodePictures.delete(nodeId)
 }
 
 export function flashNode(r: SkiaRenderer, nodeId: string): void {

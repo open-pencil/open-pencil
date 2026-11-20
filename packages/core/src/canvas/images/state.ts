@@ -37,9 +37,7 @@ export interface RendererImages {
   /** Images whose sharper preview has decoded since the last frame. */
   readonly decodedPreviewHashes: Set<string>
   supersampledOutput: SupersampledOutput | null
-  /** Whether the drawing in progress is a picture a shader lays out, at a scale it does not know. */
   laidOutByShader: boolean
-  /** The details at which the drawing in progress samples its images as it has so far. */
   samplingDetail: SamplingDetailRange
 }
 

@@ -34,6 +34,54 @@ export function twoColourImage(size: number): TestImage {
   return { width: size, height: size, pixels }
 }
 
+/** One-pixel columns of two colours: an edge between every pair of pixels. */
+export function stripesImage(size: number): TestImage {
+  const pixels = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      pixels.set([...(x % 2 === 0 ? LEFT_COLOUR : RIGHT_COLOUR), 255], (y * size + x) * 4)
+    }
+  }
+  return { width: size, height: size, pixels }
+}
+
+/** The source pixels whose square holds `centre`: two at an edge between them, where rounding picks. */
+function nearestSources(centre: number, count: number): number[] {
+  const source = Math.floor(centre)
+  const onEdge = Number.isInteger(centre) && source > 0
+  return onEdge ? [source - 1, Math.min(source, count - 1)] : [Math.min(source, count - 1)]
+}
+
+/**
+ * The pixels of `output`, `image` stretched to `width` × `height`, that are not the image pixel
+ * nearest their centre, with either pixel taken where the centre falls on an edge.
+ */
+export function pixelsNotNearestAtCentres(
+  output: Uint8Array,
+  image: TestImage,
+  width: number,
+  height: number
+): number {
+  let wrong = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 4
+      const columns = nearestSources(((x + 0.5) * image.width) / width, image.width)
+      const rows = nearestSources(((y + 0.5) * image.height) / height, image.height)
+      const matches = rows.some((row) =>
+        columns.some((column) => {
+          const from = (row * image.width + column) * 4
+          return [0, 1, 2, 3].every(
+            (channel) => output[at + channel] === image.pixels[from + channel]
+          )
+        })
+      )
+      wrong += matches ? 0 : 1
+    }
+  }
+  return wrong
+}
+
 /** Opaque noise, the same every run: smoothing turns almost every pixel into a new colour. */
 export function noiseImage(width: number, height: number): TestImage {
   const pixels = new Uint8Array(width * height * 4)

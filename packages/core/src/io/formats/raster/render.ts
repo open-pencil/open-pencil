@@ -10,6 +10,7 @@ import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 
 import type { SkiaRenderer } from '#core/canvas'
+import { smallestSingularValue } from '#core/canvas/images/sampling'
 import { computeContentBounds } from '#core/canvas/renderer/visual-bounds'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
 import { absoluteRenderBounds } from '#core/geometry/render-bounds'
@@ -211,7 +212,7 @@ function renderToSurface(
     setup(canvas)
     const output = outputFromWorld(canvas, renderScale)
     renderer.images.supersampledOutput = renderScale > 1 ? { outputFromWorld: output } : null
-    renderer.images.detailScale = Math.hypot(output[0], output[3])
+    renderer.images.detailScale = smallestSingularValue(output)
     renderer.renderSceneToCanvas(canvas, graph, pageId)
     surface.flush()
 

@@ -41,10 +41,7 @@ function landsOnOutputPixels(
   return (upright || quarterTurned) && isWholePixel(tx) && isWholePixel(ty)
 }
 
-/**
- * A picture a shader lays out later lands off the output's pixel grid, wherever it is drawn, and
- * at a scale the drawing does not know.
- */
+/** A picture a shader lays out later lands off the output's pixel grid, wherever it is drawn. */
 export function drawLaidOutByShader<T>(r: SkiaRenderer, draw: () => T): T {
   const output = r.images.supersampledOutput
   const laidOut = r.images.laidOutByShader
@@ -58,7 +55,16 @@ export function drawLaidOutByShader<T>(r: SkiaRenderer, draw: () => T): T {
   }
 }
 
-/** Device details a drawing samples its images the same at: from `min` up to, not including, `max`. */
+export function drawAtDetail<T>(r: Pick<SkiaRenderer, 'images'>, detail: number, draw: () => T): T {
+  const outer = r.images.detailScale
+  r.images.detailScale = detail
+  try {
+    return draw()
+  } finally {
+    r.images.detailScale = outer
+  }
+}
+
 export interface SamplingDetailRange {
   readonly min: number
   readonly max: number
@@ -70,7 +76,6 @@ export function samplesAlikeAt(range: SamplingDetailRange, detail: number): bool
   return range.min <= detail && detail < range.max
 }
 
-/** A picture replayed into the drawing in progress holds that drawing to the details it holds for. */
 export function noteSamplingDetail(r: SkiaRenderer, range: SamplingDetailRange): void {
   const current = r.images.samplingDetail
   r.images.samplingDetail = {
@@ -79,7 +84,6 @@ export function noteSamplingDetail(r: SkiaRenderer, range: SamplingDetailRange):
   }
 }
 
-/** Runs `record` and returns the details at which what it drew samples its images the same. */
 export function recordSamplingDetail<T>(
   r: SkiaRenderer,
   record: () => T
@@ -96,8 +100,7 @@ export function recordSamplingDetail<T>(
   }
 }
 
-/** How far one step along the image's shortest direction lands: the smallest singular value. */
-function shortestStep(matrix: number[]): number {
+export function smallestSingularValue(matrix: number[]): number {
   const [a, b, , c, d] = matrix
   const squares = a * a + b * b + c * c + d * d
   const determinant = Math.abs(a * d - b * c)
@@ -106,11 +109,7 @@ function shortestStep(matrix: number[]): number {
   return longest > 0 ? determinant / longest : 0
 }
 
-/**
- * Whether each of the image's pixels covers more than a device pixel every way, where a GPU
- * samples the nearest: Figma keeps an image scaled up sharp. A downscaled preview's pixels are
- * not the image's, so it stays smooth.
- */
+/** Figma samples nearest where every image pixel covers more than a device pixel, as a GPU's magnification filter. */
 function magnifiedOnDevice(
   r: SkiaRenderer,
   node: SceneNode,
@@ -121,7 +120,7 @@ function magnifiedOnDevice(
   if (r.images.laidOutByShader || !drawsOriginalPixels) {
     return false
   }
-  const step = shortestStep(Matrix.multiply(getWorldMatrix(node, graph), localMatrix))
+  const step = smallestSingularValue(Matrix.multiply(getWorldMatrix(node, graph), localMatrix))
   if (step <= 0) {
     return false
   }

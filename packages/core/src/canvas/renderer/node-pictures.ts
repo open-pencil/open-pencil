@@ -2,11 +2,8 @@ import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 
-import {
-  noteSamplingDetail,
-  recordSamplingDetail,
-  samplesAlikeAt
-} from '#core/canvas/images/sampling'
+import { noteSamplingDetail, recordSamplingDetail } from '#core/canvas/images/sampling'
+import { samplingSlotsFor } from '#core/canvas/renderer/sampling-slots'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { localPaintBounds } from '#core/geometry/render-bounds'
 
@@ -45,18 +42,16 @@ export function drawShapeThroughNodePicture(
     draw(canvas)
     return
   }
-  const cached = r.nodePictures.get(node.id)
-  if (
-    cached &&
-    cached.fontGeneration === r.fontGeneration &&
-    samplesAlikeAt(cached.samplingDetail, r.images.detailScale)
-  ) {
+  const slots = r.nodePictures.get(node.id)
+  const cached = slots?.at(r.images.detailScale)
+  if (cached && cached.fontGeneration === r.fontGeneration) {
     noteSamplingDetail(r, cached.samplingDetail)
     canvas.drawPicture(cached.picture)
     return
   }
-  cached?.picture.delete()
-  r.nodePictures.delete(node.id)
+  if (cached) {
+    slots?.drop(cached)
+  }
 
   const castsShadowsInPicture = !isLayerContainer(node)
   const drawn = localPaintBounds(node, castsShadowsInPicture) ?? {
@@ -71,7 +66,7 @@ export function drawShapeThroughNodePicture(
     const recCanvas = recorder.beginRecording(bounds)
     const { detail } = recordSamplingDetail(r, () => draw(recCanvas))
     const picture = recorder.finishRecordingAsPicture()
-    r.nodePictures.set(node.id, {
+    samplingSlotsFor(r.nodePictures, node.id).put({
       picture,
       fontGeneration: r.fontGeneration,
       samplingDetail: detail

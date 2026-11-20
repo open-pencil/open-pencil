@@ -2,6 +2,7 @@ import type { PDFDocument } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas'
+import { drawAtDetail } from '#core/canvas/images/sampling'
 import { exportBounds, prepareSelectionRenderGraph } from '#core/io/formats/raster/render'
 import { extractExportGraph } from '#core/io/subgraph'
 
@@ -12,6 +13,8 @@ import type { PDFPageSpec } from './plan'
  * an image: blurs, shadows, noise, and shader fills. Twice the page's own 72 points per inch.
  */
 export const PDF_RASTER_DPI = 144
+
+const PDF_POINTS_PER_INCH = 72
 
 export interface PDFExportOptions {
   title?: string
@@ -37,7 +40,9 @@ export function renderPagesToPDF(
 ): PDFExportResult | null {
   const doc = new renderer.ck.PDFDocument(options.title ?? '', 'OpenPencil', PDF_RASTER_DPI)
   try {
-    const pages = specs.flatMap((spec) => drawPage(doc, renderer, graph, spec) ?? [])
+    const pages = drawAtDetail(renderer, PDF_RASTER_DPI / PDF_POINTS_PER_INCH, () =>
+      specs.flatMap((spec) => drawPage(doc, renderer, graph, spec) ?? [])
+    )
     if (pages.length === 0) {
       doc.abort()
       return null

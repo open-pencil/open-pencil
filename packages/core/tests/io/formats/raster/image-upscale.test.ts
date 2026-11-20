@@ -4,8 +4,10 @@ import {
   encodeImage,
   imageFill,
   noiseImage,
+  pixelsNotNearestAtCentres,
   rgbaInfo,
   shareOfImageColours,
+  stripesImage,
   twoColourImage,
   type TestImage
 } from '#core-tests/helpers/images'
@@ -69,6 +71,20 @@ describe('raster export of an image scaled up', () => {
     expect(output.pixels).toEqual(twoColourImage(size).pixels)
   })
 
+  test.each([
+    ['noise', 24, noiseImage(16, 16)],
+    ['noise', 40, noiseImage(16, 16)],
+    ['noise', 48, noiseImage(16, 16)],
+    ['stripes', 24, stripesImage(16)]
+  ])(
+    'takes each output pixel from the %s pixel nearest its centre, on a %p px layer',
+    (_, size, image) => {
+      const output = exportLayer(image, { width: size, height: size })
+
+      expect(pixelsNotNearestAtCentres(output.pixels, image, size, size)).toBe(0)
+    }
+  )
+
   test('keeps it sharp through image adjustments', () => {
     const image = twoColourImage(16)
     const output = exportLayer(image, { width: 40, height: 40 }, { filters: { exposure: 0.4 } })
@@ -78,6 +94,22 @@ describe('raster export of an image scaled up', () => {
     }
 
     expect(colours.size).toBe(2)
+  })
+
+  test('takes each output pixel from one adjusted image pixel at 1.5x', () => {
+    const image = noiseImage(16, 16)
+    const filters = { filters: { exposure: 0.4, contrast: 0.2 } }
+    const colours = (output: Exported) => {
+      const found = new Set<string>()
+      for (let offset = 0; offset < output.pixels.length; offset += 4) {
+        found.add(output.pixels.subarray(offset, offset + 4).join(','))
+      }
+      return found
+    }
+    const atOwnSize = colours(exportLayer(image, { width: 16, height: 16 }, filters))
+    const enlarged = colours(exportLayer(image, { width: 24, height: 24 }, filters))
+
+    expect([...enlarged].filter((colour) => !atOwnSize.has(colour))).toEqual([])
   })
 
   test('copies each pixel into a block when the export doubles an image at its own size', () => {
@@ -98,7 +130,7 @@ describe('raster export of an image scaled up', () => {
     const image = noiseImage(16, 16)
     const output = exportLayer(image, { width: 64, height: 64, rotation: 30 })
 
-    expect(shareOfImageColours(output.pixels, image)).toBeGreaterThan(0.5)
+    expect(shareOfImageColours(output.pixels, image)).toBe(1)
   })
 })
 
