@@ -2,6 +2,11 @@ import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 
+import {
+  noteSamplingDetail,
+  recordSamplingDetail,
+  samplesAlikeAt
+} from '#core/canvas/images/sampling'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { localPaintBounds } from '#core/geometry/render-bounds'
 
@@ -41,7 +46,12 @@ export function drawShapeThroughNodePicture(
     return
   }
   const cached = r.nodePictures.get(node.id)
-  if (cached && cached.fontGeneration === r.fontGeneration) {
+  if (
+    cached &&
+    cached.fontGeneration === r.fontGeneration &&
+    samplesAlikeAt(cached.samplingDetail, r.images.detailScale)
+  ) {
+    noteSamplingDetail(r, cached.samplingDetail)
     canvas.drawPicture(cached.picture)
     return
   }
@@ -59,9 +69,13 @@ export function drawShapeThroughNodePicture(
   const recorder = new r.ck.PictureRecorder()
   try {
     const recCanvas = recorder.beginRecording(bounds)
-    draw(recCanvas)
+    const { detail } = recordSamplingDetail(r, () => draw(recCanvas))
     const picture = recorder.finishRecordingAsPicture()
-    r.nodePictures.set(node.id, { picture, fontGeneration: r.fontGeneration })
+    r.nodePictures.set(node.id, {
+      picture,
+      fontGeneration: r.fontGeneration,
+      samplingDetail: detail
+    })
     canvas.drawPicture(picture)
   } finally {
     recorder.delete()

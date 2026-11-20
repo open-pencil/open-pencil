@@ -9,11 +9,7 @@ import { fillGeometryMatchesRegions, hasRegionFills } from '@open-pencil/scene-g
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import { hasImageAdjustments, makeAdjustedImageShader } from '#core/canvas/images/adjustments'
 import { previewEdge } from '#core/canvas/images/previews'
-import {
-  drawOffOutputGrid,
-  landsOnOutputPixels,
-  makeImageShader
-} from '#core/canvas/images/sampling'
+import { drawLaidOutByShader, makeImageShader, samplesNearest } from '#core/canvas/images/sampling'
 import { resolveGradientStopColor } from '#core/canvas/renderer/colors'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawOutline, withNodeOutline } from '#core/canvas/shapes'
@@ -199,7 +195,7 @@ function applyPatternFill(
   const layout = patternTileLayout(source, fill)
   let picture
   try {
-    picture = drawOffOutputGrid(r, () =>
+    picture = drawLaidOutByShader(r, () =>
       recordPatternSource(r, source, graph, layout, patternStack)
     )
   } finally {
@@ -336,12 +332,14 @@ function setImageShader(
     imgH,
     preview && { width: preview.originalWidth, height: preview.originalHeight }
   )
+  const drawsOriginalPixels =
+    !preview || (imgW >= preview.originalWidth && imgH >= preview.originalHeight)
   const image = makeImageShader(
     r,
     img,
     scaleMode,
     localMatrix,
-    landsOnOutputPixels(r, node, graph, localMatrix)
+    samplesNearest(r, node, graph, localMatrix, drawsOriginalPixels)
   )
   let shader = image
   try {

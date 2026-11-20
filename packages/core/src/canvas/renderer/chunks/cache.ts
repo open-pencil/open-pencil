@@ -1,6 +1,11 @@
 import type { SkPicture } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
+import {
+  recordSamplingDetail,
+  samplesAlikeAt,
+  type SamplingDetailRange
+} from '#core/canvas/images/sampling'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
 import type { RenderChunk } from './index'
@@ -11,6 +16,8 @@ interface CachedChunkPicture {
   fontGeneration: number
   /** The detail the picture's image previews were chosen for; none when it drew no preview. */
   previewDetail: number | null
+  /** The details at which its images sample as they were recorded. */
+  samplingDetail: SamplingDetailRange
 }
 
 /** Read after recording, through a call, so the flag reset before it is not taken as final. */
@@ -24,13 +31,15 @@ export class RenderChunkPictureCache {
   /**
    * A picture holds for the renderer's fonts, and, when it drew image previews, for a detail no
    * finer than it was recorded at: a tile two levels in asks for sharper previews than one
-   * recorded at a page's fit zoom, and gets them recorded again.
+   * recorded at a page's fit zoom, and gets them recorded again. It holds only at details its
+   * images sample alike at, since an image scaled up past its own pixels turns sharp.
    */
   private current(renderer: SkiaRenderer, cached: CachedChunkPicture | undefined): boolean {
     return (
       cached !== undefined &&
       cached.fontGeneration === renderer.fontGeneration &&
-      (cached.previewDetail === null || cached.previewDetail >= renderer.images.detailScale)
+      (cached.previewDetail === null || cached.previewDetail >= renderer.images.detailScale) &&
+      samplesAlikeAt(cached.samplingDetail, renderer.images.detailScale)
     )
   }
 
@@ -40,11 +49,14 @@ export class RenderChunkPictureCache {
     cached?.picture.delete()
     this.entries.delete(chunk.id)
     renderer.images.previewsDrawn = false
-    const recorded = recordRenderChunk(renderer, graph, chunk)
+    const { value: recorded, detail } = recordSamplingDetail(renderer, () =>
+      recordRenderChunk(renderer, graph, chunk)
+    )
     this.entries.set(chunk.id, {
       picture: recorded.picture,
       fontGeneration: renderer.fontGeneration,
-      previewDetail: drewPreviews(renderer) ? renderer.images.detailScale : null
+      previewDetail: drewPreviews(renderer) ? renderer.images.detailScale : null,
+      samplingDetail: detail
     })
     return recorded.picture
   }

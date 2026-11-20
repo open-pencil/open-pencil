@@ -10,7 +10,6 @@ import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 
 import type { SkiaRenderer } from '#core/canvas'
-import type { SupersampledOutput } from '#core/canvas/images/state'
 import { computeContentBounds } from '#core/canvas/renderer/visual-bounds'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
 import { absoluteRenderBounds } from '#core/geometry/render-bounds'
@@ -170,9 +169,9 @@ interface SurfaceTarget {
   trimTransparent?: boolean
 }
 
-function supersampledOutput(canvas: Canvas, renderScale: number): SupersampledOutput {
+function outputFromWorld(canvas: Canvas, renderScale: number): Mat3 {
   const outputFromRender = Matrix.scaled(1 / renderScale, 1 / renderScale)
-  return { outputFromWorld: Matrix.multiply(outputFromRender, canvas.getTotalMatrix()) }
+  return Matrix.multiply(outputFromRender, canvas.getTotalMatrix())
 }
 
 function renderToSurface(
@@ -205,12 +204,14 @@ function renderToSurface(
   }
 
   const drawnFor = renderer.images.supersampledOutput
+  const detailFor = renderer.images.detailScale
   try {
     const canvas = surface.getCanvas()
     canvas.scale(renderScale, renderScale)
     setup(canvas)
-    renderer.images.supersampledOutput =
-      renderScale > 1 ? supersampledOutput(canvas, renderScale) : null
+    const output = outputFromWorld(canvas, renderScale)
+    renderer.images.supersampledOutput = renderScale > 1 ? { outputFromWorld: output } : null
+    renderer.images.detailScale = Math.hypot(output[0], output[3])
     renderer.renderSceneToCanvas(canvas, graph, pageId)
     surface.flush()
 
@@ -269,6 +270,7 @@ function renderToSurface(
     return resultBytes
   } finally {
     renderer.images.supersampledOutput = drawnFor
+    renderer.images.detailScale = detailFor
     surface.dispose()
     ck.Free(pixels)
   }

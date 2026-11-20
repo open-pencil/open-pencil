@@ -2,6 +2,7 @@ import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { needsImagePreviews } from '#core/canvas/images/previews'
+import { recordSamplingDetail, samplesAlikeAt } from '#core/canvas/images/sampling'
 import { paintPageBackground } from '#core/canvas/page/background'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { warmUpEffectPrograms } from '#core/canvas/warm-up'
@@ -177,6 +178,7 @@ function scenePictureMissReason(
   if (sceneVersion !== r.wholeScene.version) return 'scene-version'
   if (r.fontGeneration !== r.wholeScene.fontGeneration) return 'font-generation'
   if (r.pageId !== r.wholeScene.pageId) return 'page'
+  if (!samplesAlikeAt(r.wholeScene.samplingDetail, r.images.detailScale)) return 'image-sampling'
   return 'unknown'
 }
 
@@ -192,7 +194,8 @@ function canUseScenePicture(
     graph.positionPreviewVersion === r.wholeScene.positionPreviewVersion &&
     sceneVersion === r.wholeScene.version &&
     r.fontGeneration === r.wholeScene.fontGeneration &&
-    r.pageId === r.wholeScene.pageId
+    r.pageId === r.wholeScene.pageId &&
+    samplesAlikeAt(r.wholeScene.samplingDetail, r.images.detailScale)
   )
 }
 
@@ -448,12 +451,13 @@ function recordScenePicture(
       sceneBounds.y + sceneBounds.height + padding
     )
     const recCanvas = recorder.beginRecording(bounds)
-    if (pageNode) {
-      for (const childId of pageNode.childIds) {
+    const { detail } = recordSamplingDetail(r, () => {
+      for (const childId of pageNode?.childIds ?? []) {
         r.renderNode(recCanvas, graph, childId, {})
       }
-    }
+    })
     r.wholeScene.picture = recorder.finishRecordingAsPicture()
+    r.wholeScene.samplingDetail = detail
     r.wholeScene.version = sceneVersion
     r.wholeScene.fontGeneration = r.fontGeneration
     r.wholeScene.positionPreviewVersion = graph.positionPreviewVersion

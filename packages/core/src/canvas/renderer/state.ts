@@ -1,6 +1,7 @@
 import type { SkPicture } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
+import { EVERY_DETAIL, type SamplingDetailRange } from '#core/canvas/images/sampling'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { changesShaping } from '#core/canvas/text/paragraph/inputs'
 
@@ -20,10 +21,14 @@ export function createFeedbackMarks(): FeedbackMarks {
   return { flashes: [], aiActive: new Set(), aiDone: [] }
 }
 
-/** A node's picture of itself with its effects, good while the font generation holds. */
+/**
+ * A node's picture of itself with its effects, good while the font generation holds and at the
+ * device details its images sample alike at.
+ */
 export interface NodePictureEntry {
   picture: SkPicture
   fontGeneration: number
+  samplingDetail: SamplingDetailRange
 }
 
 /** The whole page in one picture, with what it was recorded for; stale when any of those moved. */
@@ -33,6 +38,7 @@ export interface WholeScenePicture {
   fontGeneration: number
   positionPreviewVersion: number
   pageId: string | null
+  samplingDetail: SamplingDetailRange
 }
 
 export function createWholeScenePicture(): WholeScenePicture {
@@ -41,7 +47,8 @@ export function createWholeScenePicture(): WholeScenePicture {
     version: -1,
     fontGeneration: -1,
     positionPreviewVersion: -1,
-    pageId: null
+    pageId: null,
+    samplingDetail: EVERY_DETAIL
   }
 }
 
