@@ -12,7 +12,20 @@ test.each(['first-page', 'none'] as const)(
     await initCodec()
     const graph = new SceneGraph()
     graph.createNode('TEXT', graph.getPages()[0].id, { text: 'First' })
-    graph.createNode('TEXT', graph.addPage('Second').id, { text: 'Second' })
+    graph.addCollection({
+      id: 'theme',
+      name: 'Theme',
+      modes: [
+        { modeId: 'light', name: 'Light' },
+        { modeId: 'dark', name: 'Dark' }
+      ],
+      defaultModeId: 'light',
+      variableIds: []
+    })
+    graph.createNode('TEXT', graph.addPage('Second').id, {
+      text: 'Second',
+      variableModes: { theme: 'dark' }
+    })
     const bytes = await exportFigFile(graph)
     const worker = new Worker(import.meta.resolve('#core/kiwi/fig/session/worker'), {
       type: 'module'
@@ -61,6 +74,17 @@ test.each(['first-page', 'none'] as const)(
       const archive = await next('original-archive-result')
       if (archive.type !== 'original-archive-result') throw new Error('Missing archive response')
       expect(archive.bytes).toEqual(bytes)
+      const dark = [...received.variableCollections.values()]
+        .flatMap((collection) => collection.modes)
+        .find((mode) => mode.name === 'Dark')
+      channel.port1.postMessage({
+        type: 'mode-pages',
+        requestId: 'modes',
+        modeIds: dark ? [dark.modeId] : []
+      })
+      const modePages = await next('mode-pages-result')
+      if (modePages.type !== 'mode-pages-result') throw new Error('Missing mode pages response')
+      expect(modePages.pageIds).toHaveLength(1)
       channel.port1.postMessage({
         type: 'populate',
         requestId: 'bad-page',
