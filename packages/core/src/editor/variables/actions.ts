@@ -14,6 +14,8 @@ import { tokenExpressionForValue, type BindingScope } from '@open-pencil/scene-g
 import type { EditorContext } from '#core/editor/types'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
+import { redoModeRemoval, removeModeRestorably, restoreRemovedMode } from './mode-removal'
+
 /** What a variable means as a design token beyond its values: how CSS and code read it. */
 export type VariableTokenFields = Pick<
   Variable,
@@ -331,42 +333,18 @@ export function createVariableActions(ctx: EditorContext) {
   }
 
   function removeMode(collectionId: string, modeId: string) {
-    const collection = ctx.graph.variableCollections.get(collectionId)
-    if (!collection || collection.modes.length <= 1) return
-    const removedMode = collection.modes.find((m) => m.modeId === modeId)
-    if (!removedMode) {
+    const removed = removeModeRestorably(ctx.graph, collectionId, modeId)
+    if (!removed) {
       return
     }
-    const modeIndex = collection.modes.indexOf(removedMode)
-    const savedMode = structuredClone(removedMode)
-    const wasDefault = collection.defaultModeId === modeId
-    const valueSnapshots = new Map<string, VariableValue>()
-    for (const varId of collection.variableIds) {
-      const v = ctx.graph.variables.get(varId)
-      if (v?.valuesByMode[modeId] !== undefined) {
-        valueSnapshots.set(varId, structuredClone(v.valuesByMode[modeId]))
-      }
-    }
-    ctx.graph.removeMode(collectionId, modeId)
     ctx.undo.push({
       label: 'Remove mode',
       forward: () => {
-        ctx.graph.removeMode(collectionId, modeId)
+        redoModeRemoval(ctx.graph, removed)
         refreshVariables(collectionScope(collectionId))
       },
       inverse: () => {
-        ctx.graph.addMode(collectionId, modeId, savedMode.name)
-        const col = changingCollection(collectionId)
-        if (col) {
-          col.modes = col.modes
-            .filter((m) => m.modeId !== modeId)
-            .toSpliced(modeIndex, 0, structuredClone(savedMode))
-        }
-        for (const [varId, value] of valueSnapshots) {
-          const v = changingVariable(varId)
-          if (v) v.valuesByMode[modeId] = structuredClone(value)
-        }
-        if (wasDefault) ctx.graph.setDefaultMode(collectionId, modeId)
+        restoreRemovedMode(ctx.graph, removed)
         refreshVariables(collectionScope(collectionId))
       }
     })
