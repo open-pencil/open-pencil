@@ -121,3 +121,28 @@ test('a variable a pasted instance binds on a nested layer follows the paste int
   expect(pastedWidth.id).not.toBe(width.id)
   expect(binding).toBe(pastedWidth.id)
 })
+
+test('a layer copied on a mode removed before the paste follows its collection default', async () => {
+  const editor = createEditor()
+  editor.graph.addCollection({
+    id: 'theme',
+    name: 'Theme',
+    modes: [
+      { modeId: 'light', name: 'Light' },
+      { modeId: 'dark', name: 'Dark' }
+    ],
+    defaultModeId: 'light',
+    variableIds: []
+  })
+  const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+    variableModes: { theme: 'dark' }
+  })
+  editor.select([frame.id])
+  const { snapshot } = await editor.prepareCopy()
+
+  editor.removeMode('theme', 'dark')
+  await editor.pasteSnapshot(expectDefined(snapshot))
+
+  const [pasted] = editor.state.selectedIds
+  expect(editor.graph.getNode(pasted)?.variableModes).toEqual({})
+})
