@@ -1,6 +1,7 @@
 // What enclosing instances assign the component properties that drive a copy's layers.
 import type { SceneGraph } from '../graph'
 import type { ComponentPropertyReferenceField, SceneNode } from '../types'
+import { enclosingInstances } from './main-component'
 import { assignmentOverrideField } from './overrides'
 
 /** SLOT_CONTENT is absent because it drives children, which `ownsSlotContent` keeps instead. */
@@ -66,17 +67,6 @@ function enclosingAssignment(
   propertyId: string
 ): string | undefined {
   return findEnclosingAssignment(graph, node, propertyId)?.value
-}
-
-/** The instances around `node`, nearest first. */
-function enclosingInstances(graph: SceneGraph, node: SceneNode): SceneNode[] {
-  const instances: SceneNode[] = []
-  if (node.parentId)
-    graph.closest(node.parentId, (ancestor) => {
-      if (ancestor.type === 'INSTANCE') instances.push(ancestor)
-      return false
-    })
-  return instances
 }
 
 /** The outermost of `instances` that records `field` as an edit of `node`, or -1. */

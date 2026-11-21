@@ -71,3 +71,16 @@ export function findInstanceAncestor(graph: SceneGraph, nodeId: string): SceneNo
   }
   return undefined
 }
+
+export function enclosingInstances(graph: SceneGraph, node: SceneNode): SceneNode[] {
+  const instances: SceneNode[] = []
+  if (node.parentId) {
+    graph.closest(node.parentId, (ancestor) => {
+      if (ancestor.type === 'INSTANCE') {
+        instances.push(ancestor)
+      }
+      return false
+    })
+  }
+  return instances
+}

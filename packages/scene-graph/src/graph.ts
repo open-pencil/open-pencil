@@ -280,8 +280,8 @@ export class SceneGraph {
     Variables.addMode(this, collectionId, modeId, name, sourceMode)
   }
 
-  removeMode(collectionId: string, modeId: string): void {
-    Variables.removeMode(this, collectionId, modeId)
+  removeMode(collectionId: string, modeId: string): Variables.RemovedModeAssignments {
+    return Variables.removeMode(this, collectionId, modeId)
   }
 
   renameMode(collectionId: string, modeId: string, name: string): void {

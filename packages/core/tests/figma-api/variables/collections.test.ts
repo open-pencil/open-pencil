@@ -144,6 +144,18 @@ describe('figma.variables', () => {
     expect(collection.defaultModeId).toBe(dark)
   })
 
+  test('removeMode puts layers set to that mode back to inheriting it', () => {
+    const { api, collection, mode } = tokens()
+    const dark = collection.addMode('Dark')
+    const frame = api.createFrame()
+    frame.setExplicitVariableModeForCollection(collection, dark)
+
+    collection.removeMode(dark)
+
+    expect(frame.explicitVariableModes).toEqual({})
+    expect(frame.resolvedVariableModes).toEqual({ [collection.id]: mode })
+  })
+
   test('scopes the plugin API cannot name stay when a script sets scopes', () => {
     const { api, size } = tokens()
     expectDefined(graphOf(api).variables.get(size.id), 'size').scopes = [

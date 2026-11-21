@@ -31,9 +31,11 @@ import {
   TEXT_CONTENT_VARIABLE_TYPES,
   VISIBILITY_VARIABLE_TYPES
 } from './fields'
+import { releaseModeAssignments, type RemovedModeAssignments } from './mode-removal'
 import { applyBoundPaintColor } from './paints'
 
 export * from './resolution'
+export { releaseMissingModes, type RemovedModeAssignments } from './mode-removal'
 
 export function addVariable(graph: SceneGraph, variable: Variable): void {
   graph.willChangeVariable(variable.id)
@@ -182,9 +184,15 @@ export function createMode(
   return modeId
 }
 
-export function removeMode(graph: SceneGraph, collectionId: string, modeId: string): void {
+export function removeMode(
+  graph: SceneGraph,
+  collectionId: string,
+  modeId: string
+): RemovedModeAssignments {
   const collection = graph.variableCollections.get(collectionId)
-  if (!collection || collection.modes.length <= 1) return
+  if (!collection || collection.modes.length <= 1) {
+    return { variableModes: new Map(), instanceOverrides: new Map() }
+  }
   graph.willChangeCollection(collectionId)
   collection.modes = collection.modes.filter((m) => m.modeId !== modeId)
   if (collection.defaultModeId === modeId) {
@@ -196,6 +204,7 @@ export function removeMode(graph: SceneGraph, collectionId: string, modeId: stri
     graph.willChangeVariable(varId)
     variable.valuesByMode = omit(variable.valuesByMode, [modeId])
   }
+  return releaseModeAssignments(graph, collectionId, modeId)
 }
 
 export function renameMode(
