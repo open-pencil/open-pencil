@@ -18,6 +18,12 @@ function variableModeEntries(node: VariableConsumptionSource): VariableModeEntry
   return (node.variableModeBySetMap as FigVariableModeMap | undefined)?.entries ?? []
 }
 
+export function variableModeIds(node: VariableConsumptionSource): string[] {
+  return variableModeEntries(node).flatMap((entry) =>
+    entry.variableModeID ? [guidToString(entry.variableModeID)] : []
+  )
+}
+
 function collectionKey(entry: VariableModeEntry): string | undefined {
   const collection = entry.variableSetID?.guid
   return collection ? guidToString(collection) : undefined

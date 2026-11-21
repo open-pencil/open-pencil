@@ -63,7 +63,13 @@ function populate(request: FigSessionLoadRequest): void {
 type ArchiveRequest = Extract<
   FigSessionRequest,
   {
-    type: 'original-archive' | 'archive-info' | 'component-pages' | 'record-pages' | 'patch-archive'
+    type:
+      | 'original-archive'
+      | 'archive-info'
+      | 'component-pages'
+      | 'mode-pages'
+      | 'record-pages'
+      | 'patch-archive'
   }
 >
 
@@ -79,6 +85,9 @@ async function answerArchiveRequest(request: ArchiveRequest): Promise<void> {
     } else if (request.type === 'component-pages') {
       const pageIds = archive.componentPages(request.componentIds)
       respond({ type: 'component-pages-result', requestId, pageIds })
+    } else if (request.type === 'mode-pages') {
+      const pageIds = archive.modePages(request.modeIds)
+      respond({ type: 'mode-pages-result', requestId, pageIds })
     } else if (request.type === 'record-pages') {
       const pageIds = archive.recordPages(request.recordIds)
       respond({ type: 'record-pages-result', requestId, pageIds })
@@ -101,6 +110,7 @@ function handleRequest(request: FigSessionRequest): void {
       request.type === 'original-archive' ||
       request.type === 'archive-info' ||
       request.type === 'component-pages' ||
+      request.type === 'mode-pages' ||
       request.type === 'record-pages' ||
       request.type === 'patch-archive'
     ) {

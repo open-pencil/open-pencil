@@ -1,6 +1,7 @@
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 
 import { symbolDataOf, symbolOverridesOf } from '../instance-overrides/types'
+import { variableModeIds } from '../node-change/variable/maps'
 import { guidKey } from './entry'
 import { scannedRecords } from './scan'
 
@@ -85,6 +86,29 @@ export function figArchiveComponentUsePages(
   componentIds: readonly string[]
 ): string[] {
   return figComponentUsePages(scannedRecords(bytes), componentIds)
+}
+
+function figModeUsePages(records: readonly NodeChange[], modeIds: readonly string[]): string[] {
+  const byId = recordsById(records)
+  const wanted = new Set(modeIds)
+  const setsWanted = (source: Record<string, unknown>) =>
+    variableModeIds(source).some((modeId) => wanted.has(modeId))
+  const pages = new Set<string>()
+  for (const record of records) {
+    const id = guidKey(record.guid)
+    if (!id || !(setsWanted(record) || symbolOverridesOf(record).some(setsWanted))) {
+      continue
+    }
+    const page = nearestOfType(byId, id, 'CANVAS')
+    if (page) {
+      pages.add(page)
+    }
+  }
+  return [...pages]
+}
+
+export function figArchiveModeUsePages(bytes: ArrayBuffer, modeIds: readonly string[]): string[] {
+  return figModeUsePages(scannedRecords(bytes), modeIds)
 }
 
 /** Each archive's records by GUID, scanned once: an archive's bytes are never written to. */

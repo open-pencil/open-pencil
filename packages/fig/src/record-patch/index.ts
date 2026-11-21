@@ -26,6 +26,7 @@ export {
 export { patchFigRecords, type FigRecordPatch } from './merge'
 export {
   figArchiveComponentUsePages,
+  figArchiveModeUsePages,
   figArchiveRecordPages,
   figComponentUsePages,
   figRecordPages

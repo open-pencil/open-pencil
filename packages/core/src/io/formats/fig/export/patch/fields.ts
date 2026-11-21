@@ -12,7 +12,7 @@ import type { FigNodeChangeExportRuntime } from '@open-pencil/fig/node-change'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import { prepareFigExport, type FigExportSetup } from '#core/io/formats/fig/export/setup'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
@@ -26,6 +26,19 @@ export type RecordWriter = (
 ) => NodeChange[] | null
 
 const VARIABLE_TYPES = new Set(['VARIABLE', 'VARIABLE_SET'])
+
+export function releasedModesOnLoad(node: SceneNode): boolean {
+  return node.source.editedFields.some(
+    (field) => field === 'variableModes' || field === 'instanceOverrides'
+  )
+}
+
+function savedStateKnown(baseline: ArchiveBaseline, node: SceneNode): boolean {
+  return (
+    !baseline.loadedAfterEdits.has(node.id) &&
+    (baseline.before.has(node.id) || !releasedModesOnLoad(node))
+  )
+}
 
 /**
  * The document as the archive holds it, for the pages that have loaded: a copy with the layers
@@ -71,11 +84,11 @@ async function baselineRecords(
     recordOwners,
     archiveRecordIds: info.recordIds
   })
-  // A layer loaded after an edit has no state before it to compare with, so it is written whole.
   const ids = new Set(
     [...guids].flatMap((guid) => {
       const id = recordOwners.get(guid)
-      return id && graph.nodes.has(id) && !baseline.loadedAfterEdits.has(id) ? [id] : []
+      const node = id ? graph.nodes.get(id) : undefined
+      return node && savedStateKnown(baseline, node) ? [node.id] : []
     })
   )
   const records = write(graph, setup, ids)

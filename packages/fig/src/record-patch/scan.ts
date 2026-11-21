@@ -17,6 +17,7 @@ type RecordHead = Omit<RecordEntry<Uint8Array>, 'value'> & {
   guid?: GUID
   /** Read only when asked for: what an instance shows, for finding where components are used. */
   symbolData?: unknown
+  variableModeBySetMap?: unknown
 }
 export type EncodedPart =
   | { kind: 'bytes'; bytes: Uint8Array }
@@ -35,7 +36,7 @@ function scanRecord(
   codec: RuntimeCodec,
   record: CompiledDefinition,
   bb: ByteBuffer,
-  readSymbolData: boolean
+  readUses: boolean
 ): RecordHead {
   const { schema } = codec
   const head: RecordHead = {
@@ -57,17 +58,21 @@ function scanRecord(
       head.parent = guidKey(parentIndex?.guid)
     } else if (name === 'type') {
       head.type = field.definition?.names[bb.readVarUint()]
-    } else if (name === 'symbolData' && readSymbolData) head.symbolData = schema.read(field, bb)
-    else schema.skip(field, bb)
+    } else if (name === 'symbolData' && readUses) {
+      head.symbolData = schema.read(field, bb)
+    } else if (name === 'variableModeBySetMap' && readUses) {
+      head.variableModeBySetMap = schema.read(field, bb)
+    } else {
+      schema.skip(field, bb)
+    }
   }
   return head
 }
 
-/** Locate an encoded message's records and blobs; `readSymbolData` also reads what instances show. */
 export function scanMessage(
   codec: RuntimeCodec,
   data: Uint8Array,
-  readSymbolData = false
+  readUses = false
 ): ScannedMessage {
   const { schema } = codec
   const fields = schema.definition('Message').byId
@@ -93,7 +98,7 @@ export function scanMessage(
     for (let count = bb.readVarUint(); count > 0; count--) {
       const begin = bb.offset
       if (isRecords) {
-        const head = scanRecord(codec, definition, bb, readSymbolData)
+        const head = scanRecord(codec, definition, bb, readUses)
         scanned.records.push({ ...head, value: data.subarray(begin, bb.offset) })
       } else {
         schema.skip(element, bb)
@@ -123,7 +128,8 @@ export function scannedRecords(bytes: ArrayBuffer): NodeChange[] {
         guid: entry.guid,
         parentIndex: entry.parentIndex,
         type: entry.type,
-        symbolData: entry.symbolData
+        symbolData: entry.symbolData,
+        variableModeBySetMap: entry.variableModeBySetMap
       }) as NodeChange
   )
 }

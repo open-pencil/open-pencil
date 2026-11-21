@@ -2,7 +2,9 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { generateId, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
+import { markSourceFieldsEdited } from '@open-pencil/scene-graph/source-metadata'
 import { remapStyleRunReferences } from '@open-pencil/scene-graph/text'
+import { releaseMissingModes } from '@open-pencil/scene-graph/variables'
 
 import {
   reconcileLiveComponentEdits,
@@ -244,6 +246,24 @@ export function materializeReader(
   )
 }
 
+function releaseMissingModesOnLoad(graph: SceneGraph, existingNodeIds: ReadonlySet<string>): void {
+  const loaded = [...graph.nodes.values()].filter((node) => !existingNodeIds.has(node.id))
+  const released = releaseMissingModes(graph, loaded)
+  for (const id of released.variableModes.keys()) {
+    markEdited(graph, id, 'variableModes')
+  }
+  for (const id of released.instanceOverrides.keys()) {
+    markEdited(graph, id, 'instanceOverrides')
+  }
+}
+
+function markEdited(graph: SceneGraph, id: string, field: keyof SceneNode): void {
+  const node = graph.getNode(id)
+  if (node) {
+    markSourceFieldsEdited(node, [field])
+  }
+}
+
 /** The instances a definition holds itself, not those inside its instances or nested definitions. */
 function definitionInstances(
   occurrence: InstanceOccurrence,
@@ -392,6 +412,7 @@ function materializeReaderInto(
     if (parent) parent.childIds = mergeSavedOrder(graph, parent.childIds, ordered, existingNodeIds)
   }
   for (const page of pages) populateInstances(page)
+  releaseMissingModesOnLoad(graph, existingNodeIds)
   // Before instances sync, so they bind and assign the set properties their variants' copies
   // stand for.
   const componentSources = new Map([...componentIds].map(([source, node]) => [node, source]))

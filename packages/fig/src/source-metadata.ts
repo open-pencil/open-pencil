@@ -97,6 +97,7 @@ const EDITED_RAW_FIELDS: Partial<Record<string, readonly string[]>> = {
   isMask: ['mask'],
   maskType: ['maskType'],
   maskIsOutline: ['maskIsOutline'],
+  variableModes: ['variableModeBySetMap'],
   // A set's saved value order lists the values its properties had; preferred values replace it.
   componentPropertyDefinitions: ['componentPropDefs', 'stateGroupPropertyValueOrders'],
   componentPropertyReferences: ['componentPropRefs'],

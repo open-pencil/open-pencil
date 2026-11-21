@@ -1,5 +1,6 @@
 import {
   figArchiveComponentUsePages,
+  figArchiveModeUsePages,
   figArchiveRecordPages,
   patchFigArchive,
   type FigArchiveRecordInfo,
@@ -23,6 +24,7 @@ export interface FigArchiveAccess {
   info(): Promise<FigArchiveRecordInfo>
   /** Archive GUIDs of the pages whose instances use these components. */
   componentPages(componentIds: string[]): Promise<string[]>
+  modePages(modeIds: string[]): Promise<string[]>
   /** The archive GUID of the page each record is on, `null` for one on no page. */
   recordPages(recordIds: string[]): Promise<(string | null)[]>
   /** The archive with the patch applied, streaming from wherever the archive is held. */
@@ -56,6 +58,7 @@ export function createFigArchiveOperations(bytes: ArrayBuffer, info: () => FigAr
     original: () => new Uint8Array(bytes.slice(0)),
     info,
     componentPages: (componentIds: string[]) => figArchiveComponentUsePages(bytes, componentIds),
+    modePages: (modeIds: string[]) => figArchiveModeUsePages(bytes, modeIds),
     recordPages: (recordIds: string[]) =>
       figArchiveRecordPages(bytes, recordIds).map((pageId) => pageId ?? null),
     patch: async (patch: FigRecordPatch, input: FigPatchedArchiveInput) =>
@@ -72,6 +75,7 @@ export function localFigArchive(
     original: async () => operations.original(),
     info: async () => operations.info(),
     componentPages: async (componentIds) => operations.componentPages(componentIds),
+    modePages: async (modeIds) => operations.modePages(modeIds),
     recordPages: async (recordIds) => operations.recordPages(recordIds),
     patch: (patch, input) => operations.patch(patch, input),
     close: () => undefined
@@ -85,6 +89,7 @@ type ArchiveResponse = Extract<
       | 'original-archive-result'
       | 'archive-info-result'
       | 'component-pages-result'
+      | 'mode-pages-result'
       | 'record-pages-result'
       | 'patch-archive-result'
       | 'archive-error'
@@ -95,6 +100,7 @@ const ARCHIVE_RESPONSES = new Set<FigSessionResponse['type']>([
   'original-archive-result',
   'archive-info-result',
   'component-pages-result',
+  'mode-pages-result',
   'record-pages-result',
   'patch-archive-result',
   'archive-error'
@@ -212,6 +218,13 @@ export function workerFigArchive(
         'component-pages-result',
         (response) => response.pageIds,
         (access) => access.componentPages(componentIds)
+      ),
+    modePages: (modeIds) =>
+      ask(
+        { type: 'mode-pages', modeIds },
+        'mode-pages-result',
+        (response) => response.pageIds,
+        (access) => access.modePages(modeIds)
       ),
     recordPages: (recordIds) =>
       ask(

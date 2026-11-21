@@ -41,13 +41,10 @@ import {
   archiveChanges,
   type ArchiveChangeSummary
 } from '#core/kiwi/fig/session/archive/changes'
-import {
-  isReaderPagePending,
-  populateFigPage,
-  readerCheckpoint
-} from '#core/kiwi/fig/session/document-state'
+import { readerCheckpoint } from '#core/kiwi/fig/session/document-state'
 
-import { narrowToChangedFields, type RecordWriter } from './fields'
+import { narrowToChangedFields, releasedModesOnLoad, type RecordWriter } from './fields'
+import { loadPendingPages, loadRemovedModePages } from './pending-pages'
 
 /** Slot content an instance writes as records of its own, which this path leaves alone. */
 class UnpatchableChangeError extends Error {
@@ -168,7 +165,7 @@ function addVariableUsers(
   for (const node of layersUsingVariables(graph, changes.changedVariables)) add(node.id)
   if (!changes.collectionsChanged) return
   for (const node of graph.nodes.values())
-    if (Object.keys(node.variableModes).length > 0) add(node.id)
+    if (Object.keys(node.variableModes).length > 0 || releasedModesOnLoad(node)) add(node.id)
   // A new default mode changes what layers with no mode of their own resolve.
   const saved = new Map(archiveBaseline(graph)?.collections)
   const defaultsChanged = new Set(
@@ -318,13 +315,7 @@ async function loadComponentUsePages(
 ): Promise<boolean> {
   const components = editedComponents(graph, changes, archived)
   if (components.length === 0) return false
-  let loaded = false
-  for (const pageGuid of await archive.componentPages(components)) {
-    const pageId = archived.byGuid.get(pageGuid)
-    if (pageId && isReaderPagePending(graph, pageId))
-      loaded = populateFigPage(graph, pageId) || loaded
-  }
-  return loaded
+  return loadPendingPages(graph, archived.byGuid, await archive.componentPages(components))
 }
 
 function writeRecords(setup: FigExportSetup, plan: RecordPlan): KiwiNodeChange[] | null {
@@ -523,10 +514,10 @@ export async function writePatchedFigFile(
   const changes = archiveChanges(source)
   const loaded = archiveRecords(source)
   if (!archive || !changes || !loaded) return null
-  // Pages loaded for the components add their records, so the map is read again after them.
-  const archived = (await loadComponentUsePages(source, archive, changes, loaded))
-    ? archiveRecords(source)
-    : loaded
+  const componentPagesLoaded = await loadComponentUsePages(source, archive, changes, loaded)
+  const modePagesLoaded = await loadRemovedModePages(source, archive, loaded.byGuid)
+  const recordsGrewWithLoadedPages = componentPagesLoaded || modePagesLoaded
+  const archived = recordsGrewWithLoadedPages ? archiveRecords(source) : loaded
   if (!archived) return null
   const info = await archive.info()
   let built: Awaited<ReturnType<typeof buildPatch>>
