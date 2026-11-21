@@ -69,6 +69,10 @@ function scanRecord(
   return head
 }
 
+/**
+ * Locate an encoded message's records and blobs; `readUses` also reads what instances show and
+ * the modes records set.
+ */
 export function scanMessage(
   codec: RuntimeCodec,
   data: Uint8Array,
