@@ -236,3 +236,46 @@ describe('undoing a redone mode removal', () => {
     expect(themed()).toEqual(asSaved)
   })
 })
+
+describe('layers a removal released as their page loaded', () => {
+  function savedThemes(bytes: Uint8Array) {
+    const records = parseFigBuffer(bytes.slice().buffer).nodeChanges
+    const byName = (name: string) =>
+      savedModeIds(expectDefined(records.find((record) => record.name === name)))
+    return { card: byName('Dark card'), instance: byName('Dark instance') }
+  }
+
+  test('are saved as the editor shows them after the removal is undone', async () => {
+    const { graph, collectionId, darkId, pageId } = await themedFile('first-page')
+    const editor = createEditor({ graph })
+
+    editor.removeMode(collectionId, darkId)
+    populateFigPage(graph, pageId)
+    editor.undo.undo()
+
+    expect(savedThemes(await exportFigFile(graph))).toEqual({ card: [], instance: [] })
+  })
+
+  test('are saved as the editor shows them when edited after the removal is undone', async () => {
+    const { graph, collectionId, darkId, pageId } = await themedFile('first-page')
+    const editor = createEditor({ graph })
+
+    editor.removeMode(collectionId, darkId)
+    populateFigPage(graph, pageId)
+    editor.undo.undo()
+    graph.updateNode(darkCard(graph).id, { opacity: 0.5 })
+
+    expect(savedThemes(await exportFigFile(graph)).card).toEqual([])
+  })
+
+  test('are saved as the editor shows them by a save after the undo of a saved removal', async () => {
+    const { graph, collectionId, darkId } = await themedFile('first-page')
+    const editor = createEditor({ graph })
+
+    editor.removeMode(collectionId, darkId)
+    await exportFigFile(graph)
+    editor.undo.undo()
+
+    expect(savedThemes(await exportFigFile(graph))).toEqual({ card: [], instance: [] })
+  })
+})

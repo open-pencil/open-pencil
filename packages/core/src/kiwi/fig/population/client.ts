@@ -2,7 +2,11 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { randomHex } from '@open-pencil/std/random'
 
 import { releaseFigArchive } from '#core/kiwi/fig/session/archive/access'
-import { archiveChanges, trackArchiveChanges } from '#core/kiwi/fig/session/archive/changes'
+import {
+  archiveChanges,
+  modeStateEdited,
+  trackArchiveChanges
+} from '#core/kiwi/fig/session/archive/changes'
 import { updateReaderRecovery, releaseReaderRecovery } from '#core/kiwi/fig/session/document-state'
 import type {
   FigSessionLoadRequest,
@@ -101,9 +105,15 @@ function divergedOutsideLayers(graph: SceneGraph): boolean {
   )
 }
 
+function releasedModesAsPagesLoaded(graph: SceneGraph): boolean {
+  return [...graph.nodes.values()].some(modeStateEdited)
+}
+
 export async function requestOriginalArchive(graph: SceneGraph): Promise<Uint8Array | null> {
   const entry = originalArchiveRequests.get(graph)
-  if (!entry?.valid || divergedOutsideLayers(graph)) return null
+  if (!entry?.valid || divergedOutsideLayers(graph) || releasedModesAsPagesLoaded(graph)) {
+    return null
+  }
   const archive = await entry.request()
   return originalArchiveRequests.get(graph)?.valid === true &&
     originalArchiveRequests.get(graph) === entry

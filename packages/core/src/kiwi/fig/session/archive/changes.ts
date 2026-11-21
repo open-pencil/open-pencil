@@ -183,3 +183,9 @@ export function archiveBaseline(graph: SceneGraph): ArchiveBaseline | undefined 
     settings: entry.settings
   }
 }
+
+export function modeStateEdited(node: SceneNode): boolean {
+  return node.source.editedFields.some(
+    (field) => field === 'variableModes' || field === 'instanceOverrides'
+  )
+}

@@ -16,7 +16,11 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import { prepareFigExport, type FigExportSetup } from '#core/io/formats/fig/export/setup'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
-import { archiveBaseline, type ArchiveBaseline } from '#core/kiwi/fig/session/archive/changes'
+import {
+  archiveBaseline,
+  modeStateEdited,
+  type ArchiveBaseline
+} from '#core/kiwi/fig/session/archive/changes'
 
 /** Writes the records of these layers, as the patch writes the document's. */
 export type RecordWriter = (
@@ -27,17 +31,8 @@ export type RecordWriter = (
 
 const VARIABLE_TYPES = new Set(['VARIABLE', 'VARIABLE_SET'])
 
-export function releasedModesOnLoad(node: SceneNode): boolean {
-  return node.source.editedFields.some(
-    (field) => field === 'variableModes' || field === 'instanceOverrides'
-  )
-}
-
-function savedStateKnown(baseline: ArchiveBaseline, node: SceneNode): boolean {
-  return (
-    !baseline.loadedAfterEdits.has(node.id) &&
-    (baseline.before.has(node.id) || !releasedModesOnLoad(node))
-  )
+function savedStateKnown(baseline: ArchiveBaseline, archivedNode: SceneNode): boolean {
+  return !baseline.loadedAfterEdits.has(archivedNode.id) && !modeStateEdited(archivedNode)
 }
 
 /**
@@ -84,6 +79,7 @@ async function baselineRecords(
     recordOwners,
     archiveRecordIds: info.recordIds
   })
+  // A layer loaded after an edit has no state before it to compare with, so it is written whole.
   const ids = new Set(
     [...guids].flatMap((guid) => {
       const id = recordOwners.get(guid)

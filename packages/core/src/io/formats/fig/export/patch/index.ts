@@ -39,11 +39,12 @@ import { figArchive, type FigArchiveAccess } from '#core/kiwi/fig/session/archiv
 import {
   archiveBaseline,
   archiveChanges,
+  modeStateEdited,
   type ArchiveChangeSummary
 } from '#core/kiwi/fig/session/archive/changes'
 import { readerCheckpoint } from '#core/kiwi/fig/session/document-state'
 
-import { narrowToChangedFields, releasedModesOnLoad, type RecordWriter } from './fields'
+import { narrowToChangedFields, type RecordWriter } from './fields'
 import { loadPendingPages, loadRemovedModePages } from './pending-pages'
 
 /** Slot content an instance writes as records of its own, which this path leaves alone. */
@@ -165,7 +166,7 @@ function addVariableUsers(
   for (const node of layersUsingVariables(graph, changes.changedVariables)) add(node.id)
   if (!changes.collectionsChanged) return
   for (const node of graph.nodes.values())
-    if (Object.keys(node.variableModes).length > 0 || releasedModesOnLoad(node)) add(node.id)
+    if (Object.keys(node.variableModes).length > 0) add(node.id)
   // A new default mode changes what layers with no mode of their own resolve.
   const saved = new Map(archiveBaseline(graph)?.collections)
   const defaultsChanged = new Set(
@@ -202,6 +203,14 @@ function addModeChangeUsers(graph: SceneGraph, add: (id: string) => unknown): vo
     )
     if (changed.size === 0) continue
     for (const layer of layersResolvingCollections(graph, [id], changed)) add(layer.id)
+  }
+}
+
+function addModeStateEdits(graph: SceneGraph, add: (id: string) => unknown): void {
+  for (const node of graph.nodes.values()) {
+    if (modeStateEdited(node)) {
+      add(node.id)
+    }
   }
 }
 
@@ -276,6 +285,7 @@ function planRecords(
   for (const id of changes.touched) add(id)
   addSetVariants(graph, changes, add)
   addModeChangeUsers(graph, add)
+  addModeStateEdits(graph, add)
   addComponentInstances(graph, records, add)
   const replaceVariables = changes.changedVariables.size > 0 || changes.collectionsChanged
   if (replaceVariables) addVariableUsers(graph, changes, add)
