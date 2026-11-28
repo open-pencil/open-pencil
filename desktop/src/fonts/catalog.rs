@@ -1,11 +1,11 @@
 //! System font discovery through fontique, which reads each face's attributes from the font
 //! files the platform reports.
 
-use fontique::{Blob, Collection, CollectionOptions, FontInfo, FontStyle, FontWidth, SourceCache};
+use fontique::{Blob, Collection, CollectionOptions, FontInfo, FontStyle, SourceCache};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::names::{face_names, spelling, FaceNames};
-use super::style::{named_weight, names_weight, names_width, requested_face, style_name};
+use super::style::style_name;
 
 struct Catalog {
     collection: Collection,
@@ -62,9 +62,6 @@ fn with_catalog<T>(f: impl FnOnce(&mut Catalog) -> T) -> T {
 pub struct FaceTraits {
     pub weight: f32,
     pub italic: bool,
-    /// The range of a variable font's `wght` axis.
-    pub weight_axis: Option<(f32, f32)>,
-    pub normal_width: bool,
 }
 
 impl FaceTraits {
@@ -72,37 +69,23 @@ impl FaceTraits {
         Self {
             weight: font.weight().value(),
             italic: !matches!(font.style(), FontStyle::Normal),
-            weight_axis: font
-                .axes()
-                .iter()
-                .find(|axis| axis.tag == *b"wght")
-                .map(|axis| (axis.min, axis.max)),
-            normal_width: font.width() == FontWidth::NORMAL,
         }
     }
+}
+
+/// A face the catalog hands the frontend to choose among and load: where the collection it was
+/// listed from lists it. A handle from a collection replaced since loads nothing.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FaceHandle {
+    generation: u64,
+    listed: String,
+    position: usize,
 }
 
 pub struct Face {
     pub data: Blob<u8>,
     pub index: u32,
-}
-
-/// Picks the face listed under the requested named weight and slant, or a variable face whose
-/// weight axis covers the request. Other static weights are not substituted, so callers can report
-/// the substitution.
-pub fn choose_face(faces: &[FaceTraits], weight: f32, italic: bool) -> Option<usize> {
-    let same_slant = |face: &&FaceTraits| face.italic == italic;
-    faces
-        .iter()
-        .position(|face| same_slant(&face) && named_weight(face.weight) == weight)
-        .or_else(|| {
-            faces.iter().position(|face| {
-                same_slant(&face)
-                    && face
-                        .weight_axis
-                        .is_some_and(|(min, max)| (min..=max).contains(&weight))
-            })
-        })
 }
 
 /// A face as the frontend lists it: the name its font gives it, its weight, and its slant.
@@ -142,45 +125,6 @@ pub fn listed_faces(traits: &FaceTraits, names: &FaceNames) -> Vec<ListedFace> {
         });
     }
     faces
-}
-
-/// Picks the face `style` names: the face of that name, or a variable face with an instance of
-/// it, compared without case or spaces. A name that only names a weight falls back to that
-/// weight's face, as before faces had names; any other name is that face or none.
-pub fn choose_named_face(faces: &[(FaceTraits, FaceNames)], style: &str) -> Option<usize> {
-    let wanted = spelling(style);
-    // One pass in the order `families` lists them: the first font that names the face, by one
-    // of its instances or its own name (a variable font's own face is listed beside them).
-    let named = faces.iter().position(|(_, names)| {
-        names
-            .instances
-            .iter()
-            .any(|instance| spelling(&instance.name) == wanted)
-            || names.style.as_deref().map(spelling) == Some(wanted.clone())
-    });
-    named.or_else(|| {
-        if !names_weight(style) {
-            return None;
-        }
-        let (weight, italic) = requested_face(style);
-        choose_face_among(faces, has_normal_width, weight, italic)
-            .or_else(|| choose_face_among(faces, |_| true, weight, italic))
-    })
-}
-
-fn has_normal_width((traits, names): &(FaceTraits, FaceNames)) -> bool {
-    traits.normal_width && !names.style.as_deref().is_some_and(names_width)
-}
-
-fn choose_face_among(
-    faces: &[(FaceTraits, FaceNames)],
-    keep: impl Fn(&(FaceTraits, FaceNames)) -> bool,
-    weight: f32,
-    italic: bool,
-) -> Option<usize> {
-    let kept: Vec<usize> = (0..faces.len()).filter(|&i| keep(&faces[i])).collect();
-    let traits: Vec<FaceTraits> = kept.iter().map(|&i| faces[i].0).collect();
-    choose_face(&traits, weight, italic).map(|found| kept[found])
 }
 
 /// The names a face's font gives it, read from the font file without caching its data.
@@ -242,7 +186,14 @@ fn scan() -> Arc<Scan> {
 /// in listed family name order, so a family's faces come in the same order on every launch.
 pub fn scan_of(mut listed: Vec<(String, Vec<(FaceTraits, FaceNames)>)>) -> Scan {
     listed.sort_by(|a, b| a.0.cmp(&b.0));
-    let elsewhere = index_listed_elsewhere(listed.clone(), |(_, names)| names.family.clone());
+    let elsewhere = index_listed_elsewhere(listed.clone(), |(_, names)| {
+        names
+            .family
+            .iter()
+            .chain(names.legacy_family.iter())
+            .cloned()
+            .collect()
+    });
     Scan {
         families: families_by_own_name(listed),
         elsewhere,
@@ -286,55 +237,89 @@ pub fn families_by_own_name(
     families
 }
 
-/// The face of `family` that `style` names, as `choose_named_face` picks it: among the faces
-/// listed under `family`, else among those whose font names `family` but are listed elsewhere.
-pub fn load_face(family: &str, style: &str) -> Option<Face> {
-    with_catalog(|catalog| {
-        let listed = catalog
-            .collection
-            .family_by_name(family)
-            .map(|info| info.fonts().to_vec())
-            .unwrap_or_default();
-        named_face(catalog, &listed, style)
-    })
-    .or_else(|| loop {
+/// The faces the platform lists under `family`, and with `elsewhere` also those listed under
+/// another family whose font names `family`, its own or its legacy one, for the frontend to
+/// choose among as every host does (`chooseInstalledFace` in Core). Only `elsewhere` waits for
+/// the scan of every face's names.
+pub fn family_faces(family: &str, elsewhere: bool) -> Vec<(FaceHandle, Face)> {
+    if !elsewhere {
+        return with_catalog(|catalog| {
+            let listed = catalog
+                .collection
+                .family_by_name(family)
+                .map(|info| (info.name().to_string(), info.fonts().to_vec()));
+            let Some((listed, fonts)) = listed else {
+                return Vec::new();
+            };
+            let generation = catalog.generation;
+            fonts
+                .iter()
+                .enumerate()
+                .filter_map(|(position, font)| {
+                    let handle = FaceHandle {
+                        generation,
+                        listed: listed.clone(),
+                        position,
+                    };
+                    Some((handle, unloaded_face(font)?))
+                })
+                .collect()
+        });
+    }
+    loop {
         let scan = scan();
         // A rescan meanwhile lists other fonts at the positions the scan read: scan it again.
         let found = with_catalog(|catalog| {
             (catalog.generation == scan.generation).then(|| {
-                let elsewhere = fonts_listed_elsewhere(catalog, &scan.elsewhere, family);
-                named_face(catalog, &elsewhere, style)
+                listed_elsewhere_of(&scan.elsewhere, family)
+                    .filter_map(|face| {
+                        let font = catalog
+                            .collection
+                            .family_by_name(&face.listed)?
+                            .fonts()
+                            .get(face.position)?
+                            .clone();
+                        let handle = FaceHandle {
+                            generation: scan.generation,
+                            listed: face.listed.clone(),
+                            position: face.position,
+                        };
+                        Some((handle, unloaded_face(&font)?))
+                    })
+                    .collect()
             })
         });
         if let Some(found) = found {
             break found;
         }
-    })
+    }
 }
 
-fn named_face(catalog: &mut Catalog, fonts: &[FontInfo], style: &str) -> Option<Face> {
-    let faces: Vec<(FaceTraits, FaceNames)> = fonts
-        .iter()
-        .map(|font| (FaceTraits::of(font), names_of(font)))
-        .collect();
-    let font = &fonts[choose_named_face(&faces, style)?];
+/// The face's data, mapped from its file rather than read into the catalog's cache.
+fn unloaded_face(font: &FontInfo) -> Option<Face> {
     Some(Face {
-        data: font.load(Some(&mut catalog.cache))?,
+        data: font.load(None)?,
         index: font.index(),
     })
 }
 
-fn fonts_listed_elsewhere(
-    catalog: &mut Catalog,
-    index: &[ListedElsewhere],
-    family: &str,
-) -> Vec<FontInfo> {
-    listed_elsewhere_of(index, family)
-        .filter_map(|face| {
-            let listed = catalog.collection.family_by_name(&face.listed)?;
-            listed.fonts().get(face.position).cloned()
+/// The face a handle names, or none when its collection was replaced since.
+pub fn load_handle(handle: &FaceHandle) -> Option<Face> {
+    with_catalog(|catalog| {
+        if catalog.generation != handle.generation {
+            return None;
+        }
+        let font = catalog
+            .collection
+            .family_by_name(&handle.listed)?
+            .fonts()
+            .get(handle.position)?
+            .clone();
+        Some(Face {
+            data: font.load(Some(&mut catalog.cache))?,
+            index: font.index(),
         })
-        .collect()
+    })
 }
 
 pub fn listed_elsewhere_of<'a>(
@@ -362,24 +347,27 @@ fn listed_families(collection: &mut Collection) -> Vec<(String, Vec<FontInfo>)> 
         .collect()
 }
 
-/// The faces whose font names a family other than the one they are listed under, in family
-/// name order, so the faces found for a family come in the same order on every launch.
+/// The faces whose font names a family other than the one they are listed under, by each family
+/// it names, in family name order, so the faces found for a family come in the same order on
+/// every launch.
 pub fn index_listed_elsewhere<Font>(
     mut families: Vec<(String, Vec<Font>)>,
-    named_family: impl Fn(&Font) -> Option<String>,
+    named_families: impl Fn(&Font) -> Vec<String>,
 ) -> Vec<ListedElsewhere> {
     families.sort_by(|a, b| a.0.cmp(&b.0));
     let mut index = Vec::new();
     for (listed, fonts) in families {
         for (position, font) in fonts.iter().enumerate() {
-            if let Some(family) =
-                named_family(font).filter(|family| spelling(family) != spelling(&listed))
-            {
-                index.push(ListedElsewhere {
-                    family,
-                    listed: listed.clone(),
-                    position,
-                });
+            let mut named = named_families(font);
+            named.dedup_by(|a, b| spelling(a) == spelling(b));
+            for family in named {
+                if spelling(&family) != spelling(&listed) {
+                    index.push(ListedElsewhere {
+                        family,
+                        listed: listed.clone(),
+                        position,
+                    });
+                }
             }
         }
     }
@@ -392,56 +380,7 @@ mod tests {
     use super::*;
 
     fn face(weight: f32, italic: bool) -> FaceTraits {
-        FaceTraits {
-            weight,
-            italic,
-            weight_axis: None,
-            normal_width: true,
-        }
-    }
-
-    #[test]
-    fn chooses_the_exact_weight_and_slant() {
-        let faces = [
-            face(400.0, false),
-            face(400.0, true),
-            face(700.0, false),
-            face(700.0, true),
-        ];
-        assert_eq!(choose_face(&faces, 700.0, true), Some(3));
-        assert_eq!(choose_face(&faces, 400.0, false), Some(0));
-    }
-
-    #[test]
-    fn does_not_substitute_a_nearby_static_weight() {
-        assert_eq!(choose_face(&[face(400.0, false)], 700.0, false), None);
-        assert_eq!(choose_face(&[face(400.0, true)], 400.0, false), None);
-    }
-
-    #[test]
-    fn chooses_static_faces_by_the_style_they_are_listed_under() {
-        assert_eq!(choose_face(&[face(450.0, false)], 400.0, false), Some(0));
-        assert_eq!(choose_face(&[face(450.0, false)], 500.0, false), None);
-        assert_eq!(choose_face(&[face(510.0, false)], 500.0, false), Some(0));
-    }
-
-    #[test]
-    fn uses_a_variable_face_whose_weight_axis_covers_the_request() {
-        let variable = FaceTraits {
-            weight_axis: Some((1.0, 1000.0)),
-            ..face(400.0, false)
-        };
-        let italic = FaceTraits {
-            italic: true,
-            ..variable
-        };
-        assert_eq!(choose_face(&[variable, italic], 500.0, false), Some(0));
-        assert_eq!(choose_face(&[variable, italic], 700.0, true), Some(1));
-        let narrow = FaceTraits {
-            weight_axis: Some((300.0, 600.0)),
-            ..variable
-        };
-        assert_eq!(choose_face(&[narrow], 700.0, false), None);
+        FaceTraits { weight, italic }
     }
 
     fn listed(family: &str, listed: &str, position: usize) -> ListedElsewhere {
@@ -466,7 +405,7 @@ mod tests {
 
     #[test]
     fn indexes_faces_named_for_another_family_in_family_name_order() {
-        let family_of = |named: &&str| Some(named.to_string());
+        let family_of = |named: &&str| vec![named.to_string()];
         let families = |order: [usize; 2]| {
             let all = [
                 ("Acme Sans Demi", vec!["Acme Sans"]),
@@ -496,6 +435,7 @@ mod tests {
 
     fn named(style: &str) -> FaceNames {
         FaceNames {
+            legacy_family: None,
             family: None,
             style: Some(style.to_string()),
             instances: Vec::new(),
@@ -503,102 +443,9 @@ mod tests {
     }
 
     #[test]
-    fn chooses_a_static_face_by_its_own_name() {
-        let faces = [
-            (face(400.0, false), named("Roman")),
-            (face(350.0, false), named("Book")),
-            (face(700.0, false), named("Condensed Bold")),
-            (face(700.0, false), named("Bold")),
-        ];
-        assert_eq!(choose_named_face(&faces, "Book"), Some(1));
-        assert_eq!(choose_named_face(&faces, "condensed bold"), Some(2));
-        // A weight name falls back to that weight's face; another name is that face or none.
-        assert_eq!(choose_named_face(&faces, "Regular"), Some(0));
-        assert_eq!(choose_named_face(&faces, "Heavy"), None);
-    }
-
-    #[test]
-    fn chooses_the_normal_width_face_for_a_weight_only_style() {
-        let faces = [
-            (face(600.0, false), named("Compressed Demi")),
-            (face(600.0, false), named("Condensed Demi")),
-            (face(600.0, false), named("Demi")),
-            (face(600.0, false), named("Wide Demi")),
-        ];
-        assert_eq!(choose_named_face(&faces, "SemiBold"), Some(2));
-        let only_width = [
-            (face(400.0, false), named("Book")),
-            (face(600.0, false), named("Condensed Demi")),
-        ];
-        assert_eq!(choose_named_face(&only_width, "SemiBold"), Some(1));
-        let narrow = FaceTraits {
-            normal_width: false,
-            ..face(600.0, false)
-        };
-        let by_width_class = [
-            (narrow, named("Demi")),
-            (face(600.0, false), named("Text Demi")),
-        ];
-        assert_eq!(choose_named_face(&by_width_class, "SemiBold"), Some(1));
-    }
-
-    #[test]
-    fn chooses_a_variable_face_by_one_of_its_instances() {
-        let variable = FaceNames {
-            family: None,
-            style: Some("Regular".to_string()),
-            instances: vec![
-                NamedInstance {
-                    name: "Bold".to_string(),
-                    weight: Some(700.0),
-                },
-                NamedInstance {
-                    name: "Condensed Bold".to_string(),
-                    weight: Some(700.0),
-                },
-            ],
-        };
-        let faces = [(face(400.0, false), variable)];
-        assert_eq!(choose_named_face(&faces, "Condensed Bold"), Some(0));
-        assert_eq!(choose_named_face(&faces, "Condensed Black"), None);
-    }
-
-    #[test]
-    fn loads_a_variable_face_by_its_own_name_beside_its_instances() {
-        let variable = FaceNames {
-            family: None,
-            style: Some("Text".to_string()),
-            instances: vec![NamedInstance {
-                name: "Display".to_string(),
-                weight: Some(400.0),
-            }],
-        };
-        let faces = [(face(400.0, false), variable)];
-        assert_eq!(choose_named_face(&faces, "Text"), Some(0));
-        assert_eq!(choose_named_face(&faces, "Display"), Some(0));
-    }
-
-    #[test]
-    fn loads_the_font_the_listing_takes_a_name_from() {
-        // An earlier variable font lists "Display" as an instance; a later font is named so.
-        let variable = FaceNames {
-            family: None,
-            style: Some("Text".to_string()),
-            instances: vec![NamedInstance {
-                name: "Display".to_string(),
-                weight: Some(700.0),
-            }],
-        };
-        let faces = [
-            (face(400.0, false), variable),
-            (face(700.0, false), named("Display")),
-        ];
-        assert_eq!(choose_named_face(&faces, "Display"), Some(0));
-    }
-
-    #[test]
     fn keeps_a_variable_face_s_default_when_no_instance_names_it() {
         let variable = FaceNames {
+            legacy_family: None,
             family: None,
             style: Some("Text".to_string()),
             instances: vec![NamedInstance {
@@ -616,6 +463,7 @@ mod tests {
     #[test]
     fn one_scan_lists_families_and_the_faces_listed_under_another_family() {
         let names = |family: Option<&str>, style: &str| FaceNames {
+            legacy_family: None,
             family: family.map(String::from),
             ..named(style)
         };
@@ -663,6 +511,7 @@ mod tests {
     fn lists_faces_under_the_family_their_font_names_once_each() {
         let variable = |listed: &str| {
             let names = FaceNames {
+                legacy_family: None,
                 family: Some("Segoe UI Variable".to_string()),
                 style: Some("Regular".to_string()),
                 instances: ["Bold Display", "Regular", "Light Small"]
@@ -707,6 +556,7 @@ mod tests {
     #[test]
     fn lists_a_variable_face_by_its_instances_and_a_static_one_by_its_name() {
         let variable = FaceNames {
+            legacy_family: None,
             family: None,
             style: Some("Retina".to_string()),
             instances: vec![NamedInstance {

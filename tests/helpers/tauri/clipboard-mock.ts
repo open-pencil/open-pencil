@@ -27,7 +27,7 @@ const APP_COMMAND_RESULTS: Record<string, unknown> = {
   take_pending_open: [],
   take_pending_rooms: [],
   credential_status: 'missing',
-  load_system_font: null,
+  family_faces: { faces: [], unsupported: false },
   set_native_menu_checked: null,
   'plugin:event|listen': null,
   'plugin:event|unlisten': null,

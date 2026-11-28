@@ -27,6 +27,9 @@ pub struct FaceNames {
     /// The family the font names: its typographic family (name ID 16), which keeps every
     /// weight, width, and optical size in one family, as Figma names it, else its legacy one.
     pub family: Option<String>,
+    /// The legacy family (name ID 1), under which Windows lists a face beyond regular, bold, and
+    /// italic as a family of its own ("Segoe UI Semibold").
+    pub legacy_family: Option<String>,
     pub style: Option<String>,
     pub instances: Vec<NamedInstance>,
 }
@@ -95,6 +98,7 @@ pub fn face_names(data: &[u8], index: u32) -> FaceNames {
         .unwrap_or_default();
     FaceNames {
         family,
+        legacy_family: name_string(&name, NameId::FAMILY_NAME),
         style,
         instances,
     }

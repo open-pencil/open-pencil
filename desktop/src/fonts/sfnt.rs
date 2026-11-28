@@ -1,5 +1,6 @@
 //! Byte-level knowledge of OpenType font files, independent of how fonts are discovered.
 
+use read_fonts::types::Tag;
 use read_fonts::FontRef;
 use std::io::{Read, Seek, SeekFrom};
 
@@ -14,21 +15,44 @@ fn read_array<const N: usize>(reader: &mut impl Read) -> Option<[u8; N]> {
     Some(bytes)
 }
 
-/// Returns font data whose first table directory is face `index`, which renderers that read only
-/// the first face of a collection (CanvasKit) accept. Table offsets in a collection are absolute,
-/// so the tables themselves stay where they are.
-pub fn standalone_face(data: &[u8], index: u32) -> Option<Vec<u8>> {
+/// The tables the frontend describes a face from (`FACE_DESCRIPTION_TABLES` in Core): its names,
+/// weight, width, slant, and variation axes.
+const DESCRIPTION_TABLES: [&[u8; 4]; 4] = [b"name", b"OS/2", b"head", b"fvar"];
+
+/// A font of only face `index`'s description tables, each starting on a four-byte boundary, so
+/// the frontend reads the face's names and traits as it reads any font's, without its outlines.
+pub fn description_tables(data: &[u8], index: u32) -> Option<Vec<u8>> {
     let face = FontRef::from_index(data, index).ok()?;
-    if face.ttc_index().is_none() {
-        return Some(data.to_vec());
+    let tables: Vec<(&[u8; 4], &[u8])> = DESCRIPTION_TABLES
+        .iter()
+        .filter_map(|tag| Some((*tag, face.table_data(Tag::new(tag))?.as_bytes())))
+        .collect();
+    let mut font = Vec::new();
+    font.extend(0x0001_0000u32.to_be_bytes());
+    font.extend((tables.len() as u16).to_be_bytes());
+    font.extend([0; 6]);
+    let mut at = OFFSET_TABLE_SIZE + tables.len() * TABLE_RECORD_SIZE;
+    for (tag, bytes) in &tables {
+        font.extend(*tag);
+        font.extend([0; 4]);
+        font.extend(u32::try_from(at).ok()?.to_be_bytes());
+        font.extend(u32::try_from(bytes.len()).ok()?.to_be_bytes());
+        at += bytes.len().div_ceil(4) * 4;
     }
-    let directory = face.table_directory();
-    let size = OFFSET_TABLE_SIZE + directory.num_tables() as usize * TABLE_RECORD_SIZE;
-    let mut standalone = data.to_vec();
-    standalone
-        .get_mut(..size)?
-        .copy_from_slice(directory.offset_data().as_bytes().get(..size)?);
-    Some(standalone)
+    for (_, bytes) in &tables {
+        font.extend(*bytes);
+        font.resize(font.len().div_ceil(4) * 4, 0);
+    }
+    Some(font)
+}
+
+/// Whether face `index` stores outlines in a table the renderer draws.
+pub fn has_drawable_outlines(data: &[u8], index: u32) -> bool {
+    FontRef::from_index(data, index).is_ok_and(|face| {
+        OUTLINE_TABLES
+            .iter()
+            .any(|tag| face.table_data(Tag::new(tag)).is_some())
+    })
 }
 
 /// Returns whether every face in a font file stores outlines only in a table the renderer cannot
@@ -118,21 +142,33 @@ mod tests {
     }
 
     #[test]
-    fn moves_the_requested_face_to_the_front_of_a_collection() {
-        let first = face(&[b"cmap", b"glyf"]);
-        let second = face(&[b"CFF ", b"name", b"OS/2"]);
-        let data = collection(&[first, second.clone()]);
-
-        let standalone = standalone_face(&data, 1).unwrap();
-        assert_eq!(standalone.len(), data.len());
-        assert_eq!(&standalone[..second.len()], &second[..]);
-        assert_eq!(standalone_face(&data, 2), None);
+    fn keeps_only_a_face_s_description_tables() {
+        let inter = include_bytes!("../../../packages/core/assets/Inter-SemiBold.ttf");
+        let font = description_tables(inter, 0).unwrap();
+        let described = FontRef::new(&font).unwrap();
+        let tags: Vec<_> = described
+            .table_directory()
+            .table_records()
+            .iter()
+            .map(|record| record.tag())
+            .collect();
+        assert_eq!(
+            tags,
+            [Tag::new(b"name"), Tag::new(b"OS/2"), Tag::new(b"head")]
+        );
+        let original = FontRef::new(inter).unwrap();
+        assert_eq!(
+            described.table_data(Tag::new(b"name")).unwrap().as_bytes(),
+            original.table_data(Tag::new(b"name")).unwrap().as_bytes()
+        );
+        assert_eq!(description_tables(b"not a font", 0), None);
     }
 
     #[test]
-    fn keeps_single_fonts_unchanged() {
-        let single = face(&[b"cmap", b"glyf"]);
-        assert_eq!(standalone_face(&single, 0), Some(single.clone()));
-        assert_eq!(standalone_face(&single, 1), None);
+    fn tells_drawable_faces_from_hvgl_ones() {
+        let inter = include_bytes!("../../../packages/core/assets/Inter-SemiBold.ttf");
+        assert!(has_drawable_outlines(inter, 0));
+        assert!(!has_drawable_outlines(&face(&[b"cmap", b"hvgl"]), 0));
+        assert!(!has_drawable_outlines(b"not a font", 0));
     }
 }

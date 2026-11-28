@@ -18,7 +18,7 @@ use credentials::{
     credential_access_paused, credential_read, credential_remove, credential_retry_access,
     credential_status, credential_store_availability, credential_write,
 };
-use fonts::{list_system_fonts, load_system_font};
+use fonts::{face_description, family_faces, list_system_fonts, load_face};
 use launch::args;
 use menu::events::handle_menu_event;
 use menu::{
@@ -116,7 +116,9 @@ pub fn run() {
             system::opener::take_native_test_opened_urls,
             launch::paths::path_matches_suffix,
             list_system_fonts,
-            load_system_font,
+            family_faces,
+            face_description,
+            load_face,
             icons::sf_symbols_catalogue,
             icons::sf_symbols_render,
             proxy_http_request,

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test, vi } from 'bun:test'
+import { readFile } from 'node:fs/promises'
 
 import { fontManager } from '@open-pencil/core/text'
+import { FONT_FIXTURES } from '@open-pencil/test-support/fonts/files'
 
 import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
 
@@ -33,24 +35,32 @@ describe('Tauri font helpers', () => {
     await expect(listFonts()).resolves.toEqual([{ family: 'System UI', faces: SYSTEM_UI_FACES }])
   })
 
-  test('loads system font bytes and registers the face', async () => {
+  test('loads the face the desktop lists for a family and registers it', async () => {
+    const font = new Uint8Array(await readFile(FONT_FIXTURES.cjk)).buffer
+    const handle = { generation: 0, listed: 'Noto Sans CJK SC', position: 0 }
+    const calls: string[] = []
     await mockTauriIPC((cmd, args) => {
-      expect(cmd).toBe('load_system_font')
-      expect(args).toEqual({ family: 'System UI', style: 'Bold Italic' })
-      return new Uint8Array([1, 2, 3, 4]).buffer
+      calls.push(cmd)
+      if (cmd === 'family_faces') {
+        expect(args).toEqual({ family: 'Noto Sans CJK SC', elsewhere: false })
+        return { faces: [{ handle, index: 0, drawable: true }], unsupported: false }
+      }
+      expect(args).toEqual({ handle })
+      return font
     })
 
     const { loadFont } = await import('@/app/editor/fonts')
-    const buffer = await loadFont('System UI', 'Bold Italic')
+    const buffer = await loadFont('Noto Sans CJK SC', 'Regular')
 
-    expect([...new Uint8Array(buffer ?? new ArrayBuffer(0))]).toEqual([1, 2, 3, 4])
-    expect(fontManager.isStyleLoaded('System UI', 'Bold Italic')).toBe(true)
+    expect(buffer?.byteLength).toBe(font.byteLength)
+    expect(calls).toEqual(['family_faces', 'face_description', 'load_face'])
+    expect(fontManager.isStyleLoaded('Noto Sans CJK SC', 'Regular')).toBe(true)
   })
 
-  test('records installed faces whose outlines cannot be drawn', async () => {
+  test('records a family listed only in outlines that cannot be drawn', async () => {
     await mockTauriIPC((cmd) => {
-      expect(cmd).toBe('load_system_font')
-      throw { code: 'unsupported-format', message: 'Font outlines are in an unsupported format' }
+      expect(cmd).toBe('family_faces')
+      return { faces: [], unsupported: true }
     })
     await import('@/app/editor/fonts')
 
@@ -61,7 +71,7 @@ describe('Tauri font helpers', () => {
 
   test('falls back to font manager loading when the system font command fails', async () => {
     await mockTauriIPC((cmd) => {
-      expect(cmd).toBe('load_system_font')
+      expect(cmd).toBe('family_faces')
       throw new Error('missing system font')
     })
     const fallback = new Uint8Array([9, 8, 7]).buffer

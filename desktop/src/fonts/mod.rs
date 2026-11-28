@@ -46,7 +46,6 @@ pub struct FontLoadError {
 #[serde(rename_all = "kebab-case")]
 enum FontLoadErrorCode {
     NotFound,
-    UnsupportedFormat,
     Failed,
 }
 
@@ -56,41 +55,98 @@ impl FontLoadError {
     }
 }
 
-fn load_system_font_blocking(family: String, style: String) -> Result<Vec<u8>, FontLoadError> {
-    let Some(face) = catalog::load_face(&family, &style) else {
-        #[cfg(target_os = "macos")]
-        if macos::family_has_only_unsupported_outlines(&family) {
-            return Err(FontLoadError::new(
-                FontLoadErrorCode::UnsupportedFormat,
-                format!("Font outlines are in an unsupported format: {family}"),
-            ));
-        }
-        return Err(FontLoadError::new(
-            FontLoadErrorCode::NotFound,
-            format!("Font face not found: {family} {style}"),
-        ));
-    };
-    sfnt::standalone_face(face.data.as_ref(), face.index).ok_or_else(|| {
-        FontLoadError::new(
-            FontLoadErrorCode::Failed,
-            format!("Font data is malformed: {family} {style}"),
-        )
-    })
+/// A face the frontend may choose for a family: its handle, its place in its file, which the
+/// frontend stands alone at (`standaloneFace`), and whether its outlines draw.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListedFace {
+    handle: catalog::FaceHandle,
+    index: u32,
+    drawable: bool,
 }
 
+/// The faces listed for a family, and whether macOS lists the family only in outlines the
+/// renderer cannot draw, which the catalog leaves out (PingFang on macOS 15 and later).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FamilyFaces {
+    faces: Vec<ListedFace>,
+    unsupported: bool,
+}
+
+fn family_faces_blocking(family: String, elsewhere: bool) -> FamilyFaces {
+    let faces: Vec<ListedFace> = catalog::family_faces(&family, elsewhere)
+        .into_iter()
+        .map(|(handle, face)| ListedFace {
+            drawable: sfnt::has_drawable_outlines(face.data.as_ref(), face.index),
+            index: face.index,
+            handle,
+        })
+        .collect();
+    #[cfg(target_os = "macos")]
+    let unsupported = faces.is_empty() && macos::family_has_only_unsupported_outlines(&family);
+    #[cfg(not(target_os = "macos"))]
+    let unsupported = false;
+    FamilyFaces { faces, unsupported }
+}
+
+/// The faces the platform lists under `family`, and with `elsewhere` also those listed under
+/// another family whose font names it, for the frontend to choose among (`chooseInstalledFace`).
 #[tauri::command]
-pub async fn load_system_font(
-    family: String,
-    style: String,
+pub async fn family_faces(family: String, elsewhere: bool) -> FamilyFaces {
+    tauri::async_runtime::spawn_blocking(move || family_faces_blocking(family, elsewhere))
+        .await
+        .unwrap_or(FamilyFaces {
+            faces: Vec::new(),
+            unsupported: false,
+        })
+}
+
+fn not_found(handle: &catalog::FaceHandle) -> FontLoadError {
+    FontLoadError::new(
+        FontLoadErrorCode::NotFound,
+        format!("Font face is no longer installed: {handle:?}"),
+    )
+}
+
+async fn blocking_font_read(
+    read: impl FnOnce() -> Result<Vec<u8>, FontLoadError> + Send + 'static,
 ) -> Result<tauri::ipc::Response, FontLoadError> {
-    let data =
-        tauri::async_runtime::spawn_blocking(move || load_system_font_blocking(family, style))
-            .await
-            .map_err(|e| {
-                FontLoadError::new(
-                    FontLoadErrorCode::Failed,
-                    format!("Font load task failed: {e}"),
-                )
-            })??;
+    let data = tauri::async_runtime::spawn_blocking(read)
+        .await
+        .map_err(|e| {
+            FontLoadError::new(
+                FontLoadErrorCode::Failed,
+                format!("Font load task failed: {e}"),
+            )
+        })??;
     Ok(tauri::ipc::Response::new(data))
+}
+
+/// The tables a listed face is described from (`describeInstalledFace`), as a font of only those.
+#[tauri::command]
+pub async fn face_description(
+    handle: catalog::FaceHandle,
+) -> Result<tauri::ipc::Response, FontLoadError> {
+    blocking_font_read(move || {
+        let face = catalog::load_handle(&handle).ok_or_else(|| not_found(&handle))?;
+        sfnt::description_tables(face.data.as_ref(), face.index).ok_or_else(|| {
+            FontLoadError::new(
+                FontLoadErrorCode::Failed,
+                format!("Font data is malformed: {handle:?}"),
+            )
+        })
+    })
+    .await
+}
+
+/// The data of the font file that holds a listed face; the frontend stands a collection's face
+/// alone (`standaloneFace`).
+#[tauri::command]
+pub async fn load_face(handle: catalog::FaceHandle) -> Result<tauri::ipc::Response, FontLoadError> {
+    blocking_font_read(move || {
+        let face = catalog::load_handle(&handle).ok_or_else(|| not_found(&handle))?;
+        Ok(face.data.as_ref().to_vec())
+    })
+    .await
 }
