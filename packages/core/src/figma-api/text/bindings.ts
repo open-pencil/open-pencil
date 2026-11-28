@@ -159,7 +159,7 @@ function bindingGroups(node: SceneNode, start: number, end: number) {
   const groups: { start: number; end: number; boundVariables: Record<string, string> }[] = []
   for (const [offset, style] of characterStyles(node, start, end).entries()) {
     const last = groups.at(-1)
-    const boundVariables = style.boundVariables ?? {}
+    const { boundVariables } = style
     if (last && isEqual(last.boundVariables, boundVariables)) last.end++
     else groups.push({ start: start + offset, end: start + offset + 1, boundVariables })
   }
