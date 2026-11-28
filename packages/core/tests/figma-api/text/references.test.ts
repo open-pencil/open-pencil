@@ -566,6 +566,23 @@ describe('range paints bound to colour variables', () => {
     })
   })
 
+  test("keep a range bound to a colour variable following the text's own bindings", () => {
+    const { api, text, collection, brand, black } = branded()
+    const size = api.variables.createVariable('size', collection, 'FLOAT')
+    size.setValueForMode(collection.defaultModeId, 28)
+    const spacing = api.variables.createVariable('spacing', collection, 'FLOAT')
+    spacing.setValueForMode(collection.defaultModeId, 2)
+    text.setRangeFills(6, 11, [api.variables.setBoundVariableForPaint(black, 'color', brand)])
+
+    text.setBoundVariable('fontSize', size)
+    text.setRangeBoundVariable(6, 11, 'letterSpacing', spacing)
+
+    const alias = { type: 'VARIABLE_ALIAS', id: size.id }
+    expect(text.getRangeBoundVariable(6, 11, 'fontSize')).toEqual(alias)
+    size.setValueForMode(collection.defaultModeId, 40)
+    expect([text.getRangeFontSize(0, 5), text.getRangeFontSize(6, 11)]).toEqual([40, 40])
+  })
+
   test('drop the variable of a range paint replaced by an unbound one', () => {
     const { api, text, brand, black } = branded()
     text.setRangeFills(6, 11, [api.variables.setBoundVariableForPaint(black, 'color', brand)])
