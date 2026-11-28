@@ -30,6 +30,9 @@ const LOOK = [
   'boundVariables'
 ] as const satisfies readonly (keyof SceneNode)[]
 
+/** The fields of a layer's size, which an instance keeps as the page laid it out. */
+const SIZES = ['width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight']
+
 /** Where a layer sits in its parent and how it sizes there, which its instance takes over. */
 const PLACEMENT = [
   'x',
@@ -48,10 +51,12 @@ const PLACEMENT = [
  * same layers in the same order, each looking the same.
  */
 function drawsAs(graph: SceneGraph, layer: SceneNode, main: SceneNode, root = true): boolean {
-  // A layer that becomes a component has its strokes' line caps and joins written out.
+  // A layer that becomes a component has its strokes' line caps and joins written out, and an
+  // instance takes its own size, whatever variable the component's comes from.
   const look = (node: SceneNode) => ({
     ...pick(node, LOOK),
-    strokes: node.strokes.map((stroke) => omit(stroke, ['cap', 'join']))
+    strokes: node.strokes.map((stroke) => omit(stroke, ['cap', 'join'])),
+    boundVariables: omit(node.boundVariables, SIZES)
   })
   // The page's element is a frame where the component is the component itself.
   const same = root

@@ -58,6 +58,21 @@ describe('instances a page marks', () => {
     )
   })
 
+  test('size themselves as the page does, whatever variable their component is sized by', async () => {
+    const sized = `<div data-op-component-set="Field">
+      <div data-op-component="State=Default" style="width:var(--field);height:20px;background:#eee"></div>
+    </div>
+    <div id="row" style="display:flex"><div data-op-instance="Field" data-op-variant="State=Default" style="width:300px;height:20px;background:#eee"></div></div>`
+    const { graph } = await readHTMLDocument(sized, {
+      components: true,
+      cssText: ':root { --field: 240px }',
+      variables: { modes: [{ name: 'Default' }] }
+    })
+    const [instance] = graph.getChildren(used(graph, 'row').id)
+    expect(instance.type).toBe('INSTANCE')
+    expect(instance.width).toBe(300)
+  })
+
   test('stay the layers they are where they draw something their variant does not', async () => {
     const icon = '<span style="display:block;width:8px;height:8px;background:red"></span>'
     const graph = await page(
