@@ -137,6 +137,8 @@ provider = "posthog"
 host = "https://eu.i.posthog.com"
 include_ids = true
 
-# Apps such as ChatGPT, Claude, and Grok connect to staging accounts through OAuth.
+# Apps such as ChatGPT, Claude, and Grok connect to staging accounts through OAuth. A document an
+# app creates has no file until an editor saves one, and editors before the first release with
+# hosted MCP (#2330) cannot open it; production turns OAuth on with `minimum_editor_version`.
 [oauth]
 enabled = true
