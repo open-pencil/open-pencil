@@ -1,4 +1,7 @@
+import { isEqual } from 'es-toolkit'
+
 import { getAxisAlignedBoundsInParent, getNodeLocalMatrix } from './coordinate'
+import { copyGeometryPaths } from './copy'
 import type { SceneGraph } from './graph'
 import { isEmptyBoolean } from './layout/flow'
 import { isVisibleMask, maskRuns } from './masks'
@@ -13,9 +16,12 @@ import type { SceneNode } from './types'
  */
 export type GroupFitGraph = Pick<SceneGraph, 'getNode' | 'rootId'>
 
-/** Where a layer sits, with a connector's ends, since a free end is in the parent's axes too. */
+/**
+ * Where a layer sits, with a connector's ends, since a free end is in the parent's axes too, and
+ * a boolean's saved geometry, which it drops when it loses its last operand.
+ */
 type Placement = Pick<SceneNode, 'x' | 'y' | 'width' | 'height'> &
-  Partial<Pick<SceneNode, 'connectorStart' | 'connectorEnd'>>
+  Partial<Pick<SceneNode, 'connectorStart' | 'connectorEnd' | 'fillGeometry' | 'strokeGeometry'>>
 
 /** What `fitEnclosingGroups` changed, so a caller can undo and redo it. */
 export interface GroupFit {
@@ -35,6 +41,13 @@ export interface GroupFitOptions {
 
 function placement(node: SceneNode): Placement {
   const box = { x: node.x, y: node.y, width: node.width, height: node.height }
+  if (node.type === 'BOOLEAN_OPERATION') {
+    return {
+      ...box,
+      fillGeometry: copyGeometryPaths(node.fillGeometry),
+      strokeGeometry: copyGeometryPaths(node.strokeGeometry)
+    }
+  }
   if (node.type !== 'CONNECTOR') return box
   return {
     ...box,
@@ -208,12 +221,35 @@ function fitGroup(
   }
 }
 
-/** A group left without layers goes away; an empty boolean stays, as in Figma. */
-function removeEmptyGroup(graph: SceneGraph, group: SceneNode, fit: GroupFit) {
+/**
+ * A group left without layers goes away. A boolean stays, as in Figma, as a layer of no size at its
+ * parent's origin, without the geometry its operands made.
+ */
+function settleEmptyContainer(graph: SceneGraph, group: SceneNode, fit: GroupFit) {
+  if (group.type === 'BOOLEAN_OPERATION') {
+    collapseEmptyBoolean(graph, group, fit)
+    return
+  }
   if (group.type !== 'GROUP' || !group.parentId) return
   const index = graph.getNode(group.parentId)?.childIds.indexOf(group.id) ?? -1
   fit.removed.push({ node: structuredClone(group), index })
   graph.deleteNode(group.id)
+}
+
+function collapseEmptyBoolean(graph: SceneGraph, boolean: SceneNode, fit: GroupFit) {
+  const before = placement(boolean)
+  const collapsed: Placement = {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    fillGeometry: [],
+    strokeGeometry: []
+  }
+  if (isEqual(before, collapsed)) return
+  if (!fit.before.has(boolean.id)) fit.before.set(boolean.id, before)
+  graph.updateNode(boolean.id, collapsed)
+  fit.after.set(boolean.id, collapsed)
 }
 
 /**
@@ -230,7 +266,7 @@ export function fitEnclosingGroups(
   const fit: GroupFit = { before: new Map(), after: new Map(), removed: [] }
   for (const group of fittedAncestors(graph, parentIds)) {
     const children = graph.getChildren(group.id)
-    if (children.length === 0) removeEmptyGroup(graph, group, fit)
+    if (children.length === 0) settleEmptyContainer(graph, group, fit)
     else fitGroup(graph, group, children, fit, options)
   }
   return fit.before.size === 0 && fit.removed.length === 0 ? null : fit

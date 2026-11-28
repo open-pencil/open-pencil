@@ -13,7 +13,9 @@ import {
   getAxisAlignedWorldBounds
 } from '@open-pencil/scene-graph/coordinate'
 import { fitEnclosingGroups, undoGroupFit } from '@open-pencil/scene-graph/group-bounds'
+import { isEmptyBoolean } from '@open-pencil/scene-graph/layout'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { polygonBlob } from '@open-pencil/test-support/geometry'
 
 // Live Figma 126: a group holding a rectangle, then a mask ellipse, then a larger rectangle
@@ -192,6 +194,42 @@ test('a boolean with no operands that keeps its saved fill counts in its group',
   fitEnclosingGroups(graph, [group.id])
   const { x, y, width, height } = graph.getNode(group.id) ?? group
   expect({ x, y, width, height }).toEqual({ x: 0, y: 0, width: 60, height: 40 })
+})
+
+// Live Figma, 2026-11-29: a boolean whose operands are all removed stays as 0,0 0×0 in its parent.
+test('a boolean that loses its last operand drops its saved fill and box until undone', () => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const fillGeometry = [
+    {
+      windingRule: 'NONZERO' as const,
+      commandsBlob: polygonBlob([
+        { x: 0, y: 0 },
+        { x: 40, y: 0 },
+        { x: 40, y: 40 }
+      ])
+    }
+  ]
+  const boolean = graph.createNode('BOOLEAN_OPERATION', pageId, {
+    x: 200,
+    y: 100,
+    width: 40,
+    height: 40,
+    fillGeometry
+  })
+  const operand = graph.createNode('RECTANGLE', boolean.id, { width: 40, height: 40 })
+  const placed = () => {
+    const { x, y, width, height, fillGeometry: fill } = graph.getNode(boolean.id) ?? boolean
+    return { x, y, width, height, fills: fill.length }
+  }
+
+  graph.deleteNode(operand.id)
+  const fit = expectDefined(fitEnclosingGroups(graph, [boolean.id]), 'fit')
+
+  expect(placed()).toEqual({ x: 0, y: 0, width: 0, height: 0, fills: 0 })
+  expect(isEmptyBoolean(graph.getNode(boolean.id) ?? boolean)).toBe(true)
+  undoGroupFit(graph, fit)
+  expect(placed()).toEqual({ x: 200, y: 100, width: 40, height: 40, fills: 1 })
 })
 
 test('an empty boolean mask still hides the layers above it from its group', () => {
