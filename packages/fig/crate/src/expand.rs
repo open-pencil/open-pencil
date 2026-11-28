@@ -6,6 +6,11 @@
 //! do to it is kept as steps, each naming the entry whose fields it applies, which stay in the
 //! message until [`crate::properties`] reads them.
 
+#![expect(
+    clippy::cast_possible_truncation,
+    reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
+)]
+
 use crate::index::{
     DELETED_STYLE, GuidMap, Index, NO_GUID, NONE, Run, SLOT_CONTENT, STATE_GROUP, Value,
 };
@@ -185,18 +190,18 @@ impl<'a> Expansion<'a> {
     }
 
     /// Expands a page: its layers, leaving out the slot content frames kept on it.
-    pub fn page(index: &'a Index, page: u32) -> Expansion<'a> {
+    pub fn page(index: &'a Index, page: u32) -> Self {
         Expansion::from(index, page, page)
     }
 
     /// Expands a component or an instance on its own, as the reader's `interpretComponent` and
     /// `interpretInstance` do. `record` must be a position in `index`, as
     /// `Document::expand_record` checks.
-    pub(crate) fn record(index: &'a Index, record: u32) -> Expansion<'a> {
+    pub(crate) fn record(index: &'a Index, record: u32) -> Self {
         Expansion::from(index, record, NONE)
     }
 
-    fn from(index: &'a Index, root: u32, page: u32) -> Expansion<'a> {
+    fn from(index: &'a Index, root: u32, page: u32) -> Self {
         let mut expansion = Expansion {
             index,
             page,
@@ -302,7 +307,10 @@ impl<'a> Expansion<'a> {
     /// Expands one record. Returns false for an instance left out because its component would
     /// contain itself. With `merge`, the record is a component standing in as an instance's
     /// base, whose children become that occurrence's children.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one recursive step carries the whole occurrence it expands"
+    )]
     fn expand(
         &mut self,
         record: u32,

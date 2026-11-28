@@ -28,13 +28,13 @@ impl std::error::Error for Error {}
 
 impl de::Error for Error {
     fn custom<T: fmt::Display>(message: T) -> Self {
-        Error(message.to_string())
+        Self(message.to_string())
     }
 }
 
 impl From<Malformed> for Error {
     fn from(_: Malformed) -> Self {
-        Error(String::from(
+        Self(String::from(
             "the message ends early or does not match its schema",
         ))
     }
@@ -60,10 +60,11 @@ pub fn from_message_where<'a, T: de::Deserialize<'a>>(
     keep: &dyn Fn(usize) -> bool,
 ) -> Result<T, Error> {
     let mut reader = Reader::at(data, at);
+    let ty = i32::try_from(definition).map_err(|_| Error::from(Malformed))?;
     T::deserialize(Decoder {
         reader: &mut reader,
         schema,
-        ty: definition as i32,
+        ty,
         array: false,
         keep: Some(keep),
     })
@@ -111,9 +112,9 @@ impl<'r, 'a> Decoder<'r, 'a> {
             INT64 => {
                 let value = reader.varuint64()?;
                 visitor.visit_i64(if value & 1 == 0 {
-                    (value >> 1) as i64
+                    (value >> 1).cast_signed()
                 } else {
-                    !(value >> 1) as i64
+                    (!(value >> 1)).cast_signed()
                 })
             }
             UINT64 => visitor.visit_u64(reader.varuint64()?),
@@ -554,7 +555,10 @@ mod tests {
         );
         let lists: Lists = from_message(&schema, &message, 0, 2).unwrap();
         assert_eq!(lists.l, Some(vec![7, 8]));
-        assert_eq!(lists.d.map(|bytes| bytes.into_vec()), Some(vec![9, 9]));
+        assert_eq!(
+            lists.d.map(serde_bytes::ByteBuf::into_vec),
+            Some(vec![9, 9])
+        );
         // A member the schema does not name, and a message cut short.
         let unnamed: Partial = from_message(&schema, &[1, 9, 0], 0, 2).unwrap();
         assert_eq!(unnamed.k, Some(Kind::Unlisted));

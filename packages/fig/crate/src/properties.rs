@@ -9,6 +9,11 @@
 //! moves its layers by their own constraints and sizes. Every other field is replayed for one
 //! occurrence when it is asked for.
 
+#![expect(
+    clippy::cast_possible_truncation,
+    reason = "positions within an expansion, and a GUID's halves"
+)]
+
 mod cleared;
 mod geometry;
 mod maps;
@@ -127,9 +132,9 @@ const PREPARED_FIELDS: &[NodeField] = &[
 /// Whether a layer applies a field of its entry.
 fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
-    let kept = !(only & INHERITED != 0 && UNINHERITED.contains(&field))
-        && !(only & SWAPPED_PAINT != 0
-            && matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
+    let kept = (only & INHERITED == 0 || !UNINHERITED.contains(&field))
+        && (only & SWAPPED_PAINT == 0
+            || !matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
         && (only & SCALED == 0 || SCALED_FIELDS.contains(&field))
         && (only & SIZE == 0 || field == NodeField::Size)
         && (only & MODES == 0 || field == NodeField::VariableModeBySetMap);
@@ -193,7 +198,7 @@ impl<'a> Properties<'a> {
         index: &'a Index,
         schema: &'a Schema,
         message: &'a [u8],
-    ) -> crate::Result<Properties<'a>> {
+    ) -> crate::Result<Self> {
         let count = expansion.occurrences.len();
         let group = |key: &dyn Fn(&Step) -> Option<u32>| {
             let mut start = vec![0u32; count + 1];

@@ -2,6 +2,13 @@
 //! crate (for example with `samply record`). It also counts how many entry layers repeat.
 //!
 //! usage: cargo run --release --example timing -- <file.fig> [repeat]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stdout,
+    reason = "a profiling tool run by hand, which stops on a bad file and prints its timings"
+)]
+
 use std::time::Instant;
 
 fn main() {
@@ -56,7 +63,7 @@ fn main() {
             prepare += at.elapsed().as_secs_f64();
             let at = Instant::now();
             for o in 0..exp.occurrences.len() {
-                let p = props.of(o as u32).unwrap();
+                let p = props.of(u32::try_from(o).unwrap()).unwrap();
                 bytes += std::mem::size_of_val(&p);
                 std::hint::black_box(p);
             }

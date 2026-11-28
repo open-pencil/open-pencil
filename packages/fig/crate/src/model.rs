@@ -3,7 +3,13 @@
 //! out is `None`; an enum member this schema does not list is `Unlisted`, by the name the
 //! file's own schema gives it.
 
-#![allow(clippy::all, missing_docs)]
+#![allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::nursery,
+    clippy::restriction,
+    missing_docs
+)]
 
 use std::borrow::Cow;
 
