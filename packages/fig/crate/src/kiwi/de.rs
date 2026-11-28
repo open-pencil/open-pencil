@@ -50,14 +50,14 @@ pub fn from_message<'a, T: de::Deserialize<'a>>(
     from_message_where(schema, data, at, definition, &|_| true)
 }
 
-/// `from_message` for only the message's fields `keep` accepts by name: the rest are skipped in
-/// the bytes as if the message left them out.
+/// `from_message` for only the message's fields `keep` accepts, by their position in the file's
+/// definition of the message: the rest are skipped in the bytes as if the message left them out.
 pub fn from_message_where<'a, T: de::Deserialize<'a>>(
     schema: &'a Schema,
     data: &'a [u8],
     at: usize,
     definition: usize,
-    keep: &dyn Fn(&str) -> bool,
+    keep: &dyn Fn(usize) -> bool,
 ) -> Result<T, Error> {
     let mut reader = Reader::at(data, at);
     T::deserialize(Decoder {
@@ -77,7 +77,7 @@ struct Decoder<'r, 'a> {
     array: bool,
     /// Which of a message's fields to read; the others are skipped. Only the outermost message
     /// is filtered.
-    keep: Option<&'r dyn Fn(&str) -> bool>,
+    keep: Option<&'r dyn Fn(usize) -> bool>,
 }
 
 impl<'a> Decoder<'_, 'a> {
@@ -418,7 +418,7 @@ enum Shape<'r, 'a> {
     /// rejects skipped.
     Message {
         field: Option<&'a Field>,
-        keep: Option<&'r dyn Fn(&str) -> bool>,
+        keep: Option<&'r dyn Fn(usize) -> bool>,
     },
 }
 
@@ -447,8 +447,8 @@ impl<'a> Fields<'_, 'a> {
                     self.done = true;
                     return Ok(None);
                 }
-                let (_, found) = self.definition.field_by_id(id)?;
-                if keep.is_none_or(|keep| keep(&found.name)) {
+                let (at, found) = self.definition.field_by_id(id)?;
+                if keep.is_none_or(|keep| keep(at)) {
                     *field = Some(found);
                     return Ok(Some(found));
                 }
@@ -607,7 +607,7 @@ mod tests {
         let extra = extra.k.unwrap();
         assert_eq!(
             extra,
-            crate::model::BlendMode::Unlisted("EXTRA_BLEND".into())
+            crate::model::BlendMode::Unlisted(Box::new("EXTRA_BLEND".into()))
         );
         assert_eq!(serde_json::to_string(&extra).unwrap(), r#""EXTRA_BLEND""#);
     }

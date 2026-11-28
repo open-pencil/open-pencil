@@ -103,6 +103,27 @@ const STRUCTURAL_FIELDS: &[NodeField] = &[
     NodeField::ComponentPropAssignments,
 ];
 
+/// The fields preparing a record writes besides its style references: what the styles it names
+/// give it, the bindings a deleted text style leaves it, and property references from its map.
+const PREPARED_FIELDS: &[NodeField] = &[
+    NodeField::FillPaints,
+    NodeField::StrokePaints,
+    NodeField::Effects,
+    NodeField::LayoutGrids,
+    NodeField::FontSize,
+    NodeField::FontName,
+    NodeField::LineHeight,
+    NodeField::LetterSpacing,
+    NodeField::TextDecoration,
+    NodeField::TextCase,
+    NodeField::ParagraphSpacing,
+    NodeField::ParagraphIndent,
+    NodeField::ListSpacing,
+    NodeField::LeadingTrim,
+    NodeField::ParameterConsumptionMap,
+    NodeField::ComponentPropRefs,
+];
+
 /// Whether a layer applies a field of its entry.
 fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
@@ -157,6 +178,8 @@ pub struct Properties<'a> {
     scales: Vec<u32>,
     pub geometry: Vec<Geometry>,
     assets: references::Assets<'a>,
+    /// The model's field for each field of the file's `NodeChange`, by position.
+    node_fields: Vec<Option<NodeField>>,
     /// Whole records prepared as the reader prepares them, by record: styles, and the records
     /// a claim clearing a style is completed from.
     prepared: RefCell<HashMap<u32, Rc<NodeChange>>>,
@@ -211,6 +234,11 @@ impl<'a> Properties<'a> {
             scales,
             geometry: Vec::new(),
             assets: references::Assets::new(index, message),
+            node_fields: schema.definitions[index.ids.node_change]
+                .fields
+                .iter()
+                .map(|field| NodeField::from_name(&field.name))
+                .collect(),
             prepared: RefCell::new(HashMap::new()),
             preparing: RefCell::new(Vec::new()),
         };
@@ -258,15 +286,20 @@ impl<'a> Properties<'a> {
             self.message,
             span.start as usize,
             self.index.ids.node_change,
-            &|name| {
-                NodeField::from_name(name).is_some_and(|field| {
+            &|at| {
+                self.node_fields[at].is_some_and(|field| {
                     keeps(layer, field) || (!derived && styles::REFERENCES.contains(&field))
                 })
             },
         )
         .map_err(|_| Error::Message)?;
         self.prepare(&mut fields, derived, Some(cleared));
-        fields.retain(|field| keeps(layer, field));
+        // Only the fields preparing reads or writes can be ones the layer does not apply.
+        for &field in styles::REFERENCES.iter().chain(PREPARED_FIELDS) {
+            if !keeps(layer, field) {
+                fields.clear(field);
+            }
+        }
         cleared.retain(|&field| keeps(layer, field));
         Ok(fields)
     }

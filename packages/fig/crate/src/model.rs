@@ -38,9 +38,9 @@ pub enum Axis {
     #[serde(rename = "Y")]
     Y,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for Axis {
@@ -48,7 +48,7 @@ impl<'a> Deserialize<'a> for Axis {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "X" => Self::X,
             "Y" => Self::Y,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -60,9 +60,9 @@ pub enum NodePhase {
     #[serde(rename = "REMOVED")]
     Removed,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for NodePhase {
@@ -70,7 +70,7 @@ impl<'a> Deserialize<'a> for NodePhase {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "CREATED" => Self::Created,
             "REMOVED" => Self::Removed,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -86,9 +86,9 @@ pub enum FrameUnits {
     #[serde(rename = "CM")]
     Cm,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for FrameUnits {
@@ -98,7 +98,7 @@ impl<'a> Deserialize<'a> for FrameUnits {
             "INCHES" => Self::Inches,
             "MM" => Self::Mm,
             "CM" => Self::Cm,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -110,9 +110,9 @@ pub enum WindingRule {
     #[serde(rename = "ODD")]
     Odd,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for WindingRule {
@@ -120,7 +120,7 @@ impl<'a> Deserialize<'a> for WindingRule {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NONZERO" => Self::Nonzero,
             "ODD" => Self::Odd,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -258,9 +258,9 @@ pub enum NodeType {
     #[serde(rename = "NATIVE_CODE_LAYER_INSTANCE")]
     NativeCodeLayerInstance,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for NodeType {
@@ -331,7 +331,7 @@ impl<'a> Deserialize<'a> for NodeType {
             "TOOL_INSTANCE" => Self::ToolInstance,
             "CUSTOM_EFFECT_INSTANCE" => Self::CustomEffectInstance,
             "NATIVE_CODE_LAYER_INSTANCE" => Self::NativeCodeLayerInstance,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -399,9 +399,9 @@ pub enum ShapeWithTextType {
     #[serde(rename = "INTERNAL_STORAGE")]
     InternalStorage,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ShapeWithTextType {
@@ -437,7 +437,7 @@ impl<'a> Deserialize<'a> for ShapeWithTextType {
             "OR" => Self::Or,
             "SPEECH_BUBBLE" => Self::SpeechBubble,
             "INTERNAL_STORAGE" => Self::InternalStorage,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -485,9 +485,9 @@ pub enum BlendMode {
     #[serde(rename = "UNSET")]
     Unset,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for BlendMode {
@@ -513,7 +513,7 @@ impl<'a> Deserialize<'a> for BlendMode {
             "COLOR" => Self::Color,
             "LUMINOSITY" => Self::Luminosity,
             "UNSET" => Self::Unset,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -543,9 +543,9 @@ pub enum PaintType {
     #[serde(rename = "CUSTOM")]
     Custom,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for PaintType {
@@ -562,7 +562,7 @@ impl<'a> Deserialize<'a> for PaintType {
             "PATTERN" => Self::Pattern,
             "NOISE" => Self::Noise,
             "CUSTOM" => Self::Custom,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -578,9 +578,9 @@ pub enum ImageScaleMode {
     #[serde(rename = "TILE")]
     Tile,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ImageScaleMode {
@@ -590,7 +590,7 @@ impl<'a> Deserialize<'a> for ImageScaleMode {
             "FIT" => Self::Fit,
             "FILL" => Self::Fill,
             "TILE" => Self::Tile,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -618,9 +618,9 @@ pub enum EffectType {
     #[serde(rename = "CUSTOM")]
     Custom,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for EffectType {
@@ -636,7 +636,7 @@ impl<'a> Deserialize<'a> for EffectType {
             "NOISE" => Self::Noise,
             "GLASS" => Self::Glass,
             "CUSTOM" => Self::Custom,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -656,9 +656,9 @@ pub enum TextCase {
     #[serde(rename = "SMALL_CAPS_FORCED")]
     SmallCapsForced,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TextCase {
@@ -670,7 +670,7 @@ impl<'a> Deserialize<'a> for TextCase {
             "TITLE" => Self::Title,
             "SMALL_CAPS" => Self::SmallCaps,
             "SMALL_CAPS_FORCED" => Self::SmallCapsForced,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -684,9 +684,9 @@ pub enum TextDecoration {
     #[serde(rename = "STRIKETHROUGH")]
     Strikethrough,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TextDecoration {
@@ -695,7 +695,7 @@ impl<'a> Deserialize<'a> for TextDecoration {
             "NONE" => Self::None,
             "UNDERLINE" => Self::Underline,
             "STRIKETHROUGH" => Self::Strikethrough,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -709,9 +709,9 @@ pub enum TextDecorationStyle {
     #[serde(rename = "WAVY")]
     Wavy,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TextDecorationStyle {
@@ -720,7 +720,7 @@ impl<'a> Deserialize<'a> for TextDecorationStyle {
             "SOLID" => Self::Solid,
             "DOTTED" => Self::Dotted,
             "WAVY" => Self::Wavy,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -732,9 +732,9 @@ pub enum LeadingTrim {
     #[serde(rename = "CAP_HEIGHT")]
     CapHeight,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for LeadingTrim {
@@ -742,7 +742,7 @@ impl<'a> Deserialize<'a> for LeadingTrim {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NONE" => Self::None,
             "CAP_HEIGHT" => Self::CapHeight,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -756,9 +756,9 @@ pub enum NumberUnits {
     #[serde(rename = "PERCENT")]
     Percent,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for NumberUnits {
@@ -767,7 +767,7 @@ impl<'a> Deserialize<'a> for NumberUnits {
             "RAW" => Self::Raw,
             "PIXELS" => Self::Pixels,
             "PERCENT" => Self::Percent,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -789,9 +789,9 @@ pub enum ConstraintType {
     #[serde(rename = "FIXED_MAX")]
     FixedMax,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ConstraintType {
@@ -804,7 +804,7 @@ impl<'a> Deserialize<'a> for ConstraintType {
             "SCALE" => Self::Scale,
             "FIXED_MIN" => Self::FixedMin,
             "FIXED_MAX" => Self::FixedMax,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -820,9 +820,9 @@ pub enum StrokeAlign {
     #[serde(rename = "OFFSET")]
     Offset,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StrokeAlign {
@@ -832,7 +832,7 @@ impl<'a> Deserialize<'a> for StrokeAlign {
             "INSIDE" => Self::Inside,
             "OUTSIDE" => Self::Outside,
             "OFFSET" => Self::Offset,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -882,9 +882,9 @@ pub enum StrokeCap {
     #[serde(rename = "ERD_MANY")]
     ErdMany,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StrokeCap {
@@ -911,7 +911,7 @@ impl<'a> Deserialize<'a> for StrokeCap {
             "ERD_ONE_OR_MORE" => Self::ErdOneOrMore,
             "ERD_ONE" => Self::ErdOne,
             "ERD_MANY" => Self::ErdMany,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -925,9 +925,9 @@ pub enum StrokeJoin {
     #[serde(rename = "ROUND")]
     Round,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StrokeJoin {
@@ -936,7 +936,7 @@ impl<'a> Deserialize<'a> for StrokeJoin {
             "MITER" => Self::Miter,
             "BEVEL" => Self::Bevel,
             "ROUND" => Self::Round,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -952,9 +952,9 @@ pub enum BooleanOperation {
     #[serde(rename = "XOR")]
     Xor,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for BooleanOperation {
@@ -964,7 +964,7 @@ impl<'a> Deserialize<'a> for BooleanOperation {
             "INTERSECT" => Self::Intersect,
             "SUBTRACT" => Self::Subtract,
             "XOR" => Self::Xor,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -980,9 +980,9 @@ pub enum TextAlignHorizontal {
     #[serde(rename = "JUSTIFIED")]
     Justified,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TextAlignHorizontal {
@@ -992,7 +992,7 @@ impl<'a> Deserialize<'a> for TextAlignHorizontal {
             "CENTER" => Self::Center,
             "RIGHT" => Self::Right,
             "JUSTIFIED" => Self::Justified,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1006,9 +1006,9 @@ pub enum TextAlignVertical {
     #[serde(rename = "BOTTOM")]
     Bottom,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TextAlignVertical {
@@ -1017,7 +1017,7 @@ impl<'a> Deserialize<'a> for TextAlignVertical {
             "TOP" => Self::Top,
             "CENTER" => Self::Center,
             "BOTTOM" => Self::Bottom,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1031,9 +1031,9 @@ pub enum VectorMirror {
     #[serde(rename = "ANGLE_AND_LENGTH")]
     AngleAndLength,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for VectorMirror {
@@ -1042,7 +1042,7 @@ impl<'a> Deserialize<'a> for VectorMirror {
             "NONE" => Self::None,
             "ANGLE" => Self::Angle,
             "ANGLE_AND_LENGTH" => Self::AngleAndLength,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1351,9 +1351,9 @@ pub enum ImageType {
     #[serde(rename = "DOTLOTTIE")]
     Dotlottie,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ImageType {
@@ -1368,7 +1368,7 @@ impl<'a> Deserialize<'a> for ImageType {
             "WEBM" => Self::Webm,
             "LOTTIE" => Self::Lottie,
             "DOTLOTTIE" => Self::Dotlottie,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1382,9 +1382,9 @@ pub enum ExportConstraintType {
     #[serde(rename = "CONTENT_HEIGHT")]
     ContentHeight,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ExportConstraintType {
@@ -1393,7 +1393,7 @@ impl<'a> Deserialize<'a> for ExportConstraintType {
             "CONTENT_SCALE" => Self::ContentScale,
             "CONTENT_WIDTH" => Self::ContentWidth,
             "CONTENT_HEIGHT" => Self::ContentHeight,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1409,9 +1409,9 @@ pub enum LayoutGridType {
     #[serde(rename = "MAX")]
     Max,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for LayoutGridType {
@@ -1421,7 +1421,7 @@ impl<'a> Deserialize<'a> for LayoutGridType {
             "CENTER" => Self::Center,
             "STRETCH" => Self::Stretch,
             "MAX" => Self::Max,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1433,9 +1433,9 @@ pub enum LayoutGridPattern {
     #[serde(rename = "GRID")]
     Grid,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for LayoutGridPattern {
@@ -1443,7 +1443,7 @@ impl<'a> Deserialize<'a> for LayoutGridPattern {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "STRIPES" => Self::Stripes,
             "GRID" => Self::Grid,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1457,9 +1457,9 @@ pub enum TextAutoResize {
     #[serde(rename = "HEIGHT")]
     Height,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TextAutoResize {
@@ -1468,7 +1468,7 @@ impl<'a> Deserialize<'a> for TextAutoResize {
             "NONE" => Self::None,
             "WIDTH_AND_HEIGHT" => Self::WidthAndHeight,
             "HEIGHT" => Self::Height,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1480,9 +1480,9 @@ pub enum TextTruncation {
     #[serde(rename = "ENDING")]
     Ending,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TextTruncation {
@@ -1490,7 +1490,7 @@ impl<'a> Deserialize<'a> for TextTruncation {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "DISABLED" => Self::Disabled,
             "ENDING" => Self::Ending,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1504,9 +1504,9 @@ pub enum TextWrapStyle {
     #[serde(rename = "PRETTY")]
     Pretty,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TextWrapStyle {
@@ -1515,7 +1515,7 @@ impl<'a> Deserialize<'a> for TextWrapStyle {
             "AUTO" => Self::Auto,
             "BALANCE" => Self::Balance,
             "PRETTY" => Self::Pretty,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1531,9 +1531,9 @@ pub enum StackMode {
     #[serde(rename = "GRID")]
     Grid,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StackMode {
@@ -1543,7 +1543,7 @@ impl<'a> Deserialize<'a> for StackMode {
             "HORIZONTAL" => Self::Horizontal,
             "VERTICAL" => Self::Vertical,
             "GRID" => Self::Grid,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1559,9 +1559,9 @@ pub enum StackAlign {
     #[serde(rename = "BASELINE")]
     Baseline,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StackAlign {
@@ -1571,7 +1571,7 @@ impl<'a> Deserialize<'a> for StackAlign {
             "CENTER" => Self::Center,
             "MAX" => Self::Max,
             "BASELINE" => Self::Baseline,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1591,9 +1591,9 @@ pub enum StackCounterAlign {
     #[serde(rename = "BASELINE")]
     Baseline,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StackCounterAlign {
@@ -1605,7 +1605,7 @@ impl<'a> Deserialize<'a> for StackCounterAlign {
             "STRETCH" => Self::Stretch,
             "AUTO" => Self::Auto,
             "BASELINE" => Self::Baseline,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1627,9 +1627,9 @@ pub enum StackJustify {
     #[serde(rename = "SPACE_EVENLY_CSS")]
     SpaceEvenlyCss,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StackJustify {
@@ -1642,7 +1642,7 @@ impl<'a> Deserialize<'a> for StackJustify {
             "SPACE_BETWEEN" => Self::SpaceBetween,
             "SPACE_AROUND" => Self::SpaceAround,
             "SPACE_EVENLY_CSS" => Self::SpaceEvenlyCss,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1658,9 +1658,9 @@ pub enum GridChildAlign {
     #[serde(rename = "MAX")]
     Max,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for GridChildAlign {
@@ -1670,7 +1670,7 @@ impl<'a> Deserialize<'a> for GridChildAlign {
             "MIN" => Self::Min,
             "CENTER" => Self::Center,
             "MAX" => Self::Max,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1682,9 +1682,9 @@ pub enum GridAutoTracks {
     #[serde(rename = "ROWS")]
     Rows,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for GridAutoTracks {
@@ -1692,7 +1692,7 @@ impl<'a> Deserialize<'a> for GridAutoTracks {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NONE" => Self::None,
             "ROWS" => Self::Rows,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1706,9 +1706,9 @@ pub enum StackSize {
     #[serde(rename = "RESIZE_TO_FIT_WITH_IMPLICIT_SIZE")]
     ResizeToFitWithImplicitSize,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StackSize {
@@ -1717,7 +1717,7 @@ impl<'a> Deserialize<'a> for StackSize {
             "FIXED" => Self::Fixed,
             "RESIZE_TO_FIT" => Self::ResizeToFit,
             "RESIZE_TO_FIT_WITH_IMPLICIT_SIZE" => Self::ResizeToFitWithImplicitSize,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1729,9 +1729,9 @@ pub enum StackPositioning {
     #[serde(rename = "ABSOLUTE")]
     Absolute,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StackPositioning {
@@ -1739,7 +1739,7 @@ impl<'a> Deserialize<'a> for StackPositioning {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "AUTO" => Self::Auto,
             "ABSOLUTE" => Self::Absolute,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1751,9 +1751,9 @@ pub enum StackWrap {
     #[serde(rename = "WRAP")]
     Wrap,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StackWrap {
@@ -1761,7 +1761,7 @@ impl<'a> Deserialize<'a> for StackWrap {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NO_WRAP" => Self::NoWrap,
             "WRAP" => Self::Wrap,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1775,9 +1775,9 @@ pub enum StackCounterAlignContent {
     #[serde(rename = "STRETCH")]
     Stretch,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StackCounterAlignContent {
@@ -1786,7 +1786,7 @@ impl<'a> Deserialize<'a> for StackCounterAlignContent {
             "AUTO" => Self::Auto,
             "SPACE_BETWEEN" => Self::SpaceBetween,
             "STRETCH" => Self::Stretch,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1816,9 +1816,9 @@ pub enum ConnectionType {
     #[serde(rename = "UPDATE_ANIMATION_TIMELINE_STATE")]
     UpdateAnimationTimelineState,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ConnectionType {
@@ -1835,7 +1835,7 @@ impl<'a> Deserialize<'a> for ConnectionType {
             "SET_VARIABLE_MODE" => Self::SetVariableMode,
             "OBJECT_ANIMATION" => Self::ObjectAnimation,
             "UPDATE_ANIMATION_TIMELINE_STATE" => Self::UpdateAnimationTimelineState,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1875,9 +1875,9 @@ pub enum InteractionType {
     #[serde(rename = "MOUSE_LEAVE")]
     MouseLeave,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for InteractionType {
@@ -1899,7 +1899,7 @@ impl<'a> Deserialize<'a> for InteractionType {
             "ON_MEDIA_END" => Self::OnMediaEnd,
             "MOUSE_ENTER" => Self::MouseEnter,
             "MOUSE_LEAVE" => Self::MouseLeave,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -1959,9 +1959,9 @@ pub enum TransitionType {
     #[serde(rename = "SCROLL_ANIMATE")]
     ScrollAnimate,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TransitionType {
@@ -1993,7 +1993,7 @@ impl<'a> Deserialize<'a> for TransitionType {
             "MAGIC_MOVE" => Self::MagicMove,
             "SMART_ANIMATE" => Self::SmartAnimate,
             "SCROLL_ANIMATE" => Self::ScrollAnimate,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2033,9 +2033,9 @@ pub enum EasingType {
     #[serde(rename = "EASE_IN")]
     EaseIn,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for EasingType {
@@ -2057,7 +2057,7 @@ impl<'a> Deserialize<'a> for EasingType {
             "SPRING_PRESET_THREE" => Self::SpringPresetThree,
             "HOLD" => Self::Hold,
             "EASE_IN" => Self::EaseIn,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2075,9 +2075,9 @@ pub enum TextElementGrouping {
     #[serde(rename = "PARAGRAPH")]
     Paragraph,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TextElementGrouping {
@@ -2088,7 +2088,7 @@ impl<'a> Deserialize<'a> for TextElementGrouping {
             "WORD" => Self::Word,
             "LINE" => Self::Line,
             "PARAGRAPH" => Self::Paragraph,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2104,9 +2104,9 @@ pub enum TextElementDelayOrder {
     #[serde(rename = "RANDOM")]
     Random,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TextElementDelayOrder {
@@ -2116,7 +2116,7 @@ impl<'a> Deserialize<'a> for TextElementDelayOrder {
             "RIGHT_LEFT" => Self::RightLeft,
             "CENTER_OUT" => Self::CenterOut,
             "RANDOM" => Self::Random,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2134,9 +2134,9 @@ pub enum TextElementTransformOriginMode {
     #[serde(rename = "PARAGRAPH")]
     Paragraph,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TextElementTransformOriginMode {
@@ -2147,7 +2147,7 @@ impl<'a> Deserialize<'a> for TextElementTransformOriginMode {
             "WORD" => Self::Word,
             "LINE" => Self::Line,
             "PARAGRAPH" => Self::Paragraph,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2163,9 +2163,9 @@ pub enum ScrollDirection {
     #[serde(rename = "BOTH")]
     Both,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ScrollDirection {
@@ -2175,7 +2175,7 @@ impl<'a> Deserialize<'a> for ScrollDirection {
             "HORIZONTAL" => Self::Horizontal,
             "VERTICAL" => Self::Vertical,
             "BOTH" => Self::Both,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2187,9 +2187,9 @@ pub enum ScrollContractedState {
     #[serde(rename = "CONTRACTED")]
     Contracted,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ScrollContractedState {
@@ -2197,7 +2197,7 @@ impl<'a> Deserialize<'a> for ScrollContractedState {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "EXPANDED" => Self::Expanded,
             "CONTRACTED" => Self::Contracted,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2288,9 +2288,9 @@ pub enum ColorSpace {
     #[serde(rename = "CMYK")]
     Cmyk,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ColorSpace {
@@ -2304,7 +2304,7 @@ impl<'a> Deserialize<'a> for ColorSpace {
             "OKLAB" => Self::Oklab,
             "OKLCH" => Self::Oklch,
             "CMYK" => Self::Cmyk,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2414,9 +2414,9 @@ pub enum FontVariantNumericFigure {
     #[serde(rename = "OLDSTYLE")]
     Oldstyle,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for FontVariantNumericFigure {
@@ -2425,7 +2425,7 @@ impl<'a> Deserialize<'a> for FontVariantNumericFigure {
             "NORMAL" => Self::Normal,
             "LINING" => Self::Lining,
             "OLDSTYLE" => Self::Oldstyle,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2439,9 +2439,9 @@ pub enum FontVariantNumericSpacing {
     #[serde(rename = "TABULAR")]
     Tabular,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for FontVariantNumericSpacing {
@@ -2450,7 +2450,7 @@ impl<'a> Deserialize<'a> for FontVariantNumericSpacing {
             "NORMAL" => Self::Normal,
             "PROPORTIONAL" => Self::Proportional,
             "TABULAR" => Self::Tabular,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2464,9 +2464,9 @@ pub enum FontVariantNumericFraction {
     #[serde(rename = "STACKED")]
     Stacked,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for FontVariantNumericFraction {
@@ -2475,7 +2475,7 @@ impl<'a> Deserialize<'a> for FontVariantNumericFraction {
             "NORMAL" => Self::Normal,
             "DIAGONAL" => Self::Diagonal,
             "STACKED" => Self::Stacked,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2497,9 +2497,9 @@ pub enum FontVariantCaps {
     #[serde(rename = "TITLING")]
     Titling,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for FontVariantCaps {
@@ -2512,7 +2512,7 @@ impl<'a> Deserialize<'a> for FontVariantCaps {
             "ALL_PETITE" => Self::AllPetite,
             "UNICASE" => Self::Unicase,
             "TITLING" => Self::Titling,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2526,9 +2526,9 @@ pub enum FontVariantPosition {
     #[serde(rename = "SUPER")]
     Super,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for FontVariantPosition {
@@ -2537,7 +2537,7 @@ impl<'a> Deserialize<'a> for FontVariantPosition {
             "NORMAL" => Self::Normal,
             "SUB" => Self::Sub,
             "SUPER" => Self::Super,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2549,9 +2549,9 @@ pub enum FontStyle {
     #[serde(rename = "ITALIC")]
     Italic,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for FontStyle {
@@ -2559,7 +2559,7 @@ impl<'a> Deserialize<'a> for FontStyle {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NORMAL" => Self::Normal,
             "ITALIC" => Self::Italic,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2571,9 +2571,9 @@ pub enum SemanticWeight {
     #[serde(rename = "BOLD")]
     Bold,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for SemanticWeight {
@@ -2581,7 +2581,7 @@ impl<'a> Deserialize<'a> for SemanticWeight {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NORMAL" => Self::Normal,
             "BOLD" => Self::Bold,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2593,9 +2593,9 @@ pub enum SemanticItalic {
     #[serde(rename = "ITALIC")]
     Italic,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for SemanticItalic {
@@ -2603,7 +2603,7 @@ impl<'a> Deserialize<'a> for SemanticItalic {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NORMAL" => Self::Normal,
             "ITALIC" => Self::Italic,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2625,9 +2625,9 @@ pub enum CodeSnapshotState {
     #[serde(rename = "BUILD_ERROR")]
     BuildError,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CodeSnapshotState {
@@ -2640,7 +2640,7 @@ impl<'a> Deserialize<'a> for CodeSnapshotState {
             "LLM_IN_PROGRESS" => Self::LlmInProgress,
             "STALE" => Self::Stale,
             "BUILD_ERROR" => Self::BuildError,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2658,9 +2658,9 @@ pub enum CachedPreviewStatus {
     #[serde(rename = "ERROR")]
     Error,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CachedPreviewStatus {
@@ -2671,7 +2671,7 @@ impl<'a> Deserialize<'a> for CachedPreviewStatus {
             "COMPLETE" => Self::Complete,
             "FAILED" => Self::Failed,
             "ERROR" => Self::Error,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2683,9 +2683,9 @@ pub enum SnapshotCaptureMode {
     #[serde(rename = "PARTIAL")]
     Partial,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for SnapshotCaptureMode {
@@ -2693,7 +2693,7 @@ impl<'a> Deserialize<'a> for SnapshotCaptureMode {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "FULL" => Self::Full,
             "PARTIAL" => Self::Partial,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2760,9 +2760,9 @@ pub enum CodeObjectType {
     #[serde(rename = "CUSTOM_FILL")]
     CustomFill,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CodeObjectType {
@@ -2777,7 +2777,7 @@ impl<'a> Deserialize<'a> for CodeObjectType {
             "PLUGIN" => Self::Plugin,
             "WEB_LAYER_GENERIC" => Self::WebLayerGeneric,
             "CUSTOM_FILL" => Self::CustomFill,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -2828,9 +2828,9 @@ pub enum LockMode {
     #[serde(rename = "BACKGROUND_ONLY")]
     BackgroundOnly,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for LockMode {
@@ -2839,7 +2839,7 @@ impl<'a> Deserialize<'a> for LockMode {
             "NONE" => Self::None,
             "ALL" => Self::All,
             "BACKGROUND_ONLY" => Self::BackgroundOnly,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -3305,9 +3305,9 @@ pub enum OpenTypeFeature {
     #[serde(rename = "CV99")]
     Cv99,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for OpenTypeFeature {
@@ -3542,7 +3542,7 @@ impl<'a> Deserialize<'a> for OpenTypeFeature {
             "CV97" => Self::Cv97,
             "CV98" => Self::Cv98,
             "CV99" => Self::Cv99,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -4024,9 +4024,9 @@ pub enum InterpolationColorSpace {
     #[serde(rename = "SRGB_LINEAR")]
     SrgbLinear,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for InterpolationColorSpace {
@@ -4037,7 +4037,7 @@ impl<'a> Deserialize<'a> for InterpolationColorSpace {
             "OKLCH" => Self::Oklch,
             "HSL" => Self::Hsl,
             "SRGB_LINEAR" => Self::SrgbLinear,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -4053,9 +4053,9 @@ pub enum InterpolationHueMethod {
     #[serde(rename = "DECREASING")]
     Decreasing,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for InterpolationHueMethod {
@@ -4065,7 +4065,7 @@ impl<'a> Deserialize<'a> for InterpolationHueMethod {
             "LONGER" => Self::Longer,
             "INCREASING" => Self::Increasing,
             "DECREASING" => Self::Decreasing,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -4079,9 +4079,9 @@ pub enum NoiseType {
     #[serde(rename = "DUOTONE")]
     Duotone,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for NoiseType {
@@ -4090,7 +4090,7 @@ impl<'a> Deserialize<'a> for NoiseType {
             "MULTITONE" => Self::Multitone,
             "MONOTONE" => Self::Monotone,
             "DUOTONE" => Self::Duotone,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -4104,9 +4104,9 @@ pub enum PatternTileType {
     #[serde(rename = "VERTICAL_HEXAGONAL")]
     VerticalHexagonal,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for PatternTileType {
@@ -4115,7 +4115,7 @@ impl<'a> Deserialize<'a> for PatternTileType {
             "RECTANGULAR" => Self::Rectangular,
             "HORIZONTAL_HEXAGONAL" => Self::HorizontalHexagonal,
             "VERTICAL_HEXAGONAL" => Self::VerticalHexagonal,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -4129,9 +4129,9 @@ pub enum PatternAlignment {
     #[serde(rename = "END")]
     End,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for PatternAlignment {
@@ -4140,7 +4140,7 @@ impl<'a> Deserialize<'a> for PatternAlignment {
             "START" => Self::Start,
             "CENTER" => Self::Center,
             "END" => Self::End,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -5257,9 +5257,9 @@ pub enum CollaborativeTextOpType {
     #[serde(rename = "DELETE")]
     Delete,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CollaborativeTextOpType {
@@ -5267,7 +5267,7 @@ impl<'a> Deserialize<'a> for CollaborativeTextOpType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "INSERT" => Self::Insert,
             "DELETE" => Self::Delete,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -5516,9 +5516,9 @@ pub enum FlappType {
     #[serde(rename = "YOUTUBE")]
     Youtube,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for FlappType {
@@ -5529,7 +5529,7 @@ impl<'a> Deserialize<'a> for FlappType {
             "FACEPILE" => Self::Facepile,
             "ALIGNMENT" => Self::Alignment,
             "YOUTUBE" => Self::Youtube,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -5820,9 +5820,9 @@ pub enum BlurOpType {
     #[serde(rename = "PROGRESSIVE")]
     Progressive,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for BlurOpType {
@@ -5830,7 +5830,7 @@ impl<'a> Deserialize<'a> for BlurOpType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NORMAL" => Self::Normal,
             "PROGRESSIVE" => Self::Progressive,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -5842,9 +5842,9 @@ pub enum RepeatType {
     #[serde(rename = "RADIAL")]
     Radial,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for RepeatType {
@@ -5852,7 +5852,7 @@ impl<'a> Deserialize<'a> for RepeatType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "LINEAR" => Self::Linear,
             "RADIAL" => Self::Radial,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -5864,9 +5864,9 @@ pub enum UnitType {
     #[serde(rename = "RELATIVE")]
     Relative,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for UnitType {
@@ -5874,7 +5874,7 @@ impl<'a> Deserialize<'a> for UnitType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "PIXELS" => Self::Pixels,
             "RELATIVE" => Self::Relative,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -5886,9 +5886,9 @@ pub enum RepeatOrder {
     #[serde(rename = "REVERSE")]
     Reverse,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for RepeatOrder {
@@ -5896,7 +5896,7 @@ impl<'a> Deserialize<'a> for RepeatOrder {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "FORWARD" => Self::Forward,
             "REVERSE" => Self::Reverse,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -5910,9 +5910,9 @@ pub enum EffectAxis {
     #[serde(rename = "X_AND_Y")]
     XAndY,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for EffectAxis {
@@ -5921,7 +5921,7 @@ impl<'a> Deserialize<'a> for EffectAxis {
             "X" => Self::X,
             "Y" => Self::Y,
             "X_AND_Y" => Self::XAndY,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6271,9 +6271,9 @@ pub enum TransformModifierType {
     #[serde(rename = "SKEW")]
     Skew,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TransformModifierType {
@@ -6282,7 +6282,7 @@ impl<'a> Deserialize<'a> for TransformModifierType {
             "REPEAT" => Self::Repeat,
             "SYMMETRY" => Self::Symmetry,
             "SKEW" => Self::Skew,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6357,9 +6357,9 @@ pub enum TransformSchemaType {
     #[serde(rename = "FREEFORM")]
     Freeform,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TransformSchemaType {
@@ -6368,7 +6368,7 @@ impl<'a> Deserialize<'a> for TransformSchemaType {
             "NONE" => Self::None,
             "FIXED_ORDER" => Self::FixedOrder,
             "FREEFORM" => Self::Freeform,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6446,9 +6446,9 @@ pub enum TransformFnType {
     #[serde(rename = "ROTATE_Z")]
     RotateZ,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TransformFnType {
@@ -6461,7 +6461,7 @@ impl<'a> Deserialize<'a> for TransformFnType {
             "ROTATE_X" => Self::RotateX,
             "ROTATE_Y" => Self::RotateY,
             "ROTATE_Z" => Self::RotateZ,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6663,9 +6663,9 @@ pub enum PrototypeDeviceType {
     #[serde(rename = "PRESENTATION")]
     Presentation,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for PrototypeDeviceType {
@@ -6675,7 +6675,7 @@ impl<'a> Deserialize<'a> for PrototypeDeviceType {
             "PRESET" => Self::Preset,
             "CUSTOM" => Self::Custom,
             "PRESENTATION" => Self::Presentation,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6687,9 +6687,9 @@ pub enum CodePreviewDevice {
     #[serde(rename = "IOS_SIMULATOR")]
     IosSimulator,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CodePreviewDevice {
@@ -6697,7 +6697,7 @@ impl<'a> Deserialize<'a> for CodePreviewDevice {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "BROWSER" => Self::Browser,
             "IOS_SIMULATOR" => Self::IosSimulator,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6709,9 +6709,9 @@ pub enum DeviceRotation {
     #[serde(rename = "CCW_90")]
     Ccw90,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for DeviceRotation {
@@ -6719,7 +6719,7 @@ impl<'a> Deserialize<'a> for DeviceRotation {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NONE" => Self::None,
             "CCW_90" => Self::Ccw90,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6779,9 +6779,9 @@ pub enum OverlayPositionType {
     #[serde(rename = "MANUAL")]
     Manual,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for OverlayPositionType {
@@ -6795,7 +6795,7 @@ impl<'a> Deserialize<'a> for OverlayPositionType {
             "BOTTOM_CENTER" => Self::BottomCenter,
             "BOTTOM_RIGHT" => Self::BottomRight,
             "MANUAL" => Self::Manual,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6807,9 +6807,9 @@ pub enum OverlayBackgroundInteraction {
     #[serde(rename = "CLOSE_ON_CLICK_OUTSIDE")]
     CloseOnClickOutside,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for OverlayBackgroundInteraction {
@@ -6817,7 +6817,7 @@ impl<'a> Deserialize<'a> for OverlayBackgroundInteraction {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NONE" => Self::None,
             "CLOSE_ON_CLICK_OUTSIDE" => Self::CloseOnClickOutside,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6829,9 +6829,9 @@ pub enum OverlayBackgroundType {
     #[serde(rename = "SOLID_COLOR")]
     SolidColor,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for OverlayBackgroundType {
@@ -6839,7 +6839,7 @@ impl<'a> Deserialize<'a> for OverlayBackgroundType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NONE" => Self::None,
             "SOLID_COLOR" => Self::SolidColor,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6878,9 +6878,9 @@ pub enum NavigationType {
     #[serde(rename = "SCROLL_TO")]
     ScrollTo,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for NavigationType {
@@ -6891,7 +6891,7 @@ impl<'a> Deserialize<'a> for NavigationType {
             "SWAP" => Self::Swap,
             "SWAP_STATE" => Self::SwapState,
             "SCROLL_TO" => Self::ScrollTo,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6907,9 +6907,9 @@ pub enum ExportColorProfile {
     #[serde(rename = "CMYK")]
     Cmyk,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ExportColorProfile {
@@ -6919,7 +6919,7 @@ impl<'a> Deserialize<'a> for ExportColorProfile {
             "SRGB" => Self::Srgb,
             "DISPLAY_P3_V4" => Self::DisplayP3V4,
             "CMYK" => Self::Cmyk,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6933,9 +6933,9 @@ pub enum ExportBackgroundType {
     #[serde(rename = "GRID")]
     Grid,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ExportBackgroundType {
@@ -6944,7 +6944,7 @@ impl<'a> Deserialize<'a> for ExportBackgroundType {
             "SOLID" => Self::Solid,
             "TRANSPARENT" => Self::Transparent,
             "GRID" => Self::Grid,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -6958,9 +6958,9 @@ pub enum ExportMp4VideoCodecFamily {
     #[serde(rename = "VP9")]
     Vp9,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ExportMp4VideoCodecFamily {
@@ -6969,7 +6969,7 @@ impl<'a> Deserialize<'a> for ExportMp4VideoCodecFamily {
             "H264" => Self::H264,
             "AV1" => Self::Av1,
             "VP9" => Self::Vp9,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -7098,9 +7098,9 @@ pub enum ExportSVGIDMode {
     #[serde(rename = "ALWAYS")]
     Always,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ExportSVGIDMode {
@@ -7108,7 +7108,7 @@ impl<'a> Deserialize<'a> for ExportSVGIDMode {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "IF_NEEDED" => Self::IfNeeded,
             "ALWAYS" => Self::Always,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -7260,9 +7260,9 @@ pub enum StyleType {
     #[serde(rename = "ANIMATION")]
     Animation,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for StyleType {
@@ -7276,7 +7276,7 @@ impl<'a> Deserialize<'a> for StyleType {
             "EXPORT" => Self::Export,
             "GRID" => Self::Grid,
             "ANIMATION" => Self::Animation,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -7288,9 +7288,9 @@ pub enum BrushOrientation {
     #[serde(rename = "REVERSE")]
     Reverse,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for BrushOrientation {
@@ -7298,7 +7298,7 @@ impl<'a> Deserialize<'a> for BrushOrientation {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "FORWARD" => Self::Forward,
             "REVERSE" => Self::Reverse,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -7310,9 +7310,9 @@ pub enum BrushType {
     #[serde(rename = "SCATTER")]
     Scatter,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for BrushType {
@@ -7320,7 +7320,7 @@ impl<'a> Deserialize<'a> for BrushType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "STRETCH" => Self::Stretch,
             "SCATTER" => Self::Scatter,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -7595,9 +7595,9 @@ pub enum ScrollBehavior {
     #[serde(rename = "STICKY_SCROLLS")]
     StickyScrolls,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ScrollBehavior {
@@ -7606,7 +7606,7 @@ impl<'a> Deserialize<'a> for ScrollBehavior {
             "SCROLLS" => Self::Scrolls,
             "FIXED_WHEN_CHILD_OF_SCROLLING_FRAME" => Self::FixedWhenChildOfScrollingFrame,
             "STICKY_SCROLLS" => Self::StickyScrolls,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -7769,9 +7769,9 @@ pub enum ConnectorMagnet {
     #[serde(rename = "ABSOLUTE")]
     Absolute,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ConnectorMagnet {
@@ -7787,7 +7787,7 @@ impl<'a> Deserialize<'a> for ConnectorMagnet {
             "AUTO_HORIZONTAL" => Self::AutoHorizontal,
             "EDGE" => Self::Edge,
             "ABSOLUTE" => Self::Absolute,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -7851,9 +7851,9 @@ pub enum ConnectorTextSection {
     #[serde(rename = "MIDDLE_TO_END")]
     MiddleToEnd,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ConnectorTextSection {
@@ -7861,7 +7861,7 @@ impl<'a> Deserialize<'a> for ConnectorTextSection {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "MIDDLE_TO_START" => Self::MiddleToStart,
             "MIDDLE_TO_END" => Self::MiddleToEnd,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -7875,9 +7875,9 @@ pub enum ConnectorOffAxisOffset {
     #[serde(rename = "BELOW")]
     Below,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ConnectorOffAxisOffset {
@@ -7886,7 +7886,7 @@ impl<'a> Deserialize<'a> for ConnectorOffAxisOffset {
             "NONE" => Self::None,
             "ABOVE" => Self::Above,
             "BELOW" => Self::Below,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -7926,9 +7926,9 @@ pub enum ConnectorLineStyle {
     #[serde(rename = "CURVED")]
     Curved,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ConnectorLineStyle {
@@ -7937,7 +7937,7 @@ impl<'a> Deserialize<'a> for ConnectorLineStyle {
             "ELBOWED" => Self::Elbowed,
             "STRAIGHT" => Self::Straight,
             "CURVED" => Self::Curved,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -7949,9 +7949,9 @@ pub enum ConnectorType {
     #[serde(rename = "DIAGRAM")]
     Diagram,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ConnectorType {
@@ -7959,7 +7959,7 @@ impl<'a> Deserialize<'a> for ConnectorType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "MANUAL" => Self::Manual,
             "DIAGRAM" => Self::Diagram,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -8033,9 +8033,9 @@ pub enum AnnotationPropertyType {
     #[serde(rename = "GRID_COLUMN_SPAN")]
     GridColumnSpan,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AnnotationPropertyType {
@@ -8074,7 +8074,7 @@ impl<'a> Deserialize<'a> for AnnotationPropertyType {
             "GRID_COLUMN_ANCHOR_INDEX" => Self::GridColumnAnchorIndex,
             "GRID_ROW_SPAN" => Self::GridRowSpan,
             "GRID_COLUMN_SPAN" => Self::GridColumnSpan,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -8110,9 +8110,9 @@ pub enum AnnotationCategoryPreset {
     #[serde(rename = "INTERACTION")]
     Interaction,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AnnotationCategoryPreset {
@@ -8124,7 +8124,7 @@ impl<'a> Deserialize<'a> for AnnotationCategoryPreset {
             "CONTENT" => Self::Content,
             "DEVELOPMENT" => Self::Development,
             "INTERACTION" => Self::Interaction,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -8148,9 +8148,9 @@ pub enum AnnotationCategoryColor {
     #[serde(rename = "GREEN")]
     Green,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AnnotationCategoryColor {
@@ -8164,7 +8164,7 @@ impl<'a> Deserialize<'a> for AnnotationCategoryColor {
             "BLUE" => Self::Blue,
             "TEAL" => Self::Teal,
             "GREEN" => Self::Green,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -8289,9 +8289,9 @@ pub enum AnnotationMeasurementNodeSide {
     #[serde(rename = "RIGHT")]
     Right,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AnnotationMeasurementNodeSide {
@@ -8301,7 +8301,7 @@ impl<'a> Deserialize<'a> for AnnotationMeasurementNodeSide {
             "BOTTOM" => Self::Bottom,
             "LEFT" => Self::Left,
             "RIGHT" => Self::Right,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -8467,9 +8467,9 @@ pub enum AttributionRole {
     #[serde(rename = "INTERNAL_OPERATION")]
     InternalOperation,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AttributionRole {
@@ -8480,7 +8480,7 @@ impl<'a> Deserialize<'a> for AttributionRole {
             "FIGMA_AGENT" => Self::FigmaAgent,
             "EXTERNAL_AGENT" => Self::ExternalAgent,
             "INTERNAL_OPERATION" => Self::InternalOperation,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -8571,9 +8571,9 @@ pub enum EditorType {
     #[serde(rename = "FIGSPEC")]
     Figspec,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for EditorType {
@@ -8588,7 +8588,7 @@ impl<'a> Deserialize<'a> for EditorType {
             "ILLUSTRATION" => Self::Illustration,
             "FIGMAKE" => Self::Figmake,
             "FIGSPEC" => Self::Figspec,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -8602,9 +8602,9 @@ pub enum MaskType {
     #[serde(rename = "LUMINANCE")]
     Luminance,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for MaskType {
@@ -8613,7 +8613,7 @@ impl<'a> Deserialize<'a> for MaskType {
             "ALPHA" => Self::Alpha,
             "OUTLINE" => Self::Outline,
             "LUMINANCE" => Self::Luminance,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -8627,9 +8627,9 @@ pub enum ModuleType {
     #[serde(rename = "MULTI_NODE")]
     MultiNode,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ModuleType {
@@ -8638,7 +8638,7 @@ impl<'a> Deserialize<'a> for ModuleType {
             "NONE" => Self::None,
             "SINGLE_NODE" => Self::SingleNode,
             "MULTI_NODE" => Self::MultiNode,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -8652,9 +8652,9 @@ pub enum SectionStatus {
     #[serde(rename = "COMPLETED")]
     Completed,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for SectionStatus {
@@ -8663,7 +8663,7 @@ impl<'a> Deserialize<'a> for SectionStatus {
             "NONE" => Self::None,
             "BUILD" => Self::Build,
             "COMPLETED" => Self::Completed,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -8780,9 +8780,9 @@ pub enum BuzzApprovalNodeStatus {
     #[serde(rename = "CHANGES_REQUESTED")]
     ChangesRequested,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for BuzzApprovalNodeStatus {
@@ -8792,7 +8792,7 @@ impl<'a> Deserialize<'a> for BuzzApprovalNodeStatus {
             "IN_REVIEW" => Self::InReview,
             "APPROVED" => Self::Approved,
             "CHANGES_REQUESTED" => Self::ChangesRequested,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -8872,9 +8872,9 @@ pub enum VariableTimingDisplayUnit {
     #[serde(rename = "SECONDS")]
     Seconds,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for VariableTimingDisplayUnit {
@@ -8882,7 +8882,7 @@ impl<'a> Deserialize<'a> for VariableTimingDisplayUnit {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "MILLISECONDS" => Self::Milliseconds,
             "SECONDS" => Self::Seconds,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -12712,9 +12712,9 @@ pub enum GitRepoRefProvider {
     #[serde(rename = "OTHER")]
     Other,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for GitRepoRefProvider {
@@ -12723,7 +12723,7 @@ impl<'a> Deserialize<'a> for GitRepoRefProvider {
             "UGIT" => Self::Ugit,
             "GITHUB" => Self::Github,
             "OTHER" => Self::Other,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -12791,9 +12791,9 @@ pub enum MakeContentState {
     #[serde(rename = "SEEDED")]
     Seeded,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for MakeContentState {
@@ -12803,7 +12803,7 @@ impl<'a> Deserialize<'a> for MakeContentState {
             "EMPTY" => Self::Empty,
             "POPULATED" => Self::Populated,
             "SEEDED" => Self::Seeded,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -13263,9 +13263,9 @@ pub enum CookieBannerComponentType {
     #[serde(rename = "MODAL")]
     Modal,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CookieBannerComponentType {
@@ -13273,7 +13273,7 @@ impl<'a> Deserialize<'a> for CookieBannerComponentType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "BANNER" => Self::Banner,
             "MODAL" => Self::Modal,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -13285,9 +13285,9 @@ pub enum TriggerComponentType {
     #[serde(rename = "TAG")]
     Tag,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TriggerComponentType {
@@ -13295,7 +13295,7 @@ impl<'a> Deserialize<'a> for TriggerComponentType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "BANNER" => Self::Banner,
             "TAG" => Self::Tag,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -13309,9 +13309,9 @@ pub enum CookieXAlignment {
     #[serde(rename = "RIGHT")]
     Right,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CookieXAlignment {
@@ -13320,7 +13320,7 @@ impl<'a> Deserialize<'a> for CookieXAlignment {
             "LEFT" => Self::Left,
             "CENTER" => Self::Center,
             "RIGHT" => Self::Right,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -13334,9 +13334,9 @@ pub enum CookieYAlignment {
     #[serde(rename = "BOTTOM")]
     Bottom,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CookieYAlignment {
@@ -13345,7 +13345,7 @@ impl<'a> Deserialize<'a> for CookieYAlignment {
             "TOP" => Self::Top,
             "CENTER" => Self::Center,
             "BOTTOM" => Self::Bottom,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -13491,9 +13491,9 @@ pub enum ResponsiveScalingMode {
     #[serde(rename = "SCALE")]
     Scale,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ResponsiveScalingMode {
@@ -13501,7 +13501,7 @@ impl<'a> Deserialize<'a> for ResponsiveScalingMode {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "REFLOW" => Self::Reflow,
             "SCALE" => Self::Scale,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -13565,9 +13565,9 @@ pub enum CMSFilterCriteriaMatchType {
     #[serde(rename = "MATCH_ANY")]
     MatchAny,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CMSFilterCriteriaMatchType {
@@ -13575,7 +13575,7 @@ impl<'a> Deserialize<'a> for CMSFilterCriteriaMatchType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "MATCH_ALL" => Self::MatchAll,
             "MATCH_ANY" => Self::MatchAny,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -13611,16 +13611,16 @@ pub enum CMSSelectorFilterOperator {
     #[serde(rename = "EQUALS")]
     Equals,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CMSSelectorFilterOperator {
     fn deserialize<D: Deserializer<'a>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "EQUALS" => Self::Equals,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -13653,9 +13653,9 @@ pub enum CMSFieldOrderBy {
     #[serde(rename = "DESCENDING")]
     Descending,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CMSFieldOrderBy {
@@ -13663,7 +13663,7 @@ impl<'a> Deserialize<'a> for CMSFieldOrderBy {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "ASCENDING" => Self::Ascending,
             "DESCENDING" => Self::Descending,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -13712,9 +13712,9 @@ pub enum CMSConsumptionField {
     #[serde(rename = "TEXT_DATA")]
     TextData,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CMSConsumptionField {
@@ -13722,7 +13722,7 @@ impl<'a> Deserialize<'a> for CMSConsumptionField {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "MISSING" => Self::Missing,
             "TEXT_DATA" => Self::TextData,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -13785,9 +13785,9 @@ pub enum CMSRichTextStyleClass {
     #[serde(rename = "BLOCKQUOTE")]
     Blockquote,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CMSRichTextStyleClass {
@@ -13802,7 +13802,7 @@ impl<'a> Deserialize<'a> for CMSRichTextStyleClass {
             "PARAGRAPH" => Self::Paragraph,
             "LINK" => Self::Link,
             "BLOCKQUOTE" => Self::Blockquote,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -13997,16 +13997,16 @@ pub enum ManagedStringContentSchema {
     #[serde(rename = "V0")]
     V0,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ManagedStringContentSchema {
     fn deserialize<D: Deserializer<'a>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "V0" => Self::V0,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -14022,9 +14022,9 @@ pub enum ManagedStringNodeType {
     #[serde(rename = "PLACEHOLDER")]
     Placeholder,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ManagedStringNodeType {
@@ -14034,7 +14034,7 @@ impl<'a> Deserialize<'a> for ManagedStringNodeType {
             "CONCATENATE" => Self::Concatenate,
             "PLURAL" => Self::Plural,
             "PLACEHOLDER" => Self::Placeholder,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -14128,9 +14128,9 @@ pub enum ManagedStringPluralType {
     #[serde(rename = "OTHER")]
     Other,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ManagedStringPluralType {
@@ -14142,7 +14142,7 @@ impl<'a> Deserialize<'a> for ManagedStringPluralType {
             "FEW" => Self::Few,
             "MANY" => Self::Many,
             "OTHER" => Self::Other,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -14200,9 +14200,9 @@ pub enum ManagedStringFormatType {
     #[serde(rename = "NUMBER")]
     Number,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ManagedStringFormatType {
@@ -14212,7 +14212,7 @@ impl<'a> Deserialize<'a> for ManagedStringFormatType {
             "DATE" => Self::Date,
             "TIME" => Self::Time,
             "NUMBER" => Self::Number,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -14413,9 +14413,9 @@ pub enum MediaAction {
     #[serde(rename = "SET_PLAYBACK_RATE")]
     SetPlaybackRate,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for MediaAction {
@@ -14431,7 +14431,7 @@ impl<'a> Deserialize<'a> for MediaAction {
             "SKIP_BACKWARD" => Self::SkipBackward,
             "SKIP_TO" => Self::SkipTo,
             "SET_PLAYBACK_RATE" => Self::SetPlaybackRate,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -14447,9 +14447,9 @@ pub enum AnimationTimelineAction {
     #[serde(rename = "SET_PLAYHEAD")]
     SetPlayhead,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AnimationTimelineAction {
@@ -14459,7 +14459,7 @@ impl<'a> Deserialize<'a> for AnimationTimelineAction {
             "PAUSE" => Self::Pause,
             "TOGGLE_PLAY_PAUSE" => Self::TogglePlayPause,
             "SET_PLAYHEAD" => Self::SetPlayhead,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -14770,9 +14770,9 @@ pub enum VariableField {
     #[serde(rename = "TIMELINE_DURATION")]
     TimelineDuration,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for VariableField {
@@ -14859,7 +14859,7 @@ impl<'a> Deserialize<'a> for VariableField {
             "STACK_CHILD_MARGIN_BOTTOM" => Self::StackChildMarginBottom,
             "STACK_CHILD_MARGIN_LEFT" => Self::StackChildMarginLeft,
             "TIMELINE_DURATION" => Self::TimelineDuration,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -15155,9 +15155,9 @@ pub enum GridTrackSizingType {
     #[serde(rename = "HUG")]
     Hug,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for GridTrackSizingType {
@@ -15166,7 +15166,7 @@ impl<'a> Deserialize<'a> for GridTrackSizingType {
             "FLEX" => Self::Flex,
             "FIXED" => Self::Fixed,
             "HUG" => Self::Hug,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -15252,9 +15252,9 @@ pub enum AgendaItemType {
     #[serde(rename = "BLOCK")]
     Block,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AgendaItemType {
@@ -15262,7 +15262,7 @@ impl<'a> Deserialize<'a> for AgendaItemType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NODE" => Self::Node,
             "BLOCK" => Self::Block,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -15405,9 +15405,9 @@ pub enum DiagramLayoutRuleType {
     #[serde(rename = "TREE")]
     Tree,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for DiagramLayoutRuleType {
@@ -15415,7 +15415,7 @@ impl<'a> Deserialize<'a> for DiagramLayoutRuleType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NONE" => Self::None,
             "TREE" => Self::Tree,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -15433,9 +15433,9 @@ pub enum DiagramLayoutPaused {
     #[serde(rename = "YES")]
     Yes,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for DiagramLayoutPaused {
@@ -15443,7 +15443,7 @@ impl<'a> Deserialize<'a> for DiagramLayoutPaused {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NO" => Self::No,
             "YES" => Self::Yes,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -15500,9 +15500,9 @@ pub enum ComponentPropNodeField {
     #[serde(rename = "SLOT_CONTENT_ID")]
     SlotContentId,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ComponentPropNodeField {
@@ -15513,7 +15513,7 @@ impl<'a> Deserialize<'a> for ComponentPropNodeField {
             "OVERRIDDEN_SYMBOL_ID" => Self::OverriddenSymbolId,
             "INHERIT_FILL_STYLE_ID" => Self::InheritFillStyleId,
             "SLOT_CONTENT_ID" => Self::SlotContentId,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -15944,9 +15944,9 @@ pub enum ComponentPropType {
     #[serde(rename = "NODE")]
     Node,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ComponentPropType {
@@ -15971,7 +15971,7 @@ impl<'a> Deserialize<'a> for ComponentPropType {
             "COLOR_POINT" => Self::ColorPoint,
             "PAINT" => Self::Paint,
             "NODE" => Self::Node,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -16155,9 +16155,9 @@ pub enum ParameterConfigControl {
     #[serde(rename = "SELECT")]
     Select,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ParameterConfigControl {
@@ -16167,7 +16167,7 @@ impl<'a> Deserialize<'a> for ParameterConfigControl {
             "SLIDER" => Self::Slider,
             "INPUT" => Self::Input,
             "SELECT" => Self::Select,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -16243,9 +16243,9 @@ pub enum PointMode {
     #[serde(rename = "UI")]
     Ui,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for PointMode {
@@ -16254,7 +16254,7 @@ impl<'a> Deserialize<'a> for PointMode {
             "CANVAS_AND_UI" => Self::CanvasAndUi,
             "CANVAS" => Self::Canvas,
             "UI" => Self::Ui,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -16757,9 +16757,9 @@ pub enum InstanceSwapPreferredValueType {
     #[serde(rename = "STATE_GROUP")]
     StateGroup,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for InstanceSwapPreferredValueType {
@@ -16767,7 +16767,7 @@ impl<'a> Deserialize<'a> for InstanceSwapPreferredValueType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "COMPONENT" => Self::Component,
             "STATE_GROUP" => Self::StateGroup,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -16785,9 +16785,9 @@ pub enum WidgetEvent {
     #[serde(rename = "STUCK_STATUS_CHANGED")]
     StuckStatusChanged,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for WidgetEvent {
@@ -16798,7 +16798,7 @@ impl<'a> Deserialize<'a> for WidgetEvent {
             "TEXT_EDIT_END" => Self::TextEditEnd,
             "ATTACHED_STICKABLES_CHANGED" => Self::AttachedStickablesChanged,
             "STUCK_STATUS_CHANGED" => Self::StuckStatusChanged,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -16812,9 +16812,9 @@ pub enum WidgetInputBehavior {
     #[serde(rename = "MULTILINE")]
     Multiline,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for WidgetInputBehavior {
@@ -16823,7 +16823,7 @@ impl<'a> Deserialize<'a> for WidgetInputBehavior {
             "WRAP" => Self::Wrap,
             "TRUNCATE" => Self::Truncate,
             "MULTILINE" => Self::Multiline,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -16881,9 +16881,9 @@ pub enum WidgetPropertyMenuItemType {
     #[serde(rename = "LINK")]
     Link,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for WidgetPropertyMenuItemType {
@@ -16896,7 +16896,7 @@ impl<'a> Deserialize<'a> for WidgetPropertyMenuItemType {
             "COLOR_SELECTOR" => Self::ColorSelector,
             "TOGGLE" => Self::Toggle,
             "LINK" => Self::Link,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -16929,9 +16929,9 @@ pub enum WidgetInputTextNodeType {
     #[serde(rename = "RICH_TEXT")]
     RichText,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for WidgetInputTextNodeType {
@@ -16939,7 +16939,7 @@ impl<'a> Deserialize<'a> for WidgetInputTextNodeType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "WIDGET_CONTROLLED" => Self::WidgetControlled,
             "RICH_TEXT" => Self::RichText,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -17037,9 +17037,9 @@ pub enum CodeBlockLanguage {
     #[serde(rename = "MARKDOWN")]
     Markdown,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CodeBlockLanguage {
@@ -17062,7 +17062,7 @@ impl<'a> Deserialize<'a> for CodeBlockLanguage {
             "BASH" => Self::Bash,
             "PLAINTEXT" => Self::Plaintext,
             "MARKDOWN" => Self::Markdown,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -17084,9 +17084,9 @@ pub enum CodeBlockTheme {
     #[serde(rename = "DUOTONE_LIGHT")]
     DuotoneLight,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CodeBlockTheme {
@@ -17099,7 +17099,7 @@ impl<'a> Deserialize<'a> for CodeBlockTheme {
             "DUOTONE_EARTH" => Self::DuotoneEarth,
             "DUOTONE_FOREST" => Self::DuotoneForest,
             "DUOTONE_LIGHT" => Self::DuotoneLight,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -17155,9 +17155,9 @@ pub enum SpecBlockType {
     #[serde(rename = "CODE_LAYER")]
     CodeLayer,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for SpecBlockType {
@@ -17187,7 +17187,7 @@ impl<'a> Deserialize<'a> for SpecBlockType {
             "EMBEDDED_CANVAS" => Self::EmbeddedCanvas,
             "VIDEO" => Self::Video,
             "CODE_LAYER" => Self::CodeLayer,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -17197,16 +17197,16 @@ pub enum InternalEnumForTest {
     #[serde(rename = "OLD")]
     Old,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for InternalEnumForTest {
     fn deserialize<D: Deserializer<'a>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "OLD" => Self::Old,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -17259,9 +17259,9 @@ pub enum BackfillError {
     #[serde(rename = "PASTE_FAILED")]
     PasteFailed,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for BackfillError {
@@ -17271,7 +17271,7 @@ impl<'a> Deserialize<'a> for BackfillError {
             "TRANSIENT_RETRYING" => Self::TransientRetrying,
             "PERMANENTLY_FAILED" => Self::PermanentlyFailed,
             "PASTE_FAILED" => Self::PasteFailed,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -17370,9 +17370,9 @@ pub enum BulletType {
     #[serde(rename = "NO_LIST")]
     NoList,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for BulletType {
@@ -17382,7 +17382,7 @@ impl<'a> Deserialize<'a> for BulletType {
             "UNORDERED" => Self::Unordered,
             "INDENT" => Self::Indent,
             "NO_LIST" => Self::NoList,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -17490,9 +17490,9 @@ pub enum LineType {
     #[serde(rename = "CHECKLIST")]
     Checklist,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for LineType {
@@ -17504,7 +17504,7 @@ impl<'a> Deserialize<'a> for LineType {
             "BLOCKQUOTE" => Self::Blockquote,
             "HEADER" => Self::Header,
             "CHECKLIST" => Self::Checklist,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -17518,9 +17518,9 @@ pub enum SourceDirectionality {
     #[serde(rename = "RTL")]
     Rtl,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for SourceDirectionality {
@@ -17529,7 +17529,7 @@ impl<'a> Deserialize<'a> for SourceDirectionality {
             "AUTO" => Self::Auto,
             "LTR" => Self::Ltr,
             "RTL" => Self::Rtl,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -17541,9 +17541,9 @@ pub enum Directionality {
     #[serde(rename = "RTL")]
     Rtl,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for Directionality {
@@ -17551,7 +17551,7 @@ impl<'a> Deserialize<'a> for Directionality {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "LTR" => Self::Ltr,
             "RTL" => Self::Rtl,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -17563,9 +17563,9 @@ pub enum DirectionalityIntent {
     #[serde(rename = "EXPLICIT")]
     Explicit,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for DirectionalityIntent {
@@ -17573,7 +17573,7 @@ impl<'a> Deserialize<'a> for DirectionalityIntent {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "IMPLICIT" => Self::Implicit,
             "EXPLICIT" => Self::Explicit,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -18030,9 +18030,9 @@ pub enum AnimationPhase {
     #[serde(rename = "OUT")]
     Out,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AnimationPhase {
@@ -18040,7 +18040,7 @@ impl<'a> Deserialize<'a> for AnimationPhase {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "IN" => Self::In,
             "OUT" => Self::Out,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -18060,9 +18060,9 @@ pub enum AnimationType {
     #[serde(rename = "SLIDE_FROM_BOTTOM")]
     SlideFromBottom,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AnimationType {
@@ -18074,7 +18074,7 @@ impl<'a> Deserialize<'a> for AnimationType {
             "SLIDE_FROM_RIGHT" => Self::SlideFromRight,
             "SLIDE_FROM_TOP" => Self::SlideFromTop,
             "SLIDE_FROM_BOTTOM" => Self::SlideFromBottom,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -18139,9 +18139,9 @@ pub enum TriggerDevice {
     #[serde(rename = "SWITCH_PRO")]
     SwitchPro,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TriggerDevice {
@@ -18152,7 +18152,7 @@ impl<'a> Deserialize<'a> for TriggerDevice {
             "XBOX_ONE" => Self::XboxOne,
             "PS4" => Self::Ps4,
             "SWITCH_PRO" => Self::SwitchPro,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -18244,9 +18244,9 @@ pub enum MentionSource {
     #[serde(rename = "SILENT_INSERT")]
     SilentInsert,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for MentionSource {
@@ -18255,7 +18255,7 @@ impl<'a> Deserialize<'a> for MentionSource {
             "DEFAULT" => Self::Default,
             "COPY_DUPLICATE" => Self::CopyDuplicate,
             "SILENT_INSERT" => Self::SilentInsert,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -18488,9 +18488,9 @@ pub enum RichMediaType {
     #[serde(rename = "VIDEO")]
     Video,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for RichMediaType {
@@ -18498,7 +18498,7 @@ impl<'a> Deserialize<'a> for RichMediaType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "ANIMATED_IMAGE" => Self::AnimatedImage,
             "VIDEO" => Self::Video,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -18535,9 +18535,9 @@ pub enum LengthUnit {
     #[serde(rename = "REM")]
     Rem,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for LengthUnit {
@@ -18547,7 +18547,7 @@ impl<'a> Deserialize<'a> for LengthUnit {
             "PIXELS" => Self::Pixels,
             "PERCENT" => Self::Percent,
             "REM" => Self::Rem,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -18584,9 +18584,9 @@ pub enum Unit {
     #[serde(rename = "REM")]
     Rem,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for Unit {
@@ -18596,7 +18596,7 @@ impl<'a> Deserialize<'a> for Unit {
             "PIXELS" => Self::Pixels,
             "PERCENT" => Self::Percent,
             "REM" => Self::Rem,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -18699,9 +18699,9 @@ pub enum VariableDataType {
     #[serde(rename = "UNIT_NUMBER")]
     UnitNumber,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for VariableDataType {
@@ -18744,7 +18744,7 @@ impl<'a> Deserialize<'a> for VariableDataType {
             "LENGTH" => Self::Length,
             "TRANSITION_PARAMETER_DATA" => Self::TransitionParameterData,
             "UNIT_NUMBER" => Self::UnitNumber,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -18810,9 +18810,9 @@ pub enum VariableResolvedDataType {
     #[serde(rename = "UNIT_NUMBER")]
     UnitNumber,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for VariableResolvedDataType {
@@ -18847,7 +18847,7 @@ impl<'a> Deserialize<'a> for VariableResolvedDataType {
             "LENGTH" => Self::Length,
             "TRANSITION_PARAMETER_DATA" => Self::TransitionParameterData,
             "UNIT_NUMBER" => Self::UnitNumber,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -19105,9 +19105,9 @@ pub enum ExpressionFunction {
     #[serde(rename = "TRANSITION")]
     Transition,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ExpressionFunction {
@@ -19137,7 +19137,7 @@ impl<'a> Deserialize<'a> for ExpressionFunction {
             "PAINT_TO_COLOR" => Self::PaintToColor,
             "RESOLVE_LENGTH" => Self::ResolveLength,
             "TRANSITION" => Self::Transition,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -19379,9 +19379,9 @@ pub enum NodeFieldAliasType {
     #[serde(rename = "COMPONENT_PROP_ASSIGNMENTS")]
     ComponentPropAssignments,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for NodeFieldAliasType {
@@ -19389,7 +19389,7 @@ impl<'a> Deserialize<'a> for NodeFieldAliasType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "MISSING" => Self::Missing,
             "COMPONENT_PROP_ASSIGNMENTS" => Self::ComponentPropAssignments,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -19853,9 +19853,9 @@ pub enum VariableScope {
     #[serde(rename = "COLOR_OPACITY")]
     ColorOpacity,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for VariableScope {
@@ -19885,7 +19885,7 @@ impl<'a> Deserialize<'a> for VariableScope {
             "FONT_VARIATIONS" => Self::FontVariations,
             "TRANSFORM" => Self::Transform,
             "COLOR_OPACITY" => Self::ColorOpacity,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -20000,9 +20000,9 @@ pub enum KeyframeValueType {
     #[serde(rename = "UNIT_NUMBER")]
     UnitNumber,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for KeyframeValueType {
@@ -20022,7 +20022,7 @@ impl<'a> Deserialize<'a> for KeyframeValueType {
             "PAINT" => Self::Paint,
             "ROTATION_3D" => Self::Rotation3d,
             "UNIT_NUMBER" => Self::UnitNumber,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -20057,9 +20057,9 @@ pub enum KeyframeTrackParameterType {
     #[serde(rename = "ANIMATION_PRESET")]
     AnimationPreset,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for KeyframeTrackParameterType {
@@ -20068,7 +20068,7 @@ impl<'a> Deserialize<'a> for KeyframeTrackParameterType {
             "INVALID" => Self::Invalid,
             "MANUAL" => Self::Manual,
             "ANIMATION_PRESET" => Self::AnimationPreset,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -20439,9 +20439,9 @@ pub enum SpringType {
     #[serde(rename = "PHYSICAL")]
     Physical,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for SpringType {
@@ -20449,7 +20449,7 @@ impl<'a> Deserialize<'a> for SpringType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NORMALIZED" => Self::Normalized,
             "PHYSICAL" => Self::Physical,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -20461,9 +20461,9 @@ pub enum SpringPlatform {
     #[serde(rename = "ANDROID")]
     Android,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for SpringPlatform {
@@ -20471,7 +20471,7 @@ impl<'a> Deserialize<'a> for SpringPlatform {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "IOS_WEB" => Self::IosWeb,
             "ANDROID" => Self::Android,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -20649,9 +20649,9 @@ pub enum TransitionOverrideProp {
     #[serde(rename = "SCALE")]
     Scale,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TransitionOverrideProp {
@@ -20662,7 +20662,7 @@ impl<'a> Deserialize<'a> for TransitionOverrideProp {
             "TRANSLATION" => Self::Translation,
             "ROTATION" => Self::Rotation,
             "SCALE" => Self::Scale,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -20684,9 +20684,9 @@ pub enum TransitionOverrideBindingTopLevelField {
     #[serde(rename = "GEO_BUNDLE_DATA")]
     GeoBundleData,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TransitionOverrideBindingTopLevelField {
@@ -20699,7 +20699,7 @@ impl<'a> Deserialize<'a> for TransitionOverrideBindingTopLevelField {
             "STROKE_PAINT_DATA" => Self::StrokePaintData,
             "AUDIO_FILLS" => Self::AudioFills,
             "GEO_BUNDLE_DATA" => Self::GeoBundleData,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -20713,9 +20713,9 @@ pub enum AudioParametrizedField {
     #[serde(rename = "TIMELINE_OFFSET")]
     TimelineOffset,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AudioParametrizedField {
@@ -20724,7 +20724,7 @@ impl<'a> Deserialize<'a> for AudioParametrizedField {
             "MISSING" => Self::Missing,
             "GAIN" => Self::Gain,
             "TIMELINE_OFFSET" => Self::TimelineOffset,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -20744,9 +20744,9 @@ pub enum KeyframeBindingPaintParametrizedField {
     #[serde(rename = "PAINT")]
     Paint,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for KeyframeBindingPaintParametrizedField {
@@ -20758,7 +20758,7 @@ impl<'a> Deserialize<'a> for KeyframeBindingPaintParametrizedField {
             "GRADIENT" => Self::Gradient,
             "VIDEO_VOLUME" => Self::VideoVolume,
             "PAINT" => Self::Paint,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -20863,9 +20863,9 @@ pub enum KeyframeBindingEffectParametrizedField {
     #[serde(rename = "SECONDARY_COLOR")]
     SecondaryColor,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for KeyframeBindingEffectParametrizedField {
@@ -20893,7 +20893,7 @@ impl<'a> Deserialize<'a> for KeyframeBindingEffectParametrizedField {
             "DENSITY" => Self::Density,
             "EFFECT_OPACITY" => Self::EffectOpacity,
             "SECONDARY_COLOR" => Self::SecondaryColor,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -21030,9 +21030,9 @@ pub enum CodeSyntaxPlatform {
     #[serde(rename = "iOS")]
     Ios,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CodeSyntaxPlatform {
@@ -21041,7 +21041,7 @@ impl<'a> Deserialize<'a> for CodeSyntaxPlatform {
             "WEB" => Self::Web,
             "ANDROID" => Self::Android,
             "iOS" => Self::Ios,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -21219,9 +21219,9 @@ pub enum HTMLTag {
     #[serde(rename = "VIDEO")]
     Video,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for HTMLTag {
@@ -21304,7 +21304,7 @@ impl<'a> Deserialize<'a> for HTMLTag {
             "FIELDSET" => Self::Fieldset,
             "LEGEND" => Self::Legend,
             "VIDEO" => Self::Video,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -21504,9 +21504,9 @@ pub enum ARIARole {
     #[serde(rename = "WIDGET")]
     Widget,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ARIARole {
@@ -21608,7 +21608,7 @@ impl<'a> Deserialize<'a> for ARIARole {
             "MAINCONTENT" => Self::Maincontent,
             "TABLE_CELL" => Self::TableCell,
             "WIDGET" => Self::Widget,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -21636,9 +21636,9 @@ pub enum ColorProfile {
     #[serde(rename = "DISPLAY_P3")]
     DisplayP3,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ColorProfile {
@@ -21646,7 +21646,7 @@ impl<'a> Deserialize<'a> for ColorProfile {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "SRGB" => Self::Srgb,
             "DISPLAY_P3" => Self::DisplayP3,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -21660,9 +21660,9 @@ pub enum DocumentColorProfile {
     #[serde(rename = "DISPLAY_P3")]
     DisplayP3,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for DocumentColorProfile {
@@ -21671,7 +21671,7 @@ impl<'a> Deserialize<'a> for DocumentColorProfile {
             "LEGACY" => Self::Legacy,
             "SRGB" => Self::Srgb,
             "DISPLAY_P3" => Self::DisplayP3,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -21685,9 +21685,9 @@ pub enum ChildReadingDirection {
     #[serde(rename = "RIGHT_TO_LEFT")]
     RightToLeft,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ChildReadingDirection {
@@ -21696,7 +21696,7 @@ impl<'a> Deserialize<'a> for ChildReadingDirection {
             "NONE" => Self::None,
             "LEFT_TO_RIGHT" => Self::LeftToRight,
             "RIGHT_TO_LEFT" => Self::RightToLeft,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -21750,9 +21750,9 @@ pub enum ARIAAttributeDataType {
     #[serde(rename = "STRING_LIST")]
     StringList,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ARIAAttributeDataType {
@@ -21763,7 +21763,7 @@ impl<'a> Deserialize<'a> for ARIAAttributeDataType {
             "FLOAT" => Self::Float,
             "INT" => Self::Int,
             "STRING_LIST" => Self::StringList,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -21981,9 +21981,9 @@ pub enum EditScopeType {
     #[serde(rename = "AI")]
     Ai,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for EditScopeType {
@@ -21998,7 +21998,7 @@ impl<'a> Deserialize<'a> for EditScopeType {
             "ONBOARDING" => Self::Onboarding,
             "AUTOSAVE" => Self::Autosave,
             "AI" => Self::Ai,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -22010,9 +22010,9 @@ pub enum SectionPresetState {
     #[serde(rename = "USER_EDITED")]
     UserEdited,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for SectionPresetState {
@@ -22020,7 +22020,7 @@ impl<'a> Deserialize<'a> for SectionPresetState {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "INSERTED" => Self::Inserted,
             "USER_EDITED" => Self::UserEdited,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -22032,9 +22032,9 @@ pub enum EmojiImageSet {
     #[serde(rename = "NOTO")]
     Noto,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for EmojiImageSet {
@@ -22042,7 +22042,7 @@ impl<'a> Deserialize<'a> for EmojiImageSet {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "APPLE" => Self::Apple,
             "NOTO" => Self::Noto,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -22087,9 +22087,9 @@ pub enum FirstDraftKitType {
     #[serde(rename = "NONE")]
     None,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for FirstDraftKitType {
@@ -22098,7 +22098,7 @@ impl<'a> Deserialize<'a> for FirstDraftKitType {
             "LOCAL" => Self::Local,
             "LIBRARY" => Self::Library,
             "NONE" => Self::None,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -22154,9 +22154,9 @@ pub enum FirstDraftKitElementType {
     #[serde(rename = "GROUPED_COMPONENT")]
     GroupedComponent,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for FirstDraftKitElementType {
@@ -22165,7 +22165,7 @@ impl<'a> Deserialize<'a> for FirstDraftKitElementType {
             "NONE" => Self::None,
             "BUILDING_BLOCK" => Self::BuildingBlock,
             "GROUPED_COMPONENT" => Self::GroupedComponent,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -22197,9 +22197,9 @@ pub enum PlatformShapeProperty {
     #[serde(rename = "STROKE_COLOR")]
     StrokeColor,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for PlatformShapeProperty {
@@ -22209,7 +22209,7 @@ impl<'a> Deserialize<'a> for PlatformShapeProperty {
             "STROKE" => Self::Stroke,
             "TEXT" => Self::Text,
             "STROKE_COLOR" => Self::StrokeColor,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -22223,9 +22223,9 @@ pub enum PlatformShapeBehaviorType {
     #[serde(rename = "ADVANCED_CONTAINER")]
     AdvancedContainer,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for PlatformShapeBehaviorType {
@@ -22234,7 +22234,7 @@ impl<'a> Deserialize<'a> for PlatformShapeBehaviorType {
             "SHAPE" => Self::Shape,
             "CONTAINER" => Self::Container,
             "ADVANCED_CONTAINER" => Self::AdvancedContainer,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -22402,9 +22402,9 @@ pub enum AppearBehaviorTrigger {
     #[serde(rename = "SCROLL_DIRECTION")]
     ScrollDirection,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AppearBehaviorTrigger {
@@ -22414,7 +22414,7 @@ impl<'a> Deserialize<'a> for AppearBehaviorTrigger {
             "THIS_LAYER_IN_VIEW" => Self::ThisLayerInView,
             "OTHER_LAYER_IN_VIEW" => Self::OtherLayerInView,
             "SCROLL_DIRECTION" => Self::ScrollDirection,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -22430,9 +22430,9 @@ pub enum RelativeDirection {
     #[serde(rename = "RIGHT")]
     Right,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for RelativeDirection {
@@ -22442,7 +22442,7 @@ impl<'a> Deserialize<'a> for RelativeDirection {
             "DOWN" => Self::Down,
             "LEFT" => Self::Left,
             "RIGHT" => Self::Right,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -22631,9 +22631,9 @@ pub enum ScrollTransformBehaviorTrigger {
     #[serde(rename = "OTHER_LAYER_IN_VIEW")]
     OtherLayerInView,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for ScrollTransformBehaviorTrigger {
@@ -22642,7 +22642,7 @@ impl<'a> Deserialize<'a> for ScrollTransformBehaviorTrigger {
             "PAGE_HEIGHT" => Self::PageHeight,
             "THIS_LAYER_IN_VIEW" => Self::ThisLayerInView,
             "OTHER_LAYER_IN_VIEW" => Self::OtherLayerInView,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -23003,9 +23003,9 @@ pub enum LinkBehaviorType {
     #[serde(rename = "PAGE")]
     Page,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for LinkBehaviorType {
@@ -23013,7 +23013,7 @@ impl<'a> Deserialize<'a> for LinkBehaviorType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "URL" => Self::Url,
             "PAGE" => Self::Page,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -23106,9 +23106,9 @@ pub enum SlideNumber {
     #[serde(rename = "TOTAL_WITHIN_SECTION")]
     TotalWithinSection,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for SlideNumber {
@@ -23120,7 +23120,7 @@ impl<'a> Deserialize<'a> for SlideNumber {
             "SUBSECTION" => Self::Subsection,
             "TOTAL_WITHIN_DECK" => Self::TotalWithinDeck,
             "TOTAL_WITHIN_SECTION" => Self::TotalWithinSection,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -23136,9 +23136,9 @@ pub enum NodeChatMessageType {
     #[serde(rename = "SYSTEM_MESSAGE")]
     SystemMessage,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for NodeChatMessageType {
@@ -23148,7 +23148,7 @@ impl<'a> Deserialize<'a> for NodeChatMessageType {
             "ASSISTANT_MESSAGE" => Self::AssistantMessage,
             "TOOL_MESSAGE" => Self::ToolMessage,
             "SYSTEM_MESSAGE" => Self::SystemMessage,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -23307,9 +23307,9 @@ pub enum AIChatContentPartType {
     #[serde(rename = "SELECTED_NODE_IDS")]
     SelectedNodeIds,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AIChatContentPartType {
@@ -23318,7 +23318,7 @@ impl<'a> Deserialize<'a> for AIChatContentPartType {
             "INVALID" => Self::Invalid,
             "TEXT" => Self::Text,
             "SELECTED_NODE_IDS" => Self::SelectedNodeIds,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -23355,9 +23355,9 @@ pub enum AIChatMessageRole {
     #[serde(rename = "SYSTEM")]
     System,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for AIChatMessageRole {
@@ -23367,7 +23367,7 @@ impl<'a> Deserialize<'a> for AIChatMessageRole {
             "ASSISTANT" => Self::Assistant,
             "TOOL" => Self::Tool,
             "SYSTEM" => Self::System,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -23557,9 +23557,9 @@ pub enum CooperTemplateType {
     #[serde(rename = "PRINT_A4")]
     PrintA4,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for CooperTemplateType {
@@ -23630,7 +23630,7 @@ impl<'a> Deserialize<'a> for CooperTemplateType {
             "PINTEREST_PIN_SQUARE" => Self::PinterestPinSquare,
             "PINTEREST_AD_SQUARE" => Self::PinterestAdSquare,
             "PRINT_A4" => Self::PrintA4,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -23718,9 +23718,9 @@ pub enum InterpolationType {
     #[serde(rename = "SPRING")]
     Spring,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for InterpolationType {
@@ -23729,7 +23729,7 @@ impl<'a> Deserialize<'a> for InterpolationType {
             "HOLD" => Self::Hold,
             "BEZIER" => Self::Bezier,
             "SPRING" => Self::Spring,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -23774,9 +23774,9 @@ pub enum KeyframeOperation {
     #[serde(rename = "OFFSET")]
     Offset,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for KeyframeOperation {
@@ -23785,7 +23785,7 @@ impl<'a> Deserialize<'a> for KeyframeOperation {
             "SET" => Self::Set,
             "SCALE" => Self::Scale,
             "OFFSET" => Self::Offset,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -23797,9 +23797,9 @@ pub enum TimelinePositionType {
     #[serde(rename = "RELATIVE")]
     Relative,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TimelinePositionType {
@@ -23807,7 +23807,7 @@ impl<'a> Deserialize<'a> for TimelinePositionType {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "ABSOLUTE" => Self::Absolute,
             "RELATIVE" => Self::Relative,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -23821,9 +23821,9 @@ pub enum PlaybackStyle {
     #[serde(rename = "BOOMERANG")]
     Boomerang,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for PlaybackStyle {
@@ -23832,7 +23832,7 @@ impl<'a> Deserialize<'a> for PlaybackStyle {
             "ONCE" => Self::Once,
             "LOOP" => Self::Loop,
             "BOOMERANG" => Self::Boomerang,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
@@ -23918,9 +23918,9 @@ pub enum TrackLoopMode {
     #[serde(rename = "LOOP")]
     Loop,
     /// A member this schema does not list, by the name the file's schema gives it; empty
-    /// when that names none either.
+    /// when that names none either. Boxed, so the enum stays two words in every record.
     #[serde(untagged)]
-    Unlisted(String),
+    Unlisted(Box<String>),
 }
 
 impl<'a> Deserialize<'a> for TrackLoopMode {
@@ -23928,7 +23928,7 @@ impl<'a> Deserialize<'a> for TrackLoopMode {
         Ok(match Name::deserialize(deserializer)?.0.as_ref() {
             "NONE" => Self::None,
             "LOOP" => Self::Loop,
-            other => Self::Unlisted(other.to_owned()),
+            other => Self::Unlisted(Box::new(other.to_owned())),
         })
     }
 }
