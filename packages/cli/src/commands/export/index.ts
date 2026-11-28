@@ -7,7 +7,12 @@ import { toUint8Array } from 'js-base64'
 import type { ExportResult } from '@open-pencil/core/io'
 
 import { isAppMode, requireFile, rpc } from '#cli/app/client'
-import { appPageTargetRPCArgs, pageOptions, requestedPage } from '#cli/app/target'
+import {
+  appPageOrFirstRPCArgs,
+  appPageTargetRPCArgs,
+  pageOptions,
+  requestedPage
+} from '#cli/app/target'
 import { ok, printError } from '#cli/format'
 import {
   cliIO as io,
@@ -74,7 +79,8 @@ function rejectNodeWithPage(args: ExportArgs) {
 
 async function appExportTarget(args: ExportArgs) {
   rejectNodeWithPage(args)
-  return appPageTargetRPCArgs(args)
+  // A node is found on whichever page holds it; without one, the first page, as from a file.
+  return args.node ? appPageTargetRPCArgs(args) : appPageOrFirstRPCArgs(args)
 }
 
 async function exportViaApp(format: string, args: ExportArgs) {
@@ -119,7 +125,7 @@ async function exportViaApp(format: string, args: ExportArgs) {
     process.exit(1)
   }
 
-  // Without a node the app exports the target page, as a file exports its first.
+  // Without a node the app exports the target page: the first unless `--page` names another.
   const result = await rpc<{ base64: string }>('export', {
     ...targetArgs,
     nodeIds: args.node ? [args.node] : undefined,

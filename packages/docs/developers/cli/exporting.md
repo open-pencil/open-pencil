@@ -219,7 +219,7 @@ Stories carry `parameters.design` entries for [`@storybook/addon-designs`](https
 Omit the file to export from the running app:
 
 ```sh
-openpencil export -f png                       # export every layer of the active document's current page
+openpencil export -f png                       # export every layer of the active document's first page
 openpencil export --page "Components" -f png   # export every layer of another page
 openpencil export --node 1:23 -f png           # export one layer, on any page
 ```

@@ -26,8 +26,9 @@ const DOCUMENT: AutomationDocumentSummary = {
   name: 'Statements',
   kind: 'design',
   active: true,
-  current_page_id: '0:1',
-  current_page_name: 'Dashboard',
+  // The page on screen is not the first, so a default that took it would be seen.
+  current_page_id: '0:2',
+  current_page_name: 'Worklist',
   pages: [
     { id: '0:1', name: 'Dashboard' },
     { id: '0:2', name: 'Worklist' }
@@ -100,10 +101,10 @@ function lastRequest(command: string): RPCRequest | undefined {
 describe('export from the running app', () => {
   test('--page exports the named page, not the page on screen', async () => {
     await runCommand(exportCommand, {
-      rawArgs: ['--page', 'Worklist', '-o', join(dir, 'worklist.png')]
+      rawArgs: ['--page', 'Dashboard', '-o', join(dir, 'dashboard.png')]
     })
 
-    expect(lastRequest('export')?.args).toMatchObject({ page_id: '0:2' })
+    expect(lastRequest('export')?.args).toMatchObject({ page_id: '0:1' })
   })
 
   test('--page-id exports that page', async () => {
@@ -114,13 +115,13 @@ describe('export from the running app', () => {
     expect(lastRequest('export')?.args).toMatchObject({ page_id: '0:2' })
   })
 
-  test('without a node, exports the page, in the format and quality asked for', async () => {
+  test('without a node or page, exports the first page, in the format and quality asked for', async () => {
     await runCommand(exportCommand, {
       rawArgs: ['-f', 'jpg', '-q', '40', '-o', join(dir, 'page.jpg')]
     })
 
     const args = lastRequest('export')?.args
-    expect(args).toMatchObject({ format: 'JPG', quality: 40 })
+    expect(args).toMatchObject({ page_id: '0:1', format: 'JPG', quality: 40 })
     expect(args).not.toHaveProperty('nodeIds')
   })
 
@@ -130,5 +131,15 @@ describe('export from the running app', () => {
     })
 
     expect(lastRequest('tool')?.args).toMatchObject({ page_id: '0:2', name: 'export_svg' })
+  })
+
+  test('--node exports that layer from whichever page holds it', async () => {
+    await runCommand(exportCommand, {
+      rawArgs: ['--node', '1:23', '-o', join(dir, 'layer.png')]
+    })
+
+    const args = lastRequest('export')?.args
+    expect(args).toMatchObject({ nodeIds: ['1:23'] })
+    expect(args).not.toHaveProperty('page_id')
   })
 })
