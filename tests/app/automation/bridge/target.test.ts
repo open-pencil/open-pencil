@@ -50,7 +50,7 @@ describe('automation while the selected tab is Home', () => {
   test('a call naming Home finds no document', async () => {
     const home = createHomeTab()
 
-    await expect(request('tree', { document_id: home.id })).rejects.toThrow(home.id)
+    await expect(request('info', { document_id: home.id })).rejects.toThrow(home.id)
   })
 
   test('a call naming a document works on it', async () => {
