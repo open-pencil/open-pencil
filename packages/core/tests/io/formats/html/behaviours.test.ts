@@ -78,4 +78,46 @@ describe('controls a page marks with Reka UI elements', () => {
       })
     ).rejects.toThrow('The variants of Switch mark different controls or bindings')
   })
+
+  test('make a group of instances of a control its items, held as a slot of their own', async () => {
+    const DOT = 'display:block;width:16px;height:16px;border-radius:8px;border:1px solid #999'
+    const radio = (checked: 'On' | 'Off', marks: string) =>
+      `<button ${marks} data-op-reka="RadioGroup.Item" style="${DOT};padding:4px">${
+        checked === 'On'
+          ? `<span data-op-reka="RadioGroup.Indicator" style="display:block;width:8px;height:8px;background:#111"></span>`
+          : ''
+      }</button>`
+    const binding = `data-op-behaviour='{"values":{"value":{"property":"Checked","on":"On","off":"Off"}}}'`
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component-set="Radio">
+        ${radio('Off', `data-op-component="Checked=Off" ${binding}`)}
+        ${radio('On', `data-op-component="Checked=On" ${binding}`)}
+      </div>
+      <div data-op-component-set="Radio Group">
+        <div data-op-component="Type=Default" data-op-reka="RadioGroup.Root" data-op-behaviour="{}" style="display:flex;flex-direction:column;gap:8px">
+          ${radio('On', 'data-op-instance="Radio" data-op-variant="Checked=On"')}
+          ${radio('Off', 'data-op-instance="Radio" data-op-variant="Checked=Off"')}
+        </div>
+      </div>`,
+      { components: true }
+    )
+    const group = named(graph, 'Radio Group')
+    const behaviour = readBehaviour(group)
+    expect(behaviour?.kind).toBe('radioGroup')
+    if (!behaviour) throw new Error('No behaviour')
+    expect(missingBindings(graph, group, behaviour)).toEqual([])
+    const [variant] = graph.getChildren(group.id)
+    const [items] = graph.getChildren(variant.id)
+    expect(items.name).toBe('Items')
+    expect(graph.getChildren(items.id).map(({ type }) => type)).toEqual(['INSTANCE', 'INSTANCE'])
+    expect(items.itemSpacing).toBe(8)
+
+    // Preview finds the radios as the group's items, each with its own behaviour.
+    const instance = graph.createInstance(variant.id, graph.getPages()[0].id)
+    if (!instance) throw new Error('No instance')
+    const control = [...behaviourControls(graph, instance.id).values()].find(
+      ({ kind }) => kind === 'radioGroup'
+    )
+    expect(control?.items.map(({ kind }) => kind)).toEqual(['radio', 'radio'])
+  })
 })

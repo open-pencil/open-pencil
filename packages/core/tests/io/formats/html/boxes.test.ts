@@ -20,4 +20,17 @@ describe('box styles', () => {
 
     expect(box?.cornerRadius).toBe(9999)
   })
+
+  test("a display: contents element's children are its parent's, as CSS lays them out", async () => {
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component-set="Dot" style="display:flex;gap:8px"><div style="display:contents"><span data-op-component="State=Off" style="display:block;width:16px;height:16px;background:#ccc"></span></div><div style="display:contents"><span data-op-component="State=On" style="display:block;width:16px;height:16px;background:#111"></span></div></div>`,
+      { components: true }
+    )
+    const set = [...graph.getAllNodes()].find((node) => node.name === 'Dot')
+    expect(set?.type).toBe('COMPONENT_SET')
+    expect(graph.getChildren(set?.id ?? '').map(({ name, x }) => [name, x])).toEqual([
+      ['State=Off', 0],
+      ['State=On', 24]
+    ])
+  })
 })

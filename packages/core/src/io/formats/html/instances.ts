@@ -113,7 +113,8 @@ function namedComponent(
  * lacks, or that names a variant the set does not have, stays the layers it is.
  */
 export function createMarkedInstances(graph: SceneGraph, sources: LayerSources): void {
-  for (const [nodeId, element] of sources) {
+  // A snapshot: each instance made takes its element's place in `sources` as the loop goes.
+  for (const [nodeId, element] of Array.from(sources)) {
     // An element the page makes a component is that component, not an instance of another.
     const marks = element.attrs
     if (!Object.hasOwn(marks, COMPONENT_ATTRIBUTES.instance)) continue
@@ -129,6 +130,8 @@ export function createMarkedInstances(graph: SceneGraph, sources: LayerSources):
     graph.insertChildAt(instance.id, parent.id, parent.childIds.indexOf(layer.id))
     takeOver(graph, layer, instance)
     graph.deleteNode(layer.id)
+    // The instance is the element's layer now, which later steps, such as behaviours, read.
     sources.delete(layer.id)
+    sources.set(instance.id, element)
   }
 }
