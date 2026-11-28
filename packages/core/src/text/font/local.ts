@@ -2,8 +2,6 @@ import { compact, differenceWith, groupBy, uniqBy } from 'es-toolkit'
 import { createNanoEvents } from 'nanoevents'
 
 import {
-  namesWeight,
-  namesWidth,
   normalizeFontFamily,
   parseFontStyle,
   styleSpelling
@@ -11,11 +9,15 @@ import {
 
 import { IS_BROWSER } from '#core/constants'
 import type { FamilyFace } from '#core/text/font/faces'
+import {
+  describeInstalledFace,
+  isInstalledFaceStyle,
+  type InstalledFaceTraits
+} from '#core/text/font/installed/faces'
 import { SharedReads } from '#core/text/font/reads'
 import type { FontInfo, LocalFontAccessState } from '#core/text/font/sources'
 import { listedLocalFont } from '#core/text/font/style'
 import {
-  fontAxes,
   fontFaceName,
   namedInstances,
   statNamer,
@@ -207,16 +209,6 @@ function ownFaces(data: ArrayBuffer, style: string): FamilyFace[] {
   })
 }
 
-/** The names a face's font gives itself, read from its name and fvar tables. */
-interface FaceNames {
-  family: string
-  style: string
-  /** A variable font's named instances, each spelled as `styleSpelling` spells it. */
-  instances: string[]
-  /** The range of a variable font's weight axis, if it has one. */
-  weights: { min: number; max: number } | null
-}
-
 /**
  * Finds a face by the names its own font gives it, for a face the platform lists under other
  * names. Windows groups families by weight, width, and slant alone, so it lists Segoe UI
@@ -226,7 +218,7 @@ interface FaceNames {
  * Each listed face's names are read once.
  */
 export class OwnFaceNames {
-  private readonly names = new Map<string, FaceNames | null>()
+  private readonly names = new Map<string, InstalledFaceTraits | null>()
   private readonly ownFaces = new Map<string, OwnFace>()
   private readonly ownFamilies = new Map<string, { family: string; faces: FamilyFace[] }>()
   private readonly events = createNanoEvents<{ change: () => void }>()
@@ -383,7 +375,8 @@ export class OwnFaceNames {
       if (known === null || (known && !namesFace(known, font, family, style))) continue
       const data = await fontBytes(font)
       const names =
-        known ?? (generation === this.learned ? this.remember(font, data) : faceNames(data))
+        known ??
+        (generation === this.learned ? this.remember(font, data) : describeInstalledFace(data))
       if (names && namesFace(names, font, family, style)) {
         await this.learnFamily(fonts, font, data, { family, style, listed: false }, generation)
         return data
@@ -392,23 +385,11 @@ export class OwnFaceNames {
     return null
   }
 
-  private remember(font: FontData, data: ArrayBuffer): FaceNames | null {
-    const names = faceNames(data)
+  private remember(font: FontData, data: ArrayBuffer): InstalledFaceTraits | null {
+    const names = describeInstalledFace(data)
     this.names.set(font.postscriptName, names)
     return names
   }
-}
-
-function faceNames(data: ArrayBuffer): FaceNames | null {
-  const own = fontFaceName(data)
-  const weight = fontAxes(data)?.find((axis) => axis.tag === 'wght')
-  return (
-    own && {
-      ...own,
-      instances: namedInstances(data).map((instance) => styleSpelling(instance.name)),
-      weights: weight ? { min: weight.min, max: weight.max } : null
-    }
-  )
 }
 
 /**
@@ -433,20 +414,15 @@ function nameWords(name: string): string {
 
 /**
  * Whether the face is `style` of the family: listed under the family, or its font names itself
- * that family; and its font names the face so, by its own style or a named instance, or, for a
- * style that only names a weight, draws that weight in that slant.
+ * that family; and it is that style by `isInstalledFaceStyle`, the rule every host picks by.
  */
-function namesFace(names: FaceNames, font: FontData, family: string, style: string): boolean {
+function namesFace(
+  names: InstalledFaceTraits,
+  font: FontData,
+  family: string,
+  style: string
+): boolean {
   const wanted = styleSpelling(family)
   if (styleSpelling(font.family) !== wanted && styleSpelling(names.family) !== wanted) return false
-  const spelled = styleSpelling(style)
-  if (styleSpelling(names.style) === spelled || names.instances.includes(spelled)) return true
-  if (!namesWeight(style)) return false
-  const requested = parseFontStyle(style)
-  const own = parseFontStyle(names.style)
-  if (own.italic !== requested.italic) return false
-  if (names.weights) {
-    return requested.weight >= names.weights.min && requested.weight <= names.weights.max
-  }
-  return own.weight === requested.weight && !namesWidth(names.style)
+  return isInstalledFaceStyle(names, style)
 }
