@@ -32,7 +32,9 @@ import { printError } from '#cli/format'
 /** The document formats the CLI reads and writes, with HTML read by the HTML engine. */
 export const CLI_IO_FORMATS = [...BUILTIN_IO_FORMATS, headlessHTMLReader]
 
-const io = new IORegistry(CLI_IO_FORMATS)
+/** The one registry every CLI command reads, writes, and exports documents through. */
+export const cliIO = new IORegistry(CLI_IO_FORMATS)
+const io = cliIO
 
 /**
  * Reads a file a document names relative to itself, only from the document's folder: a path that

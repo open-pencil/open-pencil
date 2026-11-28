@@ -4,12 +4,13 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { defineCommand } from 'citty'
 import { toUint8Array } from 'js-base64'
 
-import { BUILTIN_IO_FORMATS, IORegistry, type ExportResult } from '@open-pencil/core/io'
+import type { ExportResult } from '@open-pencil/core/io'
 
 import { isAppMode, requireFile, rpc } from '#cli/app/client'
 import { appPageTargetRPCArgs, pageOptions, requestedPage } from '#cli/app/target'
 import { ok, printError } from '#cli/format'
 import {
+  cliIO as io,
   loadDocument,
   populateDocumentPage,
   populateNodePage,
@@ -20,7 +21,6 @@ import {
 import { applyExportFontPolicy, exportFontRoots, FONT_POLICIES } from './font-policy'
 import { exportStorybookFromFile } from './storybook'
 
-const io = new IORegistry(BUILTIN_IO_FORMATS)
 // Storybook writes a folder of stories, so it stays a CLI command beside the IO formats.
 const FORMAT_IDS = [...io.listExportFormats('node').map((format) => format.id), 'storybook']
 const ALL_FORMATS = new Set(FORMAT_IDS.map((id) => id.toUpperCase()))
