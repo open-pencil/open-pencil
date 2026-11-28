@@ -119,13 +119,13 @@ async function exportViaApp(format: string, args: ExportArgs) {
     process.exit(1)
   }
 
+  // Without a node the app exports the target page, as a file exports its first.
   const result = await rpc<{ base64: string }>('export', {
     ...targetArgs,
     nodeIds: args.node ? [args.node] : undefined,
-    // Without a node or a page the app exports the selection.
-    scope: !args.node && targetArgs.page_id ? 'page' : undefined,
     scale: Number(args.scale),
-    format: format.toLowerCase()
+    format,
+    quality: args.quality ? Number(args.quality) : undefined
   })
   const data = toUint8Array(result.base64)
   const ext = format.toLowerCase() === 'jpg' ? 'jpg' : format.toLowerCase()

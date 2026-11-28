@@ -103,15 +103,25 @@ describe('export from the running app', () => {
       rawArgs: ['--page', 'Worklist', '-o', join(dir, 'worklist.png')]
     })
 
-    expect(lastRequest('export')?.args).toMatchObject({ page_id: '0:2', scope: 'page' })
+    expect(lastRequest('export')?.args).toMatchObject({ page_id: '0:2' })
   })
 
-  test('--page-id exports that page rather than the selection', async () => {
+  test('--page-id exports that page', async () => {
     await runCommand(exportCommand, {
       rawArgs: ['--page-id', '0:2', '-o', join(dir, 'worklist.png')]
     })
 
-    expect(lastRequest('export')?.args).toMatchObject({ page_id: '0:2', scope: 'page' })
+    expect(lastRequest('export')?.args).toMatchObject({ page_id: '0:2' })
+  })
+
+  test('without a node, exports the page, in the format and quality asked for', async () => {
+    await runCommand(exportCommand, {
+      rawArgs: ['-f', 'jpg', '-q', '40', '-o', join(dir, 'page.jpg')]
+    })
+
+    const args = lastRequest('export')?.args
+    expect(args).toMatchObject({ format: 'JPG', quality: 40 })
+    expect(args).not.toHaveProperty('nodeIds')
   })
 
   test('--page targets the named page for vector formats', async () => {
