@@ -274,7 +274,7 @@ impl Expander<'_> {
                     let replaced = input.parse_nested_block(|block| {
                         let name = block.expect_ident().map_err(ParseError::<()>::from)?;
                         let name = Atom::from(name.strip_prefix("--").unwrap_or_default());
-                        let comma = block.try_parse(|rest| rest.expect_comma()).is_ok();
+                        let comma = block.try_parse(cssparser::Parser::expect_comma).is_ok();
                         let start = block.position();
                         while block.next_including_whitespace_and_comments().is_ok() {}
                         let fallback = comma.then(|| block.slice_from(start).to_owned());

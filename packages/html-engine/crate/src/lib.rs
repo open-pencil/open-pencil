@@ -293,7 +293,7 @@ pub fn open(html: &str, base_url: Option<&str>, width: u32, height: u32) {
         viewport: Some(Viewport::new(width, height, 1.0, ColorScheme::Light)),
         base_url: base_url.map(str::to_owned),
         net_provider: Some(net.clone() as Arc<dyn NetProvider>),
-        font_ctx: Some(FONTS.with_borrow(|ctx| ctx.clone())),
+        font_ctx: Some(FONTS.with_borrow(std::clone::Clone::clone)),
         style_threading: StyleThreading::Sequential,
         ..DocumentConfig::default()
     };
@@ -332,7 +332,7 @@ pub fn restyle(attributes: &Map<String, Value>) {
         }
         drop(mutator);
         states::force(&mut s.doc);
-    })
+    });
 }
 
 fn with_session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
@@ -361,7 +361,7 @@ pub fn provide(id: u32, resolved_url: &str, bytes: Vec<u8>) {
         if let Some((_, handler)) = s.in_flight.remove(&id) {
             handler.bytes(resolved_url.to_owned(), Bytes::from(bytes));
         }
-    })
+    });
 }
 
 /// Answers a request the host could not fetch. Handlers take no errors, and a stylesheet in
@@ -372,7 +372,7 @@ pub fn fail(id: u32) {
         if let Some((url, handler)) = s.in_flight.remove(&id) {
             handler.bytes(url, Bytes::new());
         }
-    })
+    });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -659,6 +659,10 @@ fn lines(node: &Node, origin: (f32, f32)) -> Option<Value> {
                 .iter()
                 .filter_map(|r| Some(r["x"].as_f64()? + r["width"].as_f64()?))
                 .fold(f64::NEG_INFINITY, f64::max);
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "the runs' coordinates are `f32` layout values read back as JSON numbers"
+            )]
             let (x, width) = if left.is_finite() && right.is_finite() {
                 (left as f32, (right - left) as f32)
             } else {
@@ -1098,7 +1102,7 @@ mod abi {
 
     #[unsafe(no_mangle)]
     pub extern "C" fn output_ptr() -> *const u8 {
-        OUTPUT.with_borrow(|out| out.as_ptr())
+        OUTPUT.with_borrow(std::vec::Vec::as_ptr)
     }
 
     /// The decoded font in the output buffer; returns its length.
@@ -1109,7 +1113,7 @@ mod abi {
 
     #[unsafe(no_mangle)]
     pub extern "C" fn fonts_reset() {
-        super::fonts_reset()
+        super::fonts_reset();
     }
 
     #[unsafe(no_mangle)]
@@ -1148,7 +1152,7 @@ mod abi {
             (!url.is_empty()).then_some(url),
             w,
             h,
-        )
+        );
     }
 
     /// The pending requests as JSON `[[id, url], …]`.
@@ -1169,12 +1173,12 @@ mod abi {
             id,
             unsafe { text(url, url_len) },
             unsafe { bytes(data, data_len) }.to_vec(),
-        )
+        );
     }
 
     #[unsafe(no_mangle)]
     pub extern "C" fn fail(id: u32) {
-        super::fail(id)
+        super::fail(id);
     }
 
     /// Takes the root element's attributes as a JSON object of strings.
@@ -1182,7 +1186,7 @@ mod abi {
     pub extern "C" fn restyle(ptr: *const u8, len: usize) {
         let text = unsafe { text(ptr, len) };
         if let Ok(serde_json::Value::Object(attributes)) = serde_json::from_str(text) {
-            super::restyle(&attributes)
+            super::restyle(&attributes);
         }
     }
 
