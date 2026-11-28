@@ -5,6 +5,7 @@ import {
   createLibraryRevision,
   deserializeLibraryRevision,
   encodeStoredLibraryRevision,
+  librarySummary,
   MAX_LIBRARY_REVISION_BYTES,
   storedLibraryLatestManifestSchema,
   storedLibraryRevisionSchema,
@@ -122,13 +123,7 @@ export class StorageLibraryCatalog implements LibraryCatalog {
       encodeRevision(revision),
       'application/json'
     )
-    const summary: LibrarySummary = {
-      libraryId: manifest.libraryId,
-      name: manifest.name,
-      latestRevisionId: manifest.revisionId,
-      publishedAt: manifest.publishedAt,
-      assetCount: manifest.assets.length
-    }
+    const summary = librarySummary(manifest)
     await this.#objects.putObject(
       manifestKey,
       textEncoder.encode(
