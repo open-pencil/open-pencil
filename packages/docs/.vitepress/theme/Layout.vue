@@ -24,7 +24,10 @@ onMounted(() =>
       const locale = Object.keys(site.value.locales).find(
         (key) => key !== 'root' && location.pathname.startsWith(`/${key}/`)
       )
-      if (locale) location.replace(location.pathname.slice(locale.length + 1) + location.hash)
+      if (!locale) return
+      // Resolved on this site, so a path such as `/de//example.org` can't lead elsewhere.
+      const english = new URL(location.pathname.slice(locale.length + 1), location.origin)
+      if (english.origin === location.origin) location.replace(english.pathname + location.hash)
     },
     { immediate: true }
   )

@@ -137,7 +137,6 @@ export const docsLocales = {
         cloud: 'Cloud'
       },
       RU,
-      RU_PAGE,
       RU_PROG,
       RU_PAGE
     )
