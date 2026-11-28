@@ -577,7 +577,7 @@ describe('range paints bound to colour variables', () => {
     text.setBoundVariable('fontSize', size)
     text.setRangeBoundVariable(6, 11, 'letterSpacing', spacing)
 
-    const alias = { type: 'VARIABLE_ALIAS', id: size.id }
+    const alias = { type: 'VARIABLE_ALIAS' as const, id: size.id }
     expect(text.getRangeBoundVariable(6, 11, 'fontSize')).toEqual(alias)
     size.setValueForMode(collection.defaultModeId, 40)
     expect(text.getRangeFontSize(0, 5)).toBe(40)
