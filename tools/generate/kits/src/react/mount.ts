@@ -1,7 +1,11 @@
 import { Window } from 'happy-dom'
 import type { ReactElement } from 'react'
+import * as v from 'valibot'
 
 import { rasterImageSize } from '@open-pencil/html-engine'
+
+import { VARIANT_FROM, variantName, type KitVariantValue } from '../kit'
+import type { InstanceAttributes } from './instance'
 
 /** Globals Node has that a page must see as the browser's own. */
 const BROWSER_OWNED = new Set([
@@ -87,7 +91,51 @@ function loadingImage(window: Window): typeof window.Image {
  * The markup a React element mounts to once its effects have run, as a browser shows it: what
  * a primitive measures or registers on mount, such as a slider's thumb, is in place.
  */
-export async function mountedMarkup(element: ReactElement): Promise<string> {
+const variantTemplateSchema = v.record(
+  v.string(),
+  v.union([
+    v.string(),
+    v.object({ attribute: v.string(), values: v.record(v.string(), v.string()) })
+  ])
+)
+
+/** The variant a use's mapped attributes give it, or null when the set draws no such variant. */
+function variantOf(use: Element, template: Record<string, KitVariantValue>) {
+  const variant: Record<string, string> = {}
+  for (const [property, value] of Object.entries(template)) {
+    if (typeof value === 'string') {
+      variant[property] = value
+      continue
+    }
+    const state = use.getAttribute(value.attribute) ?? ''
+    if (!Object.hasOwn(value.values, state)) return null
+    variant[property] = value.values[state]
+  }
+  return variant
+}
+
+/**
+ * Writes the variant of each use whose variant depends on what it rendered, as its mapped
+ * attributes say: a radio its group checks has `data-state="checked"`. A use in a state its set
+ * draws no variant of is no instance.
+ */
+function resolveVariants(container: Element, attributes: InstanceAttributes): void {
+  for (const use of container.querySelectorAll(`[${VARIANT_FROM}]`)) {
+    const parsed = v.safeParse(
+      v.pipe(v.string(), v.parseJson(), variantTemplateSchema),
+      use.getAttribute(VARIANT_FROM)
+    )
+    use.removeAttribute(VARIANT_FROM)
+    const variant = parsed.success ? variantOf(use, parsed.output) : null
+    if (variant) use.setAttribute(attributes.variant, variantName(variant))
+    else use.removeAttribute(attributes.instance)
+  }
+}
+
+export async function mountedMarkup(
+  element: ReactElement,
+  attributes: InstanceAttributes
+): Promise<string> {
   const { act } = await import('react')
   const { createRoot } = await import('react-dom/client')
   const container = document.createElement('div')
@@ -96,6 +144,7 @@ export async function mountedMarkup(element: ReactElement): Promise<string> {
   await act(async () => root.render(element))
   // What the images the page loads change, as an avatar's showing once it has loaded.
   while (loading.size > 0) await act(async () => Promise.all(loading))
+  resolveVariants(container, attributes)
   const html = container.innerHTML
   await act(async () => root.unmount())
   return html

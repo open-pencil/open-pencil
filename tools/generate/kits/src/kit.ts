@@ -29,12 +29,22 @@ export const PAGE_PREFIX = 'page:'
 /** The id that marks an element as shown in another mode of the kit's variables, likewise. */
 export const MODE_PREFIX = 'mode:'
 
+/**
+ * A variant property's value for a use of a kit component: the value, or the value an attribute
+ * of what the use renders maps to once it has mounted, as a radio's `data-state` says whether
+ * its group checks it.
+ */
+export type KitVariantValue = string | { attribute: string; values: Record<string, string> }
+
 /** What one use of a kit component is: an instance of the page's component or set `of`. */
 export interface KitInstance {
   of: string
   /** The variant of the set it is, by its properties. */
-  variant?: Record<string, string>
+  variant?: Record<string, KitVariantValue>
 }
+
+/** The attribute a use writes its variant in while it depends on what the use renders. */
+export const VARIANT_FROM = 'data-kit-variant-from'
 
 /** For each of the kit's modules, which instance a use of each export is, if any, by its props. */
 export type KitInstances = Record<
@@ -68,6 +78,8 @@ export interface SetProps {
 export interface KitMarks {
   /** Props for an element that becomes a page of the document of its own, named `name`. */
   page: (name: string) => { id: string }
+  /** Props that make a component an instance of the page's component or set `of`, of `variant`. */
+  instance: (of: string, variant?: Readonly<Record<string, string>>) => VariantProps
   /** Props for an element whose layer shows the mode `name` of the kit's variables. */
   mode: (name: string) => { id: string }
   /**
@@ -146,8 +158,14 @@ export function createKitMarks(attributes: {
   set: string
   component: string
   behaviour: string
+  instance: string
+  variant: string
 }): KitMarks {
   return {
+    instance: (of, variant) => ({
+      [attributes.instance]: of,
+      ...(variant ? { [attributes.variant]: variantName(variant) } : {})
+    }),
     page: (name) => ({ id: `${PAGE_PREFIX}${name}` }),
     mode: (name) => ({ id: `${MODE_PREFIX}${name}` }),
     set: (name, { columns, cell } = {}): SetProps => ({
