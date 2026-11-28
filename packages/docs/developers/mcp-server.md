@@ -335,7 +335,7 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 
 | Tool                 | Description                                                                |
 | -------------------- | -------------------------------------------------------------------------- |
-| `analyze_colors`     | Analyze color palette usage across the document                            |
+| `analyze_colors`     | Analyze color palette usage across the current page                        |
 | `analyze_typography` | Analyze font/size/weight distribution                                      |
 | `analyze_spacing`    | Analyze gap and padding values                                             |
 | `analyze_clusters`   | Detect repeated patterns (potential components)                            |

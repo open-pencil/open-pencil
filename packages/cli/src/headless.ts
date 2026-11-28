@@ -166,19 +166,11 @@ export async function populateNodePage(graph: SceneGraph, nodeId: string): Promi
   else if (!graph.getNode(nodeId)) populateWholeDocument(graph)
 }
 
-/** A string argument of an RPC command, such as its `page` or `format`. */
+/** A string argument of an RPC command, such as its `format`. */
 function stringArg(args: unknown, key: string): string | undefined {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return undefined
   const value: unknown = Reflect.get(args, key)
   return typeof value === 'string' ? value : undefined
-}
-
-/** The page an RPC command's `page_id` or `page` names, as the command picks it. */
-function rpcPage(args: unknown): RequestedPage | undefined {
-  const id = stringArg(args, 'page_id')
-  if (id) return { id }
-  const name = stringArg(args, 'page')
-  return name ? { name } : undefined
 }
 
 function findPage(graph: SceneGraph, page: RequestedPage) {
@@ -187,25 +179,10 @@ function findPage(graph: SceneGraph, page: RequestedPage) {
     .find((candidate) => ('id' in page ? candidate.id === page.id : candidate.name === page.name))
 }
 
-function populateRequestedPage(graph: SceneGraph, requested?: RequestedPage): void {
-  const page = requested ? findPage(graph, requested) : graph.getPages()[0]
-  if (page) populateDocumentPage(graph, page.id)
-}
-
 export function prepareDocumentForRPC(graph: SceneGraph, command: string, args?: unknown): void {
-  if (command === 'pages' || command === 'variables') return
+  if (command === 'variables') return
   // A stylesheet holds only variables, which load with the document; pages can take minutes.
   if (command === 'tokens' && stringArg(args, 'format') !== 'dtcg') return
-  if (command === 'tree' || command === 'analyze_overlaps') {
-    populateRequestedPage(graph, rpcPage(args))
-    return
-  }
-  if (command === 'find' || command === 'query') {
-    const page = rpcPage(args)
-    if (page) populateRequestedPage(graph, page)
-    else populateWholeDocument(graph)
-    return
-  }
   populateWholeDocument(graph)
 }
 
