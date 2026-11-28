@@ -12,11 +12,11 @@ import {
 } from '@open-pencil/feedback/contract'
 
 const columns = [
-  { key: 'name', label: 'Field', kind: 'code' },
-  { key: 'values', label: 'Values', kind: 'description' }
+  { key: 'name', label: 'Pole', kind: 'code' },
+  { key: 'values', label: 'Wartości', kind: 'description' }
 ]
 
-function rows(fields, freeForm = 'A version number') {
+function rows(fields, freeForm = 'Numer wersji') {
   return fields.map((field) => ({
     name: field.name,
     description: field.description,
@@ -29,7 +29,7 @@ const buildFields = describeBuildFields()
   .map((field) => field.name)
   .join(', ')
 const events = describeUsageEvents()
-const reportRows = rows(describeReportFields(), 'Free-form')
+const reportRows = rows(describeReportFields(), 'Dowolny tekst')
 </script>
 
 # Prywatność
@@ -54,7 +54,7 @@ POST https://feedback.openpencil.dev/ping
 
 <SdkDataTable :columns="columns" :rows="pingRows" />
 
-Ping nie zawiera identyfikatora, więc pingów z tej samej instalacji nie da się ze sobą powiązać. Odpowiedź na pytanie o statystyki użycia to jedyny sposób, by dowiedzieć się, ile osób odmawia, bo odmowa oznacza, że nic innego nigdy nie zostanie wysłane. Aplikacja przechowuje tylko datę ostatniego pingu, żeby pingować raz dziennie, oraz liczbę dni, w które pingowała. Wysyłany jest tylko przedział, w który ta liczba wpada: 1, 2, 3–4, 5–8 i tak dalej, za każdym razem dwa razy większy, nigdy sama liczba. Każda instalacja przechodzi przez przedziały po kolei, więc serwer odróżnia powracające instalacje od kopii jednego zapisanego stanu uruchamianych raz za razem, które powtarzają ten sam przedział, i nie musi przy tym odróżniać instalacji od siebie. Serwer zwiększa o jeden licznik dla danego dnia i wersji oraz licznik dla danego dnia, aplikacji i przedziału. Zwiększa też licznik dla danego dnia, aplikacji i platformy oraz sieci, z której przyszedł ping: numeru sieci i nazwy operatora, tak jak podaje je Cloudflare, na przykład domowego dostawcy internetu, uczelni albo dostawcy chmury. Pozwala to odróżnić prawdziwych ludzi od automatycznych instalacji działających w centrach danych, bez niczego, co identyfikuje urządzenie. Serwer nie przechowuje niczego więcej. Nie zapisuje adresów i odrzuca ping, który zawiera jakiekolwiek inne pole.
+Ping nie zawiera identyfikatora, więc pingów z tej samej instalacji nie da się ze sobą powiązać. Odpowiedź na pytanie o statystyki użycia to jedyny sposób, by dowiedzieć się, ile osób odmawia, bo odmowa oznacza, że nic innego nigdy nie zostanie wysłane. Aplikacja przechowuje tylko datę ostatniego pingu, żeby pingować raz dziennie, oraz liczbę dni, w które pingowała. Wysyłany jest tylko przedział, w który ta liczba wpada: 1, 2, 3–4, 5–8 i tak dalej, za każdym razem dwa razy większy, aż do 33–64, potem 65+, nigdy sama liczba. Każda instalacja przechodzi przez przedziały po kolei, więc serwer odróżnia powracające instalacje od kopii jednego zapisanego stanu uruchamianych raz za razem, które powtarzają ten sam przedział, i nie musi przy tym odróżniać instalacji od siebie. Serwer zwiększa o jeden licznik dla danego dnia i wersji oraz licznik dla danego dnia, aplikacji i przedziału. Zwiększa też licznik dla danego dnia, aplikacji i platformy oraz sieci, z której przyszedł ping: numeru sieci i nazwy operatora, tak jak podaje je Cloudflare, na przykład domowego dostawcy internetu, uczelni albo dostawcy chmury. Pozwala to odróżnić prawdziwych ludzi od automatycznych instalacji działających w centrach danych, bez niczego, co identyfikuje urządzenie. Serwer nie przechowuje niczego więcej. Nie zapisuje adresów i odrzuca ping, który zawiera jakiekolwiek inne pole.
 
 Odpowiedź na ping zawiera listę komunikatów, które aplikacja może wyświetlić, na przykład prośbę o darowiznę albo propozycję wypróbowania OpenPencil Cloud: ich treść, miejsce w aplikacji, w którym się pojawiają, częstotliwość i wersje, które je pokazują. Wersja, która je wyświetla, sama na urządzeniu decyduje, czy przyszła pora na któryś z nich, na podstawie czasu od instalacji, wersji, platformy i tego, czy jesteś zalogowany do Cloud, i również na urządzeniu zapamiętuje, co zrobiłeś z każdym z nich, na przykład **Nie teraz**. Nic z tego nie wraca razem z pingiem. Jeśli udostępniasz statystyki użycia, mówią one, kiedy któryś z tych komunikatów się pojawił, został odłożony albo wykorzystany, podając nazwę komunikatu i miejsce, w którym się pojawił (zdarzenia poniżej); serwer przechowuje je tylko dla komunikatów, które nadal udostępnia lub które są wbudowane w aplikację, takich jak prośba o darowiznę. Przycisk komunikatu otwiera jego stronę z nazwą komunikatu w adresie, więc statystyki odwiedzin witryny pokazują, który komunikat kogoś przyprowadził, bez żadnych informacji o tobie i twoim urządzeniu. Komunikat z serwera to tekst: nie może uruchamiać kodu, wyświetlać obrazów ani prowadzić gdziekolwiek poza openpencil.dev. Wbudowana w aplikację prośba o darowiznę prowadzi do strony darowizn wskazanej przez projekt. Wersje, które kompilujesz sam, nie dostają z serwera żadnych komunikatów.
 
@@ -71,7 +71,7 @@ Oto wszystkie zdarzenia, które aplikacja może wysłać. Usługa pod adresem `f
 <template v-for="event in events" :key="event.name">
   <h3><code>{{ event.name }}</code></h3>
   <p>{{ event.description }}</p>
-  <SdkDataTable v-if="event.properties.length" :columns="columns" :rows="rows(event.properties)" />
+  <SdkDataTable v-if="event.properties.length" :columns="columns" :rows="rows(event.properties, 'Identyfikator kampanii')" />
 </template>
 
 Przyjęte zdarzenia trafiają do [PostHog](https://posthog.com), usługi analityki produktowej, w jej chmurze w UE. Żądanie wysyła nasz serwer, a nie twoje urządzenie, więc PostHog nigdy nie widzi twojego adresu. Zdarzenia nie tworzą profili osób i pomijają ustalanie lokalizacji. Statystyki użycia przechowujemy przez 12 miesięcy.
@@ -108,7 +108,7 @@ OpenPencil działa przede wszystkim lokalnie, ale niektóre funkcje korzystają 
 | Czat AI i narzędzia do obrazów | Skonfigurowany przez ciebie dostawca, z twoim własnym kluczem; lista modeli pochodzi z models.dev. Gdy dostawcą jest **OpenPencil Cloud**: usługa AI wskazana przez twój serwer Cloud, z tokenem twojej przestrzeni roboczej                                                       |
 | Pokoje współpracy              | Bezpośrednio inne osoby w pokoju; publiczne pośredniki przedstawiają sobie uczestników, a przekaźnik TURN przenosi ruch, gdy bezpośrednie połączenie nie jest możliwe                                                                                                              |
 | Przechowywanie w chmurze       | Skonfigurowany przez ciebie dostawca przechowywania                                                                                                                                                                                                                                |
-| Czcionki                       | Google Fonts, które mogą dostarczyć używaną w dokumencie czcionkę, której nie masz zainstalowanej                                                                                                                                                                                   |
+| Czcionki                       | Google Fonts i Fontsource, a po włączeniu w **Ustawienia → Czcionki** także Bunny Fonts i Fontshare, które mogą dostarczyć używaną w dokumencie czcionkę, której nie masz zainstalowanej                                                                                                                                                                                   |
 | Ikony                          | Iconify API, gdy wyszukujesz lub wstawiasz ikony                                                                                                                                                                                                                                    |
 | Ikony w importowanym HTML      | jsDelivr, po indeks ikon, oraz Iconify API, po ikony-kandydatów, z którymi porównywany jest osadzony SVG, według nazwy (sam SVG nigdy nie jest wysyłany), gdy importujesz HTML; wyłączysz to w **Ustawienia → Edytor** lub przekazując `--no-icon-names` do `openpencil import` |
 | Otwórz z adresu URL            | Otwierany adres oraz arkusze stylów, czcionki i obrazy, do których prowadzi jego strona, pobierane z twojego urządzenia                                                                                                                                                             |

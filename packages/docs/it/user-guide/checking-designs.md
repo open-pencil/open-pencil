@@ -30,7 +30,7 @@ Le righe che si possono correggere in un solo passaggio mostrano un pulsante al 
 - Il raggio degli angoli e le spaziature fuori scala passano al valore della scala più vicino, e il testo sotto la dimensione minima viene ingrandito fino a raggiungerla (pulsante della bacchetta). Queste correzioni cambiano il design, quindi si applicano una riga alla volta.
 - Un gruppo viene convertito sul posto in una cornice, mantenendo i suoi livelli, la posizione e l’aspetto (pulsante della cornice), e un livello nascosto può essere eliminato (pulsante del cestino). Nessuna delle due opzioni è disponibile per i livelli bloccati o per i livelli dentro un componente o un’istanza, la cui struttura appartiene al componente.
 
-Collegare i colori e arrotondare i pixel mantiene l’aspetto del design, quindi i loro gruppi offrono anche **Collega tutti** o **Correggi tutti**. Ogni correzione è un singolo passaggio di annullamento.
+Collegare i colori non cambia l’aspetto del design, e l’arrotondamento sposta i livelli di meno di un pixel, quindi i loro gruppi offrono anche **Collega tutti** o **Correggi tutti**. Ogni correzione è un singolo passaggio di annullamento.
 
 Gli altri problemi mostrano il valore che richiede attenzione, come un rapporto di contrasto o le dimensioni di un’area di tocco, così puoi correggerli nel pannello Design.
 

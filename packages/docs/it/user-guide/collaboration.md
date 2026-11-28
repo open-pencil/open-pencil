@@ -16,7 +16,7 @@ Per i file che si trovano su un server, con accesso, condivisione e cronologia d
 2. Fai clic su **Condividi questo file**. Viene copiato un link alla stanza del file.
 3. Invia il link alle persone con cui vuoi lavorare.
 
-Chiunque abbia il link può entrare. Il link è difficile da indovinare, quindi solo le persone a cui lo invii possono trovare la stanza.
+Chiunque abbia il link può entrare, anche chi lo riceve da altri, quindi condividilo solo con persone a cui lasceresti modificare il file.
 
 ## Entrare in un file condiviso
 

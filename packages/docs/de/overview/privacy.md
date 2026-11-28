@@ -12,11 +12,11 @@ import {
 } from '@open-pencil/feedback/contract'
 
 const columns = [
-  { key: 'name', label: 'Field', kind: 'code' },
-  { key: 'values', label: 'Values', kind: 'description' }
+  { key: 'name', label: 'Feld', kind: 'code' },
+  { key: 'values', label: 'Werte', kind: 'description' }
 ]
 
-function rows(fields, freeForm = 'A version number') {
+function rows(fields, freeForm = 'Eine Versionsnummer') {
   return fields.map((field) => ({
     name: field.name,
     description: field.description,
@@ -29,7 +29,7 @@ const buildFields = describeBuildFields()
   .map((field) => field.name)
   .join(', ')
 const events = describeUsageEvents()
-const reportRows = rows(describeReportFields(), 'Free-form')
+const reportRows = rows(describeReportFields(), 'Freitext')
 </script>
 
 # Datenschutz
@@ -54,7 +54,7 @@ POST https://feedback.openpencil.dev/ping
 
 <SdkDataTable :columns="columns" :rows="pingRows" />
 
-Er enthält keine ID, daher lassen sich Pings derselben Installation nicht miteinander verknüpfen. Die Antwort auf die Frage nach den Nutzungsstatistiken ist der einzige Weg, auf dem wir erfahren, wie viele Leute ablehnen, denn wer ablehnt, sendet nie etwas anderes. Die App speichert nur das Datum ihres letzten Pings, damit sie einmal am Tag pingt, und an wie vielen Tagen sie gepingt hat. Gesendet wird nur die Stufe, in die diese Zahl fällt: 1, 2, 3–4, 5–8 und so weiter, jeweils verdoppelt, nie die Zahl selbst. Jede Installation durchläuft die Stufen der Reihe nach. So kann der Server wiederkehrende Installationen von Kopien eines gespeicherten Zustands unterscheiden, die immer wieder gestartet werden und dieselbe Stufe wiederholen, ohne Installationen voneinander zu unterscheiden. Der Server zählt einen Zähler für diesen Tag und Build um eins hoch und einen für diesen Tag, die App und die Stufe. Außerdem zählt er einen Zähler für diesen Tag, die App und Plattform und das Netzwerk hoch, aus dem der Ping kam: die Nummer und den Betreibernamen des Netzwerks, wie Cloudflare sie meldet, etwa ein Internetanbieter für Privatkunden, eine Universität oder ein Cloud-Hoster. So lassen sich echte Menschen von automatisierten Installationen in Rechenzentren unterscheiden, ohne irgendetwas, das ein Gerät identifiziert. Sonst speichert der Server nichts. Er protokolliert keine Adressen und lehnt einen Ping ab, der ein anderes Feld enthält.
+Er enthält keine ID, daher lassen sich Pings derselben Installation nicht miteinander verknüpfen. Die Antwort auf die Frage nach den Nutzungsstatistiken ist der einzige Weg, auf dem wir erfahren, wie viele Leute ablehnen, denn wer ablehnt, sendet nie etwas anderes. Die App speichert nur das Datum ihres letzten Pings, damit sie einmal am Tag pingt, und an wie vielen Tagen sie gepingt hat. Gesendet wird nur die Stufe, in die diese Zahl fällt: 1, 2, 3–4, 5–8 und so weiter, jeweils verdoppelt bis 33–64, dann 65+, nie die Zahl selbst. Jede Installation durchläuft die Stufen der Reihe nach. So kann der Server wiederkehrende Installationen von Kopien eines gespeicherten Zustands unterscheiden, die immer wieder gestartet werden und dieselbe Stufe wiederholen, ohne Installationen voneinander zu unterscheiden. Der Server zählt einen Zähler für diesen Tag und Build um eins hoch und einen für diesen Tag, die App und die Stufe. Außerdem zählt er einen Zähler für diesen Tag, die App und Plattform und das Netzwerk hoch, aus dem der Ping kam: die Nummer und den Betreibernamen des Netzwerks, wie Cloudflare sie meldet, etwa ein Internetanbieter für Privatkunden, eine Universität oder ein Cloud-Hoster. So lassen sich echte Menschen von automatisierten Installationen in Rechenzentren unterscheiden, ohne irgendetwas, das ein Gerät identifiziert. Sonst speichert der Server nichts. Er protokolliert keine Adressen und lehnt einen Ping ab, der ein anderes Feld enthält.
 
 Die Antwort auf den Ping listet Meldungen auf, die die App anzeigen kann, etwa eine Bitte um Spenden oder ein Angebot, OpenPencil Cloud auszuprobieren: ihren Text, wo in der App sie erscheinen, wie oft und für welche Builds. Ein Build, der sie anzeigt, entscheidet auf dem Gerät, ob eine fällig ist, anhand der Zeit seit der Installation, seiner Version, seiner Plattform und ob du bei Cloud angemeldet bist, und speichert auch auf dem Gerät, was du mit jeder Meldung gemacht hast, etwa **Nicht jetzt**. Nichts davon geht mit dem Ping zurück. Wenn du Nutzungsstatistiken teilst, melden sie, wann eine dieser Meldungen angezeigt, aufgeschoben oder befolgt wurde, mit dem Namen der Meldung und dem Ort, an dem sie erschien (die Ereignisse unten); der Server behält diese nur für Meldungen, die er noch ausliefert oder die mit der App ausgeliefert werden, etwa ihre Spendenbitte. Der Button einer Meldung öffnet ihre Seite mit dem Namen der Meldung in der Adresse, sodass die Besuchszahlen der Website zeigen, welche Meldung jemanden hergebracht hat, ohne etwas über dich oder dein Gerät. Eine Meldung vom Server ist Text: Sie kann keinen Code ausführen, keine Bilder zeigen und nirgendwohin verlinken außer auf openpencil.dev. Die eigene Spendenbitte der App verlinkt auf die Spendenseite, die das Projekt angibt. Builds, die du selbst kompilierst, erhalten keine Meldungen vom Server.
 
@@ -71,7 +71,7 @@ Das sind alle Ereignisse, die die App senden kann. Der Dienst unter `feedback.op
 <template v-for="event in events" :key="event.name">
   <h3><code>{{ event.name }}</code></h3>
   <p>{{ event.description }}</p>
-  <SdkDataTable v-if="event.properties.length" :columns="columns" :rows="rows(event.properties)" />
+  <SdkDataTable v-if="event.properties.length" :columns="columns" :rows="rows(event.properties, 'Eine Kampagnen-ID')" />
 </template>
 
 Angenommene Ereignisse gehen an [PostHog](https://posthog.com), einen Dienst für Produktanalysen, in dessen EU-Cloud. Die Anfrage kommt von unserem Server, nicht von deinem Gerät, daher sieht PostHog deine Adresse nie. Ereignisse legen keine Personenprofile an und überspringen die Standortabfrage. Wir bewahren Nutzungsstatistiken 12 Monate lang auf.
@@ -108,7 +108,7 @@ OpenPencil arbeitet lokal, aber einige Funktionen greifen auf das Netzwerk zu. D
 | KI-Chat und Bildwerkzeuge | Der Anbieter, den du einrichtest, mit deinem eigenen Schlüssel; die Modellliste kommt von models.dev. Mit **OpenPencil Cloud** als Anbieter der KI-Dienst, den dein Cloud-Server angibt, mit einem Token für deinen Arbeitsbereich |
 | Räume für die Zusammenarbeit | Die anderen Personen im Raum direkt; öffentliche Vermittler stellen die Verbindung zwischen Teilnehmenden her, und ein TURN-Relay leitet den Verkehr weiter, wenn keine direkte Verbindung möglich ist |
 | Cloud-Speicher | Der Speicheranbieter, den du einrichtest |
-| Schriften | Google Fonts, das eine Schrift liefern kann, die ein Dokument verwendet und die nicht installiert ist |
+| Schriften | Google Fonts und Fontsource sowie Bunny Fonts und Fontshare, sobald sie unter **Einstellungen → Schriften** eingeschaltet sind; sie können eine Schrift liefern, die ein Dokument verwendet und die nicht installiert ist |
 | Symbole | Die Iconify-API, wenn du Symbole suchst oder einfügst |
 | Symbole in importiertem HTML | jsDelivr für einen Symbolindex und die Iconify-API für die infrage kommenden Symbole, mit denen ein Inline-SVG verglichen wird, per Name (das SVG wird nie gesendet), wenn du HTML importierst; schalte das unter **Einstellungen → Editor** aus oder übergib `--no-icon-names` an `openpencil import` |
 | Von URL öffnen | Die Adresse, die du öffnest, und die Stylesheets, Schriften und Bilder, auf die ihre Seite verweist, abgerufen von deinem Gerät |

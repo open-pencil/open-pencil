@@ -30,7 +30,7 @@ Las filas que se pueden corregir en un solo paso muestran un botón al pasar el 
 - El radio de esquina y el espaciado fuera de escala cambian al valor más cercano de la escala, y el texto por debajo del tamaño mínimo crece hasta él (botón de varita). Esto cambia el diseño, así que se aplica fila a fila.
 - Un grupo se convierte en un marco en su sitio, conservando sus capas, su posición y su aspecto (botón de marco), y una capa oculta se puede eliminar (botón de papelera). Ninguna de las dos opciones se ofrece para capas bloqueadas ni para capas dentro de un componente o una instancia, cuya estructura pertenece al componente.
 
-Vincular colores y redondear píxeles mantiene el aspecto del diseño, así que sus grupos también ofrecen **Vincular las N** o **Corregir las N**. Cada corrección es un solo paso de deshacer.
+Vincular colores no cambia el aspecto del diseño, y redondear mueve las capas menos de un píxel, así que sus grupos también ofrecen **Vincular las N** o **Corregir las N**. Cada corrección es un solo paso de deshacer.
 
 Los demás problemas muestran el valor que requiere atención, como una relación de contraste o el tamaño de un área táctil, para que puedas corregirlos en el panel Diseño.
 

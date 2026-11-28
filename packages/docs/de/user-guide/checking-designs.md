@@ -30,7 +30,7 @@ Zeilen, die sich in einem Schritt beheben lassen, zeigen beim Darüberfahren ein
 - Eckenradius und Abstände außerhalb der Skala werden auf den nächsten Skalenwert geändert, und Text unter der Mindestgröße wächst auf diese an (Zauberstab-Button). Diese Korrekturen ändern das Design, daher werden sie zeilenweise angewendet.
 - Eine Gruppe wird an Ort und Stelle in einen Rahmen umgewandelt und behält ihre Ebenen, Position und ihr Aussehen (Rahmen-Button), und eine ausgeblendete Ebene lässt sich löschen (Papierkorb-Button). Beides wird weder für gesperrte Ebenen angeboten noch für Ebenen in einer Komponente oder Instanz, deren Struktur zur Komponente gehört.
 
-Das Binden von Farben und das Runden von Pixeln lässt das Design so aussehen, wie es ist, daher bieten ihre Gruppen auch **Bind all** oder **Fix all** an. Jede Korrektur ist ein einzelner Rückgängig-Schritt.
+Das Binden von Farben ändert nichts am Aussehen des Designs, und das Runden verschiebt Ebenen um weniger als ein Pixel, daher bieten ihre Gruppen auch **Bind all** oder **Fix all** an. Jede Korrektur ist ein einzelner Rückgängig-Schritt.
 
 Andere Probleme zeigen den Wert, um den du dich kümmern solltest, etwa ein Kontrastverhältnis oder die Größe eines Touch-Ziels, damit du sie im Design-Panel beheben kannst.
 

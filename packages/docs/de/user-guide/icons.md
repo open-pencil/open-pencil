@@ -8,7 +8,7 @@ description: Open-Source-Symbolsätze und SF Symbols durchsuchen, Symbole einfü
 
 OpenPencil durchsucht die Open-Source-Symbolsätze, die über [Iconify](https://iconify.design) veröffentlicht werden, etwa Lucide, Material Symbols, Tabler und Phosphor, und in der App für Mac auch Apples SF Symbols. Ein platziertes Symbol weiß, welches Symbol es ist, sodass du es später gegen ein anderes austauschen oder seine Farbe ändern kannst, und Exporte schreiben es als dieses Symbol.
 
-Zum Suchen und Platzieren von Symbolen brauchst du eine Netzwerkverbindung zur Iconify-API.
+Zum Suchen und Platzieren von Symbolen aus den Open-Source-Sätzen brauchst du eine Netzwerkverbindung zur Iconify-API. Für SF Symbols nicht.
 
 ## Ein Symbol einfügen
 

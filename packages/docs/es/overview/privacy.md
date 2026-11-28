@@ -12,11 +12,11 @@ import {
 } from '@open-pencil/feedback/contract'
 
 const columns = [
-  { key: 'name', label: 'Field', kind: 'code' },
-  { key: 'values', label: 'Values', kind: 'description' }
+  { key: 'name', label: 'Campo', kind: 'code' },
+  { key: 'values', label: 'Valores', kind: 'description' }
 ]
 
-function rows(fields, freeForm = 'A version number') {
+function rows(fields, freeForm = 'Un número de versión') {
   return fields.map((field) => ({
     name: field.name,
     description: field.description,
@@ -29,7 +29,7 @@ const buildFields = describeBuildFields()
   .map((field) => field.name)
   .join(', ')
 const events = describeUsageEvents()
-const reportRows = rows(describeReportFields(), 'Free-form')
+const reportRows = rows(describeReportFields(), 'Texto libre')
 </script>
 
 # Privacidad
@@ -54,7 +54,7 @@ POST https://feedback.openpencil.dev/ping
 
 <SdkDataTable :columns="columns" :rows="pingRows" />
 
-No lleva ningún identificador, así que los pings de una misma instalación no se pueden relacionar entre sí. La respuesta a la pregunta sobre estadísticas de uso es la única forma que tenemos de saber cuántas personas las rechazan, ya que rechazarlas significa que nunca se envía nada más. La app solo guarda la fecha de su último ping, para enviarlo una vez al día, y cuántos días lo ha enviado. Solo se envía el tramo en el que cae ese número: 1, 2, 3–4, 5–8, y así sucesivamente, duplicándose, nunca el número en sí. Todas las instalaciones pasan por los tramos en orden, así que el servidor puede distinguir las instalaciones que vuelven de las copias de un mismo estado guardado que se ejecutan una y otra vez, que repiten el mismo tramo, sin distinguir unas instalaciones de otras. El servidor suma uno a un contador de ese día y esa versión, y uno a un contador de ese día, esa app y ese tramo. También suma uno a un contador de ese día, la app y la plataforma, y la red desde la que llegó el ping: el número de la red y el nombre de su operador tal como los indica Cloudflare, como un proveedor de internet doméstico, una universidad o un servicio de alojamiento en la nube. Eso permite distinguir a personas reales de instalaciones automatizadas que se ejecutan en centros de datos, sin nada que identifique un dispositivo. El servidor no guarda nada más. No registra direcciones y rechaza cualquier ping que lleve otro campo.
+No lleva ningún identificador, así que los pings de una misma instalación no se pueden relacionar entre sí. La respuesta a la pregunta sobre estadísticas de uso es la única forma que tenemos de saber cuántas personas las rechazan, ya que rechazarlas significa que nunca se envía nada más. La app solo guarda la fecha de su último ping, para enviarlo una vez al día, y cuántos días lo ha enviado. Solo se envía el tramo en el que cae ese número: 1, 2, 3–4, 5–8, y así sucesivamente, duplicándose hasta 33–64, luego 65+, nunca el número en sí. Todas las instalaciones pasan por los tramos en orden, así que el servidor puede distinguir las instalaciones que vuelven de las copias de un mismo estado guardado que se ejecutan una y otra vez, que repiten el mismo tramo, sin distinguir unas instalaciones de otras. El servidor suma uno a un contador de ese día y esa versión, y uno a un contador de ese día, esa app y ese tramo. También suma uno a un contador de ese día, la app y la plataforma, y la red desde la que llegó el ping: el número de la red y el nombre de su operador tal como los indica Cloudflare, como un proveedor de internet doméstico, una universidad o un servicio de alojamiento en la nube. Eso permite distinguir a personas reales de instalaciones automatizadas que se ejecutan en centros de datos, sin nada que identifique un dispositivo. El servidor no guarda nada más. No registra direcciones y rechaza cualquier ping que lleve otro campo.
 
 La respuesta al ping incluye una lista de mensajes que la app puede mostrar, como una petición de donaciones o una invitación a probar OpenPencil Cloud: su texto, en qué parte de la app aparecen, con qué frecuencia y en qué versiones. Una versión que los muestra decide en el propio dispositivo si toca mostrar alguno, según cuánto tiempo lleva instalada, su versión, su plataforma y si has iniciado sesión en Cloud, y también guarda en el dispositivo lo que hiciste con cada uno, como **Ahora no**. Nada de eso se devuelve con el ping. Si compartes estadísticas de uso, estas indican cuándo se mostró uno de estos mensajes, se pospuso o se siguió, con el nombre del mensaje y dónde se mostró (los eventos de más abajo); el servidor solo los guarda para los mensajes que todavía ofrece o que incluye la app, como su petición de donaciones. El botón de un mensaje abre su página con el nombre del mensaje en la dirección, para que el recuento de visitas del sitio pueda saber qué mensaje trajo a alguien, sin nada sobre ti ni tu dispositivo. Un mensaje del servidor es texto: no puede ejecutar código, mostrar imágenes ni enlazar a ningún sitio que no sea openpencil.dev. La petición de donaciones propia de la app enlaza a la página de donaciones que indica el proyecto. Las versiones que compilas tú mismo no reciben mensajes del servidor.
 
@@ -71,7 +71,7 @@ Estos son todos los eventos que puede enviar la app. El servicio de `feedback.op
 <template v-for="event in events" :key="event.name">
   <h3><code>{{ event.name }}</code></h3>
   <p>{{ event.description }}</p>
-  <SdkDataTable v-if="event.properties.length" :columns="columns" :rows="rows(event.properties)" />
+  <SdkDataTable v-if="event.properties.length" :columns="columns" :rows="rows(event.properties, 'Un ID de campaña')" />
 </template>
 
 Los eventos aceptados van a [PostHog](https://posthog.com), un servicio de analítica de producto, en su nube de la UE. La petición sale de nuestro servidor, no de tu dispositivo, así que PostHog nunca ve tu dirección. Los eventos no crean perfiles de persona y omiten la búsqueda de ubicación. Conservamos las estadísticas de uso durante 12 meses.
@@ -108,7 +108,7 @@ OpenPencil funciona primero en local, pero algunas funciones se conectan a la re
 | Chat de IA y herramientas de imagen | El proveedor que configures, con tu propia clave; la lista de modelos viene de models.dev. Con **OpenPencil Cloud** como proveedor, el servicio de IA que indique tu servidor de Cloud, con un token de tu espacio de trabajo                                                          |
 | Salas de colaboración            | Las demás personas de la sala, directamente; unos intermediarios públicos ponen en contacto a los participantes, y un relé TURN transporta el tráfico cuando no es posible una conexión directa                                                                                          |
 | Almacenamiento en la nube        | El proveedor de almacenamiento que configures                                                                                                                                                                                                                                            |
-| Fuentes                          | Google Fonts, que puede proporcionar una fuente que usa un documento y que no está instalada                                                                                                                                                                                             |
+| Fuentes                          | Google Fonts y Fontsource, y Bunny Fonts y Fontshare una vez activados en **Ajustes → Fuentes**, que pueden proporcionar una fuente que usa un documento y que no está instalada                                                                                                                                                                                             |
 | Iconos                           | La API de Iconify, cuando buscas o insertas iconos                                                                                                                                                                                                                                       |
 | Iconos en HTML importado         | jsDelivr, para obtener un índice de iconos, y la API de Iconify, para los iconos candidatos con los que se compara un SVG en línea, por nombre (el SVG nunca se envía), cuando importas HTML; desactívalo en **Ajustes → Editor**, o pasa `--no-icon-names` a `openpencil import` |
 | Abrir desde URL                  | La dirección que abres, y las hojas de estilo, fuentes e imágenes que enlaza su página, descargadas desde tu dispositivo                                                                                                                                                                  |

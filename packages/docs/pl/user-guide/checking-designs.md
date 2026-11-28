@@ -30,7 +30,7 @@ Wiersze, które można poprawić jednym krokiem, po najechaniu pokazują przycis
 - Promień narożnika i odstępy spoza skali zmieniają się na najbliższą wartość ze skali, a tekst mniejszy od minimalnego rozmiaru zostaje do niego powiększony (przycisk z różdżką). To zmienia projekt, więc takie poprawki stosuje się po jednym wierszu.
 - Grupę można w miejscu przekształcić w ramkę, z zachowaniem jej warstw, pozycji i wyglądu (przycisk z ramką), a ukrytą warstwę można usunąć (przycisk z koszem). Żadna z tych opcji nie jest dostępna dla warstw zablokowanych ani dla warstw wewnątrz komponentu lub instancji, bo ich strukturą zarządza komponent.
 
-Powiązanie kolorów i zaokrąglenie pikseli nie zmienia wyglądu projektu, więc ich grupy mają też przycisk **Powiąż wszystkie** lub **Popraw wszystkie**. Każdą poprawkę cofa się jednym krokiem.
+Powiązanie kolorów nie zmienia wyglądu projektu, a zaokrąglanie przesuwa warstwy o mniej niż piksel, więc w ich grupach jest też przycisk **Powiąż wszystkie** lub **Popraw wszystkie**. Każdą poprawkę cofa się jednym krokiem.
 
 Inne problemy pokazują wartość, która wymaga uwagi, na przykład współczynnik kontrastu lub rozmiar obszaru dotyku, dzięki czemu możesz poprawić ją w panelu **Design**.
 

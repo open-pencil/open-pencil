@@ -16,7 +16,7 @@ Pour des fichiers hébergés sur un serveur, avec connexion, partage et historiq
 2. Cliquez sur **Partager ce fichier**. Un lien vers la salle du fichier est copié.
 3. Envoyez le lien aux personnes avec qui vous voulez travailler.
 
-Toute personne qui a le lien peut rejoindre la salle. Le lien est difficile à deviner : seules les personnes à qui vous l’envoyez peuvent donc trouver la salle.
+Toute personne qui a le lien peut rejoindre la salle, y compris les personnes à qui on l’a transmis : ne le partagez donc qu’avec des personnes que vous laisseriez modifier le fichier.
 
 ## Rejoindre un fichier partagé
 

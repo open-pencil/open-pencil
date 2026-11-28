@@ -45,7 +45,7 @@ Możesz też kliknąć komponent na płótnie prawym przyciskiem myszy i wybrać
 
 Edytuj komponent: jego rozmiar, kolory, tekst, układ albo warstwy w środku. Każda instancja się dostosuje, z wyjątkiem miejsc, które zmieniono w danej instancji.
 
-Aby znaleźć komponent, z którego pochodzi instancja, kliknij ją prawym przyciskiem myszy i wybierz **Przejdź do głównego komponentu**. OpenPencil otworzy jego stronę i go zaznaczy.
+Aby znaleźć komponent, z którego pochodzi instancja, kliknij ją prawym przyciskiem myszy i wybierz **Przejdź do komponentu**. OpenPencil otworzy jego stronę i go zaznaczy.
 
 ## Zmienianie jednej instancji
 

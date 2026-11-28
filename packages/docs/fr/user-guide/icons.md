@@ -8,7 +8,7 @@ description: Cherchez dans des jeux d’icônes open source et dans les SF Symbo
 
 OpenPencil cherche dans les jeux d’icônes open source publiés via [Iconify](https://iconify.design), comme Lucide, Material Symbols, Tabler et Phosphor, et, dans l’application pour Mac, dans les SF Symbols d’Apple. Une icône placée se souvient de l’icône qu’elle est : vous pouvez donc la remplacer par une autre ou changer sa couleur plus tard, et les exports l’écrivent en tant que cette icône.
 
-Chercher et placer des icônes nécessite une connexion réseau à l’API d’Iconify.
+Chercher et placer des icônes des jeux open source nécessite une connexion réseau à l’API d’Iconify. Ce n’est pas le cas des SF Symbols.
 
 ## Insérer une icône
 

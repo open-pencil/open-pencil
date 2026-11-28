@@ -30,7 +30,7 @@ Les lignes corrigeables en une étape affichent un bouton au survol :
 - Un rayon d’angle ou un espacement hors échelle passe à la valeur de l’échelle la plus proche, et un texte en dessous de la taille minimale est agrandi jusqu’à celle-ci (bouton baguette). Ces corrections modifient le design : elles s’appliquent donc une ligne à la fois.
 - Un groupe est converti sur place en cadre, en conservant ses calques, sa position et son apparence (bouton cadre), et un calque masqué peut être supprimé (bouton corbeille). Aucune de ces deux corrections n’est proposée pour les calques verrouillés ou pour les calques situés dans un composant ou une instance, dont la structure appartient au composant.
 
-Lier les couleurs et arrondir les pixels ne change pas l’apparence du design : leurs groupes proposent donc aussi **Tout lier** ou **Tout corriger**. Chaque correction s’annule en une seule étape.
+Lier les couleurs ne change pas l’apparence du design, et arrondir déplace les calques de moins d’un pixel : leurs groupes proposent donc aussi **Tout lier** ou **Tout corriger**. Chaque correction s’annule en une seule étape.
 
 Les autres problèmes affichent la valeur à revoir, comme un rapport de contraste ou la taille d’une cible tactile, pour que vous puissiez la corriger dans le panneau **Design**.
 

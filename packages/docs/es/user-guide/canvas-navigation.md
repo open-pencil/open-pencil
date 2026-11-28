@@ -38,7 +38,7 @@ Para que lo que has seleccionado ocupe todo el lienzo, pulsa <Keys mac="⇧ 2" o
 ## Saltar entre marcos y páginas
 
 - Pulsa <Keys mac="N" other="N" /> para ir al siguiente marco de la página, y <Keys mac="⇧ N" other="Shift N" /> para volver al anterior. El marco queda seleccionado y ocupa todo el lienzo.
-- Pulsa <Keys mac="Page Down" other="Page Down" /> o <Keys mac="Page Up" other="Page Up" /> para abrir la página siguiente o la anterior.
+- Pulsa <Keys mac="Page Down" other="Page Down" /> o <Keys mac="Page Up" other="Page Up" /> para abrir la página siguiente o la anterior.
 
 Cada página recuerda dónde estabas la última vez que la viste.
 

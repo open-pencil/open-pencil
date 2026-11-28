@@ -16,7 +16,7 @@ Do plików przechowywanych na serwerze, z logowaniem, udostępnianiem i histori�
 2. Kliknij **Udostępnij ten plik**. Link do pokoju pliku zostanie skopiowany.
 3. Wyślij link osobom, z którymi chcesz pracować.
 
-Dołączyć może każdy, kto ma link. Linku nie da się łatwo odgadnąć, więc pokój znajdą tylko osoby, którym go wyślesz.
+Dołączyć może każdy, kto ma link, także osoby, którym ktoś go przekazał, więc udostępniaj go tylko tym, którym możesz powierzyć edycję pliku.
 
 ## Dołączanie do udostępnionego pliku
 

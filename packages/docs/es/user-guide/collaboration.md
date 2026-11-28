@@ -16,7 +16,7 @@ Para archivos que se guardan en un servidor, con inicio de sesión, uso comparti
 2. Haz clic en **Compartir este archivo**. Se copia un enlace a la sala del archivo.
 3. Envía el enlace a las personas con las que quieres trabajar.
 
-Cualquiera que tenga el enlace puede unirse. El enlace es difícil de adivinar, así que solo pueden encontrar la sala las personas a las que se lo envíes.
+Cualquiera que tenga el enlace puede unirse, también las personas a las que se lo reenvíen, así que compártelo solo con quienes dejarías editar el archivo.
 
 ## Unirte a un archivo compartido
 

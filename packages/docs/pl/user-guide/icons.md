@@ -8,7 +8,7 @@ description: Wyszukuj ikony w zestawach open source i SF Symbols, wstawiaj je, a
 
 OpenPencil przeszukuje zestawy ikon open source publikowane przez [Iconify](https://iconify.design), takie jak Lucide, Material Symbols, Tabler czy Phosphor, a w aplikacji na Maca także SF Symbols od Apple. Wstawiona ikona pamięta, którą ikoną jest, więc możesz ją później zamienić na inną albo zmienić jej kolor, a eksport zapisuje ją jako tę ikonę.
 
-Wyszukiwanie i wstawianie ikon wymaga połączenia z API Iconify.
+Wyszukiwanie i wstawianie ikon z zestawów open source wymaga połączenia z API Iconify. SF Symbols go nie wymagają.
 
 ## Wstawianie ikony
 

@@ -38,7 +38,7 @@ Per far riempire la tela con ciò che hai selezionato, premi <Keys mac="⇧ 2" o
 ## Passare tra cornici e pagine
 
 - Premi <Keys mac="N" other="N" /> per andare alla cornice successiva della pagina e <Keys mac="⇧ N" other="Shift N" /> per tornare indietro. La cornice viene selezionata e riempie la tela.
-- Premi <Keys mac="Page Down" other="Page Down" /> o <Keys mac="Page Up" other="Page Up" /> per aprire la pagina successiva o precedente.
+- Premi <Keys mac="Page Down" other="Page Down" /> o <Keys mac="Page Up" other="Page Up" /> per aprire la pagina successiva o precedente.
 
 Ogni pagina ricorda dove ti trovavi l’ultima volta che l’hai vista.
 

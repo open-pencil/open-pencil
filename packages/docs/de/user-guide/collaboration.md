@@ -16,7 +16,7 @@ Für Dateien, die auf einem Server liegen, mit Anmeldung, Freigabe und Versionsv
 2. Klicke auf **Diese Datei teilen**. Ein Link zum Raum der Datei wird kopiert.
 3. Schick den Link an die Personen, mit denen du arbeiten willst.
 
-Jede Person mit dem Link kann beitreten. Der Link ist schwer zu erraten, daher finden nur die Personen den Raum, denen du ihn schickst.
+Jede Person mit dem Link kann beitreten, auch Personen, an die er weitergegeben wurde. Teile ihn deshalb nur mit Personen, denen du das Bearbeiten der Datei erlauben würdest.
 
 ## Einer geteilten Datei beitreten
 

@@ -8,7 +8,7 @@ description: Busca en conjuntos de iconos de código abierto y en SF Symbols, in
 
 OpenPencil busca en los conjuntos de iconos de código abierto publicados a través de [Iconify](https://iconify.design), como Lucide, Material Symbols, Tabler y Phosphor, y, en la app para Mac, en los SF Symbols de Apple. Un icono colocado recuerda qué icono es, así que más adelante puedes cambiarlo por otro o cambiar su color, y las exportaciones lo escriben como ese icono.
 
-Para buscar y colocar iconos se necesita conexión de red con la API de Iconify.
+Para buscar y colocar iconos de los conjuntos de código abierto se necesita conexión de red con la API de Iconify. Los SF Symbols no la necesitan.
 
 ## Insertar un icono
 
