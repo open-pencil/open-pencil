@@ -3,40 +3,16 @@ import { copyFile, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 
-import { FONT_FIXTURES, fontCollection } from '#cli-tests/helpers/fonts'
-
 import { fontFaceName, UnsupportedFontFormatError } from '@open-pencil/core/text'
+import { FONT_FIXTURES, fontCollection } from '@open-pencil/test-support/fonts/files'
 
 import {
-  chooseInstalledFace,
   FONT_DIRS_ENV,
   listInstalledFaces,
   loadInstalledFont,
   systemFontDirectories,
-  type InstalledFace
+  type InstalledFileFace
 } from '#cli/fonts/system'
-
-function installed(face: Partial<InstalledFace> & Pick<InstalledFace, 'family' | 'style'>) {
-  return {
-    legacy: null,
-    instances: [],
-    weight: 400,
-    italic: false,
-    normalWidth: true,
-    weightAxis: null,
-    drawable: true,
-    path: `${face.family}-${face.style}.ttf`,
-    face: { index: 0, offset: 0, tables: [] },
-    ...face
-  } satisfies InstalledFace
-}
-
-/** Hiragino Sans as macOS installs it: one file per weight, each named by its weight number. */
-const HIRAGINO = [
-  installed({ family: 'Hiragino Sans', style: 'W3', weight: 300 }),
-  installed({ family: 'Hiragino Sans', style: 'W4', weight: 400 }),
-  installed({ family: 'Hiragino Sans', style: 'W6', weight: 600 })
-]
 
 /**
  * A font folder with a collection, files that are not fonts, and a linked subfolder, as Linux
@@ -118,68 +94,8 @@ describe('listInstalledFaces', () => {
     ])
     expect(faces[0]?.instances).toContain('SemiBold')
     // Inter's SemiBold names a legacy family of its own, as Windows lists it.
-    expect(faces[1]?.legacy).toEqual({ family: 'Inter SemiBold', style: 'Regular' })
-    expect(faces[0]?.legacy).toBeNull()
-  })
-})
-
-describe('chooseInstalledFace', () => {
-  test('picks a face by the weight its font gives it when the style only names a weight', () => {
-    expect(chooseInstalledFace(HIRAGINO, 'Hiragino Sans', 'Regular')?.style).toBe('W4')
-    expect(chooseInstalledFace(HIRAGINO, 'Hiragino Sans', 'SemiBold')?.style).toBe('W6')
-    expect(chooseInstalledFace(HIRAGINO, 'hiragino sans', 'Semi Bold')?.style).toBe('W6')
-    expect(chooseInstalledFace(HIRAGINO, 'Hiragino Sans', 'Bold')).toBeUndefined()
-    expect(chooseInstalledFace(HIRAGINO, 'Hiragino Sans', 'Italic')).toBeUndefined()
-  })
-
-  test("picks a face by the font's own style name", () => {
-    expect(chooseInstalledFace(HIRAGINO, 'Hiragino Sans', 'W3')?.style).toBe('W3')
-    // A name of its own is that face or none, never another face of its weight.
-    expect(chooseInstalledFace(HIRAGINO, 'Hiragino Sans', 'Book')).toBeUndefined()
-  })
-
-  test('prefers a normal-width face and reaches weights along a variable axis', () => {
-    const faces = [
-      installed({ family: 'Sans', style: 'Condensed Bold', weight: 700, normalWidth: false }),
-      installed({ family: 'Sans', style: 'Bold', weight: 700 }),
-      installed({ family: 'Sans', style: 'Light Italic', weight: 300, italic: true }),
-      installed({ family: 'Flex', style: 'Regular', weightAxis: [100, 900], instances: ['Medium'] })
-    ]
-    expect(chooseInstalledFace(faces, 'Sans', 'Bold')?.style).toBe('Bold')
-    expect(chooseInstalledFace(faces, 'Sans', 'Light Italic')?.style).toBe('Light Italic')
-    expect(chooseInstalledFace(faces, 'Flex', 'Medium')?.style).toBe('Regular')
-    expect(chooseInstalledFace(faces, 'Flex Variable', 'ExtraBold')?.style).toBe('Regular')
-  })
-})
-
-describe('chooseInstalledFace with legacy family names', () => {
-  /** Segoe UI as Windows installs it: faces beyond regular and bold name legacy families. */
-  const SEGOE = [
-    installed({ family: 'Segoe UI', style: 'Regular' }),
-    installed({
-      family: 'Segoe UI',
-      style: 'Semibold',
-      weight: 600,
-      legacy: { family: 'Segoe UI Semibold', style: 'Regular' }
-    }),
-    installed({
-      family: 'Segoe UI',
-      style: 'Semibold Italic',
-      weight: 600,
-      italic: true,
-      legacy: { family: 'Segoe UI Semibold', style: 'Italic' }
-    })
-  ]
-
-  test('finds a face under the family Windows lists it in', () => {
-    expect(chooseInstalledFace(SEGOE, 'Segoe UI Semibold', 'Regular')?.style).toBe('Semibold')
-    expect(chooseInstalledFace(SEGOE, 'Segoe UI Semibold', 'Italic')?.style).toBe('Semibold Italic')
-    expect(chooseInstalledFace(SEGOE, 'Segoe UI Semibold', 'Semibold')?.style).toBe('Semibold')
-  })
-
-  test('still finds the face under the family its font names', () => {
-    expect(chooseInstalledFace(SEGOE, 'Segoe UI', 'Semibold')?.style).toBe('Semibold')
-    expect(chooseInstalledFace(SEGOE, 'Segoe UI', 'Regular')?.style).toBe('Regular')
+    expect(faces[1]?.listed).toEqual({ family: 'Inter SemiBold', style: 'Regular' })
+    expect(faces[0]?.listed).toBeNull()
   })
 })
 
@@ -191,14 +107,27 @@ describe('loadInstalledFont', () => {
     expect(await loadInstalledFont(faces, 'Hiragino Sans', 'Regular')).toBeNull()
   })
 
-  test('loads a face by the legacy family Windows lists it under', async () => {
+  test('loads a face by the legacy family it is listed under', async () => {
     const faces = await listInstalledFaces([await fontFolder()])
     const data = await loadInstalledFont(faces, 'Inter SemiBold', 'Regular')
     expect(data && fontFaceName(data)).toEqual({ family: 'Inter', style: 'SemiBold' })
   })
 
   test('reports a family whose installed faces cannot be drawn', async () => {
-    const faces = [installed({ family: 'PingFang SC', style: 'Regular', drawable: false })]
+    const faces: InstalledFileFace[] = [
+      {
+        family: 'PingFang SC',
+        style: 'Regular',
+        listed: null,
+        instances: [],
+        weight: 400,
+        italic: false,
+        normalWidth: true,
+        weightAxis: null,
+        drawable: false,
+        handle: { path: 'PingFang.ttc', face: { index: 0, offset: 0, tables: [] } }
+      }
+    ]
     await expect(loadInstalledFont(faces, 'PingFang SC', 'Regular')).rejects.toBeInstanceOf(
       UnsupportedFontFormatError
     )

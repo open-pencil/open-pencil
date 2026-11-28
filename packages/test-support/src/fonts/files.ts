@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 
-import { repoPath } from '@open-pencil/test-support/paths'
+import { repoPath } from '#test-support/paths'
 
 /** Fonts the tests read as if installed: static, variable, CFF, and a second family. */
 export const FONT_FIXTURES = {

@@ -3,12 +3,12 @@ import { copyFile, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { FONT_FIXTURES } from '#cli-tests/helpers/fonts'
 import { requireBuiltWorkspacePackages } from '#cli-tests/helpers/paths'
 import { runCLI } from '#cli-tests/helpers/run'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import type { DocumentFontStatus } from '@open-pencil/core/text'
+import { FONT_FIXTURES } from '@open-pencil/test-support/fonts/files'
 import { heavy } from '@open-pencil/test-support/heavy'
 import { repoPath } from '@open-pencil/test-support/paths'
 import { firstPageId, makeSceneGraph } from '@open-pencil/test-support/scene'

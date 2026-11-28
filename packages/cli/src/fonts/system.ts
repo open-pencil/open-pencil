@@ -1,77 +1,44 @@
-import { open, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { open, readdir, readFile, realpath, stat, type FileHandle } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, extname, join, posix, win32 } from 'node:path'
 
 import { chunk, compact, uniq } from 'es-toolkit'
 
 import {
-  fontAxes,
-  fontFaceName,
-  fontLegacyFaceName,
+  chooseInstalledFace,
+  describeInstalledFace,
+  FACE_DESCRIPTION_TABLES,
   fontManager,
-  fontTableView,
-  namedInstances,
-  UnsupportedFontFormatError
-} from '@open-pencil/core/text'
-import {
-  type FontFamilyStyle,
-  namesWeight,
-  namesWidth,
-  normalizeFontFamily,
-  parseFontStyle,
-  styleSpelling
-} from '@open-pencil/scene-graph/font-style'
-import { appendAll } from '@open-pencil/std/arrays'
-
-import {
   hasDrawableOutlines,
+  hasOnlyUndrawableFaces,
+  type FontFileReader,
+  type InstalledFace,
   readSfntFaces,
   readTableSubset,
+  type SfntFace,
   standaloneFace,
-  type SfntFace
-} from './sfnt'
+  UnsupportedFontFormatError
+} from '@open-pencil/core/text'
+import { appendAll } from '@open-pencil/std/arrays'
 
 /** Replaces the platform's font folders with these, separated as `PATH` is; empty for none. */
 export const FONT_DIRS_ENV = 'OPENPENCIL_FONT_DIRS'
 
 const FONT_EXTENSIONS = new Set(['.ttf', '.otf', '.ttc', '.otc'])
-/** The tables a face's names, weight, slant, width, and variation axes are read from. */
-const DESCRIPTION_TABLES = ['name', 'OS/2', 'head', 'fvar']
 /** Font files read at once while listing, below any system's open-file limit. */
 const SCAN_BATCH = 32
 /** macOS keeps the fonts it downloads on demand, such as YuGothic, in these asset folders. */
 const MACOS_FONT_ASSETS = '/System/Library/AssetsV2'
 const MACOS_FONT_ASSET_PREFIX = 'com_apple_MobileAsset_Font'
-const OS2_WEIGHT = 4
-const OS2_WIDTH = 6
-const OS2_SELECTION = 62
-const NORMAL_WIDTH = 5
-const SELECTION_ITALIC = 1
-const SELECTION_OBLIQUE = 1 << 9
-const HEAD_MAC_STYLE = 44
-const MAC_STYLE_ITALIC = 1 << 1
 
-/** A face an installed font file draws, by the names and traits the file gives it. */
-export interface InstalledFace {
-  family: string
-  style: string
-  /**
-   * The family and style of the face's legacy names, when they name another family: Windows
-   * lists a face beyond regular, bold, and italic under it, as "Segoe UI Semibold" "Regular".
-   */
-  legacy: FontFamilyStyle | null
-  /** A variable font's named instances, each a face of its own. */
-  instances: string[]
-  weight: number
-  italic: boolean
-  normalWidth: boolean
-  /** The range of a variable font's `wght` axis. */
-  weightAxis: [number, number] | null
-  /** Whether a renderer can draw its outlines. */
-  drawable: boolean
+/** Where an installed face lies: its font file and its place in it. */
+export interface FaceLocation {
   path: string
   face: SfntFace
 }
+
+/** A face an installed font file draws, by the names and traits the file gives it. */
+export type InstalledFileFace = InstalledFace<FaceLocation>
 
 async function macOSFontAssetDirectories(): Promise<string[]> {
   const entries = await readdir(MACOS_FONT_ASSETS).catch(() => [])
@@ -123,6 +90,20 @@ export async function systemFontDirectories(
   )
 }
 
+/** Errors that say a folder is not there to list, which a machine without it rightly has. */
+const MISSING_FOLDER_CODES = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'])
+
+/**
+ * Lists nothing for a folder that is missing or closed to this user; any other failure, such as
+ * `EIO`, is thrown, so the listing is not kept and the next font asked for lists again.
+ */
+function skipMissingFolder(error: unknown): [] {
+  if (error instanceof Error && 'code' in error && MISSING_FOLDER_CODES.has(String(error.code))) {
+    return []
+  }
+  throw error
+}
+
 /**
  * The font files in a folder and its subfolders, by path. Linked folders are followed, as Linux
  * font packages often link theirs into `/usr/share/fonts`, and each folder is read once, so a
@@ -132,7 +113,7 @@ async function fontFiles(directory: string, visited = new Set<string>()): Promis
   const real = await realpath(directory).catch(() => null)
   if (!real || visited.has(real)) return []
   visited.add(real)
-  const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
+  const entries = await readdir(directory, { withFileTypes: true }).catch(skipMissingFolder)
   const files: string[] = []
   for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
     const path = join(directory, entry.name)
@@ -145,51 +126,30 @@ async function fontFiles(directory: string, visited = new Set<string>()): Promis
   return files
 }
 
-function weightAxisOf(subset: ArrayBuffer): [number, number] | null {
-  const axis = fontAxes(subset)?.find((candidate) => candidate.tag === 'wght')
-  return axis ? [axis.min, axis.max] : null
-}
-
-/** A 16-bit field of a table, or `fallback` when the table is missing or too short for it. */
-function uint16At(table: DataView | null, offset: number, fallback: number): number {
-  return table && table.byteLength >= offset + 2 ? table.getUint16(offset) : fallback
-}
-
-function describeFace(path: string, face: SfntFace, subset: ArrayBuffer): InstalledFace | null {
-  const names = fontFaceName(subset)
-  if (!names) return null
-  const legacy = fontLegacyFaceName(subset)
-  const os2 = fontTableView(subset, 'OS/2')
-  const selection = uint16At(os2, OS2_SELECTION, 0)
-  const macStyle = uint16At(fontTableView(subset, 'head'), HEAD_MAC_STYLE, 0)
+function fileReader(file: FileHandle, size: number): FontFileReader {
   return {
-    family: names.family,
-    style: names.style,
-    legacy: legacy && legacy.family !== names.family ? legacy : null,
-    instances: namedInstances(subset).map((instance) => instance.name),
-    weight: uint16At(os2, OS2_WEIGHT, 400),
-    italic:
-      (selection & (SELECTION_ITALIC | SELECTION_OBLIQUE)) !== 0 ||
-      (macStyle & MAC_STYLE_ITALIC) !== 0,
-    normalWidth:
-      uint16At(os2, OS2_WIDTH, NORMAL_WIDTH) === NORMAL_WIDTH && !namesWidth(names.style),
-    weightAxis: weightAxisOf(subset),
-    drawable: hasDrawableOutlines(face),
-    path,
-    face
+    size,
+    async read(position, length) {
+      const bytes = new Uint8Array(length)
+      const { bytesRead } = await file.read(bytes, 0, length, position)
+      return bytesRead === length ? bytes : null
+    }
   }
 }
 
 /** The faces a font file draws; none when it cannot be read as a font. */
-export async function readInstalledFaces(path: string): Promise<InstalledFace[]> {
+export async function readInstalledFaces(path: string): Promise<InstalledFileFace[]> {
   const file = await open(path).catch(() => null)
   if (!file) return []
   try {
-    const described: InstalledFace[] = []
-    for (const face of await readSfntFaces(file)) {
-      const subset = await readTableSubset(file, face, DESCRIPTION_TABLES)
-      const installed = subset && describeFace(path, face, subset)
-      if (installed) described.push(installed)
+    const reader = fileReader(file, (await file.stat()).size)
+    const described: InstalledFileFace[] = []
+    for (const face of await readSfntFaces(reader)) {
+      const subset = await readTableSubset(reader, face, FACE_DESCRIPTION_TABLES)
+      const traits = subset && describeInstalledFace(subset)
+      if (traits) {
+        described.push({ ...traits, drawable: hasDrawableOutlines(face), handle: { path, face } })
+      }
     }
     return described
   } catch {
@@ -201,101 +161,23 @@ export async function readInstalledFaces(path: string): Promise<InstalledFace[]>
 }
 
 /** Every face the font files in `directories` draw, in folder order and then by path. */
-export async function listInstalledFaces(directories: readonly string[]): Promise<InstalledFace[]> {
+export async function listInstalledFaces(
+  directories: readonly string[]
+): Promise<InstalledFileFace[]> {
   // One record of the folders read, so a folder linked from two places is listed once.
   const visited = new Set<string>()
   const paths: string[] = []
   for (const directory of directories) appendAll(paths, await fontFiles(directory, visited))
-  const faces: InstalledFace[] = []
+  const faces: InstalledFileFace[] = []
   for (const batch of chunk(paths, SCAN_BATCH)) {
     appendAll(faces, (await Promise.all(batch.map(readInstalledFaces))).flat())
   }
   return faces
 }
 
-/** The standard weight nearest to `weight`; a tie goes to the lighter one. */
-function namedWeight(weight: number): number {
-  return Math.min(900, Math.max(100, Math.ceil(weight / 100 - 0.5) * 100))
-}
+let installed: Promise<InstalledFileFace[]> | null = null
 
-function chooseFace(faces: InstalledFace[], weight: number, italic: boolean) {
-  const sameSlant = faces.filter((face) => face.italic === italic)
-  return (
-    sameSlant.find((face) => namedWeight(face.weight) === weight) ??
-    sameSlant.find(
-      (face) => face.weightAxis && face.weightAxis[0] <= weight && weight <= face.weightAxis[1]
-    )
-  )
-}
-
-function ownNames(face: InstalledFace): string[] {
-  return [face.style, ...face.instances]
-}
-
-function namedFace(
-  faces: InstalledFace[],
-  style: string,
-  names: (face: InstalledFace) => string[] = ownNames
-): InstalledFace | undefined {
-  const wanted = styleSpelling(style)
-  const named = faces.find((face) => names(face).some((name) => styleSpelling(name) === wanted))
-  // A face named apart from its weight ("Book", "Condensed Bold") is that face or none.
-  if (named || !namesWeight(style)) return named
-  const { weight, italic } = parseFontStyle(style)
-  return (
-    chooseFace(
-      faces.filter((face) => face.normalWidth),
-      weight,
-      italic
-    ) ?? chooseFace(faces, weight, italic)
-  )
-}
-
-function isFamily(name: string, wanted: string): boolean {
-  return name.toLowerCase() === wanted.toLowerCase()
-}
-
-/** The faces of `family`: those whose font names it, else those whose legacy names name it. */
-function familyFaces(faces: readonly InstalledFace[], family: string) {
-  const own = faces.filter((face) => isFamily(face.family, family))
-  const legacy = faces.filter((face) => face.legacy && isFamily(face.legacy.family, family))
-  return { own, legacy }
-}
-
-/**
- * The installed face for a family and style, as the desktop app picks it: a face or named
- * instance of that name, else, for a style that only names a weight and slant, the face of that
- * weight and slant, preferring normal width, or a variable face whose weight axis reaches it.
- * Weights come from the font's own `OS/2` table, so Hiragino Sans' `W3` is 300, not `Regular`.
- * A family Windows lists apart, such as "Segoe UI Semibold", finds its faces by their legacy
- * names, its style among them ("Regular").
- */
-export function chooseInstalledFace(
-  faces: readonly InstalledFace[],
-  family: string,
-  style: string
-): InstalledFace | undefined {
-  for (const name of uniq([family, normalizeFontFamily(family)])) {
-    const { own, legacy } = familyFaces(faces, name)
-    const found =
-      namedFace(own, style) ??
-      namedFace(legacy, style, (face) => [face.legacy?.style ?? '', ...ownNames(face)])
-    if (found) return found
-  }
-  return undefined
-}
-
-function hasOnlyUndrawableFaces(faces: readonly InstalledFace[], family: string): boolean {
-  const listed = uniq([family, normalizeFontFamily(family)]).flatMap((name) => {
-    const { own, legacy } = familyFaces(faces, name)
-    return [...own, ...legacy]
-  })
-  return listed.length > 0 && listed.every((face) => !face.drawable)
-}
-
-let installed: Promise<InstalledFace[]> | null = null
-
-function installedFaces(): Promise<InstalledFace[]> {
+function installedFaces(): Promise<InstalledFileFace[]> {
   installed ??= systemFontDirectories()
     .then(listInstalledFaces)
     .catch((error: unknown) => {
@@ -308,7 +190,7 @@ function installedFaces(): Promise<InstalledFace[]> {
 
 /** The data of the installed face for a family and style, standing alone if it is in a collection. */
 export async function loadInstalledFont(
-  faces: readonly InstalledFace[],
+  faces: readonly InstalledFileFace[],
   family: string,
   style: string
 ): Promise<ArrayBuffer | null> {
@@ -322,8 +204,8 @@ export async function loadInstalledFont(
     return null
   }
   // A font removed or locked since the folders were listed loads nothing, as a missing one does.
-  const data = await readFile(face.path).catch(() => null)
-  return data ? (standaloneFace(new Uint8Array(data), face.face)?.buffer ?? null) : null
+  const data = await readFile(face.handle.path).catch(() => null)
+  return data ? (standaloneFace(new Uint8Array(data), face.handle.face)?.buffer ?? null) : null
 }
 
 let systemFontsInstalled = false

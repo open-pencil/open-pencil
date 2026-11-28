@@ -19,6 +19,7 @@
     "./fig/schema": "./src/fig/schema.ts",
     "./fig/traversal": "./src/fig/traversal.ts",
     "./fonts/bundled": "./src/fonts/bundled.ts",
+    "./fonts/files": "./src/fonts/files.ts",
     "./geometry": "./src/geometry.ts",
     "./heap": "./src/heap.ts",
     "./heavy": "./src/heavy.ts",
