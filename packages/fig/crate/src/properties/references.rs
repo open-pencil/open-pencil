@@ -3,6 +3,11 @@
 //! (`document/bindings/references.ts` and `document/resource-reference.ts` in `packages/fig/src/`),
 //! and looks styles up the same way (`node-change/style/lookup.ts`).
 
+#![expect(
+    clippy::cast_possible_truncation,
+    reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
+)]
+
 use std::collections::HashMap;
 
 use super::{guid_value, maps, records};
@@ -25,7 +30,7 @@ pub struct Assets<'a> {
 }
 
 impl<'a> Assets<'a> {
-    pub fn new(index: &Index, message: &'a [u8]) -> Assets<'a> {
+    pub fn new(index: &Index, message: &'a [u8]) -> Self {
         let mut assets = Assets {
             versions: HashMap::new(),
             by_key: HashMap::new(),

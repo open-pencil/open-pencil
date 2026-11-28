@@ -56,7 +56,7 @@ fn main() {
             prepare += at.elapsed().as_secs_f64();
             let at = Instant::now();
             for o in 0..exp.occurrences.len() {
-                let p = props.of(o as u32).unwrap();
+                let p = props.of(u32::try_from(o).unwrap()).unwrap();
                 bytes += std::mem::size_of_val(&p);
                 std::hint::black_box(p);
             }

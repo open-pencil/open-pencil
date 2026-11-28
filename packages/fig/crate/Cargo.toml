@@ -31,3 +31,16 @@ serde_json = { version = "1", optional = true }
 
 [dev-dependencies]
 serde_json = "1"
+
+# Pedantic lints that catch real defects in a reader of untrusted files, or keep the code uniform.
+[lints.clippy]
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+use_self = "warn"
+semicolon_if_nothing_returned = "warn"
+needless_pass_by_value = "warn"
+redundant_closure_for_method_calls = "warn"
+nonminimal_bool = "warn"
+borrow_as_ptr = "warn"
+doc_markdown = "warn"
