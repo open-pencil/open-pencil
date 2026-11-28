@@ -10,11 +10,13 @@ interface TableRange {
   length: number
 }
 
-const WINDOWS_PLATFORM = 3
+const UNICODE_PLATFORM = 0
 const MAC_PLATFORM = 1
+const WINDOWS_PLATFORM = 3
 const ENGLISH_US = 0x409
-/** Windows names are UTF-16; Mac names are read in the Roman script, the one with a decoder. */
-const WINDOWS_NAMES = new TextDecoder('utf-16be')
+const MAC_ENGLISH = 0
+/** Unicode and Windows names are UTF-16; Mac names are read in the Roman script, the one with a decoder. */
+const UTF16_NAMES = new TextDecoder('utf-16be')
 const MAC_ROMAN_NAMES = new TextDecoder('macintosh')
 const MAC_ROMAN = 0
 const NAME_HEADER_SIZE = 6
@@ -60,31 +62,47 @@ function fixed(view: DataView, offset: number): number {
   return view.getInt32(offset) / 65536
 }
 
+/** How a name record's platform encodes its string, or `null` for one no decoder reads. */
+function nameDecoder(platform: number, encoding: number): TextDecoder | null {
+  if (platform === UNICODE_PLATFORM || platform === WINDOWS_PLATFORM) return UTF16_NAMES
+  return platform === MAC_PLATFORM && encoding === MAC_ROMAN ? MAC_ROMAN_NAMES : null
+}
+
+/** Windows English first, then Mac English, then the other records in table order. */
+function namePriority(platform: number, language: number): number {
+  if (platform === WINDOWS_PLATFORM && language === ENGLISH_US) return 0
+  return platform === MAC_PLATFORM && language === MAC_ENGLISH ? 1 : 2
+}
+
+/**
+ * The string the name table holds for `nameId`, by `namePriority`, skipping a record that is
+ * blank or that no decoder reads, as the desktop app reads names (`desktop/src/fonts/names.rs`).
+ */
 function fontName(view: DataView, name: TableRange, nameId: number): string | null {
   const end = name.offset + name.length
   if (name.length < NAME_HEADER_SIZE) return null
   const count = view.getUint16(name.offset + 2)
   const strings = name.offset + view.getUint16(name.offset + 4)
   if (name.offset + NAME_HEADER_SIZE + count * NAME_RECORD_SIZE > end) return null
-  let fallback: string | null = null
+  let best: { priority: number; value: string } | null = null
   for (let i = 0; i < count; i++) {
     const record = name.offset + NAME_HEADER_SIZE + i * NAME_RECORD_SIZE
     if (view.getUint16(record + 6) !== nameId) continue
     const platform = view.getUint16(record)
-    const language = view.getUint16(record + 4)
+    const priority = namePriority(platform, view.getUint16(record + 4))
+    if (best && best.priority <= priority) continue
+    const decoder = nameDecoder(platform, view.getUint16(record + 2))
     const length = view.getUint16(record + 8)
     const start = strings + view.getUint16(record + 10)
-    if (start + length > end) continue
-    const bytes = new Uint8Array(view.buffer, view.byteOffset + start, length)
-    if (platform === WINDOWS_PLATFORM) {
-      const value = WINDOWS_NAMES.decode(bytes)
-      if (language === ENGLISH_US) return value
-      fallback ??= value
-    } else if (platform === MAC_PLATFORM && view.getUint16(record + 2) === MAC_ROMAN) {
-      fallback ??= MAC_ROMAN_NAMES.decode(bytes)
-    }
+    if (!decoder || start + length > end) continue
+    const value = decoder
+      .decode(new Uint8Array(view.buffer, view.byteOffset + start, length))
+      .trim()
+    if (!value) continue
+    best = { priority, value }
+    if (priority === 0) break
   }
-  return fallback
+  return best?.value ?? null
 }
 
 const FAMILY_NAME = 1
