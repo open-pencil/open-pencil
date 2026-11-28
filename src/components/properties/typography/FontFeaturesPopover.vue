@@ -97,15 +97,21 @@ const positionLabels = computed<Record<NumberPosition, string>>(() => ({
 }))
 
 /**
- * The number styles to offer: the font's, and the one the selected texts share when the font
- * offers no such pair, as for old-style figures in a font without proportional ones.
+ * The choices the font offers, and the one the selected texts share when the font lacks it, as
+ * old-style figures in a font without proportional ones, or a position set under another font,
+ * with the default to go back to. Nothing is added for the default itself.
  */
-const numberStyles = computed<NumberStyle[]>(() => {
-  const current = shared(numberStyleOf)
-  return current && !sections.numberStyles.includes(current)
-    ? [...sections.numberStyles, current]
-    : sections.numberStyles
-})
+function offeredWith<T extends string>(offered: readonly T[], current: T | '', fallback: T): T[] {
+  if (!current || current === fallback || offered.includes(current)) return [...offered]
+  return offered.length > 0 ? [...offered, current] : [fallback, current]
+}
+
+const numberStyles = computed(() =>
+  offeredWith<NumberStyle>(sections.numberStyles, shared(numberStyleOf), 'DEFAULT')
+)
+const numberPositions = computed(() =>
+  offeredWith<NumberPosition>(sections.numberPositions, shared(numberPositionOf), 'NORMAL')
+)
 
 const groups = computed(() => {
   const all = sections
@@ -119,7 +125,7 @@ const groups = computed(() => {
   ].filter(
     (group) =>
       group.toggles.length > 0 ||
-      (group.numbers && (numberStyles.value.length > 0 || all.numberPositions.length > 0))
+      (group.numbers && (numberStyles.value.length > 0 || numberPositions.value.length > 0))
   )
 })
 </script>
@@ -180,16 +186,13 @@ const groups = computed(() => {
                   "
                 />
               </PanelFieldGroup>
-              <PanelFieldGroup
-                v-if="sections.numberPositions.length > 0"
-                :label="typography.numberPosition"
-              >
+              <PanelFieldGroup v-if="numberPositions.length > 0" :label="typography.numberPosition">
                 <AppSelect
                   :label="typography.numberPosition"
                   :model-value="shared(numberPositionOf)"
                   :placeholder="panels.mixed"
                   :options="
-                    sections.numberPositions.map((position) => ({
+                    numberPositions.map((position) => ({
                       value: position,
                       label: positionLabels[position]
                     }))
