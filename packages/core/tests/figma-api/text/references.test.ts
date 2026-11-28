@@ -580,7 +580,8 @@ describe('range paints bound to colour variables', () => {
     const alias = { type: 'VARIABLE_ALIAS', id: size.id }
     expect(text.getRangeBoundVariable(6, 11, 'fontSize')).toEqual(alias)
     size.setValueForMode(collection.defaultModeId, 40)
-    expect([text.getRangeFontSize(0, 5), text.getRangeFontSize(6, 11)]).toEqual([40, 40])
+    expect(text.getRangeFontSize(0, 5)).toBe(40)
+    expect(text.getRangeFontSize(6, 11)).toBe(40)
   })
 
   test('drop the variable of a range paint replaced by an unbound one', () => {
