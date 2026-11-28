@@ -545,6 +545,27 @@ describe('range paints bound to colour variables', () => {
     expect((text.getRangeFills(6, 11) as SolidPaint[])[0]?.color).toEqual({ r: 0, g: 0, b: 1 })
   })
 
+  test('keep each run its own colour variable when a text field is bound across them', () => {
+    const { api, text, collection, brand, black } = branded()
+    const accent = api.variables.createVariable('accent', collection, 'COLOR')
+    accent.setValueForMode(collection.defaultModeId, { r: 0, g: 0, b: 1, a: 1 })
+    const size = api.variables.createVariable('size', collection, 'FLOAT')
+    size.setValueForMode(collection.defaultModeId, 28)
+    text.setRangeFills(0, 5, [api.variables.setBoundVariableForPaint(black, 'color', brand)])
+    text.setRangeFills(6, 11, [api.variables.setBoundVariableForPaint(black, 'color', accent)])
+
+    text.setRangeBoundVariable(0, 11, 'fontSize', size)
+
+    const colourOf = (start: number, end: number) =>
+      (text.getRangeFills(start, end) as SolidPaint[])[0]?.boundVariables?.color
+    expect(colourOf(0, 5)).toEqual({ type: 'VARIABLE_ALIAS', id: brand.id })
+    expect(colourOf(6, 11)).toEqual({ type: 'VARIABLE_ALIAS', id: accent.id })
+    expect(text.getRangeBoundVariable(0, 11, 'fontSize')).toEqual({
+      type: 'VARIABLE_ALIAS',
+      id: size.id
+    })
+  })
+
   test('drop the variable of a range paint replaced by an unbound one', () => {
     const { api, text, brand, black } = branded()
     text.setRangeFills(6, 11, [api.variables.setBoundVariableForPaint(black, 'color', brand)])
