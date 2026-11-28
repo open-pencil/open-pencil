@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { uniq } from 'es-toolkit'
 import { PopoverClose, PopoverContent, PopoverPortal, PopoverTrigger } from 'reka-ui'
 import { computed } from 'vue'
 
@@ -97,20 +98,25 @@ const positionLabels = computed<Record<NumberPosition, string>>(() => ({
 }))
 
 /**
- * The choices the font offers, and the one the selected texts share when the font lacks it, as
- * old-style figures in a font without proportional ones, or a position set under another font,
- * with the default to go back to. Nothing is added for the default itself.
+ * The choices the font offers, and those the selected texts apply that it lacks, as old-style
+ * figures in a font without proportional ones, or a position set under another font, with the
+ * default beside them so every text can go back to it. The default alone is never offered.
  */
-function offeredWith<T extends string>(offered: readonly T[], current: T | '', fallback: T): T[] {
-  if (!current || current === fallback || offered.includes(current)) return [...offered]
-  return offered.length > 0 ? [...offered, current] : [fallback, current]
+function offeredWith<T extends string>(
+  offered: readonly T[],
+  applied: readonly T[],
+  fallback: T
+): T[] {
+  const missing = uniq(applied.filter((value) => value !== fallback && !offered.includes(value)))
+  if (missing.length === 0) return [...offered]
+  return [...(offered.length > 0 ? offered : [fallback]), ...missing]
 }
 
 const numberStyles = computed(() =>
-  offeredWith<NumberStyle>(sections.numberStyles, shared(numberStyleOf), 'DEFAULT')
+  offeredWith<NumberStyle>(sections.numberStyles, featureSets.map(numberStyleOf), 'DEFAULT')
 )
 const numberPositions = computed(() =>
-  offeredWith<NumberPosition>(sections.numberPositions, shared(numberPositionOf), 'NORMAL')
+  offeredWith<NumberPosition>(sections.numberPositions, featureSets.map(numberPositionOf), 'NORMAL')
 )
 
 const groups = computed(() => {
