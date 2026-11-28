@@ -355,11 +355,12 @@ export function collectProps(
   const props: JSXProp[] = []
   const ctx = getNodeContext(node, graph)
 
-  // A text layer named by its text, and following it, keeps doing so when read back unnamed.
+  // A name a render gives back is left out: a text's own while it follows its text, and another
+  // layer's type name. A text that keeps its name writes it, even when that is its type's name.
   const followsText =
     node.type === 'TEXT' && node.autoRename && node.name === textLayerName(node.text)
-  if (node.name && node.name !== defaultNodeName(node.type) && !followsText)
-    props.push(['name', node.name])
+  const givenBack = node.type === 'TEXT' ? followsText : node.name === defaultNodeName(node.type)
+  if (node.name && !givenBack) props.push(['name', node.name])
 
   collectPositionProps(node, ctx, props)
   collectSizingProps(node, ctx, graph, props)

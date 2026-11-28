@@ -34,6 +34,15 @@ describe('text props round-trip', () => {
     expect(sceneNodeToJSX(n.id, g)).toContain('name="CTA"')
   })
 
+  it('a text renamed to its type name keeps it through export and render', async () => {
+    const g = makeSceneGraph()
+    const [first] = await renderJSX(g, '<Text color="#000">Hello</Text>')
+    g.updateNode(first.id, { name: 'Text', autoRename: false })
+    const [second] = await renderJSX(g, sceneNodeToJSX(first.id, g))
+    const n = getNodeOrThrow(g, second.id)
+    expect([n.name, n.autoRename]).toEqual(['Text', false])
+  })
+
   it('lineHeight renders and exports', async () => {
     const g = makeSceneGraph()
     const [result] = await renderJSX(g, '<Text color="#000" lineHeight={24}>Hello</Text>')
