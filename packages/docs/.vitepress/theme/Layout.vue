@@ -27,7 +27,9 @@ onMounted(() =>
       if (!locale) return
       // Resolved on this site, so a path such as `/de//example.org` can't lead elsewhere.
       const english = new URL(location.pathname.slice(locale.length + 1), location.origin)
-      if (english.origin === location.origin) location.replace(english.pathname + location.hash)
+      // The whole URL, not its path, so a path that starts with `//` stays a path here.
+      english.hash = location.hash
+      if (english.origin === location.origin) location.replace(english.href)
     },
     { immediate: true }
   )
