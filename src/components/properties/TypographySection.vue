@@ -477,7 +477,9 @@ function decorated(value: MixedValue<string>): boolean {
             @update:model-value="ctx.actions.setFontFeature(feature.tag, $event)"
           />
         </label>
+        <!-- Shown once the font's features are read, so it opens on them, not on an empty list. -->
         <FontFeaturesPopover
+          v-if="ctx.fontFeatures.value"
           :sections="ctx.fontFeatures.value"
           :feature-sets="ctx.nodes.value.map((node) => node.fontFeatures)"
           :enabled="ctx.fontFeature"

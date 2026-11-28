@@ -32,7 +32,7 @@ import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
  * character variants.
  */
 const { sections, featureSets, enabled } = defineProps<{
-  sections: FontFeatureSections | null
+  sections: FontFeatureSections
   /** Each selected text's features, which the number style and position are read from. */
   featureSets: readonly (readonly FontFeature[])[]
   enabled: (tag: string) => MixedValue<boolean>
@@ -96,9 +96,19 @@ const positionLabels = computed<Record<NumberPosition, string>>(() => ({
   SUBS: typography.value.positionSubscript
 }))
 
+/**
+ * The number styles to offer: the font's, and the one the selected texts share when the font
+ * offers no such pair, as for old-style figures in a font without proportional ones.
+ */
+const numberStyles = computed<NumberStyle[]>(() => {
+  const current = shared(numberStyleOf)
+  return current && !sections.numberStyles.includes(current)
+    ? [...sections.numberStyles, current]
+    : sections.numberStyles
+})
+
 const groups = computed(() => {
   const all = sections
-  if (!all) return []
   return [
     { title: typography.value.letterCase, toggles: all.letterCase },
     { title: typography.value.numbers, toggles: all.numbers, numbers: true },
@@ -109,7 +119,7 @@ const groups = computed(() => {
   ].filter(
     (group) =>
       group.toggles.length > 0 ||
-      (group.numbers && (all.numberStyles.length > 0 || all.numberPositions.length > 0))
+      (group.numbers && (numberStyles.value.length > 0 || all.numberPositions.length > 0))
   )
 })
 </script>
@@ -152,17 +162,14 @@ const groups = computed(() => {
           </p>
           <section v-for="group in groups" :key="group.title" class="flex flex-col gap-2">
             <h4 class="text-2xs font-semibold text-surface">{{ group.title }}</h4>
-            <template v-if="group.numbers && sections">
-              <PanelFieldGroup
-                v-if="sections.numberStyles.length > 0"
-                :label="typography.numberStyle"
-              >
+            <template v-if="group.numbers">
+              <PanelFieldGroup v-if="numberStyles.length > 0" :label="typography.numberStyle">
                 <AppSelect
                   :label="typography.numberStyle"
                   :model-value="shared(numberStyleOf)"
                   :placeholder="panels.mixed"
                   :options="
-                    sections.numberStyles.map((style) => ({
+                    numberStyles.map((style) => ({
                       value: style,
                       label: numberStyleLabels[style]
                     }))
