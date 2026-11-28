@@ -263,10 +263,12 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
 
+      # Saved by warm-caches.yml on master, which every pull request and merge group can read.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: . -> target
-          key: native-test
+          shared-key: native-test
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - uses: ./.github/actions/setup/workspace
 
@@ -297,10 +299,12 @@ jobs:
           lfs-include: tests/fixtures/circle-text.fig
 
       # The runner's rustup installs the toolchain rust-toolchain.toml pins.
+      # Saved by warm-caches.yml on master, which every pull request and merge group can read.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: . -> target
-          key: html-engine
+          shared-key: html-engine
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         with:
