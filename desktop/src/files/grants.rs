@@ -68,11 +68,23 @@ pub fn restore<R: Runtime>(app: &AppHandle<R>) {
         paths.insert(0, path);
         paths.truncate(MAX_GRANTS);
         if let (Some(file), Ok(json)) = (grants_file(&handle), serde_json::to_vec(&*paths)) {
-            if let Err(error) = std::fs::write(&file, json) {
+            if let Err(error) = keep(&file, &json) {
                 eprintln!("[grants] could not keep the file grants: {error}");
             }
         }
     });
+}
+
+/// Writes the grants beside the file and moves them over it, so a write that fails partway leaves
+/// the grants kept before; the app's data folder may not exist yet on a fresh profile.
+fn keep(file: &Path, json: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut partial = file.as_os_str().to_owned();
+    partial.push(".partial");
+    std::fs::write(&partial, json)?;
+    std::fs::rename(&partial, file)
 }
 
 fn from_editor<R: Runtime>(webview: &tauri::Webview<R>) -> Result<(), String> {
@@ -174,6 +186,20 @@ fn asset_path(document: &Path, relative: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_grants_in_a_folder_it_makes() {
+        let dir = std::env::temp_dir().join(format!("op-grants-{}", std::process::id()));
+        let file = dir.join("data").join(GRANTS_FILE);
+        keep(&file, b"[\"/a.fig\"]").unwrap();
+        keep(&file, b"[\"/b.fig\"]").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"[\"/b.fig\"]");
+        assert_eq!(
+            std::fs::read_dir(file.parent().unwrap()).unwrap().count(),
+            1
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn reads_only_assets_inside_the_documents_folder() {

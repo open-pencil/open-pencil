@@ -53,7 +53,17 @@ impl Input {
     /// Queues whole lines no one waits on, such as an answer to the program: a failed write
     /// shows as the program ending.
     pub fn send(&self, lines: Vec<String>) {
-        drop(self.lines(lines));
+        let written = self.lines(lines);
+        let input = self.clone();
+        tauri::async_runtime::spawn(async move {
+            // A program that stopped reading can be answered no more: it ends, which fails what
+            // the editor still waits on, such as a session the app holds back.
+            if matches!(written.await, Ok(Err(_))) {
+                if let Some(child) = input.take() {
+                    let _ = child.kill();
+                }
+            }
+        });
     }
 
     /// Queues bytes as they are.

@@ -63,6 +63,43 @@ impl Lines {
     }
 }
 
+/// Bytes passed on as text as they come, for programs that write no lines, such as a login
+/// that prompts without ending the line. A character cut between two reads waits for its end.
+#[derive(Default)]
+pub struct Text {
+    cut: Vec<u8>,
+}
+
+impl Text {
+    pub fn push(&mut self, bytes: &[u8]) -> String {
+        let mut bytes = std::mem::take(&mut self.cut)
+            .into_iter()
+            .chain(bytes.iter().copied())
+            .collect::<Vec<u8>>();
+        self.cut = bytes.split_off(bytes.len() - cut_character(&bytes));
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+}
+
+/// How many bytes at the end begin a UTF-8 character the bytes do not finish.
+fn cut_character(bytes: &[u8]) -> usize {
+    for back in 1..=bytes.len().min(3) {
+        let byte = bytes[bytes.len() - back];
+        // A continuation byte: the character began further back.
+        if byte & 0xC0 == 0x80 {
+            continue;
+        }
+        let length = match byte {
+            0xC0..=0xDF => 2,
+            0xE0..=0xEF => 3,
+            0xF0..=0xF7 => 4,
+            _ => 1,
+        };
+        return if length > back { back } else { 0 };
+    }
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,6 +127,18 @@ mod tests {
         assert_eq!(read.lines, ["{\"ok\":1}"]);
         assert!(!read.dropped);
         assert!(lines.partial.capacity() <= KEPT_CAPACITY);
+    }
+
+    #[test]
+    fn keeps_a_character_cut_between_reads() {
+        let mut text = Text::default();
+        let bytes = "Code: é€😀".as_bytes();
+        let mut read = String::new();
+        for byte in bytes {
+            read.push_str(&text.push(&[*byte]));
+        }
+        assert_eq!(read, "Code: é€😀");
+        assert_eq!(text.push(b"ok"), "ok");
     }
 
     #[test]

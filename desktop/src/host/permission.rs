@@ -64,9 +64,17 @@ struct Pending {
 }
 
 #[derive(Default)]
+struct Queue {
+    pending: Vec<Pending>,
+    /// Whether the app is closing the window because nothing waited, so its closing refuses
+    /// nothing: a question asked meanwhile goes to the next window.
+    emptied: bool,
+}
+
+#[derive(Default)]
 pub struct Permissions {
     next: AtomicU64,
-    pending: Mutex<Vec<Pending>>,
+    queue: Mutex<Queue>,
 }
 
 impl Permissions {
@@ -80,7 +88,7 @@ impl Permissions {
     ) -> (u64, oneshot::Receiver<Reply>) {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (reply, answer) = oneshot::channel();
-        self.lock().push(Pending {
+        self.queue.lock().pending.push(Pending {
             shown: Shown { id, question },
             process,
             session,
@@ -108,37 +116,65 @@ impl Permissions {
         reply: Reply,
         matches: impl Fn(&Pending) -> bool,
     ) {
+        let window = app.get_webview_window(WINDOW);
         let (settled, empty) = {
-            let mut pending = self.lock();
-            let (settled, kept) = std::mem::take(&mut *pending).into_iter().partition(matches);
-            *pending = kept;
-            (settled, pending.is_empty())
+            let mut queue = self.queue.lock();
+            let (settled, kept): (Vec<Pending>, Vec<Pending>) = std::mem::take(&mut queue.pending)
+                .into_iter()
+                .partition(matches);
+            queue.pending = kept;
+            let empty = queue.pending.is_empty();
+            if empty && window.is_some() && !settled.is_empty() {
+                queue.emptied = true;
+            }
+            (settled, empty)
         };
-        let settled: Vec<Pending> = settled;
         if settled.is_empty() {
             return;
         }
         for pending in settled {
             let _ = pending.reply.send(reply.clone());
         }
-        if empty {
-            if let Some(window) = app.get_webview_window(WINDOW) {
-                let _ = window.destroy();
+        match window {
+            Some(window) if empty => {
+                if window.destroy().is_err() {
+                    self.queue.lock().emptied = false;
+                }
             }
-        } else {
-            let _ = app.emit_to(WINDOW, CHANGED_EVENT, ());
+            _ => {
+                let _ = app.emit_to(WINDOW, CHANGED_EVENT, ());
+            }
+        }
+    }
+
+    /// The window closed: if the person closed it, what it asked is refused. A question asked
+    /// while the app closed it opens the window again.
+    fn closed<R: Runtime>(&self, app: &AppHandle<R>) {
+        let (refused, waiting) = {
+            let mut queue = self.queue.lock();
+            let refused = if std::mem::take(&mut queue.emptied) {
+                Vec::new()
+            } else {
+                std::mem::take(&mut queue.pending)
+            };
+            (refused, !queue.pending.is_empty())
+        };
+        for pending in refused {
+            let _ = pending.reply.send(Reply::Refused);
+        }
+        if waiting {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { show(&app) });
         }
     }
 
     fn shown(&self) -> Vec<Shown> {
-        self.lock()
+        self.queue
+            .lock()
+            .pending
             .iter()
             .map(|pending| pending.shown.clone())
             .collect()
-    }
-
-    fn lock(&self) -> parking_lot::MutexGuard<'_, Vec<Pending>> {
-        self.pending.lock()
     }
 }
 
@@ -162,11 +198,9 @@ fn show<R: Runtime>(app: &AppHandle<R>) {
     match built {
         Ok(window) => {
             let app = app.clone();
-            // Closing the window refuses whatever it still asks.
             window.on_window_event(move |event| {
                 if matches!(event, tauri::WindowEvent::Destroyed) {
-                    let permissions = app.state::<Permissions>();
-                    permissions.settle_where(&app, Reply::Refused, |_| true);
+                    app.state::<Permissions>().closed(&app);
                 }
             });
         }

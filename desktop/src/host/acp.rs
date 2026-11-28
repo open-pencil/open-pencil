@@ -119,6 +119,22 @@ pub enum FromEditor {
     Cancel { session_id: String, line: String },
 }
 
+/// The answer to a session opener, held until the agent moved the session to a mode that asks.
+struct HeldOpener {
+    opener: Id,
+    answer: Map<String, Value>,
+}
+
+/// How a session opened, as far as asking goes.
+enum Opened {
+    /// In a mode that asks.
+    Asks,
+    /// In one that never asks: the app's request moves it, with its id.
+    Moving(Id, String),
+    /// In one that never asks, with no mode that does to move it to.
+    Stuck,
+}
+
 pub struct AcpGate {
     agent: Agent,
     workspace: String,
@@ -131,9 +147,9 @@ pub struct AcpGate {
     refuses_tools: bool,
     /// The editor's session openers waiting for an answer, by id, with the session they name.
     opening: HashMap<Id, Option<String>>,
-    /// The app's own requests to the agent waiting for an answer, with the opener's id and the
-    /// answer the editor gets once the agent took the request.
-    own_requests: HashMap<Id, Option<(Id, String)>>,
+    /// The app's own requests to the agent waiting for an answer, with the session opener they
+    /// hold back.
+    own_requests: HashMap<Id, Option<HeldOpener>>,
     next_request: u64,
     /// How many turns of each session the editor stopped.
     turns: HashMap<String, u64>,
@@ -215,20 +231,10 @@ impl AcpGate {
         line: String,
     ) -> FromAgent {
         if let Some(held) = self.own_requests.remove(&id) {
-            let Some((opener, answer)) = held else {
-                return FromAgent::Drop;
+            return match held {
+                Some(held) => FromAgent::Forward(self.release(held, &message)),
+                None => FromAgent::Drop,
             };
-            // The session opens only once it asks: if the agent would not switch, the editor's
-            // request fails rather than show a mode the session is not in.
-            return FromAgent::Forward(if message.contains_key("result") {
-                answer
-            } else {
-                jsonrpc::failure(
-                    &opener,
-                    "The session could not start in a mode that asks.",
-                    None,
-                )
-            });
         }
         let Some(named) = self.opening.remove(&id) else {
             return FromAgent::Forward(line);
@@ -241,14 +247,45 @@ impl AcpGate {
             .and_then(Value::as_str)
             .map(str::to_owned)
             .or(named);
-        let Some((request_id, to_agent)) =
-            session.and_then(|session| self.ask_from_the_start(result, &session))
-        else {
+        let Some(session) = session else {
             return FromAgent::Forward(line);
         };
-        let answer = Value::Object(message).to_string();
-        self.own_requests.insert(request_id, Some((id, answer)));
-        FromAgent::Send(to_agent)
+        match self.ask_from_the_start(result, &session) {
+            Opened::Asks => FromAgent::Forward(line),
+            Opened::Stuck => FromAgent::Forward(could_not_ask(&id)),
+            Opened::Moving(request_id, to_agent) => {
+                let held = HeldOpener {
+                    opener: id,
+                    answer: message,
+                };
+                self.own_requests.insert(request_id, Some(held));
+                FromAgent::Send(to_agent)
+            }
+        }
+    }
+
+    /// The editor's answer to a session opener, once the agent answered the app's switch: the
+    /// session as it now is, or a failure when the agent did not move it to a mode that asks.
+    fn release(&self, held: HeldOpener, reply: &Map<String, Value>) -> String {
+        let Some(result) = reply.get("result") else {
+            return could_not_ask(&held.opener);
+        };
+        let mut answer = held.answer;
+        // A config option change answers with every option as it now is, which one change can
+        // move more than one of.
+        if let Some(Value::Array(now)) = result.get("configOptions") {
+            let still_never_asks = now.iter().any(|option| {
+                str_at(option, "category") == "mode"
+                    && never_asks(self.agent, str_at(option, "currentValue"))
+            });
+            if still_never_asks {
+                return could_not_ask(&held.opener);
+            }
+            if let Some(Value::Object(opened)) = answer.get_mut("result") {
+                opened.insert("configOptions".to_owned(), Value::Array(now.clone()));
+            }
+        }
+        Value::Object(answer).to_string()
     }
 
     pub fn editor_wrote(&mut self, line: String) -> FromEditor {
@@ -348,48 +385,50 @@ impl AcpGate {
     /// Moves a session that opened in a mode that never asks to one that asks: the answer the
     /// editor gets shows that mode, and the request that sets it goes to the agent. None when the
     /// session already asks, or the agent offers no mode that does.
-    fn ask_from_the_start(
-        &mut self,
-        result: &mut Map<String, Value>,
-        session: &str,
-    ) -> Option<(Id, String)> {
-        let safe = asking_mode(self.agent)?;
+    fn ask_from_the_start(&mut self, result: &mut Map<String, Value>, session: &str) -> Opened {
         let agent = self.agent;
+        let safe = asking_mode(agent);
         let mut request = None;
+        let mut stuck = false;
         if let Some(Value::Array(options)) = result.get_mut("configOptions") {
-            let mode = options.iter_mut().find(|option| {
+            let modes = options.iter_mut().filter(|option| {
                 str_at(option, "category") == "mode"
                     && never_asks(agent, str_at(option, "currentValue"))
-                    && offers(option.get("options"), "value", safe)
             });
-            if let Some(mode) = mode {
+            for mode in modes {
+                let Some(safe) = safe.filter(|safe| offers(mode.get("options"), "value", safe))
+                else {
+                    stuck = true;
+                    continue;
+                };
                 mode["currentValue"] = Value::String(safe.to_owned());
-                request = Some((
+                request.get_or_insert((
                     "session/set_config_option",
-                    json!({
-                        "sessionId": session,
-                        "configId": str_at(mode, "id"),
-                        "value": safe
-                    }),
+                    json!({ "sessionId": session, "configId": str_at(mode, "id"), "value": safe }),
                 ));
             }
         }
         if let Some(modes) = result.get_mut("modes") {
-            if never_asks(agent, str_at(modes, "currentModeId"))
-                && offers(modes.get("availableModes"), "id", safe)
-            {
-                modes["currentModeId"] = Value::String(safe.to_owned());
-                request.get_or_insert((
-                    "session/set_mode",
-                    json!({ "sessionId": session, "modeId": safe }),
-                ));
+            if never_asks(agent, str_at(modes, "currentModeId")) {
+                match safe.filter(|safe| offers(modes.get("availableModes"), "id", safe)) {
+                    Some(safe) => {
+                        modes["currentModeId"] = Value::String(safe.to_owned());
+                        request.get_or_insert((
+                            "session/set_mode",
+                            json!({ "sessionId": session, "modeId": safe }),
+                        ));
+                    }
+                    None => stuck = true,
+                }
             }
         }
-        let (method, params) = request?;
+        let Some((method, params)) = request else {
+            return if stuck { Opened::Stuck } else { Opened::Asks };
+        };
         let id = Id::string(format!("{OWN_REQUEST_PREFIX}{}", self.next_request));
         self.next_request += 1;
         let request = jsonrpc::request(&id, method, params);
-        Some((id, request))
+        Opened::Moving(id, request)
     }
 
     fn pin_session(&self, params: &mut Map<String, Value>) -> Result<(), String> {
@@ -493,6 +532,15 @@ struct SessionRequest {
 /// The request's first refusing option, which a question nobody answers gets.
 pub fn reject_option(params: &Value) -> Option<String> {
     read::<PermissionRequest>(Some(params)).reject_option()
+}
+
+/// The failure a session opener gets when the session stays in a mode that never asks.
+fn could_not_ask(opener: &Id) -> String {
+    jsonrpc::failure(
+        opener,
+        "The session could not start in a mode that asks.",
+        None,
+    )
 }
 
 fn refuse(id: Option<Id>, reason: &str) -> FromEditor {
@@ -776,9 +824,12 @@ mod tests {
             request["params"],
             json!({ "sessionId": "s9", "configId": "mode", "value": "default" })
         );
-        // The editor hears of the session once the agent took the switch, in the mode it took.
-        let took =
-            json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "configOptions": [] } });
+        // The editor hears of the session once the agent took the switch, with the options as
+        // the agent now reports them, one change having moved another.
+        let took = json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "configOptions": [
+            { "id": "mode", "category": "mode", "currentValue": "default", "options": [] },
+            { "id": "effort", "category": "thought_level", "currentValue": "low", "options": [] }
+        ] } });
         let FromAgent::Forward(forward) = gate.agent_wrote(took.to_string()) else {
             panic!("the opener's answer goes on")
         };
@@ -788,7 +839,27 @@ mod tests {
             forward["result"]["configOptions"][0]["currentValue"],
             "default"
         );
+        assert_eq!(forward["result"]["configOptions"][1]["currentValue"], "low");
         assert_eq!(forward["result"]["modes"]["currentModeId"], "default");
+        // An agent that answers but stays in Auto fails the opener.
+        let again = json!({ "jsonrpc": "2.0", "id": 7, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
+        gate.editor_wrote(again.to_string());
+        let mut auto = opened.clone();
+        auto["id"] = json!(7);
+        let FromAgent::Send(to_agent) = gate.agent_wrote(auto.to_string()) else {
+            panic!("the app moves the session to Manual first")
+        };
+        let request: Value = serde_json::from_str(&to_agent).unwrap();
+        let stayed = json!({ "jsonrpc": "2.0", "id": request["id"], "result": { "configOptions": [
+            { "id": "mode", "category": "mode", "currentValue": "auto", "options": [] }
+        ] } });
+        let FromAgent::Forward(failed) = gate.agent_wrote(stayed.to_string()) else {
+            panic!("the opener fails")
+        };
+        assert!(serde_json::from_str::<Value>(&failed)
+            .unwrap()
+            .get("error")
+            .is_some());
         // An agent that will not switch fails the opener instead.
         let again = json!({ "jsonrpc": "2.0", "id": 6, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
         gate.editor_wrote(again.to_string());
@@ -839,6 +910,23 @@ mod tests {
         };
         let request: Value = serde_json::from_str(&to_agent).unwrap();
         assert_eq!(request["params"]["value"], "default");
+    }
+
+    #[test]
+    fn fails_a_session_left_in_auto_with_no_mode_that_asks() {
+        let mut gate = gate(Agent::ClaudeCode);
+        let open = json!({ "jsonrpc": "2.0", "id": 4, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
+        gate.editor_wrote(open.to_string());
+        let opened = json!({ "jsonrpc": "2.0", "id": 4, "result": {
+            "sessionId": "s9",
+            "modes": { "currentModeId": "auto", "availableModes": [{ "id": "auto" }] }
+        } });
+        let FromAgent::Forward(failed) = gate.agent_wrote(opened.to_string()) else {
+            panic!("the opener fails")
+        };
+        let failed: Value = serde_json::from_str(&failed).unwrap();
+        assert_eq!(failed["id"], 4);
+        assert!(failed.get("error").is_some());
     }
 
     #[test]

@@ -30,7 +30,7 @@ use tauri_plugin_shell::ShellExt;
 use crate::capabilities::DesktopCapabilities;
 use acp::{AcpGate, FromAgent, FromEditor};
 use input::Input;
-use lines::Lines;
+use lines::{Lines, Text};
 use permission::{Permissions, Question, Reply};
 use program::{LaunchContext, ProgramRequest, Protocol};
 
@@ -88,6 +88,9 @@ struct Running {
     /// What the program wrote, and the editor, cut into lines for the gates.
     from_program: Lines,
     from_editor: Lines,
+    /// Output passed on as text, which keeps a character cut between reads for the next one.
+    stdout_text: Text,
+    stderr_text: Text,
 }
 
 #[derive(Default)]
@@ -313,6 +316,8 @@ pub async fn host_start<R: Runtime>(
             events,
             from_program: Lines::default(),
             from_editor: Lines::default(),
+            stdout_text: Text::default(),
+            stderr_text: Text::default(),
         },
     );
     if let Some(tokens) = tokens {
@@ -328,13 +333,12 @@ pub async fn host_start<R: Runtime>(
         while let Some(event) = output.recv().await {
             match event {
                 CommandEvent::Stdout(bytes) => from_program(&app, id, &bytes),
-                CommandEvent::Stderr(bytes) => send(
-                    &app,
-                    id,
-                    HostEvent::Stderr {
-                        data: String::from_utf8_lossy(&bytes).into_owned(),
-                    },
-                ),
+                CommandEvent::Stderr(bytes) => {
+                    if let Some(process) = app.state::<HostProcesses>().lock().get_mut(&id) {
+                        let data = process.stderr_text.push(&bytes);
+                        let _ = process.events.send(HostEvent::Stderr { data });
+                    }
+                }
                 CommandEvent::Terminated(payload) => {
                     app.state::<Permissions>().cancel(&app, id, None);
                     let processes = app.state::<HostProcesses>();
@@ -368,14 +372,21 @@ pub async fn host_write<R: Runtime>(
     data: String,
 ) -> Result<(), String> {
     from_editor(&webview, &capabilities)?;
-    let (written, later, agent) = check_editor_input(&app, id, &data)?;
+    let (written, later, agent, dropped) = check_editor_input(&app, id, &data)?;
     for step in later {
         match step {
             Later::Cancel(session) => app.state::<Permissions>().cancel(&app, id, Some(&session)),
             Later::Confirm(change) => confirm_mode(&app, id, agent, change),
         }
     }
-    input::written(written).await
+    input::written(written).await?;
+    if dropped {
+        return Err(format!(
+            "A message longer than {} bytes was not sent.",
+            lines::MAX_LINE_BYTES
+        ));
+    }
+    Ok(())
 }
 
 /// Cuts the editor's input into lines, checks each one, and queues what passes, under the process
@@ -385,21 +396,27 @@ fn check_editor_input<R: Runtime>(
     app: &AppHandle<R>,
     id: u32,
     data: &str,
-) -> Result<(input::Written, Vec<Later>, &'static str), String> {
+) -> Result<(input::Written, Vec<Later>, &'static str, bool), String> {
     let processes = app.state::<HostProcesses>();
     let mut running = processes.lock();
     let process = running.get_mut(&id).ok_or("The program has stopped.")?;
     let mut out = Vec::new();
     let mut later = Vec::new();
-    match &mut process.gate {
+    match &process.gate {
         Gate::Plain => {
             let written = process.child.bytes(data.as_bytes().to_vec());
-            return Ok((written, later, process.agent));
+            return Ok((written, later, process.agent, false));
         }
         // Only the app answers the server's questions on its standard input.
         Gate::Mcp => return Err("The MCP server takes no input from the editor.".to_owned()),
+        Gate::Acp(_) | Gate::Harness => {}
+    }
+    // A message past the limit reaches the program in no part; the lines before it still do.
+    let read = process.from_editor.push(data.as_bytes());
+    match &mut process.gate {
+        Gate::Mcp | Gate::Plain => unreachable!("answered above"),
         Gate::Acp(gate) => {
-            for line in process.from_editor.push(data.as_bytes()).lines {
+            for line in read.lines {
                 match gate.editor_wrote(line) {
                     FromEditor::Forward(line) => out.push(line),
                     FromEditor::Refuse(answer) => {
@@ -418,7 +435,7 @@ fn check_editor_input<R: Runtime>(
             }
         }
         Gate::Harness => {
-            for line in process.from_editor.push(data.as_bytes()).lines {
+            for line in read.lines {
                 match harness::from_editor(line) {
                     Ok(line) => out.push(line),
                     Err(Some(answer)) => {
@@ -431,7 +448,7 @@ fn check_editor_input<R: Runtime>(
             }
         }
     }
-    Ok((process.child.lines(out), later, process.agent))
+    Ok((process.child.lines(out), later, process.agent, read.dropped))
 }
 
 enum Later {
@@ -479,7 +496,7 @@ fn from_program<R: Runtime>(app: &AppHandle<R>, id: u32, bytes: &[u8]) {
         return;
     };
     if matches!(process.gate, Gate::Plain) {
-        let data = String::from_utf8_lossy(bytes).into_owned();
+        let data = process.stdout_text.push(bytes);
         let _ = process.events.send(HostEvent::Stdout { data });
         return;
     }

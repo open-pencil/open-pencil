@@ -1,13 +1,5 @@
 import { constants } from 'node:fs'
-import {
-  lstat,
-  mkdir,
-  open,
-  readlink,
-  realpath,
-  writeFile,
-  type FileHandle
-} from 'node:fs/promises'
+import { lstat, mkdir, open, readlink, realpath, type FileHandle } from 'node:fs/promises'
 import { dirname, basename, isAbsolute, join, parse, resolve, sep as osSep } from 'node:path'
 
 import { compact } from 'es-toolkit/array'
@@ -277,20 +269,26 @@ export async function writeInsideRoot(
   root: string,
   content: string | Uint8Array
 ): Promise<{ written: string; byteLength: number }> {
-  const { resolved, realPath } = await resolveSafePath(filePath, root)
-  // Use the canonical realPath for filesystem operations to prevent TOCTOU:
-  // an attacker could swap a directory component with a symlink between
-  // resolveSafePath's validation and the writeFile call. Writing to the
-  // realpath-validated path ensures the write lands inside root.
-  const parentDir = dirname(realPath)
+  const { resolved } = await resolveSafePath(filePath, root)
+  // The folder is used by its canonical path, so a folder swapped for a link above the file
+  // cannot move the write out of the root; it is checked again once made.
+  const { realPath: parentDir } = await resolveSafePath(dirname(resolved), root)
   await mkdir(parentDir, { recursive: true })
-  // TOCTOU mitigation: re-verify the parent directory still resolves inside
-  // the root after mkdir. An attacker who replaces an ancestor directory
-  // with a symlink between resolveSafePath and the write would be detected
-  // here — realpath follows the ancestor symlink and resolves outside root.
   await resolveSafePath(parentDir, root)
-  await writeFile(realPath, content)
-  await resolveSafePath(realPath, root)
+  // The file itself is written by name, never through a link in its place, such as one put
+  // there while the person was asked about the file. Windows has no O_NOFOLLOW (it is undefined
+  // there), so only the checks guard it.
+  const target = join(parentDir, basename(resolved))
+  const handle = await open(
+    target,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW
+  )
+  try {
+    await handle.writeFile(content)
+  } finally {
+    await handle.close()
+  }
+  await resolveSafePath(target, root)
   const byteLength =
     typeof content === 'string' ? Buffer.byteLength(content, 'utf8') : content.byteLength
   return { written: resolved, byteLength }
