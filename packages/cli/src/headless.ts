@@ -2,7 +2,7 @@ import { readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
 import type { SkiaRenderer } from '@open-pencil/core/canvas'
-import { flushPendingComponentSync } from '@open-pencil/core/figma-api'
+import { flushPendingComponentSync, startPendingComponentSync } from '@open-pencil/core/figma-api'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import {
   figThumbnailPageId,
@@ -212,7 +212,9 @@ export function requirePage(graph: SceneGraph, requested?: RequestedPage) {
  * stand-in.
  */
 export async function editDocument<T>(graph: SceneGraph, edit: () => T | Promise<T>): Promise<T> {
-  // Instances follow the components the edit changed, as the editor syncs them after an edit.
+  // Instances follow the components the edit changed, as the editor syncs them after an edit,
+  // whether the edit goes through the Figma API, which records edits already, or the graph.
+  startPendingComponentSync(graph)
   const { result, impact } = await collectSceneMutation(graph, async () => {
     const value = await edit()
     flushPendingComponentSync(graph)
