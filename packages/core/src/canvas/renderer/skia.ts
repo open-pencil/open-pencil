@@ -218,6 +218,7 @@ export class SkiaRenderer {
   tiledSceneBackgroundPending = false
   /** WebGL has built the programs of progressive blurs and glass (`warmUpEffectPrograms`). */
   effectProgramsWarm = false
+  recordingPictures = 0
   /**
    * The page and document version last found without effects worth warming up, so a page is
    * scanned again only once the document changes.
@@ -836,6 +837,10 @@ export class SkiaRenderer {
 
   renderText(canvas: Canvas, node: SceneNode, fill?: Fill): void {
     TextRender.renderText(this, canvas, node, fill)
+  }
+
+  drawTextOwnPaints(canvas: Canvas, node: SceneNode, graph: SceneGraph): void {
+    TextRender.drawTextOwnPaints(this, canvas, node, graph)
   }
 
   applyFill(fill: Fill, node: SceneNode, graph: SceneGraph): boolean {

@@ -1,7 +1,12 @@
 import { pick } from 'es-toolkit'
 
 import type { DesignDocument, DesignElement } from '@open-pencil/dom-css'
-import { COMPONENT_ATTRIBUTES, isMarked, type LayerSources } from '@open-pencil/dom-css/scene-graph'
+import {
+  COMPONENT_ATTRIBUTES,
+  isMarked,
+  isUnseen,
+  type LayerSources
+} from '@open-pencil/dom-css/scene-graph'
 import type {
   ComponentPropertyDefinition,
   ComponentPropertyReference,
@@ -13,6 +18,9 @@ import { createSlotProperty, slotOwner } from '@open-pencil/scene-graph/slots'
 
 import { componentFromNode } from '#core/figma-api/components'
 import { combineComponentsAsVariants } from '#core/figma-api/variants'
+
+import { applyMarkedBehaviours } from './behaviours'
+import { createMarkedInstances } from './instances'
 
 interface Marked {
   node: SceneNode
@@ -139,7 +147,8 @@ function requireLayers(sources: LayerSources, page: DesignDocument): void {
   const visit = (parent: DesignDocument | DesignElement) => {
     for (const child of parent.children) {
       if (child.type !== 'element') continue
-      const hidden = child.computedStyle?.display === 'none'
+      // Left out with what it holds, as the import leaves out a box that shows nothing.
+      const hidden = child.computedStyle?.display === 'none' || isUnseen(child)
       if (hidden) continue
       if (isMarked(child) && !layered.has(child)) {
         throw new Error(`The marked <${child.tagName}> is part of other text and has no layer`)
@@ -153,7 +162,8 @@ function requireLayers(sources: LayerSources, page: DesignDocument): void {
 /**
  * Makes components, component sets, and component properties of the layers whose elements the
  * page marks with `COMPONENT_ATTRIBUTES`. A property several variants mark is one property of
- * their set, with the first variant's value as its default.
+ * their set, with the first variant's value as its default. Components marked with a Reka UI
+ * root then behave as that control; see `applyMarkedBehaviours`.
  */
 export function createMarkedComponents(
   graph: SceneGraph,
@@ -190,4 +200,6 @@ export function createMarkedComponents(
   for (const { node, name } of marked(graph, sources, COMPONENT_ATTRIBUTES.slot)) {
     bindSlot(graph, node, name)
   }
+  applyMarkedBehaviours(graph, sources)
+  createMarkedInstances(graph, sources)
 }
