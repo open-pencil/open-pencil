@@ -111,6 +111,7 @@
     "check:test-types": "bun tools/checks/test-types/src/index.ts",
     "check:specs": "playwright test --list",
     "check:licenses:desktop": "cargo deny --manifest-path desktop/Cargo.toml check licenses",
+    "check:rust:desktop": "cargo fmt --manifest-path desktop/Cargo.toml --check && cargo clippy --manifest-path desktop/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path desktop/Cargo.toml",
     "check:workflows": "bun tools/checks/workflows/src/index.ts",
     "check:dockerfiles": "bun tools/checks/dockerfiles/src/index.ts",
     "check:vue": "vue-tsc --noEmit -p tsconfig.json && vue-tsc --noEmit -p packages/vue/tsconfig.json && vue-tsc --noEmit -p packages/vue/example/tsconfig.json",
