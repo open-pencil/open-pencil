@@ -5,29 +5,20 @@ import { FONT_FIXTURES, fontCollection } from '@open-pencil/test-support/fonts/f
 
 import {
   hasDrawableOutlines,
+  memoryFontReader,
   readSfntFaces,
   readTableSubset,
   standaloneFace,
-  type FontFileReader,
   type SfntFace
 } from '#core/text/font/installed/sfnt'
 import { fontFaceName } from '#core/text/font/variation'
-
-/** Reads font bytes held in memory, as a host reads a file in pieces. */
-function bytesReader(data: Uint8Array<ArrayBuffer>): FontFileReader {
-  return {
-    size: data.byteLength,
-    read: async (position, length) =>
-      position + length <= data.byteLength ? data.slice(position, position + length) : null
-  }
-}
 
 async function fixture(path: string): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await readFile(path))
 }
 
 function facesOf(data: Uint8Array<ArrayBuffer>): Promise<SfntFace[]> {
-  return readSfntFaces(bytesReader(data))
+  return readSfntFaces(memoryFontReader(data))
 }
 
 function face(tags: string[]): SfntFace {
@@ -86,7 +77,7 @@ describe('readSfntFaces', () => {
 
 describe('readTableSubset', () => {
   test('keeps the names of the face it reads', async () => {
-    const reader = bytesReader(
+    const reader = memoryFontReader(
       await fontCollection([FONT_FIXTURES.interSemiBold, FONT_FIXTURES.naskh])
     )
     const names = await Promise.all(

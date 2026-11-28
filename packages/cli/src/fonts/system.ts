@@ -5,19 +5,16 @@ import { delimiter, extname, join, posix, win32 } from 'node:path'
 import { chunk, compact, uniq } from 'es-toolkit'
 
 import {
-  chooseInstalledFace,
   describeInstalledFace,
   FACE_DESCRIPTION_TABLES,
   fontManager,
   hasDrawableOutlines,
-  hasOnlyUndrawableFaces,
   type FontFileReader,
   type InstalledFace,
+  loadInstalledFace,
   readSfntFaces,
   readTableSubset,
-  type SfntFace,
-  standaloneFace,
-  UnsupportedFontFormatError
+  type SfntFace
 } from '@open-pencil/core/text'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -188,24 +185,17 @@ function installedFaces(): Promise<InstalledFileFace[]> {
   return installed
 }
 
-/** The data of the installed face for a family and style, standing alone if it is in a collection. */
-export async function loadInstalledFont(
+/** The data of the installed face for a family and style, as `loadInstalledFace` loads it. */
+export function loadInstalledFont(
   faces: readonly InstalledFileFace[],
   family: string,
   style: string
 ): Promise<ArrayBuffer | null> {
-  const face = chooseInstalledFace(
-    faces.filter((candidate) => candidate.drawable),
-    family,
-    style
-  )
-  if (!face) {
-    if (hasOnlyUndrawableFaces(faces, family)) throw new UnsupportedFontFormatError(family, style)
-    return null
-  }
-  // A font removed or locked since the folders were listed loads nothing, as a missing one does.
-  const data = await readFile(face.handle.path).catch(() => null)
-  return data ? (standaloneFace(new Uint8Array(data), face.handle.face)?.buffer ?? null) : null
+  return loadInstalledFace(faces, family, style, async ({ path, face }) => {
+    // A font removed or locked since the folders were listed loads nothing, as a missing one does.
+    const data = await readFile(path).catch(() => null)
+    return data && { data: new Uint8Array(data), index: face.index }
+  })
 }
 
 let systemFontsInstalled = false

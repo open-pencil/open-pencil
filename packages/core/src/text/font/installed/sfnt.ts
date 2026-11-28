@@ -21,6 +21,15 @@ export interface FontFileReader {
   read(position: number, length: number): Promise<Uint8Array<ArrayBuffer> | null>
 }
 
+/** Reads font data already in memory, as a file is read in pieces. */
+export function memoryFontReader(data: Uint8Array<ArrayBuffer>): FontFileReader {
+  return {
+    size: data.byteLength,
+    read: async (position, length) =>
+      position + length <= data.byteLength ? data.subarray(position, position + length) : null
+  }
+}
+
 /** A table a face lists: its tag and where its bytes lie in the file. */
 export interface TableRecord {
   tag: string
