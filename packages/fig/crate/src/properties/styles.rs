@@ -1,246 +1,318 @@
 //! Styles as the reader applies them: a record takes the fields of the styles it names
-//! (`node-change/style/refs.ts`), and a claim on a text gives way to the text style it inherits
-//! (`instance-overrides/style/inherited-text.ts`).
+//! (`node-change/style/refs.ts`), a layer whose style was deleted shows detached
+//! (`detachDeletedStyles` in `document/read.ts`), and a claim on a text gives way to the text
+//! style it inherits (`instance-overrides/style/inherited-text.ts`).
 
-use crate::kiwi::Value;
+use std::rc::Rc;
+
+use super::maps;
+use crate::model::{
+    LeadingTrim, NodeChange, NodeField, NodeType, StyleId, StyleType, TextCase, TextDecoration,
+    VariableDataMap, VariableField,
+};
+
+/// A prepared style record by the reference that names it, or `None` where the file has none.
+pub type Lookup<'l> = dyn Fn(&StyleId) -> Option<Rc<NodeChange>> + 'l;
 
 /// The fields a text style gives a layer (`TEXT_STYLE_FIELDS`).
-const TEXT_STYLE_FIELDS: &[&str] = &[
-    "fontSize",
-    "fontName",
-    "lineHeight",
-    "letterSpacing",
-    "textDecoration",
-    "textCase",
-    "paragraphSpacing",
-    "paragraphIndent",
-    "listSpacing",
-    "leadingTrim",
+const TEXT_STYLE_FIELDS: &[NodeField] = &[
+    NodeField::FontSize,
+    NodeField::FontName,
+    NodeField::LineHeight,
+    NodeField::LetterSpacing,
+    NodeField::TextDecoration,
+    NodeField::TextCase,
+    NodeField::ParagraphSpacing,
+    NodeField::ParagraphIndent,
+    NodeField::ListSpacing,
+    NodeField::LeadingTrim,
 ];
 
 /// The variable fields that bind each text style field (`BINDINGS_OF_FIELD`).
-fn bindings_of(field: &str) -> &'static [&'static str] {
+fn bindings_of(field: NodeField) -> &'static [VariableField] {
     match field {
-        "fontSize" => &["FONT_SIZE"],
-        "fontName" => &["FONT_FAMILY", "FONT_STYLE"],
-        "lineHeight" => &["LINE_HEIGHT"],
-        "letterSpacing" => &["LETTER_SPACING"],
-        "paragraphSpacing" => &["PARAGRAPH_SPACING"],
-        "paragraphIndent" => &["PARAGRAPH_INDENT"],
+        NodeField::FontSize => &[VariableField::FontSize],
+        NodeField::FontName => &[VariableField::FontFamily, VariableField::FontStyle],
+        NodeField::LineHeight => &[VariableField::LineHeight],
+        NodeField::LetterSpacing => &[VariableField::LetterSpacing],
+        NodeField::ParagraphSpacing => &[VariableField::ParagraphSpacing],
+        NodeField::ParagraphIndent => &[VariableField::ParagraphIndent],
         _ => &[],
     }
 }
 
-/// What a text style record leaves out, as Figma omits a field at its default (`STYLE_DEFAULTS`).
-fn style_default(field: &str) -> Option<Value<'static>> {
-    Some(match field {
-        "textDecoration" | "leadingTrim" => Value::Enum(Some("NONE")),
-        "textCase" => Value::Enum(Some("ORIGINAL")),
-        "paragraphSpacing" | "paragraphIndent" | "listSpacing" => Value::Float(0.0),
-        _ => return None,
-    })
+/// Sets a field to what a text style record leaves out, as Figma omits a field at its default
+/// (`STYLE_DEFAULTS`); `false` for a field without one.
+fn set_style_default(node: &mut NodeChange, field: NodeField) -> bool {
+    match field {
+        NodeField::TextDecoration => node.text_decoration = Some(TextDecoration::None),
+        NodeField::LeadingTrim => node.leading_trim = Some(LeadingTrim::None),
+        NodeField::TextCase => node.text_case = Some(TextCase::Original),
+        NodeField::ParagraphSpacing => node.paragraph_spacing = Some(0.0),
+        NodeField::ParagraphIndent => node.paragraph_indent = Some(0.0),
+        NodeField::ListSpacing => node.list_spacing = Some(0.0),
+        _ => return false,
+    }
+    true
 }
 
-fn is(value: Option<&Value>, name: &str) -> bool {
-    value.and_then(Value::as_str) == Some(name)
+fn has_style_default(field: NodeField) -> bool {
+    set_style_default(&mut NodeChange::default(), field)
 }
 
-/// A style of the kind a reference needs, or `None`.
-fn styled<'s, 'a>(style: Option<&'s Value<'a>>, kind: &str) -> Option<&'s Value<'a>> {
-    style.filter(|style| is(style.get("styleType"), kind))
+/// A style of the kind a reference needs.
+fn styled(style: Option<Rc<NodeChange>>, kind: &StyleType) -> Option<Rc<NodeChange>> {
+    style.filter(|style| style.style_type.as_ref() == Some(kind))
 }
 
 /// A text style, as `createTextStyleLookup` finds one.
-pub fn text_style<'s, 'a>(style: Option<&'s Value<'a>>) -> Option<&'s Value<'a>> {
-    styled(style, "TEXT").filter(|style| is(style.get("type"), "TEXT"))
+fn text_style(style: Option<Rc<NodeChange>>) -> Option<Rc<NodeChange>> {
+    styled(style, &StyleType::Text).filter(|style| style.r#type == Some(NodeType::Text))
+}
+
+/// The style a record's reference names.
+fn named(reference: Option<&StyleId>, lookup: &Lookup) -> Option<Rc<NodeChange>> {
+    reference.and_then(lookup)
+}
+
+/// Fields an entry sets to nothing, which clear the ones below it as a TypeScript record's
+/// `undefined` does; inside a record they are left out instead.
+pub type Cleared = Vec<NodeField>;
+
+/// Leaves a field out of a record, or out of the layers below too when the record is a layer's.
+fn clear(node: &mut NodeChange, field: NodeField, cleared: Option<&mut Cleared>) {
+    node.clear(field);
+    if let Some(cleared) = cleared {
+        cleared.push(field);
+    }
 }
 
 /// Gives a record the fields of the styles it names (`applyStyleRefsToFields`). A text style
-/// without a decoration clears the record's, which `top` marks as `Value::Undefined` so it
-/// clears the layer below too; inside a record it is left out.
-pub fn apply<'a>(
-    node: &mut Value<'a>,
-    style: &impl Fn(&Value<'a>) -> Option<Value<'a>>,
-    top: bool,
-) {
-    let named = |reference: &str| node.get(reference).and_then(style);
-    let fill = named("styleIdForFill");
-    let stroke = named("styleIdForStrokeFill");
-    let effect = named("styleIdForEffect");
-    let grid = named("styleIdForGrid");
-    let text = named("styleIdForText");
-    let copies = [
-        (fill.as_ref(), "FILL", "fillPaints", "fillPaints"),
-        (stroke.as_ref(), "FILL", "fillPaints", "strokePaints"),
-        (effect.as_ref(), "EFFECT", "effects", "effects"),
-        (grid.as_ref(), "GRID", "layoutGrids", "layoutGrids"),
-    ];
-    for (style, kind, from, to) in copies {
-        if let Some(value) = styled(style, kind).and_then(|style| style.get(from)) {
-            node.set(to, value.clone());
-        }
+/// without a decoration clears the record's.
+fn apply(node: &mut NodeChange, lookup: &Lookup, cleared: Option<&mut Cleared>) {
+    if let Some(fill) = styled(
+        named(node.style_id_for_fill.as_deref(), lookup),
+        &StyleType::Fill,
+    ) && let Some(paints) = &fill.fill_paints
+    {
+        node.fill_paints = Some(paints.clone());
     }
-    if let Some(style) = text_style(text.as_ref()) {
-        match style.get("textDecoration") {
-            Some(_) => {}
-            None if top => node.set("textDecoration", Value::Undefined),
-            None => super::remove(node, "textDecoration"),
+    let stroke = named(node.style_id_for_stroke_fill.as_deref(), lookup);
+    if let Some(stroke) = styled(stroke, &StyleType::Fill)
+        && let Some(paints) = &stroke.fill_paints
+    {
+        node.stroke_paints = Some(paints.clone());
+    }
+    let effect = named(node.style_id_for_effect.as_deref(), lookup);
+    if let Some(effect) = styled(effect, &StyleType::Effect)
+        && let Some(effects) = &effect.effects
+    {
+        node.effects = Some(effects.clone());
+    }
+    if let Some(grid) = styled(
+        named(node.style_id_for_grid.as_deref(), lookup),
+        &StyleType::Grid,
+    ) && let Some(grids) = &grid.layout_grids
+    {
+        node.layout_grids = Some(grids.clone());
+    }
+    if let Some(style) = text_style(named(node.style_id_for_text.as_deref(), lookup)) {
+        if style.text_decoration.is_none() {
+            clear(node, NodeField::TextDecoration, cleared);
         }
         for &field in TEXT_STYLE_FIELDS {
-            if let Some(value) = style.get(field) {
-                node.set(field, value.clone());
+            if style.has(field) {
+                node.copy_from(&style, field);
             }
         }
+    }
+}
+
+/// The fields a record names a style in (`STYLE_REFERENCE_FIELDS`).
+pub const REFERENCES: &[NodeField] = &[
+    NodeField::StyleIdForFill,
+    NodeField::StyleIdForStrokeFill,
+    NodeField::StyleIdForText,
+    NodeField::StyleIdForEffect,
+    NodeField::StyleIdForGrid,
+];
+
+/// Detaches a record from the styles it names that Figma deleted: it keeps the values they gave
+/// it, and a text the variables its style bound, without the reference (`detachDeletedStyles`).
+fn detach(node: &mut NodeChange, lookup: &Lookup, mut cleared: Option<&mut Cleared>) {
+    for &field in REFERENCES {
+        let reference = match field {
+            NodeField::StyleIdForFill => node.style_id_for_fill.as_deref(),
+            NodeField::StyleIdForStrokeFill => node.style_id_for_stroke_fill.as_deref(),
+            NodeField::StyleIdForText => node.style_id_for_text.as_deref(),
+            NodeField::StyleIdForEffect => node.style_id_for_effect.as_deref(),
+            _ => node.style_id_for_grid.as_deref(),
+        };
+        let Some(style) = named(reference, lookup) else {
+            continue;
+        };
+        if style.is_soft_deleted != Some(true) {
+            continue;
+        }
+        // Paints and effects carry their variables in the values they copied; text fields do not.
+        if field == NodeField::StyleIdForText
+            && let Some(map) = maps::merge_consumption(node, &style)
+        {
+            node.parameter_consumption_map = Some(Box::new(map));
+        }
+        clear(node, field, cleared.as_deref_mut());
     }
 }
 
 /// Gives a record, its text's ranges (their fill style only), its vector's regions, and its
-/// overrides the fields of the styles they name (`resolveStyleFields` in `document/read.ts`).
-pub fn resolve<'a>(
-    node: &mut Value<'a>,
-    style: &impl Fn(&Value<'a>) -> Option<Value<'a>>,
-    top: bool,
-) {
-    apply(node, style, top);
-    if let Some(Value::Array(ranges)) = node
-        .get_mut("textData")
-        .and_then(|text| text.get_mut("styleOverrideTable"))
-    {
-        for range in ranges {
-            let fill = range.get("styleIdForFill").and_then(style);
-            if let Some(paints) =
-                styled(fill.as_ref(), "FILL").and_then(|fill| fill.get("fillPaints"))
-            {
-                range.set("fillPaints", paints.clone());
-            }
+/// overrides the fields of the styles they name, and detaches them from deleted styles
+/// (`resolveStyleFields` in `document/read.ts`). A style's own record keeps its fields: Figma
+/// ignores the style references it carries. `cleared` collects what a layer's own fields clear.
+pub fn resolve(node: &mut NodeChange, lookup: &Lookup, mut cleared: Option<&mut Cleared>) {
+    if node.style_type.is_some() {
+        return;
+    }
+    apply(node, lookup, cleared.as_deref_mut());
+    let ranges = node
+        .text_data
+        .as_deref_mut()
+        .and_then(|text| text.style_override_table.as_mut());
+    for range in ranges.into_iter().flatten() {
+        let fill = named(range.style_id_for_fill.as_deref(), lookup);
+        if let Some(fill) = styled(fill, &StyleType::Fill)
+            && let Some(paints) = &fill.fill_paints
+        {
+            range.fill_paints = Some(paints.clone());
         }
     }
-    if let Some(Value::Array(regions)) = node
-        .get_mut("vectorData")
-        .and_then(|vector| vector.get_mut("styleOverrideTable"))
-    {
-        for region in regions {
-            apply(region, style, false);
-        }
+    let regions = node
+        .vector_data
+        .as_deref_mut()
+        .and_then(|vector| vector.style_override_table.as_mut());
+    for region in regions.into_iter().flatten() {
+        apply(region, lookup, None);
     }
-    if let Some(Value::Array(overrides)) = node
-        .get_mut("symbolData")
-        .and_then(|data| data.get_mut("symbolOverrides"))
-    {
-        for entry in overrides {
-            resolve(entry, style, false);
-        }
+    detach(node, lookup, cleared);
+    let ranges = node
+        .text_data
+        .as_deref_mut()
+        .and_then(|text| text.style_override_table.as_mut());
+    for range in ranges.into_iter().flatten() {
+        detach(range, lookup, None);
+    }
+    let regions = node
+        .vector_data
+        .as_deref_mut()
+        .and_then(|vector| vector.style_override_table.as_mut());
+    for region in regions.into_iter().flatten() {
+        detach(region, lookup, None);
+    }
+    let overrides = node
+        .symbol_data
+        .as_deref_mut()
+        .and_then(|data| data.symbol_overrides.as_mut());
+    for entry in overrides.into_iter().flatten() {
+        resolve(entry, lookup, None);
     }
 }
 
 /// The variable fields a record's bindings bind.
-fn bound_fields<'v>(node: &'v Value) -> Vec<&'v str> {
-    super::maps::consumption(node)
+fn bound_fields(node: &NodeChange) -> Vec<&VariableField> {
+    maps::consumption(node)
         .into_iter()
-        .filter_map(|entry| entry.get("variableField").and_then(Value::as_str))
+        .filter_map(maps::field_of)
         .collect()
 }
 
-fn binds(bound: &[&str], field: &str) -> bool {
+fn binds(bound: &[&VariableField], field: NodeField) -> bool {
     bindings_of(field)
         .iter()
-        .any(|binding| bound.contains(binding))
+        .any(|binding| bound.contains(&binding))
 }
 
 /// Removes the bindings of `fields` from a record's maps, and a map left with none.
-fn drop_bindings(holder: &mut Value, fields: &[&str]) {
-    for map in ["variableConsumptionMap", "parameterConsumptionMap"] {
-        let Some(current) = holder.get_mut(map) else {
+fn drop_bindings(holder: &mut NodeChange, fields: &[VariableField]) {
+    for map in [
+        &mut holder.variable_consumption_map,
+        &mut holder.parameter_consumption_map,
+    ] {
+        let Some(current) = map.as_deref_mut() else {
             continue;
         };
-        let Some(Value::Array(entries)) = current.get_mut("entries") else {
-            super::remove(holder, map);
-            continue;
-        };
-        entries.retain(|entry| {
-            entry
-                .get("variableField")
-                .and_then(Value::as_str)
-                .is_none_or(|field| !fields.contains(&field))
-        });
+        let mut entries = current.entries.take().unwrap_or_default();
+        entries.retain(|entry| maps::field_of(entry).is_none_or(|field| !fields.contains(field)));
         if entries.is_empty() {
-            super::remove(holder, map);
+            *map = None;
+        } else {
+            current.entries = Some(entries);
         }
     }
 }
 
 /// Figma draws an inherited text style's values and bindings over those a claim saves beside it.
 /// A claim touching a text style field the layer's style sets gives that field, and its bindings,
-/// back to the style (`yieldToInheritedTextStyle`).
-pub fn yield_to_text_style<'a>(
-    props: &mut Value<'a>,
-    claim: &mut Value<'a>,
-    style: impl Fn(&Value<'a>) -> Option<Value<'a>>,
+/// back to the style (`yieldToInheritedTextStyle`). `cleared` holds the fields the claim clears.
+pub fn yield_to_text_style(
+    props: &mut NodeChange,
+    claim: &mut NodeChange,
+    cleared: &mut Cleared,
+    lookup: &Lookup,
 ) {
-    if claim.get("styleIdForText").is_some() {
+    let claims = |claim: &NodeChange, cleared: &Cleared, field: NodeField| {
+        claim.has(field) || cleared.contains(&field)
+    };
+    if claims(claim, cleared, NodeField::StyleIdForText) {
         return;
     }
     let claim_bound = bound_fields(claim);
-    let touched: Vec<&str> = TEXT_STYLE_FIELDS
+    let touched: Vec<NodeField> = TEXT_STYLE_FIELDS
         .iter()
         .copied()
-        .filter(|&field| claim.get(field).is_some() || binds(&claim_bound, field))
+        .filter(|&field| claims(claim, cleared, field) || binds(&claim_bound, field))
         .collect();
     if touched.is_empty() {
         return;
     }
-    let Some(reference) = props.get("styleIdForText") else {
-        return;
-    };
-    let Some(style) = style(reference) else {
-        return;
-    };
-    let Some(style) = text_style(Some(&style)).cloned() else {
+    let Some(style) = text_style(named(props.style_id_for_text.as_deref(), lookup)) else {
         return;
     };
     let style_bound = bound_fields(&style);
-    let value_of = |field: &str| style.get(field).cloned().or_else(|| style_default(field));
-    let yielded: Vec<&str> = touched
+    let yielded: Vec<NodeField> = touched
         .into_iter()
-        .filter(|&field| value_of(field).is_some() || binds(&style_bound, field))
+        .filter(|&field| style.has(field) || has_style_default(field) || binds(&style_bound, field))
         .collect();
     for &field in &yielded {
-        super::remove(claim, field);
-        if let Some(value) = value_of(field) {
-            props.set(field, value);
+        claim.clear(field);
+        cleared.retain(|&other| other != field);
+        if style.has(field) {
+            props.copy_from(&style, field);
+        } else {
+            set_style_default(props, field);
         }
     }
-    let bindings: Vec<&str> = yielded
+    let bindings: Vec<VariableField> = yielded
         .iter()
-        .flat_map(|field| bindings_of(field))
-        .copied()
+        .flat_map(|&field| bindings_of(field))
+        .cloned()
         .collect();
     drop_bindings(claim, &bindings);
     // The layer takes the style's bindings of those fields in place of its own.
-    let adopted: Vec<Value<'a>> = super::maps::consumption(&style)
+    let adopted: Vec<_> = maps::consumption(&style)
         .into_iter()
-        .filter(|entry| {
-            entry
-                .get("variableField")
-                .and_then(Value::as_str)
-                .is_some_and(|field| bindings.contains(&field))
-        })
+        .filter(|entry| maps::field_of(entry).is_some_and(|field| bindings.contains(field)))
         .cloned()
         .collect();
     drop_bindings(props, &bindings);
     if adopted.is_empty() {
         return;
     }
-    let mut entries = match props
-        .get("parameterConsumptionMap")
-        .and_then(|map| map.get("entries"))
-    {
-        Some(Value::Array(entries)) => entries.clone(),
-        _ => Vec::new(),
-    };
+    let mut entries = props
+        .parameter_consumption_map
+        .as_deref()
+        .and_then(|map| map.entries.clone())
+        .unwrap_or_default();
     entries.extend(adopted);
-    props.set(
-        "parameterConsumptionMap",
-        Value::Fields(vec![("entries", Value::Array(entries))]),
-    );
+    props.parameter_consumption_map = Some(Box::new(VariableDataMap {
+        entries: Some(entries),
+    }));
 }

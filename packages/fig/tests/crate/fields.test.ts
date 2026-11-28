@@ -4,6 +4,7 @@ import { readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { parseFigBuffer } from '#fig/archive/index'
 import { symbolDataOf, type SymbolOverride } from '#fig/instance-overrides/types'
+import { isEqual } from 'es-toolkit'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -148,6 +149,38 @@ describe('field values from the Rust reader', () => {
     expectSameFields(pages)
   })
 
+  test("name an instance swapped to a variant of an unnamed set by the variant's name", async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { addOverride, nested } = documentOf(records)
+      const { inner, outer } = nested()
+      const sets = records.filter((record) => record.isStateGroup === true && record.guid)
+      const variant = records.find(
+        (record) =>
+          record.type === 'SYMBOL' &&
+          record.guid &&
+          record.name &&
+          sets.some(
+            (set) =>
+              set.guid &&
+              record.parentIndex?.guid &&
+              guidToString(set.guid) === guidToString(record.parentIndex.guid)
+          ) &&
+          guidToString(record.guid) !==
+            (inner.symbolData?.symbolID && guidToString(inner.symbolData.symbolID))
+      )
+      const set = sets.find(
+        (candidate) =>
+          candidate.guid &&
+          variant?.parentIndex?.guid &&
+          guidToString(candidate.guid) === guidToString(variant.parentIndex.guid)
+      )
+      if (!variant?.guid || !set) throw new Error('gold-preview.fig lacks a named variant')
+      delete set.name
+      addOverride(outer, { guidPath: { guids: [inner.guid] }, overriddenSymbolID: variant.guid })
+    })
+    expectSameFields(pages)
+  })
+
   test('keep the text a property binds when a scaled instance restores its own fields', async () => {
     const pages = await fieldsAfter('gold-preview.fig', (records) => {
       const { componentOf, nested } = documentOf(records)
@@ -249,6 +282,87 @@ describe('field values from the Rust reader', () => {
       Object.assign(vector.vectorData, {
         styleOverrideTable: [{ styleID: 1, styleIdForFill: { guid: fill.guid } }]
       })
+    })
+    expectSameFields(pages)
+  })
+
+  test("keep a style's own fields though its record names another style", async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { componentOf } = documentOf(records)
+      const fills = records.filter((record) => record.styleType === 'FILL' && record.guid)
+      const [own, other] = fills.filter(
+        (fill, at) =>
+          fill.fillPaints &&
+          fills.findIndex((candidate) => isEqual(candidate.fillPaints, fill.fillPaints)) === at
+      )
+      const layer = records.find(
+        (record) =>
+          record.type === 'FRAME' && !record.styleType && !componentOf(record) && record.guid
+      )
+      if (!own?.guid || !other?.guid || !layer)
+        throw new Error('gold-preview.fig lacks two fill styles with their own paints, or a frame')
+      own.styleIdForFill = { guid: other.guid }
+      layer.styleIdForFill = { guid: own.guid }
+    })
+    expectSameFields(pages)
+  })
+
+  test('detach layers and claims from deleted styles, a text taking its style bindings', async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { addOverride, nested, componentOf } = documentOf(records)
+      const fill = records.find((record) => record.styleType === 'FILL' && record.fillPaints)
+      const text = records.find((record) => record.styleType === 'TEXT' && record.type === 'TEXT')
+      const size = records.find(
+        (record) => record.type === 'VARIABLE' && record.variableResolvedType === 'FLOAT'
+      )
+      const label = records.find(
+        (record) => record.type === 'TEXT' && !record.styleType && !componentOf(record)
+      )
+      if (!fill?.guid || !text?.guid || !size?.guid || !label)
+        throw new Error('gold-preview.fig lacks a fill style, a text style, a number, or a text')
+      fill.isSoftDeleted = true
+      text.isSoftDeleted = true
+      text.parameterConsumptionMap = {
+        entries: [
+          {
+            variableField: 'FONT_SIZE',
+            variableData: {
+              dataType: 'ALIAS',
+              resolvedDataType: 'FLOAT',
+              value: { alias: { guid: size.guid } }
+            }
+          }
+        ]
+      }
+      label.styleIdForText = { guid: text.guid }
+      label.styleIdForFill = { guid: fill.guid }
+      const { inner, outer } = nested()
+      addOverride(outer, { guidPath: { guids: [inner.guid] }, styleIdForFill: { guid: fill.guid } })
+    })
+    expectSameFields(pages)
+  })
+
+  test("give a transition's library variables their records", async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { componentOf } = documentOf(records)
+      const variable = records.find(
+        (record) => record.type === 'VARIABLE' && record.key && record.version
+      )
+      const layer = records.find(
+        (record) => record.type === 'FRAME' && !componentOf(record) && record.guid
+      )
+      if (!variable?.key || !layer)
+        throw new Error('gold-preview.fig lacks a published variable or a frame')
+      const alias = {
+        dataType: 'ALIAS' as const,
+        value: { alias: { assetRef: { key: variable.key, version: variable.version } } }
+      }
+      layer.prototypeInteractions = [
+        {
+          event: { transitionTimeoutVar: alias },
+          actions: [{ transitionDurationVar: alias, easingVar: alias }]
+        }
+      ]
     })
     expectSameFields(pages)
   })

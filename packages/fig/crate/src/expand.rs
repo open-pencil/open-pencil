@@ -6,7 +6,9 @@
 //! do to it is kept as steps, each naming the entry whose fields it applies, which stay in the
 //! message until [`crate::properties`] reads them.
 
-use crate::index::{GuidMap, Index, NO_GUID, NONE, Run, SLOT_CONTENT, STATE_GROUP, Value};
+use crate::index::{
+    DELETED_STYLE, GuidMap, Index, NO_GUID, NONE, Run, SLOT_CONTENT, STATE_GROUP, Value,
+};
 use crate::kiwi::Span;
 
 /// The occurrence expanded a component.
@@ -679,7 +681,12 @@ impl<'a> Expansion<'a> {
         let at_page = parent == self.page;
         for &child in index.children(parent) {
             // Slot content is placed through the instance assigning it, never as a page's layer.
-            if at_page && index.records[child as usize].flags & SLOT_CONTENT != 0 {
+            let flags = index.records[child as usize].flags;
+            if at_page && flags & SLOT_CONTENT != 0 {
+                continue;
+            }
+            // A deleted style stays in the file for the layers that used it, never as a layer.
+            if flags & DELETED_STYLE != 0 {
                 continue;
             }
             let own = routed.remove(&child).unwrap_or_default();

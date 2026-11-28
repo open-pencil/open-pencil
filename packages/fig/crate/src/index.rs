@@ -72,6 +72,9 @@ impl Run {
 pub const SLOT_CONTENT: u8 = 1;
 /// A variant set, whose name an instance of one of its variants takes by default.
 pub const STATE_GROUP: u8 = 2;
+/// A style Figma deleted: it keeps the record for the layers that used it, which show detached,
+/// but it is no layer (`isDeletedStyle`).
+pub const DELETED_STYLE: u8 = 4;
 
 /// One live record.
 pub struct Record {
@@ -230,6 +233,8 @@ pub struct Ids {
     nc_state_group: usize,
     nc_key: usize,
     nc_version: usize,
+    nc_style_type: usize,
+    nc_soft_deleted: usize,
     symbol_data: usize,
     sd_symbol: usize,
     sd_overrides: usize,
@@ -336,6 +341,8 @@ impl Ids {
             nc_state_group: field(node_change, "isStateGroup")?,
             nc_key: field(node_change, "key")?,
             nc_version: field(node_change, "version")?,
+            nc_style_type: field(node_change, "styleType")?,
+            nc_soft_deleted: field(node_change, "isSoftDeleted")?,
             symbol_data,
             sd_symbol: field(symbol_data, "symbolID")?,
             sd_overrides: field(symbol_data, "symbolOverrides")?,
@@ -463,9 +470,11 @@ struct Parsed {
     removed: bool,
     slot_content: bool,
     state_group: bool,
-    scale: f32,
     key: Option<Span>,
     version: Option<Span>,
+    style: bool,
+    soft_deleted: bool,
+    scale: f32,
     overrides: Run,
     assignments: Run,
     definitions: Run,
@@ -734,9 +743,11 @@ impl<'a> Walk<'a> {
             removed: false,
             slot_content: false,
             state_group: false,
-            scale: 1.0,
             key: None,
             version: None,
+            style: false,
+            soft_deleted: false,
+            scale: 1.0,
             overrides: Run::default(),
             assignments: Run::default(),
             definitions: Run::default(),
@@ -764,6 +775,11 @@ impl<'a> Walk<'a> {
                 out.key = Some(reader.span()?);
             } else if field == ids.nc_version {
                 out.version = Some(reader.span()?);
+            } else if field == ids.nc_style_type {
+                reader.varuint()?;
+                out.style = true;
+            } else if field == ids.nc_soft_deleted {
+                out.soft_deleted = reader.bool()?;
             } else if field == ids.nc_symbol_data {
                 reader.message(self.schema, ids.symbol_data, |reader, field| {
                     if field == ids.sd_symbol {
@@ -880,7 +896,12 @@ impl Index {
                         },
                         ty: parsed.ty,
                         flags: if parsed.slot_content { SLOT_CONTENT } else { 0 }
-                            | if parsed.state_group { STATE_GROUP } else { 0 },
+                            | if parsed.state_group { STATE_GROUP } else { 0 }
+                            | if parsed.style && parsed.soft_deleted {
+                                DELETED_STYLE
+                            } else {
+                                0
+                            },
                         scale: parsed.scale,
                         key: parsed.key,
                         version: parsed.version,

@@ -4,6 +4,10 @@ Reads Figma `.fig` files without a design editor: the canvas inside the archive,
 its Kiwi records that leaves their fields encoded, pages with their component instances expanded
 into the layers they show, and each layer's field values.
 
+Records decode through serde into Rust types generated from Figma's Kiwi schema
+(`open_pencil_fig::model`), and a layer's fields are a typed `NodeChange`. Fields a rule does not
+need are skipped in the bytes, never decoded.
+
 It is the Rust counterpart of the reader in [OpenPencil](https://github.com/open-pencil/open-pencil),
 an open-source design editor, whose tests compare the two on every page of their fixtures.
 
@@ -15,7 +19,7 @@ for page in 0..document.index.pages.len() {
     let values = document.properties(&expansion)?;
     for layer in 0..expansion.occurrences.len() as u32 {
         let fields = values.of(layer)?;
-        println!("{:?}", fields.get("name"));
+        println!("{:?}", fields.name);
     }
 }
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -29,7 +33,7 @@ addresses. A layer's fields are its component's under its own record, the values
 properties bind, and the overrides its owners place, with instances' uniform scale, resize
 constraints, saved sizes, and saved derived data applied in order. Each record is read as the
 reader prepares it: references to library variables and styles name the records they resolve to,
-and a record takes the fields of the styles it names.
+and a record takes the fields of the styles it names, or shows detached from one Figma deleted.
 
 Not yet ported: the document-wide repair of component loops, which decides in saved order which
 instance of a loop is left out.

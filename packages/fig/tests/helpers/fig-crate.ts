@@ -128,7 +128,7 @@ export async function openWithCrate(file: Uint8Array): Promise<CrateDocument> {
       const text = new TextDecoder().decode(
         new Uint8Array(crate.memory.buffer, crate.json(), crate.json_length())
       )
-      return compact(text.split('\n')).map((line): unknown => JSON.parse(line))
+      return compact(text.split('\n')).map((line): unknown => JSON.parse(line, exactIntegers))
     }
   }
 }
@@ -213,14 +213,48 @@ export async function expandWithBoth(file: Uint8Array): Promise<{
   return { pageIds: { crate: crate.pageIds, reader: readerPages }, pages }
 }
 
-/** A reader's value as the crate writes it: 64-bit integers as strings, bytes as numbers. */
+/**
+ * The crate's integers past what a number holds exactly, as their decimal digits, the way
+ * `asCrateWrites` writes the reader's.
+ */
+function exactIntegers(_: string, value: unknown, context?: { source?: string }): unknown {
+  if (typeof value !== 'number' || Number.isSafeInteger(value) || !context?.source) return value
+  return /^-?\d+$/.test(context.source) ? context.source : value
+}
+
+/**
+ * A reader's value as the crate writes it: bytes as numbers, and 64-bit integers as numbers, or
+ * as their decimal digits past what a number holds exactly.
+ */
 function asCrateWrites(value: unknown): unknown {
   const text = JSON.stringify(value, (_, inner: unknown) => {
-    if (typeof inner === 'bigint') return String(inner)
+    if (typeof inner === 'bigint') {
+      const number = Number(inner)
+      return Number.isSafeInteger(number) ? number : String(inner)
+    }
     if (inner instanceof Uint8Array) return [...inner]
     return inner
   })
-  return text === undefined ? undefined : (JSON.parse(text) as unknown)
+  return text === undefined ? undefined : withoutCopiedDefaults(JSON.parse(text) as unknown)
+}
+
+/**
+ * A value without the `initialValue` the TypeScript reader copies from a property definition's
+ * typed `varValue` for its own use (`normalizeDefaults`), which the crate's typed definitions do
+ * not hold where the two kinds differ. Both sides leave out an `initialValue` equal to that copy.
+ */
+function withoutCopiedDefaults(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutCopiedDefaults)
+  if (!isPlainObject(value)) return value
+  const result: Record<string, unknown> = {}
+  for (const [key, inner] of Object.entries(value)) result[key] = withoutCopiedDefaults(inner)
+  const typed = isPlainObject(result.varValue) ? result.varValue.value : undefined
+  if (isPlainObject(typed) && 'initialValue' in result) {
+    const symbol = isPlainObject(typed.symbolIdValue) ? typed.symbolIdValue.guid : undefined
+    const copied = symbol ? { guidValue: symbol } : typed
+    if (isEqual(result.initialValue, copied)) delete result.initialValue
+  }
+  return result
 }
 
 const brief = (value: unknown) => (JSON.stringify(value) ?? 'nothing').slice(0, 160)
@@ -258,7 +292,7 @@ export function compareLayers(
   let compared = 0
   for (const [at, { layer }] of layers.entries()) {
     const expected = asCrateWrites(layer.properties)
-    const actual = values[at]
+    const actual = withoutCopiedDefaults(values[at])
     if (!isPlainObject(expected) || !isPlainObject(actual)) continue
     for (const field of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
       compared++

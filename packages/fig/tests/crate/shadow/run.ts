@@ -51,12 +51,12 @@ const parsed = v.safeParse(
 )
 if (!parsed.success) throw new Error('The shadow run wrote no report')
 const results: ShadowResult[] = parsed.output
-const {
-  same = [],
-  different = [],
-  loops = [],
-  skipped = []
-} = groupBy(results, (result) => result.outcome)
+// An outcome no read had is missing from the groups.
+const groups: Partial<Record<ShadowResult['outcome'], ShadowResult[]>> = groupBy(
+  results,
+  (result) => result.outcome
+)
+const { same = [], different = [], loops = [], skipped = [] } = groups
 const values = same.reduce((sum, result) => sum + (result.values ?? 0), 0)
 
 process.stdout.write(
