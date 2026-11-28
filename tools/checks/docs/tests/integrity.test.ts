@@ -140,6 +140,19 @@ describe('checkDocsIntegrity', () => {
     ])
   })
 
+  test('rejects a two-word key that Keys would show as two keys', async () => {
+    const docsRoot = await fixture()
+    await writeFile(join(docsRoot, 'public/_redirects'), '', 'utf8')
+    await write(
+      join(docsRoot, 'page.md'),
+      'Press <Keys mac="Page Down" other="Page\u00a0Down" /> or <Keys mac="⌘ Z" other="Ctrl Z" />.'
+    )
+
+    expect(check(docsRoot).errors).toEqual([
+      "page.md splits 'Page Down' into two keys; join it with a non-breaking space."
+    ])
+  })
+
   test('reports missing Markdown and sidebar targets', async () => {
     const docsRoot = await fixture()
     await write(join(docsRoot, 'index.md'), '[Missing](./missing)')

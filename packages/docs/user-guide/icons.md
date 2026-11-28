@@ -8,7 +8,7 @@ description: Search open-source icon sets and SF Symbols, insert icons, and swap
 
 OpenPencil searches the open-source icon sets published through [Iconify](https://iconify.design), such as Lucide, Material Symbols, Tabler, and Phosphor, and, in the app for Mac, Apple's SF Symbols. A placed icon remembers which icon it is, so you can swap it for another or change its color later, and exports write it as that icon.
 
-Searching and placing icons needs a network connection to the Iconify API.
+Searching and placing icons from the open-source sets needs a network connection to the Iconify API. SF Symbols don't.
 
 ## Insert an Icon
 
