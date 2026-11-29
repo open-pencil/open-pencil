@@ -42,6 +42,7 @@ OpenPencil używa Skia przez CanvasKit WASM — tego samego silnika graficznego 
 - pomijanie obiektów poza widokiem i ponowne użycie pędzli;
 - prowadnice przyciągania z uwzględnieniem obrotu;
 - linijki z zakresem zaznaczenia;
+- minimapa strony w rogu płótna, rysowana z zapisanych miniatur warstw;
 - podświetlenie zgodne z rzeczywistą geometrią.
 
 ## Cofanie i ponawianie
