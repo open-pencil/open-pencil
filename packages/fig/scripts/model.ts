@@ -93,7 +93,7 @@ function generate(definitions: readonly Definition[]): string {
     '//! out is `None`; an enum member this schema does not list is `Unlisted`, by the name the',
     "//! file's own schema gives it.",
     '',
-    '#![allow(clippy::all, missing_docs)]',
+    '#![allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::restriction, missing_docs)]',
     '',
     'use std::borrow::Cow;',
     '',
@@ -130,9 +130,9 @@ function generate(definitions: readonly Definition[]): string {
         lines.push(`    #[serde(rename = "${member.name}")]`, `    ${pascal(member.name)},`)
       append([
         "    /// A member this schema does not list, by the name the file's schema gives it; empty",
-        '    /// when that names none either.',
+        '    /// when that names none either. Boxed, so the enum stays two words in every record.',
         '    #[serde(untagged)]',
-        '    Unlisted(String),',
+        '    Unlisted(Box<String>),',
         '}',
         '',
         `impl<'a> Deserialize<'a> for ${name} {`,
@@ -142,7 +142,7 @@ function generate(definitions: readonly Definition[]): string {
       for (const member of fields)
         lines.push(`            "${member.name}" => Self::${pascal(member.name)},`)
       append([
-        '            other => Self::Unlisted(other.to_owned()),',
+        '            other => Self::Unlisted(Box::new(other.to_owned())),',
         '        })',
         '    }',
         '}',
