@@ -1,6 +1,13 @@
+import { omitBy } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
+
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
-import { collectResizeDescendants, computeConstrainedResizeChanges } from '../resize'
+import {
+  collectResizeDescendants,
+  computeConstrainedResizeChanges,
+  sharedResizeSnapshot
+} from '../resize'
 import {
   detachOwnedSlotContent,
   restoreOwnedSlotContent,
@@ -99,7 +106,8 @@ function placeCopiedChildrenForSize(
   // The component's size in the copies' coordinates, which a scaled instance holds apart.
   const from = sourceInTargetCoordinates(component, instance.componentScale)
   if (from.width === instance.width && from.height === instance.height) return
-  const originals = collectResizeDescendants(graph, instance.id)
+  // The copies are new and every pass writes new geometry, so the snapshots need no copies of it.
+  const originals = collectResizeDescendants(graph, instance.id, sharedResizeSnapshot)
   if (!originals) return
   // An auto layout frame places its own constrained layers for the size it has, which a pass
   // only gives it as it writes; each pass starts from the snapshots, so the placement repeats
@@ -107,9 +115,17 @@ function placeCopiedChildrenForSize(
   for (let pass = 0; pass <= originals.size; pass++) {
     const changes = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
     const resizesLayout = [...changes].some(([id, change]) => resizesLayoutFrame(graph, id, change))
-    for (const [id, change] of changes) graph.updateNode(id, change)
+    for (const [id, change] of changes) writeChanged(graph, id, change)
     if (!resizesLayout) return
   }
+}
+
+/** Writes only what differs: the plan places every layer, most of them where they already are. */
+function writeChanged(graph: SceneGraph, id: string, change: Partial<SceneNode>): void {
+  const node = graph.nodes.get(id)
+  if (!node) return
+  const changed = omitBy(change, (value, key) => node[key] === value)
+  if (!isEmptyObject(changed)) graph.updateNode(id, changed)
 }
 
 function resizesLayoutFrame(graph: SceneGraph, id: string, change: Partial<SceneNode>): boolean {
