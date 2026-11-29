@@ -51,12 +51,21 @@ const CHANGED_EVENT = 'permission:changed'
 export function usePermissionQuestions() {
   const questions = shallowRef<PermissionQuestion[]>([])
 
+  // Each question is read on its own, so one the window cannot show hides no other. It is
+  // refused instead, as the person cannot answer it.
   async function refresh() {
-    const listed = v.safeParse(
-      v.array(questionSchema),
-      await invoke<unknown>('permission_questions')
-    )
-    questions.value = listed.success ? listed.output : []
+    const listed = await invoke<unknown>('permission_questions')
+    const shown: PermissionQuestion[] = []
+    for (const entry of Array.isArray(listed) ? listed : []) {
+      const question = v.safeParse(questionSchema, entry)
+      if (question.success) {
+        shown.push(question.output)
+        continue
+      }
+      const id = v.safeParse(v.object({ id: v.number() }), entry)
+      if (id.success) void invoke('permission_answer', { id: id.output.id, option: null })
+    }
+    questions.value = shown
   }
 
   /** Answers a question with one of its options, or refuses it with none. */

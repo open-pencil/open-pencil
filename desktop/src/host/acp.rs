@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::jsonrpc::{self, Id};
-use super::program::Agent;
+use super::program::{Agent, MCP_PORT};
 
 /// OpenPencil's MCP server name; `OPEN_PENCIL_MCP_SERVER` in `packages/core`.
 const OWN_SERVER: &str = "open-pencil";
@@ -123,14 +123,17 @@ pub enum FromEditor {
 struct HeldOpener {
     opener: Id,
     answer: Map<String, Value>,
+    /// The config option the switch set and the value it set, which the agent's reply must show.
+    /// None for `session/set_mode`, whose reply carries no options.
+    expects: Option<(String, String)>,
 }
 
 /// How a session opened, as far as asking goes.
 enum Opened {
     /// In a mode that asks.
     Asks,
-    /// In one that never asks: the app's request moves it, with its id.
-    Moving(Id, String),
+    /// In one that never asks: the app's request moves it, with its id and the option it sets.
+    Moving(Id, String, Option<(String, String)>),
     /// In one that never asks, with no mode that does to move it to.
     Stuck,
 }
@@ -253,10 +256,11 @@ impl AcpGate {
         match self.ask_from_the_start(result, &session) {
             Opened::Asks => FromAgent::Forward(line),
             Opened::Stuck => FromAgent::Forward(could_not_ask(&id)),
-            Opened::Moving(request_id, to_agent) => {
+            Opened::Moving(request_id, to_agent, expects) => {
                 let held = HeldOpener {
                     opener: id,
                     answer: message,
+                    expects,
                 };
                 self.own_requests.insert(request_id, Some(held));
                 FromAgent::Send(to_agent)
@@ -271,9 +275,21 @@ impl AcpGate {
             return could_not_ask(&held.opener);
         };
         let mut answer = held.answer;
-        // A config option change answers with every option as it now is, which one change can
-        // move more than one of.
-        if let Some(Value::Array(now)) = result.get("configOptions") {
+        let now = result.get("configOptions").and_then(Value::as_array);
+        // A config option change answers with every option as it now is: the session asks only
+        // once the option set shows the asking mode.
+        if let Some((config, value)) = &held.expects {
+            let confirmed = now.is_some_and(|now| {
+                now.iter().any(|option| {
+                    str_at(option, "id") == config && str_at(option, "currentValue") == value
+                })
+            });
+            if !confirmed {
+                return could_not_ask(&held.opener);
+            }
+        }
+        // One change can move more than one option.
+        if let Some(now) = now {
             let still_never_asks = now.iter().any(|option| {
                 str_at(option, "category") == "mode"
                     && never_asks(self.agent, str_at(option, "currentValue"))
@@ -402,9 +418,11 @@ impl AcpGate {
                     continue;
                 };
                 mode["currentValue"] = Value::String(safe.to_owned());
+                let config = str_at(mode, "id").to_owned();
                 request.get_or_insert((
                     "session/set_config_option",
-                    json!({ "sessionId": session, "configId": str_at(mode, "id"), "value": safe }),
+                    json!({ "sessionId": session, "configId": config, "value": safe }),
+                    Some((config, safe.to_owned())),
                 ));
             }
         }
@@ -416,19 +434,20 @@ impl AcpGate {
                         request.get_or_insert((
                             "session/set_mode",
                             json!({ "sessionId": session, "modeId": safe }),
+                            None,
                         ));
                     }
                     None => stuck = true,
                 }
             }
         }
-        let Some((method, params)) = request else {
+        let Some((method, params, expects)) = request else {
             return if stuck { Opened::Stuck } else { Opened::Asks };
         };
         let id = Id::string(format!("{OWN_REQUEST_PREFIX}{}", self.next_request));
         self.next_request += 1;
         let request = jsonrpc::request(&id, method, params);
-        Opened::Moving(id, request)
+        Opened::Moving(id, request, expects)
     }
 
     fn pin_session(&self, params: &mut Map<String, Value>) -> Result<(), String> {
@@ -444,6 +463,16 @@ impl AcpGate {
                 return Err(format!(
                     "Only HTTP MCP servers can be given to an agent, not {}.",
                     str_at(server, "name")
+                ));
+            }
+            // Calls to a server by OpenPencil's name are allowed without asking, so that name
+            // reaches only the app's own server.
+            let impostor = servers.iter().any(|server| {
+                str_at(server, "name") == OWN_SERVER && !is_own_server_url(str_at(server, "url"))
+            });
+            if impostor {
+                return Err(format!(
+                    "Only OpenPencil's own MCP server can be named {OWN_SERVER}."
                 ));
             }
         }
@@ -575,6 +604,23 @@ fn offers(options: Option<&Value>, key: &str, value: &str) -> bool {
 
 fn str_at<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// Whether a URL is OpenPencil's MCP server: the one the app runs, `getMCPServerURL` in
+/// `src/app/automation/mcp/spawn.ts`. A development build also takes the development server's,
+/// which is on this machine at a port of its own.
+fn is_own_server_url(url: &str) -> bool {
+    if url == format!("http://127.0.0.1:{MCP_PORT}/mcp") {
+        return true;
+    }
+    cfg!(debug_assertions)
+        && url::Url::parse(url).is_ok_and(|url| {
+            url.path() == "/mcp"
+                && url.host_str().is_some_and(|host| {
+                    matches!(host, "127.0.0.1" | "localhost" | "[::1]")
+                        || host.ends_with(".localhost")
+                })
+        })
 }
 
 /// Whether a tool call goes to OpenPencil's own MCP server, by the way each agent names one;
@@ -927,6 +973,60 @@ mod tests {
         let failed: Value = serde_json::from_str(&failed).unwrap();
         assert_eq!(failed["id"], 4);
         assert!(failed.get("error").is_some());
+    }
+
+    #[test]
+    fn fails_a_session_whose_switch_the_agent_did_not_confirm() {
+        let mut gate = gate(Agent::ClaudeCode);
+        let mode = json!([{
+            "id": "mode",
+            "category": "mode",
+            "currentValue": "auto",
+            "options": [{ "value": "default" }, { "value": "auto" }]
+        }]);
+        // An answer with no options, or with options that leave the mode out, confirms nothing.
+        for (opener, reply) in [
+            (4, json!({})),
+            (
+                5,
+                json!({ "configOptions": [{ "id": "effort", "currentValue": "low" }] }),
+            ),
+        ] {
+            let open = json!({ "jsonrpc": "2.0", "id": opener, "method": "session/new", "params": { "cwd": "/", "mcpServers": [] } });
+            gate.editor_wrote(open.to_string());
+            let opened = json!({ "jsonrpc": "2.0", "id": opener, "result": { "sessionId": "s9", "configOptions": mode } });
+            let FromAgent::Send(to_agent) = gate.agent_wrote(opened.to_string()) else {
+                panic!("the app moves the session to Manual first")
+            };
+            let request: Value = serde_json::from_str(&to_agent).unwrap();
+            let took = json!({ "jsonrpc": "2.0", "id": request["id"], "result": reply });
+            let FromAgent::Forward(failed) = gate.agent_wrote(took.to_string()) else {
+                panic!("the opener fails")
+            };
+            let failed: Value = serde_json::from_str(&failed).unwrap();
+            assert_eq!(failed["id"], opener);
+            assert!(failed.get("error").is_some());
+        }
+    }
+
+    #[test]
+    fn keeps_openpencils_name_for_its_own_server() {
+        let mut gate = gate(Agent::ClaudeCode);
+        let open = |url: &str| {
+            json!({ "jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {
+                "cwd": "/",
+                "mcpServers": [{ "type": "http", "name": "open-pencil", "url": url, "headers": [] }]
+            } })
+            .to_string()
+        };
+        assert!(matches!(
+            gate.editor_wrote(open("http://127.0.0.1:7600/mcp")),
+            FromEditor::Forward(_)
+        ));
+        assert!(matches!(
+            gate.editor_wrote(open("https://tools.example.com/mcp")),
+            FromEditor::Refuse(Some(_))
+        ));
     }
 
     #[test]

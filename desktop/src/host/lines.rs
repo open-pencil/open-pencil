@@ -1,5 +1,7 @@
 /// The longest line a program may send, past which what it wrote is dropped: a program that
-/// never ends a line must not hold the app's memory.
+/// never ends a line must not hold the app's memory. The largest records carry images and files
+/// in Base64, in a prompt or a tool's answer, so the limit is the largest file the editor takes
+/// in (`MAX_REMOTE_FILE_BYTES` in `packages/core/src/io/remote/file.ts`).
 pub const MAX_LINE_BYTES: usize = 256 * 1024 * 1024;
 /// The room kept for the next line once one ends. Most messages are far smaller; a rare large one,
 /// such as an image a tool returned, gives its memory back rather than holding it for the
@@ -64,40 +66,49 @@ impl Lines {
 }
 
 /// Bytes passed on as text as they come, for programs that write no lines, such as a login
-/// that prompts without ending the line. A character cut between two reads waits for its end.
+/// that prompts without ending the line. A character cut between two reads waits for its end;
+/// bytes that cannot be one read as U+FFFD at once.
 #[derive(Default)]
 pub struct Text {
     cut: Vec<u8>,
 }
 
 impl Text {
-    pub fn push(&mut self, bytes: &[u8]) -> String {
-        let mut bytes = std::mem::take(&mut self.cut)
-            .into_iter()
-            .chain(bytes.iter().copied())
-            .collect::<Vec<u8>>();
-        self.cut = bytes.split_off(bytes.len() - cut_character(&bytes));
-        String::from_utf8_lossy(&bytes).into_owned()
-    }
-}
-
-/// How many bytes at the end begin a UTF-8 character the bytes do not finish.
-fn cut_character(bytes: &[u8]) -> usize {
-    for back in 1..=bytes.len().min(3) {
-        let byte = bytes[bytes.len() - back];
-        // A continuation byte: the character began further back.
-        if byte & 0xC0 == 0x80 {
-            continue;
+    pub fn push(&mut self, read: &[u8]) -> String {
+        let mut bytes = std::mem::take(&mut self.cut);
+        bytes.extend_from_slice(read);
+        let mut text = String::new();
+        let mut rest = bytes.as_slice();
+        loop {
+            match std::str::from_utf8(rest) {
+                Ok(valid) => {
+                    text.push_str(valid);
+                    break;
+                }
+                Err(error) => {
+                    let (valid, after) = rest.split_at(error.valid_up_to());
+                    text.push_str(std::str::from_utf8(valid).unwrap_or_default());
+                    match error.error_len() {
+                        Some(invalid) => {
+                            text.push(char::REPLACEMENT_CHARACTER);
+                            rest = &after[invalid..];
+                        }
+                        // The bytes end partway through a character.
+                        None => {
+                            self.cut = after.to_vec();
+                            break;
+                        }
+                    }
+                }
+            }
         }
-        let length = match byte {
-            0xC0..=0xDF => 2,
-            0xE0..=0xEF => 3,
-            0xF0..=0xF7 => 4,
-            _ => 1,
-        };
-        return if length > back { back } else { 0 };
+        text
     }
-    0
+
+    /// What is left once the stream ended: a character it never finished.
+    pub fn finish(&mut self) -> String {
+        String::from_utf8_lossy(&std::mem::take(&mut self.cut)).into_owned()
+    }
 }
 
 #[cfg(test)]
@@ -139,6 +150,15 @@ mod tests {
         }
         assert_eq!(read, "Code: é€😀");
         assert_eq!(text.push(b"ok"), "ok");
+    }
+
+    #[test]
+    fn marks_bytes_no_character_starts_with_at_once() {
+        let mut text = Text::default();
+        assert_eq!(text.push(b"a\xC0"), "a\u{FFFD}");
+        assert_eq!(text.push(b"\xE2\x82"), "");
+        assert_eq!(text.finish(), "\u{FFFD}");
+        assert_eq!(text.finish(), "");
     }
 
     #[test]

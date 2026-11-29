@@ -101,6 +101,8 @@ pub struct HostProcesses {
     mcp: Mutex<Option<McpRun>>,
     /// Held across a start of the MCP server, so two starts never run two servers.
     mcp_start: tokio::sync::Mutex<()>,
+    /// How many times the editor's page reloaded, so a start that spans a reload is undone.
+    page: AtomicU32,
 }
 
 struct McpRun {
@@ -117,6 +119,8 @@ impl HostProcesses {
     /// Stops every program, as when the app quits; a reload keeps the MCP server, which the
     /// next page takes over.
     pub fn stop_all<R: Runtime>(&self, app: &AppHandle<R>, keep_mcp: bool) {
+        // Counted before the table is emptied: a start that inserts after this sees the change.
+        self.page.fetch_add(1, Ordering::SeqCst);
         let kept = if keep_mcp { self.mcp_id() } else { None };
         let stopped: Vec<(u32, Running)> = {
             let mut running = self.lock();
@@ -217,6 +221,7 @@ pub async fn host_start<R: Runtime>(
 ) -> Result<u32, String> {
     from_editor(&webview, &capabilities)?;
     let processes = app.state::<HostProcesses>();
+    let page = processes.page.load(Ordering::SeqCst);
     let is_mcp = matches!(program, ProgramRequest::McpServer { .. });
     // Held until the server is recorded, so a second start reuses it or waits for it.
     let _starting = if is_mcp {
@@ -306,7 +311,15 @@ pub async fn host_start<R: Runtime>(
     };
     let id = processes.next.fetch_add(1, Ordering::Relaxed);
     let pid = child.pid();
-    processes.lock().insert(
+    let mut running = processes.lock();
+    // The page that asked reloaded meanwhile, and the new one never hears of this program. The
+    // MCP server is kept across reloads, and the next page takes it over.
+    if !is_mcp && processes.page.load(Ordering::SeqCst) != page {
+        drop(running);
+        let _ = child.kill();
+        return Err("The editor reloaded while the program started.".to_owned());
+    }
+    running.insert(
         id,
         Running {
             child: Input::new(child),
@@ -320,6 +333,7 @@ pub async fn host_start<R: Runtime>(
             stderr_text: Text::default(),
         },
     );
+    drop(running);
     if let Some(tokens) = tokens {
         *processes.mcp_lock() = Some(McpRun {
             id,
@@ -347,7 +361,15 @@ pub async fn host_start<R: Runtime>(
                         *mcp = None;
                     }
                     drop(mcp);
-                    if let Some(running) = app.state::<HostProcesses>().lock().remove(&id) {
+                    if let Some(mut running) = app.state::<HostProcesses>().lock().remove(&id) {
+                        let stdout = running.stdout_text.finish();
+                        if !stdout.is_empty() {
+                            let _ = running.events.send(HostEvent::Stdout { data: stdout });
+                        }
+                        let stderr = running.stderr_text.finish();
+                        if !stderr.is_empty() {
+                            let _ = running.events.send(HostEvent::Stderr { data: stderr });
+                        }
                         let _ = running.events.send(HostEvent::Close {
                             code: payload.code,
                             signal: payload.signal,

@@ -263,18 +263,29 @@ export function writesFileOutput(toolName: string): boolean {
   return toolName in FILE_OUTPUTS
 }
 
-/** Write `content` to a path inside `root`, creating its folders, and return where it landed. */
+/**
+ * Write `content` to a path inside `root`, creating its folders, and return where it landed.
+ * `approved` marks a canonical path the person was asked about: the write then fails if its
+ * folder resolves anywhere else, such as a folder swapped for a link while they were asked.
+ */
 export async function writeInsideRoot(
   filePath: string,
   root: string,
-  content: string | Uint8Array
+  content: string | Uint8Array,
+  { approved = false }: { approved?: boolean } = {}
 ): Promise<{ written: string; byteLength: number }> {
   const { resolved } = await resolveSafePath(filePath, root)
   // The folder is used by its canonical path, so a folder swapped for a link above the file
   // cannot move the write out of the root; it is checked again once made.
   const { realPath: parentDir } = await resolveSafePath(dirname(resolved), root)
+  const moved = async (folder: string) => {
+    if (approved && folder !== dirname(resolved)) {
+      throw new Error(`The folder of ${resolved} changed after it was approved.`)
+    }
+  }
+  await moved(parentDir)
   await mkdir(parentDir, { recursive: true })
-  await resolveSafePath(parentDir, root)
+  await moved((await resolveSafePath(parentDir, root)).realPath)
   // The file itself is written by name, never through a link in its place, such as one put
   // there while the person was asked about the file. Windows has no O_NOFOLLOW (it is undefined
   // there), so only the checks guard it.
@@ -358,5 +369,5 @@ export async function writeToolOutput(
   // The file written is the one asked about, even if a link inside the root changes meanwhile.
   const { realPath } = await resolveSafePath(filePath, root)
   await consent?.(realPath)
-  return ok(await writeInsideRoot(realPath, root, content))
+  return ok(await writeInsideRoot(realPath, root, content, { approved: consent !== undefined }))
 }

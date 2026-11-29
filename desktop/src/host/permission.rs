@@ -186,6 +186,9 @@ fn show<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.set_focus();
         return;
     }
+    // Room for a tool call's question, its input and the usual three answers stacked; at its
+    // smallest the answers stay in view and the input scrolls (`detail` in
+    // `src/theme/permission.ts`).
     let built =
         WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("pages/permission.html".into()))
             .title("OpenPencil")
@@ -203,6 +206,10 @@ fn show<R: Runtime>(app: &AppHandle<R>) {
                     app.state::<Permissions>().closed(&app);
                 }
             });
+        }
+        // Another ask opened it first: that window shows every question.
+        Err(_) if app.get_webview_window(WINDOW).is_some() => {
+            let _ = app.emit_to(WINDOW, CHANGED_EVENT, ());
         }
         Err(error) => {
             eprintln!("[permission] could not open the window: {error}");

@@ -388,6 +388,28 @@ describe('writeInsideRoot', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  test.skipIf(!isUnix)('refuses an approved file whose folder now leads elsewhere', async () => {
+    const root = await realpath(await mkdtempRoot())
+    try {
+      await mkdir(join(root, 'a'))
+      await mkdir(join(root, 'b'))
+      await writeFile(join(root, 'b', 'out.svg'), 'kept')
+      // The approved file's folder is replaced by a link to another folder inside the root.
+      await rm(join(root, 'a'), { recursive: true })
+      await symlink(join(root, 'b'), join(root, 'a'))
+      const approved = join(root, 'a', 'out.svg')
+      await expect(writeInsideRoot(approved, root, '<svg/>', { approved: true })).rejects.toThrow(
+        'changed after it was approved'
+      )
+      expect(await readFile(join(root, 'b', 'out.svg'), 'utf8')).toBe('kept')
+      // Without a question, a link inside the root is followed as before.
+      await writeInsideRoot(approved, root, '<svg/>')
+      expect(await readFile(join(root, 'b', 'out.svg'), 'utf8')).toBe('<svg/>')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
 })
 
 async function mkdtempRoot(): Promise<string> {

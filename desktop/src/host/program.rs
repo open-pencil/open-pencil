@@ -162,7 +162,7 @@ pub struct LaunchContext<'a> {
 }
 
 /// OpenPencil's MCP server listens here; `AUTOMATION_HTTP_PORT` in `packages/core`.
-const MCP_PORT: u16 = 7600;
+pub(super) const MCP_PORT: u16 = 7600;
 /// How long a started MCP server waits for the app before it exits; see `spawn.ts`.
 const MCP_APP_TIMEOUT_MS: u32 = 30_000;
 
