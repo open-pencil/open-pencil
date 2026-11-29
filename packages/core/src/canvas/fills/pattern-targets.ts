@@ -32,6 +32,5 @@ export class PatternTargets {
 
   clear(): void {
     this.targetsBySourceId.clear()
-    this.sourceIdsByCopy.clear()
   }
 }

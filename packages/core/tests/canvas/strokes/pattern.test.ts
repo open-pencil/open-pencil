@@ -132,7 +132,7 @@ function recolourSource(color: Color): SourceEdit {
   }
 }
 
-function deleteAndRestoreSource(color: Color): SourceEdit[] {
+function deleteAndRestoreSource(color: Color): [SourceEdit, SourceEdit] {
   let deleted: SceneNode | undefined
   return [
     (graph, renderer, sourceId) => {
@@ -196,6 +196,16 @@ describe('pattern strokes', () => {
       withSourceAsLibraryCopy(squareDrawnThroughNodePicture),
       deleteAndRestoreSource(RED)
     )
+    expect(at(21, 40)).toEqual([255, 0, 0, 255])
+  })
+
+  test('redraws the stroke when a copy of the source comes back after every picture is dropped', () => {
+    const [deleteCopy, restoreCopy] = deleteAndRestoreSource(RED)
+    const at = renderWithPatternSource(withSourceAsLibraryCopy(squareDrawnThroughNodePicture), [
+      deleteCopy,
+      (_graph, renderer) => renderer.invalidateAllPictures(),
+      restoreCopy
+    ])
     expect(at(21, 40)).toEqual([255, 0, 0, 255])
   })
 

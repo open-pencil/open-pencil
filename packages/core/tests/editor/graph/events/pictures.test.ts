@@ -1,6 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 
 import { createGraphEventSubscription, type GraphEventRenderer } from '#core/editor/graph-events'
 
@@ -64,6 +65,22 @@ describe('graph event picture invalidation integration', () => {
     renderer.invalidated.length = 0
     graph.deleteNode(node.id)
     expect(renderer.invalidated).toContain(node.id)
+  })
+
+  test('a new copy of a library layer redraws what draws from the library layer', () => {
+    const { graph, renderer } = setup()
+    const page = graph.getPages()[0]
+    if (!page) throw new Error('Expected default page')
+
+    renderer.invalidated.length = 0
+    const copy = graph.createNode('RECTANGLE', page.id, {
+      source: { ...createDefaultSourceMetadata(), id: 'library:dot' }
+    })
+    expect(renderer.invalidated).toEqual([copy.id, 'library:dot'])
+
+    renderer.invalidated.length = 0
+    const plain = graph.createNode('RECTANGLE', page.id)
+    expect(renderer.invalidated).toEqual([plain.id])
   })
 
   test('a change inside a boolean operation drops its cached result', () => {

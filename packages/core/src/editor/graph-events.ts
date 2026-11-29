@@ -159,10 +159,15 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
   /** Tells the renderers a layer was added, removed, or moved under `parentId`. */
   function invalidateStructure(nodeId: string, parentId?: string | null) {
     const graph = options.getGraph()
-    const parent = parentId ?? graph.getNode(nodeId)?.parentId ?? null
+    const node = graph.getNode(nodeId)
+    const parent = parentId ?? node?.parentId ?? null
+    const copiedLayerId = node?.source.id !== nodeId ? node?.source.id : null
     invalidateBooleanAncestors(graph, options.getRenderers(), parent)
     for (const renderer of options.getRenderers()) {
       renderer.invalidateNodePicture(nodeId)
+      if (copiedLayerId) {
+        renderer.invalidateNodePicture(copiedLayerId)
+      }
       renderer.tiledScene.invalidateStructure(nodeId, parent)
     }
   }
