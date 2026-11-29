@@ -12,8 +12,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import {
   boundsOnMinimap,
   fitMinimap,
-  MINIMAP_HEIGHT,
-  MINIMAP_WIDTH,
+  minimapSize,
   minimapToWorld,
   minimapWorld,
   panToCenter,
@@ -81,14 +80,16 @@ watch(
   },
   { immediate: true }
 )
-const transform = computed(() => (world.value ? fitMinimap(world.value) : null))
+// The map takes the content's shape, not the view's, so it keeps its shape while the view moves.
+const size = computed(() => minimapSize(content.value))
+const transform = computed(() => (world.value ? fitMinimap(world.value, size.value) : null))
 
 // Thumbnails are sized for the content fitted alone, the largest the map ever shows it, so moving
 // the view, which only widens the map, never draws them again.
 const requests = computed(() => {
   const bounds = content.value
   if (!bounds) return []
-  const { scale } = fitMinimap(bounds)
+  const { scale } = fitMinimap(bounds, size.value)
   return layers.value.flatMap(({ id, bounds: drawn }) => {
     const longest = Math.max(drawn.maxX - drawn.minX, drawn.maxY - drawn.minY)
     const size = thumbnailSize(longest, scale, pixelRatio.value)
@@ -118,8 +119,9 @@ function draw() {
   const placed = transform.value
   if (!canvas || !placed) return
   const ratio = pixelRatio.value
-  const width = Math.round(MINIMAP_WIDTH * ratio)
-  const height = Math.round(MINIMAP_HEIGHT * ratio)
+  const { width: cssWidth, height: cssHeight } = size.value
+  const width = Math.round(cssWidth * ratio)
+  const height = Math.round(cssHeight * ratio)
   if (canvas.width !== width) canvas.width = width
   if (canvas.height !== height) canvas.height = height
   const space = store.graph.documentColorSpace
@@ -127,7 +129,7 @@ function draw() {
   if (!context) return
   context.setTransform(ratio, 0, 0, ratio, 0, 0)
   context.fillStyle = colorToProfileCSS({ ...view.pageColor, a: 1 }, space, space)
-  context.fillRect(0, 0, MINIMAP_WIDTH, MINIMAP_HEIGHT)
+  context.fillRect(0, 0, cssWidth, cssHeight)
   context.imageSmoothingQuality = 'high'
   for (const { id } of layers.value) {
     const tile = tiles.value.get(id)
@@ -222,7 +224,7 @@ function onWheel(event: WheelEvent) {
     role="img"
     :aria-label="menuText.minimap"
     class="absolute inset-e-3 bottom-3 z-10 cursor-pointer touch-none overflow-hidden rounded-lg bg-panel shadow-(--floating-bar-shadow) select-none"
-    :style="{ width: `${MINIMAP_WIDTH}px`, height: `${MINIMAP_HEIGHT}px` }"
+    :style="{ width: `${size.width}px`, height: `${size.height}px` }"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="endDrag"

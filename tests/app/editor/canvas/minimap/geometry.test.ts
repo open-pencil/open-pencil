@@ -3,9 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import {
   boundsOnMinimap,
   fitMinimap,
-  MINIMAP_HEIGHT,
   MINIMAP_INSET,
-  MINIMAP_WIDTH,
+  MINIMAP_MAX_HEIGHT,
+  MINIMAP_MAX_WIDTH,
+  MINIMAP_MIN_SIDE,
+  minimapSize,
   minimapToWorld,
   minimapWorld,
   panToCenter,
@@ -44,13 +46,25 @@ describe('minimap geometry', () => {
 
   test('the world is fitted inside the inset and centred', () => {
     const world = { minX: -100, minY: 0, maxX: 900, maxY: 100 }
-    const transform = fitMinimap(world)
+    const size = { width: 160, height: 120 }
+    const transform = fitMinimap(world, size)
     const placed = boundsOnMinimap(transform, world)
 
-    expect(placed.width).toBeCloseTo(MINIMAP_WIDTH - MINIMAP_INSET * 2)
+    expect(placed.width).toBeCloseTo(size.width - MINIMAP_INSET * 2)
     expect(placed.x).toBeCloseTo(MINIMAP_INSET)
-    expect(placed.y + placed.height / 2).toBeCloseTo(MINIMAP_HEIGHT / 2)
+    expect(placed.y + placed.height / 2).toBeCloseTo(size.height / 2)
     expect(minimapToWorld(transform, placed.x, placed.y)).toEqual({ x: -100, y: 0 })
+  })
+
+  test('the map takes the content’s shape within its room, never thinner than its shortest side', () => {
+    const wide = minimapSize({ minX: 0, minY: 0, maxX: 2000, maxY: 1000 })
+    expect(wide).toEqual({ width: MINIMAP_MAX_WIDTH, height: 88 })
+
+    const square = minimapSize({ minX: 0, minY: 0, maxX: 500, maxY: 500 })
+    expect(square).toEqual({ width: MINIMAP_MAX_HEIGHT, height: MINIMAP_MAX_HEIGHT })
+
+    const column = minimapSize({ minX: 0, minY: 0, maxX: 400, maxY: 8000 })
+    expect(column).toEqual({ width: MINIMAP_MIN_SIDE, height: MINIMAP_MAX_HEIGHT })
   })
 
   test('a point is centred on the canvas at the current zoom', () => {
