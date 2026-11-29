@@ -4,7 +4,8 @@ import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } fro
 
 import type { EditorState } from '@open-pencil/core'
 import { computeContentBounds } from '@open-pencil/core/io/formats/raster'
-import { colorToProfileCSS } from '@open-pencil/scene-graph/color'
+import { colorToProfileCSS, readableForeground } from '@open-pencil/scene-graph/color'
+import { BLACK } from '@open-pencil/scene-graph/constants'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -76,6 +77,11 @@ watch(
   () => {
     // A drag keeps the map still under the pointer.
     if (dragging.value && world.value) return
+    // Until the canvas is measured there is no view to show, only the content.
+    if (areaWidth.value === 0 || areaHeight.value === 0) {
+      world.value = content.value
+      return
+    }
     world.value = minimapWorld(content.value, viewport.value, world.value, settled.value)
   },
   { immediate: true }
@@ -97,6 +103,10 @@ const requests = computed(() => {
   })
 })
 const { tiles, ready } = useMinimapThumbnails(store, requests)
+
+// The map lies on the page, so its edge follows the page's colour rather than the interface's: a
+// dark shadow spreads into a grey halo on a light page.
+const lightPage = computed(() => readableForeground(view.pageColor) === BLACK)
 
 const shown = computed(() => ready.value && content.value !== null && transform.value !== null)
 
@@ -223,7 +233,12 @@ function onWheel(event: WheelEvent) {
     data-canvas-obstacle
     role="img"
     :aria-label="menuText.minimap"
-    class="absolute inset-e-3 bottom-3 z-10 cursor-pointer touch-none overflow-hidden rounded-lg bg-panel shadow-(--floating-bar-shadow) select-none"
+    class="absolute inset-e-3 bottom-3 z-10 cursor-pointer touch-none overflow-hidden rounded-lg bg-panel select-none"
+    :class="
+      lightPage
+        ? 'shadow-[0_0_0_1px_rgb(0_0_0/0.1),0_2px_6px_rgb(0_0_0/0.08)]'
+        : 'shadow-(--floating-bar-shadow)'
+    "
     :style="{ width: `${size.width}px`, height: `${size.height}px` }"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
