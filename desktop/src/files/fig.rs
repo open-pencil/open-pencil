@@ -114,4 +114,18 @@ mod tests {
         assert!(canvas_header(Some("spreadsheet")).is_err());
         assert!(canvas_header(None).is_err());
     }
+
+    #[test]
+    fn lays_out_the_version_and_both_chunks_by_their_lengths() {
+        let schema = [9, 8, 7, 6];
+        let data = b"kiwi message";
+        let canvas = write_fig_canvas(&schema, data, 101, None, b"fig-kiwi").unwrap();
+        let word = |at: usize| u32::from_le_bytes(canvas[at..at + 4].try_into().unwrap());
+        assert_eq!(word(8), 101);
+        assert_eq!(word(12), 4);
+        assert_eq!(&canvas[16..20], &schema);
+        let frame = &canvas[24..];
+        assert_eq!(word(20) as usize, frame.len());
+        assert_eq!(zstd::decode_all(frame).unwrap(), data);
+    }
 }
