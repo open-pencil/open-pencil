@@ -79,6 +79,20 @@ describe('the shadcn/ui kit', () => {
     ])
   })
 
+  test('draws overlays open where the page writes them, as they rest once open', () => {
+    for (const name of ['Tooltip', 'Popover', 'Hover Card', 'Dropdown Menu', 'Select Content']) {
+      const [variant] = graph.getChildren(set(name).id)
+      expect([name, variant.opacity, variant.height > 0]).toEqual([name, 1, true])
+    }
+    // A dialog without the backdrop that dims the page around it.
+    const [dialog] = graph.getChildren(set('Dialog').id)
+    const texts = graph
+      .flattenTree(dialog.id)
+      .flatMap(({ node }) => (node.type === 'TEXT' ? [node.text] : []))
+    expect(texts).toContain('Edit profile')
+    expect(dialog.opacity).toBe(1)
+  })
+
   test('leaves components without a Radix root as they are', () => {
     expect(readBehaviour(set('Button'))).toBeNull()
   })
@@ -86,7 +100,7 @@ describe('the shadcn/ui kit', () => {
   test('puts each component on a page of its own, after a cover', () => {
     const pages = graph.getPages().map(({ name }) => name)
     expect(pages.slice(0, 4)).toEqual(['Cover', 'Foundations', 'Button', 'Badge'])
-    expect(pages).toHaveLength(32)
+    expect(pages).toHaveLength(39)
     const switchPage = graph.getPages().find(({ name }) => name === 'Switch')
     const texts = switchPage
       ? graph
