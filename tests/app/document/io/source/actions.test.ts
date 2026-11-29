@@ -45,3 +45,37 @@ describe('renaming a document', () => {
     expect(store.hasUnsavedChanges()).toBe(false)
   })
 })
+
+describe('a document a keeper keeps', () => {
+  function keptDocument(keep: (file: File) => Promise<void>) {
+    store = createEditorStore(new SceneGraph())
+    store.setDocumentSource('design.fig', 'fig')
+    store.setKeptDocumentSource({ keep })
+    store.markDocumentChanged()
+    return store
+  }
+
+  test('saves in place, handing the keeper the file, and counts once it answers', async () => {
+    const kept: File[] = []
+    keptDocument(async (file) => {
+      kept.push(file)
+    })
+    expect(store.hasWritableSource()).toBe(true)
+    expect(await store.saveFigFile()).toBe(true)
+    expect(kept.map((file) => file.name)).toEqual(['design.fig'])
+    expect(kept[0]?.size).toBeGreaterThan(0)
+    expect(store.hasUnsavedChanges()).toBe(false)
+  })
+
+  test('stays unsaved when the keeper refuses the file', async () => {
+    keptDocument(() => Promise.reject(new Error('Upload failed')))
+    await expect(store.saveFigFile()).rejects.toThrow('Upload failed')
+    expect(store.hasUnsavedChanges()).toBe(true)
+  })
+
+  test('is no longer kept once opened from a file', () => {
+    keptDocument(() => Promise.resolve())
+    store.setDocumentSource('other.fig', 'fig')
+    expect(store.hasWritableSource()).toBe(false)
+  })
+})

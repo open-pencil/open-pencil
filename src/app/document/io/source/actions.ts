@@ -14,7 +14,7 @@ import {
 } from '@/app/document/io/names'
 import { createSaveActions } from '@/app/document/io/save/actions'
 import { createDocumentSourceState } from '@/app/document/io/source/state'
-import type { DocumentSourceAccess } from '@/app/document/io/types'
+import type { DocumentKeeper, DocumentSourceAccess } from '@/app/document/io/types'
 import { createDocumentRecovery } from '@/app/document/recovery'
 import { createRecoveryCover } from '@/app/document/recovery/cover'
 import { recoveryEnabled } from '@/app/document/recovery/preferences'
@@ -55,6 +55,8 @@ export function createDocumentSourceActions({
   setDownloadName,
   getStorageBinding,
   setStorageBinding,
+  getDocumentKeeper,
+  setDocumentKeeper,
   hasWritableSource,
   setSourceIdentity,
   getSavedVersion,
@@ -142,6 +144,8 @@ export function createDocumentSourceActions({
     setDownloadName,
     getStorageBinding,
     setStorageBinding,
+    getDocumentKeeper,
+    setDocumentKeeper,
     hasWritableSource,
     setSourceIdentity,
     setSavedVersion,
@@ -197,6 +201,7 @@ export function createDocumentSourceActions({
   ) {
     stopWatchingFile()
     setStorageBinding(null)
+    setDocumentKeeper(null)
     const isFig = sourceFormat === 'fig'
     setFileHandle(isFig ? (handle ?? null) : null)
     setFilePath(isFig ? (path ?? null) : null)
@@ -216,6 +221,7 @@ export function createDocumentSourceActions({
     setFilePath(null)
     setDownloadName(documentFileName(documentName, state.documentKind))
     setSourceIdentity({ handle: null, path: null })
+    setDocumentKeeper(null)
     setStorageBinding(binding)
     state.documentName = documentName
     state.autosaveEnabled = true
@@ -223,9 +229,25 @@ export function createDocumentSourceActions({
     void recovery.markProtectedVersion(changes.revision())
   }
 
+  /**
+   * Saves the open document through `keeper`, such as the page the app is framed in, from now on.
+   * It stays named as it was opened, and counts as saved.
+   */
+  function setKeptDocumentSource(keeper: DocumentKeeper) {
+    stopWatchingFile()
+    setFileHandle(null)
+    setFilePath(null)
+    setStorageBinding(null)
+    setSourceIdentity({ handle: null, path: null })
+    setDocumentKeeper(keeper)
+    markDocumentSaved()
+    void recovery.markProtectedVersion(changes.revision())
+  }
+
   function setPlannedFilePath(path: string) {
     stopWatchingFile()
     setStorageBinding(null)
+    setDocumentKeeper(null)
     setFileHandle(null)
     setFilePath(path)
     const downloadName = downloadNameFromPath(path)
@@ -246,11 +268,13 @@ export function createDocumentSourceActions({
       filePath: getFilePath(),
       fileHandle: getFileHandle(),
       storageBinding: getStorageBinding(),
+      keeper: getDocumentKeeper(),
       downloadName: getDownloadName(),
       documentName: state.documentName
     }
     const restore = () => {
       setStorageBinding(previous.storageBinding)
+      setDocumentKeeper(previous.keeper)
       setFileHandle(previous.fileHandle)
       setFilePath(previous.filePath)
       setDownloadName(previous.downloadName)
@@ -295,6 +319,7 @@ export function createDocumentSourceActions({
       stopWatchingFile()
       setFileHandle(null)
       setFilePath(null)
+      setDocumentKeeper(null)
       setDownloadName(documentFileName(state.documentName, state.documentKind))
       setStorageBinding({ ...storageLocationOf(location), documentId: createCanvasId() })
     })
@@ -327,6 +352,7 @@ export function createDocumentSourceActions({
     saveFigFileCopy: (write: (data: Uint8Array) => Promise<void>) =>
       saveAndTrack(() => saveFigFileCopy(write)),
     saveFigFileToStorage,
+    setKeptDocumentSource,
     startWatchingCurrentFile,
     disposeDocumentIO,
     saveFigFile: () => saveAndTrack(saveFigFile),
