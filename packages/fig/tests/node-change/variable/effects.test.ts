@@ -75,6 +75,16 @@ describe('effect bindings read from a .fig effect', () => {
     expect(effectVariableAliases(effect)).toEqual([{ guid: guid(SIZE) }, { guid: guid(LIFT) }])
   })
 
+  test('list no variables of an expression nested deeper than the decoder reads', () => {
+    const tooDeep = Array.from({ length: 100 }).reduce<VariableDataEntry>(
+      (inner) => expression('MULTIPLY', factor(1), inner),
+      alias(SIZE)
+    )
+    const effect: Effect = { type: 'DROP_SHADOW', radiusVar: tooDeep, yVar: alias(LIFT) }
+
+    expect(effectVariableAliases(effect)).toEqual([{ guid: guid(LIFT) }])
+  })
+
   test('leave out the scale a scaled instance writes into its own effects', () => {
     const effects: Effect[] = [
       {

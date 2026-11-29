@@ -1,7 +1,11 @@
 import { mapValues, omit, pickBy } from 'es-toolkit/object'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
-import type { Effect as KiwiEffect, VariableAliasValue } from '@open-pencil/kiwi/fig/codec'
+import type {
+  Effect as KiwiEffect,
+  VariableAliasValue,
+  VariableDataEntry
+} from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import {
   EFFECT_BINDING_PROPERTIES,
@@ -45,13 +49,19 @@ export function effectVariableBinding(
 
 /** The aliases a `.fig` effect binds its properties to, library references included. */
 export function effectVariableAliases(effect: KiwiEffect): VariableAliasValue[] {
-  const aliases: VariableAliasValue[] = []
-  for (const property of EFFECT_BINDING_PROPERTIES) {
-    visitVariableReferences(effect[EFFECT_VARIABLE_FIELDS[property]], (alias) =>
-      aliases.push(alias)
-    )
+  return EFFECT_BINDING_PROPERTIES.flatMap((property) =>
+    readableVariableReferences(effect[EFFECT_VARIABLE_FIELDS[property]])
+  )
+}
+
+function readableVariableReferences(data: VariableDataEntry | undefined): VariableAliasValue[] {
+  const references: VariableAliasValue[] = []
+  try {
+    visitVariableReferences(data, (reference) => references.push(reference))
+  } catch {
+    return []
   }
-  return aliases
+  return references
 }
 
 interface ModeledEffectBinding {
