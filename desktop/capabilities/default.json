@@ -8,6 +8,7 @@
     "core:window:allow-destroy",
     "core:webview:allow-create-webview-window",
     "core:window:allow-set-focus",
+    "core:window:allow-start-dragging",
     "core:window:allow-unminimize",
     "opener:default",
     "notification:default",

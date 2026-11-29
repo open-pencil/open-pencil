@@ -200,6 +200,7 @@ export function createMarkedComponents(
   for (const { node, name } of marked(graph, sources, COMPONENT_ATTRIBUTES.slot)) {
     bindSlot(graph, node, name)
   }
-  applyMarkedBehaviours(graph, sources)
-  createMarkedInstances(graph, sources)
+  // A group control's items are instances of the control they each are, made once the parts
+  // they copy are bound.
+  applyMarkedBehaviours(graph, sources, () => createMarkedInstances(graph, sources))
 }

@@ -18,7 +18,14 @@ import { convertLetterSpacing, convertLineHeight, mapTextDecoration } from '../t
 import { textRunVariableBindings } from '../variable/bindings'
 import { styleRefId } from './refs'
 
-const TEXT_CASES = new Set<unknown>(['ORIGINAL', 'UPPER', 'LOWER', 'TITLE'] satisfies TextCase[])
+const TEXT_CASES = new Set<unknown>([
+  'ORIGINAL',
+  'UPPER',
+  'LOWER',
+  'TITLE',
+  'SMALL_CAPS',
+  'SMALL_CAPS_FORCED'
+] satisfies TextCase[])
 
 /** A link Figma keeps on characters: to a URL, or to a node by its GUID. */
 export function importHyperlink(value: unknown): HyperlinkTarget | undefined {
@@ -33,6 +40,16 @@ export function importHyperlink(value: unknown): HyperlinkTarget | undefined {
  * What a range refers to beyond its look: its case, link, styles, and bindings. A style the
  * text uses itself is the range's own only when the range names another.
  */
+/** The colour variables a range's own fills are bound to, as a layer's paints carry them. */
+function rangePaintBindings(override: NodeChange): Record<string, string> {
+  const bound: Record<string, string> = {}
+  override.fillPaints?.forEach((paint, index) => {
+    const guid = paint.colorVar?.value?.alias?.guid
+    if (guid) bound[`fills/${index}/color`] = guidToString(guid)
+  })
+  return bound
+}
+
 function applyRangeReferences(
   style: CharacterStyleOverride,
   override: NodeChange,
@@ -49,7 +66,7 @@ function applyRangeReferences(
     const id = styleRefId(override[field])
     if (id !== styleRefId(text[field])) style[key] = id
   }
-  const boundVariables = textRunVariableBindings(override)
+  const boundVariables = { ...textRunVariableBindings(override), ...rangePaintBindings(override) }
   if (!isEmptyObject(boundVariables)) style.boundVariables = boundVariables
 }
 

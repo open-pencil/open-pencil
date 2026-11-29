@@ -7,6 +7,7 @@ import { isTauri } from '@/app/tauri/env'
 
 export const DESIGN_ISSUES_MENU_ID = 'view-design-issues'
 export const COMMENTS_MENU_ID = 'view-comments'
+export const MINIMAP_MENU_ID = 'view-minimap'
 export const RULERS_MENU_ID = 'view-rulers'
 export const PIXEL_GRID_MENU_ID = 'view-pixel-grid'
 
@@ -81,4 +82,10 @@ export function followNativeCanvasViewMenu(store: Ref<CanvasViewSource | undefin
 export async function syncNativeCommentsMenu(shown: boolean): Promise<void> {
   if (!isTauri()) return
   await invoke('set_native_menu_checked', { id: COMMENTS_MENU_ID, checked: shown })
+}
+
+/** View → Minimap, which the zoom menu also toggles. */
+export async function syncNativeMinimapMenu(shown: boolean): Promise<void> {
+  if (!isTauri()) return
+  await invoke('set_native_menu_checked', { id: MINIMAP_MENU_ID, checked: shown })
 }

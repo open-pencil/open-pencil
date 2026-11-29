@@ -315,6 +315,12 @@
         "feature": "document"
       },
       {
+        "id": "view-minimap",
+        "label": "Minimap",
+        "checkbox": true,
+        "feature": "document"
+      },
+      {
         "id": "view-pixel-grid",
         "label": "Pixel Grid",
         "accelerator": "Shift+'",
@@ -591,6 +597,10 @@
         "id": "text.underline",
         "label": "Underline",
         "accelerator": "CmdOrCtrl+U"
+      },
+      {
+        "id": "text.link",
+        "label": "Add link"
       }
     ]
   },

@@ -4,6 +4,7 @@ import { readFieldsWithBoth } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { parseFigBuffer } from '#fig/archive/index'
 import { symbolDataOf, type SymbolOverride } from '#fig/instance-overrides/types'
+import { isEqual } from 'es-toolkit'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -16,6 +17,9 @@ const FIXTURES = [
   'variable-override-precedence.fig',
   'circle-text.fig'
 ]
+
+/** Layers enough that preparing each one inside the last would exhaust the crate's stack. */
+const CHAIN = 5000
 
 /** The unset GUID, which an instance claims to clear a style or a collection's mode with. */
 const UNSET: GUID = { sessionID: 0xffffffff, localID: 0xffffffff }
@@ -81,7 +85,7 @@ function boundDefinition(record: NodeChange, field: string): GUID | undefined {
 
 describe('field values from the Rust reader', () => {
   for (const name of FIXTURES) {
-    test(`match the TypeScript reader's without styles on every layer of ${name}`, async () => {
+    test(`match the TypeScript reader's on every layer of ${name}`, async () => {
       expectSameFields(await readFieldsWithBoth(readFixtureBytes(name)))
     })
   }
@@ -244,6 +248,147 @@ describe('field values from the Rust reader', () => {
           }
         ]
       }
+    })
+    expectSameFields(pages)
+  })
+
+  test("give a text's ranges, a vector's regions, and a text style's left-out decoration their styles", async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { componentOf } = documentOf(records)
+      const style = (kind: string) =>
+        records.find(
+          (record) => record.styleType === kind && (kind !== 'TEXT' || record.type === 'TEXT')
+        )
+      const fill = style('FILL')
+      const text = style('TEXT')
+      const placed = (type: string) =>
+        records.find(
+          (record) =>
+            record.type === type && !record.styleType && !componentOf(record) && record.guid
+        )
+      const label = placed('TEXT')
+      const vector = placed('VECTOR')
+      if (
+        !fill?.guid ||
+        !text?.guid ||
+        text.textDecoration ||
+        !label?.textData ||
+        !vector?.vectorData
+      )
+        throw new Error(
+          'gold-preview.fig lacks a fill style, a plain text style, a text, or a vector'
+        )
+      // A range and a region naming the fill style, and a decorated text taking the text style.
+      label.textData.styleOverrideTable = [{ styleID: 1, styleIdForFill: { guid: fill.guid } }]
+      label.textDecoration = 'UNDERLINE'
+      label.styleIdForText = { guid: text.guid }
+      Object.assign(vector.vectorData, {
+        styleOverrideTable: [{ styleID: 1, styleIdForFill: { guid: fill.guid } }]
+      })
+    })
+    expectSameFields(pages)
+  })
+
+  test("keep a style's own fields though its record names another style", async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { componentOf } = documentOf(records)
+      const fills = records.filter((record) => record.styleType === 'FILL' && record.guid)
+      const [own, other] = fills.filter(
+        (fill, at) =>
+          fill.fillPaints &&
+          fills.findIndex((candidate) => isEqual(candidate.fillPaints, fill.fillPaints)) === at
+      )
+      const layer = records.find(
+        (record) =>
+          record.type === 'FRAME' && !record.styleType && !componentOf(record) && record.guid
+      )
+      if (!own?.guid || !other?.guid || !layer)
+        throw new Error('gold-preview.fig lacks two fill styles with their own paints, or a frame')
+      own.styleIdForFill = { guid: other.guid }
+      layer.styleIdForFill = { guid: own.guid }
+    })
+    expectSameFields(pages)
+  })
+
+  test('take no style from a long chain of layers naming the next as their fill style', async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { componentOf } = documentOf(records)
+      const frame = records.find(
+        (record) =>
+          record.type === 'FRAME' && !record.styleType && !componentOf(record) && record.guid
+      )
+      if (!frame?.parentIndex) throw new Error('gold-preview.fig places no frame on a page')
+      for (let at = 0; at < CHAIN; at++) {
+        const guid = { sessionID: 77, localID: at + 1 }
+        const next = { sessionID: 77, localID: at + 2 }
+        const parentIndex = { ...frame.parentIndex, position: `~${at}` }
+        records.push({
+          ...structuredClone(frame),
+          guid,
+          parentIndex,
+          styleIdForFill: { guid: next }
+        })
+      }
+    })
+    expectSameFields(pages)
+  })
+
+  test('detach layers and claims from deleted styles, a text taking its style bindings', async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { addOverride, nested, componentOf } = documentOf(records)
+      const fill = records.find((record) => record.styleType === 'FILL' && record.fillPaints)
+      const text = records.find((record) => record.styleType === 'TEXT' && record.type === 'TEXT')
+      const size = records.find(
+        (record) => record.type === 'VARIABLE' && record.variableResolvedType === 'FLOAT'
+      )
+      const label = records.find(
+        (record) => record.type === 'TEXT' && !record.styleType && !componentOf(record)
+      )
+      if (!fill?.guid || !text?.guid || !size?.guid || !label)
+        throw new Error('gold-preview.fig lacks a fill style, a text style, a number, or a text')
+      fill.isSoftDeleted = true
+      text.isSoftDeleted = true
+      text.parameterConsumptionMap = {
+        entries: [
+          {
+            variableField: 'FONT_SIZE',
+            variableData: {
+              dataType: 'ALIAS',
+              resolvedDataType: 'FLOAT',
+              value: { alias: { guid: size.guid } }
+            }
+          }
+        ]
+      }
+      label.styleIdForText = { guid: text.guid }
+      label.styleIdForFill = { guid: fill.guid }
+      const { inner, outer } = nested()
+      addOverride(outer, { guidPath: { guids: [inner.guid] }, styleIdForFill: { guid: fill.guid } })
+    })
+    expectSameFields(pages)
+  })
+
+  test("give a transition's library variables their records", async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { componentOf } = documentOf(records)
+      const variable = records.find(
+        (record) => record.type === 'VARIABLE' && record.key && record.version
+      )
+      const layer = records.find(
+        (record) => record.type === 'FRAME' && !componentOf(record) && record.guid
+      )
+      if (!variable?.key || !layer)
+        throw new Error('gold-preview.fig lacks a published variable or a frame')
+      const alias = {
+        dataType: 'ALIAS' as const,
+        value: { alias: { assetRef: { key: variable.key, version: variable.version } } }
+      }
+      layer.prototypeInteractions = [
+        {
+          event: { transitionTimeoutVar: alias },
+          actions: [{ transitionDurationVar: alias, easingVar: alias }]
+        }
+      ]
     })
     expectSameFields(pages)
   })

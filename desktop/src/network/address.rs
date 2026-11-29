@@ -44,10 +44,9 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
     if let Some(v4) = embedded_v4(ip) {
         return is_public_v4(v4);
     }
+    // `::` and `::1` are in `::/96`, which `embedded_v4` reads as `0.0.0.0` and `0.0.0.1`.
     let first = ip.segments()[0];
-    !(ip.is_unspecified()
-        || ip.is_loopback()
-        || ip.is_multicast()
+    !(ip.is_multicast()
         // Unique local addresses.
         || (first & 0xfe00) == 0xfc00
         // Link-local unicast.
@@ -60,24 +59,26 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
         || (first == 0x2001 && ip.segments()[1] == 0x0db8))
 }
 
+/// The IPv4 address two IPv6 segments hold, high byte first.
+fn from_segments(high: u16, low: u16) -> Ipv4Addr {
+    let ([a, b], [c, d]) = (high.to_be_bytes(), low.to_be_bytes());
+    Ipv4Addr::new(a, b, c, d)
+}
+
 /// The IPv4 address an IPv6 address stands for: IPv4-mapped (`::ffff:a.b.c.d`), IPv4-compatible
 /// (`::a.b.c.d`), the NAT64 prefix (`64:ff9b::a.b.c.d`), and 6to4 (`2002:aabb:ccdd::`).
 fn embedded_v4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
     let segments = ip.segments();
     let last_two = |s: &[u16; 8]| {
         let [_, _, _, _, _, _, high, low] = *s;
-        Ipv4Addr::new((high >> 8) as u8, high as u8, (low >> 8) as u8, low as u8)
+        from_segments(high, low)
     };
     match segments {
         [0, 0, 0, 0, 0, 0xffff, _, _] => Some(last_two(&segments)),
-        [0, 0, 0, 0, 0, 0, high, _] if high != 0 => Some(last_two(&segments)),
+        // All of `::/96`, so `::5` reads as `0.0.0.5` rather than as a public IPv6 address.
+        [0, 0, 0, 0, 0, 0, _, _] => Some(last_two(&segments)),
         [0x64, 0xff9b, 0, 0, 0, 0, _, _] => Some(last_two(&segments)),
-        [0x2002, high, low, ..] => Some(Ipv4Addr::new(
-            (high >> 8) as u8,
-            high as u8,
-            (low >> 8) as u8,
-            low as u8,
-        )),
+        [0x2002, high, low, ..] => Some(from_segments(high, low)),
         _ => None,
     }
 }
@@ -175,6 +176,12 @@ mod tests {
             "64:ff9b:1::c0a8:101",
             "fec0::1",
             "feff:ffff::1",
+            "0.1.2.3",
+            "192.0.0.8",
+            "198.19.255.255",
+            "100.127.255.255",
+            "2001:db8::1",
+            "::5",
         ] {
             assert!(!public(address), "{address} counted as public");
         }
@@ -190,6 +197,18 @@ mod tests {
             "2606:4700:4700::1111",
             "::ffff:8.8.8.8",
             "64:ff9b::808:808",
+            "192.0.1.1",
+            "192.1.0.1",
+            "193.0.0.1",
+            "198.20.0.1",
+            "198.17.255.255",
+            "197.18.0.1",
+            "100.63.255.255",
+            "99.64.0.1",
+            "2001:db9::1",
+            "2002:808:808::1",
+            "64:ff9b:2::1",
+            "65:ff9b:1::1",
         ] {
             assert!(public(address), "{address} counted as private");
         }

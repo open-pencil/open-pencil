@@ -10,6 +10,7 @@ import {
   decompressFigKiwiData,
   parseFigKiwiChunks
 } from '@open-pencil/kiwi/fig/container'
+import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { readFixtureArrayBuffer, readFixtureBytes } from '@open-pencil/test-support/paths'
 
 /** A component property definition as far as these tests change it. */
@@ -90,6 +91,16 @@ describe('the Rust reader', () => {
     const { pages } = await expandWithBoth(new Uint8Array(await figArchiveOf(records)))
     for (const { id, difference } of pages)
       expect({ id, difference }).toEqual({ id, difference: null })
+  })
+
+  test('expands no deleted style on its own, which no layer is', async () => {
+    const records = parseFigBuffer(readFixtureArrayBuffer('gold-preview.fig')).nodeChanges
+    const style = records.find((record) => record.styleType && record.guid)
+    const id = style?.guid
+    if (!style || !id) throw new Error('gold-preview.fig holds no style')
+    style.isSoftDeleted = true
+    const crate = await openWithCrate(new Uint8Array(await figArchiveOf(records)))
+    expect(() => crate.expand(guidToString(id))).toThrow('No page or record')
   })
 
   test('rejects a file that is not a .fig file', async () => {

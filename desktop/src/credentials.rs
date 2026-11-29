@@ -122,6 +122,10 @@ impl CredentialBackend for NativeCredentialBackend {
 }
 
 #[cfg(not(feature = "native-test"))]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "`map_err` passes the error by value"
+)]
 fn map_keyring_error(error: KeyringError) -> BackendError {
     match error {
         KeyringError::NoStorageAccess(_) => BackendError::Locked,

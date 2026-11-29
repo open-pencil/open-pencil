@@ -46,6 +46,7 @@ pub struct FontLoadError {
 #[serde(rename_all = "kebab-case")]
 enum FontLoadErrorCode {
     NotFound,
+    #[cfg(target_os = "macos")]
     UnsupportedFormat,
     Failed,
 }
@@ -56,10 +57,10 @@ impl FontLoadError {
     }
 }
 
-fn load_system_font_blocking(family: String, style: String) -> Result<Vec<u8>, FontLoadError> {
-    let Some(face) = catalog::load_face(&family, &style) else {
+fn load_system_font_blocking(family: &str, style: &str) -> Result<Vec<u8>, FontLoadError> {
+    let Some(face) = catalog::load_face(family, style) else {
         #[cfg(target_os = "macos")]
-        if macos::family_has_only_unsupported_outlines(&family) {
+        if macos::family_has_only_unsupported_outlines(family) {
             return Err(FontLoadError::new(
                 FontLoadErrorCode::UnsupportedFormat,
                 format!("Font outlines are in an unsupported format: {family}"),
@@ -84,7 +85,7 @@ pub async fn load_system_font(
     style: String,
 ) -> Result<tauri::ipc::Response, FontLoadError> {
     let data =
-        tauri::async_runtime::spawn_blocking(move || load_system_font_blocking(family, style))
+        tauri::async_runtime::spawn_blocking(move || load_system_font_blocking(&family, &style))
             .await
             .map_err(|e| {
                 FontLoadError::new(

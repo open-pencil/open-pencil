@@ -14,6 +14,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { useEditorStore } from '@/app/editor/active-store'
 import {
   setCommentsOnCanvas,
+  setMinimapShown,
   setDesignIssuesOnCanvas,
   setSnappingPreference
 } from '@/app/settings/preferences/apply'
@@ -209,6 +210,17 @@ watch(open, (v) => {
             <icon-lucide-check v-if="store.state.showRulers" class="absolute inset-s-2 size-3.5" />
             <span class="flex-1">{{ panels.rulers }}</span>
             <AppShortcutText>{{ appMenuShortcutLabel('view-rulers') }}</AppShortcutText>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            :class="itemCls"
+            data-test-id="zoom-menu-minimap"
+            @select.prevent="setMinimapShown(!appPreferences.navigation.showMinimap)"
+          >
+            <icon-lucide-check
+              v-if="appPreferences.navigation.showMinimap"
+              class="absolute inset-s-2 size-3.5"
+            />
+            <span class="flex-1">{{ menuText.minimap }}</span>
           </DropdownMenuItem>
           <DropdownMenuItem :class="itemCls" @select.prevent="toggleRemoteCursors">
             <icon-lucide-check

@@ -69,6 +69,10 @@ impl ProxyHttpError {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "`map_err` passes the error by value"
+    )]
     fn network(error: reqwest::Error) -> Self {
         Self {
             network: true,
@@ -118,7 +122,7 @@ impl ProxyHttpRequests {
     fn requests(&self) -> std::sync::MutexGuard<'_, Requests> {
         self.0
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -228,8 +232,8 @@ fn size_limit_error() -> ProxyHttpError {
     ProxyHttpError::request("HTTP response exceeds the configured size limit")
 }
 
-fn end_body(on_body: &Channel<InvokeResponseBody>, end: ProxyHttpBodyEnd) {
-    if let Ok(json) = serde_json::to_string(&end) {
+fn end_body(on_body: &Channel<InvokeResponseBody>, end: &ProxyHttpBodyEnd) {
+    if let Ok(json) = serde_json::to_string(end) {
         let _ = on_body.send(InvokeResponseBody::Json(json));
     }
 }
@@ -280,7 +284,7 @@ async fn run(
                 if limit.is_some_and(|limit| received > limit) {
                     end_body(
                         &on_body,
-                        ProxyHttpBodyEnd::Error {
+                        &ProxyHttpBodyEnd::Error {
                             error: size_limit_error(),
                         },
                     );
@@ -294,13 +298,13 @@ async fn run(
                 }
             }
             Ok(None) => {
-                end_body(&on_body, ProxyHttpBodyEnd::Done { done: true });
+                end_body(&on_body, &ProxyHttpBodyEnd::Done { done: true });
                 return;
             }
             Err(error) => {
                 end_body(
                     &on_body,
-                    ProxyHttpBodyEnd::Error {
+                    &ProxyHttpBodyEnd::Error {
                         error: ProxyHttpError::network(error),
                     },
                 );

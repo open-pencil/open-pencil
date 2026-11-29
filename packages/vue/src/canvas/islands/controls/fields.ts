@@ -31,8 +31,9 @@ export function fieldRoot(island: IslandRenderContext, control: ControlModel, ba
     {
       asChild: true,
       modelValue: state.number,
-      'onUpdate:modelValue': (value: number) => {
-        if (Number.isFinite(value)) state.number = value
+      // A cleared field reports no number; the value it had stays.
+      'onUpdate:modelValue': (value: number | undefined) => {
+        if (value !== undefined && Number.isFinite(value)) state.number = value
       },
       min: settings?.min,
       max: settings?.max,

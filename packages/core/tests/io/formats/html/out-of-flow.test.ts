@@ -21,4 +21,14 @@ describe('boxes out of the flow inside text', () => {
     expect(title?.height).toBeGreaterThan(20)
     expect(overlay).toMatchObject({ layoutPositioning: 'ABSOLUTE' })
   })
+
+  test('leave out a generated box whose only border is transparent', async () => {
+    const { graph } = await readHTMLDocument(`<style>
+      .card { position: relative; width: 160px; height: 40px; background: #fff }
+      .card::after { content: ""; position: absolute; inset: 0; border: 1px solid transparent }
+    </style>
+    <div class="card"></div>`)
+    const layers = graph.flattenTree(graph.getPages()[0].id).map(({ node }) => node)
+    expect(layers.some((layer) => layer.name === '::after')).toBe(false)
+  })
 })

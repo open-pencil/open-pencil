@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { inLayoutFlow } from '@open-pencil/scene-graph/layout'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { maxOf } from '@open-pencil/std/arrays'
 
@@ -82,17 +83,13 @@ function stretchesCrossAxis(child: SceneNode, parent: SceneNode): boolean {
   )
 }
 
-function participatesInIntrinsicSize(node: SceneNode): boolean {
-  return node.visible && node.layoutPositioning !== 'ABSOLUTE'
-}
-
 function intrinsicSize(
   graph: SceneGraph,
   node: SceneNode,
   sizes: ReadonlyMap<string, Size>
 ): Size | null {
   if (node.layoutMode !== 'HORIZONTAL' && node.layoutMode !== 'VERTICAL') return null
-  const children = graph.getChildren(node.id).filter(participatesInIntrinsicSize)
+  const children = graph.getChildren(node.id).filter(inLayoutFlow)
   if (children.length === 0) return null
 
   const childSizes = children.map((child) => sizes.get(child.id) ?? child)
@@ -128,7 +125,7 @@ function intrinsicSizeWithEffectiveStretch(
   if (!intrinsic || node.layoutMode !== 'VERTICAL' || axisSizing(node, 'width') !== 'HUG') {
     return intrinsic
   }
-  const children = graph.getChildren(node.id).filter(participatesInIntrinsicSize)
+  const children = graph.getChildren(node.id).filter(inLayoutFlow)
   if (!children.some((child) => affected.has(child.id))) return intrinsic
   const widthCandidates = children.filter(
     (child) => affected.has(child.id) || !stretchesCrossAxis(child, node)
@@ -155,7 +152,7 @@ function stretchChildrenToEffectiveWidth(
   const nextContentWidth = nextWidth - node.paddingLeft - node.paddingRight
   for (const child of graph.getChildren(node.id)) {
     if (
-      !participatesInIntrinsicSize(child) ||
+      !inLayoutFlow(child) ||
       !stretchesCrossAxis(child, node) ||
       Math.abs(child.width - oldContentWidth) >= 0.001
     ) {
