@@ -1,7 +1,13 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
+import {
+  createPatternSourceLookup,
+  resolvedPatternSourceIds
+} from '@open-pencil/scene-graph/paints'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { ResourceCache } from '#core/cache/resource'
+import { PatternTargets } from '#core/canvas/patterns/tiles'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { nextFrame } from '#core/editor/next-frame'
 import type { EditorEventName, EditorEvents } from '#core/editor/types'
@@ -68,6 +74,26 @@ function thumbnailKey({ nodeId, size }: LayerThumbnailRequest): string {
   return `${nodeId}@${size}`
 }
 
+function patternSourcesDrawnWith(graph: SceneGraph, rootId: string): Set<string> {
+  const findSource = createPatternSourceLookup(graph)
+  const sources = new Set<string>()
+  const visited = new Set<string>()
+  const pending = [rootId]
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+    const node = visited.has(id) ? undefined : graph.getNode(id)
+    visited.add(id)
+    if (!node) {
+      continue
+    }
+    for (const sourceId of resolvedPatternSourceIds(node, findSource)) {
+      sources.add(sourceId)
+      pending.push(sourceId)
+    }
+    appendAll(pending, node.childIds)
+  }
+  return sources
+}
+
 /**
  * Layer thumbnails drawn with the editor's renderer and kept until what they show changes. A layer
  * is drawn again only after an edit to it or to a layer inside it, once edits pause, never during
@@ -79,6 +105,7 @@ export class LayerThumbnails {
   private readonly idle: ResourceCache<string, LayerThumbnail | null>
   /** Thumbnail keys by the layer they show, watched or idle. */
   private readonly keysByNode = new Map<string, Set<string>>()
+  private readonly keysByPatternSource = new PatternTargets()
   /** Thumbnails that may be drawn as soon as there is time, in the order they were asked for. */
   private readonly due = new Set<string>()
   /** Edited thumbnails waiting for edits to pause, each with the earliest time it may be drawn. */
@@ -178,6 +205,7 @@ export class LayerThumbnails {
     this.watched.clear()
     this.idle.clear()
     this.keysByNode.clear()
+    this.keysByPatternSource.clear()
     this.due.clear()
     this.waiting.clear()
   }
@@ -201,20 +229,30 @@ export class LayerThumbnails {
   }
 
   private unindex(key: string): void {
+    this.keysByPatternSource.forgetTarget(key)
     const nodeId = key.slice(0, key.lastIndexOf('@'))
     const keys = this.keysByNode.get(nodeId)
     keys?.delete(key)
     if (keys?.size === 0) this.keysByNode.delete(nodeId)
   }
 
-  /** A change to `id` changes the thumbnail of every layer it lies in, itself included. */
+  /**
+   * A change to `id` changes the thumbnail of every layer it lies in, itself included, and of every
+   * layer that repeats one of those as a pattern.
+   */
   private layerChanged(id: string | null | undefined): void {
     if (!id || this.keysByNode.size === 0) return
     const graph = this.host.graph
     const seen = new Set<string>()
+    const repeatsPatterns = this.keysByPatternSource.targetCount > 0
     for (let nodeId: string | null = id; nodeId && !seen.has(nodeId);) {
       seen.add(nodeId)
       for (const key of this.keysByNode.get(nodeId) ?? []) this.invalidate(key)
+      if (repeatsPatterns) {
+        for (const key of this.keysByPatternSource.takeTargetsOf(nodeId)) {
+          this.invalidate(key)
+        }
+      }
       nodeId = graph.getNode(nodeId)?.parentId ?? null
     }
   }
@@ -310,6 +348,10 @@ export class LayerThumbnails {
     if (!entry) return
     entry.thumbnail = this.draw(entry.request)
     entry.stale = false
+    this.keysByPatternSource.forgetTarget(key)
+    for (const sourceId of patternSourcesDrawnWith(this.host.graph, entry.request.nodeId)) {
+      this.keysByPatternSource.add(sourceId, key)
+    }
     for (const listener of entry.listeners) listener(entry.thumbnail)
   }
 

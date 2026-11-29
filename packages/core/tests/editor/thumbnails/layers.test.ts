@@ -1,5 +1,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 
+import { addOutlineSource, patternOf } from '#core-tests/helpers/patterns'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { fontManager } from '@open-pencil/core/text'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -207,6 +209,38 @@ describe('layer thumbnails', () => {
     scheduler.advance()
 
     expect(drawn.at(-1)).toBeNull()
+  })
+
+  test('draw a layer again after an edit inside the pattern source it repeats', () => {
+    const { scheduler, frame, inner, other } = setUp()
+    const source = addOutlineSource(editor.graph, editor.state.currentPageId)
+    const outline = expectDefined(editor.graph.getChildren(source.id)[0], 'outline')
+    editor.graph.updateNode(inner.id, { fills: [patternOf(source.id)] })
+    const container = heard(frame)
+    const filled = heard(inner)
+    const unrelated = heard(other)
+    scheduler.advance()
+
+    editor.graph.updateNode(outline.id, { x: 1 })
+    scheduler.advance()
+
+    expect([container.drawn.length, filled.drawn.length, unrelated.drawn.length]).toEqual([2, 2, 1])
+  })
+
+  test('draw a layer again after an edit inside a source its pattern source repeats', () => {
+    const { scheduler, inner } = setUp()
+    const pageId = editor.state.currentPageId
+    const nested = addOutlineSource(editor.graph, pageId, { x: 500 })
+    const outline = expectDefined(editor.graph.getChildren(nested.id)[0], 'outline')
+    const source = addOutlineSource(editor.graph, pageId, { fills: [patternOf(nested.id)] })
+    editor.graph.updateNode(inner.id, { fills: [patternOf(source.id)] })
+    const { drawn } = heard(inner)
+    scheduler.advance()
+
+    editor.graph.updateNode(outline.id, { x: 1 })
+    scheduler.advance()
+
+    expect(drawn).toHaveLength(2)
   })
 
   test('draw every layer again when a font loads', async () => {
