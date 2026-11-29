@@ -1,5 +1,6 @@
 import type { ShaderRasterizer } from '@open-pencil/core'
-import { shaderFrameEncoding } from '@open-pencil/scene-graph/shaders'
+import { imageMimeType } from '@open-pencil/scene-graph/images'
+import { shaderFrameEncoding, type ShaderPreset } from '@open-pencil/scene-graph/shaders'
 
 /** Whether this browser can draw shaders, which need WebGPU. */
 export function canDrawShaders(): boolean {
@@ -8,6 +9,17 @@ export function canDrawShaders(): boolean {
   // without it.
   const gpu: unknown = Reflect.get(navigator, 'gpu')
   return gpu !== undefined
+}
+
+/** `preset` drawn over the image at `url`, stretched to the frame as the layer fills it. */
+export function withShaderInput(preset: ShaderPreset, url: string): ShaderPreset {
+  return {
+    ...structuredClone(preset),
+    components: [
+      { type: 'ImageTexture', props: { url, objectFit: 'fill' } },
+      ...structuredClone(preset.components)
+    ]
+  }
 }
 
 /**
@@ -39,7 +51,7 @@ export function createShaderRasterizer(): ShaderRasterizer | null {
   // Read through a call: `destroy` may run while a frame is drawn.
   const isDestroyed = () => destroyed
   return {
-    async render(preset, size) {
+    async render(preset, size, input) {
       const { createRendererFromJSON } = await import('shaders/core')
       if (isDestroyed()) return null
       const canvas = document.createElement('canvas')
@@ -47,7 +59,13 @@ export function createShaderRasterizer(): ShaderRasterizer | null {
       const ratio = window.devicePixelRatio || 1
       canvas.width = Math.max(1, Math.round(size.width / ratio))
       canvas.height = Math.max(1, Math.round(size.height / ratio))
-      const renderer = createRendererFromJSON(structuredClone(preset))
+      // A Shader effect's filters take in the layer, beneath them, as the library composes a
+      // filter over what its earlier siblings draw.
+      const inputURL = input
+        ? URL.createObjectURL(new Blob([new Uint8Array(input)], { type: imageMimeType(input) }))
+        : null
+      const drawn = inputURL ? withShaderInput(preset, inputURL) : structuredClone(preset)
+      const renderer = createRendererFromJSON(drawn)
       try {
         await renderer.initialize(canvas)
         // A still frame: the clocks stay at zero. The first frame only prepares the effects'
@@ -63,6 +81,7 @@ export function createShaderRasterizer(): ShaderRasterizer | null {
         return isDestroyed() ? null : bytes
       } finally {
         renderer.dispose()
+        if (inputURL) URL.revokeObjectURL(inputURL)
       }
     },
     destroy() {

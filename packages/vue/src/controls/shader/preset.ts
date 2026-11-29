@@ -13,6 +13,14 @@ export const DEFAULT_SHADER_EFFECT = 'Aurora'
 /** The preset a new shader paint starts with. */
 export const DEFAULT_SHADER_PRESET: ShaderPreset = { components: [{ type: DEFAULT_SHADER_EFFECT }] }
 
+/** What a new Shader effect draws its layer through: a filter that shows on any content. */
+export const DEFAULT_SHADER_FILTER = 'WaveDistortion'
+
+/** The preset a new Shader effect starts with. */
+export const DEFAULT_SHADER_FILTER_PRESET: ShaderPreset = {
+  components: [{ type: DEFAULT_SHADER_FILTER }]
+}
+
 /** `preset` with the effect `type` added on top, drawn with its default props. */
 export function addShaderEffect(preset: ShaderPreset, type: string): ShaderPreset {
   return { ...preset, components: [...preset.components, { type }] }

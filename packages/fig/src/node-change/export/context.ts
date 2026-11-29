@@ -360,7 +360,10 @@ export function bindKiwiEffects(
  * texture a grain.
  */
 export function createEffects(context: SceneNodeToKiwiContext, node: SceneNode): KiwiEffect[] {
-  return bindKiwiEffects(
+  // A Shader effect has no Figma form; its frame stands in for the layer instead
+  // (`shaderEffectFrameRecord`). Effects bind by their place in the layer's own list, so they
+  // are bound before it is left out.
+  const bound = bindKiwiEffects(
     context,
     node,
     node.effects.map((effect) => ({
@@ -375,6 +378,7 @@ export function createEffects(context: SceneNodeToKiwiContext, node: SceneNode):
       ...kiwiEffectKindFields(effect)
     }))
   )
+  return bound.filter((_, index) => node.effects[index]?.type !== 'SHADER')
 }
 
 /** The `.fig` name of each effect type. */
@@ -386,7 +390,9 @@ const KIWI_EFFECT_TYPE: Record<Effect['type'], KiwiEffect['type']> = {
   FOREGROUND_BLUR: 'FOREGROUND_BLUR',
   GLASS: 'GLASS',
   NOISE: 'NOISE',
-  TEXTURE: 'GRAIN'
+  TEXTURE: 'GRAIN',
+  // Never written: `createEffects` leaves Shader effects out.
+  SHADER: 'CUSTOM'
 }
 
 /**

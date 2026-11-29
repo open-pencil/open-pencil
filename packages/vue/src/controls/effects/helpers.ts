@@ -30,7 +30,8 @@ export const EFFECT_TYPES = [
   'FOREGROUND_BLUR',
   'NOISE',
   'TEXTURE',
-  'GLASS'
+  'GLASS',
+  'SHADER'
 ] as const satisfies readonly EffectType[]
 
 /** Read when asked, so the labels follow the language once its translations load. */
@@ -44,7 +45,8 @@ function effectLabels(): Record<(typeof EFFECT_TYPES)[number], string> {
     FOREGROUND_BLUR: panels.foregroundBlur,
     NOISE: panels.noise,
     TEXTURE: panels.texture,
-    GLASS: panels.glass
+    GLASS: panels.glass,
+    SHADER: panels.shader
   }
 }
 
@@ -53,8 +55,11 @@ export function effectOptions() {
   return EFFECT_TYPES.map((value) => ({ value, label: labels[value] }))
 }
 
-/** Effect types a layer holds one of at most, as in Figma. */
-const ONE_PER_LAYER: ReadonlySet<EffectType> = new Set<EffectType>(['GLASS', 'TEXTURE'])
+/**
+ * Effect types a layer holds one of at most: glass and texture, as in Figma, and a shader, whose
+ * frame stands in for the whole layer.
+ */
+const ONE_PER_LAYER: ReadonlySet<EffectType> = new Set<EffectType>(['GLASS', 'TEXTURE', 'SHADER'])
 
 /**
  * The effect types the row at `index` can switch to: a layer holds one glass and one texture at
@@ -226,6 +231,7 @@ export function createEffectControlActions(expandedIndex: Ref<number | null>) {
     } else if (was.type === 'NOISE') changes.noise = undefined
     if (type === 'TEXTURE') changes.texture = structuredClone(DEFAULT_TEXTURE)
     else if (was.type === 'TEXTURE') changes.texture = undefined
+    if (was.type === 'SHADER') changes.shader = undefined
     // Only a blur can be progressive; a blur changed to the other kind keeps its ramp.
     if (!isBlur(type) && was.progressive) changes.progressive = undefined
     if (!isShadow(type)) {

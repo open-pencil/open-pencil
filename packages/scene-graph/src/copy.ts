@@ -62,6 +62,7 @@ export function copyEffect(e: Effect): Effect {
   if (e.glass) copy.glass = { ...e.glass }
   if (e.noise) copy.noise = structuredClone(e.noise)
   if (e.texture) copy.texture = structuredClone(e.texture)
+  if (e.shader) copy.shader = { ...e.shader }
   if (e.progressive) {
     copy.progressive = {
       startRadius: e.progressive.startRadius,

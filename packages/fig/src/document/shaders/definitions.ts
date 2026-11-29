@@ -1,8 +1,8 @@
 import type { AssetRef, CodeComponentId, NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 
-import { forEachOverrideRecord } from '../instance-overrides/types'
-import { vectorStyleTable } from './style-dependencies'
+import { forEachOverrideRecord } from '#fig/instance-overrides/types'
+import { vectorStyleTable } from '../style-dependencies'
 
 interface ShaderPaint {
   type?: string

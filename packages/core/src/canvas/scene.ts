@@ -11,7 +11,7 @@ import { nodeOrientationMatrix, projectedNode } from '#core/geometry'
 import { drawnLayerBlurReach, mapVisualBounds } from '#core/geometry/render-bounds'
 import { fontManager } from '#core/text/font/manager'
 
-import { needsIsolatedBlendLayer, restoreBlendedLayer, saveBlendedLayer } from './blend/modes'
+import { needsIsolatedBlendLayer, saveBlendedLayer } from './blend/modes'
 import { blurredContent, layerBlurFilter } from './blur/layer'
 import { renderBooleanOperation } from './boolean'
 import { renderLeafWithEffects } from './effects'
@@ -19,6 +19,7 @@ import { drawVectorMultiStyleFills, paintFills } from './fills/paint'
 import { applyLayerMotion, heldBackByMotion, layerMotionOffset } from './layer-motion'
 import { drawLayoutGrids } from './layout-grids'
 import { renderMaskedChildIds } from './masks'
+import { closeNodeLayers } from './node-layers'
 import { withNoiseEffects } from './noise/render'
 import { drawShapeThroughNodePicture } from './renderer/node-pictures'
 import type { SkiaRenderer, RenderOverlays } from './renderer/skia'
@@ -49,6 +50,7 @@ import {
   renderText
 } from './text/draw/text'
 import { stickyPlaceholderNode } from './text/placeholder'
+import { drawShaderEffectFrame } from './shader-effect'
 import { beginTexture, endTexture, visibleTexture } from './texture/render'
 
 function drawVisibleFills(
@@ -415,6 +417,10 @@ export function renderNode(
   // A frame or group's texture roughens what it and its children draw, not its shadows, and its
   // noise grains the roughened result and its inner shadows, as in Figma. A shape does both itself.
   const container = isLayerContainer(node)
+  if (drawShaderEffectFrame(r, canvas, graph, node)) {
+    closeNodeLayers(r, canvas, needsNodeLayer, layerBlur)
+    return
+  }
   const texture = container ? visibleTexture(node) : undefined
   const drawContent = () => {
     const textureSaves = texture ? beginTexture(r, canvas, node, texture) : 0
@@ -438,20 +444,7 @@ export function renderNode(
   }
   if (container) withNoiseEffects(r, canvas, node, graph, drawContent)
   else drawContent()
-
-  if (layerBlur) {
-    canvas.restore()
-    // Exit guard: ensure shared paint is in clean state
-    r.effectLayerPaint.setImageFilter(null)
-    r.effectLayerPaint.setColorFilter(null)
-    r.effectLayerPaint.setBlendMode(r.ck.BlendMode.SrcOver)
-  }
-  if (needsNodeLayer) {
-    restoreBlendedLayer(canvas)
-    r.opacityPaint.setAlphaf(1)
-    r.opacityPaint.setBlendMode(r.ck.BlendMode.SrcOver)
-  }
-  canvas.restore()
+  closeNodeLayers(r, canvas, needsNodeLayer, layerBlur)
 }
 
 function makeNodeRRect(r: SkiaRenderer, node: SceneNode, radius: number): Float32Array {

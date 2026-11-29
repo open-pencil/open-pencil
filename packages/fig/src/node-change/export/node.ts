@@ -69,6 +69,7 @@ import { writeOwnInstanceName } from './instance-name'
 import { mergeOverrides, serializeRuntimePropertyOverrides } from './override-claims'
 import { boundPropertyGuid, variantPropertyCopies, writtenSetProperties } from './property-copies'
 import { exportedNode } from './resolved-bindings'
+import { shaderEffectFrameRecord, withShaderEffectPlacement } from './shader-effects'
 import { hiddenSlotAssignments, slotDefinitionFields } from './slots'
 import { serializeText } from './text'
 import { applyVariableModes } from './variable-modes'
@@ -1057,7 +1058,7 @@ export function sceneNodeToKiwiWithContext(
   localIdCounter: { value: number },
   context: SceneNodeToKiwiContext
 ): KiwiNodeChange[] {
-  const node = nodeToSerialize(context, source)
+  const node = withShaderEffectPlacement(nodeToSerialize(context, source))
   const guid = getOrCreateNodeGuid(context, node.id, localIdCounter) ?? {
     sessionID: 1,
     localID: localIdCounter.value++
@@ -1127,5 +1128,27 @@ export function sceneNodeToKiwiWithContext(
     for (const record of context.sceneNodeToKiwi(children[i], guid, i, localIdCounter, context))
       result.push(record)
   }
+  const frame = shaderEffectFrameRecord(
+    context,
+    node,
+    nc,
+    nextSiblingOrderKey(context, node, childIndex),
+    localIdCounter
+  )
+  if (frame) result.push(frame)
   return result
+}
+
+/** The order key of the layer just above `node`, which a record placed above it goes below. */
+function nextSiblingOrderKey(
+  context: SceneNodeToKiwiContext,
+  node: SceneNode,
+  childIndex: number
+): string | null {
+  const siblings = node.parentId
+    ? context.graph.getChildren(node.parentId).filter((child) => !child.internalOnly)
+    : []
+  const at = siblings.findIndex((sibling) => sibling.id === node.id)
+  const next = at === -1 ? undefined : siblings[at + 1]
+  return next ? exportOrderKey(context, next, childIndex + 1) : null
 }

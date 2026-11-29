@@ -17,7 +17,7 @@ import {
   parsePrimaryAxisAlign
 } from '@open-pencil/scene-graph/layout'
 import type { Color, Size } from '@open-pencil/scene-graph/primitives'
-import { withShaderPaints, type ShaderPaint } from '@open-pencil/scene-graph/shaders'
+import type { ShaderPaint } from '@open-pencil/scene-graph/shaders'
 import type { JSONObject } from '@open-pencil/std/json'
 
 import { DESIGN_JSX_STYLE_KEYS, designJSXProp } from '../definitions'
@@ -38,7 +38,7 @@ import {
   readLayerProps,
   type LayerProps
 } from '../schema'
-import { applyEffectOverrides } from './effects'
+import { applyEffectOverrides, withLayerShaders } from './effects'
 import { fillFromValue, isColor, isFillValue } from './fills'
 import { applyStateOverrides } from './state'
 import { applyStrokeOverrides } from './strokes'
@@ -189,7 +189,7 @@ function setFills(
   if (fills.length === 0) return
   o.fills = fills
   if (shaders.length > 0)
-    o.pluginData = withShaderPaints({ pluginData: o.pluginData ?? [] }, fills, shaders)
+    o.pluginData = withLayerShaders(o, shaders)
 }
 
 function applyFillOverride(

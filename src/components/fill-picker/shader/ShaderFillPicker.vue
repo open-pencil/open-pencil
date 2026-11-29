@@ -11,6 +11,7 @@ import { canDrawShaders } from '@open-pencil/vue/canvas/surface'
 import {
   addShaderEffect,
   DEFAULT_SHADER_EFFECT,
+  DEFAULT_SHADER_FILTER,
   moveShaderEffect,
   parseShaderPreset,
   removeShaderEffect,
@@ -32,14 +33,20 @@ import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import AppCombobox from '@/components/ui/select/AppCombobox.vue'
 
 /**
- * Edits a shader paint's preset as the properties panel edits effects: a list of the shader's
- * effects, top first, each with its type and settings, reordered by dragging; and the preset as
- * JSON, which also takes a preset copied from shaders.com.
+ * Edits a shader's preset as the properties panel edits effects: a list of the shader's effects,
+ * top first, each with its type and settings, reordered by dragging; and the preset as JSON,
+ * which also takes a preset copied from shaders.com.
  */
-const { preset, preview = null } = defineProps<{
+const {
+  preset,
+  preview = null,
+  filters = false
+} = defineProps<{
   preset: ShaderPreset
   /** The shader's saved frame, shown above its effects as an image fill shows its image. */
   preview?: string | null
+  /** Whether it is a Shader effect's, which offers only effects that change the layer beneath. */
+  filters?: boolean
 }>()
 const emit = defineEmits<{ update: [preset: ShaderPreset] }>()
 const panels = useMessages('panels')
@@ -54,12 +61,14 @@ onMounted(async () => {
 const effectsByName = computed(() => new Map(catalog.value.map((effect) => [effect.name, effect])))
 
 const effectOptions = computed(() =>
-  catalog.value.map((effect) => ({
-    value: effect.name,
-    label: shaderEffectLabel(effect.name),
-    group: effect.category,
-    description: effect.description
-  }))
+  catalog.value
+    .flatMap((effect) => (filters && !effect.filter ? [] : [effect]))
+    .map((effect) => ({
+      value: effect.name,
+      label: shaderEffectLabel(effect.name),
+      group: effect.category,
+      description: effect.description
+    }))
 )
 
 /** The effects top first, as the panel lists layers: the last one drawn is on top. */
@@ -77,7 +86,7 @@ const rows = computed(() =>
 const expanded = ref<number | null>(null)
 
 function add() {
-  emit('update', addShaderEffect(preset, DEFAULT_SHADER_EFFECT))
+  emit('update', addShaderEffect(preset, filters ? DEFAULT_SHADER_FILTER : DEFAULT_SHADER_EFFECT))
   expanded.value = preset.components.length
 }
 

@@ -237,7 +237,12 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   /** Which of an icon path's paints its icon's color sets, on each path the source drew in it. */
   iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema),
   /** One entry per paint that draws a shader, matched to its image paint by the frame's hash. */
-  shader: jsonPluginDataField('shader', 'content', shaderPaintSchema)
+  shader: jsonPluginDataField('shader', 'content', shaderPaintSchema),
+  /**
+   * Marks the layer a `.fig` writes for Figma to stand in for one a Shader effect draws, showing
+   * its frame; reading the file back removes it.
+   */
+  shaderFrame: jsonPluginDataField('shaderFrame', 'format', v.literal(true))
 } satisfies Record<string, PluginDataKey>
 
 const NOT_CONTENT = Object.values(OPEN_PENCIL_PLUGIN_DATA).filter(

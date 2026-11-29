@@ -352,6 +352,15 @@ export interface TextureEffectParams {
   seed?: number
 }
 
+/**
+ * A Shader effect draws the layer through a shader that changes what it is given, such as a blur
+ * or a ripple: `image` is the frame it last drew, which the layer's shader entry of that image
+ * names with its preset (`OPEN_PENCIL_PLUGIN_DATA.shader`), as a shader fill's image does.
+ */
+export interface ShaderEffectParams {
+  image: string
+}
+
 export interface Effect {
   type:
     | 'DROP_SHADOW'
@@ -362,6 +371,7 @@ export interface Effect {
     | 'GLASS'
     | 'NOISE'
     | 'TEXTURE'
+    | 'SHADER'
   color: Color
   offset: Vector
   radius: number
@@ -377,6 +387,8 @@ export interface Effect {
   noise?: NoiseEffectParams
   /** Set on a `TEXTURE` effect, and only there. */
   texture?: TextureEffectParams
+  /** Set on a `SHADER` effect, and only there. */
+  shader?: ShaderEffectParams
 }
 
 export type ConstraintType = 'MIN' | 'CENTER' | 'MAX' | 'STRETCH' | 'SCALE'

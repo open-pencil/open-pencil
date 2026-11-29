@@ -77,6 +77,7 @@ export {
   innerShadow,
   layerBlur,
   noise,
+  shaderEffect,
   texture,
   type BlurEffectOptions,
   type EffectColor,
@@ -84,6 +85,8 @@ export {
   type NoiseEffectOptions,
   type NoiseSize,
   type ShadowEffectOptions,
+  type ShaderEffectOptions,
+  type ShaderEffectValue,
   type TextureEffectOptions
 } from './helpers/effects'
 

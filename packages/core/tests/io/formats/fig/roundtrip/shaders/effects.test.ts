@@ -1,0 +1,111 @@
+import { beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+
+import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { parseFigBuffer } from '@open-pencil/fig'
+import { initCodec } from '@open-pencil/kiwi/fig/codec'
+import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
+import { OPEN_PENCIL_PLUGIN_ID } from '@open-pencil/scene-graph/plugin-data'
+import {
+  createShaderEffect,
+  shaderOfEffect,
+  withShaderPaints,
+  type ShaderPreset
+} from '@open-pencil/scene-graph/shaders'
+import { expectDefined } from '@open-pencil/test-support/assert'
+import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
+
+setDefaultTimeout(60_000)
+
+const PRESET: ShaderPreset = { components: [{ type: 'WaveDistortion' }] }
+const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 7])
+const SHADOW: Effect = {
+  type: 'DROP_SHADOW',
+  color: { r: 0, g: 0, b: 0, a: 0.25 },
+  offset: { x: 0, y: 4 },
+  radius: 4,
+  spread: 0,
+  visible: true
+}
+
+beforeAll(initCodec)
+
+/** A card drawn through a Shader effect between a shadow and an inner shadow, its frame drawn. */
+function card(frameDrawn = true) {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const parent = graph.createNode('FRAME', page, {
+    name: 'Stack',
+    width: 200,
+    height: 200,
+    layoutMode: 'VERTICAL'
+  })
+  const { effect, shader } = createShaderEffect(PRESET)
+  if (frameDrawn) graph.images.set(shader.image, PNG)
+  const effects = [SHADOW, effect, { ...SHADOW, type: 'INNER_SHADOW' as const }]
+  const node = graph.createNode('RECTANGLE', parent.id, {
+    name: 'Card',
+    width: 120,
+    height: 80,
+    opacity: 0.8,
+    effects
+  })
+  graph.updateNode(node.id, { pluginData: withShaderPaints(node, [], [shader], effects) })
+  graph.createNode('RECTANGLE', parent.id, { name: 'Below', width: 10, height: 10 })
+  return graph
+}
+
+test('a .fig shows Figma a Shader effect as its frame over the layer, which keeps its place', async () => {
+  const { nodeChanges } = parseFigBuffer((await exportFigFile(card())).slice().buffer)
+  const layer = expectDefined(
+    nodeChanges.find((record) => record.name === 'Card' && !record.locked)
+  )
+  const frame = expectDefined(nodeChanges.find((record) => record.name === 'Card' && record.locked))
+  const below = expectDefined(nodeChanges.find((record) => record.name === 'Below'))
+  expect(layer.opacity).toBe(0)
+  expect(layer.effects?.map((effect) => effect.type)).toEqual(['DROP_SHADOW', 'INNER_SHADOW'])
+  expect(frame.opacity).toBeCloseTo(0.8)
+  expect(frame).toMatchObject({
+    type: 'RECTANGLE',
+    stackPositioning: 'ABSOLUTE',
+    size: layer.size,
+    transform: layer.transform,
+    parentIndex: { guid: layer.parentIndex?.guid }
+  })
+  expect(frame.fillPaints?.map((paint) => paint.type)).toEqual(['IMAGE'])
+  expect(frame.effects?.map((effect) => effect.type)).toEqual(['DROP_SHADOW'])
+  expect(frame.pluginData?.some((entry) => entry.pluginID === OPEN_PENCIL_PLUGIN_ID)).toBe(true)
+  // Just above the layer, and below the next one.
+  const position = (record: typeof layer) => record.parentIndex?.position ?? ''
+  expect(position(layer) < position(frame) && position(frame) < position(below)).toBe(true)
+})
+
+test('reading the .fig back puts the Shader effect back and drops the frame standing in', async () => {
+  const read = await parseFigFile((await exportFigFile(card())).slice().buffer)
+  const cards = collectAllNodes(read).filter((node) => node.name === 'Card')
+  expect(cards).toHaveLength(1)
+  const [node] = cards
+  expect(node.opacity).toBeCloseTo(0.8)
+  expect(node.effects.map((effect) => effect.type)).toEqual([
+    'DROP_SHADOW',
+    'SHADER',
+    'INNER_SHADOW'
+  ])
+  const shader = expectDefined(shaderOfEffect(node, node.effects[1]))
+  expect(shader.preset).toEqual(PRESET)
+  expect(shader.baked).toBeUndefined()
+  expect(read.images.get(shader.image)).toEqual(PNG)
+})
+
+test('a Shader effect whose frame was never drawn still comes back from a .fig', async () => {
+  const bytes = await exportFigFile(card(false))
+  const { nodeChanges } = parseFigBuffer(bytes.slice().buffer)
+  expect(nodeChanges.filter((record) => record.name === 'Card')).toHaveLength(1)
+  const read = await parseFigFile(bytes.slice().buffer)
+  const node = expectDefined(collectAllNodes(read).find((candidate) => candidate.name === 'Card'))
+  expect(node.opacity).toBeCloseTo(0.8)
+  expect(node.effects.map((effect) => effect.type)).toEqual([
+    'DROP_SHADOW',
+    'SHADER',
+    'INNER_SHADOW'
+  ])
+})

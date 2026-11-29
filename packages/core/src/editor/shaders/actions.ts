@@ -2,7 +2,9 @@ import { pick } from 'es-toolkit'
 
 import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
 import {
+  createShaderEffect,
   createShaderPaint,
+  shaderOfEffect,
   shaderOfPaint,
   withShaderPaints,
   type ShaderPreset
@@ -66,7 +68,22 @@ export function createShaderActions(ctx: EditorContext, nodes: NodeActions) {
         : node.strokes
     nodes.updateNodeWithUndo(nodeId, {
       [list]: list === 'fills' ? fills : strokes,
-      pluginData: withShaderPaints(node, [...fills, ...strokes], [shader])
+      pluginData: withShaderPaints(node, [...fills, ...strokes], [shader], node.effects)
+    })
+  }
+
+  function setNodeShaderEffect(nodeId: string, index: number, preset: ShaderPreset): void {
+    const node = ctx.graph.getNode(nodeId)
+    const previous = node?.effects.at(index)
+    if (!node || !previous) return
+    const existing = shaderOfEffect(node, previous)
+    const { effect, shader } = existing
+      ? { effect: previous, shader: { image: existing.image, preset: structuredClone(preset) } }
+      : createShaderEffect(preset)
+    const effects = replaceAt(node.effects, index, { ...effect, visible: previous.visible })
+    nodes.updateNodeWithUndo(nodeId, {
+      effects,
+      pluginData: withShaderPaints(node, [...node.fills, ...node.strokes], [shader], effects)
     })
   }
 
@@ -89,5 +106,19 @@ export function createShaderActions(ctx: EditorContext, nodes: NodeActions) {
     }
   }
 
-  return { setShaderPaint }
+  /**
+   * Makes effect `index` on each of `nodeIds` draw its layer through `preset`, as one undo step: a
+   * Shader effect keeps its image and takes the new preset, any other effect becomes a new one.
+   * Frames are drawn once the edit settles.
+   */
+  function setShaderEffect(nodeIds: readonly string[], index: number, preset: ShaderPreset): void {
+    ctx.undo.beginBatch('Set shader effect')
+    try {
+      for (const id of nodeIds) setNodeShaderEffect(id, index, preset)
+    } finally {
+      ctx.undo.commitBatch()
+    }
+  }
+
+  return { setShaderPaint, setShaderEffect }
 }
