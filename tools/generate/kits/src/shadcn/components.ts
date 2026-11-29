@@ -29,6 +29,8 @@ export const SHADCN_COMPONENTS = [
   'separator',
   'skeleton',
   'slider',
+  // Toasts, which some examples show when clicked.
+  'sonner',
   'spinner',
   'switch',
   'table',
