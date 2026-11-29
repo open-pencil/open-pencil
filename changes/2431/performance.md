@@ -1,1 +1,1 @@
-- The desktop app is smaller to download: release builds strip symbols and optimize across crates again, taking the macOS binary from about 36 to 24 MiB (#2431).
+- The desktop app is smaller to download: release builds strip symbols and optimize across crates again (#2431).
