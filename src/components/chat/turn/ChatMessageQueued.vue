@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useAIMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { QueuedMessage } from '@/app/ai/chat/queue'
 import ChatReferenceText from '@/components/chat/reference/ChatReferenceText.vue'
@@ -12,7 +12,7 @@ const { message, steers } = defineProps<{
   steers: boolean
 }>()
 const emit = defineEmits<{ remove: [] }>()
-const ai = useAIMessages()
+const ai = useMessages('ai')
 </script>
 
 <template>
@@ -22,11 +22,11 @@ const ai = useAIMessages()
     :data-kind="message.kind"
   >
     <div
-      class="max-w-[85%] rounded-xl rounded-br-md border border-dashed border-accent/60 px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-muted"
+      class="max-w-[85%] rounded-xl rounded-ee-md border border-dashed border-accent/60 px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-muted"
     >
       <ChatReferenceText :text="message.submission.displayText" />
     </div>
-    <div class="flex items-center gap-1 text-[10px] text-muted">
+    <div class="flex items-center gap-1 text-3xs text-muted">
       <span>{{ message.kind === 'steer' && steers ? ai.queuedSteer : ai.queuedFollowUp }}</span>
       <IconButton :label="ai.removeQueuedMessage" size="xs" @click="emit('remove')">
         <icon-lucide-x class="size-3" />

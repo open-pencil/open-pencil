@@ -1,7 +1,5 @@
 import { count, params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 /** Copy for OpenPencil Cloud inside the editor: connecting, sharing, syncing, and Home. */
 export const cloudMessageDefaults = {
   productName: 'OpenPencil Cloud',
@@ -49,16 +47,27 @@ export const cloudMessageDefaults = {
   errorNotCloudHeading: 'This isn’t an OpenPencil Cloud server',
   errorNotCloudDescription:
     'The address answered, but not as OpenPencil Cloud. Ask your team for the right one.',
-  errorOutdatedHeading: 'This server needs an update',
-  errorOutdatedDescription: 'It runs an older version of OpenPencil Cloud than this app supports.',
+  errorServerOutdatedHeading: 'This server needs an update',
+  errorServerOutdatedDescription:
+    'It runs an older version of OpenPencil Cloud than this app supports.',
+  errorEditorOutdatedHeading: 'Update OpenPencil to use this server',
+  errorEditorOutdatedDescription: 'This server needs a newer version of OpenPencil than this one.',
+  editorOutdatedBanner: params(
+    '{host} needs a newer version of OpenPencil. Update to keep working with your files there.'
+  ),
+  updateOpenPencil: 'Update OpenPencil',
+  movingBanner: params(
+    'OpenPencil is moving to {host} on {date}. Files kept in this browser stay here: save them to Cloud or download them first.'
+  ),
+  movingOpen: 'Open in Cloud',
   errorDeniedHeading: 'Sign-in was denied',
   errorDeniedDescription: 'The request was turned down in the browser. Start again to sign in.',
   errorExpiredHeading: 'The code expired',
   errorExpiredDescription: 'It wasn’t approved in time. Start again to get a new one.',
   errorSignInFailedHeading: 'Couldn’t sign in',
   errorSignInFailedDescription: 'The server didn’t finish signing you in. Try again in a moment.',
-  continueWithGoogle: 'Continue with Google',
-  continueWithApple: 'Continue with Apple',
+  /** A sign-in provider's button; `provider` is its name, such as Google. */
+  continueWith: params('Continue with {provider}'),
   continueWithEmail: 'Continue with email',
   signInNoteDesktop: 'Your browser opens to finish signing in, then you come back here.',
   signInNoteBrowser: 'You come back to this tab after signing in.',
@@ -110,7 +119,8 @@ export const cloudMessageDefaults = {
   saveStorageGroup: 'Storage',
   saveName: 'Name',
   saveQuotaHeading: 'This workspace is out of space',
-  saveQuotaDescription: 'Free some space or choose another workspace.',
+  saveQuotaOwnerDescription:
+    'Its owner’s plan is full across all their workspaces. Free some space, or choose a workspace someone else owns.',
   saveOfflineHeading: 'You’re offline',
   saveOfflineDescription:
     'Connect to the internet to save to Cloud. Nothing has changed on this device.',
@@ -147,6 +157,8 @@ export const cloudMessageDefaults = {
   shareAnyoneWithLink: 'Anyone with the link',
   shareLinkDetail: 'Anyone who has the link can open this file without signing in.',
   shareLinkSignInDetail: 'Anyone who has the link can open this file after signing in here.',
+  shareLinkGuestViewDetail:
+    'Anyone who has the link can view this file without signing in, and edit it after signing in here.',
   shareRestrictedDetail: 'Only the people and workspace above can open this file.',
   shareRestrictedNoLinksDetail:
     'Only the people and workspace above can open this file. Links are turned off for this workspace.',
@@ -157,6 +169,10 @@ export const cloudMessageDefaults = {
   shareResetLink: 'Reset link',
   shareLinkCopied: 'Link copied',
   shareCopyLink: 'Copy link',
+  shareCopyEmbed: 'Copy embed code',
+  shareEmbedCopied: 'Embed code copied',
+  shareEmbedTip:
+    'Shows this file in another site’s page, view only. Anyone who sees the code can open the file.',
   shareSendLink: 'Share link',
   shareLoadFailed: 'Couldn’t load who has access. Check your connection and try again.',
   shareChangeFailed: 'That change didn’t go through. Try again in a moment.',
@@ -183,6 +199,27 @@ export const cloudMessageDefaults = {
 
   // Status
   statusViewOnlyDetail: 'You can look around and follow others; your changes won’t reach anyone.',
+  statusStorageFull: 'Storage full',
+  statusStorageFullDetail:
+    'The owner of this file has used all their storage, so it’s view only until space is freed or their plan grows. It can still be opened, downloaded, and deleted.',
+  statusManagePlan: 'Manage plan',
+  storageFullTitle: params('“{name}” is view only'),
+  notifyConflict: 'Cloud conflicts',
+  notifyConflictHint: 'An open Cloud file was changed in two places and needs you to choose.',
+  notifyStorageFull: 'Cloud storage full',
+  notifyStorageFullHint: 'An open Cloud file became view only because its owner’s storage is full.',
+  // Keeping a file without an account
+  draftHeading: 'Keep this file',
+  draftDescription: params<{ host: string }>(
+    'Sign up on {host} to keep it in the cloud and open it anywhere, or save it to this computer.'
+  ),
+  draftSignUp: 'Sign up',
+  draftSignIn: 'Sign in',
+  draftSaveOnDevice: 'Save to this computer',
+  draftKeepFailed: 'Couldn’t keep this file while you sign up. Save it to this computer instead.',
+  statusGuestDetail: 'You’re viewing as a guest; your changes won’t reach anyone.',
+  statusGuestCanEditDetail: 'You’re viewing as a guest. Sign in to edit this file.',
+  signInToEdit: 'Sign in to edit',
   statusNotLive: 'Not editing live',
   statusNotLiveDetail:
     'The server ended this tab’s live session, so edits no longer pass between it and others. Rejoin to see the latest version.',
@@ -254,7 +291,6 @@ export const cloudMessageDefaults = {
   deleteWorkspaceHeading: params('Delete {workspace}?'),
   deleteWorkspaceDescription:
     'Everyone loses access and its invitations stop working. Only an empty workspace can be deleted.',
-  deleteWorkspaceTypeName: params('To confirm, type “{workspace}”.'),
   dangerZone: 'Danger zone',
   leaveWorkspaceShort: 'Leave',
   deleteWorkspaceShort: 'Delete',
@@ -282,6 +318,10 @@ export const cloudMessageDefaults = {
   settingsSignedOut: 'Signed out',
   settingsWaitingForApproval: 'Waiting for an administrator to approve your account',
   settingsAccessClosed: 'An administrator declined or removed your access',
+  settingsConfirmTwoStep: 'Confirm it’s you with your second step to keep using this server',
+  settingsConfirm: 'Confirm',
+  settingsAcceptTerms: 'Accept this server’s terms to keep using it',
+  settingsReviewTerms: 'Review terms',
   settingsOptionsFor: params('Options for {host}'),
   settingsAccountAndSecurity: 'Account and security',
   settingsShowOnHome: 'Show on Home',
@@ -308,13 +348,35 @@ export const cloudMessageDefaults = {
   homeSharedWithYou: 'Shared with you',
   homeSharedSubtitle: 'Files people invited you to',
   homeSharedBy: params('Shared by {name}'),
+  homeTrash: 'Trash',
+  homeTrashSubtitle: 'Deleted files you can still restore',
+  homeTrashEmpty: 'Trash is empty',
+  homeTrashEmptyDescription:
+    'Files deleted from your workspaces wait here for a while, so you can restore them.',
+  homeTrashLoadFailed: 'Couldn’t load Trash',
+  homeTrashDeleted: params('{workspace} · Deleted {when}'),
+  homeTrashDeletedBy: params('{workspace} · Deleted {when} by {name}'),
+  homeTrashDaysLeft: count({ one: '{count} day left', many: '{count} days left' }),
+  homeTrashRestore: 'Restore',
+  homeTrashRestored: params('“{name}” is back in {workspace}.'),
+  homeTrashRestoreFailed: params('Couldn’t restore “{name}”. It may be gone for good already.'),
+  homeTrashDeleteForever: 'Delete forever',
+  homeTrashDeleteForeverHeading: params('Delete “{name}” forever?'),
+  homeTrashDeleteForeverDescription:
+    'It’s deleted with its version history, for everyone, and stops counting toward your storage. This can’t be undone.',
+  homeTrashDeleteForeverFailed: params(
+    'Couldn’t delete “{name}” forever. If it’s still in Trash, try again.'
+  ),
+  homeTrashMoveDescription:
+    'It moves to Trash for everyone who can open it. You can restore it from there for a while.',
   homeSignIn: 'Sign in…',
   homeStorage: 'Storage',
   homeStorageSettings: 'Storage settings',
   homeCloudOnHost: params('OpenPencil Cloud · {host}'),
   homeUsageUsed: params('{used} used'),
   homeUsageOf: params('{used} of {total}'),
-  homeWorkspaceStorage: params('Workspace storage, {usage}'),
+  // Every workspace an account owns shares its plan's storage, so this counts all of them.
+  homeOwnerStorage: params('Storage on the owner’s plan, {usage}'),
   homeView: 'View',
   homeGrid: 'Grid',
   homeList: 'List',
@@ -346,7 +408,20 @@ export const cloudMessageDefaults = {
   syncConflict: 'Edited elsewhere too — choose which version to keep',
   syncError: 'Could not upload changes',
   shareLinkFailed: 'This link doesn’t open a document. Ask for a new one.',
+  communityLinkFailed: 'This document isn’t in the gallery any more.',
+  communityBanner: 'A community example, open read-only.',
+  communitySaveCopy: 'Save a copy',
+  creditsLowBanner: 'Your AI credits are running low.',
+  creditsOutBanner: 'You’re out of AI credits.',
+  creditsOutUntilBanner: params('You’re out of AI credits until {date}.'),
+  creditsBuy: 'Buy credits',
+  creditsAskOwner: 'Ask the workspace owner to buy more.',
+  savePublicLabel: 'Public',
+  savePublicHeading: 'Anyone can open what you save here',
+  savePublicDescription:
+    'This workspace is the server’s community gallery, so saving to it publishes the document.',
   documentLinkFailed: 'Couldn’t open this document. Ask its owner for access.',
+  commentLinkFailed: 'Couldn’t find this comment. It may have been deleted.',
   documentLinkUnknownServer: params('Sign in to {host} first to open this link.'),
   shareOpenedInBrowser: 'Opened in the browser',
   openInDesktopApp: 'Open in the desktop app',
@@ -375,7 +450,24 @@ export const cloudMessageDefaults = {
   versionsFailed: 'Couldn’t load the version history.',
   versionFailed: 'Couldn’t open this version.',
   versionChangeFailed: 'Couldn’t change the version history.',
+  reportFile: 'Report this file',
+  reportDescription: params(
+    'Tell the administrators of {host} what’s wrong with it. Only they see your report.'
+  ),
+  reportReason: 'What’s wrong',
+  reportReasonSpam: 'Spam or phishing',
+  reportReasonIllegal: 'Illegal content',
+  reportReasonCopyright: 'Copyright',
+  reportReasonHarassment: 'Harassment',
+  reportReasonOther: 'Something else',
+  reportDetails: 'Details',
+  reportDetailsPlaceholder: 'What should an administrator look at?',
+  reportEmail: 'Your email (optional)',
+  reportEmailHint: 'Only so an administrator can reply.',
+  reportSend: 'Send report',
+  reportSent: 'Report sent. Thank you.',
+  reportFailed: 'The report didn’t go through. Try again later.',
+  reportTooMany: 'This file can’t take more reports today. Try again tomorrow.',
+  reportEmailInvalid: 'Enter an email address, or leave it empty.',
   versionCopyName: params('{name} (copy)')
 } as const
-
-export const cloudMessages = i18n('cloud', cloudMessageDefaults)

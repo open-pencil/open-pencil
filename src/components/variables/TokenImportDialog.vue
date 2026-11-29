@@ -13,7 +13,7 @@ import {
   type TokenImportOptions
 } from '@open-pencil/core/io/formats/design-tokens'
 import { isLibraryCollection } from '@open-pencil/scene-graph'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
@@ -31,7 +31,8 @@ const emit = defineEmits<{ imported: [result: TokenImportResult] }>()
 const open = defineModel<boolean>('open', { default: false })
 
 const store = useEditorStore()
-const { variables, common } = useI18n()
+const variables = useMessages('variables/panel')
+const common = useMessages('common')
 
 const options = ref<TokenImportOptions | null>(null)
 watch(
@@ -78,9 +79,7 @@ const livePlan = computed(() => {
 const plan = useHeldContent(livePlan, open)
 const liveCollections = computed(() => {
   void store.state.sceneVersion
-  return [...store.graph.variableCollections.values()].filter(
-    (collection) => !isLibraryCollection(collection)
-  )
+  return store.graph.getLiveCollections().filter((collection) => !isLibraryCollection(collection))
 })
 const existingCollections = useHeldContent(liveCollections, open)
 const styleCount = computed(
@@ -192,8 +191,6 @@ function importTokens() {
     size="md"
     :heading="variables.importDesignTokens"
     :description="variables.importTokensDescription"
-    :close-label="common.close"
-    :ui="{ footer: 'justify-between' }"
     data-test-id="variables-import-dialog"
   >
     <div class="flex flex-col gap-3 text-xs">
@@ -218,7 +215,11 @@ function importTokens() {
         >
           <div class="grid grid-cols-[minmax(0,1fr)_auto_10rem] items-center gap-2 px-3 py-1">
             <span class="truncate font-medium text-surface">{{ collection.name }}</span>
-            <icon-lucide-arrow-right class="size-3 text-muted" aria-hidden="true" />
+            <icon-lucide-arrow-right
+              data-direction="reading"
+              class="size-3 text-muted"
+              aria-hidden="true"
+            />
             <AppSelect
               :model-value="targetValue(options.collections[index].target)"
               :options="collectionOptions()"
@@ -230,10 +231,14 @@ function importTokens() {
             <div
               v-for="(mode, modeIndex) in collection.modes"
               :key="`${modeIndex}:${mode.name}`"
-              class="grid grid-cols-[minmax(0,1fr)_auto_10rem] items-center gap-2 py-1 pr-3 pl-6"
+              class="grid grid-cols-[minmax(0,1fr)_auto_10rem] items-center gap-2 py-1 pe-3 ps-6"
             >
               <span class="truncate text-muted">{{ mode.name }}</span>
-              <icon-lucide-arrow-right class="size-3 text-muted" aria-hidden="true" />
+              <icon-lucide-arrow-right
+                data-direction="reading"
+                class="size-3 text-muted"
+                aria-hidden="true"
+              />
               <AppSelect
                 :model-value="targetValue(options.collections[index].modes[modeIndex])"
                 :options="modeOptions(index)"
@@ -277,24 +282,24 @@ function importTokens() {
       </AppCollapsible>
     </div>
 
-    <template #footer>
+    <template #footer-start>
       <span class="text-xs text-muted" data-test-id="variables-import-summary">
         {{ plan && !empty ? variables.importSummary(plan.counts) : '' }}
       </span>
-      <div class="flex gap-2">
-        <AppButton color="neutral" variant="ghost" @click="open = false">
-          {{ common.cancel }}
-        </AppButton>
-        <AppButton
-          color="primary"
-          variant="solid"
-          :disabled="changes === 0"
-          data-test-id="variables-import-confirm"
-          @click="importTokens"
-        >
-          {{ variables.importAction }}
-        </AppButton>
-      </div>
+    </template>
+    <template #footer>
+      <AppButton color="neutral" variant="ghost" @click="open = false">
+        {{ common.cancel }}
+      </AppButton>
+      <AppButton
+        color="primary"
+        variant="solid"
+        :disabled="changes === 0"
+        data-test-id="variables-import-confirm"
+        @click="importTokens"
+      >
+        {{ variables.importAction }}
+      </AppButton>
     </template>
   </AppDialog>
 </template>

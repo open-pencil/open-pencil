@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { ProfileSignInStatus } from '@/app/ai/models/settings/profile-editor/sign-in'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -22,7 +22,8 @@ const {
   disabled?: boolean
 }>()
 const emit = defineEmits<{ signIn: []; reopen: []; cancel: []; signOut: [] }>()
-const { ai, common } = useI18n()
+const ai = useMessages('ai')
+const common = useMessages('common')
 
 const failure = computed(() => {
   if (status === 'cancelled') return ai.value.aiSetupSignInCancelled
@@ -35,24 +36,24 @@ const failure = computed(() => {
 
 <template>
   <div class="flex flex-col gap-2" data-test-id="settings-chatgpt-sign-in">
-    <p class="text-[11px] text-muted">{{ ai.aiSetupChatGPTUsage }}</p>
+    <p class="text-2xs text-muted">{{ ai.aiSetupChatGPTUsage }}</p>
     <div v-if="status === 'waiting'" class="flex flex-wrap items-center gap-2">
-      <p role="status" class="flex items-center gap-1.5 text-[11px] text-muted">
+      <p role="status" class="flex items-center gap-1.5 text-2xs text-muted">
         <icon-lucide-loader-2 class="size-3.5 animate-spin" aria-hidden="true" />
         {{ ai.aiSetupChatGPTWaiting }}
       </p>
-      <AppButton class="ml-auto" size="xs" variant="outline" @click="emit('reopen')">
+      <AppButton class="ms-auto" size="xs" variant="outline" @click="emit('reopen')">
         {{ ai.aiSetupSignInReopen }}
       </AppButton>
       <AppButton size="xs" @click="emit('cancel')">{{ common.cancel }}</AppButton>
     </div>
     <div v-else-if="signedIn || saved" class="flex flex-wrap items-center gap-2">
-      <p role="status" class="flex items-center gap-1.5 text-[11px] text-surface">
+      <p role="status" class="flex items-center gap-1.5 text-2xs text-surface">
         <icon-lucide-circle-check class="size-3.5 text-success" aria-hidden="true" />
         {{ ai.aiSetupChatGPTSignedInTitle }}
         <span v-if="email" class="text-muted">{{ email }}</span>
       </p>
-      <AppButton class="ml-auto" size="xs" :disabled="disabled" @click="emit('signIn')">
+      <AppButton class="ms-auto" size="xs" :disabled="disabled" @click="emit('signIn')">
         {{ ai.aiSetupSignInChange }}
       </AppButton>
       <AppButton size="xs" :disabled="disabled" @click="emit('signOut')">

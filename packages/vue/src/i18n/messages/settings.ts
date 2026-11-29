@@ -1,9 +1,12 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 export const settingsMessageDefaults = {
   appearance: 'Appearance',
+  interfaceScale: 'Interface size',
+  interfaceScaleDescription: 'Scale panels, text, and controls without changing canvas zoom.',
+  mirrorInterface: 'Mirror the interface',
+  mirrorInterfaceDescription:
+    'Lay out panels, menus, and controls right to left, as the language reads. The canvas, coordinates, and code stay left to right.',
   animations: 'Animations',
   animationsSystem: 'Follow system',
   animationsOff: 'Off',
@@ -27,8 +30,19 @@ export const settingsMessageDefaults = {
   toolbarMoveDown: 'Move down',
   toolbarGroupWith: params('Group with {tool}'),
   toolbarUngroup: 'Ungroup',
-  toolbarReset: 'Reset to default',
   resetToDefault: 'Reset to default',
+  toolbarPosition: 'Position',
+  toolbarPositionBottom: 'Bottom',
+  toolbarPositionLeft: 'Left',
+  toolbarPositionRight: 'Right',
+  toolbarPositionTop: 'Top',
+  toolbarAlignment: 'Alignment',
+  toolbarAlignLeft: 'Left',
+  toolbarAlignCenter: 'Center',
+  toolbarAlignRight: 'Right',
+  toolbarAlignTop: 'Top',
+  toolbarAlignMiddle: 'Middle',
+  toolbarAlignBottom: 'Bottom',
   customizeToolbar: 'Customize toolbar…',
   title: 'Settings',
   description: 'Manage integrations and app preferences.',
@@ -38,7 +52,7 @@ export const settingsMessageDefaults = {
   groupDataAndPrivacy: 'Data & privacy',
   editor: 'Editor',
   models: 'Models',
-  imageServices: 'Image services',
+  integrations: 'Integrations',
   recentFiles: 'Recent files',
   recentFilesDescription: 'Choose how many files to keep in the recent list and Open Recent menu.',
   recentFilesLimit: 'Number of recent files',
@@ -56,6 +70,11 @@ export const settingsMessageDefaults = {
   snapToPixelGridDescription:
     'Align vector points, moved layers, and resized edges to whole pixels.',
   temporaryDisableSnappingHint: 'Hold Control while dragging to temporarily disable snapping.',
+  importing: 'Import',
+  importingDescription: 'Control how HTML and other files become layers.',
+  nameImportedIcons: 'Name icons in imported HTML',
+  nameImportedIconsDescription:
+    'Inline SVG that draws an Iconify icon becomes that icon, which you can swap and recolor. Downloads an icon index and asks Iconify for the candidate icons by name; the SVG itself is never sent.',
   navigation: 'Navigation',
   navigationDescription: 'Control how the canvas moves when you scroll and zoom.',
   zoomSpeed: 'Zoom speed',
@@ -67,6 +86,7 @@ export const settingsMessageDefaults = {
   media: 'Media',
   mcp: 'MCP',
   toolAccess: 'Tool access',
+  prompts: 'Prompts',
   capabilityShow: 'Show',
   capabilityShowAll: 'All',
   skills: 'Skills',
@@ -95,5 +115,3 @@ export const settingsMessageDefaults = {
   mobilePanelNavigation: 'Mobile panel navigation',
   notifications: 'Notifications'
 } as const
-
-export const settingsMessages = i18n('settings', settingsMessageDefaults)

@@ -1,6 +1,13 @@
-import { compact, isEqual, omit } from 'es-toolkit'
+import { compact, isEqual, omit, pick } from 'es-toolkit'
 
+import { randomHex } from '@open-pencil/std/random'
+
+import { BLACK } from './constants'
+import { copyEffects, copyFills, copyLayoutGrids } from './copy'
 import type { SceneGraph } from './graph'
+import { newStrokeGeometry } from './node-defaults'
+import { scaledTextStyleLengths } from './scaling/node'
+import { STROKE_LINE_KEYS } from './strokes'
 import { styleRunReferences } from './text/references'
 import type {
   CharacterStyleOverride,
@@ -99,6 +106,14 @@ export function sharedStyleTypeForKind(kind: SharedStyleKind): SharedStyleType {
   return STYLE_TYPES[kind]
 }
 
+/** The document's shared style layers, by the source ID layers link them by. */
+export function sharedStyleLayers(graph: SceneGraph): Map<string, SceneNode> {
+  const styles = new Map<string, SceneNode>()
+  for (const node of graph.getAllNodes())
+    if (node.sharedStyleType !== null && node.source.id) styles.set(node.source.id, node)
+  return styles
+}
+
 export function getSharedStyles(graph: SceneGraph, kind: SharedStyleKind): SharedStyle[] {
   const type = sharedStyleTypeForKind(kind)
   const styles: SharedStyle[] = []
@@ -108,9 +123,6 @@ export function getSharedStyles(graph: SceneGraph, kind: SharedStyleKind): Share
   }
   return styles.sort((left, right) => left.name.localeCompare(right.name))
 }
-
-/** What a stroke draws along beside its paint: the layer's, not its stroke style's. */
-const STROKE_LINE_KEYS = ['weight', 'align', 'cap', 'join', 'dashPattern'] as const
 
 /**
  * Whether new strokes only change how their lines run, keeping every paint. A stroke style gives
@@ -144,4 +156,87 @@ export function styleDetachmentChanges(
     next.fontStyle = null
   }
   return next
+}
+
+/** A new local style's ID, in the shape Figma gives one: `S:` and a 40-digit hex key. */
+export function newSharedStyleId(): string {
+  return `S:${randomHex(20)},`
+}
+
+const INTERNAL_CANVAS_NAME = 'Internal Only Canvas'
+
+/** The page that holds the document's styles out of view, as a `.fig` file keeps them; made once. */
+export function internalCanvas(graph: SceneGraph): SceneNode {
+  const existing = graph.getPages(true).find((page) => page.internalOnly)
+  if (existing) return existing
+  return graph.createNode('CANVAS', graph.rootId, {
+    name: INTERNAL_CANVAS_NAME,
+    width: 0,
+    height: 0,
+    internalOnly: true
+  })
+}
+
+/**
+ * A paint style's paints as a layer's strokes: every paint, each keeping the weight, alignment,
+ * and line style of the stroke it replaces, or of the layer's first; no paints clear the strokes
+ * (Figma desktop 126).
+ */
+function strokesFromStyle(target: SceneNode, style: SceneNode): SceneNode['strokes'] {
+  // Without strokes, the layer keeps the weight and alignment a new stroke takes.
+  const fallback: Stroke = target.strokes[0] ?? {
+    type: 'SOLID',
+    color: BLACK,
+    opacity: 1,
+    visible: true,
+    ...newStrokeGeometry(target)
+  }
+  return copyFills(style.fills).map((paint, index) => ({
+    ...paint,
+    ...pick(target.strokes[index] ?? fallback, STROKE_LINE_KEYS)
+  }))
+}
+
+/**
+ * What a layer takes from a shared style it starts using: the style's fields and the reference
+ * that keeps it attached. Without the style's node, the reference alone.
+ */
+export function sharedStylePatch(
+  kind: SharedStyleKind,
+  target: SceneNode,
+  styleId: string,
+  style: SceneNode | null
+): Partial<SceneNode> {
+  const patch: Partial<SceneNode> = { [STYLE_REF_KEYS[kind]]: styleId }
+  if (!style) return patch
+  if (kind === 'fill') patch.fills = copyFills(style.fills)
+  else if (kind === 'stroke') patch.strokes = strokesFromStyle(target, style)
+  else if (kind === 'effect') patch.effects = copyEffects(style.effects)
+  else if (kind === 'grid') patch.layoutGrids = copyLayoutGrids(style.layoutGrids)
+  else {
+    const fields = structuredClone(pick(style, SHARED_STYLE_FIELDS.text))
+    Object.assign(patch, scaledTextStyleLengths(fields, target.componentScale))
+    // A text starting to use a text style lets go of its own bindings of the style's fields.
+    const dropped =
+      target.textStyleId === styleId
+        ? []
+        : Object.keys(target.boundVariables).filter(isTextStyleField)
+    if (dropped.length > 0) {
+      patch.boundVariables = omit(target.boundVariables, dropped)
+      patch.variableBindingScales = omit(target.variableBindingScales, dropped)
+    }
+  }
+  return patch
+}
+
+const TEXT_STYLE_FIELD_SET: ReadonlySet<string> = new Set(SHARED_STYLE_FIELDS.text)
+
+/** Whether a text style sets `field`, so a text or range starting to use it lets its binding go. */
+export function isTextStyleField(field: string): boolean {
+  return TEXT_STYLE_FIELD_SET.has(field)
+}
+
+/** A layer leaving a shared style: it keeps the style's values, without the reference. */
+export function sharedStyleDetachPatch(kind: SharedStyleKind): Partial<SceneNode> {
+  return { [STYLE_REF_KEYS[kind]]: null }
 }

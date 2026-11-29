@@ -10,9 +10,9 @@ import {
 } from '#core/io/formats/design-tokens/apply'
 import type { TokenImportPlan } from '#core/io/formats/design-tokens/plan'
 
-import type { NodeActions } from './nodes'
+import type { NodeActions } from './nodes/actions'
 import type { EditorContext } from './types'
-import type { createVariableActions } from './variables'
+import type { createVariableActions } from './variables/actions'
 
 type VariableActions = ReturnType<typeof createVariableActions>
 export function createDesignTokenActions(
@@ -28,9 +28,8 @@ export function createDesignTokenActions(
     const node = ctx.graph.createNode(
       styleNodeType(style),
       ctx.state.currentPageId,
-      styleNodeProps(style, fields)
+      styleNodeProps(style, fields, crypto.randomUUID())
     )
-    node.source.id = crypto.randomUUID()
     const snapshot = structuredClone(node)
     const parentId = node.parentId
     ctx.undo.push({
@@ -70,7 +69,8 @@ export function createDesignTokenActions(
     setTokenFields: (variableId, fields) => variables.updateVariableToken(variableId, fields),
     addStyle,
     updateNode: (nodeId, changes) => nodes.updateNodeWithUndo(nodeId, changes, 'Update style'),
-    bindVariable: (nodeId, field, variableId) => nodes.bindVariable(nodeId, field, variableId)
+    bindVariable: (nodeId, field, variableId) => nodes.bindVariable(nodeId, field, variableId),
+    unbindVariable: (nodeId, field) => nodes.unbindVariable(nodeId, field)
   }
 
   /** Applies an import plan as one undo step; nothing is deleted. */

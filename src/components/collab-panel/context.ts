@@ -2,7 +2,7 @@ import { useClipboard } from '@vueuse/core'
 import { computed, inject, provide, proxyRefs, ref, watch } from 'vue'
 import type { InjectionKey, ShallowUnwrapRef } from 'vue'
 
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useJoinRoom } from '@/app/collab/join'
 import { activeRoom } from '@/app/collab/rooms'
@@ -18,8 +18,9 @@ import { getShareURL } from '@/constants'
 function createCollabPanelContext() {
   const collab = useCollabInjected()
   const joinRoomFromInput = useJoinRoom()
-  const { copy, copied } = useClipboard({ copiedDuring: 2000 })
-  const { common, collaboration } = useI18n()
+  const { copy } = useClipboard()
+  const common = useMessages('common')
+  const collaboration = useMessages('collaboration')
   const notifications = useNotificationMessages()
 
   const state = computed(() => collab?.state.value ?? DEFAULT_COLLAB_STATE)
@@ -63,12 +64,6 @@ function createCollabPanelContext() {
   /** Everyone in the room's voice call, ourselves first. */
   const callRows = computed(() => presenceRows.value.filter((row) => row.voice))
   const shareURL = computed(() => (state.value.roomId ? getShareURL(state.value.roomId) : ''))
-
-  function copyLink() {
-    if (!shareURL.value) return
-    void copy(shareURL.value)
-    toast.info(notifications.value.linkCopied)
-  }
 
   function saveName() {
     const name = nameDraft.value.trim()
@@ -116,7 +111,6 @@ function createCollabPanelContext() {
   return {
     common,
     messages: collaboration,
-    copied,
     joinInput,
     joinError,
     nameDraft,
@@ -126,7 +120,6 @@ function createCollabPanelContext() {
     presenceRows,
     callRows,
     shareURL,
-    copyLink,
     saveName,
     share,
     join,

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createLinter, type LintMessage } from '@open-pencil/core/lint'
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type ColorProfile, type SceneNode } from '@open-pencil/scene-graph'
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 }
 const BLUE = { r: 0.23, g: 0.51, b: 0.96, a: 1 }
@@ -90,6 +90,27 @@ describe('color-contrast', () => {
     })
   })
 
+  test("measures a Display P3 document's colors as the colors they are", () => {
+    const ratioIn = (profile: ColorProfile) => {
+      const graph = new SceneGraph()
+      graph.documentColorSpace = profile
+      const pageId = graph.getPages()[0].id
+      const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: solid(WHITE) })
+      graph.createNode('TEXT', card.id, {
+        name: 'Label',
+        text: 'Hello',
+        fills: solid({ r: 1, g: 0.4, b: 0.4, a: 1 })
+      })
+      return lint(graph, 'color-contrast')[0]?.data?.ratio
+    }
+    // The same numbers are a more saturated, darker-reading red in P3, so the ratio differs.
+    const srgb = ratioIn('srgb')
+    const p3 = ratioIn('display-p3')
+    expect(srgb).toBeDefined()
+    expect(p3).toBeDefined()
+    expect(p3).not.toBe(srgb)
+  })
+
   test('large text needs 3:1, as WCAG AA asks of it', () => {
     const graph = new SceneGraph()
     const pageId = graph.getPages()[0].id
@@ -142,6 +163,55 @@ describe('color-contrast', () => {
 
     expect(messages.map((message) => message.nodeId)).toEqual([mixed.id])
     expect(messages[0]?.data?.minRatio).toBe(4.5)
+  })
+
+  test('keeps the base style for characters that only runs past the text end seem to cover', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const card = graph.createNode('FRAME', pageId, { name: 'Card', fills: solid(WHITE) })
+    // 3.2:1 against white: enough for large text, not for the small base style.
+    const grey = solid({ r: 0.55, g: 0.55, b: 0.55, a: 1 })
+    const label = graph.createNode('TEXT', card.id, {
+      name: 'Large start, small rest',
+      text: 'Heading note',
+      fontSize: 14,
+      fontWeight: 400,
+      fills: grey,
+      // Lengths sum to the text length, but the second run lies beyond it.
+      styleRuns: [
+        { start: 0, length: 7, style: { fontSize: 32 } },
+        { start: 20, length: 5, style: { fontSize: 32 } }
+      ]
+    })
+    // Lengths of runs inside the text sum past it too, but characters 7 to 10 stay unstyled.
+    const partly = graph.createNode('TEXT', card.id, {
+      name: 'Run partly past the end',
+      text: 'Heading note',
+      fontSize: 14,
+      fontWeight: 400,
+      fills: grey,
+      styleRuns: [
+        { start: 0, length: 7, style: { fontSize: 32 } },
+        { start: 10, length: 5, style: { fontSize: 32 } }
+      ]
+    })
+    // Overlapping runs sum to ten characters but cover only the first ten, not the last two.
+    const overlapping = graph.createNode('TEXT', card.id, {
+      name: 'Overlapping runs',
+      text: 'Heading note',
+      fontSize: 14,
+      fontWeight: 400,
+      fills: grey,
+      styleRuns: [
+        { start: 0, length: 7, style: { fontSize: 32 } },
+        { start: 5, length: 5, style: { fontSize: 32 } }
+      ]
+    })
+
+    const messages = lint(graph, 'color-contrast')
+
+    expect(messages.map((message) => message.nodeId)).toEqual([label.id, partly.id, overlapping.id])
+    expect(messages.map((message) => message.data?.minRatio)).toEqual([4.5, 4.5, 4.5])
   })
 
   test('does not use an ancestor fill when a filled sibling overlaps the text', () => {
@@ -295,7 +365,7 @@ describe('color-contrast over layers under the text', () => {
     expect(messages[0]?.data?.background).toBe('#E8ECEB')
   })
 
-  test('applies a layer\'s opacity after compositing its fills', () => {
+  test("applies a layer's opacity after compositing its fills", () => {
     // Black over white at half opacity is mid gray, not each fill at half strength.
     const fills = [...solid(WHITE), ...solid(BLACK)]
     const { graph, text } = card({ fills, opacity: 0.5 }, solid(WHITE))

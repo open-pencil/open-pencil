@@ -2,10 +2,12 @@ import { findKey } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
+  behaviourOwner,
   behaviourToSpec,
   readBehaviour,
   textBinding,
-  type BehaviourKind
+  type BehaviourKind,
+  type BehaviourSpec
 } from '@open-pencil/scene-graph/behaviours'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
@@ -27,6 +29,7 @@ const ROOTS: Record<BehaviourKind, [namespace: string, element: string]> = {
   slider: ['Slider', 'Root'],
   progress: ['Progress', 'Root'],
   tabs: ['Tabs', 'Root'],
+  tab: ['Tabs', 'Tab'],
   collapsible: ['Collapsible', 'Root'],
   accordion: ['Accordion', 'Root'],
   numberField: ['NumberField', 'Root'],
@@ -51,6 +54,15 @@ function elementFor(namespace: string, match: (role: ReturnType<typeof rekaRole>
   return found ? `${namespace}.${found}` : undefined
 }
 
+/** The element in a namespace whose root is the kind an item's component behaves as, if any. */
+function itemElement(graph: SceneGraph, namespace: string, component: SceneNode) {
+  const owner = behaviourOwner(graph, component)
+  const kind = owner && readBehaviour(owner)?.kind
+  return kind
+    ? elementFor(namespace, (role) => role?.role === 'root' && role.kind === kind)
+    : undefined
+}
+
 function rootProps(graph: SceneGraph, owner: SceneNode): JSXProp[] {
   const behaviour = readBehaviour(owner)
   if (!behaviour) return []
@@ -73,7 +85,41 @@ function rootProps(graph: SceneGraph, owner: SceneNode): JSXProp[] {
   }
   if (spec.states)
     props.push(['states', typeof spec.states === 'string' ? spec.states : spec.states.property])
+  if (spec.transition) props.push(['transition', transitionProp(spec.transition)])
   return props
+}
+
+type TransitionSpec = NonNullable<BehaviourSpec['transition']>
+
+/**
+ * A transition as the `transition` prop writes it: variables by name, a preset easing by its
+ * name, a custom curve as CSS, and a custom spring as its physics.
+ */
+function transitionProp(transition: TransitionSpec): JSXValue {
+  const { duration, easing } = transition
+  return {
+    duration: typeof duration === 'object' ? { variable: duration.variable } : duration,
+    easing: easingProp(easing)
+  }
+}
+
+function easingProp(easing: TransitionSpec['easing']): JSXValue | undefined {
+  if (easing === undefined || typeof easing === 'string') return easing
+  if ('variable' in easing) return { variable: easing.variable }
+  const { bezier, spring } = easing
+  if (easing.easing === 'CUSTOM_CUBIC' && bezier)
+    return `cubic-bezier(${bezier.x1}, ${bezier.y1}, ${bezier.x2}, ${bezier.y2})`
+  if (!spring || easing.easing !== 'CUSTOM_SPRING') return easing.easing
+  return {
+    easing: easing.easing,
+    spring: {
+      stiffness: spring.stiffness,
+      damping: spring.damping,
+      mass: spring.mass,
+      type: spring.type,
+      platform: spring.platform
+    }
+  }
 }
 
 /** A part's slot frame as its element, and its children as the repeated parts or items. */
@@ -95,12 +141,14 @@ function exportPart(
   for (const child of graph.getChildren(layer.id)) {
     if (repeated) result.tags.set(child.id, repeated)
     const item = child.type === 'INSTANCE' ? instanceMainComponent(graph, child) : undefined
-    if (partId !== 'items' || !item) continue
-    // A group's items are written as the group's Item, naming their component and variant, and
+    const tag = item && itemElement(graph, namespace, item)
+    if (!item || !tag) continue
+    // A group's items and a tab list's tabs are written as the namespace's element of their
+    // component's kind, `RadioGroup.Item` or `Tabs.Tab`, naming their component and variant, and
     // what the item changes in it; an item whose changes cannot be written is written as a layer.
     const props = itemProps(graph, child, item, componentRef)
     if (!props) continue
-    result.tags.set(child.id, `${namespace}.Item`)
+    result.tags.set(child.id, tag)
     result.props.set(child.id, props)
   }
 }

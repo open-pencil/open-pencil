@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useSelectionLayout } from '@open-pencil/vue/controls/selection-layout'
 import { useEditorCommands } from '@open-pencil/vue/editor/commands'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { PositionControlsRoot } from '@open-pencil/vue/primitives/PositionControls'
 
 import NumberField from '@/components/inputs/NumberField.vue'
@@ -21,7 +21,7 @@ import PanelSection from '@/components/ui/panel/PanelSection.vue'
 const layout = useSelectionLayout()
 const { getCommand } = useEditorCommands()
 const wrapInAutoLayout = getCommand('selection.wrapInAutoLayout')
-const { panels } = useI18n()
+const panels = useMessages('panels')
 </script>
 
 <template>
@@ -39,7 +39,7 @@ const { panels } = useI18n()
 
     <LayoutFlowControl v-if="layout.layoutMode.value !== undefined" class="mb-2" />
     <TextResizingControl v-if="layout.textResize.value !== undefined" />
-    <div class="mt-2 mb-1 text-[11px] text-muted">{{ panels.dimensions }}</div>
+    <div class="mt-2 mb-1 text-2xs text-muted">{{ panels.dimensions }}</div>
 
     <PositionControlsRoot v-slot="{ wValue, hValue, actions }">
       <PanelGrid :columns="2">
@@ -71,7 +71,7 @@ const { panels } = useI18n()
     </PositionControlsRoot>
 
     <template v-if="layout.spacingAxis.value">
-      <div class="mt-2 mb-1 text-[11px] text-muted">{{ panels.spacing }}</div>
+      <div class="mt-2 mb-1 text-2xs text-muted">{{ panels.spacing }}</div>
       <PanelGrid :columns="2">
         <Tip :label="panels.spacing">
           <NumberField

@@ -2,9 +2,11 @@ import { omitBy } from 'es-toolkit/object'
 
 import type { SceneGraph } from '../graph'
 import type { ComponentPropertyDefinition, SceneNode } from '../types'
-import { behaviourContract } from './kinds'
+import { motionFromSpec, motionToSpec } from '../variables/motion'
+import { behaviourContract, hasInvalidState } from './kinds'
 import { behaviourProperties, emptyBehaviour, guessInteractionStates, textBinding } from './model'
 import { isNumberRange, type Behaviour, type BehaviourSpec } from './schema'
+import { defaultTransition } from './transition'
 
 /** Variant values that usually mean on, compared case-insensitively. */
 const ON_NAMES = ['on', 'true', 'yes', 'checked', 'pressed', 'open', 'selected', 'active']
@@ -90,12 +92,18 @@ function resolveStates(
 ): void {
   const name = typeof states === 'string' ? states : states.property
   const definition = findProperty(properties, name, ['VARIANT'], 'states')
-  const guessed = guessInteractionStates(definition.id, definition.variantOptions ?? [])
+  const guessed = guessInteractionStates(
+    behaviour.kind,
+    definition.id,
+    definition.variantOptions ?? []
+  )
   if (typeof states === 'string') {
     behaviour.states = guessed
     return
   }
   const { property: _property, ...values } = states
+  if (values.invalid !== undefined && !hasInvalidState(behaviour.kind))
+    throw new Error(`A ${behaviour.kind} has no invalid state`)
   behaviour.states = { ...guessed, ...stripUndefined(values) }
 }
 
@@ -132,6 +140,8 @@ export function behaviourFromSpec(
     behaviour.parts[partId] = id
   }
   if (spec.states !== undefined) resolveStates(behaviour, properties, spec.states)
+  if (spec.transition)
+    behaviour.transition = motionFromSpec(graph, spec.transition, defaultTransition())
   return behaviour
 }
 
@@ -174,5 +184,6 @@ export function behaviourToSpec(
       ...stripUndefined({ ...behaviour.states, propertyId: undefined }),
       property: statesName
     }
+  if (behaviour.transition) spec.transition = motionToSpec(graph, behaviour.transition)
   return spec
 }

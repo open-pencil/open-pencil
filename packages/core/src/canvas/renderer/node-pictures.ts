@@ -1,9 +1,30 @@
-import type { Canvas } from 'canvaskit-wasm'
-
+import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { strokeOverflow } from '@open-pencil/scene-graph/geometry'
+import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 
-import type { SkiaRenderer } from '#core/canvas/renderer'
+import { recordPicture } from '#core/canvas/renderer/picture'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { localPaintBounds } from '#core/geometry/render-bounds'
+
+function drawsImage(node: SceneNode): boolean {
+  const regionFills = node.vectorNetwork?.regions.flatMap((region) => region.fills ?? []) ?? []
+  return [...node.fills, ...node.strokes, ...regionFills].some(
+    (paint) => paint.visible && paint.imageHash !== undefined
+  )
+}
+
+/** Noise samples once per output pixel in an export, so it follows that export's pixel grid. */
+function drawsNoise(node: SceneNode): boolean {
+  return node.effects.some((effect) => effect.visible && effect.type === 'NOISE')
+}
+
+/**
+ * Its sampling depends on where the layer lands on the export's pixels, which no key follows:
+ * an image's, and a noise's, which is taken once per output pixel.
+ */
+function samplesImagesForExport(r: SkiaRenderer, node: SceneNode): boolean {
+  return r.images.supersampledOutput !== null && (drawsImage(node) || drawsNoise(node))
+}
 
 /**
  * Draws a shape with effects from its node picture, recording one when there is none: the
@@ -16,6 +37,10 @@ export function drawShapeThroughNodePicture(
   node: SceneNode,
   draw: (target: Canvas) => void
 ): void {
+  if (samplesImagesForExport(r, node)) {
+    draw(canvas)
+    return
+  }
   const cached = r.nodePictures.get(node.id)
   if (cached && cached.fontGeneration === r.fontGeneration) {
     canvas.drawPicture(cached.picture)
@@ -24,19 +49,15 @@ export function drawShapeThroughNodePicture(
   cached?.picture.delete()
   r.nodePictures.delete(node.id)
 
-  // An outside stroke or an arrow head reaches past the shape, and its shadow reaches past that:
-  // both margins, so no part of the drawing lies outside the picture's bounds.
-  const margin =
-    r.effectOverflow(node) + strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork, node)
-  const bounds = r.ck.LTRBRect(-margin, -margin, node.width + margin, node.height + margin)
-  const recorder = new r.ck.PictureRecorder()
-  try {
-    const recCanvas = recorder.beginRecording(bounds)
-    draw(recCanvas)
-    const picture = recorder.finishRecordingAsPicture()
-    r.nodePictures.set(node.id, { picture, fontGeneration: r.fontGeneration })
-    canvas.drawPicture(picture)
-  } finally {
-    recorder.delete()
+  const castsShadowsInPicture = !isLayerContainer(node)
+  const drawn = localPaintBounds(node, castsShadowsInPicture) ?? {
+    minX: 0,
+    minY: 0,
+    maxX: 0,
+    maxY: 0
   }
+  const bounds = r.ck.LTRBRect(drawn.minX, drawn.minY, drawn.maxX, drawn.maxY)
+  const picture = recordPicture(r, bounds, draw)
+  r.nodePictures.set(node.id, { picture, fontGeneration: r.fontGeneration })
+  canvas.drawPicture(picture)
 }

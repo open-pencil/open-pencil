@@ -1,31 +1,24 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setSystemTime, test } from 'bun:test'
 
 import {
-  connectTestClient,
   guest,
   joinTestRelay,
-  memoryStateStore,
-  relaySecret,
-  relayTicket,
   startTestRelay,
   textOfSyncReply,
   textUpdate,
   until,
-  user,
   type RelayTicketOptions
 } from '#cloud-tests/helpers/relay'
-import { COLLAB_ACTIONS, encodeSyncReply, RELAY_CLOSE, RELAY_SERVER_PEER } from '#cloud/contract'
-import { createCollaborationRelay, type CollaborationRelay } from '#cloud/server'
+import { type CollaborationRelay } from '#cloud/server'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import * as Y from 'yjs'
 
+import { COLLAB_ACTIONS, encodeSyncReply, RELAY_SERVER_PEER } from '@open-pencil/collab'
+
 const documentId = crypto.randomUUID()
 
-const relay = startTestRelay
 const join = (hub: CollaborationRelay, ticket: Partial<RelayTicketOptions> = {}) =>
   joinTestRelay(hub, documentId, ticket)
-const edit = textUpdate
-const textOf = textOfSyncReply
 
 /** What an editor holding `text` answers a sync request from an empty peer with. */
 function syncReply(text: string) {
@@ -34,9 +27,44 @@ function syncReply(text: string) {
   return encodeSyncReply(document, Y.encodeStateVector(new Y.Doc()))
 }
 
+/** An editor's document, whose edits and sync replies reach the relay as a tab's do. */
+function editing(client: Awaited<ReturnType<typeof join>>, document = new Y.Doc()) {
+  const text = document.getText('t')
+  const reply = (stateVector: Uint8Array) =>
+    client.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.syncReply,
+      target: RELAY_SERVER_PEER,
+      payload: encodeSyncReply(document, stateVector)
+    })
+  return {
+    document,
+    text,
+    /** Answers the relay's request on joining. */
+    answerJoin: () =>
+      reply(client.messages(COLLAB_ACTIONS.syncStep1)[0]?.payload ?? new Uint8Array([0])),
+    /** Answers a request for the whole copy. */
+    answerCopy: () => reply(new Uint8Array([0])),
+    /** The relay's requests after the one on joining, each for the whole copy. */
+    copyRequests: () => client.messages(COLLAB_ACTIONS.syncStep1).slice(1),
+    /** Changes the document; the update goes out as a tab sends its edits, one per change. */
+    edit(change: () => void) {
+      document.once('updateV2', (update: Uint8Array) =>
+        client.send({
+          type: 'message',
+          namespace: COLLAB_ACTIONS.yjsUpdate,
+          target: null,
+          payload: update
+        })
+      )
+      document.transact(change)
+    }
+  }
+}
+
 describe('collaboration relay', () => {
   test('welcomes peers with everyone in the room and announces arrivals and departures', async () => {
-    const { relay: hub } = relay()
+    const { relay: hub } = startTestRelay()
     const alice = await join(hub)
     const bob = await join(hub)
     const [aliceId, bobId] = [alice.peerId() ?? '', bob.peerId() ?? '']
@@ -58,13 +86,13 @@ describe('collaboration relay', () => {
   })
 
   test('keeps the document from editors and serves it to newcomers', async () => {
-    const { relay: hub } = relay()
+    const { relay: hub } = startTestRelay()
     const alice = await join(hub)
     alice.send({
       type: 'message',
       namespace: COLLAB_ACTIONS.yjsUpdate,
       target: null,
-      payload: edit('hello')
+      payload: textUpdate('hello')
     })
 
     const bob = await join(hub, { permission: 'view' })
@@ -76,11 +104,11 @@ describe('collaboration relay', () => {
     })
     const [reply] = bob.messages(COLLAB_ACTIONS.syncReply)
     expect(reply?.from).toBe(RELAY_SERVER_PEER)
-    expect(textOf(reply?.payload ?? new Uint8Array())).toBe('hello')
+    expect(textOfSyncReply(reply?.payload ?? new Uint8Array())).toBe('hello')
   })
 
   test('asks editors, not viewers, for what they have that the room lacks', async () => {
-    const { relay: hub } = relay()
+    const { relay: hub } = startTestRelay()
     const editor = await join(hub)
     const viewer = await join(hub, { permission: 'view' })
     expect(editor.messages(COLLAB_ACTIONS.syncStep1).map((frame) => frame.from)).toEqual([
@@ -89,8 +117,162 @@ describe('collaboration relay', () => {
     expect(viewer.messages(COLLAB_ACTIONS.syncStep1)).toEqual([])
   })
 
+  test('asks an editor that answered its join, never a viewer, for its copy once the room grows', async () => {
+    const { relay: hub } = startTestRelay({ maximumRoomBytes: 8_192 })
+    const viewer = await join(hub, { permission: 'view' })
+    const late = await join(hub)
+    const alice = await join(hub)
+    // Alice answers the relay's request on joining; the other editor has not yet.
+    alice.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.syncReply,
+      target: RELAY_SERVER_PEER,
+      payload: syncReply('')
+    })
+    // Filling half of what the room had left makes it ask for a compaction.
+    alice.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.yjsUpdate,
+      target: null,
+      payload: textUpdate('x'.repeat(6_500))
+    })
+    const requests = (client: typeof alice) =>
+      client.messages(COLLAB_ACTIONS.syncStep1).filter((frame) => frame.from === RELAY_SERVER_PEER)
+    expect(requests(alice).map((frame) => [...frame.payload])).toEqual([expect.any(Array), [0]])
+    expect(requests(late)).toHaveLength(1)
+    expect(requests(viewer)).toEqual([])
+    // The relay asked for the copy, so one it cannot read is dropped, never held against Alice.
+    alice.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.syncReply,
+      target: RELAY_SERVER_PEER,
+      payload: new Uint8Array([1, 2, 3])
+    })
+    expect(alice.closed).toBeNull()
+  })
+
+  test('asks another editor once the one asked for its copy stops answering', async () => {
+    const { relay: hub } = startTestRelay({ maximumRoomBytes: 8_192 })
+    const editors = [await join(hub), await join(hub)]
+    for (const editor of editors) {
+      editor.send({
+        type: 'message',
+        namespace: COLLAB_ACTIONS.syncReply,
+        target: RELAY_SERVER_PEER,
+        payload: syncReply('')
+      })
+    }
+    const [alice, bob] = editors
+    // Each was asked once on joining; any request after that is for its copy.
+    const copyRequests = (client: typeof alice) =>
+      (client?.messages(COLLAB_ACTIONS.syncStep1) ?? []).slice(1)
+    const fill = (text: string) =>
+      alice?.send({
+        type: 'message',
+        namespace: COLLAB_ACTIONS.yjsUpdate,
+        target: null,
+        payload: textUpdate(text)
+      })
+    fill('x'.repeat(6_500))
+    expect(copyRequests(alice)).toHaveLength(1)
+    // Alice's tab never answers; until her request lapses, nobody else is asked.
+    fill('y')
+    expect(copyRequests(bob)).toHaveLength(0)
+    try {
+      setSystemTime(Date.now() + 31_000)
+      fill('z')
+      expect(copyRequests(bob)).toHaveLength(1)
+      expect(copyRequests(alice)).toHaveLength(1)
+    } finally {
+      setSystemTime()
+    }
+  })
+
+  test('asks for a copy only once the room deleted something, and sooner near its limit', async () => {
+    const { relay: hub } = startTestRelay({ maximumRoomBytes: 64_000 })
+    const alice = await join(hub)
+    const { text, edit, answerJoin, answerCopy, copyRequests } = editing(alice)
+    answerJoin()
+
+    // What the room was loaded with may hold deletions, so its first growth asks once.
+    edit(() => text.insert(0, 'a'.repeat(33_000)))
+    expect(copyRequests()).toHaveLength(1)
+    answerCopy()
+    // A room that only grows has nothing for a copy to collect.
+    edit(() => text.insert(0, 'b'.repeat(20_000)))
+    expect(copyRequests()).toHaveLength(1)
+    edit(() => text.delete(0, 10))
+    expect(copyRequests()).toHaveLength(2)
+    answerCopy()
+    // Under 11 KB from its limit, the room asks again once it grows by half of that.
+    edit(() => {
+      text.insert(0, 'c'.repeat(3_000))
+      text.delete(0, 10)
+    })
+    expect(copyRequests()).toHaveLength(2)
+    edit(() => text.insert(0, 'd'.repeat(3_000)))
+    expect(copyRequests()).toHaveLength(3)
+    answerCopy()
+    // Within the least step of its limit, a deletion may be all that still fits, so it asks.
+    edit(() => text.insert(0, 'e'.repeat(4_000)))
+    expect(copyRequests()).toHaveLength(3)
+    edit(() => text.delete(0, 4_000))
+    expect(copyRequests()).toHaveLength(4)
+    expect(alice.closed).toBeNull()
+  })
+
+  test('takes an editor’s deletions on rejoining as new only when it brings new work', async () => {
+    const { relay: hub } = startTestRelay({ maximumRoomBytes: 64_000 })
+    const alice = await join(hub)
+    const tab = editing(alice)
+    tab.answerJoin()
+    tab.edit(() => tab.text.insert(0, 'a'.repeat(40_000)))
+    tab.answerCopy()
+    tab.edit(() => {
+      tab.text.delete(0, 10)
+      tab.text.insert(0, 'z'.repeat(12_500))
+    })
+    expect(tab.copyRequests()).toHaveLength(2)
+    tab.answerCopy()
+    const asked = tab.copyRequests().length
+
+    // The same document opened again replies with every deletion it holds, which the room has.
+    const bob = await join(hub)
+    const again = editing(bob, tab.document)
+    again.answerJoin()
+    // Half the room left below its limit is about 5.7 KB.
+    again.edit(() => again.text.insert(0, 'b'.repeat(6_000)))
+    expect(again.copyRequests()).toHaveLength(0)
+    expect(tab.copyRequests()).toHaveLength(asked)
+  })
+
+  test('sends an editor the deletion a copy request counts before the request', async () => {
+    const { relay: hub } = startTestRelay({ maximumRoomBytes: 64_000 })
+    const alice = await join(hub)
+    const bob = await join(hub)
+    const [first, second] = [editing(alice), editing(bob)]
+    first.answerJoin()
+    second.answerJoin()
+    first.edit(() => first.text.insert(0, 'a'.repeat(33_000)))
+    first.answerCopy()
+    // Bob's deletion makes the room ask Alice, the editor longest in it, for her copy.
+    second.edit(() => {
+      second.text.insert(0, 'z'.repeat(16_000))
+      second.text.delete(0, 10)
+    })
+    expect(first.copyRequests()).toHaveLength(2)
+    const request = alice.frames.findLastIndex(
+      (frame) => frame.type === 'message' && frame.namespace === COLLAB_ACTIONS.syncStep1
+    )
+    const deletion = alice.frames.findLastIndex(
+      (frame) => frame.type === 'message' && frame.namespace === COLLAB_ACTIONS.yjsUpdate
+    )
+    expect(deletion).toBeGreaterThan(-1)
+    expect(deletion).toBeLessThan(request)
+  })
+
   test('takes an editor’s compressed answer into the room', async () => {
-    const { relay: hub } = relay()
+    const { relay: hub } = startTestRelay()
     const editor = await join(hub)
     editor.send({
       type: 'message',
@@ -107,17 +289,17 @@ describe('collaboration relay', () => {
       target: RELAY_SERVER_PEER,
       payload: Y.encodeStateVector(new Y.Doc())
     })
-    expect(textOf(bob.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())).toBe(
-      'offline'
-    )
+    expect(
+      textOfSyncReply(bob.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())
+    ).toBe('offline')
   })
 
   test('forwards editor messages to everyone or to the named peer', async () => {
-    const { relay: hub } = relay()
+    const { relay: hub } = startTestRelay()
     const alice = await join(hub)
     const bob = await join(hub)
     const carol = await join(hub)
-    const update = edit('x')
+    const update = textUpdate('x')
     alice.send({
       type: 'message',
       namespace: COLLAB_ACTIONS.yjsUpdate,
@@ -146,34 +328,43 @@ describe('collaboration relay', () => {
     expect(carol.messages(COLLAB_ACTIONS.agentPreview)).toHaveLength(1)
   })
 
-  test('tells everyone in a document’s room, viewers too, that its history changed', async () => {
-    const { relay: hub } = relay()
-    const alice = await join(hub)
-    const bob = await join(hub, { permission: 'view' })
-    const elsewhere = await join(hub, { documentId: crypto.randomUUID() })
-    // A peer cannot say it; only the server can.
-    alice.send({
-      type: 'message',
+  const threadId = crypto.randomUUID()
+  test.each([
+    {
+      change: 'its history',
       namespace: COLLAB_ACTIONS.versions,
-      target: null,
-      payload: new Uint8Array()
-    })
-    hub.announceVersions(documentId)
-
-    const announced = {
-      type: 'message' as const,
-      namespace: COLLAB_ACTIONS.versions,
-      from: RELAY_SERVER_PEER,
-      payload: new Uint8Array()
+      payload: new Uint8Array(),
+      announce: (hub: ReturnType<typeof startTestRelay>['relay']) =>
+        hub.announceVersions(documentId)
+    },
+    {
+      change: 'a comment thread',
+      namespace: COLLAB_ACTIONS.comments,
+      payload: new TextEncoder().encode(threadId),
+      announce: (hub: ReturnType<typeof startTestRelay>['relay']) =>
+        hub.announceComments(documentId, threadId)
     }
-    await until(() => bob.messages(COLLAB_ACTIONS.versions).length > 0)
-    expect(alice.messages(COLLAB_ACTIONS.versions)).toEqual([announced])
-    expect(bob.messages(COLLAB_ACTIONS.versions)).toEqual([announced])
-    expect(elsewhere.messages(COLLAB_ACTIONS.versions)).toEqual([])
-  })
+  ])(
+    'tells everyone in a document’s room, viewers too, that $change changed',
+    async ({ namespace, payload, announce }) => {
+      const { relay: hub } = startTestRelay()
+      const alice = await join(hub)
+      const bob = await join(hub, { permission: 'view' })
+      const elsewhere = await join(hub, { documentId: crypto.randomUUID() })
+      // A peer cannot say it; only the server can.
+      alice.send({ type: 'message', namespace, target: null, payload })
+      announce(hub)
+
+      const announced = { type: 'message' as const, namespace, from: RELAY_SERVER_PEER, payload }
+      await until(() => bob.messages(namespace).length > 0)
+      expect(alice.messages(namespace)).toEqual([announced])
+      expect(bob.messages(namespace)).toEqual([announced])
+      expect(elsewhere.messages(namespace)).toEqual([])
+    }
+  )
 
   test('drops document writes from viewers', async () => {
-    const { relay: hub } = relay()
+    const { relay: hub } = startTestRelay()
     const editor = await join(hub)
     const viewer = await join(hub, { permission: 'view' })
     for (const namespace of [
@@ -181,13 +372,13 @@ describe('collaboration relay', () => {
       COLLAB_ACTIONS.syncReply,
       COLLAB_ACTIONS.agentPreview
     ]) {
-      viewer.send({ type: 'message', namespace, target: null, payload: edit('vandal') })
+      viewer.send({ type: 'message', namespace, target: null, payload: textUpdate('vandal') })
     }
     viewer.send({
       type: 'message',
       namespace: COLLAB_ACTIONS.syncReply,
       target: RELAY_SERVER_PEER,
-      payload: edit('vandal')
+      payload: textUpdate('vandal')
     })
 
     expect(
@@ -201,12 +392,12 @@ describe('collaboration relay', () => {
       payload: Y.encodeStateVector(new Y.Doc())
     })
     expect(
-      textOf(newcomer.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())
+      textOfSyncReply(newcomer.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())
     ).toBe('')
   })
 
   test('forwards viewer presence under the identity on their ticket', async () => {
-    const { relay: hub } = relay()
+    const { relay: hub } = startTestRelay()
     const editor = await join(hub)
     const viewer = await join(hub, { permission: 'view', principal: guest('g1', 'Grace') })
     const awareness = new awarenessProtocol.Awareness(new Y.Doc())
@@ -225,321 +416,5 @@ describe('collaboration relay', () => {
       user: { name: 'Grace' },
       cloud: { kind: 'guest', id: 'g1', permission: 'view' }
     })
-  })
-
-  test('saves the room when its last peer leaves and loads it when the room reopens', async () => {
-    const first = relay()
-    const alice = await join(first.relay)
-    alice.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.yjsUpdate,
-      target: null,
-      payload: edit('kept')
-    })
-    alice.connection.closed()
-    await until(() => first.states.size > 0)
-
-    const second = createCollaborationRelay({
-      authSecret: relaySecret,
-      store: first.store,
-      maximumMessageBytes: 1_048_576,
-      maximumConnectionsPerRoom: 100
-    })
-    const bob = await join(second, { permission: 'view' })
-    bob.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.syncStep1,
-      target: RELAY_SERVER_PEER,
-      payload: Y.encodeStateVector(new Y.Doc())
-    })
-    expect(textOf(bob.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())).toBe(
-      'kept'
-    )
-    await second.close()
-  })
-
-  test('ends a restored document’s room without saving the replaced state', async () => {
-    const { relay: hub, states } = relay({ persistDelayMs: 60_000 })
-    const alice = await join(hub)
-    alice.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.yjsUpdate,
-      target: null,
-      payload: edit('replaced')
-    })
-
-    hub.startOver(documentId)
-    expect(alice.closed?.code).toBe(RELAY_CLOSE.restored)
-    expect(states.size).toBe(0)
-  })
-
-  test('turns away a ticket for a room the document has moved on from', async () => {
-    const { relay: hub } = relay({ currentRoomEpoch: async () => 1 })
-    const stale = await join(hub, { roomEpoch: 0 })
-    expect(stale.closed?.code).toBe(RELAY_CLOSE.restored)
-
-    const current = await join(hub, { roomEpoch: 1 })
-    expect(current.closed).toBeNull()
-    expect(current.peerId()).toBeDefined()
-  })
-
-  test('turns away a peer whose room was still opening when the document was restored', async () => {
-    const state = memoryStateStore()
-    let epoch = 0
-    let releaseLoad: (() => void) | undefined
-    const { relay: hub } = relay({
-      store: {
-        ...state.store,
-        async load(identity) {
-          await new Promise<void>((resolve) => {
-            releaseLoad = resolve
-          })
-          return state.store.load(identity)
-        }
-      },
-      currentRoomEpoch: async () => epoch
-    })
-    const joining = join(hub, { roomEpoch: 0 })
-    await until(() => releaseLoad !== undefined)
-    epoch = 1
-    hub.startOver(documentId)
-    releaseLoad?.()
-
-    expect((await joining).closed?.code).toBe(RELAY_CLOSE.restored)
-  })
-
-  test('admits a newcomer to the live room when the last peer leaves while it is checked', async () => {
-    let releaseLimit: (() => void) | undefined
-    let checks = 0
-    const hub = relay({
-      async maximumParticipants() {
-        checks++
-        if (checks === 2) {
-          await new Promise<void>((resolve) => {
-            releaseLimit = resolve
-          })
-        }
-        return 10
-      }
-    })
-    const alice = await join(hub.relay)
-    alice.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.yjsUpdate,
-      target: null,
-      payload: edit('kept')
-    })
-    const bobJoining = join(hub.relay, { permission: 'view' })
-    await until(() => releaseLimit !== undefined)
-    alice.connection.closed()
-    await until(() => hub.states.size > 0)
-    releaseLimit?.()
-
-    const bob = await bobJoining
-    bob.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.syncStep1,
-      target: RELAY_SERVER_PEER,
-      payload: Y.encodeStateVector(new Y.Doc())
-    })
-    await until(() => bob.messages(COLLAB_ACTIONS.syncReply).length > 0 || bob.closed !== null)
-    expect(bob.closed).toBeNull()
-    expect(textOf(bob.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())).toBe(
-      'kept'
-    )
-  })
-
-  test('keeps a room whose save failed and hands it to the next peer', async () => {
-    const state = memoryStateStore()
-    let refuse = true
-    const hub = createCollaborationRelay({
-      authSecret: relaySecret,
-      store: {
-        load: state.store.load,
-        async store(room, update) {
-          if (refuse) throw new Error('Database unavailable')
-          await state.store.store(room, update)
-        }
-      },
-      maximumMessageBytes: 1_048_576,
-      maximumConnectionsPerRoom: 100,
-      persistDelayMs: 0,
-      persistRetryMs: 10,
-      onError: () => undefined
-    })
-    const alice = await join(hub)
-    alice.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.yjsUpdate,
-      target: null,
-      payload: edit('unsaved')
-    })
-    alice.connection.closed()
-
-    const bob = await join(hub, { permission: 'view' })
-    bob.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.syncStep1,
-      target: RELAY_SERVER_PEER,
-      payload: Y.encodeStateVector(new Y.Doc())
-    })
-    await until(() => bob.messages(COLLAB_ACTIONS.syncReply).length > 0)
-    expect(textOf(bob.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())).toBe(
-      'unsaved'
-    )
-
-    // Once the store accepts it again, the retry saves what the room held.
-    refuse = false
-    bob.connection.closed()
-    await until(() => state.states.size > 0)
-    await hub.close()
-  })
-
-  test('stops retrying a failed save once the relay closes', async () => {
-    let attempts = 0
-    const hub = createCollaborationRelay({
-      authSecret: relaySecret,
-      store: {
-        load: memoryStateStore().store.load,
-        async store() {
-          attempts++
-          throw new Error('Database unavailable')
-        }
-      },
-      maximumMessageBytes: 1_048_576,
-      maximumConnectionsPerRoom: 100,
-      persistDelayMs: 60_000,
-      persistRetryMs: 5,
-      onError: () => undefined
-    })
-    const alice = await join(hub)
-    alice.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.yjsUpdate,
-      target: null,
-      payload: edit('unsaved')
-    })
-    await hub.close()
-    const afterClose = attempts
-    await Bun.sleep(30)
-    expect(attempts).toBe(afterClose)
-  })
-
-  test('closes a socket that sends too much before it joins the room', async () => {
-    let releaseLimit: (() => void) | undefined
-    const { relay: hub } = relay({
-      maximumMessageBytes: 4096,
-      async maximumParticipants() {
-        await new Promise<void>((resolve) => {
-          releaseLimit = resolve
-        })
-        return 10
-      }
-    })
-    const client = connectTestClient((socket) => hub.connect(socket))
-    client.send({
-      type: 'auth',
-      token: await relayTicket({ documentId, permission: 'edit', principal: user('flooder') })
-    })
-    await until(() => releaseLimit !== undefined)
-    for (let index = 0; index < 4; index++) {
-      client.send({
-        type: 'message',
-        namespace: COLLAB_ACTIONS.yjsUpdate,
-        target: null,
-        payload: new Uint8Array(2048)
-      })
-    }
-    expect(client.closed?.code).toBe(RELAY_CLOSE.messageTooLarge)
-    releaseLimit?.()
-  })
-
-  test('refuses sockets without a valid ticket for the room', async () => {
-    const { relay: hub } = relay({ authTimeoutMs: 5 })
-    const silent = connectTestClient((socket) => hub.connect(socket))
-    await until(() => silent.closed !== null)
-    expect(silent.closed?.code).toBe(RELAY_CLOSE.unauthorized)
-
-    const forged = connectTestClient((socket) => hub.connect(socket))
-    forged.send({ type: 'auth', token: 'not-a-ticket' })
-    await until(() => forged.closed !== null)
-    expect(forged.closed?.code).toBe(RELAY_CLOSE.unauthorized)
-
-    const elsewhere = await join(hub, { roomId: `cloud:${crypto.randomUUID()}:0` })
-    expect(elsewhere.closed?.code).toBe(RELAY_CLOSE.unauthorized)
-
-    const early = connectTestClient((socket) => hub.connect(socket))
-    early.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.yjsUpdate,
-      target: null,
-      payload: edit('x')
-    })
-    expect(early.closed?.code).toBe(RELAY_CLOSE.unauthorized)
-  })
-
-  test('a relay for one document refuses tickets for another', async () => {
-    const { relay: hub } = relay({ documentId })
-    const stranger = await joinTestRelay(hub, crypto.randomUUID())
-    expect(stranger.closed?.code).toBe(RELAY_CLOSE.unauthorized)
-    expect((await join(hub)).closed).toBeNull()
-  })
-
-  test('keeps a peer that refreshes its ticket and closes one that changes identity', async () => {
-    const { relay: hub } = relay()
-    const principal = user('alice')
-    const alice = await join(hub, { principal })
-    alice.send({
-      type: 'auth',
-      token: await relayTicket({ documentId, permission: 'view', principal })
-    })
-    await until(() => alice.closed === null)
-    alice.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.yjsUpdate,
-      target: null,
-      payload: edit('x')
-    })
-    const bob = await join(hub)
-    expect(bob.messages(COLLAB_ACTIONS.yjsUpdate)).toEqual([])
-
-    alice.send({
-      type: 'auth',
-      token: await relayTicket({ documentId, permission: 'edit', principal: user('mallory') })
-    })
-    await until(() => alice.closed !== null)
-    expect(alice.closed?.code).toBe(RELAY_CLOSE.unauthorized)
-  })
-
-  test('enforces room capacity, participant limits, and message size', async () => {
-    const full = relay({ maximumConnectionsPerRoom: 1 })
-    await join(full.relay)
-    expect((await join(full.relay)).closed?.code).toBe(RELAY_CLOSE.roomFull)
-
-    const limited = relay({ maximumParticipants: async () => 1 })
-    await join(limited.relay)
-    expect((await join(limited.relay)).closed?.code).toBe(RELAY_CLOSE.roomFull)
-
-    const small = relay({ maximumMessageBytes: 4_096 })
-    const alice = await join(small.relay)
-    alice.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.yjsUpdate,
-      target: null,
-      payload: new Uint8Array(8_192)
-    })
-    expect(alice.closed?.code).toBe(RELAY_CLOSE.messageTooLarge)
-  })
-
-  test('closes peers that send malformed document updates', async () => {
-    const { relay: hub } = relay()
-    const alice = await join(hub)
-    alice.send({
-      type: 'message',
-      namespace: COLLAB_ACTIONS.yjsUpdate,
-      target: null,
-      payload: new Uint8Array([255, 255, 255])
-    })
-    expect(alice.closed?.code).toBe(RELAY_CLOSE.protocol)
   })
 })

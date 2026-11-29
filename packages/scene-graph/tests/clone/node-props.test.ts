@@ -6,9 +6,7 @@ import {
   getInstanceOverride,
   setInstanceOverride
 } from '@open-pencil/scene-graph/instances/overrides'
-
-import { expectDefined, getNodeOrThrow } from '../helpers/assert'
-
+import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 function pageId(graph: SceneGraph): string {
   return graph.getPages()[0].id
 }
@@ -172,6 +170,7 @@ describe('cloneNodeProps fig import mode', () => {
           layout: null,
           symbolOverrides: [],
           componentPropAssignments: [],
+          hiddenSlotAssignments: [],
           derivedSymbolData: [],
           derivedSymbolDataLayoutVersion: null,
           uniformScaleFactor: null
@@ -238,6 +237,7 @@ describe('cloneNodeProps coverage guard', () => {
           layout: null,
           symbolOverrides: [],
           componentPropAssignments: [],
+          hiddenSlotAssignments: [],
           derivedSymbolData: [],
           derivedSymbolDataLayoutVersion: 1,
           uniformScaleFactor: 1

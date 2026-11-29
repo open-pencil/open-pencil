@@ -1,7 +1,6 @@
-import type { CanvasKit } from 'canvaskit-wasm'
-
+import type { CanvasKit } from '@open-pencil/canvaskit'
 import type {
-  DocumentColorSpace,
+  ColorProfile,
   DocumentKind,
   SceneGraph,
   SceneGraphEvents,
@@ -13,25 +12,26 @@ import type {
 import type { CanvasGuide } from '@open-pencil/scene-graph/guides'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
+import type { LayerFrame } from '@open-pencil/scene-graph/slides'
 import type { SnapGuide } from '@open-pencil/scene-graph/snap'
-import type { UndoManager } from '@open-pencil/scene-graph/undo'
+import type { HistoryChange, UndoEntry, UndoManager } from '@open-pencil/scene-graph/undo'
 
 import type { GuideOverlayState } from '#core/canvas/guides/types'
 import type { DesignIssueOverlay } from '#core/canvas/issues/types'
-import type { RulerTheme, SkiaRenderer } from '#core/canvas/renderer'
-import type {
-  MeasurementMode,
-  PresenceCursor,
-  RenderOverlays,
-  SelectionTheme
-} from '#core/canvas/renderer/types'
+import type { RulerTheme, SkiaRenderer } from '#core/canvas/renderer/skia'
+import type { MeasurementMode, PresenceCursor, SelectionTheme } from '#core/canvas/renderer/types'
 import type { InterfaceTheme } from '#core/constants'
 import type { ConnectorTarget } from '#core/editor/connectors/attach'
+import type { DecidedMove } from '#core/editor/move-policy'
 import type { SnappingPreferences } from '#core/editor/preferences'
 import type { ShaderRasterizer } from '#core/editor/shaders/types'
+import type { PenPressEvent, PenReleaseEvent } from '#core/editor/shapes/pen/gesture'
+import type { NodeEditState } from '#core/editor/vector/types'
+import type { ViewportInsets } from '#core/editor/viewport/actions'
 import type { CanvasView, EditorRestrictions } from '#core/editor/views/types'
 import type { RotationPreview, ShapeHandleKind } from '#core/geometry'
 import type { IconProvider } from '#core/icons/provider'
+import type { MutationWithLayout } from '#core/layout/mutations'
 import type { TextEditor } from '#core/text/editor'
 import type { FontResolutionEvent, FontResolutionSnapshot } from '#core/text/resolver'
 
@@ -52,6 +52,8 @@ export type Tool =
   | 'PENCIL'
   | 'HAND'
   | 'COMMENT'
+  | 'EYEDROPPER'
+  | 'SCALE'
 
 /** The gradient whose handles the canvas shows while its paint picker is open. */
 export interface GradientEdit {
@@ -60,6 +62,13 @@ export interface GradientEdit {
   index: number
   /** The selected stop, shared by the canvas handles and the picker. */
   stop: number
+}
+
+/** The progressive blur whose start and end handles the canvas shows while its settings are open. */
+export interface BlurRampEdit {
+  nodeId: string
+  /** The blur's place in the layer's effects. */
+  index: number
 }
 
 /** The selected shape's radius, point count, and ratio handles, shown while the pointer is over it. */
@@ -73,6 +82,31 @@ export interface ShapeHandleHover {
   label: string
   /** The pointer in screen coordinates, which the label follows. */
   pointer: Vector
+}
+
+/** A slide's build playing on the canvas: the slide, and where its animating layers are now. */
+export interface BuildPreview {
+  slideId: string
+  layers: ReadonlyMap<string, LayerFrame>
+  /** The layer whose animation is under way, as the Animate tab marks its step. */
+  animatingId: string | null
+}
+
+/** Where a presentation is, for what shows around it: the presenter's view, the slide count. */
+export interface PresentationStatus {
+  /** Names this presentation, as a presenter's window looks for it. */
+  id: string
+  /** The slides presented, in order, skipped ones left out. */
+  slideIds: readonly string[]
+  /** The slide on show, by its place among them. */
+  index: number
+  /** How many steps of its build have played, of how many. */
+  played: number
+  steps: number
+  /** Whether a transition or a step is moving, as live islands wait for it to end. */
+  moving: boolean
+  /** When it started, in milliseconds since the epoch, for the presenter's timer. */
+  startedAt: number
 }
 
 export interface EditorSharedState {
@@ -89,14 +123,25 @@ export interface EditorSharedState {
   snappingPreferences: SnappingPreferences
   /** Draw the pixel grid once zoomed in far enough, as Figma's View › Pixel grid; shown unless false. */
   showPixelGrid?: boolean
+  /** Draw the selection's width × height under it, as Figma does; shown unless false. */
+  showSizeLabels?: boolean
   /** The gradient being edited, whose handles the canvas draws and drags. */
   gradientEdit?: GradientEdit | null
+  /** The progressive blur being edited, whose start and end the canvas draws and drags. */
+  blurRampEdit?: BlurRampEdit | null
   presenceCursors: PresenceCursor[]
   documentName: string
   /** Design check markers and highlight, shared by every canvas pane. */
   designIssues: DesignIssueOverlay | null
   /** The layer of the code element around the cursor in a code editor, shown in every pane. */
   codeFocusNodeId: string | null
+  /** The deck being presented, or null when none is. */
+  presentation: PresentationStatus | null
+  /**
+   * A slide's build playing on the canvas, as the Animate tab's Play shows it: where each of its
+   * animating layers is drawn at this moment. Null when none plays.
+   */
+  buildPreview: BuildPreview | null
   rulerTheme?: RulerTheme
   /** Selection chrome on the canvas, following the interface accent; the default blue when unset. */
   selectionTheme?: SelectionTheme
@@ -136,6 +181,11 @@ export interface EditorViewState {
   selectedIds: Set<string>
   marquee: Rect | null
   snapGuides: SnapGuide[]
+  /**
+   * Points the host adds to what the pen and vector edit mode snap to, on the current page
+   * (`setSnapTargets`), such as where a traced shape starts and ends.
+   */
+  snapTargets: { points: Vector[] }
   guides: GuideOverlayState
   rotationPreview: RotationPreview | null
   dropTargetId: string | null
@@ -148,6 +198,11 @@ export interface EditorViewState {
     direction: 'HORIZONTAL' | 'VERTICAL'
   } | null
   hoveredNodeId: string | null
+  /**
+   * The point of the selection's box the Scale tool keeps in place, as fractions of its width and
+   * height: the center when the tool is picked, then where a drag or the panel's anchor puts it.
+   */
+  scaleAnchor: Vector
   /** A pointer move, resize, or rotation is in progress. */
   transforming: boolean
   measurementMode: MeasurementMode
@@ -160,6 +215,11 @@ export interface EditorViewState {
     dragTangent: Vector | null
     oppositeDragTangent: Vector | null
     pendingClose?: boolean
+    /**
+     * The last point's outgoing handle while the pen closes the path: the closing segment starts
+     * with it, and `dragTangent` holds the drag at the first point.
+     */
+    closeTangent?: Vector | null
     closingToFirst: boolean
     resumingNodeId?: string
     resumedPath?: ResumedPath
@@ -188,9 +248,12 @@ export interface EditorViewState {
   /** Bumped when the caret or selection of the text being edited moves, which changes nothing else. */
   textSelectionVersion: number
   enteredContainerId: string | null
-  nodeEditState?: RenderOverlays['nodeEditState'] | null
+  /** The vector path being edited point by point, or null outside vector edit mode. */
+  nodeEditState: NodeEditState | null
   cursorCanvasX?: number | null
   cursorCanvasY?: number | null
+  /** The slide on the stage in a deck's Slide view, or null while the whole deck shows. */
+  focusedSlideId: string | null
   /** What this canvas shows: the design being edited, or running as a preview. */
   canvasView: CanvasView
 }
@@ -216,19 +279,60 @@ export type FigmaClipboardImageResolver = (
   hashes: string[]
 ) => Promise<ReadonlyMap<string, Uint8Array>>
 
+/**
+ * What a frame draws: `sceneVersion` counts the document's content, `renderVersion` everything
+ * on screen, the viewport included.
+ */
+export interface RenderVersions {
+  renderVersion: number
+  sceneVersion: number
+}
+
 export interface EditorEvents extends SceneGraphEvents {
-  'render:requested': (versions: { renderVersion: number; sceneVersion: number }) => void
-  'repaint:requested': (versions: { renderVersion: number; sceneVersion: number }) => void
+  'render:requested': (versions: RenderVersions) => void
+  'repaint:requested': (versions: RenderVersions) => void
+  /**
+   * A canvas drawing the editor's own state showed a frame of these versions with the whole
+   * visible scene on screen, nothing left to fill in. Overlay-only canvases and split panes
+   * showing another view do not report.
+   */
+  'render:presented': (versions: RenderVersions) => void
+  /**
+   * Such a canvas drew more of a frame of these versions without finishing it: tiles of the
+   * visible scene are still to come. A wait for the frame tells a slow draw from a stuck one by it.
+   */
+  'render:progressed': (versions: RenderVersions) => void
   'graph:replaced': (graph: SceneGraph) => void
-  'document:color-space-changed': (colorSpace: DocumentColorSpace) => void
+  'document:color-space-changed': (colorSpace: ColorProfile) => void
   'document:libraries-changed': () => void
   'document:read-only-changed': (readOnly: boolean) => void
+  /** The host's restrictions changed (`setHostRestrictions`); read them from the profile. */
+  'document:restrictions-changed': () => void
   'document:kind-changed': (kind: DocumentKind) => void
-  'history:changed': () => void
+  /**
+   * Committed history changed: a new step was recorded, with the step; a change joined it
+   * (`'join'`); or undo, redo, or clearing ran. A host that responds to the person's edits
+   * responds to `'record'`, joining its response to the step (`recordEdit`'s `joinStep`); undo and
+   * redo bring back a document that was already responded to.
+   */
+  'history:changed': (change: HistoryChange, step?: UndoEntry) => void
+  /**
+   * An edit or batch ended without a step, rolled back or changing nothing, so what it changed
+   * meanwhile is undone. The history is unchanged.
+   */
+  'edit:discarded': () => void
+  /** A press of the pen, before it acts; `cancelGesture` refuses it. */
+  'pen:pressed': (event: PenPressEvent) => void
+  /** The release ending a press of the pen, before it commits; `cancelGesture` takes it back. */
+  'pen:released': (event: PenReleaseEvent) => void
+  /** The gesture in progress was taken back (`cancelGesture`); the canvas drops what it holds. */
+  'gesture:cancelled': () => void
   'selection:changed': (selectedIds: string[], previousIds: string[]) => void
   'rotation:preview-changed': (preview: RotationPreview | null) => void
   'tool:changed': (tool: Tool, previousTool: Tool) => void
   'page:changed': (pageId: string, previousPageId: string) => void
+  /** A page switch finished, its layers loaded, including one to the page already current. */
+  'page:shown': (pageId: string) => void
   'guides:changed': (ownerId: string, guides: readonly CanvasGuide[]) => void
   'clipboard:images-missing': (resolution: ClipboardImageResolution) => void
   'font:resolution-changed': (event: FontResolutionEvent, snapshot: FontResolutionSnapshot) => void
@@ -253,6 +357,10 @@ export interface EditorOptions {
     signal?: AbortSignal
   ) => Promise<ArrayBuffer | null>
   resolveFigmaClipboardImages?: FigmaClipboardImageResolver
+  /**
+   * The canvas's size in screen pixels. Without it the editor uses the size the canvas last gave
+   * `setViewportSize`, and the window's before that.
+   */
   getViewportSize?: () => { width: number; height: number }
   /** The name of whoever is editing, which a sticky note they place is signed with. */
   getUserName?: () => string
@@ -276,6 +384,8 @@ export interface EditorContext {
   ) => Promise<ArrayBuffer | null>
   resolveFigmaClipboardImages: FigmaClipboardImageResolver | null
   getViewportSize: () => { width: number; height: number }
+  /** Screen pixels of floating UI over each canvas edge, which fitted layers keep clear of. */
+  getViewportChrome: () => ViewportInsets
   getUserName: () => string
   icons: IconProvider
   getCk: () => CanvasKit | null
@@ -284,6 +394,12 @@ export interface EditorContext {
   getRenderers: () => Iterable<SkiaRenderer>
   getTextEditor: () => TextEditor | null
   requestRender: () => void
+  /** A change to a layer with its position as the host's move policy decides it (`setMovePolicy`). */
+  constrainMove: <T extends Partial<SceneNode>>(
+    node: SceneNode,
+    changes: T,
+    preview?: boolean
+  ) => DecidedMove<T>
   /** A document change the canvas does not draw: views and saving follow, nothing is redrawn. */
   requestRefresh: () => void
   requestRepaint: () => void
@@ -297,10 +413,10 @@ export interface EditorContext {
   setActiveTool: (tool: Tool) => void
   setNavigationPhase: (phase: NavigationPhase, inputAt?: number) => void
   runLayoutForNode: (id: string) => void
+  runLayoutForParents: (parentIds: Iterable<string>) => void
   runMutationWithLayout: <T>(
     operation: () => T | Promise<T>,
-    fallbackId?: string,
-    beforeLayout?: (result: T) => Promise<void> | void
-  ) => Promise<T>
+    fallbackId?: string
+  ) => Promise<MutationWithLayout<T>>
   subscribeToGraph: () => void
 }

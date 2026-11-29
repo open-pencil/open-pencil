@@ -1,0 +1,19 @@
+{
+  "workspace": "مساحة عمل التخزين",
+  "openWorkspace": "فتح مساحة العمل",
+  "newStoredDocument": "مستند جديد",
+  "emptyStorageWorkspace": "لا توجد مستندات مخزّنة بعد.",
+  "loadingDocuments": "جارٍ تحميل المستندات…",
+  "notConfigured": "اضبط التخزين قبل استخدام مساحة العمل هذه.",
+  "providerS3": "تخزين S3",
+  "providerR2": "Cloudflare R2",
+  "providerAmazonS3": "Amazon S3",
+  "providerBackblaze": "Backblaze B2",
+  "loadingWorkspace": "جارٍ تحميل مساحة عمل التخزين…",
+  "copyCors": "نسخ CORS JSON",
+  "endpoint": "نقطة النهاية",
+  "bucket": "الحاوية (Bucket)",
+  "region": "المنطقة",
+  "accessKeyID": "معرّف مفتاح الوصول",
+  "secretAccessKey": "مفتاح الوصول السري"
+}

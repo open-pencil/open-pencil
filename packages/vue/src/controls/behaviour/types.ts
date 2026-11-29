@@ -1,5 +1,6 @@
 import type { BehaviourKind, InteractionState } from '@open-pencil/scene-graph/behaviours'
 
+import type { MotionControl } from '#vue/controls/motion'
 import type { VariantDefinitionControl } from '#vue/controls/variants'
 
 /** A boolean value of the behaviour: the variant or boolean property that holds it. */
@@ -54,6 +55,8 @@ export interface BehaviourPartControl {
 export interface BehaviourStatesControl {
   /** The bound variant property, if any. */
   propertyId: string | null
+  /** The states this kind of control shows, in order: only a form control can be invalid. */
+  available: InteractionState[]
   values: Partial<Record<InteractionState, string>>
   /** The component's variant properties. */
   options: VariantDefinitionControl[]
@@ -64,6 +67,8 @@ export interface BehaviourControl {
   values: BehaviourValueControl[]
   parts: BehaviourPartControl[]
   states: BehaviourStatesControl
+  /** Null until a transition is added: the control changes state at once. */
+  transition: MotionControl | null
   /** Ids of required values and parts that are still unbound, in contract order. */
   missing: string[]
 }

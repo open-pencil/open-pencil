@@ -8,6 +8,7 @@ import {
   guessInteractionStates,
   guessOnOff,
   INTERACTION_STATES,
+  interactionStatesOf,
   isNumberRange,
   missingBindings,
   partBinding,
@@ -23,6 +24,7 @@ import type { VariantDefinitionControl } from '#vue/controls/variants'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
+import { behaviourTransitionControl, createTransitionActions } from './transition'
 import type { BehaviourControl, BehaviourValueControl } from './types'
 
 /**
@@ -103,6 +105,7 @@ export function useBehaviour() {
       }),
       states: {
         propertyId: current.states?.propertyId ?? null,
+        available: interactionStatesOf(current.kind),
         values: Object.fromEntries(
           INTERACTION_STATES.flatMap((state) => {
             const value = current.states?.[state]
@@ -111,6 +114,7 @@ export function useBehaviour() {
         ),
         options: options(['VARIANT'])
       },
+      transition: behaviourTransitionControl(editor.graph, current),
       missing: missingBindings(editor.graph, target, current)
     }
   })
@@ -196,9 +200,15 @@ export function useBehaviour() {
           ? behaviourProperties(editor.graph, target).find((item) => item.id === propertyId)
           : undefined
         if (!definition) delete current.states
-        else current.states = guessInteractionStates(propertyId, definition.variantOptions ?? [])
+        else
+          current.states = guessInteractionStates(
+            current.kind,
+            propertyId,
+            definition.variantOptions ?? []
+          )
         return current
       }),
+    ...createTransitionActions(editor.graph, update),
     /** Choose the variant value of one interaction state; an empty value unsets it. */
     mapState: (state: InteractionState, value: string) =>
       update((current) => {

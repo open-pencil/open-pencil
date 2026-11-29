@@ -8,14 +8,13 @@ import {
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuRoot,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from 'reka-ui'
 import { computed, onMounted, useTemplateRef } from 'vue'
 
 import type { DocumentVersion } from '@open-pencil/cloud/contract'
-import { useCloudMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { canLinkToVersions, cloudVersionLinkURL } from '@/app/cloud/documents/link'
 import { duplicateVersion, editVersion, restoreVersion } from '@/app/cloud/versions/actions'
@@ -33,6 +32,7 @@ import { useDateFormat } from '@/app/i18n/date'
 import { toast } from '@/app/shell/ui'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import PanelHeader from '@/components/ui/panel/PanelHeader.vue'
@@ -45,7 +45,7 @@ import { cloudVersions } from './ui'
  * document's versions, newest first. Choosing one shows it read-only in place of the document.
  */
 const shown = useEditorStore()
-const t = useCloudMessages()
+const t = useMessages('cloud/editor')
 const ui = cloudVersions()
 const menuCls = useMenuUI({ content: 'min-w-52', item: 'justify-start gap-2' })
 const filterItem = menuItem({ justify: 'start', class: 'relative pl-7' })
@@ -134,7 +134,7 @@ function setScope(value: unknown) {
       <template #icon><icon-lucide-history class="size-3.5" /></template>
       {{ t.versionHistory }}
       <template #actions>
-        <DropdownMenuRoot :modal="false">
+        <AppDropdownMenuRoot :modal="false">
           <DropdownMenuTrigger as-child>
             <IconButton
               :label="t.versionFilter"
@@ -173,7 +173,7 @@ function setScope(value: unknown) {
               </MenuScrollArea>
             </DropdownMenuContent>
           </DropdownMenuPortal>
-        </DropdownMenuRoot>
+        </AppDropdownMenuRoot>
         <IconButton
           v-if="list.canEdit.value"
           :label="t.addToVersionHistory"
@@ -213,7 +213,7 @@ function setScope(value: unknown) {
         @select="select(version)"
       >
         <template v-if="list.canEdit.value || linkable" #actions>
-          <DropdownMenuRoot :modal="false">
+          <AppDropdownMenuRoot :modal="false">
             <DropdownMenuTrigger as-child>
               <IconButton :label="t.versionOptions">
                 <icon-lucide-ellipsis class="size-3.5" />
@@ -257,7 +257,7 @@ function setScope(value: unknown) {
                 </MenuScrollArea>
               </DropdownMenuContent>
             </DropdownMenuPortal>
-          </DropdownMenuRoot>
+          </AppDropdownMenuRoot>
         </template>
       </CloudVersionListItem>
     </ul>

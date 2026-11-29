@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { PopoverContent, PopoverPortal, PopoverRoot } from 'reka-ui'
+import { PopoverContent, PopoverPortal } from 'reka-ui'
 import { computed } from 'vue'
 
 import type { PlacedStatusLabel } from '@open-pencil/core/canvas'
-import { useStatusMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { openStatusesDialog } from '@/app/editor/statuses/dialog'
 import { useSelectedStatuses } from '@/app/editor/statuses/selection'
 import StatusDot from '@/components/statuses/StatusDot.vue'
 import { menu } from '@/components/ui/menu/menu'
+import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 
 /**
  * The menu a status pill or dot on the canvas opens, beside it: the document's states and Remove.
@@ -22,7 +23,7 @@ const { label, canvas } = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 
 const store = useEditorStore()
-const messages = useStatusMessages()
+const messages = useMessages('statuses')
 const { workflow, stateId, setState, remove } = useSelectedStatuses()
 const styles = menu({ tone: 'default' })
 
@@ -56,7 +57,7 @@ function clear() {
 </script>
 
 <template>
-  <PopoverRoot :open="!!reference" @update:open="(open) => !open && emit('close')">
+  <AppPopoverRoot :open="!!reference" @update:open="(open) => !open && emit('close')">
     <PopoverPortal>
       <PopoverContent
         v-if="reference"
@@ -79,7 +80,7 @@ function clear() {
           @click="choose(state.id)"
         >
           <StatusDot :color="state.color" />
-          <span class="flex-1 text-left">{{ state.name }}</span>
+          <span class="flex-1 text-start">{{ state.name }}</span>
           <icon-lucide-check v-if="stateId === state.id" :class="styles.icon()" />
         </button>
         <div :class="styles.separator()" />
@@ -91,5 +92,5 @@ function clear() {
         </button>
       </PopoverContent>
     </PopoverPortal>
-  </PopoverRoot>
+  </AppPopoverRoot>
 </template>

@@ -12,7 +12,7 @@ OpenPencil ouvre et enregistre directement les fichiers `.fig`. L’import et l�
 - **Plume :** réseaux vectoriels, courbes de Bézier et poignées tangentes.
 - **Texte :** édition directe sur le canevas et prise en charge des IME.
 - **Texte enrichi :** gras, italique, souligné et barré sur des plages de caractères.
-- **Disposition automatique :** Flexbox et CSS Grid via Yoga WASM, avec direction, espacement, marges internes, distribution, alignement, dimensionnement et pistes de grille.
+- **Disposition automatique :** Flexbox et CSS Grid via Taffy WASM, avec direction, espacement, marges internes, distribution, alignement, dimensionnement et pistes de grille.
 - **Composants :** création de composants et d’ensembles, instances, substitutions et synchronisation.
 - **Variables :** jetons de design organisés en collections et modes, avec les types Color, Float, String et Boolean et des liaisons.
 - **Sections :** conteneurs d’organisation qui intègrent automatiquement les objets superposés.
@@ -29,14 +29,14 @@ Les onglets Design, Code, IA et Vérifier s’adaptent à la sélection :
 - **Disposition :** réglages de la disposition automatique.
 - **Export :** échelle, PNG/JPG/WEBP/SVG et aperçu.
 - **Code :** Design JSX et Tailwind JSX pour la sélection, avec édition bidirectionnelle en direct du Design JSX qui met à jour votre code à mesure que les calques changent ; l’élément situé sous le curseur met en évidence son calque sur la zone de travail, et les problèmes de design sont soulignés sur la propriété qui les cause.
-- **Vérifier :** analyse de design en direct pour la page ou la sélection : contraste insuffisant, cibles tactiles trop petites, couleurs non liées, espacements hors échelle, avec des repères de problèmes sur la zone de travail et une liaison à une variable en un clic ([Checking Designs](/user-guide/checking-designs)).
+- **Vérifier :** analyse de design en direct pour la page ou la sélection : contraste insuffisant, cibles tactiles trop petites, couleurs non liées, espacements hors échelle, avec des repères de problèmes sur la zone de travail et une liaison à une variable en un clic ([Checking Designs](/fr/user-guide/checking-designs)).
 
 ## Rendu
 
 OpenPencil utilise Skia via CanvasKit WASM, le même moteur graphique que Figma :
 
 - dégradés linéaires, radiaux, angulaires et diamant ;
-- remplissages d’image avec plusieurs modes d’échelle ;
+- remplissages d’image avec plusieurs modes d’échelle et réglages (exposition, contraste, saturation, température, teinte, hautes lumières, ombres) ;
 - cache des effets par objet ;
 - arcs, ellipses partielles et anneaux ;
 - exclusion des objets hors champ et réutilisation des outils de peinture ;
@@ -100,7 +100,7 @@ La collaboration fonctionne directement entre participants via WebRTC et ne néc
 
 **Bureau :** Tauri v2, environ 7 Mo, pour macOS, Windows et Linux, avec menus natifs, fonctionnement hors ligne et enregistrement automatique.
 
-**Web :** [app.openpencil.dev](https://app.openpencil.dev), installable comme PWA et adapté aux écrans tactiles.
+**Web :** [cloud.openpencil.dev](https://cloud.openpencil.dev), installable comme PWA et adapté aux écrans tactiles.
 
 ## Chargement de secours depuis Google Fonts
 

@@ -1,5 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { colorToHex } from '@open-pencil/scene-graph/color'
+import { colorToHex8 } from '@open-pencil/scene-graph/color'
 import {
   createSticky,
   isWideSticky,
@@ -8,6 +8,7 @@ import {
   stickySublayers
 } from '@open-pencil/scene-graph/generated'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { readElementProps, stickyPropsSchema } from '../schema'
 import { textContentText } from '../text-content'
@@ -53,8 +54,8 @@ export function renderStickyNode(
 
 /** The colour as `<Sticky>` writes it: its palette name, or a hex colour off the palette. */
 function colorName(color: Color): string {
-  const hex = colorToHex(color)
-  const named = Object.entries(STICKY_COLORS).find(([, value]) => colorToHex(value) === hex)
+  const hex = colorToHex8(color)
+  const named = Object.entries(STICKY_COLORS).find(([, value]) => colorToHex8(value) === hex)
   return named ? named[0] : hex
 }
 
@@ -67,7 +68,7 @@ export function stickyProps(graph: SceneGraph, node: SceneNode): Array<[string, 
   if (layers?.author.text) props.push(['author', layers.author.text])
   if (layers?.author.text && !layers.author.visible) props.push(['authorVisible', false])
   if (isWideSticky(graph, node)) props.push(['wide', true])
-  if (layers) props.push(...figJamTextProps(layers.body))
+  if (layers) appendAll(props, figJamTextProps(layers.body))
   const scale = layers ? stickyScale(layers.author) : 1
   if (scale !== 1) props.push(['scale', scale])
   return props

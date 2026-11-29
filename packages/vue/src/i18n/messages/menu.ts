@@ -1,5 +1,3 @@
-import { i18n } from '#vue/i18n/create'
-
 export const menuMessageDefaults = {
   file: 'File',
   edit: 'Edit',
@@ -7,12 +5,23 @@ export const menuMessageDefaults = {
   object: 'Object',
   arrange: 'Arrange',
   text: 'Text',
+  help: 'Help',
 
   new: 'New design',
+  newBoard: 'New board',
   newTab: 'New tab',
   open: 'Open…',
+  openURL: 'Open from URL…',
+  place: 'Place…',
   openTour: 'Open the Tour',
   diagnostics: 'Diagnostics…',
+  reportProblem: 'Report a problem…',
+  supportOpenPencil: 'Support OpenPencil…',
+  documentation: 'OpenPencil documentation',
+  keyboardShortcuts: 'Keyboard shortcuts',
+  whatsNew: 'What’s new',
+  community: 'Community on Discord',
+  github: 'OpenPencil on GitHub',
   save: 'Save',
   saveAs: 'Save as…',
   saveTo: 'Save to…',
@@ -64,16 +73,19 @@ export const menuMessageDefaults = {
   back: 'Back',
   toggleUI: 'Toggle UI',
   togglePreview: 'Preview',
+  toggleAIChat: 'Toggle AI chat',
 
   bold: 'Bold',
   italic: 'Italic',
   underline: 'Underline',
+  addLink: 'Add link',
   strikethrough: 'Strikethrough',
 
   pasteHere: 'Paste here',
   pasteToReplace: 'Paste to replace',
   copyProperties: 'Copy properties',
   pasteProperties: 'Paste properties',
+  pasteAsLayers: 'Paste as layers',
   renameSelection: 'Rename selection…',
   copyPasteAs: 'Copy/Paste as',
   copyAsText: 'Copy as text',
@@ -97,5 +109,3 @@ export const menuMessageDefaults = {
   closeView: 'Close view',
   removeGuide: 'Remove guide'
 } as const
-
-export const menuMessages = i18n('menu', menuMessageDefaults)

@@ -3,7 +3,9 @@ import { SliderRange, SliderRoot, SliderThumb, SliderTrack } from 'reka-ui'
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import { createLibraryUpdatePreview, type LibraryUpdatePreview } from '@open-pencil/core/library'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { errorMessage } from '@open-pencil/std/errors'
+import { focusStyles } from '@open-pencil/theme'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
@@ -12,13 +14,19 @@ import { toast } from '@/app/shell/ui'
 import LibraryComparisonPreview from '@/components/libraries/review/LibraryComparisonPreview.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { AppDialogFooter, AppDialogHeader, AppDialogRoot } from '@/components/ui/dialog'
+import {
+  AppDialogFooter,
+  AppDialogHeader,
+  AppDialogRoot,
+  useDialogUI
+} from '@/components/ui/dialog'
 import { useHeldContent } from '@/components/ui/overlay/held'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
 const editor = useEditorStore()
+const dialog = useDialogUI()
 const service = useLibraryService()
-const { panels, common } = useI18n()
+const libraryMessages = useMessages('panels/libraries')
 const preview = shallowRef<LibraryUpdatePreview | null>(null)
 const instanceIndex = ref(0)
 const mode = ref<'side-by-side' | 'overlay'>('side-by-side')
@@ -39,7 +47,7 @@ let requestId = 0
 let focusing: Promise<void> | null = null
 const operationFailed = (cause: unknown) =>
   notificationMessages.get().operationFailed({
-    error: cause instanceof Error ? cause.message : String(cause)
+    error: errorMessage(cause)
   })
 const open = computed({
   get: () => libraryReviewRequest.value !== null,
@@ -48,8 +56,8 @@ const open = computed({
   }
 })
 const modeOptions = computed(() => [
-  { value: 'side-by-side', label: panels.value.sideBySide },
-  { value: 'overlay', label: panels.value.overlay }
+  { value: 'side-by-side', label: libraryMessages.value.sideBySide },
+  { value: 'overlay', label: libraryMessages.value.overlay }
 ])
 // Closing clears the request; the dialog keeps reviewing it while it animates closed.
 const request = useHeldContent(libraryReviewRequest)
@@ -177,35 +185,45 @@ watch([request, currentInstanceId], () => void loadPreview(), { immediate: true 
 <template>
   <AppDialogRoot v-model:open="open" size="xl" height="full" data-test-id="library-update-review">
     <AppDialogHeader
-      :heading="panels.reviewLibraryUpdate"
-      :description="panels.reviewLibraryUpdateDescription"
-      :close-label="common.close"
+      :heading="libraryMessages.reviewLibraryUpdate"
+      :description="libraryMessages.reviewLibraryUpdateDescription"
     />
     <div
       v-if="request"
-      class="border-b border-border px-4 py-3 text-center text-sm font-medium text-surface"
+      :class="[
+        dialog.pane,
+        'border-b border-border px-4 py-3 text-center text-sm font-medium text-surface'
+      ]"
     >
-      {{ preview?.graph.getNode(preview.updatedNodeId)?.name ?? panels.reviewLibraryUpdate }}
+      {{
+        preview?.graph.getNode(preview.updatedNodeId)?.name ?? libraryMessages.reviewLibraryUpdate
+      }}
     </div>
     <div
       v-if="preview?.fallback"
       role="status"
-      class="border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs text-warning"
+      :class="[
+        dialog.pane,
+        'border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs text-warning'
+      ]"
     >
-      {{ panels.libraryVariantFallbackWarning }}
+      {{ libraryMessages.libraryVariantFallbackWarning }}
     </div>
     <div
       v-if="preview"
-      class="relative grid min-h-0 flex-1 bg-canvas"
-      :class="mode === 'side-by-side' ? 'grid-cols-2' : 'grid-cols-1'"
+      :class="[
+        dialog.pane,
+        'relative grid min-h-0 flex-1 bg-canvas',
+        mode === 'side-by-side' ? 'grid-cols-2' : 'grid-cols-1'
+      ]"
     >
-      <section class="flex min-h-0 flex-col border-r border-border p-4">
-        <h3 class="text-xs font-semibold text-surface">{{ panels.currentVersion }}</h3>
+      <section class="flex min-h-0 flex-col border-e border-border p-4">
+        <h3 class="text-xs font-semibold text-surface">{{ libraryMessages.currentVersion }}</h3>
         <div class="flex flex-1 items-center justify-center">
           <LibraryComparisonPreview
             :graph="preview.graph"
             :node-id="preview.currentNodeId"
-            :alt="panels.currentVersion"
+            :alt="libraryMessages.currentVersion"
           />
         </div>
       </section>
@@ -214,20 +232,20 @@ watch([request, currentInstanceId], () => void loadPreview(), { immediate: true 
         :class="mode === 'overlay' ? 'absolute inset-0' : ''"
         :style="mode === 'overlay' ? { opacity: opacity[0] / 100 } : undefined"
       >
-        <h3 class="text-xs font-semibold text-surface">{{ panels.updatedVersion }}</h3>
+        <h3 class="text-xs font-semibold text-surface">{{ libraryMessages.updatedVersion }}</h3>
         <div class="flex flex-1 items-center justify-center">
           <LibraryComparisonPreview
             :graph="preview.graph"
             :node-id="preview.updatedNodeId"
-            :alt="panels.updatedVersion"
+            :alt="libraryMessages.updatedVersion"
           />
         </div>
       </section>
-      <div class="absolute bottom-3 left-3 flex items-center gap-3 rounded bg-panel p-1 shadow">
+      <div class="absolute bottom-3 inset-s-3 flex items-center gap-3 rounded bg-panel p-1 shadow">
         <SegmentedControl
           v-model="mode"
           :options="modeOptions"
-          :label="panels.comparisonMode"
+          :label="libraryMessages.comparisonMode"
           :ui="{ root: 'w-52' }"
         />
         <SliderRoot
@@ -236,55 +254,58 @@ watch([request, currentInstanceId], () => void loadPreview(), { immediate: true 
           :min="0"
           :max="100"
           :step="1"
-          :aria-label="panels.overlayOpacity"
+          :aria-label="libraryMessages.overlayOpacity"
           class="relative flex w-32 touch-none items-center"
         >
           <SliderTrack class="relative h-1.5 grow overflow-hidden rounded-full bg-hover">
             <SliderRange class="absolute h-full bg-accent" />
           </SliderTrack>
           <SliderThumb
-            class="block size-3.5 rounded-full border border-accent bg-panel shadow outline-none focus-visible:ring-2 focus-visible:ring-panel-focus"
+            :class="[
+              'block size-3.5 rounded-full border border-accent bg-panel shadow',
+              focusStyles.ringStrong
+            ]"
           />
         </SliderRoot>
-        <span v-if="mode === 'overlay'" class="w-8 text-right text-[10px] text-muted">
+        <span v-if="mode === 'overlay'" class="w-8 text-end text-3xs text-muted">
           {{ opacity[0] }}%
         </span>
       </div>
     </div>
     <div v-else class="flex min-h-0 flex-1 items-center justify-center text-xs text-muted">
-      {{ loading ? panels.loadingUpdatePreview : panels.noLibraryUpdates }}
+      {{ loading ? libraryMessages.loadingUpdatePreview : libraryMessages.noLibraryUpdates }}
     </div>
-    <AppDialogFooter :ui="{ footer: 'justify-between' }">
-      <div class="flex items-center gap-2 text-xs text-muted">
-        <IconButton
-          :label="panels.previousLibraryInstance"
-          :disabled="applying || instanceIndex === 0"
-          @click="instanceIndex--"
-        >
-          <icon-lucide-chevron-left class="size-4" />
-        </IconButton>
-        <IconButton
-          :label="panels.nextLibraryInstance"
-          :disabled="applying || !request || instanceIndex >= request.instanceIds.length - 1"
-          @click="instanceIndex++"
-        >
-          <icon-lucide-chevron-right class="size-4" />
-        </IconButton>
-        {{
-          panels.libraryInstancePosition({
-            current: instanceIndex + 1,
-            total: request?.instanceIds.length ?? 0
-          })
-        }}
-      </div>
-      <div class="flex gap-2">
-        <AppButton variant="outline" :disabled="applying" @click="updateInstance">
-          {{ panels.updateInstance }}
-        </AppButton>
-        <AppButton color="primary" variant="solid" :disabled="applying" @click="updateAll">
-          {{ panels.updateAll }}
-        </AppButton>
-      </div>
+    <AppDialogFooter>
+      <template #start>
+        <div class="flex items-center gap-2 text-xs text-muted">
+          <IconButton
+            :label="libraryMessages.previousLibraryInstance"
+            :disabled="applying || instanceIndex === 0"
+            @click="instanceIndex--"
+          >
+            <icon-lucide-chevron-left data-direction="reading" class="size-4" />
+          </IconButton>
+          <IconButton
+            :label="libraryMessages.nextLibraryInstance"
+            :disabled="applying || !request || instanceIndex >= request.instanceIds.length - 1"
+            @click="instanceIndex++"
+          >
+            <icon-lucide-chevron-right data-direction="reading" class="size-4" />
+          </IconButton>
+          {{
+            libraryMessages.libraryInstancePosition({
+              current: instanceIndex + 1,
+              total: request?.instanceIds.length ?? 0
+            })
+          }}
+        </div>
+      </template>
+      <AppButton variant="outline" :disabled="applying" @click="updateInstance">
+        {{ libraryMessages.updateInstance }}
+      </AppButton>
+      <AppButton color="primary" variant="solid" :disabled="applying" @click="updateAll">
+        {{ libraryMessages.updateAll }}
+      </AppButton>
     </AppDialogFooter>
   </AppDialogRoot>
 </template>

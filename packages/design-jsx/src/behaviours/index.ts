@@ -1,14 +1,16 @@
 import { isNumber } from 'es-toolkit'
+import * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   behaviourFromSpec,
+  behaviourSpecSchema,
   withBehaviour,
   type BehaviourKind,
   type BehaviourSpec
 } from '@open-pencil/scene-graph/behaviours'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
-import { createSlotProperty } from '@open-pencil/scene-graph/slots'
+import { createSlotProperty, slotOwner } from '@open-pencil/scene-graph/slots'
 
 import { node, type TreeNode } from '../tree'
 
@@ -49,10 +51,13 @@ const REKA_PARTS = {
     Thumb: part('thumb')
   },
   Progress: { Root: root('progress'), Track: part('track'), Indicator: part('indicator') },
+  // `Trigger` is a plain trigger; `Tab` is a trigger with states of its own, written alone as
+  // its component and in a list as an instance of it, as a group's `Item` is.
   Tabs: {
     Root: root('tabs'),
     List: part('list'),
     Trigger: repeat('list'),
+    Tab: root('tab'),
     Content: repeat('panels')
   },
   Collapsible: { Root: root('collapsible'), Trigger: part('trigger'), Content: part('content') },
@@ -109,8 +114,10 @@ const GROUPS = new Set<BehaviourKind>(['radioGroup', 'toggleGroup', 'accordion']
 function containerOf(child: TreeNode, kind: BehaviourKind): string | undefined {
   const role = rekaRole(child.type)
   if (role?.role === 'repeat') return role.container
-  if (GROUPS.has(kind) && role?.role === 'root' && namesComponent(child.props)) return 'items'
-  return undefined
+  if (role?.role !== 'root' || !namesComponent(child.props)) return undefined
+  if (GROUPS.has(kind)) return 'items'
+  // A tab written directly under its Tabs.Root goes in the list, as a plain trigger does.
+  return kind === 'tabs' ? 'list' : undefined
 }
 
 /**
@@ -157,7 +164,19 @@ export function createScope(kind: BehaviourKind, ownerId: string): RekaScope {
 
 /** Make a rendered part frame its part's slot, with the id the part has in this component. */
 export function bindPart(graph: SceneGraph, scope: RekaScope, frame: SceneNode, partId: string) {
-  const id = scope.slots.get(partId) ?? createComponentPropertyId()
+  const known = scope.slots.get(partId)
+  // Each variant of a set draws the part in the one slot property the set defines.
+  const owner = slotOwner(graph, frame)
+  if (known && owner?.componentPropertyDefinitions.some(({ id }) => id === known)) {
+    graph.updateNode(frame.id, {
+      componentPropertyReferences: [
+        ...frame.componentPropertyReferences,
+        { propertyId: known, field: 'SLOT_CONTENT' }
+      ]
+    })
+    return
+  }
+  const id = known ?? createComponentPropertyId()
   if (!createSlotProperty(graph, frame.id, id))
     throw new Error(`<${partId}> must be inside a main component`)
   scope.slots.set(partId, id)
@@ -196,8 +215,10 @@ export const BEHAVIOUR_PROPS = [
   'modelValue',
   'open',
   'disabled',
+  'invalid',
   'filled',
   'states',
+  'transition',
   'min',
   'max',
   'step',
@@ -222,8 +243,10 @@ function rootSpec(kind: BehaviourKind, props: Record<string, unknown>): Behaviou
   const values: NonNullable<BehaviourSpec['values']> = {}
   const main = kind === 'collapsible' ? props.open : props.modelValue
   if (isBinding(main)) values[kind === 'collapsible' ? 'open' : 'value'] = main
-  if (isBinding(props.disabled)) values.disabled = props.disabled
-  if (isBinding(props.filled)) values.filled = props.filled
+  for (const flag of ['disabled', 'invalid', 'filled'] as const) {
+    const binding = props[flag]
+    if (isBinding(binding)) values[flag] = binding
+  }
   const range: Record<string, number> = {}
   for (const key of ['min', 'max', 'step'] as const) {
     const value = props[key]
@@ -243,9 +266,21 @@ export function finishRoot(
   scope: RekaScope,
   props: Record<string, unknown>
 ): void {
+  const spec = rootSpec(scope.kind, props)
+  // `transition={{ duration: 0.2, easing: 'ease-out' }}`, either one a `{ variable }` by name.
+  if (props.transition !== undefined)
+    spec.transition = v.parse(behaviourSpecSchema.entries.transition, props.transition)
+  finishBehaviour(graph, scope, spec)
+}
+
+/**
+ * Store the behaviour `spec` describes on the scope's owner, with the slots and texts its parts
+ * made, as a root's props or a page's marks give it.
+ */
+export function finishBehaviour(graph: SceneGraph, scope: RekaScope, spec: BehaviourSpec): void {
   const owner = graph.getNode(scope.ownerId)
   if (!owner) return
-  const behaviour = behaviourFromSpec(graph, owner, rootSpec(scope.kind, props))
+  const behaviour = behaviourFromSpec(graph, owner, spec)
   behaviour.parts = { ...behaviour.parts, ...Object.fromEntries(scope.slots) }
   behaviour.texts = {
     ...behaviour.texts,

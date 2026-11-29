@@ -1,4 +1,5 @@
-export { createWorkspaceEntitlementRepository, DatabaseEntitlementSource } from './database'
+export { createAccountEntitlementRepository, DatabaseEntitlementSource } from './database'
+export { workspacePolicyContext } from './workspace'
 export {
   StaticEntitlementSource,
   type EntitlementSource,
@@ -12,6 +13,5 @@ export {
   type StaticEntitlementsInput
 } from './static'
 export { createConfiguredCloudPolicy } from './configured'
-export { staticEntitlementsSchema, type StaticEntitlements } from './schema'
 export { CloudPolicy, createDefaultCloudPolicy } from './policy'
 export { createEntitlementService, type EntitlementService } from './service'

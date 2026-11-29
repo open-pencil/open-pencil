@@ -4,17 +4,18 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuPortal,
-  DropdownMenuRoot,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from 'reka-ui'
 import { computed } from 'vue'
 
-import { useCloudMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import AccountAvatar from '@/components/presence/AccountAvatar.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppSkeleton from '@/components/ui/feedback/AppSkeleton.vue'
 import { sideList } from '@/components/ui/list/side-list'
+import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { menu } from '@/components/ui/menu/menu'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
@@ -22,7 +23,7 @@ import type { HomeCloudAccount, HomeLocation } from '../cloud/types'
 
 /**
  * Where the home tab can show documents from: recent files, each Cloud workspace of the signed-in
- * account, documents shared with that account, and the configured storage bucket.
+ * account, documents shared with that account, its Trash, and the configured storage bucket.
  */
 const {
   active,
@@ -30,13 +31,23 @@ const {
   workspaces = [],
   sharedCount = 0,
   storage = null,
-  cloud = true
+  cloud = true,
+  checking = false
 } = defineProps<{
   active: HomeLocation
   /** The build has Cloud, so its sign-in and workspaces have a place. */
   cloud?: boolean
+  /** Cloud has yet to say whether this app is signed in, so neither its places nor sign-in show. */
+  checking?: boolean
   account?: HomeCloudAccount | null
-  workspaces?: { id: string; name: string; documentCount?: number; attention?: boolean }[]
+  workspaces?: {
+    id: string
+    name: string
+    documentCount?: number
+    attention?: boolean
+    /** Anyone may open what is in it, as in the server's community gallery. */
+    public?: boolean
+  }[]
   sharedCount?: number
   /** The configured storage bucket, or null when no storage is set up. */
   storage?: { label: string; detail: string } | null
@@ -54,7 +65,7 @@ const emit = defineEmits<{
 
 const ui = sideList()
 const menuUI = menu()
-const t = useCloudMessages()
+const t = useMessages('cloud/editor')
 const isActive = (location: HomeLocation) =>
   active.kind === location.kind && active.id === location.id
 const workspaceLocations = computed(() =>
@@ -86,7 +97,7 @@ const workspaceLocations = computed(() =>
           <IconButton :label="t.homeNewWorkspace" @click="emit('newWorkspace')">
             <icon-lucide-plus class="size-3.5" />
           </IconButton>
-          <DropdownMenuRoot :modal="false">
+          <AppDropdownMenuRoot :modal="false">
             <DropdownMenuTrigger as-child>
               <IconButton :label="t.homeAccount({ email: account.email })">
                 <icon-lucide-ellipsis class="size-3.5" />
@@ -132,7 +143,7 @@ const workspaceLocations = computed(() =>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenuPortal>
-          </DropdownMenuRoot>
+          </AppDropdownMenuRoot>
         </div>
       </div>
       <div :class="ui.items()">
@@ -145,7 +156,10 @@ const workspaceLocations = computed(() =>
             :data-active="isActive(workspace.location)"
             @click="emit('select', workspace.location)"
           >
-            <icon-lucide-layers :class="ui.icon()" />
+            <Tip v-if="workspace.public" :label="t.savePublicHeading">
+              <icon-lucide-globe :class="ui.icon()" role="img" :aria-label="t.savePublicLabel" />
+            </Tip>
+            <icon-lucide-layers v-else :class="ui.icon()" />
             <span :class="ui.label()">{{ workspace.name }}</span>
             <span :class="ui.trailing()">
               <Tip v-if="workspace.attention" :label="t.homeAttentionTip">
@@ -168,7 +182,20 @@ const workspaceLocations = computed(() =>
             <span :class="ui.label()">{{ t.homeSharedWithYou }}</span>
             <span v-if="sharedCount" :class="ui.trailing()">{{ sharedCount }}</span>
           </button>
+          <button
+            type="button"
+            :class="ui.item()"
+            :data-active="isActive({ kind: 'trash', id: 'trash' })"
+            @click="emit('select', { kind: 'trash', id: 'trash' })"
+          >
+            <icon-lucide-trash-2 :class="ui.icon()" />
+            <span :class="ui.label()">{{ t.homeTrash }}</span>
+          </button>
         </template>
+        <div v-else-if="checking" :class="ui.item()" role="status" :aria-label="t.checkingServer">
+          <AppSkeleton class="size-3.5 shrink-0" />
+          <AppSkeleton class="w-28" />
+        </div>
         <button v-else type="button" :class="ui.item()" @click="emit('connect')">
           <icon-lucide-log-in :class="ui.icon()" />
           <span :class="ui.label()">{{ t.homeSignIn }}</span>

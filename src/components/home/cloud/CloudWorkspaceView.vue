@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useCloudMessages, useCommonMessages, useFileMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { formatStorageBytes } from '@/app/storage/format-bytes'
 import DocumentEntry from '@/components/home/document/DocumentEntry.vue'
@@ -54,9 +54,9 @@ const emit = defineEmits<{
   reviewConflicts: []
 }>()
 
-const t = useCloudMessages()
-const common = useCommonMessages()
-const files = useFileMessages()
+const t = useMessages('cloud/editor')
+const common = useMessages('common')
+const files = useMessages('files')
 const menu = (document: CloudDocumentRow) =>
   canDelete
     ? {
@@ -93,7 +93,7 @@ const metadata = (document: CloudDocumentRow) =>
           <template v-if="usage && usage.totalBytes !== null && usageLabel">
             <AppProgress
               :amount="{ value: usage.usedBytes, max: usage.totalBytes }"
-              :aria-label="t.homeWorkspaceStorage({ usage: usageLabel })"
+              :aria-label="t.homeOwnerStorage({ usage: usageLabel })"
               :ui="{ root: 'w-16' }"
             />
             <span>{{ usageLabel }}</span>
@@ -161,7 +161,7 @@ const metadata = (document: CloudDocumentRow) =>
 
     <div
       v-if="state === 'loading'"
-      class="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]"
+      class="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]"
       :aria-label="t.homeLoadingFiles"
     >
       <div v-for="index in 4" :key="index" class="min-w-0 animate-pulse motion-reduce:animate-none">
@@ -192,7 +192,7 @@ const metadata = (document: CloudDocumentRow) =>
       v-else
       :class="
         view === 'grid'
-          ? 'grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]'
+          ? 'grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]'
           : 'overflow-hidden rounded-lg border border-border'
       "
     >

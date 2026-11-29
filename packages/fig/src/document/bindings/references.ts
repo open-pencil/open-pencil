@@ -1,5 +1,7 @@
 import { symbolOverridesOf, type SymbolOverride } from '#fig/instance-overrides/types'
+import { motionVariableAliases } from '#fig/node-change/slides/motion'
 import { variableConsumptionEntries } from '#fig/node-change/variable/bindings'
+import { effectVariableAliases } from '#fig/node-change/variable/effects'
 import { visitVariableReferences } from '#fig/node-change/variable/expression'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
@@ -61,6 +63,11 @@ function createRecordNormalizer(resolve: ReturnType<typeof createResourceResolve
       ] as const) {
         for (const paint of paints ?? []) normalize(paint.colorVar?.value?.alias, field, path)
       }
+      for (const effect of node.effects ?? []) {
+        for (const alias of effectVariableAliases(effect)) normalize(alias, 'effects', path)
+      }
+      for (const alias of motionVariableAliases(node))
+        normalize(alias, 'prototypeInteractions', path)
       const modeMap = node.variableModeBySetMap as
         | {
             entries?: Array<{ variableSetID?: NodeChange['variableSetID']; variableModeID?: GUID }>

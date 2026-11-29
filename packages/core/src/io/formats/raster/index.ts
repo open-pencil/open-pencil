@@ -1,14 +1,30 @@
+export { computeContentBounds } from '#core/canvas/renderer/visual-bounds'
 export {
-  computeContentBounds,
+  exportBounds,
+  fittedLayerRenderer,
+  MAX_RASTER_PIXELS,
+  oversizedRaster,
+  rasterSize,
   renderNodesToImage,
-  renderThumbnail,
-  thumbnailFrame,
   type RasterExportFormat,
-  type ThumbnailFit,
-  type ThumbnailFrame,
+  type ScaledLayerRender,
   type ExportFormat
 } from './render'
-export { initCanvasKit, headlessRenderNodes, headlessRenderThumbnail } from './headless'
+export {
+  coverFrame,
+  renderCover,
+  renderThumbnail,
+  thumbnailFrame,
+  type ThumbnailFit,
+  type ThumbnailFrame
+} from './thumbnail'
+export {
+  headlessRenderer,
+  withHeadlessExport,
+  headlessRenderCover,
+  headlessRenderNodes,
+  headlessRenderThumbnail
+} from './headless'
 export {
   createCanvasKitRasterCodec,
   reencodeImage,

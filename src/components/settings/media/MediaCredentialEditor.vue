@@ -1,13 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import {
-  useAIMessages,
-  useCommonMessages,
-  useCredentialMessages,
-  useMediaMessages,
-  useSettingsMessages
-} from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useMediaSettingsEditor, type MediaSettingsService } from '@/app/settings/media/use'
 import { useSettingsFormGuard } from '@/app/settings/navigation/use'
@@ -24,22 +18,22 @@ const emit = defineEmits<{ done: [] }>()
 const editor = useMediaSettingsEditor(service)
 const { key, providerID, keyStatus, keyCheck, error, dirty, busy, clearCredential, checkKey } =
   editor
-const ai = useAIMessages()
-const common = useCommonMessages()
-const credentials = useCredentialMessages()
-const media = useMediaMessages()
-const settings = useSettingsMessages()
+const ai = useMessages('ai')
+const common = useMessages('common')
+const credentials = useMessages('credentials')
+const media = useMessages('media')
+const settings = useMessages('settings')
 const provider = computed(() => editor.vector?.provider.value)
 const providerOptions = editor.vector?.providerOptions ?? []
-const title = computed(() => {
-  if (service === 'vectorize') return media.value.vectorization
-  return service === 'pexels' ? 'Pexels' : 'Unsplash'
-})
+const SERVICE_NAMES = { pexels: 'Pexels', unsplash: 'Unsplash', exa: 'Exa' }
+const title = computed(() =>
+  service === 'vectorize' ? media.value.vectorization : SERVICE_NAMES[service]
+)
 useSettingsFormGuard({
   dirty,
   busy,
   cancel: () => emit('done'),
-  crumb: { parent: () => settings.value.media, title }
+  crumb: { parent: () => settings.value.integrations, title }
 })
 const keyLabel = computed(() =>
   service === 'unsplash' ? credentials.value.accessKey : credentials.value.apiKey
@@ -47,6 +41,7 @@ const keyLabel = computed(() =>
 const keyURL = computed(() => {
   if (service === 'pexels') return 'https://www.pexels.com/api/'
   if (service === 'unsplash') return 'https://unsplash.com/oauth/applications'
+  if (service === 'exa') return 'https://dashboard.exa.ai/api-keys'
   return provider.value?.keyURL
 })
 const placeholder = computed(() => {

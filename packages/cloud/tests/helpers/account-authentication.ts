@@ -3,8 +3,11 @@ import {
   createCloudApp,
   createBetterAuthAdapter,
   parseCloudServerConfig,
-  type AuthenticationEmailService
+  type AuthenticationEmailService,
+  type CloudAuthRuntimeOptions,
+  type CloudServices
 } from '#cloud/server'
+import { testClient } from 'hono/testing'
 
 export const accountAuthenticationConfig = parseCloudServerConfig({
   deployment: 'self-hosted',
@@ -52,6 +55,11 @@ export function accountAuthenticationRequest(
   })
 }
 
+/** Request options that send a session cookie, or none for a signed-out request. */
+export function withCookie(cookie?: string): { headers: Record<string, string> } {
+  return { headers: cookie ? { Cookie: cookie } : {} }
+}
+
 export function authenticationCookie(response: Response): string {
   const value = response.headers.get('set-cookie')?.split(';', 1)[0]
   if (!value) throw new Error('Authentication response did not set a cookie')
@@ -75,7 +83,16 @@ export function accountAuthenticationObjects() {
     async head() {
       return null
     },
-    delete: ignore
+    delete: ignore,
+    async write() {
+      throw new Error('not used')
+    },
+    async read() {
+      return null
+    },
+    async readRange() {
+      return null
+    }
   }
 }
 
@@ -85,6 +102,10 @@ export async function createAccountAuthenticationFixture(
     onPasswordChanged?: () => void
     /** Account emails the test reads; the rest go nowhere. */
     email?: Partial<AuthenticationEmailService>
+    /** How the server fetches apps' client metadata documents (CIMD). */
+    fetchClientMetadata?: CloudAuthRuntimeOptions['fetchClientMetadata']
+    /** Runtime services the test stands in for, such as a relay running design tools. */
+    services?: Pick<CloudServices, 'callDocumentTool' | 'callPairedTool'>
   } = {}
 ) {
   const config = options.config ?? accountAuthenticationConfig
@@ -98,17 +119,17 @@ export async function createAccountAuthenticationFixture(
         options.onPasswordChanged?.()
       },
       ...options.email
-    }
+    },
+    fetchClientMetadata: options.fetchClientMetadata
   })
-  return {
-    ...runtime,
-    app: createCloudApp({
-      config,
-      database: runtime.database,
-      auth,
-      objects: accountAuthenticationObjects()
-    })
-  }
+  const app = createCloudApp({
+    config,
+    database: runtime.database,
+    auth,
+    objects: accountAuthenticationObjects(),
+    ...options.services
+  })
+  return { ...runtime, app, client: testClient(app) }
 }
 
 export async function approveAccount(

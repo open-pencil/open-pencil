@@ -1,9 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 export const automationMessageDefaults = {
-  restoreToolDefaults: 'Restore defaults',
   aiToolAccessDescription:
     'Choose tools for direct AI model connections. ACP and Pi agents use MCP access instead.',
   mcpToolAccessDescription:
@@ -43,6 +40,22 @@ export const automationMessageDefaults = {
   localServer: 'Local server',
   localServerDesktopOnly:
     'The local MCP server runs with the OpenPencil desktop app. In the browser, use WebMCP below.',
+  agentPairing: 'Agent in this browser',
+  agentPairingDescription:
+    'Let a coding agent such as Claude Code, Codex, or Cursor design in OpenPencil in this browser, without an account. It works on the documents you have open, and you watch it work.',
+  agentPairingConnect: 'Connect an agent',
+  agentPairingDisconnect: 'Disconnect',
+  agentPairingConnecting: 'Connecting…',
+  agentPairingWaiting: 'Waiting for your agent',
+  agentPairingWorking: 'Your agent is working in this browser',
+  agentPairingFailed: 'OpenPencil Cloud refused the connection. Connect again.',
+  agentPairingInstructions: 'Paste into your agent',
+  agentPairingClaudeCode: 'Or run in a terminal, for Claude Code',
+  agentPairingConfig: 'Or add to an MCP configuration, as in Cursor',
+  agentPairingNote:
+    'Anyone with this connection can change the designs open in this browser. It pauses while OpenPencil is closed and ends when you disconnect. Changes to local designs stay on this device until you save them; changes to Cloud documents reach everyone in them at once.',
+  agentPairingSignIn:
+    'Add to your agent, for Claude Code, then sign in from it and choose Use without an account',
   webmcpDescription:
     'Let browser agents use this document directly, without a local MCP server or bearer token. Local server settings do not apply here.',
   browserAccess: 'Browser agent access',
@@ -112,5 +125,3 @@ export const automationMessageDefaults = {
   statusStopped: 'Stopped',
   statusError: 'Error'
 } as const
-
-export const automationMessages = i18n('automation', automationMessageDefaults)

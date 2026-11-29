@@ -1,8 +1,10 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
 import type { CloudAccountStatus } from '@open-pencil/cloud/contract'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
 import {
+  enterCloudSite,
   isSecretCloudLink,
   leaveAfterSignOut,
   openLocalEditor,
@@ -64,9 +66,16 @@ describe('Cloud server editor pages', () => {
     expect(visit('/documents/a', account('active'))).toBeNull()
   })
 
+  test('open a community gallery document for everyone, with an account or without', () => {
+    expect(visit('/community/a/open', null)).toBeNull()
+    expect(visit('/community/a/open', null, { localEditor: false })).toBeNull()
+    expect(visit('/community/a/open', account('pending'), { localEditor: false })).toBeNull()
+  })
+
   test('tell links that carry their secret, which open on their own, from look-alikes', () => {
     const link = (address: string) => isSecretCloudLink(new URL(address, 'https://cloud.example'))
     expect(link('/documents/a')).toBe(false)
+    expect(link('/community/a/open#secret')).toBe(false)
     expect(link('/share/b#secret')).toBe(true)
     expect(link('/invitations/c#token')).toBe(true)
     expect(link('/share/b')).toBe(false)
@@ -76,6 +85,26 @@ describe('Cloud server editor pages', () => {
 
   test('open the editor when the server cannot say, since the editor works without it', () => {
     expect(visit('/', 'unreachable', { localEditor: false })).toBeNull()
+  })
+
+  test('show an embed without asking the server who is signed in', async () => {
+    const requests = spyOn(globalThis, 'fetch')
+    try {
+      const address = new URL('https://cloud.example/embed/community/abc')
+      const location = asDouble<Location>({
+        href: address.href,
+        origin: address.origin,
+        pathname: address.pathname,
+        search: address.search,
+        replace: () => {
+          throw new Error('An embed never leaves for another page')
+        }
+      })
+      expect(await enterCloudSite(location)).toBe(true)
+      expect(requests).not.toHaveBeenCalled()
+    } finally {
+      requests.mockRestore()
+    }
   })
 })
 

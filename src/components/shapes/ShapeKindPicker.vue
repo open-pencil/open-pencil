@@ -6,7 +6,7 @@ import {
   isShapeWithTextType,
   type ShapeWithTextType
 } from '@open-pencil/scene-graph/shape-with-text'
-import { useCommonMessages, useShapeMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { SHAPE_KIND_ICONS } from '@/components/icons/shapes'
 import AppPicker from '@/components/ui/select/AppPicker.vue'
@@ -22,12 +22,15 @@ const {
   heading,
   selected,
   tooltip,
+  tooltipSide = 'top',
   side = 'top',
   align = 'center'
 } = defineProps<{
   heading: string
   selected?: ShapeWithTextType
   tooltip?: string
+  /** Where the trigger's tooltip opens. */
+  tooltipSide?: 'left' | 'right' | 'top' | 'bottom'
   side?: 'left' | 'right' | 'top' | 'bottom'
   align?: 'start' | 'center' | 'end'
 }>()
@@ -35,8 +38,8 @@ const emit = defineEmits<{ select: [kind: ShapeWithTextType] }>()
 const open = defineModel<boolean>('open', { default: false })
 defineSlots<{ trigger(): unknown }>()
 
-const shapes = useShapeMessages()
-const common = useCommonMessages()
+const shapes = useMessages('shapes')
+const common = useMessages('common')
 const label = useShapeKindLabels()
 
 const items = computed<AppPickerItem[]>(() =>
@@ -62,6 +65,7 @@ function pick(value: string) {
     :items="items"
     :selected="selected"
     :tooltip="tooltip"
+    :tooltip-side="tooltipSide"
     :side="side"
     :align="align"
     :search-placeholder="shapes.search"
@@ -80,7 +84,7 @@ function pick(value: string) {
       />
     </template>
     <template #footer="{ highlighted }">
-      <p class="flex h-5 items-center truncate px-1 text-[11px] text-muted">
+      <p class="flex h-5 items-center truncate px-1 text-2xs text-muted">
         <span class="truncate" :class="highlighted && 'text-surface'">
           {{ highlighted?.label ?? label(selected ?? 'SQUARE') }}
         </span>

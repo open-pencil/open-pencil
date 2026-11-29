@@ -1,9 +1,7 @@
 import {
   createRelayServerAssembler,
   decodeRelayServerFrame,
-  decodeRoomUpdate,
   encodeRelayClientFrame,
-  MAX_COLLAB_MESSAGE_BYTES,
   relayClientMessages,
   type CollaborationPrincipal,
   type DocumentPermission,
@@ -16,11 +14,15 @@ import {
   type CollaborationRelayOptions,
   type CollaborationRoomIdentity,
   type CollaborationStateStore,
+  type PairingSocket,
   type RelayConnection,
+  type RelayPeerState,
   type RelaySocket
 } from '#cloud/server'
 import { SignJWT } from 'jose'
 import * as Y from 'yjs'
+
+import { decodeRoomUpdate, MAX_COLLAB_MESSAGE_BYTES } from '@open-pencil/collab'
 
 export const relaySecret = 'relay-test-secret-at-least-32-characters'
 
@@ -62,6 +64,8 @@ export function guest(guestId: string, name = guestId): CollaborationPrincipal {
 export type TestRelayClient = {
   frames: RelayServerFrame[]
   closed: { code: number; reason: string } | null
+  /** What the relay last kept about the peer, as a resumed connection would read it. */
+  remembered: RelayPeerState | null
   connection: RelayConnection
   /** Sends the frame in one message, as a peer that never splits frames would. */
   send(frame: RelayClientFrame): void
@@ -78,6 +82,7 @@ export function connectTestClient(connect: (socket: RelaySocket) => RelayConnect
   const client: Omit<TestRelayClient, 'connection'> = {
     frames: [],
     closed: null,
+    remembered: null,
     received: 0,
     send(frame) {
       connection.receive(encodeRelayClientFrame(frame))
@@ -103,6 +108,9 @@ export function connectTestClient(connect: (socket: RelaySocket) => RelayConnect
       const frame = assembled.type === 'frame' ? decodeRelayServerFrame(assembled.data) : null
       if (frame) client.frames.push(frame)
     },
+    remember(state) {
+      client.remembered = state
+    },
     close(code, reason) {
       if (client.closed) return
       client.closed = { code, reason }
@@ -113,9 +121,12 @@ export function connectTestClient(connect: (socket: RelaySocket) => RelayConnect
 }
 
 /** Resolves once `condition` holds, yielding to pending work between checks. */
-export async function until(condition: () => boolean, attempts = 200): Promise<void> {
+export async function until(
+  condition: () => boolean | Promise<boolean>,
+  attempts = 200
+): Promise<void> {
   for (let attempt = 0; attempt < attempts; attempt++) {
-    if (condition()) return
+    if (await condition()) return
     await new Promise((resolve) => {
       setTimeout(resolve, 1)
     })
@@ -124,17 +135,46 @@ export async function until(condition: () => boolean, attempts = 200): Promise<v
 }
 
 export function memoryStateStore() {
-  const states = new Map<string, Uint8Array>()
+  /** Each room's snapshot, through which sequence it holds, and its logged updates by sequence. */
+  const states = new Map<
+    string,
+    { snapshot: Uint8Array | null; through: number; updates: Map<number, Uint8Array> }
+  >()
   const key = (room: CollaborationRoomIdentity) => `${room.documentId}:${room.roomEpoch}`
+  const saved = (room: CollaborationRoomIdentity) => {
+    const entry = states.get(key(room)) ?? { snapshot: null, through: 0, updates: new Map() }
+    states.set(key(room), entry)
+    return entry
+  }
   const store: CollaborationStateStore = {
     async load(room) {
-      return states.get(key(room)) ?? null
+      const entry = states.get(key(room))
+      if (!entry) return { snapshot: null, updates: [], sequence: 0 }
+      const sequences = [...entry.updates.keys()].filter((sequence) => sequence > entry.through)
+      sequences.sort((a, b) => a - b)
+      return {
+        snapshot: entry.snapshot,
+        updates: sequences.flatMap((sequence) => entry.updates.get(sequence) ?? []),
+        sequence: sequences.at(-1) ?? entry.through
+      }
     },
-    async store(room, state) {
-      states.set(key(room), state)
+    async append(room, sequence, update) {
+      const entry = saved(room)
+      if (entry.updates.has(sequence)) throw new Error(`Sequence ${sequence} is taken`)
+      entry.updates.set(sequence, update)
+    },
+    async compact(room, sequence, state) {
+      const entry = saved(room)
+      entry.snapshot = state
+      entry.through = sequence
+      for (const logged of entry.updates.keys()) {
+        if (logged <= sequence) entry.updates.delete(logged)
+      }
     }
   }
-  return { store, states }
+  /** Whether the store holds anything for a room. */
+  const holds = (room: CollaborationRoomIdentity) => states.has(key(room))
+  return { store, states, holds }
 }
 
 /** A relay over an in-memory store that saves at once, with whatever a test changes. */
@@ -185,4 +225,9 @@ export function textOfSyncReply(reply: Uint8Array) {
   const update = decodeRoomUpdate(reply, { limit: MAX_COLLAB_MESSAGE_BYTES, compressed: true })
   if (update) Y.applyUpdateV2(document, update)
   return document.getText('t').toString()
+}
+
+/** A test client's socket as the agent pairing hub takes it, which keeps no relay peer state. */
+export function pairingSocket(socket: RelaySocket): PairingSocket {
+  return { send: (data) => socket.send(data), close: (code, reason) => socket.close(code, reason) }
 }

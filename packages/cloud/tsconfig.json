@@ -8,6 +8,7 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "resolveJsonModule": true,
     "strict": true,
     "declaration": true,
     "declarationMap": true,
@@ -30,6 +31,7 @@
     "node_modules",
     "dist",
     "src/runtime/cloudflare",
+    "tests/runtime/cloudflare/relay",
     "deploy/cloudflare",
     "deploy/openpencil",
     "deploy/generated"

@@ -30,8 +30,7 @@ export function createSelectionCommands({
   capabilities,
   messages: t,
   otherPages,
-  moveSelectionToPage,
-  getOpacityTarget
+  moveSelectionToPage
 }: EditorCommandMapOptions): Record<SelectionCommandId, EditorCommand> {
   function arrangeSelection(options: Parameters<typeof editor.arrangeNodes>[1]) {
     void editor.arrangeNodes([...selection.selectedIds.value], options).catch((error: unknown) => {
@@ -183,6 +182,25 @@ export function createSelectionCommands({
           for (const icon of icons) editor.detachIcon(icon.id)
         })
       }
+    },
+    'selection.setAsThumbnail': {
+      id: 'selection.setAsThumbnail',
+      get label() {
+        return t.value.setAsThumbnail
+      },
+      enabled: capabilities.canSetAsThumbnail,
+      run: () => {
+        const node = editor.getSelectedNode()
+        if (node) editor.setDocumentThumbnailNode(node.id)
+      }
+    },
+    'selection.restoreDefaultThumbnail': {
+      id: 'selection.restoreDefaultThumbnail',
+      get label() {
+        return t.value.restoreDefaultThumbnail
+      },
+      enabled: capabilities.canRestoreDefaultThumbnail,
+      run: () => editor.setDocumentThumbnailNode(null)
     },
     'selection.goToMainComponent': {
       id: 'selection.goToMainComponent',
@@ -441,14 +459,6 @@ export function createSelectionCommands({
       enabled: capabilities.canFlatten,
       run: () => editor.flattenSelected()
     },
-    'selection.outlineText': {
-      id: 'selection.outlineText',
-      get label() {
-        return t.value.outlineText
-      },
-      enabled: capabilities.canOutlineText,
-      run: () => editor.outlineTextSelected()
-    },
     'selection.outlineStroke': {
       id: 'selection.outlineStroke',
       get label() {
@@ -465,17 +475,6 @@ export function createSelectionCommands({
       enabled: capabilities.canMoveToPage,
       run: () => {
         moveSelectionToPage(otherPages.value[0].id)
-      }
-    },
-    'selection.setOpacity': {
-      id: 'selection.setOpacity',
-      get label() {
-        return t.value.setOpacity
-      },
-      enabled: capabilities.canSetOpacity,
-      run: () => {
-        const target = getOpacityTarget()
-        editor.setOpacity(target.value, target.coalesceKey)
       }
     }
   }

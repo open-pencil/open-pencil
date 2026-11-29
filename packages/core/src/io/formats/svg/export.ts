@@ -1,47 +1,65 @@
-import type { RenderColorSpace } from '@open-pencil/scene-graph/color'
+import { compact } from 'es-toolkit'
 
-import { normalizeDashPattern } from '#core/canvas/strokes'
+import {
+  getNodeRotationOrigin,
+  getWorldMatrix,
+  localTransformFromWorld
+} from '@open-pencil/scene-graph/coordinate'
+import { nodeHasRadius, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
+import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
+import { drawsStroke } from '@open-pencil/scene-graph/geometry'
+import Matrix from '@open-pencil/scene-graph/matrix'
+
+import { normalizeDashPattern } from '#core/canvas/strokes/draw'
 import { lineStrokePath } from '#core/canvas/strokes/line'
 import { fittedDashPattern } from '#core/canvas/strokes/sides'
-import { computeContentBounds } from '#core/io/formats/raster'
+import { exportBounds } from '#core/io/formats/raster'
 
 import {
   nextDefId,
-  formatSolidColor,
-  createFilterDef,
   drawnFills,
   resolveFill,
   solidFillOpacity,
-  SVG_STROKE_CAP,
-  SVG_STROKE_JOIN,
-  SVG_BLEND_MODE
+  svgStrokeAttrs,
+  type GradientBox,
+  type SVGExportContext
 } from './defs'
+import { layerEffects, withLayerEffects, type ExportEffectWarning } from './effects'
 import {
   round,
   geometryBlobToSVGPath,
   makePolygonPoints,
   roundedPolygonPath,
-  hasRadius,
-  roundedRectPath,
-  arcPath,
-  shapeWithTextOutlinePath
+  boxOutlinePath,
+  arcPath
 } from './paths'
 
 export { geometryBlobToSVGPath, nodeOutlinePath, type OutlineNode } from './paths'
 
-import type { SceneGraph, SceneNode, Fill, Stroke, VectorNetwork } from '@open-pencil/scene-graph'
+import type {
+  ColorProfile,
+  Fill,
+  SceneGraph,
+  SceneNode,
+  Stroke,
+  VectorNetwork
+} from '@open-pencil/scene-graph'
+import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import {
   hasRegionFills,
   looseSegments,
   regionSVGPaths
 } from '@open-pencil/scene-graph/vector-network'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { arrowHeadElements, openPathElements, vectorArrowHeads } from './arrows'
-import type { SVGExportContext, SVGFontAlias } from './defs'
-import { svg, renderSVGNode } from './node'
+import { booleanOutlines, type SVGBooleanOutlines } from './boolean/outline'
+import { renderMaskedChildren } from './masks'
+import { svg, svgElement, renderSVGNode } from './node'
 import type { SVGNode } from './node'
 import { fillOutlines, outlineElements } from './regions'
-import { alignedStroke, alignedStrokeElement, shapeWithTextDetailElements } from './strokes'
+import { shapeWithTextDetailElements, shapeWithTextElements } from './shape-with-text'
+import { alignedStroke, alignedStrokeElement } from './strokes'
 import { renderTextNode } from './text/export'
 import type { SVGTextLayout } from './text/lines'
 
@@ -72,13 +90,17 @@ function vectorShapeElements(
 ): SVGNode[] {
   const elements: SVGNode[] = []
   const filled = fillOutlines(node)
-  elements.push(...outlineElements(node, filled?.outlines ?? [], common, ctx, fallbackFills))
+  // Saved stroke geometry draws the stroke below, filled; stroking the fill too would paint it twice.
+  const stroked =
+    node.strokeGeometry.length > 0 && !!strokeAttrs.stroke && strokeAttrs.stroke !== 'none'
+  const outline = stroked ? { ...common, stroke: 'none' } : common
+  appendAll(elements, outlineElements(node, filled?.outlines ?? [], outline, ctx, fallbackFills))
   const network = node.vectorNetwork
-  if (network && !filled) elements.push(...networkElements(node, network, common))
+  if (network && !filled) appendAll(elements, networkElements(node, network, common))
   // Traced regions leave the open segments, which the canvas strokes, to add here.
   else if (network && filled?.traced && looseSegments(network).length > 0)
-    elements.push(...openPathElements(node, network, common, looseSegments))
-  if (node.strokeGeometry.length > 0 && strokeAttrs.stroke && strokeAttrs.stroke !== 'none') {
+    appendAll(elements, openPathElements(node, network, common, looseSegments))
+  if (stroked) {
     for (const geo of node.strokeGeometry) {
       const d = geometryBlobToSVGPath(geo.commandsBlob)
       if (d) {
@@ -93,7 +115,8 @@ function vectorShapeElements(
       }
     }
   }
-  if (node.vectorNetwork) elements.push(...vectorArrowHeads(node, node.vectorNetwork, strokeAttrs))
+  if (node.vectorNetwork)
+    appendAll(elements, vectorArrowHeads(node, node.vectorNetwork, strokeAttrs))
   return elements.length > 0
     ? elements
     : [svg('rect', { width: round(node.width), height: round(node.height), ...common })]
@@ -124,6 +147,8 @@ function nodeShapeElements(
 
   switch (node.type) {
     case 'ELLIPSE': {
+      // Saved geometry first, as the canvas and hit testing draw an ellipse.
+      if (node.fillGeometry.length > 0) return vectorShapeElements(node, common, strokeAttrs, ctx)
       if (node.arcData) {
         return [svg('path', { d: arcPath(node), ...common })]
       }
@@ -140,7 +165,7 @@ function nodeShapeElements(
 
     case 'LINE': {
       // Where the canvas strokes it: to one side of the line, with its caps inside its length.
-      const stroke = node.strokes.find((item) => item.visible)
+      const stroke = node.strokes.find((item) => drawsStroke(node, item))
       const {
         network,
         from: start,
@@ -172,40 +197,35 @@ function nodeShapeElements(
     case 'SHAPE_WITH_TEXT':
       return shapeWithTextElements(node, common, strokeAttrs, ctx)
 
-    default: {
-      if (hasRadius(node)) {
-        if (node.independentCorners) {
-          return [svg('path', { d: roundedRectPath(node), ...common })]
-        }
-        return [
-          svg('rect', {
-            width: round(node.width),
-            height: round(node.height),
-            rx: round(node.cornerRadius),
-            ry: round(node.cornerRadius),
-            ...common
-          })
-        ]
-      }
-      return [svg('rect', { width: round(node.width), height: round(node.height), ...common })]
+    case 'BOOLEAN_OPERATION': {
+      const outlines = booleanOutlines(node, ctx)
+      return outlines
+        ? outlineElements(node, outlines, common, ctx, undefined)
+        : [boxOutlineElement(node, common)]
     }
+
+    default:
+      return [boxOutlineElement(node, common)]
   }
 }
 
 /**
- * A FigJam shape's outline, and its inner lines, such as a database's front rim, stroked as the
- * canvas strokes them: at the stroke's own weight, ending where the outline does.
+ * A box layer's outline as one element: a rect, a rect with `rx`/`ry` for one radius, or the
+ * shared box path for independent or smoothed corners, so fills and clips follow the same edge.
  */
-function shapeWithTextElements(
+function boxOutlineElement(
   node: SceneNode,
-  common: Record<string, string | number | undefined>,
-  strokeAttrs: Record<string, string | number | undefined>,
-  ctx: SVGExportContext
-): SVGNode[] {
-  return [
-    svg('path', { d: shapeWithTextOutlinePath(node), ...common }),
-    ...shapeWithTextDetailElements(node, strokeAttrs, ctx)
-  ]
+  attrs: Record<string, string | number | undefined>
+): SVGNode {
+  const width = round(node.width)
+  const height = round(node.height)
+  if (!nodeHasRadius(node)) return svg('rect', { width, height, ...attrs })
+  if (node.independentCorners || nodeHasSmoothCorners(node)) {
+    return svg('path', { d: boxOutlinePath(node), ...attrs })
+  }
+  // SVG clamps rx and ry to their own sides; the canvas keeps a too-large radius circular.
+  const radius = round(Math.min(node.cornerRadius, node.width / 2, node.height / 2))
+  return svg('rect', { width, height, rx: radius, ry: radius, ...attrs })
 }
 
 // --- Main recursive renderer ---
@@ -213,17 +233,16 @@ function shapeWithTextElements(
 function buildTransformAttr(node: SceneNode): string | undefined {
   const transforms: string[] = []
   if (node.x !== 0 || node.y !== 0) transforms.push(`translate(${round(node.x)}, ${round(node.y)})`)
-  if (node.rotation !== 0) {
-    transforms.push(
-      `rotate(${round(node.rotation)}, ${round(node.width / 2)}, ${round(node.height / 2)})`
-    )
-  }
   if (node.flipX || node.flipY) {
     const tx = node.flipX ? node.width : 0
     const ty = node.flipY ? node.height : 0
     const sx = node.flipX ? -1 : 1
     const sy = node.flipY ? -1 : 1
     transforms.push(`translate(${round(tx)}, ${round(ty)}) scale(${sx}, ${sy})`)
+  }
+  if (node.rotation !== 0) {
+    const pivot = getNodeRotationOrigin(node)
+    transforms.push(`rotate(${round(node.rotation)}, ${round(pivot.x)}, ${round(pivot.y)})`)
   }
   return transforms.length > 0 ? transforms.join(' ') : undefined
 }
@@ -239,55 +258,18 @@ function buildGroupAttrs(
 
   if (node.opacity < 1) attrs.opacity = round(node.opacity)
 
-  const blend = SVG_BLEND_MODE[node.blendMode]
+  const blend = CSS_BLEND_MODE[node.blendMode]
   if (blend && blend !== 'normal' && node.blendMode !== 'PASS_THROUGH') {
     attrs.style = `mix-blend-mode: ${blend}`
   }
 
-  const filterDef = createFilterDef(node.effects, ctx)
-  if (filterDef) {
-    ctx.defs.push(filterDef.node)
-    attrs.filter = `url(#${filterDef.id})`
-  }
-
   let clipId: string | undefined
-  if (node.clipsContent && node.childIds.length > 0) {
+  if (clipsChildren(node) && node.childIds.length > 0) {
     clipId = nextDefId(ctx, 'clip')
-    ctx.defs.push(
-      svg(
-        'clipPath',
-        { id: clipId },
-        svg('rect', { width: round(node.width), height: round(node.height) })
-      )
-    )
+    ctx.defs.push(svg('clipPath', { id: clipId }, boxOutlineElement(node, {})))
   }
 
   return { attrs, clipId }
-}
-
-function buildSVGStrokeAttrs(
-  visibleStrokes: Stroke[],
-  colorSpace: 'srgb' | 'display-p3',
-  nodeCap: SceneNode['strokeCap']
-): Record<string, string | number | undefined> {
-  if (visibleStrokes.length === 0) return {}
-  const stroke = visibleStrokes[0]
-  const cap = stroke.cap ?? nodeCap
-  const attrs: Record<string, string | number | undefined> = {
-    // Opacity 1 keeps the color opaque. Display P3 must not also keep color alpha here, or a
-    // viewer multiplies it by stroke-opacity; the canvas paints stroke.opacity alone.
-    stroke: formatSolidColor(stroke.color, 1, colorSpace),
-    'stroke-width': round(stroke.weight)
-  }
-  if (stroke.opacity < 1) attrs['stroke-opacity'] = round(stroke.opacity)
-  if (cap !== 'NONE') attrs['stroke-linecap'] = SVG_STROKE_CAP[cap] ?? 'butt'
-  if (stroke.join && stroke.join !== 'MITER') {
-    attrs['stroke-linejoin'] = SVG_STROKE_JOIN[stroke.join] ?? 'miter'
-  }
-  if (stroke.dashPattern && stroke.dashPattern.length > 0) {
-    attrs['stroke-dasharray'] = stroke.dashPattern.map((n) => round(n)).join(' ')
-  }
-  return attrs
 }
 
 function hasPathLevelFills(node: SceneNode): boolean {
@@ -303,7 +285,7 @@ function buildShapeChildren(
   visibleStrokes: Stroke[],
   ctx: SVGExportContext
 ): SVGNode[] {
-  const aligned = hasPathLevelFills(node) ? null : alignedStroke(node, visibleStrokes[0])
+  const aligned = hasPathLevelFills(node) ? null : alignedStroke(node, visibleStrokes[0], ctx)
   if (!aligned) {
     return fillAndStrokeElements(
       node,
@@ -349,7 +331,7 @@ function fillAndStrokeElements(
       nodeShapeElements(
         node,
         paint,
-        solidFillOpacity(fill, ctx.colorSpace),
+        solidFillOpacity(fill, ctx.colors),
         index === drawn.length - 1 ? strokeAttrs : {},
         ctx
       )
@@ -371,31 +353,63 @@ const CURRENT_COLOR = 'currentColor'
 function exportedFill(
   fill: Fill | undefined,
   node: SceneNode,
-  ctx: SVGExportContext
+  ctx: SVGExportContext,
+  box?: GradientBox
 ): { color: string | null; opacity: number | undefined } {
   if (!fill) return { color: null, opacity: undefined }
   return {
-    color: resolveFill(fill, node, ctx),
-    opacity: solidFillOpacity(fill, ctx.colorSpace)
+    color: resolveFill(fill, node, ctx, box),
+    opacity: solidFillOpacity(fill, ctx.colors)
   }
 }
 
 function renderNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
   if (!node.visible) return null
+  // A layer without a name has nothing to be found by.
+  if (!ctx.layerIds || !node.name) return drawNode(node, ctx)
+  // Parents take their names before their children, so a repeated name counts in layer order.
+  const id = layerId(node.name, ctx.layerIds)
+  const drawn = drawNode(node, ctx)
+  if (!drawn) return null
+  // A layer drawn as its only child's element keeps that child's id and gets its own group.
+  if ('id' in drawn.attrs) return svg('g', { id }, drawn)
+  return { ...drawn, attrs: { id, ...drawn.attrs } }
+}
 
+/**
+ * A layer's name as an element id, numbered from `_2` when an earlier layer has it, as Figma does,
+ * and past any id already given out.
+ */
+function layerId(name: string, ids: NonNullable<SVGExportContext['layerIds']>): string {
+  let count = ids.names.get(name) ?? 0
+  let id: string
+  do {
+    count += 1
+    id = count === 1 ? name : `${name}_${count}`
+  } while (ids.taken.has(id))
+  ids.names.set(name, count)
+  ids.taken.add(id)
+  return id
+}
+
+function drawNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
+  const effects = layerEffects(node, ctx)
   const { attrs: groupAttrs, clipId } = buildGroupAttrs(node, ctx)
 
   if (node.type === 'TEXT') {
+    // A text's gradient spans its layer, as the canvas draws it, not just its characters' box.
     const fill = exportedFill(
       node.fills.find((f) => f.visible),
       node,
-      ctx
+      ctx,
+      'layer'
     )
-    return svg('g', groupAttrs, renderTextNode(node, fill.color, ctx, fill.opacity))
+    const text = renderTextNode(node, fill.color, ctx, fill.opacity)
+    return svgElement('g', groupAttrs, withLayerEffects([text], effects, groupAttrs))
   }
 
   const visibleFills = node.fills.filter((f) => f.visible)
-  const visibleStrokes = node.strokes.filter((s) => s.visible)
+  const visibleStrokes = node.strokes.filter((stroke) => drawsStroke(node, stroke))
   const tint = ctx.tint?.(node) ?? []
   const ownFill = visibleFills.length > 0 && !hasPathLevelFills(node) ? visibleFills[0] : undefined
   const fill = exportedFill(ownFill, node, ctx)
@@ -403,8 +417,8 @@ function renderNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
   const fillAttr = tintedFill ? CURRENT_COLOR : fill.color
   // `currentColor` has no alpha. Display P3 normally bakes solid opacity into the color, which a
   // tint throws away, so a tinted solid keeps `fill-opacity` in every color space.
-  const fillOpacity = ownFill ? solidFillOpacity(ownFill, ctx.colorSpace, tintedFill) : fill.opacity
-  const ownStrokes = buildSVGStrokeAttrs(visibleStrokes, ctx.colorSpace, node.strokeCap)
+  const fillOpacity = ownFill ? solidFillOpacity(ownFill, ctx.colors, tintedFill) : fill.opacity
+  const ownStrokes = svgStrokeAttrs(visibleStrokes, ctx.colors, node.strokeCap)
   const strokeAttrs =
     ownStrokes.stroke && tint.includes('stroke')
       ? { ...ownStrokes, stroke: CURRENT_COLOR }
@@ -420,20 +434,17 @@ function renderNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
     ctx
   )
 
-  const childNodes = ctx.graph.getChildren(node.id)
-  const childContent: SVGNode[] = []
-  for (const child of childNodes) {
-    const rendered = renderNode(child, ctx)
-    if (rendered) childContent.push(rendered)
-  }
+  // A boolean operation draws its combined shape, not its operands.
+  const childNodes = booleanOutlines(node, ctx) ? [] : ctx.graph.getChildren(node.id)
+  const childContent = renderMaskedChildren(childNodes, ctx, renderNode)
 
   if (clipId && childContent.length > 0) {
-    children.push(svg('g', { 'clip-path': `url(#${clipId})` }, ...childContent))
+    children.push(svgElement('g', { 'clip-path': `url(#${clipId})` }, childContent))
   } else {
-    children.push(...childContent)
+    appendAll(children, childContent)
   }
 
-  const validChildren = children.filter((c): c is SVGNode => c !== null)
+  const validChildren = withLayerEffects(compact(children), effects, groupAttrs)
 
   if (validChildren.length === 0 && Object.keys(groupAttrs).length === 0) {
     return null
@@ -443,7 +454,7 @@ function renderNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
     return validChildren[0]
   }
 
-  return svg('g', groupAttrs, ...validChildren)
+  return svgElement('g', groupAttrs, validChildren)
 }
 
 function isGroupLike(node: SceneNode): boolean {
@@ -455,18 +466,21 @@ function isGroupLike(node: SceneNode): boolean {
 export interface SVGExportOptions {
   /** Include XML declaration (default: true) */
   xmlDeclaration?: boolean
-  /** Target export color space (default: srgb) */
-  colorSpace?: 'srgb' | 'display-p3'
+  /** The profile the SVG writes colors in; the document's own unless given. */
+  colorSpace?: ColorProfile
+  /** Receives each effect the export leaves out because SVG cannot draw it, such as glass. */
+  onWarning?: (warning: ExportEffectWarning) => void
   /**
    * Line breaks of text nodes as the editor laid them out, wraps included. Without them, only
    * explicit newlines start a new baseline, which renderers that do not wrap SVG text keep.
    */
   textLayout?: SVGTextLayout
-  /**
-   * A family to name a font face by instead of its own, such as the one a PDF embeds the face's
-   * file under. Text in an aliased face is written in that family at normal weight and style.
-   */
-  fontAlias?: SVGFontAlias
+  /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
+  booleanOutlines?: SVGBooleanOutlines
+  /** Each layer's name as its element's `id`, as Figma's "Include id attribute" writes it. */
+  layerIds?: boolean
+  /** Size the drawing to the layers' boxes rather than to everything they draw. */
+  useAbsoluteBounds?: boolean
 }
 
 export function renderNodesToSVG(
@@ -475,7 +489,7 @@ export function renderNodesToSVG(
   nodeIds: string[],
   options: SVGExportOptions = {}
 ): string | null {
-  const bounds = computeContentBounds(graph, nodeIds)
+  const bounds = exportBounds(graph, nodeIds, options.useAbsoluteBounds)
   if (!bounds) return null
 
   const { minX, minY, maxX, maxY } = bounds
@@ -486,25 +500,28 @@ export function renderNodesToSVG(
     defs: [],
     defIdCounter: 0,
     graph,
-    colorSpace: options.colorSpace ?? 'srgb',
+    colors: {
+      from: graph.documentColorSpace,
+      to: options.colorSpace ?? graph.documentColorSpace
+    },
+    onWarning: options.onWarning,
     textLayout: options.textLayout,
-    fontAlias: options.fontAlias
+    booleanOutlines: options.booleanOutlines,
+    layerIds: options.layerIds ? { names: new Map(), taken: new Set() } : undefined
   }
 
   const contentNodes: SVGNode[] = []
+  const drawingOrigin = Matrix.translated(minX, minY)
 
   for (const id of nodeIds) {
     const node = graph.getNode(id)
     if (!node?.visible) continue
 
-    const abs = graph.getAbsolutePosition(id)
-    const offsetX = abs.x - minX
-    const offsetY = abs.y - minY
-
-    const needsOffset = offsetX !== node.x || offsetY !== node.y
-    const clone = needsOffset ? { ...node, x: round(offsetX), y: round(offsetY) } : node
-
-    const rendered = renderNode(clone, ctx)
+    const placed = {
+      ...node,
+      ...localTransformFromWorld(node, getWorldMatrix(node, graph), drawingOrigin)
+    }
+    const rendered = renderNode(placed, ctx)
     if (rendered) contentNodes.push(rendered)
   }
 
@@ -512,11 +529,11 @@ export function renderNodesToSVG(
 
   const rootChildren: (SVGNode | string)[] = []
   if (ctx.defs.length > 0) {
-    rootChildren.push(svg('defs', {}, ...ctx.defs))
+    rootChildren.push(svgElement('defs', {}, ctx.defs))
   }
-  rootChildren.push(...contentNodes)
+  appendAll(rootChildren, contentNodes)
 
-  const root = svg(
+  const root = svgElement(
     'svg',
     {
       xmlns: 'http://www.w3.org/2000/svg',
@@ -525,7 +542,7 @@ export function renderNodesToSVG(
       height,
       viewBox: `0 0 ${width} ${height}`
     },
-    ...(rootChildren as SVGNode[])
+    rootChildren
   )
 
   const svgStr = renderSVGNode(root)
@@ -542,12 +559,13 @@ export function renderNodeSVGElement(
   graph: SceneGraph,
   node: SceneNode,
   {
-    idPrefix,
-    colorSpace = 'srgb',
-    tint
-  }: Pick<SVGExportContext, 'tint'> & { idPrefix: string; colorSpace?: RenderColorSpace }
+    colorSpace = graph.documentColorSpace,
+    ...services
+  }: Pick<SVGExportOptions, 'colorSpace'> &
+    Pick<SVGExportContext, 'idPrefix' | 'tint' | 'booleanOutlines'>
 ): SVGNode | null {
-  const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colorSpace, idPrefix, tint }
+  const colors = { from: graph.documentColorSpace, to: colorSpace }
+  const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }
   const drawn = renderNode({ ...node, x: 0, y: 0, rotation: 0, opacity: 1 }, ctx)
   if (!drawn) return null
   // A straight line has no height or width, but its stroke still needs a viewport to draw in.
@@ -556,7 +574,7 @@ export function renderNodeSVGElement(
   return svg(
     'svg',
     { width, height, viewBox: `0 0 ${width} ${height}` },
-    ctx.defs.length > 0 ? svg('defs', {}, ...ctx.defs) : null,
+    ctx.defs.length > 0 ? svgElement('defs', {}, ctx.defs) : null,
     drawn
   )
 }

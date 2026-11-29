@@ -1,3 +1,5 @@
+import type { BehaviourSpec } from '@open-pencil/scene-graph/behaviours'
+
 import { node, type BaseProps, type TreeNode } from '../tree'
 import { REKA_ELEMENTS, type BindingProp, type RekaNamespaces } from './index'
 
@@ -6,9 +8,19 @@ export interface RekaProps extends BaseProps {
   modelValue?: BindingProp
   open?: BindingProp
   disabled?: BindingProp
+  /** For a form control: the property that draws its value failing validation. */
+  invalid?: BindingProp
   filled?: BindingProp
-  /** The variant property whose values draw rest, hover, pressed, focus, and disabled. */
+  /**
+   * The variant property whose values draw rest, hover, pressed, focus, disabled, and, for a
+   * form control, invalid.
+   */
   states?: string
+  /**
+   * How state changes ease, in preview and code: the duration in seconds or `{ variable }`
+   * naming a TIMING variable, and a CSS easing, an easing name, or `{ variable }`.
+   */
+  transition?: BehaviourSpec['transition']
   min?: number
   max?: number
   step?: number

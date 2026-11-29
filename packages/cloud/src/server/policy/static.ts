@@ -1,13 +1,10 @@
+import { staticEntitlementsSchema, type StaticEntitlements } from '#cloud/contract'
 import { pickBy } from 'es-toolkit/object'
 import { isNotNil } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
 import { CLOUD_FEATURE_KEYS } from './keys'
-import {
-  staticEntitlementsSchema,
-  staticEntitlementsTOMLSchema,
-  type StaticEntitlements
-} from './schema'
+import { staticEntitlementsTOMLSchema } from './schema'
 
 /** Entitlements as a writer sends them, with any group left out. */
 export type StaticEntitlementsInput = v.InferInput<typeof staticEntitlementsSchema>
@@ -32,9 +29,9 @@ export function staticEntitlementsFromTOML(
       enabled: value.collaboration?.enabled,
       maximumParticipants: value.collaboration?.maximum_participants
     },
-    ai: {
-      enabled: value.ai?.enabled,
-      monthlyCreditAllowance: value.ai?.monthly_credit_allowance
+    services: {
+      enabled: value.services?.enabled,
+      monthlyCreditAllowance: value.services?.monthly_credit_allowance
     }
   })
 }
@@ -55,8 +52,8 @@ export function staticEntitlementValues(input: unknown): Record<string, boolean 
     [CLOUD_FEATURE_KEYS.guestPresence]: entitlements.sharing.guestPresence,
     [CLOUD_FEATURE_KEYS.collaboration]: entitlements.collaboration.enabled,
     [CLOUD_FEATURE_KEYS.maximumParticipants]: entitlements.collaboration.maximumParticipants,
-    [CLOUD_FEATURE_KEYS.cloudAI]: entitlements.ai.enabled,
-    [CLOUD_FEATURE_KEYS.monthlyCreditAllowance]: entitlements.ai.monthlyCreditAllowance
+    [CLOUD_FEATURE_KEYS.cloudServices]: entitlements.services.enabled,
+    [CLOUD_FEATURE_KEYS.monthlyCreditAllowance]: entitlements.services.monthlyCreditAllowance
   }
   return pickBy(values, isNotNil) as Record<string, boolean | number>
 }

@@ -2,14 +2,13 @@
 import { computed } from 'vue'
 
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useDateFormat } from '@/app/i18n/date'
-import { clearRecentFiles, recentDocumentKind, type RecentDocument } from '@/app/recent-files'
+import { forgetRecentDocument, recentDocumentKind, type RecentDocument } from '@/app/recent-files'
 import type { RecentFilesWorkspace } from '@/app/recent-files/workspace'
 import DocumentEntry from '@/components/home/document/DocumentEntry.vue'
 import type { DocumentKindFilter } from '@/components/home/document/filter'
-import IconButton from '@/components/ui/button/IconButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
@@ -25,14 +24,29 @@ const kind = defineModel<DocumentKindFilter>('kind', { required: true })
 const kindOptions = computed(() => [
   { value: 'all', label: files.value.allFiles },
   { value: 'design', label: files.value.createDesign },
-  { value: 'board', label: files.value.createBoard }
+  { value: 'board', label: files.value.createBoard },
+  { value: 'slides', label: files.value.createSlides }
 ])
-const { panels, files, common } = useI18n()
+const libraryMessages = useMessages('panels/libraries')
+const files = useMessages('files')
+const emptyMessage = computed(() => {
+  if (kind.value === 'board') return files.value.noRecentBoards
+  return kind.value === 'slides' ? files.value.noRecentSlides : files.value.noRecentDesigns
+})
 const { isTouch } = useViewportKind()
 const dates = useDateFormat()
 const previewURL = workspace.previewURL
 const vWorkspacePreview = workspace.previewDirective
 const hasRecentFiles = computed(() => workspace.documents.value.length > 0)
+
+/** As Figma's Recents: a file leaves the list from its own menu; nothing clears all of it. */
+function recentMenu(document: RecentDocument) {
+  return {
+    actions: files.value.documentActions({ name: document.name }),
+    delete: files.value.removeFromRecent,
+    destructive: false
+  }
+}
 
 /** A file's last change; a file that never reported one shows nothing. */
 function formattedDate(updatedAt: string): string {
@@ -45,18 +59,9 @@ function formattedDate(updatedAt: string): string {
     <div class="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2">
       <div class="col-span-2 min-w-0 sm:col-span-1">
         <h1 class="text-base font-semibold">{{ files.recentFiles }}</h1>
-        <p class="mt-0.5 text-pretty text-xs text-muted">{{ files.recentFilesDescription }}</p>
+        <p class="mt-0.5 text-xs text-muted">{{ files.recentFilesDescription }}</p>
       </div>
       <div class="col-span-2 flex items-center justify-end gap-1 sm:col-span-1">
-        <IconButton
-          v-if="hasRecentFiles"
-          :label="common.clear"
-          class="size-10 sm:size-7"
-          data-test-id="recent-files-clear"
-          @click="clearRecentFiles"
-        >
-          <icon-lucide-trash-2 class="size-3.5" />
-        </IconButton>
         <AppSelect
           v-model="kind"
           :label="files.fileKind"
@@ -70,8 +75,8 @@ function formattedDate(updatedAt: string): string {
           :label="files.recentFiles"
           :size="isTouch ? 'touch' : 'md'"
           :options="[
-            { value: 'grid', label: panels.gridView },
-            { value: 'list', label: panels.listView }
+            { value: 'grid', label: libraryMessages.gridView },
+            { value: 'list', label: libraryMessages.listView }
           ]"
         >
           <template #option="{ option }">
@@ -84,7 +89,7 @@ function formattedDate(updatedAt: string): string {
 
     <div
       v-if="documents.length && view === 'grid'"
-      class="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]"
+      class="grid grid-cols-1 gap-x-5 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]"
     >
       <DocumentEntry
         v-for="document in documents"
@@ -94,7 +99,9 @@ function formattedDate(updatedAt: string): string {
         :kind="recentDocumentKind(document)"
         :metadata="formattedDate(document.updatedAt)"
         :previewURL="previewURL(document.id)"
+        :menu="recentMenu(document)"
         @open="emit('open', document)"
+        @delete="forgetRecentDocument(document.id)"
       />
     </div>
 
@@ -106,7 +113,9 @@ function formattedDate(updatedAt: string): string {
         :name="document.name"
         :kind="recentDocumentKind(document)"
         :metadata="formattedDate(document.updatedAt)"
+        :menu="recentMenu(document)"
         @open="emit('open', document)"
+        @delete="forgetRecentDocument(document.id)"
       />
     </div>
 
@@ -123,7 +132,7 @@ function formattedDate(updatedAt: string): string {
       v-else-if="!query"
       class="rounded-lg border border-dashed border-border px-4 py-8 text-center text-xs text-muted"
     >
-      {{ kind === 'board' ? files.noRecentBoards : files.noRecentDesigns }}
+      {{ emptyMessage }}
     </p>
 
     <!-- The search matches files of another kind only. -->

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { TreeRoot } from 'reka-ui'
-import { computed, nextTick, onScopeDispose, reactive, ref } from 'vue'
+import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 
+import { canvasRootId } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { useEditor } from '#vue/editor/context'
@@ -59,7 +60,7 @@ let rebuildToken = 0
 function rebuildTree() {
   rebuildPending = false
   rebuildToken++
-  const model = buildLayerTreeModel(editor.graph, editor.state.currentPageId)
+  const model = buildLayerTreeModel(editor.graph, canvasRootId(editor.graph, editor.state))
   items.value = model.items
   nodesById = model.byId
   expanded.value = expanded.value.filter((id) => nodesById.has(id))
@@ -77,6 +78,8 @@ function scheduleTreeRebuild() {
 }
 
 rebuildTree()
+// The slide on the stage shows its own layers.
+watch(() => editor.state.focusedSlideId, scheduleTreeRebuild)
 
 const PATCHABLE_NODE_KEYS = new Set<keyof SceneNode>([
   'name',
@@ -117,9 +120,10 @@ function setRowRef(id: string, el: HTMLElement | null) {
 
 function expandSelectionAncestors(ids: readonly string[]) {
   const next = new Set(expanded.value)
+  const root = canvasRootId(editor.graph, editor.state)
   for (const id of ids) {
     let node = editor.graph.getNode(id)
-    while (node?.parentId && node.parentId !== editor.state.currentPageId) {
+    while (node?.parentId && node.id !== root && node.parentId !== root) {
       next.add(node.parentId)
       node = editor.graph.getNode(node.parentId)
     }
@@ -161,21 +165,6 @@ onScopeDispose(() => {
   for (const stop of unsubscribe) stop()
 })
 
-function syncCanvasScope(nodeId: string) {
-  const node = editor.graph.getNode(nodeId)
-  if (!node) return
-  let parentId = node.parentId
-  while (parentId && parentId !== editor.state.currentPageId) {
-    if (editor.graph.isContainer(parentId)) {
-      editor.enterContainer(parentId)
-      return
-    }
-    const parent = editor.graph.getNode(parentId)
-    parentId = parent?.parentId ?? null
-  }
-  editor.state.enteredContainerId = null
-}
-
 function select(id: string, selection: boolean | LayerSelectionMode) {
   const mode = typeof selection === 'boolean' ? { additive: selection, range: false } : selection
   emit('select', id, mode.additive)
@@ -196,7 +185,8 @@ function select(id: string, selection: boolean | LayerSelectionMode) {
   } finally {
     applyingSelection = false
   }
-  if (!mode.additive && !mode.range) syncCanvasScope(id)
+  // A layer picked here leaves canvas clicks as a click on it there would, as in Figma.
+  if (!mode.additive && !mode.range) editor.enterContainerOf(id)
   scrollToNode(id)
 }
 
@@ -227,6 +217,9 @@ const actions = {
   },
   setVirtualizer
 }
+
+/** The rows as listed, top to bottom, for a consumer that sizes or measures them. */
+defineExpose({ visibleRows })
 
 provideLayerTree({
   editor,

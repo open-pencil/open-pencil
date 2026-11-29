@@ -1,7 +1,23 @@
 import { createEnrollmentService, type EnrollmentService } from '#cloud/admin/enrollment/service'
+import {
+  CLOUD_ACCESS_TOKEN_MAX_DAYS,
+  CLOUD_ACCESS_TOKEN_NAME_MAX_LENGTH,
+  CLOUD_ACCESS_TOKEN_PREFIX
+} from '#cloud/contract'
+import { createTermsService } from '#cloud/server/account/terms'
 import type { CloudServerConfig } from '#cloud/server/config'
 import type { CloudDatabase } from '#cloud/server/db'
+import {
+  bearerAppToken,
+  closedOAuthPaths,
+  cloudOAuthAuthentication,
+  cloudOAuthProviderOptions,
+  providerRequest,
+  resolveAppAccessToken
+} from '#cloud/server/oauth'
 import { createUserPictures, providerPictures } from '#cloud/server/pictures'
+import { apiKey } from '@better-auth/api-key'
+import { oauthProvider, type ClientMetadataResourceFetch } from '@better-auth/oauth-provider'
 import { passkey } from '@better-auth/passkey'
 import { APIError, betterAuth } from 'better-auth'
 import { getMigrations } from 'better-auth/db/migration'
@@ -15,67 +31,42 @@ import {
 } from 'better-auth/plugins'
 import type { Kysely } from 'kysely'
 
+import {
+  accessTokenAccess,
+  accessTokenMethods,
+  accessTokenScopes,
+  bearerAccessToken,
+  deploymentRole,
+  tokenActor
+} from './access-tokens'
 import { accountActivity, createSignInActivity } from './activity'
 import type { CloudAuthAdapter } from './adapter'
 import type { AuthenticationEmailService } from './email'
 import { AUTH_BASE_PATH, CORE_AUTH_PATHS, authRequestPath } from './endpoints'
-import { createMFAAssuranceService } from './mfa-assurance'
-import { APPLE_AUDIENCE, socialProviders } from './social-providers'
+import { enrollmentOptions } from './enrollment'
+import { betterAuthLogger } from './logger'
+import { removeSignInMethod, signInMethodHooks, signInProviders } from './methods'
+import { createMFAAssuranceService, createProofRecorder, verifySecondFactor } from './mfa-assurance'
+import { passwordOptions } from './passwords'
+import { authRateLimit } from './rate-limit'
+import { APPLE_AUDIENCE, socialProviders, TRUSTED_SOCIAL_PROVIDERS } from './social-providers'
 
 const BETTER_AUTH_SCHEMA_VERSION = '1.7.7+mfa.1'
 const ACCOUNT_SECURITY_FRESH_AGE_SECONDS = 10 * 60
-
-async function recordResponseAssurance(
-  response: Response,
-  method: 'totp' | 'recovery-code' | 'passkey',
-  database: Kysely<CloudDatabase>,
-  assurance: ReturnType<typeof createMFAAssuranceService>
-): Promise<void> {
-  const signedToken = response.headers.get('set-auth-token')
-  const token = signedToken?.split('.', 1)[0]
-  if (!token) return
-  const session = await database
-    .selectFrom('session')
-    .select(['id', 'userId'])
-    .where('token', '=', token)
-    .executeTakeFirst()
-  if (session) await assurance.record({ sessionId: session.id, userId: session.userId, method })
-}
-
-async function verifySecondFactor(
-  auth: { handler(request: Request): Promise<Response> },
-  config: CloudServerConfig,
-  database: Kysely<CloudDatabase>,
-  assurance: ReturnType<typeof createMFAAssuranceService>,
-  headers: Headers,
-  code: string,
-  method: 'totp' | 'recovery-code',
-  /** The two-step plugin's endpoint that checks this kind of code. */
-  endpoint: { path: string }
-): Promise<Response> {
-  const response = await auth.handler(
-    new Request(new URL(authRequestPath(endpoint.path), config.publicURL), {
-      method: 'POST',
-      headers: new Headers({
-        ...Object.fromEntries(headers),
-        'Content-Type': 'application/json'
-      }),
-      body: JSON.stringify({ code, trustDevice: false })
-    })
-  )
-  if (!response.ok) throw APIError.fromStatus(response.status as 401)
-  await recordResponseAssurance(response, method, database, assurance)
-  return response
-}
 
 export type CloudAuthRuntimeOptions = {
   email?: AuthenticationEmailService
   runInBackground?: (promise: Promise<unknown>) => void
   /**
-   * Whether Better Auth checks the database schema when it starts. Runtimes that start it for
-   * every request turn this off; `migrateCloudDatabase` has already checked the recorded version.
+   * Whether Better Auth checks the database schema when it starts, off unless asked for. The check
+   * runs in the background and nothing waits for it, so an adapter made briefly, as for one
+   * request, for migrating, or in a test, would leave it querying a database being closed;
+   * `migrateCloudDatabase` has already checked the recorded version. A server's long-lived
+   * adapter turns it on.
    */
   validateSchema?: boolean
+  /** How the runtime fetches apps' client metadata documents safely (`cloudClientDiscovery`). */
+  fetchClientMetadata?: ClientMetadataResourceFetch
 }
 
 export function createBetterAuthAdapter(
@@ -86,9 +77,11 @@ export function createBetterAuthAdapter(
 ): CloudAuthAdapter {
   const authenticationEmail = runtime.email
   const assurance = createMFAAssuranceService(database, config)
+  const terms = createTermsService(database, config)
   const activity = createSignInActivity(database, authenticationEmail)
   // A new address is confirmed through a link sent to it, so changing one needs email delivery.
   const emailChangeAvailable = Boolean(config.emailPasswordEnabled && authenticationEmail)
+  const providers = signInProviders(config)
   // The plugins are built first, so the options below name their endpoints by the paths they declare.
   const twoStep = twoFactor({
     issuer: 'OpenPencil Cloud',
@@ -110,17 +103,48 @@ export function createBetterAuthAdapter(
     validateClient: (clientId) => clientId.startsWith('openpencil-desktop:')
   })
   const administration = admin()
+  // Personal access tokens. Cloud reads them itself (`resolveAccessToken`), for the document API
+  // alone, so they never become sessions; Cloud's own limiters count their requests.
+  const accessTokens = apiKey({
+    defaultPrefix: CLOUD_ACCESS_TOKEN_PREFIX,
+    requireName: true,
+    maximumNameLength: CLOUD_ACCESS_TOKEN_NAME_MAX_LENGTH,
+    startingCharactersConfig: { charactersLength: CLOUD_ACCESS_TOKEN_PREFIX.length + 4 },
+    keyExpiration: { minExpiresIn: 1, maxExpiresIn: CLOUD_ACCESS_TOKEN_MAX_DAYS },
+    rateLimit: { enabled: false },
+    enableSessionForAPIKeys: false
+  })
+  // Apps connected through OAuth, where the deployment accepts them (`[oauth]`).
+  const appProvider = config.oauthEnabled
+    ? oauthProvider(cloudOAuthProviderOptions(config, database, runtime.fetchClientMetadata))
+    : undefined
+  const joining = enrollmentOptions(
+    config,
+    database,
+    enrollment,
+    authenticationEmail,
+    emailChangeAvailable
+  )
   const auth = betterAuth({
     appName: 'OpenPencil Cloud',
+    logger: betterAuthLogger,
     baseURL: config.publicURL,
     basePath: AUTH_BASE_PATH,
-    // Clients never reach Better Auth's own administration, which `/api/admin` replaces with MFA,
-    // origin, last-administrator, and audit checks, nor the two endpoints Cloud's policy manages
-    // through its account routes; the server still calls them itself.
+    // Clients never reach Better Auth's administration, which `/api/admin` replaces with its own
+    // checks, nor the endpoints Cloud's account routes manage; the server still calls them itself.
     disabledPaths: [
       ...Object.values(administration.endpoints).map((endpoint) => endpoint.path),
+      // Tokens are made, listed, and revoked through `/api/account/tokens`, with a fresh session.
+      ...Object.values(accessTokens.endpoints).map((endpoint) => endpoint.path),
       passkeys.endpoints.deletePasskey.path,
-      twoStep.endpoints.disableTwoFactor.path
+      twoStep.endpoints.disableTwoFactor.path,
+      // Accounts are deleted through `/api/account/delete`, closed to accounts awaiting approval.
+      CORE_AUTH_PATHS.deleteUser,
+      CORE_AUTH_PATHS.deleteUserCallback,
+      // Linking and unlinking go through `/api/account/authentication`, with a fresh session.
+      CORE_AUTH_PATHS.linkSocialAccount,
+      CORE_AUTH_PATHS.unlinkAccount,
+      ...(appProvider ? closedOAuthPaths(appProvider) : [])
     ],
     secret: config.authSecret,
     database: {
@@ -133,7 +157,7 @@ export function createBetterAuthAdapter(
       accountLinking: {
         enabled: true,
         disableImplicitLinking: false,
-        trustedProviders: ['google', 'apple'],
+        trustedProviders: TRUSTED_SOCIAL_PROVIDERS,
         allowDifferentEmails: false,
         allowUnlinkingAll: false,
         requireLocalEmailVerified: true
@@ -141,109 +165,16 @@ export function createBetterAuthAdapter(
     },
     session: { freshAge: ACCOUNT_SECURITY_FRESH_AGE_SECONDS },
     advanced: {
-      database: { generateId: 'uuid', validateSchema: runtime.validateSchema },
+      database: { generateId: 'uuid', validateSchema: runtime.validateSchema ?? false },
       ipAddress: {
         ipAddressHeaders: config.authTrustedIPHeaders,
         trustedProxies: config.authTrustedProxies
       },
       ...(runtime.runInBackground ? { backgroundTasks: { handler: runtime.runInBackground } } : {})
     },
-    rateLimit: {
-      enabled: true,
-      storage: 'database',
-      window: 60,
-      max: 100,
-      customRules: {
-        [devices.endpoints.deviceCode.path]: { window: 60, max: 10 },
-        [devices.endpoints.deviceToken.path]: { window: 60, max: 60 },
-        [devices.endpoints.deviceApprove.path]: { window: 60, max: 10 },
-        [devices.endpoints.deviceDeny.path]: { window: 60, max: 10 },
-        [CORE_AUTH_PATHS.signInEmail]: { window: 10, max: 3 },
-        [CORE_AUTH_PATHS.signUpEmail]: { window: 10, max: 3 },
-        [CORE_AUTH_PATHS.requestPasswordReset]: { window: 60, max: 3 },
-        [CORE_AUTH_PATHS.sendVerificationEmail]: { window: 60, max: 3 }
-      }
-    },
-    emailAndPassword: config.emailPasswordEnabled
-      ? {
-          enabled: true,
-          disableSignUp: !config.emailPasswordSignUpEnabled,
-          requireEmailVerification: true,
-          minPasswordLength: config.emailPasswordMinimumLength,
-          maxPasswordLength: config.emailPasswordMaximumLength,
-          autoSignIn: false,
-          resetPasswordTokenExpiresIn: config.passwordResetExpiresIn,
-          revokeSessionsOnPasswordReset: true,
-          sendResetPassword: authenticationEmail
-            ? ({ user, url, token }) =>
-                authenticationEmail.sendPasswordReset({
-                  email: user.email,
-                  name: user.name,
-                  url,
-                  token
-                })
-            : undefined,
-          onPasswordReset: authenticationEmail
-            ? ({ user }) =>
-                authenticationEmail.sendPasswordChanged({
-                  email: user.email,
-                  name: user.name,
-                  userId: user.id,
-                  url: config.publicURL
-                })
-            : undefined
-        }
-      : undefined,
-    emailVerification:
-      config.emailPasswordEnabled && authenticationEmail
-        ? {
-            expiresIn: config.emailVerificationExpiresIn,
-            sendOnSignUp: true,
-            // Signing in unverified only says so; people ask for another link with Send again.
-            sendOnSignIn: false,
-            autoSignInAfterVerification: true,
-            // A change of address sends the link to the new address as `user.email`, on the
-            // account it already confirmed; a new account has not confirmed one yet. This runs
-            // inside sign-up's transaction, so it must not query the database itself.
-            sendVerificationEmail: ({ user, url, token }) =>
-              authenticationEmail.sendVerification({
-                email: user.email,
-                name: user.name,
-                url,
-                token,
-                purpose: user.emailVerified ? 'change' : 'account'
-              }),
-            afterEmailVerification: async (user) => {
-              await enrollment.followEmailChange(user.id, user.email)
-              if (config.enrollmentMode === 'approval') {
-                await enrollment.request({ email: user.email, name: user.name })
-              }
-              await enrollment.bindApprovedUser(user.email, user.id)
-            }
-          }
-        : undefined,
-    user: {
-      changeEmail: { enabled: emailChangeAvailable },
-      validateUserInfo: ({ source }) => {
-        if (source.action === 'create-user' && config.enrollmentMode === 'closed') {
-          return { error: 'enrollment_closed', errorDescription: 'Cloud enrollment is closed' }
-        }
-        return undefined
-      }
-    },
-    databaseHooks: {
-      user: {
-        create: {
-          after: async (user) => {
-            if (!user.emailVerified) return
-            if (config.enrollmentMode === 'approval') {
-              await enrollment.request({ email: user.email, name: user.name })
-            }
-            await enrollment.bindApprovedUser(user.email, user.id)
-          }
-        }
-      }
-    },
+    rateLimit: authRateLimit(devices.endpoints),
+    emailAndPassword: passwordOptions(config, authenticationEmail),
+    ...joining,
     plugins: [
       ...(config.captchaProvider && config.captchaSecretKey
         ? [
@@ -272,9 +203,12 @@ export function createBetterAuthAdapter(
         { twoStep: twoStep.endpoints, passkeys: passkeys.endpoints, devices: devices.endpoints },
         (user) => notifyTwoStep(user, 'passkey-added')
       ),
-      providerPictures(createUserPictures(database, { publicURL: config.publicURL }))
+      providerPictures(createUserPictures(database, { publicURL: config.publicURL })),
+      accessTokens,
+      ...(appProvider ? [appProvider] : [])
     ],
     socialProviders: socialProviders(config),
+    databaseHooks: { ...joining.databaseHooks, ...signInMethodHooks },
     trustedOrigins: [
       config.publicURL,
       ...config.trustedOrigins,
@@ -282,20 +216,33 @@ export function createBetterAuthAdapter(
     ]
   })
 
-  // Administrators are granted only through the `admin` command or by another administrator.
-  const deploymentRole = (user: { id: string; role?: string | null }) =>
-    user.role === 'admin' ? ('admin' as const) : ('user' as const)
-
-  const resolveIdentity = async (headers: Headers) => {
+  /** The signed-in person, and the session they are signed in with. */
+  async function signedIn(headers: Headers) {
     const session = await auth.api.getSession({ headers })
     if (!session) return null
     return {
-      userId: session.user.id,
-      email: session.user.email,
-      name: session.user.name,
-      image: session.user.image ?? null,
-      deploymentRole: deploymentRole(session.user)
+      identity: {
+        userId: session.user.id,
+        email: session.user.email,
+        name: session.user.name,
+        image: session.user.image ?? null,
+        deploymentRole: deploymentRole(session.user)
+      },
+      sessionId: session.session.id,
+      twoFactorEnabled: 'twoFactorEnabled' in session.user && session.user.twoFactorEnabled === true
     }
+  }
+
+  const resolveIdentity = async (headers: Headers) => (await signedIn(headers))?.identity ?? null
+
+  async function twoStepConfirmed(headers: Headers): Promise<boolean> {
+    const signed = await signedIn(headers)
+    if (!signed) return false
+    return assurance.confirmed({
+      sessionId: signed.sessionId,
+      userId: signed.identity.userId,
+      twoFactorEnabled: signed.twoFactorEnabled
+    })
   }
 
   /** The signed-in person, read past the cookie cache, for changes about their own account. */
@@ -331,15 +278,55 @@ export function createBetterAuthAdapter(
     })
   }
 
-  /** The signed-in person while their account may use the server, which awaiting approval it may not. */
+  /**
+   * The signed-in person while their account may use the server: not while it awaits approval, nor
+   * before it accepted the deployment's current terms when those are required.
+   */
   async function resolveSession(headers: Headers) {
-    const identity = await resolveIdentity(headers)
-    if (!identity) return null
+    const identity = await resolveAccountSession(headers)
+    if (!identity || !(await terms.hasAccepted(identity.userId))) return null
+    return identity
+  }
+
+  /**
+   * The signed-in person while their account is approved and their session proved its second step,
+   * before or after accepting the terms.
+   */
+  async function resolveAccountSession(headers: Headers) {
+    const signed = await signedIn(headers)
+    if (!signed) return null
+    const { identity } = signed
     if (config.enrollmentMode === 'approval' && !(await enrollment.isApproved(identity.email))) {
       return null
     }
-    return identity
+    const confirmed = await assurance.confirmed({
+      sessionId: signed.sessionId,
+      userId: identity.userId,
+      twoFactorEnabled: signed.twoFactorEnabled
+    })
+    return confirmed ? identity : null
   }
+
+  const tokenContext = { database, config, enrollment, terms }
+  /** The account a personal access token in `Authorization: Bearer` stands for. */
+  async function resolveAccessToken(headers: Headers) {
+    const key = bearerAccessToken(headers)
+    const verified = key ? await auth.api.verifyApiKey({ body: { key } }) : null
+    if (!verified?.valid || !verified.key) return null
+    const scopes = accessTokenScopes(accessTokenAccess(verified.key.permissions))
+    return tokenActor(tokenContext, verified.key.referenceId, 'token', { scopes })
+  }
+  /** The account, app, and workspace an app's access token in `Authorization: Bearer` stands for. */
+  async function resolveAppToken(headers: Headers) {
+    const token = appProvider ? bearerAppToken(headers) : null
+    const grant = token ? await resolveAppAccessToken(database, config.publicURL, token) : null
+    if (!grant) return null
+    const { userId, ...access } = grant
+    return tokenActor(tokenContext, userId, 'app', access)
+  }
+  const authorizationRequest = appProvider
+    ? providerRequest(appProvider.endpoints, authRequestPath, resolveSession)
+    : async (request: Request) => request
 
   /**
    * The endpoints that read or change an account, which only an account that may use the server
@@ -348,6 +335,9 @@ export function createBetterAuthAdapter(
    */
   const activeAccountPaths = new Set(
     [
+      // The desktop session it grants counts as two-step proved; only a proved session may grant one.
+      auth.api.deviceApprove,
+      auth.api.deviceDeny,
       auth.api.generatePasskeyRegistrationOptions,
       auth.api.listPasskeys,
       auth.api.updatePasskey,
@@ -370,12 +360,13 @@ export function createBetterAuthAdapter(
       auth.api.unlinkAccount
     ].map((endpoint) => authRequestPath(endpoint.path))
   )
-  /** The second factor a request proves, by the endpoint it is for. */
-  const assuranceMethods = new Map<string, 'totp' | 'recovery-code' | 'passkey'>([
-    [authRequestPath(twoStep.endpoints.verifyTOTP.path), 'totp'],
-    [authRequestPath(twoStep.endpoints.verifyBackupCode.path), 'recovery-code'],
-    [authRequestPath(passkeys.endpoints.verifyPasskeyAuthentication.path), 'passkey']
-  ])
+  const recordProof = createProofRecorder(database, assurance, {
+    totp: authRequestPath(twoStep.endpoints.verifyTOTP.path),
+    recoveryCode: authRequestPath(twoStep.endpoints.verifyBackupCode.path),
+    passkeySignIn: authRequestPath(passkeys.endpoints.verifyPasskeyAuthentication.path),
+    passkeyRegistration: authRequestPath(passkeys.endpoints.verifyPasskeyRegistration.path),
+    deviceToken: authRequestPath(devices.endpoints.deviceToken.path)
+  })
 
   return {
     handler: async (request) => {
@@ -383,14 +374,24 @@ export function createBetterAuthAdapter(
       if (activeAccountPaths.has(path) && !(await resolveSession(request.headers))) {
         return Response.json({ error: { code: 'unauthorized' } }, { status: 401 })
       }
-      const response = await auth.handler(request)
-      const method = assuranceMethods.get(path)
-      if (response.ok && method)
-        await recordResponseAssurance(response, method, database, assurance)
+      const response = await auth.handler(await authorizationRequest(request))
+      if (response.ok) await recordProof(path, response, () => currentSession(request.headers))
       return response
     },
     resolveIdentity,
     resolveSession,
+    resolveAccountSession,
+    twoStepConfirmed,
+    resolveAccessToken,
+    resolveAppToken,
+    oauth: appProvider && cloudOAuthAuthentication(auth.api),
+    ...accessTokenMethods({
+      list: (headers) => auth.api.listApiKeys({ headers }),
+      create: (body) => auth.api.createApiKey({ body }),
+      remove: (headers, keyId) => auth.api.deleteApiKey({ headers, body: { keyId } }),
+      fresh: freshSession,
+      current: currentSession
+    }),
     async listAuthenticationMethods(headers) {
       const accounts = await auth.api.listUserAccounts({ headers })
       return accounts.map((account) => ({
@@ -417,19 +418,21 @@ export function createBetterAuthAdapter(
     },
     async startSocialLink(headers, input) {
       await freshSession(headers)
-      const response = await auth.api.linkSocialAccount({
-        headers,
-        body: {
-          provider: input.provider,
-          callbackURL: input.callbackURL,
-          errorCallbackURL: input.callbackURL,
-          disableRedirect: true
-        }
-      })
-      return response.url
+      const body = { ...input, errorCallbackURL: input.callbackURL, disableRedirect: true }
+      const link = await auth.api.linkSocialAccount({ headers, body, returnHeaders: true })
+      return { url: link.response.url, headers: link.headers }
     },
     async unlinkAuthenticationMethod(headers, methodId) {
-      await auth.api.unlinkAccount({ headers, body: { accountId: methodId } })
+      const session = await freshSession(headers)
+      await removeSignInMethod(database, { userId: session.user.id, methodId, providers })
+    },
+    async deleteAccount(headers, password) {
+      const { headers: answer } = await auth.api.deleteUser({
+        headers,
+        body: password ? { password } : {},
+        returnHeaders: true
+      })
+      return answer
     },
     async banUser(headers, userId, reason) {
       await auth.api.banUser({ headers, body: { userId, banReason: reason } })
@@ -474,7 +477,8 @@ export function createBetterAuthAdapter(
         headers,
         code,
         'totp',
-        twoStep.endpoints.verifyTOTP
+        twoStep.endpoints.verifyTOTP,
+        before ? { id: before.session.id, userId: before.user.id } : null
       )
       // The first code from a new authenticator is what turns it on.
       if (before && !('twoFactorEnabled' in before.user && before.user.twoFactorEnabled === true)) {
@@ -483,6 +487,7 @@ export function createBetterAuthAdapter(
       return response
     },
     async verifyRecoveryCode(headers, code) {
+      const current = await currentSession(headers)
       return verifySecondFactor(
         auth,
         config,
@@ -491,7 +496,8 @@ export function createBetterAuthAdapter(
         headers,
         code,
         'recovery-code',
-        twoStep.endpoints.verifyBackupCode
+        twoStep.endpoints.verifyBackupCode,
+        current ? { id: current.session.id, userId: current.user.id } : null
       )
     },
     async generateRecoveryCodes(headers, password) {
@@ -528,6 +534,9 @@ export function createBetterAuthAdapter(
     },
     async updateProfile(headers, input) {
       await auth.api.updateUser({ headers, body: { name: input.name } })
+    },
+    async setLocale(headers, locale) {
+      await auth.api.updateUser({ headers, body: { locale } })
     },
     async changeEmail(headers, input) {
       const session = await freshSession(headers)
@@ -576,7 +585,13 @@ export function createBetterAuthAdapter(
     },
     schemaVersion: BETTER_AUTH_SCHEMA_VERSION,
     async migrate() {
-      const migrations = await getMigrations(auth.options)
+      // Token and OAuth tables are Cloud's migrations `009_access_tokens` and `019_oauth`.
+      const migrations = await getMigrations({
+        ...auth.options,
+        plugins: auth.options.plugins.filter(
+          (plugin) => plugin.id !== accessTokens.id && plugin.id !== appProvider?.id
+        )
+      })
       await migrations.runMigrations()
     }
   }

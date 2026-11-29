@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
+import { PopoverClose, PopoverContent, PopoverPortal, PopoverTrigger } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
 import type { ComponentPropertyType } from '@open-pencil/scene-graph'
@@ -7,11 +7,13 @@ import type {
   ComponentBinding,
   ComponentBindingGroup
 } from '@open-pencil/vue/controls/component-props'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import { useInlineSide } from '@/components/ui/direction/inline-side'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 
@@ -19,6 +21,7 @@ import PropertyBindings from './PropertyBindings.vue'
 import PropertyTypeIcon from './PropertyTypeIcon.vue'
 import PropertyValueField from './PropertyValueField.vue'
 
+const startSide = useInlineSide('start')
 /** One property of a main component: a single row that opens its settings. */
 const {
   name,
@@ -48,7 +51,8 @@ const emit = defineEmits<{
   select: [id: string]
   unbind: [binding: ComponentBinding]
 }>()
-const { panels, common } = useI18n()
+const panels = useMessages('panels')
+const common = useMessages('common')
 const { open, portalActive } = useRetainedPopup()
 const styles = usePopoverUI({
   content: 'w-64 max-w-[calc(100vw-1rem)]',
@@ -75,11 +79,11 @@ const shownValue = computed(() => {
 </script>
 
 <template>
-  <PopoverRoot v-model:open="open">
+  <AppPopoverRoot v-model:open="open">
     <PopoverTrigger as-child>
       <button
         type="button"
-        class="group/row flex h-7 w-full min-w-0 items-center gap-1.5 rounded px-1.5 text-left text-xs hover:bg-hover data-[state=open]:bg-hover"
+        class="group/row flex h-7 w-full min-w-0 items-center gap-1.5 rounded px-1.5 text-start text-xs hover:bg-hover data-[state=open]:bg-hover"
         :data-property-row="name"
       >
         <PropertyTypeIcon :kind="kind" />
@@ -89,7 +93,7 @@ const shownValue = computed(() => {
     </PopoverTrigger>
     <PopoverPortal v-if="portalActive">
       <PopoverContent
-        side="left"
+        :side="startSide"
         align="start"
         :side-offset="8"
         :aria-label="name"
@@ -100,7 +104,7 @@ const shownValue = computed(() => {
           <PropertyTypeIcon :kind="kind" />
           <h3 class="truncate text-xs font-semibold text-surface">{{ name }}</h3>
           <PopoverClose as-child>
-            <AppButton :aria-label="common.close" class="ml-auto">
+            <AppButton :aria-label="common.close" class="ms-auto">
               <icon-lucide-x class="size-3.5" />
             </AppButton>
           </PopoverClose>
@@ -158,5 +162,5 @@ const shownValue = computed(() => {
         </div>
       </PopoverContent>
     </PopoverPortal>
-  </PopoverRoot>
+  </AppPopoverRoot>
 </template>

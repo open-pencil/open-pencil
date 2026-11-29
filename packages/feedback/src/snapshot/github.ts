@@ -4,10 +4,13 @@ import type { CalendarDate } from '@internationalized/date'
 import { groupBy, sumBy } from 'es-toolkit'
 import * as v from 'valibot'
 
+import { appendAll } from '@open-pencil/std/arrays'
+import { DEADLINE_MS } from '@open-pencil/std/timing'
+
 import { releaseFileKind } from './assets'
 
 const API = 'https://api.github.com'
-const REQUEST_TIMEOUT_MS = 15_000
+const REQUEST_TIMEOUT_MS = DEADLINE_MS.slowRequest
 // GitHub's maximum page size; a repository with more releases or issues takes several pages.
 const PER_PAGE = 100
 
@@ -24,6 +27,8 @@ const clonesSchema = v.object({ clones: v.array(trafficDaySchema) })
 const issuesSchema = v.array(
   v.object({
     number: v.number(),
+    // A deleted account's items name GitHub's `ghost` user; `user` itself is never missing.
+    user: v.nullable(v.object({ login: v.string(), type: v.string() })),
     author_association: v.string(),
     created_at: v.string(),
     updated_at: v.string(),
@@ -59,6 +64,8 @@ export interface RepoItem {
   kind: 'issue' | 'pull'
   /** How the author relates to the repository, as GitHub names it: `MEMBER`, `CONTRIBUTOR`... */
   authorAssociation: string
+  /** The author's login, or `null` for a bot or an item without one. */
+  author: string | null
   createdAt: string
   closedAt: string | null
   mergedAt: string | null
@@ -99,7 +106,7 @@ export function githubClient(
     const all: v.InferOutput<typeof releasesSchema> = []
     for (let page = 1; ; page++) {
       const batch = await get(`/releases?per_page=${PER_PAGE}&page=${page}`, releasesSchema)
-      all.push(...batch)
+      appendAll(all, batch)
       if (batch.length < PER_PAGE) return all
     }
   }
@@ -148,6 +155,7 @@ export function githubClient(
         number: item.number,
         kind: item.pull_request ? 'pull' : 'issue',
         authorAssociation: item.author_association,
+        author: item.user && item.user.type !== 'Bot' ? item.user.login : null,
         createdAt: timestamp(item.created_at),
         closedAt: item.closed_at ? timestamp(item.closed_at) : null,
         mergedAt: item.pull_request?.merged_at ? timestamp(item.pull_request.merged_at) : null,

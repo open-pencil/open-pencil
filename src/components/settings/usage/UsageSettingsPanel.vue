@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useDiagnosticsSettings } from '@/app/diagnostics/settings'
 import { useUsageSettings } from '@/app/usage/settings/use'
@@ -10,7 +10,8 @@ import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
-const { diagnostics: diagnosticMessages, settings } = useI18n()
+const diagnosticMessages = useMessages('diagnostics')
+const settings = useMessages('settings')
 
 function formatTokenValue(value: number | null): string {
   return value === null ? diagnosticMessages.value.usageNotReported : value.toLocaleString()
@@ -38,6 +39,9 @@ const totals = computed(() => {
     <template #title>{{ settings.usage }}</template>
     <template #description>{{ diagnosticMessages.usageDescription }}</template>
 
+    <!-- A campaign's note, such as Cloud's AI credits, which come with their own usage. -->
+    <slot name="campaign" />
+
     <SettingsGroup>
       <SettingsRow
         as="label"
@@ -52,20 +56,20 @@ const totals = computed(() => {
 
     <div class="grid grid-cols-2 gap-2">
       <div v-for="total in totals" :key="total.label" class="rounded border border-border p-3">
-        <div class="text-[11px] text-muted">{{ total.label }}</div>
+        <div class="text-2xs text-muted">{{ total.label }}</div>
         <div class="mt-1 text-sm font-semibold text-surface">{{ total.value }}</div>
       </div>
     </div>
 
     <div class="flex flex-col gap-2">
       <h4 class="text-xs font-semibold text-surface">{{ diagnosticMessages.usageByModel }}</h4>
-      <div v-if="summary.models.length === 0" class="text-[11px] text-muted">
+      <div v-if="summary.models.length === 0" class="text-2xs text-muted">
         {{ diagnosticMessages.usageNoData }}
       </div>
       <div
         v-for="model in summary.models"
         :key="`${model.provider}-${model.model}`"
-        class="flex justify-between gap-3 text-[11px]"
+        class="flex justify-between gap-3 text-2xs"
       >
         <span class="min-w-0 truncate text-muted">{{ model.provider }} · {{ model.model }}</span>
         <span class="shrink-0 text-surface tabular-nums">
@@ -79,6 +83,6 @@ const totals = computed(() => {
       </div>
     </div>
 
-    <p class="text-[11px] text-muted">{{ diagnosticMessages.usageCacheNote }}</p>
+    <p class="text-2xs text-muted">{{ diagnosticMessages.usageCacheNote }}</p>
   </SettingsSection>
 </template>

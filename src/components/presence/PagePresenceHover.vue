@@ -3,18 +3,20 @@ import { HoverCardContent, HoverCardPortal, HoverCardRoot, HoverCardTrigger } fr
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
-import { useCollaborationMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { DEFAULT_COLLAB_STATE, useCollabInjected } from '@/app/collab/use'
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { follow, presenceOf } from '@/app/presence/registry'
 import type { FollowTarget } from '@/app/presence/types'
+import { useInlineSide } from '@/components/ui/direction/inline-side'
 import pagePresenceTheme from '@/theme/collaboration/page-presence'
 
 import AvatarStack from './AvatarStack.vue'
 import PresenceList from './PresenceList.vue'
 import { pagePresenceRows } from './rows'
 
+const endSide = useInlineSide('end')
 const pagePresence = tv(pagePresenceTheme)
 
 /**
@@ -24,7 +26,7 @@ const pagePresence = tv(pagePresenceTheme)
 const { pageId } = defineProps<{ pageId: string }>()
 
 const collab = useCollabInjected()
-const messages = useCollaborationMessages()
+const messages = useMessages('collaboration')
 const tabStore = useActiveEditorStoreRef()
 const ui = pagePresence()
 
@@ -57,7 +59,7 @@ function followTarget(target: FollowTarget | null) {
       <HoverCardContent
         data-test-id="page-presence-card"
         :class="ui.card()"
-        side="right"
+        :side="endSide"
         align="start"
         :side-offset="8"
       >

@@ -2,8 +2,8 @@
 import { tv } from 'tailwind-variants'
 
 import type { Fill } from '@open-pencil/scene-graph'
-import { colorToCSS } from '@open-pencil/scene-graph/color'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useColorCSS } from '@open-pencil/vue/controls/color-model'
+import { useMessages } from '@open-pencil/vue/i18n'
 import {
   GradientEditorRoot,
   GradientEditorBar,
@@ -11,18 +11,24 @@ import {
 } from '@open-pencil/vue/primitives/GradientEditor'
 import { inputValue } from '@open-pencil/vue/shared/dom-events'
 
-import ColorPickerPanel from '@/components/color-picker-panel/ColorPickerPanel.vue'
+import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import fillPickerTheme from '@/theme/fill-picker'
 
-const { fill } = defineProps<{ fill: Fill }>()
+const { fill, types = true } = defineProps<{
+  fill: Fill
+  /** Whether it offers the gradient's type; a shader's stops have no type of their own. */
+  types?: boolean
+}>()
 const emit = defineEmits<{ update: [fill: Fill] }>()
 const activeStop = defineModel<number>('activeStop')
-const { panels, editor } = useI18n()
+const panels = useMessages('panels')
+const editor = useMessages('editor')
 const fillPicker = tv(fillPickerTheme)
+const colorCSS = useColorCSS()
 
 function barStopClass(active: boolean, dragging: boolean) {
   return fillPicker({ active, dragging }).barStop()
@@ -41,7 +47,7 @@ function listStopClass(active: boolean) {
     v-slot="root"
   >
     <div>
-      <div class="mb-2 w-28">
+      <div v-if="types" class="mb-2 w-28">
         <AppSelect
           :model-value="root.subtype"
           :options="root.subtypes"
@@ -50,6 +56,7 @@ function listStopClass(active: boolean) {
       </div>
 
       <GradientEditorBar
+        dir="ltr"
         :stops="root.stops"
         :active-stop-index="root.activeStopIndex"
         :bar-background="root.barBackground"
@@ -68,7 +75,7 @@ function listStopClass(active: boolean) {
           :dragging="idx === bar.draggingIndex"
           :removable="bar.stops.length > 2"
           :class="barStopClass(idx === bar.activeStopIndex, idx === bar.draggingIndex)"
-          :style="{ left: `${stop.position * 100}%`, background: colorToCSS(stop.color) }"
+          :style="{ left: `${stop.position * 100}%`, background: colorCSS(stop.color) }"
           @select="root.actions.selectStop"
           @update-position="root.actions.updateStopPosition"
           @remove="root.actions.removeStop"
@@ -77,8 +84,11 @@ function listStopClass(active: boolean) {
       </GradientEditorBar>
 
       <div class="mb-2">
-        <div class="mb-1 flex items-center justify-between">
-          <span class="text-[11px] text-muted">{{ panels.stops }}</span>
+        <div class="mb-1 flex items-center">
+          <span class="text-2xs text-muted">{{ panels.stops }}</span>
+          <span class="ms-auto" />
+          <!-- Room for what the gradient belongs to, as a shader's way back to its own colors. -->
+          <slot name="actions" />
           <IconButton
             :label="panels.addStop"
             data-test-id="fill-picker-add-stop"
@@ -89,6 +99,7 @@ function listStopClass(active: boolean) {
         </div>
         <GradientEditorStop
           v-for="(stop, idx) in root.stops"
+          dir="ltr"
           :key="idx"
           :stop="stop"
           :index="idx"
@@ -105,7 +116,7 @@ function listStopClass(active: boolean) {
         >
           <NumberField
             class="w-14 flex-none"
-            :ui="{ leading: 'hidden', field: 'pl-1.5', display: 'pl-1.5' }"
+            :ui="{ leading: 'hidden', field: 'ps-1.5', display: 'ps-1.5' }"
             suffix="%"
             :model-value="s.positionPercent"
             :min="0"
@@ -119,16 +130,17 @@ function listStopClass(active: boolean) {
             @update:opacity="s.actions.updateOpacity($event * 100)"
             @click.stop
           >
+            <!-- As in Figma, a stop's colour opens a picker of its own beside this one. -->
             <template #preview>
-              <button
-                class="size-4 shrink-0 cursor-pointer rounded border border-border p-0"
-                :style="{ background: s.css }"
-                @click.stop="s.actions.select"
+              <ColorPicker
+                :color="stop.color"
+                @open-change="$event && s.actions.select()"
+                @update="root.actions.updateActiveColor"
               />
             </template>
             <template #value>
               <input
-                class="min-w-0 flex-1 border-none bg-transparent font-mono text-[11px] text-surface outline-none"
+                class="min-w-0 flex-1 border-none bg-transparent font-mono text-2xs text-surface outline-none"
                 :value="s.hex"
                 maxlength="6"
                 @change="s.actions.updateColor(inputValue($event))"
@@ -145,8 +157,6 @@ function listStopClass(active: boolean) {
           </IconButton>
         </GradientEditorStop>
       </div>
-
-      <ColorPickerPanel :color="root.activeColor" @update="root.actions.updateActiveColor" />
     </div>
   </GradientEditorRoot>
 </template>

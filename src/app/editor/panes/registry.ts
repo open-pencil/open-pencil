@@ -1,6 +1,11 @@
 import { computed, ref, shallowRef, triggerRef } from 'vue'
 
-import { type EditorState, copyEditorViewState, pickEditorViewState } from '@open-pencil/core'
+import {
+  type EditorState,
+  type EditorViewState,
+  copyEditorViewState,
+  pickEditorViewState
+} from '@open-pencil/core'
 
 import {
   closePaneNode,
@@ -40,6 +45,14 @@ export function createCanvasPaneRegistry(state: EditorState) {
     const pane = getPane(paneId)
     if (!pane || paneId === activePaneId.value) return state
     return { ...state, ...pane } satisfies EditorState
+  }
+
+  /**
+   * What a pane shows now. The active pane is drawn from the editor state and copies it only when
+   * another pane becomes active, so its own record is stale until then.
+   */
+  function getPaneView(paneId: string): EditorViewState | undefined {
+    return paneId === activePaneId.value ? state : getPane(paneId)
   }
 
   function getActivePane(): CanvasPaneState {
@@ -100,6 +113,18 @@ export function createCanvasPaneRegistry(state: EditorState) {
     pane.viewportHeight = height
   }
 
+  /**
+   * Moves what a pane shows by as many screen pixels, for when the layout moves its canvas. It is
+   * not navigation, so no viewport event fires and following carries on, as on a page switch.
+   */
+  function shiftPane(paneId: string, dx: number, dy: number): void {
+    const view = getPaneView(paneId)
+    if (!view) return
+    view.panX += dx
+    view.panY += dy
+    state.renderVersion++
+  }
+
   function setSplitSizes(splitId: string, sizes: number[]): void {
     splitTree.value = updateSplitSizes(splitTree.value, splitId, sizes)
   }
@@ -111,11 +136,13 @@ export function createCanvasPaneRegistry(state: EditorState) {
     visiblePaneCount,
     getPane,
     getPaneRenderState,
+    getPaneView,
     getActivePane,
     setActivePane,
     splitPane,
     closePane,
     resizePane,
+    shiftPane,
     setSplitSizes,
     maxVisiblePanes: MAX_VISIBLE_CANVAS_PANES
   }

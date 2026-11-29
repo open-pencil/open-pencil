@@ -1,8 +1,4 @@
-export {
-  createCollaborationRoutes,
-  createPublicCollaborationRoutes,
-  type CollaborationRouteEnvironment
-} from './routes'
+export { createCollaborationRateLimits } from './routes'
 export {
   createCollaborationTicketService,
   signCollaborationTicket,
@@ -20,6 +16,9 @@ export {
   type CollaborationRelayOptions,
   type CollaborationRoomIdentity,
   type CollaborationStateStore,
+  type SavedRoom,
+  readRelayPeerState,
+  type RelayPeerState,
   type RelayAuthorization,
   type RelayConnection,
   type RelaySocket,

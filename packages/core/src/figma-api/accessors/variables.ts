@@ -4,12 +4,14 @@ import type { SceneGraph, Variable } from '@open-pencil/scene-graph'
 
 import {
   assertProxyEditable,
-  graph,
   raw,
   updateNode,
   type NodeProxyInternals,
   type ProxyThis
-} from '#core/figma-api/accessor-utils'
+} from '#core/figma-api/accessors/utils'
+import { graphOf } from '#core/figma-api/graph'
+import { runsUnboundFrom } from '#core/figma-api/text/bindings'
+import { getTextStyle } from '#core/figma-api/text/style'
 import {
   type FigmaBindableField,
   assertBindableField,
@@ -17,11 +19,15 @@ import {
   figmaBoundVariables,
   hasBindableField,
   isTextBindableField,
-  setEmptyTextBinding,
+  isLayerTextField,
+  setLayerTextBinding,
   setLayerBinding
 } from '#core/figma-api/variables/bindings'
 import type { FigmaVariableAlias } from '#core/figma-api/variables/values'
 import { reconcileVariableLayouts } from '#core/layout/variables'
+
+/** Characters on more than one text style, which `getTextStyle` reads as mixed. */
+const MIXED_STYLE = Symbol('mixed text style')
 
 type CollectionRef = { readonly id: string } | string
 
@@ -51,7 +57,7 @@ function setVariableModes(
 ): void {
   const node = raw(target, internals)
   updateNode(target, internals, { variableModes })
-  reconcileVariableLayouts(graph(target, internals), { subtrees: [node.id] })
+  reconcileVariableLayouts(graphOf(target), { subtrees: [node.id] })
 }
 
 type RangeBinder = (start: number, end: number, field: string, variable: Variable | null) => void
@@ -68,7 +74,7 @@ export function installVariableModeNodeProxyAccessors(
     },
     resolvedVariableModes: {
       get(this: ProxyThis): Readonly<Record<string, string>> {
-        const sceneGraph: SceneGraph = graph(this, internals)
+        const sceneGraph: SceneGraph = graphOf(this)
         const node = raw(this, internals)
         const modes: Record<string, string> = {}
         for (const collectionId of sceneGraph.variableCollections.keys()) {
@@ -81,7 +87,7 @@ export function installVariableModeNodeProxyAccessors(
     setExplicitVariableModeForCollection: {
       value(this: ProxyThis, collection: CollectionRef, modeId: string): void {
         const id = collectionId(collection)
-        const found = graph(this, internals).variableCollections.get(id)
+        const found = graphOf(this).variableCollections.get(id)
         // Figma's message names the two ids the other way round.
         if (!found?.modes.some((mode) => mode.modeId === modeId)) {
           throw new Error(
@@ -115,16 +121,23 @@ export function installVariableModeNodeProxyAccessors(
         variable: { readonly id: string } | string | null
       ): void {
         const name = assertBindableField(field)
-        const sceneGraph = graph(this, internals)
+        const sceneGraph = graphOf(this)
         const bound =
           variable === null ? null : bindingVariable(sceneGraph, 'setBoundVariable', name, variable)
         const node = raw(this, internals)
         if (!hasBindableField(node, name)) return
         assertProxyEditable(this, internals)
         if (isTextBindableField(name)) {
-          // A text style field binds every character, as setting it on the whole text does;
-          // text with none yet keeps it on the layer, which its characters then take.
-          if (node.text === '') setEmptyTextBinding(sceneGraph, node, name, bound)
+          // A text style field binds every character, as setting it on the whole text does.
+          // Text with none yet keeps it on the layer, which its characters then take, and so
+          // does text one style covers: Figma keeps the style, which wins while attached.
+          const style = getTextStyle(node, 'textStyleId', MIXED_STYLE)
+          const styled = typeof style === 'string' && style !== '' && isLayerTextField(name)
+          const runs = styled ? runsUnboundFrom(node.styleRuns, name) : null
+          if (runs) {
+            updateNode(this, internals, { styleRuns: runs })
+          }
+          if (node.text === '' || styled) setLayerTextBinding(sceneGraph, node, name, bound)
           else this.setRangeBoundVariable(0, node.text.length, name, bound)
           return
         }

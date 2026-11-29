@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { SelectRoot, SelectTrigger } from 'reka-ui'
 import { computed } from 'vue'
 
 import type { MixedValue } from '@open-pencil/vue/controls/node-props'
 import type { TypographyAxis } from '@open-pencil/vue/controls/typography'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 
 import NumberField from '@/components/inputs/NumberField.vue'
 import AppSelectContent from '@/components/ui/select/AppSelectContent.vue'
 import AppSelectItem from '@/components/ui/select/AppSelectItem.vue'
+import AppSelectRoot from '@/components/ui/select/AppSelectRoot.vue'
+import SelectFieldTrigger from '@/components/ui/select/SelectFieldTrigger.vue'
 
 /**
  * One axis of a variable font. Optical size reads Auto while it follows the font size, as line
@@ -25,7 +26,7 @@ const emit = defineEmits<{
   cancel: []
   'update:opticalSizeAuto': [auto: boolean]
 }>()
-const { panels } = useI18n()
+const panels = useMessages('panels')
 const { open: popupOpen, portalActive } = useRetainedPopup()
 const opticalSize = computed(() => axis.tag === 'opsz')
 const automatic = computed(() => opticalSize.value && opticalSizeAuto === true)
@@ -57,24 +58,17 @@ const tagIcon = computed(() =>
       ><span class="min-w-0 flex-1 truncate text-surface">{{ panels.auto }}</span></template
     >
     <template v-if="opticalSize" #suffix>
-      <SelectRoot
+      <AppSelectRoot
         v-model:open="popupOpen"
         :model-value="automatic ? 'AUTO' : 'FIXED'"
         @update:model-value="emit('update:opticalSizeAuto', $event === 'AUTO')"
       >
-        <SelectTrigger
-          :aria-label="panels.opticalSizeMode"
-          class="flex shrink-0 items-center self-stretch px-1 text-muted"
-          data-property="optical-size-mode"
-          @pointerdown.stop
-          @keydown.stop
-          ><icon-lucide-chevron-down class="size-3"
-        /></SelectTrigger>
+        <SelectFieldTrigger :label="panels.opticalSizeMode" data-property="optical-size-mode" />
         <AppSelectContent v-if="portalActive" align="end">
           <AppSelectItem value="AUTO">{{ panels.auto }}</AppSelectItem>
           <AppSelectItem value="FIXED">{{ panels.sizingFixed }}</AppSelectItem>
         </AppSelectContent>
-      </SelectRoot>
+      </AppSelectRoot>
     </template>
   </NumberField>
 </template>

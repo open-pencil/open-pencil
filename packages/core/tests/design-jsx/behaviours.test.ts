@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { getNodeOrThrow } from '#core-tests/helpers/assert'
-
 import { renderJSX } from '@open-pencil/core/design-jsx'
 import { sceneNodeToJSX } from '@open-pencil/design-jsx'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { missingBindings, readBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 async function render(jsx: string) {
   const graph = new SceneGraph()
@@ -185,6 +184,49 @@ describe('Reka UI elements in JSX export', () => {
     expect(Object.keys(again?.parts ?? {})).toEqual(Object.keys(before?.parts ?? {}))
   })
 
+  test('a transition exports as its prop, its variable by name, and renders back the same', async () => {
+    const graph = new SceneGraph()
+    const motion = graph.createCollection('Motion')
+    graph.createVariable('Duration/Fast', 'TIMING', motion.id, 0.15)
+    const [first] = await renderJSX(
+      graph,
+      `<Switch.Root name="Switch" modelValue="State" transition={{ duration: { variable: "Duration/Fast" }, easing: "cubic-bezier(0.2, 0, 0, 1)" }}>
+        <Component name="State=Off" w={44} h={24}><Switch.Thumb x={2} y={2} w={20} h={20} /></Component>
+        <Component name="State=On" w={44} h={24}><Switch.Thumb x={22} y={2} w={20} h={20} /></Component>
+      </Switch.Root>`
+    )
+    const code = sceneNodeToJSX(first.id, graph)
+    expect(code).toContain('duration: { variable: "Duration/Fast" }')
+    expect(code).toContain('easing: "cubic-bezier(0.2, 0, 0, 1)"')
+    const [second] = await renderJSX(graph, code)
+    expect(readBehaviour(getNodeOrThrow(graph, second.id))?.transition).toEqual(
+      readBehaviour(getNodeOrThrow(graph, first.id))?.transition
+    )
+  })
+
+  test('a checkbox keeps its invalid value and invalid state through export', async () => {
+    const graph = new SceneGraph()
+    const [first] = await renderJSX(
+      graph,
+      `<Checkbox.Root name="Checkbox" modelValue="Checked" invalid="Error" states="State">
+        <Component name="Checked=Off, Error=Off, State=Default" w={16} h={16} />
+        <Component name="Checked=On, Error=Off, State=Default" w={16} h={16} />
+        <Component name="Checked=Off, Error=On, State=Default" w={16} h={16} />
+        <Component name="Checked=Off, Error=Off, State=Invalid" w={16} h={16} />
+      </Checkbox.Root>`
+    )
+    const before = readBehaviour(getNodeOrThrow(graph, first.id))
+    expect(before?.booleans.invalid).toMatchObject({ on: 'On', off: 'Off' })
+    expect(before?.states?.invalid).toBe('Invalid')
+    const code = sceneNodeToJSX(first.id, graph)
+    expect(code).toContain('invalid={{ property: "Error", on: "On", off: "Off" }}')
+
+    const [second] = await renderJSX(graph, code)
+    const again = readBehaviour(getNodeOrThrow(graph, second.id))
+    expect(again?.booleans.invalid).toMatchObject({ on: 'On', off: 'Off' })
+    expect(again?.states?.invalid).toBe('Invalid')
+  })
+
   test('tabs and a radio group export their repeated parts and items as Reka writes them', async () => {
     const graph = new SceneGraph()
     const [radio] = await renderJSX(
@@ -220,6 +262,42 @@ describe('Reka UI elements in JSX export', () => {
     expect(code).toContain('<Tabs.Trigger')
     expect(code).toContain('<Tabs.Content')
     expect(code).not.toContain('name="Panels"')
+  })
+
+  test('a Tabs.Tab component draws the triggers a tab list holds as its instances', async () => {
+    const graph = new SceneGraph()
+    const [tab] = await renderJSX(
+      graph,
+      `<Tabs.Tab name="Tab" modelValue="Selected">
+        <Component name="Selected=Off" w={60} h={24} />
+        <Component name="Selected=On" w={60} h={24} />
+      </Tabs.Tab>`
+    )
+    expect(readBehaviour(getNodeOrThrow(graph, tab.id))?.kind).toBe('tab')
+    const [tabs] = await renderJSX(
+      graph,
+      `<Tabs.Root name="Tabs" flex="col">
+        <Tabs.Tab of="${tab.id}" Selected="On" />
+        <Tabs.Tab of="${tab.id}" />
+        <Tabs.Content><Text>First</Text></Tabs.Content>
+        <Tabs.Content><Text>Second</Text></Tabs.Content>
+      </Tabs.Root>`
+    )
+    const root = getNodeOrThrow(graph, tabs.id)
+    const [list] = graph.getChildren(root.id)
+    expect(list?.name).toBe('List')
+    expect(graph.getChildren(list?.id ?? '').map((trigger) => trigger.type)).toEqual([
+      'INSTANCE',
+      'INSTANCE'
+    ])
+    const behaviour = readBehaviour(root)
+    expect(behaviour && missingBindings(graph, root, behaviour)).toEqual([])
+
+    const exported = sceneNodeToJSX(tabs.id, graph)
+    expect(exported).toContain('<Tabs.Tab of="Tab" Selected="On" />')
+    expect(exported).toContain('<Tabs.Tab of="Tab" Selected="Off" />')
+    const [copy] = await renderJSX(graph, exported)
+    expect(sceneNodeToJSX(copy.id, graph)).toBe(exported)
   })
 
   test('a group item whose changes JSX cannot write is written as the layer it draws', async () => {

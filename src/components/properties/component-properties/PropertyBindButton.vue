@@ -4,14 +4,14 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuPortal,
-  DropdownMenuRoot,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from 'reka-ui'
 
-import { usePanelMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
@@ -21,13 +21,13 @@ import { usePropertyBinding, type BindableField } from './usePropertyBinding'
 /** Section action that links an unbound field of a component layer to a property. */
 const { field } = defineProps<{ field: BindableField }>()
 const binding = usePropertyBinding(field)
-const panels = usePanelMessages()
+const panels = useMessages('panels')
 const menu = useMenuUI({ content: 'min-w-44' })
 const item = menuItem({ justify: 'start' })
 </script>
 
 <template>
-  <DropdownMenuRoot v-if="binding.available.value && !binding.definition.value">
+  <AppDropdownMenuRoot v-if="binding.available.value && !binding.definition.value">
     <DropdownMenuTrigger as-child>
       <IconButton
         :label="panels.applyComponentProperty({ field: binding.fieldLabel.value })"
@@ -60,5 +60,5 @@ const item = menuItem({ justify: 'start' })
         </MenuScrollArea>
       </DropdownMenuContent>
     </DropdownMenuPortal>
-  </DropdownMenuRoot>
+  </AppDropdownMenuRoot>
 </template>

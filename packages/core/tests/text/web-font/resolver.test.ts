@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { FIXTURES } from '#core-tests/helpers/paths'
+import { fakeGoogleFonts } from '#core-tests/helpers/google-fonts'
 
 import { isVariableFont, isWOFF2, WebFontResolver } from '@open-pencil/core/text'
+import { FIXTURES } from '@open-pencil/test-support/paths'
 
 const FONT_URL = 'https://fonts.gstatic.com/s/test/faces.woff2'
 
@@ -18,31 +19,15 @@ interface Family {
  */
 async function googleResolver(families: Family[], icons: string[] = []) {
   const woff2 = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Faces.woff2')).arrayBuffer()
-  const requests: URL[] = []
+  const files = [{ url: FONT_URL, data: woff2 }]
+  const google = fakeGoogleFonts(
+    families.map((family) => ({ ...family, weights: [400, 700], files })),
+    icons.map((family) => ({ family, files }))
+  )
   const resolver = new WebFontResolver()
   resolver.setEnabled({ google: true })
-  resolver.setRemoteFetch(async (input) => {
-    const url = new URL(String(input))
-    if (url.href.startsWith('https://fonts.google.com/metadata/fonts'))
-      return Response.json({
-        familyMetadataList: families.map((family) => ({
-          ...family,
-          fonts: { '400': {}, '700': {} }
-        }))
-      })
-    if (url.href.startsWith('https://fonts.google.com/metadata/icons'))
-      return new Response(`)]}'\n${JSON.stringify({ families: icons })}`)
-    if (url.href.startsWith('https://fonts.googleapis.com/css2')) {
-      requests.push(url)
-      const family = url.searchParams.get('family')?.split(':')[0] ?? ''
-      return new Response(
-        `@font-face { font-family: '${family}'; font-style: normal; font-weight: 400; src: url(${FONT_URL}) format('woff2'); }`
-      )
-    }
-    if (url.href === FONT_URL) return new Response(woff2)
-    return new Response(null, { status: 404 })
-  })
-  return { resolver, requests }
+  resolver.setRemoteFetch(google.fetch)
+  return { resolver, requests: google.stylesheets }
 }
 
 /**
@@ -72,7 +57,9 @@ async function fontsourceResolver(family: string) {
         }
       ])
     if (url === `https://api.fontsource.org/v1/variable/${id}`)
-      return Response.json({ axes: { wght: { default: '400', min: '100', max: '900', step: '1' } } })
+      return Response.json({
+        axes: { wght: { default: '400', min: '100', max: '900', step: '1' } }
+      })
     if (url === `https://api.fontsource.org/v1/fonts/${id}`)
       return Response.json({
         unicodeRange: { '[0]': 'U+4e00-4fff', '[1]': 'U+3000-30ff', latin: 'U+0000-00ff' },
@@ -149,5 +136,36 @@ describe('web fonts', () => {
     expect(requests.map((url) => url.searchParams.get('family'))).toContain(
       `${family}:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200`
     )
+  })
+
+  test('tells a font file a provider serves for a family from a page’s own', async () => {
+    const { resolver } = await googleResolver([
+      { family: 'Served Sans', axes: [{ tag: 'wght', min: 100, max: 900 }] }
+    ])
+
+    // A page loading a subset of the family from Google loads the editor's own family.
+    expect(
+      await resolver.servesFontFile(
+        'Served Sans',
+        'https://fonts.gstatic.com/s/servedsans/v1/latin.woff2'
+      )
+    ).toBe(true)
+    expect(
+      await resolver.servesFontFile('Served Sans', 'https://site.example.test/fonts/served.woff2')
+    ).toBe(false)
+  })
+
+  test('serves no font file while the provider is turned off', async () => {
+    const { resolver } = await googleResolver([
+      { family: 'Off Sans', axes: [{ tag: 'wght', min: 100, max: 900 }] }
+    ])
+    resolver.setEnabled({})
+
+    expect(
+      await resolver.servesFontFile(
+        'Off Sans',
+        'https://fonts.gstatic.com/s/offsans/v1/latin.woff2'
+      )
+    ).toBe(false)
   })
 })

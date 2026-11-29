@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 import { WEB_FONT_PROVIDER_IDS } from '@open-pencil/core/text'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { FontPickerRoot, type FontPickerUI } from '@open-pencil/vue/primitives/FontPicker'
 
 import {
@@ -14,7 +14,8 @@ import {
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import { useSelectUI } from '@/components/ui/select/select'
 
-const { panels } = useI18n()
+const panels = useMessages('panels')
+const pickerMessages = useMessages('panels/pickers')
 /** The placeholder shows while no family is set, such as Mixed for texts in different fonts. */
 const { label: labelProp, placeholder } = defineProps<{ label?: string; placeholder?: string }>()
 const label = computed(() => labelProp ?? panels.value.fontFamily)
@@ -62,10 +63,10 @@ function loadPreviewFont(family: string, source: string) {
     :list-families="listFamilies"
     :local-font-access="localFontAccess"
     :ui="ui"
-    :search-placeholder="panels.searchFonts"
-    :empty-search-text="panels.noFontsFound"
-    :empty-fonts-text="panels.noLocalFontsAvailable"
-    :empty-fonts-hint="panels.localFontsAccessHint"
+    :search-placeholder="pickerMessages.searchFonts"
+    :empty-search-text="pickerMessages.noFontsFound"
+    :empty-fonts-text="pickerMessages.noLocalFontsAvailable"
+    :empty-fonts-hint="pickerMessages.localFontsAccessHint"
     @select="emit('select', $event)"
   >
     <template #trigger>
@@ -78,7 +79,7 @@ function loadPreviewFont(family: string, source: string) {
         <span class="truncate" :class="{ 'text-muted': !modelValue }">{{
           modelValue || placeholder
         }}</span>
-        <icon-lucide-chevron-down class="size-3 shrink-0 text-muted" />
+        <icon-lucide-chevron-down :class="selectCls.chevron" />
       </button>
     </template>
 
@@ -90,11 +91,11 @@ function loadPreviewFont(family: string, source: string) {
       >
         <icon-lucide-check v-if="selected" class="size-3 shrink-0 text-primary" />
         <span v-else class="size-3 shrink-0" />
-        <span class="truncate" :style="{ fontFamily: `'${family}', sans-serif` }">{{
+        <span dir="auto" class="truncate" :style="{ fontFamily: `'${family}', sans-serif` }">{{
           family
         }}</span>
         <span
-          class="font-sans ml-auto shrink-0 rounded bg-input px-1.5 py-0.5 text-[9px] uppercase text-muted"
+          class="font-sans ms-auto shrink-0 rounded bg-input px-1.5 py-0.5 text-4xs uppercase text-muted"
         >
           {{ source }}
         </span>

@@ -8,6 +8,7 @@ export type DesignTokenType =
   | 'color'
   | 'dimension'
   | 'duration'
+  | 'cubicBezier'
   | 'number'
   | 'fontFamily'
   | 'fontWeight'
@@ -36,20 +37,26 @@ export interface DesignTokenFile {
 export type DesignTokenIssue =
   | { kind: 'unsupported-expression'; collection: string; mode: string; token: string }
   | { kind: 'missing-value'; collection: string; mode: string; token: string }
+  | { kind: 'unsupported-easing'; collection: string; mode: string; token: string }
   | { kind: 'missing-alias'; collection: string; mode: string; token: string }
   | { kind: 'duplicate-path'; collection: string; token: string }
   | { kind: 'unsupported-effect'; style: string }
+  | { kind: 'ambiguous-reference'; style: string; field: string; token: string }
 
 /** An issue as one line of text, for the CLI and tool output. */
 export function designTokenIssueMessage(issue: DesignTokenIssue): string {
   if (issue.kind === 'unsupported-expression')
     return `${issue.collection} / ${issue.mode}: ${issue.token} uses an expression that token export does not support`
+  if (issue.kind === 'unsupported-easing')
+    return `${issue.collection} / ${issue.mode}: ${issue.token} is a spring or hold, which design tokens have no type for`
   if (issue.kind === 'missing-value')
     return `${issue.collection} / ${issue.mode}: ${issue.token} has no value in this mode`
   if (issue.kind === 'missing-alias')
     return `${issue.collection} / ${issue.mode}: ${issue.token} points at a variable that is gone`
   if (issue.kind === 'duplicate-path')
     return `${issue.collection}: ${issue.token} has the same token path as another variable`
+  if (issue.kind === 'ambiguous-reference')
+    return `${issue.style}: ${issue.field} refers to ${issue.token}, a path several collections hold, so other tools may read another variable`
   return `${issue.style}: an effect style with no visible shadow has no token`
 }
 

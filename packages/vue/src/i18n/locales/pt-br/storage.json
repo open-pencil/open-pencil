@@ -1,0 +1,19 @@
+{
+  "workspace": "Espaço de trabalho de armazenamento",
+  "openWorkspace": "Abrir espaço de trabalho",
+  "newStoredDocument": "Novo documento",
+  "emptyStorageWorkspace": "Ainda não há documentos armazenados.",
+  "loadingDocuments": "Carregando documentos…",
+  "notConfigured": "Configure o armazenamento antes de usar este espaço de trabalho.",
+  "providerS3": "Armazenamento S3",
+  "providerR2": "Cloudflare R2",
+  "providerAmazonS3": "Amazon S3",
+  "providerBackblaze": "Backblaze B2",
+  "loadingWorkspace": "Carregando espaço de trabalho de armazenamento…",
+  "copyCors": "Copiar JSON de CORS",
+  "endpoint": "Endpoint",
+  "bucket": "Bucket",
+  "region": "Região",
+  "accessKeyID": "ID da chave de acesso",
+  "secretAccessKey": "Chave de acesso secreta"
+}

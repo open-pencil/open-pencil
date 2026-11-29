@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useAIMessages, useCommonMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { SelectedSkill } from '@/app/ai/skills/settings/use'
 import MarkdownContent from '@/components/markdown/MarkdownContent.vue'
@@ -19,8 +19,8 @@ const { entry } = defineProps<{ entry: SelectedSkill }>()
 
 const emit = defineEmits<{ done: []; remove: []; 'set-enabled': [enabled: boolean] }>()
 
-const ai = useAIMessages()
-const common = useCommonMessages()
+const ai = useMessages('ai')
+const common = useMessages('common')
 const messages = useSkillMessages()
 
 const skill = computed(() => entry.skill)
@@ -49,13 +49,13 @@ const useDescription = computed(() => {
             />
           </SettingsRow>
           <SettingsRow v-if="!uploaded" :label="ai.skillsLocation">
-            <code class="text-[11px] break-all text-muted">{{ skill.location }}</code>
+            <code class="text-2xs break-all text-muted">{{ skill.location }}</code>
           </SettingsRow>
           <SettingsRow v-if="skill.files.length" :label="ai.skillsFiles">
             <template #description>
               <ul class="mt-1 flex flex-col gap-0.5">
                 <li v-for="file in skill.files" :key="file">
-                  <code class="text-[11px] break-all text-muted">{{ file }}</code>
+                  <code class="text-2xs break-all text-muted">{{ file }}</code>
                 </li>
               </ul>
             </template>
@@ -76,15 +76,12 @@ const useDescription = computed(() => {
         </div>
       </SettingsSection>
     </div>
+    <template v-if="uploaded" #footer-start>
+      <AppButton color="error" variant="link" @click="emit('remove')">{{
+        ai.skillsDelete
+      }}</AppButton>
+    </template>
     <template #footer>
-      <AppButton
-        v-if="uploaded"
-        class="mr-auto"
-        color="error"
-        variant="link"
-        @click="emit('remove')"
-        >{{ ai.skillsDelete }}</AppButton
-      >
       <AppButton color="primary" variant="solid" @click="emit('done')">{{ common.done }}</AppButton>
     </template>
   </SettingsPage>

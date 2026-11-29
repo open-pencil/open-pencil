@@ -1,20 +1,23 @@
 <script setup lang="ts">
-import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
+import { PopoverClose, PopoverContent, PopoverPortal, PopoverTrigger } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
 import type { SlotDefinitionControl, SlotInstanceOption } from '@open-pencil/vue/controls/slots'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import { useInlineSide } from '@/components/ui/direction/inline-side'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
+import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import AppPicker, { type AppPickerItem } from '@/components/ui/select/AppPicker.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
+const startSide = useInlineSide('start')
 /** A main component's slot settings: description, layer limits, and preferred components. */
 const { slot, options } = defineProps<{
   slot: SlotDefinitionControl
@@ -27,7 +30,8 @@ const emit = defineEmits<{
   setPreferred: [componentId: string, preferred: boolean]
 }>()
 defineSlots<{ thumbnail?(props: { id: string }): unknown }>()
-const { panels, common } = useI18n()
+const panels = useMessages('panels')
+const common = useMessages('common')
 const { open: popupOpen, portalActive } = useRetainedPopup()
 const styles = usePopoverUI({
   content: 'w-64 max-w-[calc(100vw-1rem)]',
@@ -71,7 +75,7 @@ const candidates = computed<AppPickerItem[]>(() =>
 </script>
 
 <template>
-  <PopoverRoot v-model:open="popupOpen">
+  <AppPopoverRoot v-model:open="popupOpen">
     <PopoverTrigger as-child>
       <IconButton :label="panels.slotSettings" data-property="slot-settings">
         <icon-lucide-sliders-horizontal class="size-3.5" />
@@ -79,7 +83,7 @@ const candidates = computed<AppPickerItem[]>(() =>
     </PopoverTrigger>
     <PopoverPortal v-if="portalActive">
       <PopoverContent
-        side="left"
+        :side="startSide"
         align="start"
         :side-offset="8"
         :aria-label="panels.slotSettings"
@@ -90,7 +94,7 @@ const candidates = computed<AppPickerItem[]>(() =>
           <icon-lucide-square-dashed class="size-3.5 text-slot" />
           <h3 class="truncate text-xs font-semibold text-surface">{{ slot.name }}</h3>
           <PopoverClose as-child>
-            <AppButton :aria-label="common.close" class="ml-auto">
+            <AppButton :aria-label="common.close" class="ms-auto">
               <icon-lucide-x class="size-3.5" />
             </AppButton>
           </PopoverClose>
@@ -181,5 +185,5 @@ const candidates = computed<AppPickerItem[]>(() =>
         </div>
       </PopoverContent>
     </PopoverPortal>
-  </PopoverRoot>
+  </AppPopoverRoot>
 </template>

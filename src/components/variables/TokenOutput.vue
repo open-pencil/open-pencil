@@ -4,7 +4,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuPortal,
-  DropdownMenuRoot,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from 'reka-ui'
@@ -13,12 +12,13 @@ import { computed } from 'vue'
 
 import type { TokenStylesheetFormat } from '@open-pencil/dom-css/export'
 import { useEditor } from '@open-pencil/vue'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
 import { variablesStylesheet } from '@/app/editor/tokens/stylesheet'
 import CodeViewer from '@/components/code-editor/CodeViewer.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 import outputTheme from '@/theme/variables/output'
@@ -30,7 +30,7 @@ const { collectionId, layout = 'side' } = defineProps<{
 }>()
 const emit = defineEmits<{ copy: [format: TokenStylesheetFormat]; export: [] }>()
 
-const { variables } = useI18n()
+const variables = useMessages('variables/panel')
 const ui = computed(() => tv(outputTheme)({ layout }))
 const menu = useMenuUI({ content: 'w-60', item: 'justify-start gap-2' })
 const editor = useEditor()
@@ -59,7 +59,7 @@ const stylesheet = computedAsync(async () => {
     <div class="flex items-center gap-2 px-4 py-1.5">
       <span v-if="layout === 'side'" :class="ui.title()">{{ variables.stylesheet }}</span>
       <span class="flex-1" />
-      <DropdownMenuRoot>
+      <AppDropdownMenuRoot>
         <DropdownMenuTrigger as-child>
           <IconButton :label="variables.copyStylesheet" data-test-id="variables-copy-stylesheet">
             <icon-lucide-copy class="size-3.5" />
@@ -96,7 +96,7 @@ const stylesheet = computedAsync(async () => {
             </MenuScrollArea>
           </DropdownMenuContent>
         </DropdownMenuPortal>
-      </DropdownMenuRoot>
+      </AppDropdownMenuRoot>
     </div>
     <CodeViewer
       class="min-h-0 flex-1"

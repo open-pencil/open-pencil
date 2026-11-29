@@ -1,4 +1,11 @@
-import { compressFigDataSync, renameFigArchive } from '@open-pencil/fig'
+import {
+  bytesStream,
+  figCheckpointRecords,
+  readStreamBytes,
+  renameFigArchive,
+  streamFigArchive,
+  type FigUnreadVariable
+} from '@open-pencil/fig'
 import {
   nameImagesForFigma,
   placeSlotContent,
@@ -7,61 +14,42 @@ import {
 } from '@open-pencil/fig/node-change'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
-import { loadFigDataCompressor, type FigFileKind } from '@open-pencil/kiwi/fig/container'
-import type { DocumentKind, SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph } from '@open-pencil/scene-graph'
+import { readComments } from '@open-pencil/scene-graph/comments'
 import { fractionalPosition } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
+import { appendAll } from '@open-pencil/std/arrays'
 
-import { IS_BROWSER } from '#core/constants'
 import { figCompressionLevel } from '#core/io/formats/fig/compression'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
+import { figArchive } from '#core/kiwi/fig/session/archive/access'
 import {
   hasPendingReaderPages,
   populateFigInternalPages,
-  populateReaderExport
+  populateReaderExport,
+  readerCheckpoint
 } from '#core/kiwi/fig/session/document-state'
 import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 
+import { compressFigCanvas } from './compress'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from './patch'
 import { withFigExportRuntime } from './runtime'
 import {
   exportSchema,
   figExportRecordOptions,
+  type FigExportSetup,
   figFileExtras,
   type FigFileExtrasOptions,
-  prepareFigExport,
-  type FigExportSetup,
-  type KiwiNodeChange
+  type KiwiNodeChange,
+  prepareFigExport
 } from './setup'
+import { savedSlotContentFor } from './slot-content'
 import { appendVariableNodeChanges, sequentialPositions, assignSharedStyleGuids } from './variables'
-import type { CompressResult } from './worker'
 
-type InternalResourceContext = FigExportSetup & { nodeChanges: KiwiNodeChange[] }
-
-/** A `.fig` archive's parts before they are compressed and packed. */
-export interface FigArchiveParts {
-  schemaDeflated: Uint8Array
-  kiwiData: Uint8Array
-  thumbnailPNG: Uint8Array
-  metaJSON: string
-  images: Array<{ name: string; data: Uint8Array }>
-  figKiwiVersion?: number
-  compressionLevel?: number
-  documentKind: DocumentKind
-}
-
-/** Packs a `.fig` archive from its parts, as a host can do natively off the main thread. */
-export type FigArchiveAssembler = (parts: FigArchiveParts) => Promise<Uint8Array>
-
-let hostAssembler: FigArchiveAssembler | null = null
-
-/**
- * Lets the host pack every `.fig` written from now on, as the desktop app does in Rust, since
- * high compression levels take seconds. Without one, a worker packs them, or the main thread
- * where workers are unavailable.
- */
-export function setFigArchiveAssembler(assembler: FigArchiveAssembler | null): void {
-  hostAssembler = assembler
+type InternalResourceContext = FigExportSetup & {
+  nodeChanges: KiwiNodeChange[]
+  /** Variable records of the opened file the document never read, written back as they are. */
+  unreadVariables: readonly FigUnreadVariable[]
 }
 
 /**
@@ -90,8 +78,9 @@ function appendInternalResources(context: InternalResourceContext): void {
     context.assignedGuidValues
   )
   for (let index = 0; index < sharedStyleNodes.length; index++) {
-    nodeChanges.push(
-      ...sceneNodeToKiwi(
+    appendAll(
+      nodeChanges,
+      sceneNodeToKiwi(
         sharedStyleNodes[index],
         internalCanvasGuid,
         written + index,
@@ -108,40 +97,52 @@ function appendInternalResources(context: InternalResourceContext): void {
           componentPropertyDefinitionsById: context.componentPropertyDefinitionsById,
           modeIdToGuid: context.modeIdToGuid,
           propertyIdToGuid: context.propertyIdToGuid,
+          propertyCopyGuids: context.propertyCopyGuids,
           pluginDataOverrides: context.pluginDataOverrides,
           runtime: context.runtime
         }
       )
     )
   }
-  if (graph.variableCollections.size > 0) {
+  if (graph.variableCollections.size > 0 || context.unreadVariables.length > 0) {
     appendVariableNodeChanges(
       graph,
       nodeChanges,
       internalCanvasGuid,
       context.varIdToGuid,
       context.modeIdToGuid,
-      sequentialPositions(written + sharedStyleNodes.length)
+      sequentialPositions(written + sharedStyleNodes.length),
+      context.unreadVariables
     )
   }
 }
 
 /**
- * Write `sourceGraph` as a `.fig`. A document opened from an archive and left unchanged is that
- * archive, with only its `meta.json` renamed when `documentName` differs from the name it records.
+ * `sourceGraph` as a `.fig`, written as the stream's reader asks for it. A document opened from an
+ * archive and left unchanged is that archive, with only its `meta.json` renamed when
+ * `documentName` differs from the name it records; a changed one is that archive with its changed
+ * records patched in. The document data is encoded and compressed before this returns, and the
+ * images then pass through as views, so the archive is never held whole.
  */
-export async function exportFigFile(
+export async function exportFigFileStream(
   sourceGraph: SceneGraph,
   options: FigFileExtrasOptions = {}
-): Promise<Uint8Array> {
+): Promise<ReadableStream<Uint8Array>> {
   // An archive whose images Figma cannot read is written whole rather than reused.
   const reuseArchive = await archiveImagesNamedForFigma(sourceGraph)
-  const originalArchive = reuseArchive ? await originalFigArchive(sourceGraph) : null
-  const reused =
-    originalArchive && options.documentName
+  // The document's comments may be in the opened archive, and this write leaves them out.
+  const dropsComments = !!options.withoutComments && readComments(sourceGraph).length > 0
+  // A read that left out an instance whose component would contain itself changed the document,
+  // and the archive still holds that instance.
+  const repairedLoops = (readerCheckpoint(sourceGraph)?.droppedRecordIds?.length ?? 0) > 0
+  const originalArchive =
+    reuseArchive && !dropsComments && !repairedLoops ? await originalFigArchive(sourceGraph) : null
+  if (originalArchive) {
+    const reused = options.documentName
       ? renameFigArchive(originalArchive, options.documentName)
-      : originalArchive
-  if (reused) return reused === originalArchive ? reused.slice() : reused
+      : bytesStream(originalArchive)
+    if (reused) return reused
+  }
   return withFigExportRuntime(
     sourceGraph,
     options.ck,
@@ -151,27 +152,48 @@ export async function exportFigFile(
   )
 }
 
+/** `exportFigFileStream` read into one buffer, for callers that need the whole file. */
+export async function exportFigFile(
+  sourceGraph: SceneGraph,
+  options: FigFileExtrasOptions = {}
+): Promise<Uint8Array> {
+  return readStreamBytes(await exportFigFileStream(sourceGraph, options))
+}
+
 async function writeFigFile(
   sourceGraph: SceneGraph,
   runtime: FigNodeChangeExportRuntime,
   options: FigFileExtrasOptions
-): Promise<Uint8Array> {
+): Promise<ReadableStream<Uint8Array>> {
   await initCodec()
   populateFigInternalPages(sourceGraph)
   // The export reads the document itself and writes nothing to it. Only pages still in the
   // archive need a copy, which they load into instead of the document.
   let graph = sourceGraph
+  let checkpoint = readerCheckpoint(sourceGraph)
   if (hasPendingReaderPages(sourceGraph)) {
     graph = cloneSceneGraphForFigExport(sourceGraph)
-    populateReaderExport(sourceGraph, graph)
+    checkpoint = populateReaderExport(sourceGraph, graph) ?? checkpoint
   }
-  const setup = await prepareFigExport(graph, runtime)
+  const archived = await figArchive(sourceGraph)?.info()
+  const setup = await prepareFigExport(graph, runtime, {
+    withoutComments: options.withoutComments,
+    // Records read from the file keep their GUIDs, slot content among them, and new ones start
+    // past every GUID the file holds.
+    recordOwners: checkpoint && figCheckpointRecords(checkpoint),
+    nextLocalId: archived?.nextLocalId,
+    unreadVariables: archived?.unreadVariables
+  })
   const { compiled, schemaDeflated } = exportSchema(graph)
   const { canvasEntries, internalCanvasGuid, localIdCounter, blobs } = setup
   const nodeChanges: KiwiNodeChange[] = [setup.documentNc]
   for (const entry of canvasEntries) nodeChanges.push(entry.canvasNc)
 
-  appendInternalResources({ ...setup, nodeChanges })
+  appendInternalResources({
+    ...setup,
+    nodeChanges,
+    unreadVariables: archived?.unreadVariables ?? []
+  })
 
   const orderedCanvasEntries = [
     ...canvasEntries.filter((entry) => entry.page.internalOnly),
@@ -185,8 +207,9 @@ async function writeFigFile(
       .filter((child) => !child.internalOnly && child.sharedStyleType === null)
     const base = countCanvasChildren(nodeChanges, canvasGuid)
     for (let i = 0; i < children.length; i++) {
-      nodeChanges.push(
-        ...sceneNodeToKiwi(
+      appendAll(
+        nodeChanges,
+        sceneNodeToKiwi(
           children[i],
           canvasGuid,
           base + i,
@@ -201,7 +224,16 @@ async function writeFigFile(
   if (internalCanvasGuid) {
     const first = countCanvasChildren(nodeChanges, internalCanvasGuid)
     placeSlotContent(slotContentRecords, internalCanvasGuid, first, fractionalPosition)
-    nodeChanges.push(...slotContentRecords)
+    appendAll(nodeChanges, slotContentRecords)
+    let next = first + slotContentRecords.filter((record) => record.isSlotContent).length
+    const saved = savedSlotContentFor(
+      nodeChanges,
+      archived?.slotContent ?? { records: [], blobs: [] },
+      internalCanvasGuid,
+      () => fractionalPosition(next++),
+      blobs
+    )
+    appendAll(nodeChanges, saved)
   }
 
   const msg: Record<string, unknown> = {
@@ -219,115 +251,19 @@ async function writeFigFile(
   const kiwiData = compiled.encodeMessage(msg)
   const extras = await figFileExtras(graph, imageNames, options)
 
-  const version = graph.figKiwiVersion ?? undefined
-  const compressionLevel = figCompressionLevel(sourceGraph)
-
-  if (hostAssembler) {
-    return hostAssembler({
-      schemaDeflated,
-      kiwiData,
-      thumbnailPNG: extras.thumbnailPNG,
-      metaJSON: extras.metaJSON,
-      images: extras.images,
-      figKiwiVersion: version,
-      compressionLevel,
-      documentKind: graph.documentKind
-    })
-  }
-
-  return compressFigData(
+  const canvasFig = await compressFigCanvas({
     schemaDeflated,
     kiwiData,
-    extras.thumbnailPNG,
-    extras.metaJSON,
-    extras.images,
-    version,
-    compressionLevel,
-    graph.documentKind
-  )
-}
-
-export type { FigFileExtrasOptions }
-
-function canUseWorker(): boolean {
-  return typeof Worker !== 'undefined' && IS_BROWSER
-}
-
-/** Compresses in a worker; it takes what `compressFigData` takes. */
-function compressViaWorker(...args: Parameters<typeof compressFigData>): Promise<Uint8Array> {
-  const [
-    schemaDeflated,
-    kiwiData,
-    thumbnailPNG,
-    metaJSON,
-    imageEntries,
-    figKiwiVersion,
-    compressionLevel,
-    kind
-  ] = args
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./worker.js', import.meta.url), {
-      type: 'module'
-    })
-
-    worker.onmessage = (e: MessageEvent<CompressResult>) => {
-      if (e.data instanceof Uint8Array) resolve(e.data)
-      else reject(new Error(e.data.error))
-      worker.terminate()
-    }
-    worker.onerror = (err) => {
-      reject(new Error(err.message))
-      worker.terminate()
-    }
-
-    // Do NOT use transferables here. toUint8Array() in ByteBuffer returns a view of the
-    // internal buffer, so transferring kiwiData.buffer or schemaDeflated.buffer detaches
-    // buffers that may be shared with other views, causing "already detached" errors on
-    // subsequent saves. Structured clone (the default) copies the data safely.
-    worker.postMessage({
-      schemaDeflated,
-      kiwiData,
-      thumbnailPNG,
-      metaJSON,
-      images: imageEntries,
-      figKiwiVersion,
-      compressionLevel,
-      kind
-    })
+    figKiwiVersion: graph.figKiwiVersion ?? undefined,
+    compressionLevel: figCompressionLevel(sourceGraph),
+    kind: graph.documentKind
+  })
+  return streamFigArchive({
+    canvasFig,
+    thumbnailPNG: extras.thumbnailPNG,
+    metaJSON: extras.metaJSON,
+    images: extras.images
   })
 }
 
-/** Assemble a `.fig` archive with its document data compressed at `compressionLevel` (zstd). */
-export async function compressFigData(
-  schemaDeflated: Uint8Array,
-  kiwiData: Uint8Array,
-  thumbnailPNG: Uint8Array,
-  metaJSON: string,
-  imageEntries: Array<{ name: string; data: Uint8Array }>,
-  figKiwiVersion?: number,
-  compressionLevel?: number,
-  kind?: FigFileKind
-): Promise<Uint8Array> {
-  if (canUseWorker()) {
-    return compressViaWorker(
-      schemaDeflated,
-      kiwiData,
-      thumbnailPNG,
-      metaJSON,
-      imageEntries,
-      figKiwiVersion,
-      compressionLevel,
-      kind
-    )
-  }
-  return compressFigDataSync(
-    schemaDeflated,
-    kiwiData,
-    thumbnailPNG,
-    metaJSON,
-    imageEntries,
-    figKiwiVersion,
-    await loadFigDataCompressor(compressionLevel),
-    kind
-  )
-}
+export type { FigFileExtrasOptions }

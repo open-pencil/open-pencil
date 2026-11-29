@@ -1,37 +1,65 @@
+import { appendAll } from '@open-pencil/std/arrays'
+
 import type { SceneGraph } from '../graph'
 import type { Color } from '../primitives'
-import type { Variable, VariableLiteral, VariableValue } from '../types'
+import type { Variable, VariableLiteral, VariableType, VariableValue } from '../types'
 import { MAX_FORMULA_DEPTH, VariableFormulaError } from './formula/tree'
-import { resolveVariableValue } from './value'
+import { resolveVariableValue, variableValueReferences } from './value'
 
-export function getActiveModeId(graph: SceneGraph, collectionId: string): string {
-  const mode = graph.activeMode.get(collectionId)
-  if (mode) return mode
-  const collection = graph.variableCollections.get(collectionId)
-  return collection?.defaultModeId ?? ''
+function defaultModeId(graph: SceneGraph, collectionId: string): string {
+  return graph.variableCollections.get(collectionId)?.defaultModeId ?? ''
 }
 
 /**
- * What a node without an explicit mode falls back to: the mode the editor shows (`active`), or
- * the collection's default (`default`), which is what a saved document means to other tools.
+ * The mode a node is in for a collection: the nearest explicit mode on it or an ancestor (the page
+ * included), else the collection's default, as Figma resolves it.
  */
-export type VariableModeFallback = 'active' | 'default'
-
 export function getNodeVariableModeId(
   graph: SceneGraph,
   nodeId: string,
-  collectionId: string,
-  fallback: VariableModeFallback = 'active'
+  collectionId: string
 ): string {
+  return (
+    getNodeExplicitVariableModeId(graph, nodeId, collectionId) ?? defaultModeId(graph, collectionId)
+  )
+}
+
+/** The nearest mode set on a node or an ancestor for a collection, or null where none is. */
+export function getNodeExplicitVariableModeId(
+  graph: SceneGraph,
+  nodeId: string,
+  collectionId: string
+): string | null {
   let node = graph.nodes.get(nodeId)
   while (node) {
     const modeId = node.variableModes[collectionId]
     if (modeId) return modeId
     node = node.parentId ? graph.nodes.get(node.parentId) : undefined
   }
-  if (fallback === 'default')
-    return graph.variableCollections.get(collectionId)?.defaultModeId ?? ''
-  return getActiveModeId(graph, collectionId)
+  return null
+}
+
+/**
+ * The collections whose modes decide what these variables resolve to: their own, and those of the
+ * variables they alias, at any depth and in any mode.
+ */
+export function collectionsResolving(
+  graph: SceneGraph,
+  variableIds: Iterable<string>
+): Set<string> {
+  const pending = [...variableIds]
+  const seen = new Set<string>()
+  const collections = new Set<string>()
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+    if (seen.has(id)) continue
+    seen.add(id)
+    const variable = graph.variables.get(id)
+    if (!variable) continue
+    collections.add(variable.collectionId)
+    for (const value of Object.values(variable.valuesByMode))
+      appendAll(pending, variableValueReferences(value))
+  }
+  return collections
 }
 
 export function resolveVariable(
@@ -47,7 +75,7 @@ export function resolveVariable(
     (collectionId) =>
       modeId && initial?.collectionId === collectionId
         ? modeId
-        : getActiveModeId(graph, collectionId),
+        : defaultModeId(graph, collectionId),
     visited
   )
 }
@@ -63,7 +91,14 @@ export class VariableResolutionError extends VariableFormulaError {
   }
 }
 
-const RESULT_TYPES = { FLOAT: 'number', BOOLEAN: 'boolean', STRING: 'string', COLOR: 'object' }
+/** Whether a resolved value is one a variable of this type gives. */
+function fitsType(value: VariableValue, type: VariableType): value is VariableLiteral {
+  if (type === 'COLOR') return typeof value === 'object' && 'r' in value
+  if (type === 'EASING') return typeof value === 'object' && 'easing' in value
+  if (type === 'BOOLEAN') return typeof value === 'boolean'
+  if (type === 'STRING') return typeof value === 'string'
+  return typeof value === 'number'
+}
 
 /**
  * Resolve a draft or saved definition with identical mode, dependency and error semantics. A
@@ -118,7 +153,7 @@ function evaluateDefinition(
     const result = resolveVariableValue(value, (id) =>
       resolveVariableInModes(graph, id, modeFor, visiting, memo, overrides)
     )
-    if (result === undefined || typeof result !== RESULT_TYPES[variable.type])
+    if (result === undefined || !fitsType(result, variable.type))
       throw new VariableResolutionError('type', variableId, `Wrong result type: ${variable.name}`)
     if (typeof result === 'number' && !Number.isFinite(result))
       throw new VariableResolutionError(
@@ -193,8 +228,7 @@ function resolveExpression(
 
 /** A resolved value the canvas can draw for a variable of this type, or nothing. */
 function drawable(value: VariableValue | undefined, type: Variable['type']) {
-  if (value === undefined || typeof value !== RESULT_TYPES[type]) return undefined
-  if (typeof value === 'object' && !('r' in value)) return undefined
+  if (value === undefined || !fitsType(value, type)) return undefined
   return typeof value === 'number' && !Number.isFinite(value) ? undefined : value
 }
 
@@ -252,10 +286,9 @@ export function resolveNumberVariable(graph: SceneGraph, variableId: string): nu
 export function resolveColorVariableForNode(
   graph: SceneGraph,
   nodeId: string,
-  variableId: string,
-  fallback: VariableModeFallback = 'active'
+  variableId: string
 ): Color | undefined {
-  const value = resolveVariableForNode(graph, nodeId, variableId, fallback)
+  const value = resolveVariableForNode(graph, nodeId, variableId)
   if (value && typeof value === 'object' && 'r' in value) return value
   return undefined
 }
@@ -263,10 +296,9 @@ export function resolveColorVariableForNode(
 export function resolveNumberVariableForNode(
   graph: SceneGraph,
   nodeId: string,
-  variableId: string,
-  fallback: VariableModeFallback = 'active'
+  variableId: string
 ): number | undefined {
-  const value = resolveVariableForNode(graph, nodeId, variableId, fallback)
+  const value = resolveVariableForNode(graph, nodeId, variableId)
   return typeof value === 'number' ? value : undefined
 }
 
@@ -274,20 +306,18 @@ export function resolveNumberVariableForNode(
 export function resolveVariableForNode(
   graph: SceneGraph,
   nodeId: string,
-  variableId: string,
-  fallback: VariableModeFallback = 'active'
+  variableId: string
 ): VariableLiteral | undefined {
   return resolveInModes(graph, variableId, (collectionId) =>
-    getNodeVariableModeId(graph, nodeId, collectionId, fallback)
+    getNodeVariableModeId(graph, nodeId, collectionId)
   )
 }
 
 export function resolveStringVariableForNode(
   graph: SceneGraph,
   nodeId: string,
-  variableId: string,
-  fallback: VariableModeFallback = 'active'
+  variableId: string
 ): string | undefined {
-  const value = resolveVariableForNode(graph, nodeId, variableId, fallback)
+  const value = resolveVariableForNode(graph, nodeId, variableId)
   return typeof value === 'string' ? value : undefined
 }

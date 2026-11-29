@@ -13,9 +13,9 @@ Open and save native Figma files directly. The import/export pipeline uses the s
 - **Pencil** (<kbd>⇧</kbd><kbd>P</kbd>) — freehand strokes smoothed into editable curves
 - **Text** — canvas-native editing with IME support, double-click to enter edit mode
 - **Rich text** — per-character bold (<kbd>⌘</kbd><kbd>B</kbd>), italic (<kbd>⌘</kbd><kbd>I</kbd>), underline (<kbd>⌘</kbd><kbd>U</kbd>), strikethrough
-- **Auto-layout** — flexbox and CSS Grid via Yoga WASM: direction, gap, padding, justify, align, child sizing, grid tracks. <kbd>⇧</kbd><kbd>A</kbd> to toggle
+- **Auto-layout** — flexbox and CSS Grid via Taffy WASM: direction, gap, padding, justify, align, child sizing, grid tracks. <kbd>⇧</kbd><kbd>A</kbd> to toggle
 - **Components** — create (<kbd>⌥</kbd><kbd>⌘</kbd><kbd>K</kbd>), component sets (<kbd>⇧</kbd><kbd>⌘</kbd><kbd>K</kbd>), instances with override support, slots, live sync
-- **Behaviours and preview** — make components work as Reka UI controls (switch, slider, tabs, text field, accordion, …) and try them live over the canvas with <kbd>⌥</kbd><kbd>⌘</kbd><kbd>↩</kbd> ([Components](/user-guide/components#behaviours-and-preview))
+- **Behaviours and preview** — make components work as Reka UI controls (switch, slider, tabs, text field, accordion, …) and try them live over the canvas with <kbd>⌥</kbd><kbd>⌘</kbd><kbd>↩</kbd> ([Components](/user-guide/components#make-a-component-work-like-a-control))
 - **Variables** — design tokens with collections, modes (Light/Dark), color/float/string/boolean types, variable binding
 - **Sections** — organizational containers with auto-adopting children and title pills
 
@@ -38,7 +38,7 @@ Context-sensitive Design | Code | AI | Lint tabs:
 Skia (CanvasKit WASM) — the same rendering engine as Figma:
 
 - Gradient fills (linear, radial, angular, diamond)
-- Image fills with scale modes
+- Image fills with scale modes and adjustments (exposure, contrast, saturation, temperature, tint, highlights, shadows)
 - Effects with per-node caching
 - Arc data (partial ellipses, donuts)
 - Viewport culling and paint reuse
@@ -69,11 +69,11 @@ CLI: `openpencil export design.fig -f jsx --style tailwind`
 
 ## AI Chat
 
-Press <kbd>⌘</kbd><kbd>J</kbd> to open the AI assistant. 90+ tools that can create shapes, set styles, manage layout, work with components and variables, run boolean operations, analyze design tokens, and export assets. Connect Anthropic, OpenAI, Google AI, OpenRouter, any compatible endpoint, or the AI your [OpenPencil Cloud](/user-guide/openpencil-cloud#ai-on-cloud) plan includes.
+Press <kbd>⌘</kbd><kbd>J</kbd> to open the AI assistant. 90+ tools that can create shapes, set styles, manage layout, work with components and variables, run boolean operations, analyze design tokens, and export assets. Connect Anthropic, OpenAI, Google AI, OpenRouter, any compatible endpoint, or the AI your [OpenPencil Cloud](/cloud/ai) plan includes.
 
 Tool calls display as collapsible timeline entries. Visual verification — the assistant renders its work and checks it against your request. Full undo support for all AI mutations.
 
-See [AI Chat](/programmable/ai-chat) for setup and provider details.
+See [AI Chat](/user-guide/ai-chat) for setup and provider details.
 
 ## MCP Server
 
@@ -93,7 +93,7 @@ npm install -g @open-pencil/mcp
 }
 ```
 
-See [MCP Tools reference](/programmable/mcp-server) for the full tool list.
+See [MCP Tools reference](/developers/mcp-server) for the full tool list.
 
 ## CLI
 
@@ -132,7 +132,7 @@ P2P via WebRTC — no server required. Share a link and edit together.
 
 **Desktop** — Tauri v2, ~7 MB. macOS (signed & notarized), Windows, Linux. Native menus, offline, autosave.
 
-**Web** — runs at [app.openpencil.dev](https://app.openpencil.dev), installable as a PWA on mobile with touch-optimized UI.
+**Web** — runs at [cloud.openpencil.dev](https://cloud.openpencil.dev), installable as a PWA on mobile with touch-optimized UI.
 
 **Homebrew:**
 

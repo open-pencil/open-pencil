@@ -1,9 +1,19 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import { defineCommand } from 'citty'
+import * as v from 'valibot'
 
-import { readHTMLDocument, type ReadHTMLResult } from '@open-pencil/core/io/formats/html/import'
+import { createHeadlessIconMatcher } from '@open-pencil/core/icons/match'
+import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
+import {
+  readHTMLDocument,
+  type ReadHTMLMode,
+  type ReadHTMLResult
+} from '@open-pencil/core/io/formats/html/import'
+import { fetchRemoteFile, type RemoteFileKind } from '@open-pencil/core/io/remote'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { requireFile } from '#cli/app/client'
 import { fmtList, ok, printError } from '#cli/format'
@@ -21,11 +31,25 @@ interface ImportArgs {
   tailwindFile?: string
   pageName: string
   json?: boolean
+  'icon-names': boolean
+  variables?: boolean
+  modes?: string
+  components?: boolean
 }
 
-function defaultOutput(input: string, format: string): string {
-  const base = basename(input, extname(input))
-  return resolve(`${base}.${format}`)
+/** The HTML to import, where it came from, the address it resolves against, and its title. */
+interface ImportInput {
+  html: string
+  /** The file path or web address, as the summary reports it. */
+  source: string
+  baseURL: string
+  /** What the imported document is called, which names the output by default. */
+  title: string
+  /**
+   * Whether the HTML is a web page, which imports in a frame the size of the window it was laid
+   * out in, as the app opens one; a file stays loose layers, as a snippet would.
+   */
+  webPage: boolean
 }
 
 async function readTextFile(path: string): Promise<string> {
@@ -49,17 +73,82 @@ async function tailwindCandidatesForArgs(args: ImportArgs): Promise<string[] | u
   return classes.length > 0 ? classes : undefined
 }
 
-async function importHTML(args: ImportArgs): Promise<ReadHTMLResult> {
-  return readHTMLDocument(await readTextFile(requireFile(args.file)), {
+/** A web address to import from, when the input is one rather than a file path. */
+function webAddress(input: string | undefined): URL | null {
+  if (!input || !/^https?:\/\//i.test(input)) return null
+  return URL.canParse(input) ? new URL(input) : null
+}
+
+const KIND_NAMES: Record<Exclude<RemoteFileKind, 'html'>, string> = {
+  svg: 'an SVG image',
+  image: 'an image',
+  document: 'a design document; open it in OpenPencil instead',
+  pdf: 'a PDF, which OpenPencil cannot read yet',
+  unsupported: 'not an HTML page'
+}
+
+/** The page at a web address, resolved against the address a redirect ends at. */
+async function fetchPage(url: URL): Promise<ImportInput> {
+  const file = await fetchRemoteFile(url, { io: new IORegistry(BUILTIN_IO_FORMATS) })
+  if (file.kind !== 'html') throw new Error(`${url.href} is ${KIND_NAMES[file.kind]}`)
+  return {
+    html: new TextDecoder().decode(file.bytes),
+    source: url.href,
+    baseURL: file.url,
+    title: file.title,
+    webPage: true
+  }
+}
+
+async function readInput(args: ImportArgs): Promise<ImportInput> {
+  const url = webAddress(args.file)
+  if (url) return fetchPage(url)
+  const file = requireFile(args.file)
+  return {
+    html: await readTextFile(file),
+    source: file,
+    // Relative stylesheets, fonts, and images resolve beside the file, as a browser opening it.
+    baseURL: pathToFileURL(resolve(file)).href,
+    title: basename(file, extname(file)),
+    webPage: false
+  }
+}
+
+/** The attributes a mode's selector gives the root element: `.dark` or `[data-theme=dark]`. */
+const modesSchema = v.array(
+  v.object({
+    name: v.pipe(v.string(), v.nonEmpty()),
+    rootAttributes: v.optional(v.record(v.string(), v.string()))
+  })
+)
+
+/** The modes `--modes` gives as JSON, each a name and the root element's attributes in it. */
+function parseModes(modes: string | undefined): ReadHTMLMode[] {
+  if (modes === undefined) return []
+  const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), modesSchema), modes)
+  if (!parsed.success) throw new Error(`Invalid --modes: ${v.summarize(parsed.issues)}`)
+  return parsed.output
+}
+
+async function importHTML(
+  args: ImportArgs,
+  { html, baseURL, webPage }: ImportInput
+): Promise<ReadHTMLResult> {
+  return readHTMLDocument(html, {
+    baseURL,
     cssText: await cssTextForArgs(args),
     tailwind: await tailwindCandidatesForArgs(args),
-    pageName: args.pageName
+    pageName: args.pageName,
+    matchIcon: args['icon-names'] ? createHeadlessIconMatcher() : undefined,
+    framed: webPage,
+    variables: args.variables || args.modes ? { modes: parseModes(args.modes) } : undefined,
+    components: args.components
   })
 }
 
-async function writeOutput(args: ImportArgs, { styled, graph }: ReadHTMLResult) {
+async function writeOutput(args: ImportArgs, title: string, { styled, graph }: ReadHTMLResult) {
   const format = args.format.toLowerCase()
-  const output = args.output ? resolve(args.output) : defaultOutput(requireFile(args.file), format)
+  const output = resolve(args.output ?? `${title}.${format}`)
 
   await mkdir(dirname(output), { recursive: true })
 
@@ -73,11 +162,14 @@ async function writeOutput(args: ImportArgs, { styled, graph }: ReadHTMLResult) 
 }
 
 export default defineCommand({
-  meta: { description: 'Import HTML/CSS/Tailwind into an OpenPencil document' },
+  meta: {
+    description:
+      'Import HTML/CSS/Tailwind, from a file or a web address, into an OpenPencil document'
+  },
   args: {
     file: {
       type: 'positional',
-      description: 'Input HTML file path',
+      description: 'Input HTML file path, or the http(s) address of a web page',
       required: true
     },
     output: {
@@ -117,9 +209,30 @@ export default defineCommand({
       description: 'Scene graph page name (default: DOM/CSS)',
       default: 'DOM/CSS'
     },
+    variables: {
+      type: 'boolean',
+      description:
+        "Import the page's CSS custom properties as variables and bind the layers that use them"
+    },
+    modes: {
+      type: 'string',
+      description:
+        'Variable modes as JSON, each a name and the root element\'s attributes in it, such as \'[{"name":"Light"},{"name":"Dark","rootAttributes":{"class":"dark"}}]\'; implies --variables'
+    },
+    components: {
+      type: 'boolean',
+      description:
+        'Make components of elements marked with data-op-component and data-op-component-set'
+    },
     json: {
       type: 'boolean',
       description: 'Print a machine-readable summary to stdout'
+    },
+    'icon-names': {
+      type: 'boolean',
+      description:
+        'Name inline SVG without data-icon after the Iconify icon it draws, downloading an icon index and the candidate icons; --no-icon-names turns this matching off, and SVG named by data-icon stays an icon (default: true)',
+      default: true
     }
   },
   async run({ args }) {
@@ -129,11 +242,24 @@ export default defineCommand({
       process.exit(1)
     }
 
-    const imported = await importHTML(args)
-    const output = await writeOutput(args, imported)
+    let input: ImportInput
+    try {
+      input = await readInput(args)
+    } catch (error) {
+      printError(errorMessage(error))
+      process.exit(1)
+    }
+    let imported: ReadHTMLResult
+    try {
+      imported = await importHTML(args, input)
+    } catch (error) {
+      printError(errorMessage(error))
+      process.exit(1)
+    }
+    const output = await writeOutput(args, input.title, imported)
     const pages = imported.graph.getPages()
     const summary = {
-      input: requireFile(args.file),
+      input: input.source,
       output,
       format,
       pages: pages.length,

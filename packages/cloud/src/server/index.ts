@@ -1,12 +1,13 @@
 export {
-  adminErrorStatus,
   AdminDomainError,
+  approveEnrollmentByEmail,
   createAdminAuditService,
   createAdminEmailService,
   createAdminOperationsService,
   createAdminUserService,
   createCloudAdminRoutes,
   createEnrollmentService,
+  grantDeploymentAdminByEmail,
   normalizeEnrollmentEmail,
   type AdminAuditService,
   type AdminErrorCode,
@@ -20,20 +21,26 @@ export {
   type EnrollmentStatus
 } from '#cloud/admin'
 export {
-  AINotEntitledError,
-  createAIRoutes,
-  createAITokenService,
-  importAISigningKey,
-  loadAISigningKey,
-  type AIRouteEnvironment,
-  type AISigningKey,
-  type AITokenService,
-  type AITokenServiceOptions
-} from './ai'
+  createBillingRateLimits,
+  createBillingTokenService,
+  type BillingTokenService,
+  type BillingTokenServiceOptions
+} from '#cloud/server/billing'
+export {
+  ServicesNotEntitledError,
+  createServicesRateLimits,
+  createServicesTokenService,
+  importServicesSigningKey,
+  loadServicesSigningKey,
+  type ServicesSigningKey,
+  type ServicesTokenService,
+  type ServicesTokenServiceOptions
+} from './services'
 export {
   createAuthenticationEmailService,
   createAccountAuthenticationService,
   createCloudAuthenticationRuntime,
+  enrollmentEmailOptions,
   createBetterAuthAdapter,
   createCloudIdentityResolver,
   createCloudSessionResolver,
@@ -45,24 +52,28 @@ export {
   type CloudSessionResolver,
   type AccountAuthenticationService,
   type AuthenticationEmailService,
-  workspaceAccessControl,
+  accessControl,
+  accessStatements,
+  documentRoleCan,
+  documentRoles,
+  workspaceRoleCan,
   workspaceRoles,
-  workspaceStatements
+  type AccessRequest,
+  type DocumentRole
 } from './auth'
+export { configuredSocialProviders } from './auth/social-providers'
 export {
   createCloudAPIRouter,
   createPublicCloudAPIRouter,
-  type CloudAPI,
   type CloudAPIEnvironment,
-  type CloudAPIServices,
-  type PublicCloudAPI
+  type CloudAPIServices
 } from './api'
 export {
   createCloudApp,
-  shouldPreventIndexing,
-  withIndexingPolicy,
+  preventIndexing,
   type CloudApp,
-  type CloudServices
+  type CloudServices,
+  type IndexingPolicy
 } from './app'
 export {
   cleanupPassOptions,
@@ -86,6 +97,14 @@ export {
   type UploadCleanupService
 } from './cleanup'
 export {
+  createAgentPairingHub,
+  readPairedTabState,
+  type AgentPairingHub,
+  type AgentPairingHubOptions,
+  type PairedTabState,
+  type PairingSocket
+} from './agent-pairing'
+export {
   authorizeRelayTicket,
   createCollaborationRelay,
   createCollaborationStateStore,
@@ -95,22 +114,22 @@ export {
   type CollaborationRelayOptions,
   type CollaborationRoomIdentity,
   type CollaborationStateStore,
+  type SavedRoom,
+  readRelayPeerState,
+  type RelayPeerState,
   type RelayAuthorization,
   type RelayConnection,
   type RelaySocket,
-  createCollaborationRoutes,
+  createCollaborationRateLimits,
   createCollaborationTicketService,
   signCollaborationTicket,
   type CollaborationTicketClaims,
-  createPublicCollaborationRoutes,
-  type CollaborationRouteEnvironment,
   type CollaborationTicketService
 } from './collaboration'
 export {
   CloudConfigError,
   cloudDeploymentConfigSchema,
   cloudDiscoveryFromConfig,
-  configuredSocialProviders,
   parseCloudDeploymentConfig,
   parseCloudDeploymentSource,
   parseCloudDeploymentTOML,
@@ -127,6 +146,7 @@ export {
 export {
   createCloudDatabase,
   migrateCloudDatabase,
+  pendingCloudMigrations,
   type CloudDatabase,
   type CloudDatabaseOptions,
   type Document,
@@ -147,7 +167,8 @@ export {
 } from './db'
 export {
   canEditDocument,
-  createDocumentRoutes,
+  createDocumentProcedures,
+  createDocumentRateLimits,
   createDocumentService,
   DocumentConflictError,
   DocumentForbiddenError,
@@ -160,11 +181,21 @@ export {
 } from './documents'
 export {
   CHECKPOINT_INTERVAL_MS,
-  createDocumentVersionRoutes,
+  createDocumentVersionProcedures,
   createDocumentVersionService,
   LIMITED_HISTORY_DAYS,
   type DocumentVersionService
 } from './documents/versions'
+export {
+  COMMENT_EMAIL_BUDGET,
+  CommentConflictError,
+  CommentLimitError,
+  createCommentProcedures,
+  createCommentService,
+  createSharedCommentProcedures,
+  type CommentActor,
+  type CommentService
+} from './comments'
 export {
   createInvitationOutbox,
   createTransactionalEmailService,
@@ -183,14 +214,33 @@ export {
   type TransactionalEmailWorkerOptions
 } from './email'
 export {
+  CLOUD_ERROR_SOURCES,
+  cloudErrorHandler,
+  createLoggingErrorReporter,
+  reportCloudError,
+  type CloudErrorContext,
+  type CloudErrorReporter,
+  type CloudErrorSource
+} from './errors'
+export {
+  cloudRequestId,
+  logCloud,
+  loggedError,
+  writeJSONLine,
+  type CloudLogLine,
+  type CloudLogWriter,
+  type ForwardedRequestId
+} from './logging'
+export {
   createInternalRoutes,
   createInternalService,
-  parseSetWorkspaceEntitlements,
-  setWorkspaceEntitlementsSchema,
+  parseSetAccountEntitlements,
   type InternalService,
-  type SetWorkspaceEntitlementsInput
+  type SetAccountEntitlementsInput
 } from './internal'
 export {
+  INVITATION_BUDGET,
+  InvitationLimitError,
   noOpInvitationDelivery,
   type DocumentInvitationMessage,
   type InvitationDelivery,
@@ -214,10 +264,10 @@ export type {
 } from './objects'
 export {
   capabilityHashMatches,
-  createDocumentSharingRoutes,
+  createSharingRateLimits,
+  createSharingProcedures,
+  createPublicSharingProcedures,
   createDocumentSharingService,
-  createPublicDocumentRoutes,
-  createPublicSharingRoutes,
   decryptContinuationToken,
   DocumentShareInvalidError,
   DocumentShareSignInRequiredError,
@@ -227,13 +277,13 @@ export {
   type DocumentSharingService,
   type ResolvedDocumentShare,
   type ResolvedSharePrincipal,
-  type SharingRouteEnvironment
+  type PublicProcedureContext
 } from './sharing'
 export {
   CLOUD_FEATURE_KEYS,
   CloudPolicy,
   createConfiguredCloudPolicy,
-  createWorkspaceEntitlementRepository,
+  createAccountEntitlementRepository,
   DatabaseEntitlementSource,
   EntitlementOpenFeatureProvider,
   createDefaultCloudPolicy,
@@ -241,18 +291,20 @@ export {
   StaticEntitlementSource,
   parseStaticEntitlementsTOML,
   staticEntitlementValues,
-  staticEntitlementsSchema,
   type CloudPolicyContext,
   type EntitlementSource,
   type EntitlementService,
   type EntitlementSubject,
-  type StaticEntitlements,
   type StaticEntitlementsInput
 } from './policy'
 export {
+  createStorageLimitNoticeService,
   createStorageQuotaService,
   createStorageReconciliationService,
   StorageQuotaExceededError,
+  type StorageLimitNoticeOptions,
+  type StorageLimitNoticeResult,
+  type StorageLimitNoticeService,
   type StorageQuotaService,
   type StorageQuotaSnapshot,
   type StorageReconciliation
@@ -271,9 +323,17 @@ export {
   type RateLimitPolicy
 } from './rate-limit'
 export {
-  createWorkspaceRoutes,
+  createWorkspaceRateLimits,
+  createWorkspaceProcedures,
+  createSessionProcedures,
   createWorkspaceService,
   WorkspaceSlugConflictError,
-  type WorkspaceRouteEnvironment,
   type WorkspaceService
 } from './workspaces'
+export {
+  createDocumentReportService,
+  DOCUMENT_REPORT_BUDGET,
+  DocumentReportLimitError,
+  type DocumentReportService,
+  type DocumentReportServiceOptions
+} from './reports'

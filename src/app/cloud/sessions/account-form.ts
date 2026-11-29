@@ -3,14 +3,14 @@ import { useForm } from 'vee-validate'
 import { computed, type Ref } from 'vue'
 
 import type { CloudAuthFailure } from '@open-pencil/cloud/client'
-import type { useCloudPortalMessages } from '@open-pencil/vue/i18n'
+import type { MessagesOf } from '@open-pencil/vue/i18n'
 
 import { validateAfterFirstError } from '@/app/settings/validation/use'
 
 export type CloudAccountFormMode = 'sign-in' | 'sign-up'
 export type CloudAccountCredentials = { name: string; email: string; password: string }
 
-type Messages = ReturnType<typeof useCloudPortalMessages>['value']
+type Messages = MessagesOf<'cloud/portal'>
 
 /**
  * Signing in to or joining a Cloud server with an email and password: what the server would turn
@@ -74,9 +74,12 @@ export function useCloudAccountForm(
     fields: { name, email, password, repeat },
     errors: form.errors,
     blur: (field: 'name' | 'email' | 'password' | 'repeat') => form.validateField(field),
-    submit: (send: (credentials: CloudAccountCredentials) => void) =>
-      form.handleSubmit((values) =>
-        send({ name: values.name.trim(), email: values.email.trim(), password: values.password })
+    /** Sends valid credentials; `invalid` runs instead when a field is wrong. */
+    submit: (send: (credentials: CloudAccountCredentials) => void, invalid?: () => void) =>
+      form.handleSubmit(
+        (values) =>
+          send({ name: values.name.trim(), email: values.email.trim(), password: values.password }),
+        () => invalid?.()
       ),
     /** Clears what was typed and every message, keeping the email for the other mode. */
     switchMode: () => form.resetForm({ values: { ...form.values, password: '', repeat: '' } })

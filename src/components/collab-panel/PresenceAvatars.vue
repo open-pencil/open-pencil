@@ -6,12 +6,11 @@ import {
   HoverCardTrigger,
   PopoverContent,
   PopoverPortal,
-  PopoverRoot,
   PopoverTrigger
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { FollowTarget } from '@/app/presence/types'
 import AvatarStack from '@/components/presence/AvatarStack.vue'
@@ -19,6 +18,7 @@ import PersonAvatar from '@/components/presence/PersonAvatar.vue'
 import PresenceList from '@/components/presence/PresenceList.vue'
 import { isFollowing, type PresencePersonRow } from '@/components/presence/rows'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import presenceAvatarsTheme from '@/theme/collaboration/presence-avatars'
 
 const presenceAvatars = tv(presenceAvatarsTheme)
@@ -47,7 +47,8 @@ const emit = defineEmits<{
   leave: []
 }>()
 
-const { common, collaboration: messages } = useI18n()
+const common = useMessages('common')
+const messages = useMessages('collaboration')
 const ui = presenceAvatars()
 
 function personTarget(clientId: number): FollowTarget {
@@ -63,7 +64,7 @@ function toggleFollow(clientId: number) {
 <template>
   <AvatarStack data-test-id="collab-avatars" :people="rows" :max="MAX_PEERS + 1">
     <template #person="{ person }">
-      <PopoverRoot v-if="person.clientId === undefined">
+      <AppPopoverRoot v-if="person.clientId === undefined">
         <PopoverTrigger as-child>
           <button
             type="button"
@@ -111,7 +112,7 @@ function toggleFollow(clientId: number) {
             </AppButton>
           </PopoverContent>
         </PopoverPortal>
-      </PopoverRoot>
+      </AppPopoverRoot>
 
       <HoverCardRoot v-else :open-delay="250" :close-delay="150">
         <HoverCardTrigger as-child>
@@ -156,7 +157,7 @@ function toggleFollow(clientId: number) {
 
     <!-- Everyone, by click or keyboard: hover cards are mouse-only. -->
     <template #overflow="{ hidden }">
-      <PopoverRoot v-if="rows.length > 1">
+      <AppPopoverRoot v-if="rows.length > 1">
         <PopoverTrigger as-child>
           <button
             type="button"
@@ -180,7 +181,7 @@ function toggleFollow(clientId: number) {
             />
           </PopoverContent>
         </PopoverPortal>
-      </PopoverRoot>
+      </AppPopoverRoot>
     </template>
   </AvatarStack>
 </template>

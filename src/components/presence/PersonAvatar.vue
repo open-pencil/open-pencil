@@ -3,10 +3,11 @@ import { computed } from 'vue'
 
 import { colorToCSS } from '@open-pencil/scene-graph/color'
 import type { Color } from '@open-pencil/scene-graph/primitives'
-import { useCollaborationMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { initials } from '@/app/presence/initials'
 
+import { personFill } from './color'
 import type { PresenceVoice } from './rows'
 import { avatar, avatarStack } from './ui'
 
@@ -29,7 +30,7 @@ const {
   voice?: PresenceVoice
 }>()
 
-const messages = useCollaborationMessages()
+const messages = useMessages('collaboration')
 const ui = avatarStack()
 const voiceState = computed(() => {
   if (!voice) return 'none'
@@ -41,7 +42,7 @@ const voiceState = computed(() => {
   <span :class="ui.person()" :data-voice="voiceState === 'none' ? undefined : voiceState">
     <span
       :class="avatar({ size, bordered: true, following, interactive, voice: voiceState })"
-      :style="{ background: colorToCSS(color) }"
+      :style="{ background: personFill(color) }"
     >
       {{ initials(name) }}
     </span>

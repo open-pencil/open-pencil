@@ -1,12 +1,27 @@
-import { getAxisAlignedBoundsInParent } from './coordinate'
+import { isEqual } from 'es-toolkit'
+
+import { getAxisAlignedBoundsInParent, getNodeLocalMatrix } from './coordinate'
+import { copyGeometryPaths } from './copy'
 import type { SceneGraph } from './graph'
+import { isEmptyBoolean } from './layout/flow'
+import { isVisibleMask, maskRuns } from './masks'
+import Matrix from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
 import type { Rect, Vector } from './primitives'
 import type { SceneNode } from './types'
 
-/** Where a layer sits, with a connector's ends, since a free end is in the parent's axes too. */
+/**
+ * What fitting a group reads: its layers and their parents, as the graph has them or as a resize
+ * plans them before writing.
+ */
+export type GroupFitGraph = Pick<SceneGraph, 'getNode' | 'rootId'>
+
+/**
+ * Where a layer sits, with a connector's ends, since a free end is in the parent's axes too, and
+ * a boolean's saved geometry, which it drops when it loses its last operand.
+ */
 type Placement = Pick<SceneNode, 'x' | 'y' | 'width' | 'height'> &
-  Partial<Pick<SceneNode, 'connectorStart' | 'connectorEnd'>>
+  Partial<Pick<SceneNode, 'connectorStart' | 'connectorEnd' | 'fillGeometry' | 'strokeGeometry'>>
 
 /** What `fitEnclosingGroups` changed, so a caller can undo and redo it. */
 export interface GroupFit {
@@ -26,6 +41,13 @@ export interface GroupFitOptions {
 
 function placement(node: SceneNode): Placement {
   const box = { x: node.x, y: node.y, width: node.width, height: node.height }
+  if (node.type === 'BOOLEAN_OPERATION') {
+    return {
+      ...box,
+      fillGeometry: copyGeometryPaths(node.fillGeometry),
+      strokeGeometry: copyGeometryPaths(node.strokeGeometry)
+    }
+  }
   if (node.type !== 'CONNECTOR') return box
   return {
     ...box,
@@ -64,15 +86,22 @@ function fittedAncestors(graph: SceneGraph, parentIds: Iterable<string>): SceneN
 }
 
 /**
- * The layers a group's box covers, bottom to top. Hidden layers do not count, as in Figma. A mask
- * hides the layers above it outside its shape, so they count only through the mask: the box is
- * the layers below it and the masks.
+ * The layers a group's box covers, bottom to top. Hidden layers do not count, as in Figma, nor do
+ * booleans with no operands unless they keep a finite saved fill and a box sized to it, since a
+ * group counts a layer by its box. A mask hides the layers above it outside its shape, so they
+ * count only through the mask: the box is the layers below it and the masks.
  */
 function groupBoundingLayers(children: readonly SceneNode[]): SceneNode[] {
   const shown = children.filter((child) => child.visible)
-  const firstMask = shown.findIndex((child) => child.isMask)
-  if (firstMask === -1) return shown
-  return [...shown.slice(0, firstMask), ...shown.slice(firstMask).filter((c) => c.isMask)]
+  const runs = maskRuns(shown, isVisibleMask)
+  const covered =
+    runs.length === 0
+      ? shown
+      : [
+          ...shown.slice(0, runs[0].start),
+          ...runs.flatMap((run) => shown.slice(run.start, run.maskedStart))
+        ]
+  return covered.filter((layer) => !isEmptyBoolean(layer))
 }
 
 /**
@@ -80,7 +109,7 @@ function groupBoundingLayers(children: readonly SceneNode[]): SceneNode[] {
  * empty at `origin`, where Figma leaves it.
  */
 export function groupBounds(
-  graph: SceneGraph,
+  graph: GroupFitGraph,
   children: readonly SceneNode[],
   parentId: string,
   origin: Vector
@@ -102,6 +131,76 @@ function shiftedBack(child: SceneNode, dx: number, dy: number): Partial<SceneNod
   }
 }
 
+function isTransformed(node: SceneNode): boolean {
+  return node.rotation !== 0 || node.flipX || node.flipY
+}
+
+/**
+ * The group's new box in its parent's space and how far its children shift in its own frame, so
+ * that the group holds its children while they stay put on the canvas. An unrotated group takes
+ * their bounds in its parent's space. A rotated or flipped group keeps its angle: it takes their
+ * bounds in its own frame, and its position is solved so its frame still maps every child to the
+ * same canvas point, as its rotation and flips are unchanged. A rotated or flipped boolean, whose
+ * box comes from its result's path, keeps its bounds.
+ */
+function fittedBox(
+  graph: GroupFitGraph,
+  group: SceneNode,
+  parentId: string,
+  children: SceneNode[],
+  options: GroupFitOptions
+): { box: Rect; shift: Vector } | null {
+  if (!isTransformed(group)) {
+    const box =
+      (group.type === 'BOOLEAN_OPERATION' ? options.booleanBounds?.(group) : null) ??
+      groupBounds(graph, children, parentId, group)
+    return { box, shift: { x: box.x - group.x, y: box.y - group.y } }
+  }
+  if (group.type === 'BOOLEAN_OPERATION') return null
+  const local = groupBounds(graph, children, group.id, { x: 0, y: 0 })
+  const [px, py] = Matrix.mapPoints(getNodeLocalMatrix(group), [local.x, local.y])
+  const sized = { ...group, width: local.width, height: local.height }
+  const [qx, qy] = Matrix.mapPoints(getNodeLocalMatrix(sized, { x: 0, y: 0 }), [0, 0])
+  return {
+    box: { x: px - qx, y: py - qy, width: local.width, height: local.height },
+    shift: { x: local.x, y: local.y }
+  }
+}
+
+const FIT_TOLERANCE = 1e-9
+
+function unchanged(value: number, previous: number): boolean {
+  return Math.abs(value - previous) <= FIT_TOLERANCE * Math.max(1, Math.abs(previous))
+}
+
+/**
+ * The changes that fit `group` to `children`: its box in its parent's space, and each child moved
+ * back so it stays put on the canvas. Null when the fit changes nothing.
+ */
+export function groupFitChanges(
+  graph: GroupFitGraph,
+  group: SceneNode,
+  children: SceneNode[],
+  options: GroupFitOptions = {}
+): Map<string, Partial<SceneNode>> | null {
+  if (!group.parentId) return null
+  const fitted = fittedBox(graph, group, group.parentId, children, options)
+  if (!fitted) return null
+  const { box, shift } = fitted
+  // A rotated group's frame leaves rounding residue; a fit within it changes nothing.
+  if (
+    unchanged(shift.x, 0) &&
+    unchanged(shift.y, 0) &&
+    unchanged(box.width, group.width) &&
+    unchanged(box.height, group.height)
+  ) {
+    return null
+  }
+  const changes = new Map<string, Partial<SceneNode>>([[group.id, box]])
+  for (const child of children) changes.set(child.id, shiftedBack(child, shift.x, shift.y))
+  return changes
+}
+
 /** Moves the group to its children's bounds, shifting them back so they stay put. */
 function fitGroup(
   graph: SceneGraph,
@@ -110,41 +209,54 @@ function fitGroup(
   fit: GroupFit,
   options: GroupFitOptions
 ) {
-  if (!group.parentId || group.rotation !== 0 || group.flipX || group.flipY) return
-  const bounds =
-    (group.type === 'BOOLEAN_OPERATION' ? options.booleanBounds?.(group) : null) ??
-    groupBounds(graph, children, group.parentId, group)
-  const dx = bounds.x - group.x
-  const dy = bounds.y - group.y
-  if (dx === 0 && dy === 0 && bounds.width === group.width && bounds.height === group.height) {
-    return
-  }
+  const changes = groupFitChanges(graph, group, children, options)
+  if (!changes) return
   for (const node of [group, ...children]) {
     if (!fit.before.has(node.id)) fit.before.set(node.id, placement(node))
   }
-  graph.updateNode(group.id, bounds)
-  for (const child of children) {
-    graph.updateNode(child.id, shiftedBack(child, dx, dy))
-  }
+  for (const [id, change] of changes) graph.updateNode(id, change)
   for (const node of [group, ...children]) {
     const current = graph.getNode(node.id)
     if (current) fit.after.set(node.id, placement(current))
   }
 }
 
-/** A group left without layers goes away; an empty boolean stays, as in Figma. */
-function removeEmptyGroup(graph: SceneGraph, group: SceneNode, fit: GroupFit) {
+/**
+ * A group left without layers goes away. A boolean stays, as in Figma, as a layer of no size at its
+ * parent's origin, without the geometry its operands made.
+ */
+function settleEmptyContainer(graph: SceneGraph, group: SceneNode, fit: GroupFit) {
+  if (group.type === 'BOOLEAN_OPERATION') {
+    collapseEmptyBoolean(graph, group, fit)
+    return
+  }
   if (group.type !== 'GROUP' || !group.parentId) return
   const index = graph.getNode(group.parentId)?.childIds.indexOf(group.id) ?? -1
   fit.removed.push({ node: structuredClone(group), index })
   graph.deleteNode(group.id)
 }
 
+function collapseEmptyBoolean(graph: SceneGraph, boolean: SceneNode, fit: GroupFit) {
+  const before = placement(boolean)
+  const collapsed: Placement = {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    fillGeometry: [],
+    strokeGeometry: []
+  }
+  if (isEqual(before, collapsed)) return
+  if (!fit.before.has(boolean.id)) fit.before.set(boolean.id, before)
+  graph.updateNode(boolean.id, collapsed)
+  fit.after.set(boolean.id, collapsed)
+}
+
 /**
  * Refits the groups and booleans around these parents to their children, keeping every child where
  * it is on the canvas, and removes groups left empty, as Figma does after a layer inside one moves,
- * resizes, or leaves. Rotated or flipped containers keep their bounds. Returns null when nothing
- * changed.
+ * resizes, or leaves. Rotated or flipped groups keep their angle; a rotated or flipped boolean keeps
+ * its bounds. Returns null when nothing changed.
  */
 export function fitEnclosingGroups(
   graph: SceneGraph,
@@ -154,7 +266,7 @@ export function fitEnclosingGroups(
   const fit: GroupFit = { before: new Map(), after: new Map(), removed: [] }
   for (const group of fittedAncestors(graph, parentIds)) {
     const children = graph.getChildren(group.id)
-    if (children.length === 0) removeEmptyGroup(graph, group, fit)
+    if (children.length === 0) settleEmptyContainer(graph, group, fit)
     else fitGroup(graph, group, children, fit, options)
   }
   return fit.before.size === 0 && fit.removed.length === 0 ? null : fit
