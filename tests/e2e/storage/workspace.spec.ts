@@ -160,7 +160,7 @@ test('configured storage lists previews through ranges before opening the docume
 })
 
 test('closing a loading storage tab does not show an open error on Home', async ({ page }) => {
-  const fixture = readFileSync('tests/fixtures/gold-preview.fig')
+  const fixture = readFileSync(repoPath('tests/fixtures/gold-preview.fig'))
   const documentId = 'cancelled-open'
   const objects = await memoryBucket(page)
   objects.set(`open_pencil_storage/canvases/${documentId}.fig`, fixture)

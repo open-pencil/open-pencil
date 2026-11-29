@@ -1,5 +1,6 @@
 import { watch } from 'vue'
 
+import { isAbortError } from '@open-pencil/std/errors'
 import { useDocumentWorkspace } from '@open-pencil/vue/document/workspace'
 
 import {
@@ -12,7 +13,6 @@ import { openFileFromPath } from '@/app/shell/menu/use'
 import { activeStorageLocation, createStorageWorkspaceSource } from '@/app/storage/workspace/source'
 import { openStorageDocumentInNewTab } from '@/app/tabs'
 
-import { isRecentFileOpenCancellation } from './open-errors'
 import { forgetRecentDocument, recentFiles, type RecentDocument } from './store'
 import { loadRecentFileThumbnail } from './thumbnails'
 
@@ -96,7 +96,7 @@ export async function openRecentDocument(
       location
     )
   } catch (error) {
-    if (!isRecentFileOpenCancellation(error)) forget(document.id)
+    if (!isAbortError(error)) forget(document.id)
     throw error
   }
 }

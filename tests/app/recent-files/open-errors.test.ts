@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test'
 
 import type { RecentDocument } from '@/app/recent-files'
-import { isRecentFileOpenCancellation } from '@/app/recent-files/open-errors'
 import { openRecentDocument } from '@/app/recent-files/workspace'
 
 const document: RecentDocument = {
@@ -11,16 +10,6 @@ const document: RecentDocument = {
   name: 'design.pen',
   updatedAt: '2026-10-25T00:00:00.000Z'
 }
-
-test('recognizes an aborted recent-file open', () => {
-  expect(
-    isRecentFileOpenCancellation(new DOMException('The operation was aborted', 'AbortError'))
-  ).toBe(true)
-})
-
-test('does not treat other open failures as cancellations', () => {
-  expect(isRecentFileOpenCancellation(new Error('The file could not be read'))).toBe(false)
-})
 
 test('keeps a recent file when closing its loading tab cancels the open', async () => {
   const forgotten: string[] = []
