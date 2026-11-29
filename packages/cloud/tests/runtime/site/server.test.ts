@@ -7,7 +7,8 @@ const files: Record<string, string> = {
   '/pages/cloud.html': '<!doctype html><title>Portal</title>',
   '/index.html': '<!doctype html><title>Editor</title>',
   '/assets/cloud-abc.js': 'export {}',
-  '/favicon.svg': '<svg/>'
+  '/favicon.svg': '<svg/>',
+  '/sw.js': 'self.skipWaiting()'
 }
 
 const TYPES: Record<string, string> = { svg: 'image/svg+xml', html: 'text/html' }
@@ -97,6 +98,10 @@ describe('Cloud server', () => {
     expect((await request('/assets/missing.js')).status).toBe(404)
     // The service worker fetches the pages it keeps by their file names.
     expect((await request('/index.html')).headers.get('Cache-Control')).toBe('no-cache')
+  })
+
+  test('never lets a browser keep the service worker, so a new editor reaches it after a deploy', async () => {
+    expect((await request('/sw.js')).headers.get('Cache-Control')).toBe('no-cache')
   })
 
   test('applies the indexing policy to every answer', async () => {

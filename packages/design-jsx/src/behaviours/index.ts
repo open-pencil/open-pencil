@@ -10,7 +10,7 @@ import {
   type BehaviourSpec
 } from '@open-pencil/scene-graph/behaviours'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
-import { createSlotProperty, slotOwner } from '@open-pencil/scene-graph/slots'
+import { createSlotProperty, slotOwner, slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import { node, type TreeNode } from '../tree'
 
@@ -164,6 +164,8 @@ export function createScope(kind: BehaviourKind, ownerId: string): RekaScope {
 
 /** Make a rendered part frame its part's slot, with the id the part has in this component. */
 export function bindPart(graph: SceneGraph, scope: RekaScope, frame: SceneNode, partId: string) {
+  // A frame draws one slot, so a part cannot be a frame that is a slot already.
+  if (slotPropertyId(frame)) throw new Error(`<${partId}> is a slot already`)
   const known = scope.slots.get(partId)
   // Each variant of a set draws the part in the one slot property the set defines.
   const owner = slotOwner(graph, frame)

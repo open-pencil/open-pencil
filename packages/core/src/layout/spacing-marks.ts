@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { flowChildren } from '@open-pencil/scene-graph/layout'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
 /**
@@ -9,16 +10,6 @@ import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 export type PaddingSide = 'top' | 'right' | 'bottom' | 'left'
 
 export const PADDING_SIDES: readonly PaddingSide[] = ['top', 'right', 'bottom', 'left']
-
-/** The layers an auto layout frame lays out in its flow: shown, and not placed absolutely. */
-export function flowChildren(node: SceneNode, graph: SceneGraph): SceneNode[] {
-  return node.childIds
-    .map((id) => graph.getNode(id))
-    .filter(
-      (child): child is SceneNode =>
-        !!child && child.visible && child.layoutPositioning !== 'ABSOLUTE'
-    )
-}
 
 /** The gap after the flowed layer at `index`, and the point its tick marks. */
 export interface FlowGap {
@@ -109,7 +100,7 @@ function gapBetween(
  * middle of it (Figma desktop, live).
  */
 export function flowGaps(node: SceneNode, graph: SceneGraph): FlowGap[] {
-  const children = flowChildren(node, graph)
+  const children = flowChildren(graph, node)
   if (children.length < 2 || node.itemSpacing <= 0) return []
   const ranges = lineRanges(node, children)
   const gaps: FlowGap[] = []
@@ -126,7 +117,7 @@ export function flowGaps(node: SceneNode, graph: SceneGraph): FlowGap[] {
  * while its value is edited down to 0.
  */
 export function gapTick(node: SceneNode, graph: SceneGraph, index: number): Vector | null {
-  const children = flowChildren(node, graph)
+  const children = flowChildren(graph, node)
   return gapBetween(node, children, lineRanges(node, children), index)?.tick ?? null
 }
 

@@ -321,6 +321,10 @@ function showGeneratedContent(
       if (layout) child.layout = layoutOf(captured)
       if (captured.references) child.references = captured.references
       modes.apply(child, captured)
+      // A field's value is its text: a textarea's own text is what it started with.
+      if (captured.tag === '::value') {
+        element.children = element.children.filter((each) => each.type !== 'text')
+      }
       if (captured.tag === '::after') element.children.push(child)
       else element.children.unshift(child)
       made.push(child)

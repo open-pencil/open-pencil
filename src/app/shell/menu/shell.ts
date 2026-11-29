@@ -3,10 +3,15 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { requestAppExit } from '@/app/document/close/exit'
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { openSettingsDialog } from '@/app/settings/dialog'
-import { setDesignIssuesOnCanvas, setSnappingPreference } from '@/app/settings/preferences/apply'
+import {
+  setDesignIssuesOnCanvas,
+  setMinimapShown,
+  setSnappingPreference
+} from '@/app/settings/preferences/apply'
 import {
   followNativeCanvasViewMenu,
   syncNativeCommentsMenu,
+  syncNativeMinimapMenu,
   syncNativeDesignIssuesMenu,
   syncNativeSnappingMenu
 } from '@/app/settings/preferences/native-menu'
@@ -50,6 +55,12 @@ export function useShellMenu() {
     }
   )
 
+  void syncNativeMinimapMenu(appPreferences.value.navigation.showMinimap).catch(
+    (error: unknown) => {
+      console.error('[Menu] Failed to synchronize the native minimap menu:', error)
+    }
+  )
+
   followNativeCanvasViewMenu(useActiveEditorStoreRef())
 
   const { setTheme } = useAppTheme()
@@ -71,6 +82,7 @@ export function useShellMenu() {
     },
     'view-design-issues': () =>
       setDesignIssuesOnCanvas(!appPreferences.value.designCheck.showOnCanvas),
+    'view-minimap': () => setMinimapShown(!appPreferences.value.navigation.showMinimap),
     'theme-light': () => setTheme('light'),
     'theme-dark': () => setTheme('dark'),
     'theme-auto': () => setTheme('auto'),

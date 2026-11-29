@@ -1,14 +1,8 @@
-import { parseFigBuffer } from '#fig/archive/index'
-import { createBindingNormalizer } from '#fig/document/bindings/references'
-import { inheritComponentPropertyDefinitions } from '#fig/document/property-inheritance'
 import { createArchiveDocumentReader } from '#fig/document/read'
-import { createDocumentVariables } from '#fig/document/variables'
-import { createIndexedOccurrenceInterpreter } from '#fig/instance-overrides/interpret'
 import type {
   InstanceOccurrence,
   InterpretInstanceOptions
 } from '#fig/instance-overrides/occurrence/types'
-import { createSourceIndex, isActiveRecord } from '#fig/instance-overrides/source-index'
 import { compact, isEqual, isPlainObject } from 'es-toolkit'
 
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
@@ -24,10 +18,12 @@ interface FigCrateExports {
   page_count(): number
   page_guid(page: number, part: number): number
   expand_page(page: number): number
+  expand_record(session: number, local: number): number
   occurrences(): number
   layers(): number
   unresolved(which: number): number
   properties(page: number, first: number, count: number): number
+  record_properties(session: number, local: number, first: number, count: number): number
   json(): number
   json_length(): number
 }
@@ -46,15 +42,18 @@ export interface CrateExpansion {
   loops: number
 }
 
+/** What the crate expands: a page by its position, or a component or an instance by its id. */
+export type CrateRoot = number | string
+
 export interface CrateDocument {
   /** Page ids in saved order. */
   pageIds: string[]
-  expand(page: number): CrateExpansion
+  expand(root: CrateRoot): CrateExpansion
   /**
-   * The field values of `count` occurrences of a page from `first` on, in tree order, as JSON
-   * values: 64-bit integers as strings, bytes as arrays of numbers.
+   * The field values of `count` occurrences of an expansion from `first` on, in tree order, as
+   * JSON values: 64-bit integers as strings, bytes as arrays of numbers.
    */
-  properties(page: number, first: number, count: number): unknown[]
+  properties(root: CrateRoot, first: number, count: number): unknown[]
 }
 
 let compiled: Promise<WebAssembly.Module> | undefined
@@ -90,11 +89,16 @@ export async function openWithCrate(file: Uint8Array): Promise<CrateDocument> {
     // WebAssembly returns `u32` results as signed numbers; a GUID's halves are unsigned.
     (_, page) => `${crate.page_guid(page, 0) >>> 0}:${crate.page_guid(page, 1) >>> 0}`
   )
+  const guid = (id: string) => {
+    const [session, local] = id.split(':').map(Number)
+    return [session, local] as const
+  }
   return {
     pageIds,
-    expand(page) {
-      const count = crate.expand_page(page)
-      if (count < 0) throw new Error(`No page ${page}`)
+    expand(root) {
+      const count =
+        typeof root === 'number' ? crate.expand_page(root) : crate.expand_record(...guid(root))
+      if (count < 0) throw new Error(`No page or record ${root}`)
       const rows = new Uint32Array(crate.memory.buffer, crate.occurrences(), count * 4)
       const depths: number[] = []
       const occurrences: CrateOccurrence[] = []
@@ -115,8 +119,12 @@ export async function openWithCrate(file: Uint8Array): Promise<CrateDocument> {
         missingComponents: crate.unresolved(4)
       }
     },
-    properties(page, first, count) {
-      if (crate.properties(page, first, count) < 0) throw failure()
+    properties(root, first, count) {
+      const written =
+        typeof root === 'number'
+          ? crate.properties(root, first, count)
+          : crate.record_properties(...guid(root), first, count)
+      if (written < 0) throw failure()
       const text = new TextDecoder().decode(
         new Uint8Array(crate.memory.buffer, crate.json(), crate.json_length())
       )
@@ -138,20 +146,46 @@ function flatten(page: InstanceOccurrence): Array<{ layer: InstanceOccurrence; d
   return layers
 }
 
-/** Where two trees first differ, as both sides' occurrence there; `null` when they agree. */
-function firstDifference(crate: Tree, reader: Tree): string | null {
+/** A difference between the readers, and the layers it is on with their ancestors. */
+export interface LayerDifference {
+  text: string
+  layers: string[]
+}
+
+/** The ids of the occurrences `tree` places above a depth-first position at `depth`. */
+function ancestorsAt(tree: Tree, at: number, depth: number): string[] {
+  const ancestors: string[] = []
+  for (let before = at - 1, above = depth; before >= 0 && above > 0; before--) {
+    if (tree[before].depth >= above) continue
+    above = tree[before].depth
+    ancestors.push(tree[before].sourceId)
+  }
+  return ancestors
+}
+
+/**
+ * Where two trees first differ, as both sides' occurrence there, on both occurrences and the
+ * ancestors either side places them under; `null` when they agree.
+ */
+function firstDifference(crate: Tree, reader: Tree): LayerDifference | null {
   const line = (tree: Tree, at: number) =>
     at < tree.length ? `${tree[at].sourceId} at depth ${tree[at].depth}` : 'nothing'
   for (let at = 0; at < Math.max(crate.length, reader.length); at++) {
-    if (crate[at]?.sourceId !== reader[at]?.sourceId || crate[at]?.depth !== reader[at]?.depth)
-      return `occurrence ${at}: crate ${line(crate, at)}, reader ${line(reader, at)}`
+    const [ours, theirs] = [crate[at], reader[at]]
+    if (ours?.sourceId === theirs?.sourceId && ours?.depth === theirs?.depth) continue
+    // Both trees agree before `at`, so the deeper side's ancestors hold the shallower side's.
+    const depth = Math.max(ours?.depth ?? 0, theirs?.depth ?? 0)
+    return {
+      text: `occurrence ${at}: crate ${line(crate, at)}, reader ${line(reader, at)}`,
+      layers: [...compact([ours?.sourceId, theirs?.sourceId]), ...ancestorsAt(reader, at, depth)]
+    }
   }
   return null
 }
 
 /** Reported, as an editor load reports them, rather than thrown. */
 const ignore = () => undefined
-const LENIENT: InterpretInstanceOptions = {
+export const LENIENT: InterpretInstanceOptions = {
   derivedBounds: true,
   onUnresolvedProperty: ignore,
   onUnresolvedAssignment: ignore,
@@ -189,13 +223,14 @@ export async function expandWithBoth(file: Uint8Array): Promise<{
     const expansion = crate.expand(page)
     return {
       id,
-      difference: firstDifference(
-        expansion.occurrences,
-        flatten(read).map(({ layer, depth }) => ({
-          sourceId: layer.sourceId,
-          depth
-        }))
-      ),
+      difference:
+        firstDifference(
+          expansion.occurrences,
+          flatten(read).map(({ layer, depth }) => ({
+            sourceId: layer.sourceId,
+            depth
+          }))
+        )?.text ?? null,
       missingComponents: {
         crate: expansion.missingComponents,
         reader: missingComponents
@@ -203,32 +238,6 @@ export async function expandWithBoth(file: Uint8Array): Promise<{
     }
   })
   return { pageIds: { crate: crate.pageIds, reader: readerPages }, pages }
-}
-
-/**
- * The TypeScript reader's pages over records prepared as the crate prepares them: property
- * bindings and definitions normalized, but styles and library references left as saved and no
- * text style for a claim to give way to, which the crate does not read yet.
- */
-function readPagesWithoutStyles(file: Uint8Array): (id: string) => InstanceOccurrence {
-  const records = parseFigBuffer(new Uint8Array(file).buffer).nodeChanges.filter(isActiveRecord)
-  // No resources, so no library reference resolves.
-  const normalize = createBindingNormalizer([])
-  for (const record of records) normalize(record)
-  inheritComponentPropertyDefinitions(records, createSourceIndex(records).sources)
-  const scene = records.filter(
-    (record) => record.type !== 'VARIABLE' && record.type !== 'VARIABLE_SET'
-  )
-  const interpreter = createIndexedOccurrenceInterpreter({
-    ...createSourceIndex(scene),
-    variables: createDocumentVariables(scene),
-    textStyle: () => undefined
-  })
-  return (id) => {
-    const page = interpreter.page(id, LENIENT)
-    page.children = page.children.filter((child) => child.properties.isSlotContent !== true)
-    return page
-  }
 }
 
 /**
@@ -287,34 +296,55 @@ export interface FieldComparison {
 }
 
 /**
- * Every field of every layer of a file's pages, from the crate and from the TypeScript reader
- * without styles. Each page's comparison keeps its first `limit` differences.
+ * One expansion as each reader gives it: where the layer trees first differ, then the first
+ * fields that differ, up to `limit`.
+ */
+export function compareLayers(
+  read: InstanceOccurrence,
+  crate: CrateDocument,
+  root: CrateRoot,
+  limit = 5
+): { values: number; differences: LayerDifference[] } {
+  const layers = flatten(read)
+  const { occurrences } = crate.expand(root)
+  const tree = layers.map(({ layer, depth }) => ({ sourceId: layer.sourceId, depth }))
+  const first = firstDifference(occurrences, tree)
+  if (first)
+    return { values: 0, differences: [{ ...first, text: `layers differ at ${first.text}` }] }
+  const values = crate.properties(root, 0, occurrences.length)
+  const differences: LayerDifference[] = []
+  if (values.length !== occurrences.length)
+    differences.push({
+      text: `crate gave values for ${values.length} of ${occurrences.length} layers`,
+      layers: []
+    })
+  let compared = 0
+  for (const [at, { layer }] of layers.entries()) {
+    const expected = asCrateWrites(layer.properties)
+    const actual = withoutCopiedDefaults(values[at])
+    if (!isPlainObject(expected) || !isPlainObject(actual)) continue
+    for (const field of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
+      compared++
+      if (isEqual(expected[field], actual[field]) || differences.length >= limit) continue
+      differences.push({
+        text: `${layer.sourceId} ${field}: reader ${brief(expected[field])}, crate ${brief(actual[field])}`,
+        layers: [layer.sourceId, ...ancestorsAt(tree, at, tree[at].depth)]
+      })
+    }
+  }
+  return { values: compared, differences }
+}
+
+/**
+ * Every field of every layer of a file's pages, from the crate and from the TypeScript reader.
+ * Each page's comparison keeps its first `limit` differences.
  */
 export async function readFieldsWithBoth(file: Uint8Array, limit = 5): Promise<FieldComparison[]> {
   const crate = await openWithCrate(file)
-  const read = readPagesWithoutStyles(file)
+  const { reader } = createArchiveDocumentReader(new Uint8Array(file).buffer, new Set())
   return crate.pageIds.map((id, page): FieldComparison => {
-    const layers = flatten(read(id)).map(({ layer }) => layer)
-    const count = crate.expand(page).occurrences.length
-    const values = crate.properties(page, 0, count)
-    const differences: string[] = []
-    let compared = 0
-    if (count !== layers.length)
-      differences.push(`crate has ${count} layers, reader ${layers.length}`)
-    if (values.length !== count)
-      differences.push(`crate gave values for ${values.length} of ${count} layers`)
-    for (const [at, layer] of layers.entries()) {
-      const expected = asCrateWrites(layer.properties)
-      const actual = withoutCopiedDefaults(values[at])
-      if (!isPlainObject(expected) || !isPlainObject(actual)) continue
-      for (const field of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
-        compared++
-        if (isEqual(expected[field], actual[field]) || differences.length >= limit) continue
-        differences.push(
-          `${layer.sourceId} ${field}: reader ${brief(expected[field])}, crate ${brief(actual[field])}`
-        )
-      }
-    }
-    return { id, values: compared, differences }
+    const read = reader.selectPages(new Set([id])).readPage(id, LENIENT)
+    const { values, differences } = compareLayers(read, crate, page, limit)
+    return { id, values, differences: differences.map(({ text }) => text) }
   })
 }

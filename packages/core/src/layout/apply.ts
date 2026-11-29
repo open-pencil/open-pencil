@@ -1,6 +1,6 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { CONSTRAINT_PARENT_TYPES } from '@open-pencil/scene-graph/constraints'
-import { enforcedAspectRatio } from '@open-pencil/scene-graph/layout'
+import { enforcedAspectRatio, inLayoutFlow } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { constrainedChildRect, flipChanges } from '@open-pencil/scene-graph/resize'
@@ -257,7 +257,7 @@ function updateChildFromLayout(
   keepsSaved: boolean,
   computeLayout: ComputeLayoutFn
 ): void {
-  if (!child.visible || child.layoutPositioning === 'ABSOLUTE') return
+  if (!inLayoutFlow(child)) return
 
   const savedFig = keepsSaved && child.source.format === 'fig'
   const preservesImportedFrameGeometry =

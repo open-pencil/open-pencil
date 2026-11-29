@@ -6,6 +6,7 @@ import { computed, useTemplateRef, watch } from 'vue'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { animationsEnabled } from '@/app/shell/motion'
+import { OVERLAY_TITLE_BAR, titleBarStyle } from '@/app/shell/title-bar'
 import { openNewFileTab, useTabsStore } from '@/app/tabs'
 import { DOCUMENT_KIND_ICONS } from '@/components/document/kinds'
 import PreparationIndicator from '@/components/preparation/tab/PreparationIndicator.vue'
@@ -17,7 +18,7 @@ const files = useMessages('files')
 
 const { tabs, activeTabId, switchTab, closeTab } = useTabsStore()
 const tabBarStyles = tv(tabBarTheme)
-const baseStyles = tabBarStyles()
+const baseStyles = tabBarStyles({ titleBar: OVERLAY_TITLE_BAR })
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
 const { overflowing, overflowStart, overflowEnd, scrollTowardHidden } = useScrollOverflow(
@@ -73,7 +74,9 @@ function onClose(e: MouseEvent, tabId: string) {
     v-model="modelValue"
     data-slot="tab-bar"
     activation-mode="automatic"
+    :data-tauri-drag-region="OVERLAY_TITLE_BAR ? 'deep' : undefined"
     :class="baseStyles.root()"
+    :style="titleBarStyle"
   >
     <div
       ref="scroller"
@@ -87,6 +90,7 @@ function onClose(e: MouseEvent, tabId: string) {
           :key="tab.id"
           data-slot="tab-item"
           :data-active="tab.isActive || undefined"
+          :data-tauri-drag-region="OVERLAY_TITLE_BAR ? 'false' : undefined"
           :class="tabBarStyles({ active: tab.isActive, home: tab.isHome }).item()"
           @mousedown="onMiddleClick($event, tab.id, tab.isHome)"
         >

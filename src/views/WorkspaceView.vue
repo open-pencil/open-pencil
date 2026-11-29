@@ -303,6 +303,8 @@ onUnmounted(() => {
 
 <template>
   <div data-test-id="editor-root" class="flex h-screen w-screen flex-col">
+    <!-- First, because on macOS it is the window's title bar (`src/app/shell/title-bar.ts`). -->
+    <TabBar />
     <CloudMovingBanner />
     <FileApiBanner />
     <ColorSpaceBanner />
@@ -312,7 +314,6 @@ onUnmounted(() => {
     <CloudCommunityBanner />
     <RenameSelectionDialog />
     <CommandPalette />
-    <TabBar />
     <HomeWorkspace
       v-show="activeTab && activeTab.kind !== 'document'"
       @new-document="createDocumentTab"

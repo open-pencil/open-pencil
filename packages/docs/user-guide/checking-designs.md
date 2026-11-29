@@ -30,7 +30,7 @@ Rows that can be fixed in one step show a button on hover:
 - Off-scale corner radius and spacing change to the nearest scale value, and text below the minimum size grows to it (wand button). These change the design, so they apply one row at a time.
 - A group converts to a frame in place, keeping its layers, position, and look (frame button), and a hidden layer can be deleted (trash button). Neither is offered for locked layers or layers inside a component or instance, whose structure belongs to the component.
 
-Binding colors and rounding pixels keep the design as it looks, so their groups also offer **Bind all** or **Fix all**. Every fix is a single undo step.
+Binding colors doesn't change how the design looks, and rounding moves layers by less than a pixel, so their groups also offer **Bind all** or **Fix all**. Every fix is a single undo step.
 
 Other issues show the value that needs attention, such as a contrast ratio or a touch target size, so you can fix them in the Design panel.
 

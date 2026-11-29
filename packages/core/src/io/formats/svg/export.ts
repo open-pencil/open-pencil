@@ -5,228 +5,43 @@ import {
   getWorldMatrix,
   localTransformFromWorld
 } from '@open-pencil/scene-graph/coordinate'
-import { nodeHasRadius, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
 import { drawsStroke } from '@open-pencil/scene-graph/geometry'
 import Matrix from '@open-pencil/scene-graph/matrix'
 
-import { normalizeDashPattern } from '#core/canvas/strokes/draw'
-import { lineStrokePath } from '#core/canvas/strokes/line'
-import { fittedDashPattern } from '#core/canvas/strokes/sides'
+import { isPathTextWithStrokeGeometry } from '#core/canvas/strokes/dispatch'
 import { exportBounds } from '#core/io/formats/raster'
 
 import {
   nextDefId,
   drawnFills,
   resolveFill,
-  solidFillOpacity,
+  paintFillOpacity,
   svgStrokeAttrs,
+  withDrawnStrokes,
   type GradientBox,
   type SVGExportContext
 } from './defs'
 import { layerEffects, withLayerEffects, type ExportEffectWarning } from './effects'
-import {
-  round,
-  geometryBlobToSVGPath,
-  makePolygonPoints,
-  roundedPolygonPath,
-  boxOutlinePath,
-  arcPath
-} from './paths'
+import { round } from './paths'
 
 export { geometryBlobToSVGPath, nodeOutlinePath, type OutlineNode } from './paths'
 
-import type {
-  ColorProfile,
-  Fill,
-  SceneGraph,
-  SceneNode,
-  Stroke,
-  VectorNetwork
-} from '@open-pencil/scene-graph'
+import type { ColorProfile, Fill, SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
-import {
-  hasRegionFills,
-  looseSegments,
-  regionSVGPaths
-} from '@open-pencil/scene-graph/vector-network'
+import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
+import { hasRegionFills } from '@open-pencil/scene-graph/vector-network'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { arrowHeadElements, openPathElements, vectorArrowHeads } from './arrows'
 import { booleanOutlines, type SVGBooleanOutlines } from './boolean/outline'
 import { renderMaskedChildren } from './masks'
 import { svg, svgElement, renderSVGNode } from './node'
 import type { SVGNode } from './node'
-import { fillOutlines, outlineElements } from './regions'
-import { shapeWithTextDetailElements, shapeWithTextElements } from './shape-with-text'
-import { alignedStroke, alignedStrokeElement } from './strokes'
+import { boxOutlineElement, nodeShapeElements, vectorShapeElements } from './shape/elements'
+import { shapeWithTextDetailElements } from './shape/with-text'
+import { alignedStroke, alignedStrokeElement, textStrokeElements } from './strokes'
 import { renderTextNode } from './text/export'
 import type { SVGTextLayout } from './text/lines'
-
-// --- Node rendering ---
-
-/**
- * A vector network's paths: its regions as they are traced, and its open segments as the canvas
- * strokes them, rounded and pulled back under their heads.
- */
-function networkElements(
-  node: SceneNode,
-  network: VectorNetwork,
-  common: Record<string, string | number | undefined>
-): SVGNode[] {
-  const regions = regionSVGPaths(network).map((d) => svg('path', { d, ...common }))
-  if (looseSegments(network).length === 0) return regions
-  return [...regions, ...openPathElements(node, network, common, looseSegments)]
-}
-
-type SVGAttrs = Record<string, string | number | undefined>
-
-function vectorShapeElements(
-  node: SceneNode,
-  common: SVGAttrs,
-  strokeAttrs: SVGAttrs,
-  ctx: SVGExportContext,
-  fallbackFills?: Fill[]
-): SVGNode[] {
-  const elements: SVGNode[] = []
-  const filled = fillOutlines(node)
-  // Saved stroke geometry draws the stroke below, filled; stroking the fill too would paint it twice.
-  const stroked =
-    node.strokeGeometry.length > 0 && !!strokeAttrs.stroke && strokeAttrs.stroke !== 'none'
-  const outline = stroked ? { ...common, stroke: 'none' } : common
-  appendAll(elements, outlineElements(node, filled?.outlines ?? [], outline, ctx, fallbackFills))
-  const network = node.vectorNetwork
-  if (network && !filled) appendAll(elements, networkElements(node, network, common))
-  // Traced regions leave the open segments, which the canvas strokes, to add here.
-  else if (network && filled?.traced && looseSegments(network).length > 0)
-    appendAll(elements, openPathElements(node, network, common, looseSegments))
-  if (stroked) {
-    for (const geo of node.strokeGeometry) {
-      const d = geometryBlobToSVGPath(geo.commandsBlob)
-      if (d) {
-        elements.push(
-          svg('path', {
-            d,
-            fill: strokeAttrs.stroke,
-            'fill-opacity': strokeAttrs['stroke-opacity'],
-            stroke: 'none'
-          })
-        )
-      }
-    }
-  }
-  if (node.vectorNetwork)
-    appendAll(elements, vectorArrowHeads(node, node.vectorNetwork, strokeAttrs))
-  return elements.length > 0
-    ? elements
-    : [svg('rect', { width: round(node.width), height: round(node.height), ...common })]
-}
-
-/** A line's dashes stretched along it as the canvas lays them, half a dash at each end. */
-function lineDashAttrs(stroke: Stroke | undefined, length: number) {
-  const fitted = fittedDashPattern(length, normalizeDashPattern(stroke?.dashPattern))
-  if (!fitted) return {}
-  return {
-    'stroke-dasharray': fitted.intervals.map((size) => round(size)).join(' '),
-    'stroke-dashoffset': round(fitted.offset)
-  }
-}
-
-function nodeShapeElements(
-  node: SceneNode,
-  fillAttr: string | null,
-  fillOpacity: number | undefined,
-  strokeAttrs: Record<string, string | number | undefined>,
-  ctx: SVGExportContext
-): SVGNode[] {
-  const common: Record<string, string | number | undefined> = {
-    fill: fillAttr ?? 'none',
-    'fill-opacity': fillOpacity,
-    ...strokeAttrs
-  }
-
-  switch (node.type) {
-    case 'ELLIPSE': {
-      // Saved geometry first, as the canvas and hit testing draw an ellipse.
-      if (node.fillGeometry.length > 0) return vectorShapeElements(node, common, strokeAttrs, ctx)
-      if (node.arcData) {
-        return [svg('path', { d: arcPath(node), ...common })]
-      }
-      return [
-        svg('ellipse', {
-          cx: round(node.width / 2),
-          cy: round(node.height / 2),
-          rx: round(node.width / 2),
-          ry: round(node.height / 2),
-          ...common
-        })
-      ]
-    }
-
-    case 'LINE': {
-      // Where the canvas strokes it: to one side of the line, with its caps inside its length.
-      const stroke = node.strokes.find((item) => drawsStroke(node, item))
-      const {
-        network,
-        from: start,
-        to: end
-      } = lineStrokePath(node, stroke?.weight ?? 0, stroke?.cap ?? node.strokeCap)
-      return [
-        svg('line', {
-          x1: round(start.x),
-          y1: round(start.y),
-          x2: round(end.x),
-          y2: round(end.y),
-          fill: 'none',
-          ...strokeAttrs,
-          ...lineDashAttrs(stroke, Math.hypot(end.x - start.x, end.y - start.y))
-        }),
-        ...arrowHeadElements(node, network, stroke, strokeAttrs)
-      ]
-    }
-
-    case 'STAR':
-    case 'POLYGON':
-      return node.cornerRadius > 0
-        ? [svg('path', { d: roundedPolygonPath(node), ...common })]
-        : [svg('polygon', { points: makePolygonPoints(node), ...common })]
-
-    case 'VECTOR':
-      return vectorShapeElements(node, common, strokeAttrs, ctx)
-
-    case 'SHAPE_WITH_TEXT':
-      return shapeWithTextElements(node, common, strokeAttrs, ctx)
-
-    case 'BOOLEAN_OPERATION': {
-      const outlines = booleanOutlines(node, ctx)
-      return outlines
-        ? outlineElements(node, outlines, common, ctx, undefined)
-        : [boxOutlineElement(node, common)]
-    }
-
-    default:
-      return [boxOutlineElement(node, common)]
-  }
-}
-
-/**
- * A box layer's outline as one element: a rect, a rect with `rx`/`ry` for one radius, or the
- * shared box path for independent or smoothed corners, so fills and clips follow the same edge.
- */
-function boxOutlineElement(
-  node: SceneNode,
-  attrs: Record<string, string | number | undefined>
-): SVGNode {
-  const width = round(node.width)
-  const height = round(node.height)
-  if (!nodeHasRadius(node)) return svg('rect', { width, height, ...attrs })
-  if (node.independentCorners || nodeHasSmoothCorners(node)) {
-    return svg('path', { d: boxOutlinePath(node), ...attrs })
-  }
-  // SVG clamps rx and ry to their own sides; the canvas keeps a too-large radius circular.
-  const radius = round(Math.min(node.cornerRadius, node.width / 2, node.height / 2))
-  return svg('rect', { width, height, rx: radius, ry: radius, ...attrs })
-}
 
 // --- Main recursive renderer ---
 
@@ -331,7 +146,7 @@ function fillAndStrokeElements(
       nodeShapeElements(
         node,
         paint,
-        solidFillOpacity(fill, ctx.colors),
+        paintFillOpacity(fill, ctx.colors),
         index === drawn.length - 1 ? strokeAttrs : {},
         ctx
       )
@@ -349,18 +164,18 @@ function fillAndStrokeElements(
 /** The paint CSS `color` sets, for a tinted icon path. */
 const CURRENT_COLOR = 'currentColor'
 
-/** A paint's SVG color and, for an sRGB solid, the `fill-opacity` beside it. */
+/** A paint's SVG color and the `fill-opacity` beside it, unless the color carries it. */
 function exportedFill(
   fill: Fill | undefined,
   node: SceneNode,
   ctx: SVGExportContext,
   box?: GradientBox
 ): { color: string | null; opacity: number | undefined } {
-  if (!fill) return { color: null, opacity: undefined }
-  return {
-    color: resolveFill(fill, node, ctx, box),
-    opacity: solidFillOpacity(fill, ctx.colors)
+  const color = fill ? resolveFill(fill, node, ctx, box) : null
+  if (!fill || color === null) {
+    return { color: null, opacity: undefined }
   }
+  return { color, opacity: paintFillOpacity(fill, ctx.colors) }
 }
 
 function renderNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
@@ -392,24 +207,30 @@ function layerId(name: string, ids: NonNullable<SVGExportContext['layerIds']>): 
   return id
 }
 
-function drawNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
+function textElements(node: SceneNode, visibleStrokes: Stroke[], ctx: SVGExportContext): SVGNode[] {
+  // A text's gradient spans its layer, as the canvas draws it, not just its characters' box.
+  const drawnFill = node.fills.find(isDrawnPaint)
+  const fill = exportedFill(drawnFill, node, ctx, 'layer')
+  const text = renderTextNode(node, drawnFill ? fill.color : 'none', ctx, fill.opacity)
+  const strokes = textStrokeElements(node, visibleStrokes, ctx)
+  return isPathTextWithStrokeGeometry(node) ? [...strokes, text] : [text, ...strokes]
+}
+
+function drawNode(layer: SceneNode, ctx: SVGExportContext): SVGNode | null {
+  const node = withDrawnStrokes(layer, ctx.graph)
   const effects = layerEffects(node, ctx)
   const { attrs: groupAttrs, clipId } = buildGroupAttrs(node, ctx)
 
+  const visibleStrokes = node.strokes.filter(
+    (stroke) => isDrawnPaint(stroke) && drawsStroke(node, stroke)
+  )
+
   if (node.type === 'TEXT') {
-    // A text's gradient spans its layer, as the canvas draws it, not just its characters' box.
-    const fill = exportedFill(
-      node.fills.find((f) => f.visible),
-      node,
-      ctx,
-      'layer'
-    )
-    const text = renderTextNode(node, fill.color, ctx, fill.opacity)
-    return svgElement('g', groupAttrs, withLayerEffects([text], effects, groupAttrs))
+    const drawn = textElements(node, visibleStrokes, ctx)
+    return svgElement('g', groupAttrs, withLayerEffects(drawn, effects, groupAttrs))
   }
 
   const visibleFills = node.fills.filter((f) => f.visible)
-  const visibleStrokes = node.strokes.filter((stroke) => drawsStroke(node, stroke))
   const tint = ctx.tint?.(node) ?? []
   const ownFill = visibleFills.length > 0 && !hasPathLevelFills(node) ? visibleFills[0] : undefined
   const fill = exportedFill(ownFill, node, ctx)
@@ -417,8 +238,9 @@ function drawNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
   const fillAttr = tintedFill ? CURRENT_COLOR : fill.color
   // `currentColor` has no alpha. Display P3 normally bakes solid opacity into the color, which a
   // tint throws away, so a tinted solid keeps `fill-opacity` in every color space.
-  const fillOpacity = ownFill ? solidFillOpacity(ownFill, ctx.colors, tintedFill) : fill.opacity
-  const ownStrokes = svgStrokeAttrs(visibleStrokes, ctx.colors, node.strokeCap)
+  const fillOpacity =
+    ownFill && tintedFill ? paintFillOpacity(ownFill, ctx.colors, true) : fill.opacity
+  const ownStrokes = svgStrokeAttrs(visibleStrokes, node, ctx)
   const strokeAttrs =
     ownStrokes.stroke && tint.includes('stroke')
       ? { ...ownStrokes, stroke: CURRENT_COLOR }
