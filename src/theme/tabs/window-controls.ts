@@ -1,9 +1,9 @@
 const windowControlsTheme = {
   slots: {
     // On the physical right in either reading direction, in the order the system draws them, and
-    // above a modal dialog's overlay and the drag strip over it (`TitleBarDragStrip.vue`), as the
-    // system's own buttons would be.
-    root: 'relative z-46 flex shrink-0 self-stretch rtl:order-first',
+    // above a modal dialog's overlay and the drag strip over it (`TitleBarDragStrip.vue`), taking
+    // presses while the dialog turns them off for the page, as the system's own buttons would.
+    root: 'pointer-events-auto relative z-46 flex shrink-0 self-stretch rtl:order-first',
     buttons: 'flex h-full',
     button: 'flex cursor-default items-center justify-center text-surface transition-colors',
     icon: ''
