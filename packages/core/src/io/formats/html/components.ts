@@ -132,7 +132,8 @@ function createSet(graph: SceneGraph, { node, name }: Marked): void {
     graph.updateNode(id, { x: x + set.x - node.x, y: y + set.y - node.y })
   }
   const look = pick(node, SET_LOOK)
-  graph.updateNode(set.id, { ...structuredClone(look), name })
+  // Hidden where the page marks the element hidden, which the set replaces.
+  graph.updateNode(set.id, { ...structuredClone(look), name, visible: node.visible })
   const kept = new Set<string>(SET_LOOK)
   for (const [field, variableId] of Object.entries(node.boundVariables)) {
     // `fills/0/color` is of `fills`.
