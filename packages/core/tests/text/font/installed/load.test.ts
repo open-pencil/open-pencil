@@ -48,6 +48,16 @@ describe('loadInstalledFace', () => {
   })
 })
 
+describe('loadInstalledFace, for a file replaced since it was listed', () => {
+  test('loads nothing when the face at that place is another', async () => {
+    const { data, faces } = await collectionFaces()
+    const swapped = await fontCollection([FONT_FIXTURES.naskh, FONT_FIXTURES.interSemiBold])
+    const read = async (index: number) => ({ data: index === 1 ? swapped : data, index })
+    await expect(loadInstalledFace(faces, 'Noto Naskh Arabic', 'Regular', read)).resolves.toBeNull()
+    expect(await loadInstalledFace(faces, 'Inter', 'SemiBold', read)).not.toBeNull()
+  })
+})
+
 describe('readInstalledFaces', () => {
   test('describes each face of a file with the handle made for its place', async () => {
     const data = await fontCollection([FONT_FIXTURES.interSemiBold, FONT_FIXTURES.naskh])
