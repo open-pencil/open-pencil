@@ -24,8 +24,9 @@ try {
       '--in-place',
       '--in-diff',
       diff,
+      // Kept after the run: cargo-mutants writes each mutant's log and diff to target/mutants.out.
       '--output',
-      dir,
+      'target',
       ...process.argv.slice(2)
     ],
     { cwd: root, stdout: 'inherit', stderr: 'inherit' }
