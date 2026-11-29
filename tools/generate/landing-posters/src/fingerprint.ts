@@ -84,7 +84,11 @@ export async function landingPosterFingerprint(
 ): Promise<string> {
   const listed = await Promise.all(inputs.directories.map((dir) => filesUnder(root, dir)))
   const ignored = ignoredFiles(root, inputs.directories)
-  const paths = [...listed.flat().filter((path) => !ignored.has(path)), ...inputs.files].sort()
+  // Git lists paths with `/`; the walk gives the platform's separator, a backslash on Windows.
+  const paths = [
+    ...listed.flat().filter((path) => !ignored.has(path.replaceAll('\\', '/'))),
+    ...inputs.files
+  ].sort()
   const hash = createHash('sha256')
   for (const path of paths) {
     hash
