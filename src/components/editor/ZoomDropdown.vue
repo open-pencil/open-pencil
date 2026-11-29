@@ -8,6 +8,7 @@ import {
 } from 'reka-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 
+import { resolveEditorProfile } from '@open-pencil/core'
 import { useEditorCommands } from '@open-pencil/vue/editor/commands'
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -31,6 +32,8 @@ const { paneId } = defineProps<{ paneId?: string }>()
 const store = useEditorStore()
 const { getCommand } = useEditorCommands()
 const menuText = useMessages('menu')
+// A deck moves slide by slide from its filmstrip and has no minimap to turn on.
+const offersMinimap = computed(() => resolveEditorProfile(store.state).minimap)
 const commands = useMessages('commands')
 const panels = useMessages('panels')
 
@@ -212,6 +215,7 @@ watch(open, (v) => {
             <AppShortcutText>{{ appMenuShortcutLabel('view-rulers') }}</AppShortcutText>
           </DropdownMenuItem>
           <DropdownMenuItem
+            v-if="offersMinimap"
             :class="itemCls"
             data-test-id="zoom-menu-minimap"
             @select.prevent="setMinimapShown(!appPreferences.navigation.showMinimap)"

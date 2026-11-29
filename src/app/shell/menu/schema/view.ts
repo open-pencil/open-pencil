@@ -74,7 +74,7 @@ export const VIEW_MENU: AppMenuGroupSchema = {
     },
     {
       id: 'view-minimap',
-      feature: 'document',
+      feature: 'minimap',
       label: 'Minimap',
       checkbox: true,
       handler: 'shell'
