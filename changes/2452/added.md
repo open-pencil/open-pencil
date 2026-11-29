@@ -1,0 +1,1 @@
+- View › Minimap shows an overview of the page in the corner of the canvas: click it to jump, drag its rectangle to pan, scroll to zoom, and double-click to zoom to fit (#2452).
