@@ -27,3 +27,6 @@ parley = { version = "0.13", default-features = false, features = ["std"] }
 cssparser = "0.38"
 url = "2"
 serde_json = "1"
+
+[lints]
+workspace = true

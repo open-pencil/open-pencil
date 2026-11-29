@@ -5,6 +5,7 @@ import { layerComponents, layerMarkup } from '#dom-css/export'
 import { compileTailwindCSS } from '#dom-css/import/tailwind'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { withIcon } from '@open-pencil/scene-graph/icons'
 import { fileText } from '@open-pencil/test-support/dom-css'
 
 function card(graph: SceneGraph, name: string) {
@@ -44,6 +45,30 @@ describe('layers as components', () => {
     expect(fileText(react?.files ?? [], 'PricingCard.tsx')).toContain(
       'export function PricingCard(props: PricingCardProps)'
     )
+  })
+
+  test('an icon from a set is drawn by Iconify, not as its paths', async () => {
+    const graph = new SceneGraph()
+    const button = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Play',
+      width: 56,
+      height: 56,
+      layoutMode: 'HORIZONTAL'
+    })
+    const icon = graph.createNode('FRAME', button.id, { name: 'play', width: 26, height: 26 })
+    graph.updateNode(icon.id, { pluginData: withIcon(icon, { name: 'lucide:play' }) })
+    graph.createNode('VECTOR', icon.id, { name: 'path', width: 26, height: 26 })
+
+    const [vue] = await layerComponents(graph, [button.id], 'vue')
+    const [react] = await layerComponents(graph, [button.id], 'react')
+
+    const sfc = fileText(vue?.files ?? [], 'Play.vue')
+    expect(sfc).toContain(`from '@iconify/vue'`)
+    expect(sfc).toMatch(/<IconifyIcon\b[^>]*icon="lucide:play"/)
+    expect(sfc).not.toContain('<svg')
+    const tsx = fileText(react?.files ?? [], 'Play.tsx')
+    expect(tsx).toContain('from "@iconify/react"')
+    expect(tsx).toMatch(/<IconifyIcon\b[^>]*icon="lucide:play"/)
   })
 
   test('a component set keeps its behaviour', async () => {

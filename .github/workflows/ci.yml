@@ -304,7 +304,7 @@ jobs:
 
       - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         with:
-          tool: cargo-deny@0.20.2
+          tool: cargo-deny@0.20.2,cargo-shear@1.14.1
 
       - name: Check the HTML engine's formatting and lints
         working-directory: packages/html-engine
@@ -320,20 +320,27 @@ jobs:
       - name: Check the crates published to crates.io package and build from their contents
         run: cargo package -p open-pencil-fig -p open-pencil
 
-      - name: Check the HTML engine's dependency licenses
+      - name: Check the HTML engine's dependencies
         working-directory: packages/html-engine
-        run: bun run check:licenses
+        run: bun run check:crates
 
-      - name: Check the .fig reader's dependency licenses
+      - name: Check the .fig reader's dependencies
         working-directory: packages/fig
-        run: bun run check:licenses
+        run: bun run check:crates
 
-      - name: Check the desktop app's dependency licenses
-        run: bun run check:licenses:desktop
+      - name: Check the desktop app's dependencies
+        run: bun run check:crates:desktop
+
+      - name: Check every crate uses the dependencies its manifest lists
+        run: bun run check:crates:unused
 
       - name: Build the HTML engine's WebAssembly module
         working-directory: packages/html-engine
         run: bun run build:wasm
+
+      # The UI kits are drawn with the HTML engine, which this job builds.
+      - name: Test drawing UI kits from their components
+        run: bun run test:kits
 
       - name: Build the .fig reader's WebAssembly module
         working-directory: packages/fig
