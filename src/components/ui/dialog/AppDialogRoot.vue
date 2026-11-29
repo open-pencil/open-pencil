@@ -37,7 +37,9 @@ const attrs = useAttrs()
 const cls = computed(() => useDialogUI(ui, { size, height }))
 
 // A press on a window drag region, such as the title-bar row while the tab bar is the title bar,
-// moves the window rather than leaving the dialog.
+// moves the window rather than leaving the dialog. Remove once Reka exports
+// `DismissableLayerBranch` (https://github.com/unovue/reka-ui/issues/3455) and the strip in
+// `TitleBarDragStrip.vue` is wrapped in it.
 function onPointerDownOutside(event: PointerDownOutsideEvent) {
   const target = event.detail.originalEvent.target
   if (target instanceof Element && target.closest('[data-tauri-drag-region]'))
