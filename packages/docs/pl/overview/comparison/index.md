@@ -1,6 +1,6 @@
 ---
 title: Porównanie alternatyw dla Figmy
-description: Otwarte i darmowe alternatywy dla Figmy obok siebie — OpenPencil, Penpot, Lunacy, Grida, Graphite, Quant-UX, Pencil i Paper — pod względem licencji, platform, obsługi plików Figma, pracy offline, własnego hostingu i AI.
+description: Otwarte i darmowe alternatywy dla Figmy obok siebie — OpenPencil, Penpot, Lunacy, Grida, Graphite, Quant-UX, pen.dev i Paper — pod względem licencji, platform, obsługi plików Figma, pracy offline, własnego hostingu i AI.
 ---
 
 # Porównanie alternatyw dla Figmy
@@ -15,7 +15,7 @@ Zespoły odchodzą od Figmy z różnych powodów: by mieć własne pliki, pracow
 | [Grida](https://grida.co)        | Apache 2.0      | macOS, Windows, Linux, web          | Importuje `.fig`                 | —                         | —               | AI z kredytami lub własnym kluczem; MCP w wersjach testowych |
 | [Graphite](https://graphite.art) | Apache 2.0      | Web; wersja na komputer w testach   | Nie                              | Tak                       | Niepotrzebny    | —                                           |
 | [Quant-UX](https://quant-ux.com) | GPL 3.0         | Web                                 | Importuje przez API Figmy        | Nie                       | Tak             | Asystent AI do projektowania                |
-| [Pencil](./pencil)               | Zamknięta       | macOS, Windows, Linux, web, VS Code | Importuje `.fig`                 | —                         | Nie             | Agenci na obszarze roboczym, serwer MCP     |
+| [pen.dev](./pen-dev)               | Zamknięta       | macOS, Windows, Linux, web, VS Code | Importuje `.fig`                 | —                         | Nie             | Agenci na obszarze roboczym, serwer MCP     |
 | [Paper](./paper)                 | Zamknięta       | macOS, Windows, Linux, web          | Wklejanie z Figmy                | —                         | Nie             | Serwer MCP                                  |
 | [Figma](./figma)                 | Zamknięta       | macOS, Windows, web                 | Natywnie                         | Tylko otwarte pliki       | Nie             | Figma AI z kredytami, serwer MCP            |
 
@@ -29,4 +29,4 @@ Myślnik oznacza, że dokumentacja produktu tego nie podaje.
 - **[Grida](https://grida.co)** to otwarty obszar roboczy do projektów, obrazów i slajdów, na wczesnym etapie rozwoju.
 - **[Graphite](https://graphite.art)** to otwarty edytor grafiki wektorowej i rastrowej oparty na grafie węzłów, przeznaczony do ilustracji i grafiki proceduralnej, a nie do projektowania interfejsów.
 - **[Quant-UX](https://quant-ux.com)** to otwarte narzędzie do prototypowania i testów użyteczności.
-- **[Pencil](./pencil)** i **[Paper](./paper)** to komercyjne narzędzia projektowe stworzone do pracy z agentami AI do programowania.
+- **[pen.dev](./pen-dev)** i **[Paper](./paper)** to komercyjne narzędzia projektowe stworzone do pracy z agentami AI do programowania.

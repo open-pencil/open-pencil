@@ -1,15 +1,15 @@
 ---
-title: OpenPencil vs Pencil
-description: En qué se diferencian OpenPencil, un editor de diseño de código abierto, y Pencil (pen.dev), una herramienta de diseño con IA propietaria, en licencia, formatos de archivo, IA, colaboración y precio.
+title: OpenPencil vs pen.dev
+description: En qué se diferencian OpenPencil, un editor de diseño de código abierto, y pen.dev (antes Pencil), una herramienta de diseño con IA propietaria, en licencia, formatos de archivo, IA, colaboración y precio.
 ---
 
-# OpenPencil vs Pencil
+# OpenPencil vs pen.dev
 
-[Pencil](https://pen.dev) es una herramienta comercial de diseño con IA que guarda los diseños en archivos `.pen` y trabaja junto a agentes de código. OpenPencil es un editor de diseño de código abierto que abre esos archivos `.pen` además de los archivos `.fig` de Figma. Son proyectos separados de equipos distintos. Esta página los compara según Pencil desktop 1.2 y OpenPencil 0.17.
+[pen.dev](https://pen.dev) es una herramienta comercial de diseño con IA que guarda los diseños en archivos `.pen` y trabaja junto a agentes de código. OpenPencil es un editor de diseño de código abierto que abre esos archivos `.pen` además de los archivos `.fig` de Figma. Son proyectos separados de equipos distintos. Esta página los compara según pen.dev desktop 1.2 y OpenPencil 0.17.
 
 ## De un vistazo
 
-|                        | OpenPencil                                                                                                   | Pencil                                                                                |
+|                        | OpenPencil                                                                                                   | pen.dev                                                                                |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
 | Licencia               | Código abierto: MIT (editor), Apache 2.0 (servidor Cloud)                                                    | Propietaria                                                                           |
 | Precio                 | Gratis; los planes de Cloud añaden almacenamiento, editores y créditos de IA                                 | Plan gratuito con IA limitada; planes Pro y Ultra por usuario                         |
@@ -26,26 +26,26 @@ description: En qué se diferencian OpenPencil, un editor de diseño de código 
 
 ## Licencia y archivos
 
-Pencil se licencia, no se vende: sus términos prohíben modificar o redistribuir la aplicación. El editor de OpenPencil tiene licencia MIT y su servidor Cloud, Apache 2.0, así que puedes leerlo, cambiarlo y alojarlo todo.
+pen.dev se licencia, no se vende: sus términos prohíben modificar o redistribuir la aplicación. El editor de OpenPencil tiene licencia MIT y su servidor Cloud, Apache 2.0, así que puedes leerlo, cambiarlo y alojarlo todo.
 
-OpenPencil guarda en el formato `.fig` de Figma, que también abren Figma y otras herramientas. Abre documentos `.pen`, así que un proyecto de Pencil se puede traer y guardar como `.fig`; consulta [Exportación](/user-guide/exporting) para abrir archivos.
+OpenPencil guarda en el formato `.fig` de Figma, que también abren Figma y otras herramientas. Abre documentos `.pen`, así que un proyecto de pen.dev se puede traer y guardar como `.fig`; consulta [Exportación](/user-guide/exporting) para abrir archivos.
 
 ## IA
 
-Ambos editores están hechos para trabajar con IA. Pencil ejecuta varios agentes a la vez en el lienzo, genera imágenes y SVG, y descuenta el uso de IA de los límites del plan salvo que traigas tu propia clave o suscripción.
+Ambos editores están hechos para trabajar con IA. pen.dev ejecuta varios agentes a la vez en el lienzo, genera imágenes y SVG, y descuenta el uso de IA de los límites del plan salvo que traigas tu propia clave o suscripción.
 
 El [asistente de IA](/es/user-guide/ai-chat) de OpenPencil funciona con tu propia clave de Anthropic, OpenAI, Google AI, OpenRouter y otros proveedores, sin límite de uso por nuestra parte, o con los créditos que incluye un plan de Cloud. Más de 100 herramientas están abiertas a los agentes de código a través del [servidor MCP](/developers/mcp-server), y la aplicación de escritorio ejecuta [agentes de código](/user-guide/coding-agents) como Claude Code y Codex dentro del editor, cada uno con su propio cursor en el lienzo.
 
 ## Colaboración
 
-OpenPencil permite editar juntos en tiempo real: abre una [sala peer-to-peer](/es/user-guide/collaboration) sin cuenta y sin nada que alojar, o guarda los documentos en [OpenPencil Cloud](/cloud/), alojado o en tu propio servidor, con uso compartido, comentarios e historial de versiones. Pencil comparte diseños por enlace y sesión en vivo, con comentarios y versiones, en su propio servicio.
+OpenPencil permite editar juntos en tiempo real: abre una [sala peer-to-peer](/es/user-guide/collaboration) sin cuenta y sin nada que alojar, o guarda los documentos en [OpenPencil Cloud](/cloud/), alojado o en tu propio servidor, con uso compartido, comentarios e historial de versiones. pen.dev comparte diseños por enlace y sesión en vivo, con comentarios y versiones, en su propio servicio.
 
-## Dónde va por delante Pencil
+## Dónde va por delante pen.dev
 
-- **Agentes en paralelo.** Pencil ejecuta hasta seis agentes en un mismo lienzo en su plan superior.
-- **Imágenes generadas.** Pencil genera imágenes y SVG y elimina fondos; OpenPencil vectoriza imágenes mediante Recraft o fal.ai, pero no las genera.
-- **Extensión para editores de código.** Pencil se ejecuta dentro de VS Code y Cursor; OpenPencil se ejecuta a su lado.
+- **Agentes en paralelo.** pen.dev ejecuta hasta seis agentes en un mismo lienzo en su plan superior.
+- **Imágenes generadas.** pen.dev genera imágenes y SVG y elimina fondos; OpenPencil vectoriza imágenes mediante Recraft o fal.ai, pero no las genera.
+- **Extensión para editores de código.** pen.dev se ejecuta dentro de VS Code y Cursor; OpenPencil se ejecuta a su lado.
 
 ## Cuál elegir
 
-Elige OpenPencil si quieres un editor de código abierto que puedas alojar tú mismo, archivos en un formato que Figma también abre e IA con tus propias claves sin límites de plan. Elige Pencil si quieres varios agentes diseñando a la vez dentro de tu editor de código.
+Elige OpenPencil si quieres un editor de código abierto que puedas alojar tú mismo, archivos en un formato que Figma también abre e IA con tus propias claves sin límites de plan. Elige pen.dev si quieres varios agentes diseñando a la vez dentro de tu editor de código.

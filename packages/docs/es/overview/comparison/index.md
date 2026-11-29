@@ -1,6 +1,6 @@
 ---
 title: Alternativas a Figma comparadas
-description: Alternativas libres y de código abierto a Figma lado a lado — OpenPencil, Penpot, Lunacy, Grida, Graphite, Quant-UX, Pencil y Paper — por licencia, plataformas, compatibilidad con archivos de Figma, uso sin conexión, autoalojamiento e IA.
+description: Alternativas libres y de código abierto a Figma lado a lado — OpenPencil, Penpot, Lunacy, Grida, Graphite, Quant-UX, pen.dev y Paper — por licencia, plataformas, compatibilidad con archivos de Figma, uso sin conexión, autoalojamiento e IA.
 ---
 
 # Alternativas a Figma comparadas
@@ -15,7 +15,7 @@ Los equipos dejan Figma por motivos distintos: para ser dueños de sus archivos,
 | [Grida](https://grida.co)        | Apache 2.0      | macOS, Windows, Linux, web          | Importa `.fig`                     | —                         | —               | IA con créditos o clave propia; MCP en versiones preliminares |
 | [Graphite](https://graphite.art) | Apache 2.0      | Web; escritorio en pruebas          | No                                 | Sí                        | No hace falta   | —                                       |
 | [Quant-UX](https://quant-ux.com) | GPL 3.0         | Web                                 | Importa mediante la API de Figma   | No                        | Sí              | Asistente de diseño con IA              |
-| [Pencil](./pencil)               | Propietaria     | macOS, Windows, Linux, web, VS Code | Importa `.fig`                     | —                         | No              | Agentes en el lienzo, servidor MCP      |
+| [pen.dev](./pen-dev)               | Propietaria     | macOS, Windows, Linux, web, VS Code | Importa `.fig`                     | —                         | No              | Agentes en el lienzo, servidor MCP      |
 | [Paper](./paper)                 | Propietaria     | macOS, Windows, Linux, web          | Pegar desde Figma                  | —                         | No              | Servidor MCP                            |
 | [Figma](./figma)                 | Propietaria     | macOS, Windows, web                 | Nativo                             | Solo archivos ya abiertos | No              | IA de Figma con créditos, servidor MCP  |
 
@@ -29,4 +29,4 @@ Un guion significa que la documentación del producto no lo indica.
 - **[Grida](https://grida.co)** es un lienzo de código abierto para diseño, imágenes y diapositivas, en una fase temprana de desarrollo.
 - **[Graphite](https://graphite.art)** es un editor vectorial y de mapa de bits de código abierto basado en un grafo de nodos, pensado para ilustración y gráficos procedurales más que para diseño de interfaces.
 - **[Quant-UX](https://quant-ux.com)** es una herramienta de código abierto para prototipado y pruebas de usabilidad.
-- **[Pencil](./pencil)** y **[Paper](./paper)** son herramientas de diseño comerciales hechas para trabajar con agentes de código de IA.
+- **[pen.dev](./pen-dev)** y **[Paper](./paper)** son herramientas de diseño comerciales hechas para trabajar con agentes de código de IA.

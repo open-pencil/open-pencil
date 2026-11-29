@@ -25,10 +25,7 @@ export const programmableSidebar = (
     items: [
       { text: labels.mcpServer, link: '/developers/mcp-server' },
       { text: labels.jsxRenderer, link: `${prefix}/developers/jsx-renderer` },
-      {
-        text: 'Design Authoring Reference',
-        link: '/reference/design-authoring'
-      }
+      { text: 'Design Authoring Reference', link: '/reference/design-authoring' }
     ]
   },
   {
@@ -70,26 +67,11 @@ export const docsSidebar = (
     text: labels.getStarted,
     items: [
       { text: labels.gettingStarted, link: `${prefix}/getting-started` },
-      {
-        text: labels.responsiveCard,
-        link: `${prefix}/user-guide/responsive-card`
-      },
-      {
-        text: labels.comingFromFigma,
-        link: `${prefix}/user-guide/coming-from-figma`
-      },
-      {
-        text: labels.comingFromPenDev,
-        link: `${prefix}/user-guide/coming-from-pen-dev`
-      },
-      {
-        text: labels.canvasNav,
-        link: `${prefix}/user-guide/canvas-navigation`
-      },
-      {
-        text: labels.selection,
-        link: `${prefix}/user-guide/selection-and-manipulation`
-      },
+      { text: labels.responsiveCard, link: `${prefix}/user-guide/responsive-card` },
+      { text: labels.comingFromFigma, link: `${prefix}/user-guide/coming-from-figma` },
+      { text: labels.comingFromPenDev, link: `${prefix}/user-guide/coming-from-pen-dev` },
+      { text: labels.canvasNav, link: `${prefix}/user-guide/canvas-navigation` },
+      { text: labels.selection, link: `${prefix}/user-guide/selection-and-manipulation` },
       { text: labels.layers, link: `${prefix}/user-guide/layers-and-pages` },
       { text: labels.files, link: `${prefix}/user-guide/files` }
     ]
@@ -110,10 +92,7 @@ export const docsSidebar = (
     items: [
       { text: labels.autoLayout, link: `${prefix}/user-guide/auto-layout` },
       { text: labels.components, link: `${prefix}/user-guide/components` },
-      {
-        text: labels.componentLibraries,
-        link: `${prefix}/user-guide/component-libraries`
-      },
+      { text: labels.componentLibraries, link: `${prefix}/user-guide/component-libraries` },
       { text: labels.variables, link: `${prefix}/user-guide/variables` }
     ]
   },
@@ -122,19 +101,13 @@ export const docsSidebar = (
     items: [
       { text: prog.aiChat, link: `${prefix}/user-guide/ai-chat` },
       { text: labels.codingAgents, link: `${prefix}/user-guide/coding-agents` },
-      {
-        text: labels.modelsAndProviders,
-        link: `${prefix}/user-guide/models-and-providers`
-      }
+      { text: labels.modelsAndProviders, link: `${prefix}/user-guide/models-and-providers` }
     ]
   },
   {
     text: labels.checkAndShare,
     items: [
-      {
-        text: labels.checkingDesigns,
-        link: `${prefix}/user-guide/checking-designs`
-      },
+      { text: labels.checkingDesigns, link: `${prefix}/user-guide/checking-designs` },
       { text: labels.exporting, link: `${prefix}/user-guide/exporting` },
       { text: prog.collaboration, link: `${prefix}/user-guide/collaboration` },
       { text: labels.cloudStorage, link: `${prefix}/user-guide/cloud-storage` }
@@ -167,10 +140,7 @@ export const docsSidebar = (
     text: referenceLabel,
     items: [
       { text: labels.keyboardShortcuts, link: '/reference/keyboard-shortcuts' },
-      {
-        text: labels.figmaMatrix,
-        link: `${prefix}/reference/figma-compatibility`
-      }
+      { text: labels.figmaMatrix, link: `${prefix}/reference/figma-compatibility` }
     ]
   }
 ]
@@ -210,10 +180,7 @@ export const developmentSidebar = (
       { text: labels.architecture, link: `${prefix}/development/architecture` },
       { text: '.fig Reader Architecture', link: '/development/fig-reader' },
       { text: labels.techStack, link: `${prefix}/development/tech-stack` },
-      {
-        text: 'Testing a Model Provider',
-        link: '/development/testing-model-providers'
-      },
+      { text: 'Testing a Model Provider', link: '/development/testing-model-providers' },
       { text: 'Roadmap', link: '/development/roadmap' }
     ]
   },
@@ -223,17 +190,11 @@ export const developmentSidebar = (
     collapsed: true,
     items: [
       { text: 'AI Chat Replies', link: '/development/ai-chat' },
-      {
-        text: 'Behaviours and Preview',
-        link: '/development/behaviours-and-preview'
-      },
+      { text: 'Behaviours and Preview', link: '/development/behaviours-and-preview' },
       { text: 'Cloud Architecture', link: '/development/cloud' },
       { text: 'Demo Tour', link: '/development/demo-tour' },
       { text: 'Document Identity', link: '/development/document-identity' },
-      {
-        text: 'Navigation Performance',
-        link: '/development/navigation-performance'
-      },
+      { text: 'Navigation Performance', link: '/development/navigation-performance' },
       { text: 'Page Memory', link: '/development/page-memory' },
       { text: 'Renderer Lifecycle', link: '/development/renderer-lifecycle' },
       { text: 'Renderer Profiler', link: '/development/renderer-profiler' },
@@ -262,10 +223,7 @@ export const cloudSidebar = (): DefaultTheme.SidebarItem[] => [
     items: [
       { text: 'Install and Configure', link: '/cloud/self-hosting/' },
       { text: 'Cloudflare Workers', link: '/cloud/self-hosting/cloudflare' },
-      {
-        text: 'Storage and Email',
-        link: '/cloud/self-hosting/storage-and-email'
-      },
+      { text: 'Storage and Email', link: '/cloud/self-hosting/storage-and-email' },
       { text: 'AI Services', link: '/cloud/self-hosting/ai-services' },
       { text: 'Operations', link: '/cloud/self-hosting/operations' }
     ]

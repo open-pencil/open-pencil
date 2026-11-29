@@ -1,6 +1,6 @@
 ---
 title: Alternatives à Figma comparées
-description: Les alternatives open source et gratuites à Figma côte à côte — OpenPencil, Penpot, Lunacy, Grida, Graphite, Quant-UX, Pencil et Paper — par licence, plateformes, prise en charge des fichiers Figma, usage hors ligne, auto-hébergement et IA.
+description: Les alternatives open source et gratuites à Figma côte à côte — OpenPencil, Penpot, Lunacy, Grida, Graphite, Quant-UX, pen.dev et Paper — par licence, plateformes, prise en charge des fichiers Figma, usage hors ligne, auto-hébergement et IA.
 ---
 
 # Alternatives à Figma comparées
@@ -15,7 +15,7 @@ Les équipes quittent Figma pour des raisons différentes : posséder leurs fich
 | [Grida](https://grida.co)         | Apache 2.0      | macOS, Windows, Linux, web          | Importe les `.fig`                           | —                                  | —                | IA avec crédits ou clé personnelle ; MCP dans les préversions |
 | [Graphite](https://graphite.art)  | Apache 2.0      | Web ; bureau en test                | Non                                          | Oui                                | Inutile          | —                                                  |
 | [Quant-UX](https://quant-ux.com)  | GPL 3.0         | Web                                 | Importe via l’API de Figma                   | Non                                | Oui              | Assistant de design IA                             |
-| [Pencil](./pencil)                | Propriétaire    | macOS, Windows, Linux, web, VS Code | Importe les `.fig`                           | —                                  | Non              | Agents sur le canevas, serveur MCP                 |
+| [pen.dev](./pen-dev)                | Propriétaire    | macOS, Windows, Linux, web, VS Code | Importe les `.fig`                           | —                                  | Non              | Agents sur le canevas, serveur MCP                 |
 | [Paper](./paper)                  | Propriétaire    | macOS, Windows, Linux, web          | Collage depuis Figma                         | —                                  | Non              | Serveur MCP                                        |
 | [Figma](./figma)                  | Propriétaire    | macOS, Windows, web                 | Natif                                        | Fichiers déjà ouverts uniquement   | Non              | Figma AI avec crédits, serveur MCP                 |
 
@@ -29,4 +29,4 @@ Un tiret signifie que la documentation du produit ne le précise pas.
 - **[Grida](https://grida.co)** est un canevas open source pour le design, les images et les présentations, encore au début de son développement.
 - **[Graphite](https://graphite.art)** est un éditeur vectoriel et matriciel open source bâti sur un graphe de nœuds, pour l’illustration et les graphismes procéduraux plutôt que le design d’interface.
 - **[Quant-UX](https://quant-ux.com)** est un outil open source de prototypage et de tests d’utilisabilité.
-- **[Pencil](./pencil)** et **[Paper](./paper)** sont des outils de design commerciaux conçus pour travailler avec des agents de code IA.
+- **[pen.dev](./pen-dev)** et **[Paper](./paper)** sont des outils de design commerciaux conçus pour travailler avec des agents de code IA.
