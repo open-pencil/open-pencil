@@ -14,7 +14,7 @@
 //!     let values = document.properties(&expansion)?;
 //!     for layer in 0..expansion.occurrences.len() as u32 {
 //!         let fields = values.of(layer)?;
-//!         println!("{:?}", fields.name);
+//!         println!("{:?}", fields.name());
 //!     }
 //! }
 //! # Ok::<(), Box<dyn std::error::Error>>(())
