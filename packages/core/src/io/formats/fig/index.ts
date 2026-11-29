@@ -1,4 +1,5 @@
 export { readFigFile, parseFigFile, type ParseFigFileOptions } from './read'
+export { madeLibraryCopiesLocal } from './duplicate-library-copies'
 export {
   exportFigFile,
   exportFigFileStream,

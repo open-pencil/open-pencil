@@ -1,6 +1,17 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 
+const repaired = new WeakSet<SceneGraph>()
+
+/**
+ * Whether opening the document made extra library copies its own, which its file still holds
+ * until it is saved: the app counts that as a change, so the document saves without them.
+ * Remove in 0.19.
+ */
+export function madeLibraryCopiesLocal(graph: SceneGraph): boolean {
+  return repaired.has(graph)
+}
+
 /**
  * Makes the document's own the extra copies it holds of one library style, variable, or
  * collection, as `duplicateResourceIds` in `@open-pencil/fig` names them: OpenPencil 0.17 saved
@@ -10,6 +21,7 @@ import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
  */
 export function makeDuplicateLibraryCopiesLocal(graph: SceneGraph, ids: readonly string[]): void {
   if (ids.length === 0) return
+  repaired.add(graph)
   const styles = sharedStyleLayers(graph)
   for (const id of ids) {
     const collection = graph.variableCollections.get(id)
