@@ -14,6 +14,8 @@ import { parseVariantName } from '@open-pencil/scene-graph/variant-name'
  */
 const LOOK: readonly (keyof SceneNode)[] = [
   'type',
+  // An instance inside is of the component the page names there, however alike another looks.
+  'componentId',
   'visible',
   'opacity',
   'fills',

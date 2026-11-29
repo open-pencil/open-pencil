@@ -174,4 +174,20 @@ describe('instances a page marks', () => {
     expect(fill.width).toBe(80)
     expect(fill.primaryAxisSizing).toBe('FIXED')
   })
+
+  test('stay layers where an instance inside them is of another component than their own', async () => {
+    const icon = (marks: string) =>
+      `<span ${marks} style="display:block;width:8px;height:8px;background:#111"></span>`
+    const tag = (marks: string, inner: string) =>
+      `<div ${marks} style="display:flex;padding:2px;background:#eee">${inner}</div>`
+    const { graph } = await readHTMLDocument(
+      icon('data-op-component="IconA"') +
+        icon('data-op-component="IconB"') +
+        tag('data-op-component="Tag"', icon('data-op-instance="IconA"')) +
+        `<div id="row">${tag('data-op-instance="Tag"', icon('data-op-instance="IconB"'))}${tag('data-op-instance="Tag"', icon('data-op-instance="IconA"'))}</div>`,
+      { components: true }
+    )
+    const types = graph.getChildren(used(graph, 'row').id).map(({ type }) => type)
+    expect(types).toEqual(['FRAME', 'INSTANCE'])
+  })
 })
