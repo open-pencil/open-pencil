@@ -26,7 +26,18 @@ export const COMPONENT_ATTRIBUTES = {
   variant: 'data-op-variant'
 } as const
 
-/** Whether a page marks the element, which then keeps a layer of its own. */
+/** The marks that only say more about another, which an element without that one ignores. */
+const QUALIFIERS: ReadonlySet<string> = new Set([
+  COMPONENT_ATTRIBUTES.behaviour,
+  COMPONENT_ATTRIBUTES.variant
+])
+
+/**
+ * Whether a page marks the element, which then keeps a layer of its own; a `variant` without an
+ * `instance`, or a `behaviour` without a `reka` mark, marks nothing.
+ */
 export function isMarked(element: DesignElement): boolean {
-  return Object.values(COMPONENT_ATTRIBUTES).some((name) => Object.hasOwn(element.attrs, name))
+  return Object.values(COMPONENT_ATTRIBUTES).some(
+    (name) => !QUALIFIERS.has(name) && Object.hasOwn(element.attrs, name)
+  )
 }
