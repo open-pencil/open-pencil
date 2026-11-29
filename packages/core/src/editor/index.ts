@@ -40,6 +40,13 @@ export {
   pickEditorViewState
 } from './state/view'
 export { createDefaultEditorState, createEditor } from './create'
+export {
+  LayerThumbnails,
+  type LayerThumbnailHost,
+  type LayerThumbnailListener,
+  type LayerThumbnailOptions,
+  type LayerThumbnailRequest
+} from './thumbnails/layers'
 export { DEFAULT_VIEWPORT_CHROME, type ViewportInsets } from './viewport/actions'
 export { executeAtomicTool, type AtomicToolOptions } from './history/atomic-tool'
 export { isEmptyDocumentChange, type DocumentChange } from './history/document-change'
