@@ -15,7 +15,7 @@ import { cloneNodeProps, type NodeCloneMode } from './copy'
 import { bindNodeEvents } from './events'
 import { TRANSFORM_FIELDS } from './fields/geometry'
 import { LAYOUT_AFFECTING_KEYS } from './fields/layout'
-import { withGeneratedFrameSize } from './generated'
+import { isGeneratedFrame, withGeneratedFrameSize } from './generated'
 import * as HitTest from './hit-test'
 import { generateId } from './ids'
 import * as Instances from './instances'
@@ -24,8 +24,10 @@ import Matrix from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
 import { updateNodePreview, type NodePreviewObserver } from './preview'
 import type { Color, Rect, Vector } from './primitives'
+import { SharedStyleIndex } from './shared-style-index'
 import { markSourceFieldsEdited } from './source-metadata'
 import { strokeLineChanges } from './strokes'
+import { newTextNameChanges, textNameChanges } from './text/name'
 import { textCacheInvalidationChanges } from './text/picture'
 import { remapCopiedReferences } from './transfer/copied'
 import type {
@@ -36,6 +38,7 @@ import type {
   NodeType,
   SceneGraphEventHandlers,
   SceneNode,
+  SharedStyleType,
   Variable,
   VariableCollection,
   VariableType,
@@ -87,6 +90,7 @@ export class SceneGraph {
   instanceIndex = new Map<string, Set<string>>()
   /** Every connector in the graph, so routing need not scan every layer. */
   connectorIds = new Set<string>()
+  readonly sharedStyleIndex = new SharedStyleIndex(() => this.nodes)
 
   constructor(private readonly idGenerator: () => string = generateId) {
     const root = createDefaultNode(this.idGenerator, 'FRAME', {
@@ -463,6 +467,7 @@ export class SceneGraph {
     node.parentId = parentId
     this.nodes.set(node.id, node)
     if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
+    this.sharedStyleIndex.added(node)
     for (const observer of this.changeObservers) observer.created(node)
     if (node.type === 'INSTANCE' && node.componentId) this.indexInstance(node.componentId, node.id)
     this.emitter.emit('node:created', node)
@@ -475,7 +480,11 @@ export class SceneGraph {
 
   createNode(type: NodeType, parentId: string, overrides: Partial<SceneNode> = {}): SceneNode {
     const node = createDefaultNode(() => this.generateEntityId(), type, overrides)
-    Object.assign(node, strokeLineChanges(node, overrides))
+    Object.assign(
+      node,
+      strokeLineChanges(node, overrides),
+      this.textName(newTextNameChanges(node, overrides), parentId)
+    )
     const parent = this.nodes.get(parentId)
     this.willChangeNode(parent)
     parent?.childIds.push(node.id)
@@ -621,14 +630,39 @@ export class SceneGraph {
     this.applyNodeChanges(node, this.impliedChanges(node, omitBy(changes, isUndefined)))
   }
 
+  /** The node of the shared style with this ID, when the document holds one of `type`. */
+  getSharedStyleNode(styleId: string, type: SharedStyleType): SceneNode | undefined {
+    return this.sharedStyleIndex.styleNode(styleId, type)
+  }
+
+  private styleIndexWillChange(node: SceneNode, changes: Partial<SceneNode>): boolean {
+    return !this.isApplyingLayout && this.sharedStyleIndex.willChange(node, changes)
+  }
+
   /**
-   * `changes` with what they also set: a size from outside layout on a generated frame, and
-   * strokes and the layer's line fields kept in agreement (`strokeLineChanges`).
+   * `changes` with what they also set: a size from outside layout on a generated frame, strokes
+   * and the layer's line fields kept in agreement (`strokeLineChanges`), and the name of a text
+   * layer that follows its text (`textName`).
    */
   private impliedChanges(node: SceneNode, changes: Partial<SceneNode>): Partial<SceneNode> {
     const sized = this.isApplyingLayout ? changes : withGeneratedFrameSize(node, changes)
-    const lines = strokeLineChanges(node, sized)
-    return isEmptyObject(lines) ? sized : { ...sized, ...lines }
+    const implied = {
+      ...strokeLineChanges(node, sized),
+      ...this.textName(textNameChanges(node, sized), node.parentId)
+    }
+    return isEmptyObject(implied) ? sized : { ...sized, ...implied }
+  }
+
+  /**
+   * What a write sets on a text layer's name (`textNameChanges`, `newTextNameChanges`), except while a
+   * document loads with names of its own; in an instance, whose layers take their component's
+   * names, as Figma's do, even with their text overridden; and in a generated frame, such as a
+   * sticky note's body, which keeps its template's name while the frame is named by it.
+   */
+  private textName(named: Partial<SceneNode>, parentId: string | null): Partial<SceneNode> {
+    if (this.isApplyingImportedState || isEmptyObject(named)) return {}
+    const copied = (n: SceneNode) => n.type === 'INSTANCE' || isGeneratedFrame(n)
+    return parentId && this.closest(parentId, copied) ? {} : named
   }
 
   /** Replay captured properties without dropping explicit undefined values or absent keys. */
@@ -683,9 +717,11 @@ export class SceneGraph {
       changes,
       this.scopeDepths.sourceMetadata === 0 && !this.isApplyingDerivedLayout
     )
+    const restyled = this.styleIndexWillChange(node, changes)
     Object.assign(node, changes)
     this.followListBindings(node, changes)
     for (const key of absent) Reflect.deleteProperty(node, key)
+    this.sharedStyleIndex.didChange(node, restyled)
     this.publishNodeUpdate(id, changes)
   }
 
@@ -803,6 +839,7 @@ export class SceneGraph {
 
     if (node.type === 'INSTANCE' && node.componentId) this.unindexInstance(node.componentId, id)
     this.connectorIds.delete(id)
+    this.sharedStyleIndex.removed(node)
     this.nodes.delete(id)
     this.emitter.emit('node:deleted', id, node.parentId)
   }

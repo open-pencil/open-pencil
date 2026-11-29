@@ -52,6 +52,7 @@ import {
 } from '#core/kiwi/fig/session/document-state'
 
 import { narrowToChangedFields, type RecordWriter } from './fields'
+import { addAnimatedSlides, addTransitionSlides } from './slides'
 
 /**
  * The layer whose record holds a layer: itself, or the outermost instance or generated frame it
@@ -280,6 +281,8 @@ function planRecords(
   addSetVariants(graph, changes, add)
   addModeChangeUsers(graph, add)
   addComponentInstances(graph, records, add)
+  addTransitionSlides(graph, changes, add)
+  addAnimatedSlides(graph, changes, add)
   const replaceVariables = changes.changedVariables.size > 0 || changes.collectionsChanged
   if (replaceVariables) addVariableUsers(graph, changes, add)
   const orderKeys = siblingPositions(graph, records)

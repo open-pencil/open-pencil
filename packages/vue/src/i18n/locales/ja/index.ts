@@ -30,14 +30,17 @@ import panels from './panels.json'
 import panelsBehaviours from './panels/behaviours.json'
 import panelsLibraries from './panels/libraries.json'
 import panelsPickers from './panels/pickers.json'
+import panelsTypography from './panels/typography.json'
 import recovery from './recovery.json'
 import rename from './rename.json'
 import settings from './settings.json'
 import shapes from './shapes.json'
+import slides from './slides.json'
 import statuses from './statuses.json'
 import storage from './storage.json'
 import tools from './tools.json'
 import updates from './updates.json'
+import variablesEasing from './variables/easing.json'
 import variablesPanel from './variables/panel.json'
 import variablesTypes from './variables/types.json'
 
@@ -72,14 +75,17 @@ export default {
   'panels/behaviours': panelsBehaviours,
   'panels/libraries': panelsLibraries,
   'panels/pickers': panelsPickers,
+  'panels/typography': panelsTypography,
   recovery,
   rename,
   settings,
   shapes,
+  slides,
   statuses,
   storage,
   tools,
   updates,
+  'variables/easing': variablesEasing,
   'variables/panel': variablesPanel,
   'variables/types': variablesTypes
 } satisfies LocaleTranslations

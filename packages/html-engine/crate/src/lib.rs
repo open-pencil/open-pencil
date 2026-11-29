@@ -3,12 +3,16 @@
 //! fetched by the host: Blitz's requests queue up, the host answers them, and the document is
 //! pumped until nothing is pending.
 
+mod references;
+mod states;
+mod values;
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use blitz_dom::node::SpecialElementData;
-use blitz_dom::{BaseDocument, DocumentConfig, Node, StyleThreading};
+use blitz_dom::{BaseDocument, DocumentConfig, LocalName, Node, QualName, StyleThreading, ns};
 use blitz_html::HtmlDocument;
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request};
 use blitz_traits::shell::{ColorScheme, Viewport};
@@ -17,12 +21,18 @@ use parley::fontique::{Blob, FontInfoOverride, GenericFamily};
 use parley::{FontContext, PositionedLayoutItem};
 use serde_json::{Map, Value, json};
 use style::computed_values::border_collapse::T as BorderCollapse;
-use style::properties::{LonghandId, PropertyDeclarationId};
+use style::properties::{ComputedValues, LonghandId, PropertyDeclarationId};
+use style::selector_parser::PseudoElement;
 use style::servo_arc::Arc as ServoArc;
 use style::stylesheets::{CssRule, Stylesheet};
+use style::values::computed::Length;
 use style::values::generics::font::LineHeight;
+use style::values::generics::svg::SVGPaintKind;
+use style::values::generics::transform::Translate;
 use style::values::specified::box_::DisplayInside;
 use url::{Position, Url};
+
+use references::{Root, Scope};
 
 /// Computed properties the importer reads. Everything else is left out to keep captures small.
 /// Those in `default_styles` are reported only when they differ from their initial value; the
@@ -34,6 +44,7 @@ const PROPERTIES: &[&str] = &[
     "visibility",
     "opacity",
     "z-index",
+    "float",
     "overflow-x",
     "overflow-y",
     "box-sizing",
@@ -126,6 +137,7 @@ const PROPERTIES: &[&str] = &[
     "line-height",
     "letter-spacing",
     "word-spacing",
+    "direction",
     "text-align",
     "text-transform",
     "text-decoration-line",
@@ -274,22 +286,53 @@ pub fn fonts_reset() {
 }
 
 pub fn open(html: &str, base_url: Option<&str>, width: u32, height: u32) {
+    // Stylo keeps `:has()` behind a preference.
+    style_prefs::set_pref!("layout.css.has-selector.enabled", true);
     let net = Arc::new(QueueNet::default());
     let config = DocumentConfig {
         viewport: Some(Viewport::new(width, height, 1.0, ColorScheme::Light)),
         base_url: base_url.map(str::to_owned),
         net_provider: Some(net.clone() as Arc<dyn NetProvider>),
-        font_ctx: Some(FONTS.with_borrow(|ctx| ctx.clone())),
+        font_ctx: Some(FONTS.with_borrow(std::clone::Clone::clone)),
         style_threading: StyleThreading::Sequential,
         ..DocumentConfig::default()
     };
-    let doc = HtmlDocument::from_html(html, config).into_inner();
+    let mut doc = HtmlDocument::from_html(html, config).into_inner();
+    states::force(&mut doc);
     SESSION.set(Some(Session {
         doc,
         net,
         in_flight: HashMap::new(),
         next_id: 0,
     }));
+}
+
+/// Gives the root element exactly these attributes, as another mode of a theme styles the page,
+/// such as `class="dark"`; the next capture shows the same elements restyled.
+pub fn restyle(attributes: &Map<String, Value>) {
+    with_session(|s| {
+        let Some(root) = s.doc.try_root_element().map(|root| root.id) else {
+            return;
+        };
+        let current: Vec<QualName> = s
+            .doc
+            .get_node(root)
+            .and_then(Node::attrs)
+            .map(|attrs| attrs.iter().map(|attr| attr.name.clone()).collect())
+            .unwrap_or_default();
+        let mut mutator = s.doc.mutate();
+        for name in current {
+            if !attributes.contains_key(&*name.local) {
+                mutator.clear_attribute(root, name);
+            }
+        }
+        for (name, value) in attributes {
+            let name = QualName::new(None, ns!(), LocalName::from(name.as_str()));
+            mutator.set_attribute(root, name, value.as_str().unwrap_or_default());
+        }
+        drop(mutator);
+        states::force(&mut s.doc);
+    });
 }
 
 fn with_session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
@@ -318,7 +361,7 @@ pub fn provide(id: u32, resolved_url: &str, bytes: Vec<u8>) {
         if let Some((_, handler)) = s.in_flight.remove(&id) {
             handler.bytes(resolved_url.to_owned(), Bytes::from(bytes));
         }
-    })
+    });
 }
 
 /// Answers a request the host could not fetch. Handlers take no errors, and a stylesheet in
@@ -329,7 +372,7 @@ pub fn fail(id: u32) {
         if let Some((url, handler)) = s.in_flight.remove(&id) {
             handler.bytes(url, Bytes::new());
         }
-    })
+    });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -339,9 +382,16 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> Value {
     json!([x, y, w, h])
 }
 
-/// The computed values of `COMPUTED_PROPERTIES`, such as `auto`, `50%`, `390px`, or `1.5`.
+/// The computed values of `COMPUTED_PROPERTIES`, such as `auto`, `50%`, `390px`, or `1.5`, and
+/// `currentcolor` for an SVG paint that is the element's color, which its resolved value hides.
 fn computed(node: &Node) -> Option<Value> {
     let styles = node.primary_styles()?;
+    let svg = styles.get_inherited_svg();
+    let paints = [("fill", &svg.fill.kind), ("stroke", &svg.stroke.kind)];
+    let current = paints
+        .into_iter()
+        .filter(|(_, kind)| matches!(kind, SVGPaintKind::Color(color) if color.is_currentcolor()))
+        .map(|(name, _)| (name.to_owned(), Value::from("currentcolor")));
     let out: Map<String, Value> = COMPUTED_PROPERTIES
         .iter()
         .map(|id| {
@@ -352,15 +402,34 @@ fn computed(node: &Node) -> Option<Value> {
             };
             (id.name().to_owned(), value.into())
         })
+        .chain(current)
         .collect();
     Some(Value::Object(out))
+}
+
+/// A `translate` that takes a percentage of the element's box, in pixels.
+fn translate_in_pixels(node: &Node) -> Option<String> {
+    let styles = node.primary_styles()?;
+    let Translate::Translate(x, y, z) = &styles.get_box().translate else {
+        return None;
+    };
+    if !x.has_percentage() && !y.has_percentage() {
+        return None;
+    }
+    let size = node.final_layout().size;
+    let x = x.resolve(Length::new(size.width)).px();
+    let y = y.resolve(Length::new(size.height)).px();
+    Some(format!("{x}px {y}px {}px", z.px()))
 }
 
 fn styles(doc: &BaseDocument, node: &Node, local: &[Url]) -> Value {
     let defaults = default_styles();
     let mut out = Map::new();
     for property in PROPERTIES {
-        let value = local_urls(doc.resolved_style_value(node.id, property), local);
+        let mut value = local_urls(doc.resolved_style_value(node.id, property), local);
+        if *property == "translate" {
+            value = translate_in_pixels(node).unwrap_or(value);
+        }
         // Stylo answers a property it does not implement with an empty value.
         if value.is_empty() {
             continue;
@@ -471,10 +540,12 @@ fn default_styles() -> &'static HashMap<&'static str, String> {
     DEFAULTS.get_or_init(|| {
         [
             ("opacity", "1"),
+            ("direction", "ltr"),
             ("z-index", "auto"),
             ("overflow-x", "visible"),
             ("overflow-y", "visible"),
             ("position", "static"),
+            ("float", "none"),
             ("flex-wrap", "nowrap"),
             ("flex-grow", "0"),
             ("flex-shrink", "1"),
@@ -588,6 +659,10 @@ fn lines(node: &Node, origin: (f32, f32)) -> Option<Value> {
                 .iter()
                 .filter_map(|r| Some(r["x"].as_f64()? + r["width"].as_f64()?))
                 .fold(f64::NEG_INFINITY, f64::max);
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "the runs' coordinates are `f32` layout values read back as JSON numbers"
+            )]
             let (x, width) = if left.is_finite() && right.is_finite() {
                 (left as f32, (right - left) as f32)
             } else {
@@ -641,13 +716,21 @@ fn is_table_part(node: &Node) -> bool {
     })
 }
 
+/// What capturing every node of a document needs.
+struct Context {
+    local: Vec<Url>,
+    /// Set when the capture reports which custom properties styles come from.
+    root: Option<Root>,
+}
+
 /// Captures a node and its subtree. `half_gutter` is half the collapsed-border gutter of the
 /// table a row, row group, or cell belongs to: Blitz lays collapsed borders out between the
 /// cells, where CSS gives each cell half of every border it shares (CSS 2.1 §17.6.2), so those
 /// boxes grow by it on each side to be the boxes a browser reports.
 fn capture_node(
     doc: &BaseDocument,
-    local: &[Url],
+    context: &Context,
+    scope: &Scope,
     node: &Node,
     out: &mut Vec<Value>,
     parent: Option<usize>,
@@ -668,7 +751,7 @@ fn capture_node(
     let Some(el) = node.element_data() else {
         // Document, comment, or doctype: walk its children only.
         for &child in &node.children {
-            capture_node(doc, local, &doc.tree()[child], out, parent, None);
+            capture_node(doc, context, scope, &doc.tree()[child], out, parent, None);
         }
         return;
     };
@@ -713,10 +796,17 @@ fn capture_node(
         };
         entry.insert("image".into(), kind.into());
     }
-    entry.insert("style".into(), styles(doc, node, local));
+    entry.insert("style".into(), styles(doc, node, &context.local));
     if let Some(computed) = computed(node) {
         entry.insert("computed".into(), computed);
     }
+    let passed = context.root.as_ref().map(|root| {
+        let (references, passed) =
+            references::of(doc, node, root, scope, &doc.guard().read(), PROPERTIES);
+        entry.insert("references".into(), references);
+        passed
+    });
+    let scope = passed.as_ref().unwrap_or(scope);
 
     if let Some(fragments) = node.inline_fragment_boxes() {
         let root = node
@@ -751,12 +841,13 @@ fn capture_node(
 
     let pseudo = |id: Option<blitz_traits::node_id::NodeId>| id.and_then(|id| doc.get_node(id));
     if let Some(before) = pseudo(el.before) {
-        capture_pseudo(doc, local, before, "::before", out, index);
+        capture_pseudo(doc, context, scope, before, "::before", out, index);
     }
     for &child in &node.children {
         capture_node(
             doc,
-            local,
+            context,
+            scope,
             &doc.tree()[child],
             out,
             Some(index),
@@ -764,41 +855,210 @@ fn capture_node(
         );
     }
     if let Some(after) = pseudo(el.after) {
-        capture_pseudo(doc, local, after, "::after", out, index);
+        capture_pseudo(doc, context, scope, after, "::after", out, index);
     }
+    capture_field_text(doc, context, scope, node, out, index);
+}
+
+/// Where a generated node with no node of its own in the document, such as a field's
+/// `::placeholder`, is numbered: past every node's id, so it is the same in every mode.
+const GENERATED_IDS: u64 = 1 << 40;
+
+/// The text a text field shows: its value, or, while it is empty, its placeholder. Blitz lays
+/// neither out as a node of the document, so the field holds a block of its own for it: a
+/// `::placeholder` styled by the rules that target it, or a `::value` in the field's text style.
+/// The block has the width of the field's content box and one line's height: centered in an
+/// input, at the top of a textarea. It holds no lines.
+fn capture_field_text(
+    doc: &BaseDocument,
+    context: &Context,
+    scope: &Scope,
+    node: &Node,
+    out: &mut Vec<Value>,
+    parent: usize,
+) {
+    let Some(el) = node.element_data() else {
+        return;
+    };
+    let Some(input) = el.text_input_data() else {
+        return;
+    };
+    let value = input.editor.raw_text().to_string();
+    let (tag, pseudo, text) = if value.is_empty() {
+        let placeholder = el.attr(LocalName::from("placeholder")).unwrap_or_default();
+        (
+            "::placeholder",
+            PseudoElement::Placeholder,
+            placeholder.to_owned(),
+        )
+    } else if el.attr(LocalName::from("type")) == Some("password") {
+        // A password shows a bullet for each character, as browsers draw it.
+        let bullets = "\u{2022}".repeat(value.chars().count());
+        (
+            "::value",
+            PseudoElement::ServoTextControlInnerEditor,
+            bullets,
+        )
+    } else {
+        ("::value", PseudoElement::ServoTextControlInnerEditor, value)
+    };
+    if text.is_empty() {
+        return;
+    }
+    let Some(style) = doc.lazy_pseudo_style(node.id, &pseudo) else {
+        return;
+    };
+    let multiline = input.is_multiline;
+    let id = GENERATED_IDS + node.id.as_u64();
+    let layout = node.final_layout();
+    let at = node.absolute_position(0.0, 0.0);
+    let (border, padding) = (layout.border, layout.padding);
+    let content_height =
+        layout.size.height - border.top - border.bottom - padding.top - padding.bottom;
+    // One line centered in an input, and lines from the top of a textarea, which wrap there.
+    let height = line_height(&style).min(content_height);
+    let top = if multiline {
+        0.0
+    } else {
+        (content_height - height) / 2.0
+    };
+    let mut entry = Map::new();
+    entry.insert("id".into(), id.into());
+    entry.insert("parent".into(), parent.into());
+    entry.insert("tag".into(), tag.into());
+    entry.insert(
+        "box".into(),
+        rect(
+            at.x + border.left + padding.left,
+            at.y + border.top + padding.top + top,
+            layout.size.width - border.left - border.right - padding.left - padding.right,
+            height,
+        ),
+    );
+    let mut values = style_values(&style);
+    if let Value::Object(values) = &mut values {
+        values.insert("display".into(), "block".into());
+        if !multiline {
+            values.insert("white-space".into(), "nowrap".into());
+        }
+    }
+    entry.insert("style".into(), values);
+    if let Some(root) = &context.root {
+        let (references, _) = references::of_style(
+            doc,
+            node,
+            &style,
+            root,
+            scope,
+            &doc.guard().read(),
+            PROPERTIES,
+        );
+        entry.insert("references".into(), references);
+    }
+    let index = out.len();
+    out.push(Value::Object(entry));
+    out.push(json!({ "id": id + GENERATED_IDS, "parent": index, "text": text }));
+}
+
+/// The height of one line of a style's text, in pixels: its `line-height`, or 1.2 times its font
+/// size for `normal`, as browsers take it.
+fn line_height(style: &ComputedValues) -> f32 {
+    let font = style.get_font();
+    let size = font.font_size.computed_size().px();
+    match &font.line_height {
+        LineHeight::Normal => size * 1.2,
+        LineHeight::Number(number) => number.0 * size,
+        LineHeight::Length(length) => length.0.px(),
+    }
+}
+
+/// A style's computed values of `PROPERTIES`, for a style no node has, so none are resolved
+/// against a box; those at a fixed initial value are left out, as `styles` leaves them.
+fn style_values(style: &ComputedValues) -> Value {
+    let defaults = default_styles();
+    let mut out = Map::new();
+    for property in PROPERTIES {
+        let Some(id) = references::longhand(property) else {
+            continue;
+        };
+        let value = style.computed_value_to_string(PropertyDeclarationId::Longhand(id));
+        if value.is_empty() || defaults.get(*property).is_some_and(|d| *d == value) {
+            continue;
+        }
+        out.insert((*property).into(), value.into());
+    }
+    Value::Object(out)
 }
 
 fn capture_pseudo(
     doc: &BaseDocument,
-    local: &[Url],
+    context: &Context,
+    scope: &Scope,
     node: &Node,
     tag: &str,
     out: &mut Vec<Value>,
     parent: usize,
 ) {
     let before = out.len();
-    capture_node(doc, local, node, out, Some(parent), None);
+    capture_node(doc, context, scope, node, out, Some(parent), None);
     if let Some(Value::Object(entry)) = out.get_mut(before) {
         entry.insert("tag".into(), tag.into());
     }
 }
 
-pub fn capture() -> String {
+/// A time, in seconds, past the end of any transition or animation iteration a page sets.
+const SETTLED_TIME: f64 = 1_000_000.0;
+
+/// Resolves the document's styles and layout as they settle. A change since the last capture,
+/// such as a mode's restyle, starts the transitions the page declares for it, at time zero; read
+/// then, they would show the styles before the change. Resolving again later ends them, and an
+/// animation that runs once. Stylo moves an animation on by one iteration per resolve, so one
+/// that runs several times is still running.
+fn settle(doc: &mut BaseDocument) {
+    doc.resolve(0.0);
+    if doc.is_animating() {
+        doc.resolve(SETTLED_TIME);
+    }
+}
+
+/// The document laid out; with `references`, also the root's custom properties and, for each
+/// element, the properties whose values come from them.
+pub fn capture(references: bool) -> String {
     with_session(|s| {
         s.doc.handle_messages();
-        s.doc.resolve(0.0);
+        settle(&mut s.doc);
+        let mut root = references
+            .then(|| Root::of(&s.doc, &s.doc.guard().read()))
+            .flatten();
+        let root_styles = s.doc.try_root_element().and_then(|element| {
+            element
+                .primary_styles()
+                .map(|styles| ServoArc::clone(&styles))
+        });
+        if let (Some(root), Some(styles)) = (root.as_mut(), root_styles) {
+            root.type_values(s.doc.stylist_device(), &styles);
+        }
         let doc = &s.doc;
         let mut nodes = Vec::new();
-        let local = local_bases(doc);
-        capture_node(doc, &local, doc.root_node(), &mut nodes, None, None);
+        let context = Context {
+            local: local_bases(doc),
+            root,
+        };
+        let scope = Scope::default();
+        let root = doc.root_node();
+        capture_node(doc, &context, &scope, root, &mut nodes, None, None);
         let (w, h) = doc.viewport().window_size;
         // Values the nodes leave out are these; the host fills them back in.
         let initial: Map<String, Value> = default_styles()
             .iter()
             .map(|(property, value)| ((*property).to_owned(), value.clone().into()))
             .collect();
-        json!({ "engine": "blitz", "viewport": [w, h], "initial": initial, "nodes": nodes })
-            .to_string()
+        let mut out =
+            json!({ "engine": "blitz", "viewport": [w, h], "initial": initial, "nodes": nodes });
+        if let Some(root) = &context.root {
+            out["variables"] = root.to_json();
+        }
+        out.to_string()
     })
 }
 
@@ -844,7 +1104,7 @@ mod abi {
 
     #[unsafe(no_mangle)]
     pub extern "C" fn output_ptr() -> *const u8 {
-        OUTPUT.with_borrow(|out| out.as_ptr())
+        OUTPUT.with_borrow(std::vec::Vec::as_ptr)
     }
 
     /// The decoded font in the output buffer; returns its length.
@@ -855,7 +1115,7 @@ mod abi {
 
     #[unsafe(no_mangle)]
     pub extern "C" fn fonts_reset() {
-        super::fonts_reset()
+        super::fonts_reset();
     }
 
     #[unsafe(no_mangle)]
@@ -894,7 +1154,7 @@ mod abi {
             (!url.is_empty()).then_some(url),
             w,
             h,
-        )
+        );
     }
 
     /// The pending requests as JSON `[[id, url], …]`.
@@ -915,16 +1175,25 @@ mod abi {
             id,
             unsafe { text(url, url_len) },
             unsafe { bytes(data, data_len) }.to_vec(),
-        )
+        );
     }
 
     #[unsafe(no_mangle)]
     pub extern "C" fn fail(id: u32) {
-        super::fail(id)
+        super::fail(id);
+    }
+
+    /// Takes the root element's attributes as a JSON object of strings.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn restyle(ptr: *const u8, len: usize) {
+        let text = unsafe { text(ptr, len) };
+        if let Ok(serde_json::Value::Object(attributes)) = serde_json::from_str(text) {
+            super::restyle(&attributes);
+        }
     }
 
     #[unsafe(no_mangle)]
-    pub extern "C" fn capture() -> usize {
-        set_output(super::capture().into_bytes())
+    pub extern "C" fn capture(references: bool) -> usize {
+        set_output(super::capture(references).into_bytes())
     }
 }
