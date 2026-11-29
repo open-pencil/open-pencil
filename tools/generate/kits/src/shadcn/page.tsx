@@ -27,6 +27,8 @@ const ORDER = [
   'toggle-group',
   'slider',
   'progress',
+  'accordion',
+  'tabs',
   'avatar',
   'alert',
   'card',
