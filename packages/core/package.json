@@ -165,6 +165,11 @@
       "import": "./dist/constants.js",
       "default": "./dist/constants.js"
     },
+    "./shaders": {
+      "types": "./dist/shaders/index.d.ts",
+      "import": "./dist/shaders/index.js",
+      "default": "./dist/shaders/index.js"
+    },
     "./present": {
       "types": "./dist/present/index.d.ts",
       "import": "./dist/present/index.js",
@@ -259,6 +264,7 @@
     "pixelmatch": "^7.2.0",
     "pptxgenjs": "^4.0.1",
     "rbush": "^4.0.1",
+    "shaders": "4.0.4",
     "sucrase": "^3.35.1",
     "svgpath": "^2.6.0",
     "twirlwind": "^0.4.1",

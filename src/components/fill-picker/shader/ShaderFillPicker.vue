@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, type ComponentPublicInstance } from 'vue'
 
+import {
+  loadShaderCatalog,
+  shaderEffectLabel,
+  type ShaderDefinition
+} from '@open-pencil/core/shaders'
 import type { ShaderPreset } from '@open-pencil/scene-graph/shaders'
 import { canDrawShaders } from '@open-pencil/vue/canvas/surface'
 import {
   addShaderEffect,
   DEFAULT_SHADER_EFFECT,
-  loadShaderCatalog,
   moveShaderEffect,
   parseShaderPreset,
   removeShaderEffect,
   setShaderEffectProp,
-  shaderEffectLabel,
-  shaderPresetJSON,
-  type ShaderEffect
+  shaderPresetJSON
 } from '@open-pencil/vue/controls/shader'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { useFlatReorderDrag } from '@open-pencil/vue/shared/drag'
@@ -45,7 +47,7 @@ const common = useMessages('common')
 // Each effect's preview toggles its settings, framed like an effect row's.
 const effectPreviewButton = fillSwatchTrigger({ size: 'md', framed: true }).root()
 
-const catalog = shallowRef<ShaderEffect[]>([])
+const catalog = shallowRef<ShaderDefinition[]>([])
 onMounted(async () => {
   catalog.value = await loadShaderCatalog()
 })
