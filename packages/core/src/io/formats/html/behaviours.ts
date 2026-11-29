@@ -177,6 +177,17 @@ function collectItem(graph: SceneGraph, { controls }: MarkedControls, { node, ty
   if (control?.namespace === namespaceOf(type) && itemsPart(control)) control.items.push(node)
 }
 
+/** Whether a layer is the slot that draws `part` of its control already, as a tab list is. */
+function holdsPart(control: MarkedControl, layer: SceneNode | undefined, part: string): boolean {
+  const id = control.scope.slots.get(part)
+  return (
+    id !== undefined &&
+    layer?.componentPropertyReferences.some(
+      ({ propertyId, field }) => field === 'SLOT_CONTENT' && propertyId === id
+    ) === true
+  )
+}
+
 /** The layout a container takes from the root whose items it holds, as the root laid them out. */
 function laidOutAs(root: SceneNode): Partial<SceneNode> {
   const own: Partial<SceneNode> = { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG', fills: [] }
@@ -229,14 +240,30 @@ function holdSideBySide(
  */
 function holdItems(graph: SceneGraph, control: MarkedControl): void {
   const part = itemsPart(control)
-  if (!part || control.items.length === 0) return
-  const byVariant = groupBy(control.items, (item) => slotOwnerVariant(graph, item) ?? '')
-  for (const items of Object.values(byVariant)) {
-    const parents = new Set(items.map((item) => item.parentId))
+  if (part) holdInSlot(graph, control, part, control.items, 'items')
+}
+
+/**
+ * Holds layers of a control that sit side by side, in each variant, in the slot that draws
+ * `part`: a frame of their own where they were, unless the page marked the one they are in as
+ * that part, as a tab list holds its tabs.
+ */
+function holdInSlot(
+  graph: SceneGraph,
+  control: MarkedControl,
+  part: string,
+  layers: readonly SceneNode[],
+  what: string
+): void {
+  const byVariant = groupBy(layers, (layer) => slotOwnerVariant(graph, layer) ?? '')
+  for (const held of Object.values(byVariant)) {
+    const parents = new Set(held.map((layer) => layer.parentId))
     if (parents.size > 1) {
-      throw new Error(`The items of a ${control.scope.kind} must be side by side in it`)
+      throw new Error(`The ${what} of a ${control.scope.kind} must be side by side in it`)
     }
-    holdSideBySide(graph, control, part, items)
+    const [parentId] = parents
+    if (holdsPart(control, parentId ? graph.getNode(parentId) : undefined, part)) continue
+    holdSideBySide(graph, control, part, held)
   }
 }
 
@@ -256,6 +283,9 @@ function slotOwnerVariant(graph: SceneGraph, node: SceneNode): string | undefine
   return undefined
 }
 
+/** The part a Reka element type names: `Thumb` for `Switch.Thumb`. */
+const partName = (type: string) => type.slice(type.indexOf('.') + 1)
+
 /** Makes a marked part the slot that draws it in its control, named after it. */
 function bindMarkedPart(
   graph: SceneGraph,
@@ -264,15 +294,48 @@ function bindMarkedPart(
   { node, type }: Marked
 ): void {
   const role = rekaRole(type)
-  if (role?.role === 'root' || role?.role === 'frame') return
+  if (role?.role === 'root' || role?.role === 'repeat') return
   // A part of an element the page marks as an instance is the instance's component's.
   if (insideInstance(graph, sources, node)) return
+  // A wrapper with no state of its own, such as an accordion item's header, is a plain frame.
+  if (role?.role === 'frame') {
+    graph.updateNode(node.id, { name: partName(type) })
+    return
+  }
   const control = controlOf(graph, marks, node, type)
   if (!control) return
   if (role?.role !== 'part') throw new Error(`<${type}> is not read from HTML yet`)
   if (node.type !== 'FRAME') throw new Error(`<${type}> needs an element with a box`)
-  graph.updateNode(node.id, { name: type.slice(type.indexOf('.') + 1) })
+  graph.updateNode(node.id, { name: partName(type) })
   bindPart(graph, control.scope, node, role.part)
+}
+
+/**
+ * Holds each control's repeated parts, such as a tab's panels, in the slot of the part that
+ * repeats them, once the parts are bound: a trigger the page puts in its tab list is in it
+ * already, and panels written side by side under the root get a frame of their own.
+ */
+function holdRepeatedParts(
+  graph: SceneGraph,
+  sources: LayerSources,
+  marks: MarkedControls,
+  marked: readonly Marked[]
+): void {
+  const repeated = new Map<MarkedControl, Map<string, SceneNode[]>>()
+  for (const { node, type } of marked) {
+    const role = rekaRole(type)
+    if (role?.role !== 'repeat' || insideInstance(graph, sources, node)) continue
+    const control = controlOf(graph, marks, node, type)
+    if (!control) continue
+    if (node.type !== 'FRAME') throw new Error(`<${type}> needs an element with a box`)
+    graph.updateNode(node.id, { name: partName(type) })
+    const byPart = repeated.get(control) ?? new Map<string, SceneNode[]>()
+    byPart.set(role.container, [...(byPart.get(role.container) ?? []), node])
+    repeated.set(control, byPart)
+  }
+  for (const [control, byPart] of repeated) {
+    for (const [part, layers] of byPart) holdInSlot(graph, control, part, layers, part)
+  }
 }
 
 /**
@@ -292,6 +355,7 @@ export function applyMarkedBehaviours(
   const components = rekaMarked(graph, sources)
   const marks = markedControls(graph, components)
   for (const each of components) bindMarkedPart(graph, sources, marks, each)
+  holdRepeatedParts(graph, sources, marks, components)
   createInstances()
   for (const each of rekaMarked(graph, sources)) collectItem(graph, marks, each)
   for (const control of marks.controls.values()) holdItems(graph, control)

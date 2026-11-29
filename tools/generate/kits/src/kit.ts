@@ -43,6 +43,12 @@ export interface KitInstance {
   variant?: Record<string, KitVariantValue>
 }
 
+/**
+ * The attribute of a part its control shows and hides, which is drawn hidden in its place while
+ * closed, as a browser lays it out once open.
+ */
+export const REVEALED = 'data-kit-revealed'
+
 /** The attribute a use writes its variant in while it depends on what the use renders. */
 export const VARIANT_FROM = 'data-kit-variant-from'
 
@@ -89,11 +95,13 @@ export interface KitMarks {
   set: (name: string, options?: { columns?: number; cell?: KitCell }) => SetProps
   /**
    * Props that make a component a variant with these properties, in `state` when it is one of
-   * them, behaving as the control its Radix root is when `behaviour` binds it.
+   * them, behaving as the control its Radix root is when `behaviour` binds it. `element` names
+   * the Reka UI element it is where its Radix part is drawn as another: a tab trigger with a
+   * selected look of its own is a `Tabs.Tab`.
    */
   variant: (
     properties: Readonly<Record<string, string>>,
-    options?: { state?: KitState; behaviour?: KitBehaviour }
+    options?: { state?: KitState; behaviour?: KitBehaviour; element?: string }
   ) => VariantProps
 }
 
@@ -157,6 +165,7 @@ export interface KitDefinition {
 export function createKitMarks(attributes: {
   set: string
   component: string
+  reka: string
   behaviour: string
   instance: string
   variant: string
@@ -188,8 +197,9 @@ export function createKitMarks(attributes: {
               padding: '16px'
             }
     }),
-    variant(properties, { state, behaviour } = {}) {
+    variant(properties, { state, behaviour, element } = {}) {
       const props: VariantProps = { [attributes.component]: variantName(properties) }
+      if (element) props[attributes.reka] = element
       const forced = state && FORCED[state]
       if (forced) props['data-force-state'] = forced
       if (state === 'Disabled') props.disabled = true

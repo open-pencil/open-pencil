@@ -118,6 +118,20 @@ export const INSTANCES: KitInstances = {
             }
           }
   },
+  // A tab is chosen as its rendered `data-state` says. An accordion's item draws a border as
+  // its place in the accordion does, which a use cannot tell, so examples' items stay layers.
+  tabs: {
+    TabsTrigger: (props) =>
+      unlike(props)
+        ? null
+        : {
+            of: 'Tab',
+            variant: {
+              Selected: { attribute: 'data-state', values: { active: 'On', inactive: 'Off' } },
+              State: state(props)
+            }
+          }
+  },
   label: { Label: () => instance('Label', { Type: 'Default' }) },
   kbd: { Kbd: () => instance('Kbd', { Type: 'Default' }) },
   avatar: {

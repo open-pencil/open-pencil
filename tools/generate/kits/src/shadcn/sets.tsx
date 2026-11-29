@@ -154,6 +154,139 @@ export const SETS: Record<string, (ui: UI, marks: KitMarks) => SetDrawing | SetD
       }
     ]
   },
+  accordion: (ui, { variant, instance }) => {
+    const Accordion = ui('Accordion')
+    const AccordionItem = ui('AccordionItem')
+    const AccordionTrigger = ui('AccordionTrigger')
+    const AccordionContent = ui('AccordionContent')
+    const open = { values: { open: { property: 'Open', on: 'On', off: 'Off' } } }
+    const questions = [
+      ['Is it accessible?', 'Yes. It adheres to the WAI-ARIA design pattern.'],
+      ['Is it styled?', 'Yes. It comes with default styles that match the other components.'],
+      ['Is it animated?', "Yes. It's animated by default, but you can disable it if you prefer."]
+    ]
+    return [
+      {
+        name: 'Accordion Item',
+        // An item is opened by the accordion it is in, so each variant has one of its own that
+        // draws no box. Every item but the last has a border below it.
+        variants: OFF_ON.flatMap((border) =>
+          OFF_ON.map((value) => (
+            <Accordion
+              key={`${border}${value}`}
+              type="single"
+              collapsible
+              className="contents"
+              defaultValue={value === 'On' ? 'item' : undefined}
+            >
+              <AccordionItem
+                value="item"
+                className={border === 'On' ? 'w-80 border-b' : 'w-80'}
+                {...variant({ Border: border, Open: value }, { behaviour: open })}
+              >
+                <AccordionTrigger>{questions[0][0]}</AccordionTrigger>
+                <AccordionContent>{questions[0][1]}</AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          ))
+        )
+      },
+      {
+        variants: [
+          <Accordion
+            key="accordion"
+            type="single"
+            collapsible
+            defaultValue={questions[0][0]}
+            className="w-80"
+            {...variant({ Type: 'Default' }, { behaviour: {} })}
+          >
+            {questions.map(([question, answer], index) => (
+              <AccordionItem
+                key={question}
+                value={question}
+                {...instance('Accordion Item', {
+                  Border: index < questions.length - 1 ? 'On' : 'Off',
+                  Open: index === 0 ? 'On' : 'Off'
+                })}
+              >
+                <AccordionTrigger>{question}</AccordionTrigger>
+                <AccordionContent>{answer}</AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        ]
+      }
+    ]
+  },
+  tabs: (ui, { variant, instance }) => {
+    const Tabs = ui('Tabs')
+    const TabsList = ui('TabsList')
+    const TabsTrigger = ui('TabsTrigger')
+    const TabsContent = ui('TabsContent')
+    const tabs = [
+      ['Account', 'Make changes to your account here.'],
+      ['Password', 'Change your password here.']
+    ]
+    return [
+      {
+        name: 'Tab',
+        rows: [...OFF_ON],
+        cell: { width: 112, height: 48 },
+        // A tab is chosen by the tabs it is in, so each variant has a list of its own that draws
+        // no box, and is a `Tabs.Tab`, a trigger with a selected look of its own.
+        variants: OFF_ON.flatMap((value) =>
+          STATES.map((state) => (
+            <Tabs
+              key={`${value}${state}`}
+              className="contents"
+              defaultValue={value === 'On' ? 'tab' : 'other'}
+            >
+              <TabsList className="contents">
+                <TabsTrigger
+                  value="tab"
+                  className="h-8 flex-none"
+                  {...variant(
+                    { Selected: value, State: state },
+                    { state, behaviour: checked('Selected'), element: 'Tabs.Tab' }
+                  )}
+                >
+                  {tabs[0][0]}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          ))
+        )
+      },
+      {
+        variants: [
+          <Tabs
+            key="tabs"
+            defaultValue={tabs[0][0]}
+            className="w-96"
+            {...variant({ Type: 'Default' }, { behaviour: {} })}
+          >
+            <TabsList>
+              {tabs.map(([tab], index) => (
+                <TabsTrigger
+                  key={tab}
+                  value={tab}
+                  {...instance('Tab', { Selected: index === 0 ? 'On' : 'Off', State: 'Default' })}
+                >
+                  {tab}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            {tabs.map(([tab, panel]) => (
+              <TabsContent key={tab} value={tab}>
+                {panel}
+              </TabsContent>
+            ))}
+          </Tabs>
+        ]
+      }
+    ]
+  },
   button: (ui, { variant }) => {
     const Button = ui('Button')
     return {
