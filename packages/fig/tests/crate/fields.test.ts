@@ -18,6 +18,9 @@ const FIXTURES = [
   'circle-text.fig'
 ]
 
+/** Layers enough that preparing each one inside the last would exhaust the crate's stack. */
+const CHAIN = 5000
+
 /** The unset GUID, which an instance claims to clear a style or a collection's mode with. */
 const UNSET: GUID = { sessionID: 0xffffffff, localID: 0xffffffff }
 
@@ -303,6 +306,29 @@ describe('field values from the Rust reader', () => {
         throw new Error('gold-preview.fig lacks two fill styles with their own paints, or a frame')
       own.styleIdForFill = { guid: other.guid }
       layer.styleIdForFill = { guid: own.guid }
+    })
+    expectSameFields(pages)
+  })
+
+  test('take no style from a long chain of layers naming the next as their fill style', async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { componentOf } = documentOf(records)
+      const frame = records.find(
+        (record) =>
+          record.type === 'FRAME' && !record.styleType && !componentOf(record) && record.guid
+      )
+      if (!frame?.parentIndex) throw new Error('gold-preview.fig places no frame on a page')
+      for (let at = 0; at < CHAIN; at++) {
+        const guid = { sessionID: 77, localID: at + 1 }
+        const next = { sessionID: 77, localID: at + 2 }
+        const parentIndex = { ...frame.parentIndex, position: `~${at}` }
+        records.push({
+          ...structuredClone(frame),
+          guid,
+          parentIndex,
+          styleIdForFill: { guid: next }
+        })
+      }
     })
     expectSameFields(pages)
   })

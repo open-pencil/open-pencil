@@ -19,25 +19,52 @@ pub(super) fn field_of(entry: &VariableDataMapEntry) -> Option<&VariableField> {
         .filter(|field| !matches!(field, VariableField::Unlisted(name) if name.is_empty()))
 }
 
-/// A layer's variable bindings: its legacy map's entries, then its parameter map's, one per
-/// bound field, the later winning in the earlier one's place (`variableConsumptionEntries`).
-pub fn consumption(node: &NodeChange) -> Vec<&VariableDataMapEntry> {
+/// Where a binding is kept: in a layer's parameter map or its legacy map, at an entry.
+#[derive(Clone, Copy)]
+pub struct Binding {
+    pub parameters: bool,
+    pub entry: usize,
+}
+
+/// Where a layer's variable bindings are kept: its legacy map's entries, then its parameter
+/// map's, one per bound field, the later winning in the earlier one's place
+/// (`variableConsumptionEntries`).
+pub fn bindings(node: &NodeChange) -> Vec<Binding> {
     let mut unkeyed = Vec::new();
-    let mut keyed: Vec<(&VariableField, &VariableDataMapEntry)> = Vec::new();
-    let all = entries(node.variable_consumption_map.as_deref())
-        .iter()
-        .chain(entries(node.parameter_consumption_map.as_deref()));
-    for entry in all {
-        match field_of(entry) {
-            Some(field) => match keyed.iter_mut().find(|(key, _)| *key == field) {
-                Some((_, existing)) => *existing = entry,
-                None => keyed.push((field, entry)),
-            },
-            None => unkeyed.push(entry),
+    let mut keyed: Vec<(&VariableField, Binding)> = Vec::new();
+    let maps = [
+        (false, node.variable_consumption_map.as_deref()),
+        (true, node.parameter_consumption_map.as_deref()),
+    ];
+    for (parameters, map) in maps {
+        for (entry, value) in entries(map).iter().enumerate() {
+            let at = Binding { parameters, entry };
+            match field_of(value) {
+                Some(field) => match keyed.iter_mut().find(|(key, _)| *key == field) {
+                    Some((_, existing)) => *existing = at,
+                    None => keyed.push((field, at)),
+                },
+                None => unkeyed.push(at),
+            }
         }
     }
-    unkeyed.extend(keyed.into_iter().map(|(_, entry)| entry));
+    unkeyed.extend(keyed.into_iter().map(|(_, at)| at));
     unkeyed
+}
+
+/// A layer's variable bindings, as `bindings` finds them.
+pub fn consumption(node: &NodeChange) -> Vec<&VariableDataMapEntry> {
+    bindings(node)
+        .into_iter()
+        .map(|Binding { parameters, entry }| {
+            let map = if parameters {
+                &node.parameter_consumption_map
+            } else {
+                &node.variable_consumption_map
+            };
+            &entries(map.as_deref())[entry]
+        })
+        .collect()
 }
 
 /// The parameter map a layer leaves on what it lands on: the bindings below it with its own

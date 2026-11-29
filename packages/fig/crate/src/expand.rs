@@ -190,8 +190,9 @@ impl<'a> Expansion<'a> {
     }
 
     /// Expands a component or an instance on its own, as the reader's `interpretComponent` and
-    /// `interpretInstance` do.
-    pub fn record(index: &'a Index, record: u32) -> Expansion<'a> {
+    /// `interpretInstance` do. `record` must be a position in `index`, as
+    /// `Document::expand_record` checks.
+    pub(crate) fn record(index: &'a Index, record: u32) -> Expansion<'a> {
         Expansion::from(index, record, NONE)
     }
 

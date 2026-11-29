@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use super::{guid_value, maps, records};
 use crate::index::Index;
-use crate::model::{AssetRef, GUID, NodeChange, VariableData, VariableField};
+use crate::model::{AssetRef, GUID, NodeChange, VariableData};
 
 /// How deeply a variable expression may nest (`MAX_EXPRESSION_DEPTH`).
 const MAX_EXPRESSION_DEPTH: u32 = 64;
@@ -141,7 +141,7 @@ impl Resolver<'_, '_> {
     /// its vector's regions, and its overrides, the GUID of the record it names, where the file
     /// has it (`createRecordNormalizer`).
     pub fn resolve(&self, node: &mut NodeChange) {
-        for (parameters, entry) in visible_bindings(node) {
+        for maps::Binding { parameters, entry } in maps::bindings(node) {
             let map = if parameters {
                 node.parameter_consumption_map.as_deref_mut()
             } else {
@@ -211,33 +211,4 @@ impl Resolver<'_, '_> {
             self.resolve(entry);
         }
     }
-}
-
-/// The bindings a record shows, as each one's map and entry: its legacy map's and parameter
-/// map's entries, except one a later entry for the same field replaces
-/// (`variableConsumptionEntries`).
-fn visible_bindings(node: &NodeChange) -> Vec<(bool, usize)> {
-    let mut unkeyed = Vec::new();
-    let mut keyed: Vec<(&VariableField, (bool, usize))> = Vec::new();
-    let maps = [
-        (false, node.variable_consumption_map.as_deref()),
-        (true, node.parameter_consumption_map.as_deref()),
-    ];
-    for (parameters, map) in maps {
-        let entries = map
-            .and_then(|map| map.entries.as_deref())
-            .unwrap_or_default();
-        for (entry, value) in entries.iter().enumerate() {
-            let at = (parameters, entry);
-            match maps::field_of(value) {
-                Some(field) => match keyed.iter_mut().find(|(key, _)| *key == field) {
-                    Some((_, existing)) => *existing = at,
-                    None => keyed.push((field, at)),
-                },
-                None => unkeyed.push(at),
-            }
-        }
-    }
-    unkeyed.extend(keyed.into_iter().map(|(_, at)| at));
-    unkeyed
 }

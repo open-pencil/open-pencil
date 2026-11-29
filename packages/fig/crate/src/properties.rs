@@ -28,7 +28,7 @@ use crate::Error;
 use crate::expand::{
     Expansion, INHERITED, Layer, MODES, SCALED, SIZE, SWAPPED_PAINT, Source, Step,
 };
-use crate::index::{Index, NO_GUID, NONE};
+use crate::index::{Index, NO_GUID, NONE, STYLE};
 use crate::kiwi::{Schema, Span, from_message, from_message_where};
 use crate::model::{
     ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, StyleId, Vector,
@@ -319,12 +319,17 @@ impl<'a> Properties<'a> {
     }
 
     /// The style a reference names, by its GUID or else its library key, prepared
-    /// (`referencedStyle`). A style the file cannot decode names nothing.
+    /// (`referencedStyle`). A style the file cannot decode names nothing, and neither does a
+    /// record that is no style, which is never prepared: a chain of layers naming each other
+    /// would otherwise nest a preparation per layer.
     fn style(&self, reference: &StyleId) -> Option<Rc<NodeChange>> {
         let record = match &reference.guid {
             Some(guid) => self.index.find(guid_of(guid))?,
             None => self.assets.style(reference.asset_ref.as_deref()?)?,
         };
+        if self.index.records[record as usize].flags & STYLE == 0 {
+            return None;
+        }
         self.prepared(record).ok().flatten()
     }
 

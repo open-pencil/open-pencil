@@ -75,6 +75,8 @@ pub const STATE_GROUP: u8 = 2;
 /// A style Figma deleted: it keeps the record for the layers that used it, which show detached,
 /// but it is no layer (`isDeletedStyle`).
 pub const DELETED_STYLE: u8 = 4;
+/// A style: a record with a `styleType`, which a layer's style reference can name.
+pub const STYLE: u8 = 8;
 
 /// One live record.
 pub struct Record {
@@ -897,6 +899,7 @@ impl Index {
                         ty: parsed.ty,
                         flags: if parsed.slot_content { SLOT_CONTENT } else { 0 }
                             | if parsed.state_group { STATE_GROUP } else { 0 }
+                            | if parsed.style { STYLE } else { 0 }
                             | if parsed.style && parsed.soft_deleted {
                                 DELETED_STYLE
                             } else {
