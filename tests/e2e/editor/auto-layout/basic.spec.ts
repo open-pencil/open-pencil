@@ -158,6 +158,20 @@ test('padding controls set horizontal and vertical padding pairs', async () => {
   canvas.assertNoErrors()
 })
 
+test('padding fields are named by the padding they set', async () => {
+  await selectFrame()
+
+  const layout = propertySection(page, 'Auto layout')
+  for (const name of ['Horizontal padding', 'Vertical padding'])
+    await expect(layout.getByRole('spinbutton', { name, exact: true })).toBeVisible()
+  await layout.getByRole('button', { name: 'Individual padding' }).click()
+  for (const side of ['Top', 'Right', 'Bottom', 'Left'])
+    await expect(
+      layout.getByRole('spinbutton', { name: `${side} padding`, exact: true })
+    ).toBeVisible()
+  canvas.assertNoErrors()
+})
+
 test('size dropdown adds and removes min width', async () => {
   await selectFrame()
 
