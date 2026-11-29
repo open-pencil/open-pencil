@@ -8,10 +8,14 @@ import { parse as parseYAML } from 'yaml'
 import { resolveWorkspaceRoot } from '@open-pencil/package-artifacts-tools/workspace'
 
 import type { KitDoc, KitSources } from '../kit'
-import { SHADCN_CLI, SHADCN_COMPONENTS, SHADCN_DOCS } from './components'
+import { SHADCN_BLOCKS, SHADCN_CLI, SHADCN_COMPONENTS, SHADCN_DOCS } from './components'
 
 /** What the cached project was installed with, which must match for it to be used again. */
-const stampSchema = v.object({ installer: v.string(), components: v.array(v.string()) })
+const stampSchema = v.object({
+  installer: v.string(),
+  components: v.array(v.string()),
+  blocks: v.optional(v.array(v.string()), [])
+})
 
 /** The front matter of a component's documentation page. */
 const frontMatterSchema = v.object({
@@ -35,7 +39,8 @@ async function installed(cache: string): Promise<boolean> {
   return (
     parsed.success &&
     parsed.output.installer === SHADCN_CLI &&
-    parsed.output.components.join(',') === SHADCN_COMPONENTS.join(',')
+    parsed.output.components.join(',') === SHADCN_COMPONENTS.join(',') &&
+    parsed.output.blocks.join(',') === Object.keys(SHADCN_BLOCKS).join(',')
   )
 }
 
@@ -72,7 +77,11 @@ async function install(cache: string): Promise<void> {
   try {
     await shadcn(parent, ['init', '-t', 'vite', '-b', 'radix', '-p', 'nova', '--no-monorepo'])
     const app = join(parent, 'app')
-    const items = [...SHADCN_COMPONENTS, ...SHADCN_COMPONENTS.map(exampleModule)]
+    const items = [
+      ...SHADCN_COMPONENTS,
+      ...SHADCN_COMPONENTS.map(exampleModule),
+      ...Object.keys(SHADCN_BLOCKS)
+    ]
     await shadcn(app, ['add', ...items, '--overwrite'])
     const docs = Object.fromEntries(
       await Promise.all(SHADCN_COMPONENTS.map(async (name) => [name, await fetchDoc(name)]))
@@ -80,7 +89,11 @@ async function install(cache: string): Promise<void> {
     await Bun.write(join(app, DOCS), JSON.stringify(docs, null, 2))
     await Bun.write(
       join(app, STAMP),
-      JSON.stringify({ installer: SHADCN_CLI, components: SHADCN_COMPONENTS })
+      JSON.stringify({
+        installer: SHADCN_CLI,
+        components: SHADCN_COMPONENTS,
+        blocks: Object.keys(SHADCN_BLOCKS)
+      })
     )
     await rm(cache, { recursive: true, force: true })
     await rename(app, cache)
@@ -105,12 +118,21 @@ export async function shadcnSources(): Promise<KitSources> {
   return {
     root: cache,
     stylesheet: join(src, 'index.css'),
-    modules: Object.fromEntries(
-      SHADCN_COMPONENTS.flatMap((name) => [
-        [name, join(src, 'components/ui', `${name}.tsx`)],
-        [exampleModule(name), join(src, 'components', `${exampleModule(name)}.tsx`)]
-      ])
-    ),
+    modules: {
+      ...Object.fromEntries(
+        SHADCN_COMPONENTS.flatMap((name) => [
+          [name, join(src, 'components/ui', `${name}.tsx`)],
+          [exampleModule(name), join(src, 'components', `${exampleModule(name)}.tsx`)]
+        ])
+      ),
+      // The blocks' own components, and the sidebar they lay out with.
+      ...Object.fromEntries(
+        Object.values(SHADCN_BLOCKS)
+          .flat()
+          .map((name) => [name, join(src, 'components', `${name}.tsx`)])
+      ),
+      sidebar: join(src, 'components/ui/sidebar.tsx')
+    },
     aliases: { '@': src },
     // The examples are written for Next.js, whose link and image render plain elements here.
     standIns: { 'next/link': "export default 'a'", 'next/image': "export default 'img'" },

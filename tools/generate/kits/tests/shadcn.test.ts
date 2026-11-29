@@ -100,6 +100,20 @@ describe('the shadcn/ui kit', () => {
     expect(dialog.opacity).toBe(1)
   })
 
+  test("draws blocks as screens built from instances of the kit's components", () => {
+    const page = graph.getPages().find(({ name }) => name === 'Blocks')
+    if (!page) throw new Error('No Blocks page')
+    const used = new Set(
+      graph.flattenTree(page.id).flatMap(({ node }) => {
+        const main = node.type === 'INSTANCE' ? graph.getNode(node.componentId ?? '') : undefined
+        if (!main) return []
+        const owner = main.parentId ? graph.getNode(main.parentId) : undefined
+        return [owner?.type === 'COMPONENT_SET' ? owner.name : main.name]
+      })
+    )
+    for (const name of ['Button', 'Input']) expect(used).toContain(name)
+  })
+
   test('leaves components without a Radix root as they are', () => {
     expect(readBehaviour(set('Button'))).toBeNull()
   })
@@ -107,7 +121,7 @@ describe('the shadcn/ui kit', () => {
   test('puts each component on a page of its own, after a cover', () => {
     const pages = graph.getPages().map(({ name }) => name)
     expect(pages.slice(0, 4)).toEqual(['Cover', 'Foundations', 'Button', 'Badge'])
-    expect(pages).toHaveLength(39)
+    expect(pages).toHaveLength(40)
     const switchPage = graph.getPages().find(({ name }) => name === 'Switch')
     const texts = switchPage
       ? graph
