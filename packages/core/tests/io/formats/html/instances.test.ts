@@ -117,4 +117,46 @@ describe('instances a page marks', () => {
       page(`<button data-op-instance="Toggle" style="${BUTTON}">B</button>`)
     ).rejects.toThrow('The page marks an instance of Toggle, which it marks no component')
   })
+
+  test('stay layers where they lay out what they hold otherwise than their component', async () => {
+    const graph = await page(
+      `<div id="row"><button data-op-instance="Button" data-op-variant="Variant=Primary" style="${BUTTON};${LOOKS.Primary};padding-left:20px">Button</button></div>`
+    )
+    const [plain] = graph.getChildren(used(graph, 'row').id)
+    expect(plain.type).toBe('FRAME')
+  })
+
+  test('stay layers where their text styles a run otherwise than their component', async () => {
+    const note = (marks: string, text: string) =>
+      `<p ${marks} style="font:14px sans-serif;background:#eee">${text}</p>`
+    const { graph } = await readHTMLDocument(
+      `${note('data-op-component="Note"', 'Go now')}<div id="row">${note('data-op-instance="Note"', 'Go <b>now</b>')}${note('data-op-instance="Note"', 'Go now')}</div>`,
+      { components: true }
+    )
+    const types = graph.getChildren(used(graph, 'row').id).map(({ type }) => type)
+    expect(types).toEqual(['FRAME', 'INSTANCE'])
+  })
+
+  test('keep the size the page fixes a layer inside them at when their component changes', async () => {
+    const bar = (marks: string, width: number) =>
+      `<div ${marks} style="display:flex;padding:2px;background:#eee"><div style="width:${width}px;height:4px;background:#111"></div></div>`
+    const { graph } = await readHTMLDocument(
+      `${bar('data-op-component="Bar"', 40)}<div id="row">${bar('data-op-instance="Bar"', 80)}</div>`,
+      { components: true }
+    )
+    const [instance] = graph.getChildren(used(graph, 'row').id)
+    expect(instance.type).toBe('INSTANCE')
+    graph.syncInstances(instance.componentId ?? '')
+    const [fill] = graph.getChildren(instance.id)
+    expect(fill.width).toBe(80)
+  })
+
+  test('name a component the page marks inside an instance another replaces', async () => {
+    const inner = `<span data-op-instance="Toggle">Button</span>`
+    await expect(
+      page(
+        `<div id="row">${button('Primary', 'data-op-instance="Button" data-op-variant="Variant=Primary"', inner)}</div>`
+      )
+    ).rejects.toThrow('The page marks an instance of Toggle, which it marks no component')
+  })
 })

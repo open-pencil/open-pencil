@@ -42,4 +42,13 @@ describe('box styles', () => {
     const set = [...graph.getAllNodes()].find((node) => node.name === 'Pair')
     expect(set?.type).toBe('COMPONENT_SET')
   })
+
+  test('a variant mark without an instance mark leaves inline text as it is', async () => {
+    const { graph } = await readHTMLDocument(
+      `<p style="font:14px sans-serif">Hi <span data-op-variant="Size=Small">there</span></p>`,
+      { components: true }
+    )
+    const text = [...graph.getAllNodes()].find((node) => node.type === 'TEXT')
+    expect(text?.text).toBe('Hi there')
+  })
 })

@@ -86,10 +86,32 @@ function insideInstance(graph: SceneGraph, sources: LayerSources, node: SceneNod
   return false
 }
 
+/**
+ * Refuses a set some of whose variants mark the control's root and some not, or some opt it in
+ * with a behaviour and some not; a set marked as the root itself holds no root marks below it.
+ */
+function requireEveryVariant(graph: SceneGraph, { controls, passive }: MarkedControls) {
+  const roots = new Map<string, number>()
+  return {
+    count(owner: SceneNode, node: SceneNode) {
+      if (node !== owner) roots.set(owner.id, (roots.get(owner.id) ?? 0) + 1)
+    },
+    check() {
+      for (const [ownerId, count] of roots) {
+        const owner = graph.getNode(ownerId)
+        const both = controls.has(ownerId) && passive.has(ownerId)
+        if (owner && (both || count !== graph.getChildren(ownerId).length))
+          throw new Error(`The variants of ${owner.name} mark different controls or bindings`)
+      }
+    }
+  }
+}
+
 /** The controls the marked roots of components make, as `MarkedControls` says. */
 function markedControls(graph: SceneGraph, marked: readonly Marked[]): MarkedControls {
   const controls = new Map<string, MarkedControl>()
   const passive = new Set<string>()
+  const variants = requireEveryVariant(graph, { controls, passive })
   for (const { node, element, type } of marked) {
     const role = rekaRole(type)
     if (!role) throw new Error(`<${type}> is no Reka UI element`)
@@ -97,6 +119,7 @@ function markedControls(graph: SceneGraph, marked: readonly Marked[]): MarkedCon
     if (role.role !== 'root' || isInstance(element)) continue
     const owner = behaviourOwner(graph, node)
     if (!owner) throw new Error(`<${type}> must be marked as a component too`)
+    variants.count(owner, node)
     if (!Object.hasOwn(element.attrs, COMPONENT_ATTRIBUTES.behaviour)) {
       passive.add(owner.id)
       continue
@@ -114,6 +137,7 @@ function markedControls(graph: SceneGraph, marked: readonly Marked[]): MarkedCon
       items: []
     })
   }
+  variants.check()
   return { controls, passive }
 }
 

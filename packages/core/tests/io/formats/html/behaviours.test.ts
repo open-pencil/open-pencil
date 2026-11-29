@@ -108,6 +108,29 @@ describe('controls a page marks with Reka UI elements', () => {
     ).rejects.toThrow('The variants of Switch mark different controls or bindings')
   })
 
+  test('refuse a set where only some variants mark the control', async () => {
+    const off = switchVariant('Off')
+    const on = switchVariant('On')
+      .replace('data-op-reka="Switch.Root"', '')
+      .replace(`data-op-behaviour='{"values":{"value":"State"}}'`, '')
+    await expect(
+      readHTMLDocument(`<div data-op-component-set="Switch">${off}${on}</div>`, {
+        components: true
+      })
+    ).rejects.toThrow('The variants of Switch mark different controls or bindings')
+  })
+
+  test('refuse a part that is a slot already', async () => {
+    const slotted = (state: 'Off' | 'On') =>
+      switchVariant(state).replace('class="thumb"', 'class="thumb" data-op-slot="Content"')
+    await expect(
+      readHTMLDocument(
+        `<div data-op-component-set="Switch">${slotted('Off')}${slotted('On')}</div>`,
+        { components: true }
+      )
+    ).rejects.toThrow('<thumb> is a slot already')
+  })
+
   test('make a group of instances of a control its items, held as a slot of their own', async () => {
     const { graph } = await readHTMLDocument(radioGroups(radioGroup('Type=Default', COLUMN)), {
       components: true
