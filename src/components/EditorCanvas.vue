@@ -303,10 +303,12 @@ const { isMobile } = useViewportKind()
 // An overview of the page, as editing chrome: hidden with the interface and where nothing is edited.
 const minimapShown = computed(
   () =>
+    appRuntimeConfig.showMinimap &&
     appPreferences.value.navigation.showMinimap &&
     store.state.showUI &&
     !isMobile.value &&
-    paneProfile.value.editChrome
+    paneProfile.value.editChrome &&
+    paneProfile.value.minimap
 )
 
 const eyedropperLoupe = useEyedropperLoupe(store, canvasRef, () => isActivePane.value)

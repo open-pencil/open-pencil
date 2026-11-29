@@ -77,6 +77,7 @@
   "renameSelection": "Переименовать выделение…",
   "rulers": "Линейки",
   "minimap": "Мини-карта",
+  "hideMinimap": "Скрыть мини-карту",
   "pixelGrid": "Пиксельная сетка",
   "settings": "Настройки…",
   "variables": "Переменные…",

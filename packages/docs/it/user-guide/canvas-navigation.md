@@ -44,7 +44,7 @@ Ogni pagina ricorda dove ti trovavi l’ultima volta che l’hai vista.
 
 ## Vedere tutta la pagina
 
-Attiva **Visualizza › Minimappa**, o **Minimappa** nel menu dello zoom, per avere una panoramica della pagina nell’angolo della canvas. Il rettangolo blu mostra la parte che stai guardando.
+La minimappa nell’angolo della canvas mostra tutta la pagina, e il rettangolo blu la parte che stai guardando. Per nasconderla, fai clic destro e scegli **Nascondi minimappa**; **Visualizza › Minimappa**, o **Minimappa** nel menu dello zoom, la fa ricomparire.
 
 - Fai clic su un punto della minimappa per andarci.
 - Trascina il rettangolo per spostarti.

@@ -44,7 +44,7 @@ Cada página recuerda dónde estabas la última vez que la viste.
 
 ## Ver toda la página
 
-Activa **Ver › Minimapa**, o **Minimapa** en el menú de zoom, para tener una vista general de la página en la esquina del lienzo. El rectángulo azul muestra la parte que estás viendo.
+El minimapa en la esquina del lienzo muestra toda la página, y el rectángulo azul la parte que estás viendo. Para ocultarlo, haz clic derecho en él y elige **Ocultar minimapa**; **Ver › Minimapa**, o **Minimapa** en el menú de zoom, lo vuelve a mostrar.
 
 - Haz clic en un punto del minimapa para ir allí.
 - Arrastra el rectángulo para moverte.

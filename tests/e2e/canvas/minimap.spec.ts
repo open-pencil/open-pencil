@@ -48,24 +48,19 @@ function viewCenter(page: Page) {
   })
 }
 
-test('View › Minimap shows the page and moves the canvas from it', async ({ page }) => {
+test('the minimap shows the page and moves the canvas from it', async ({ page }) => {
   const canvas = new CanvasHelper(page)
-  await page.goto('/?test')
+  // Test runs leave the minimap out of their captures unless asked for it.
+  await page.goto('/?test&minimap')
   await canvas.waitForInit()
   await addScreens(page)
 
   const minimap = page.getByTestId('canvas-minimap')
-  await expect(minimap).toHaveCount(0)
-
-  const view = await openAppMenu(page, 'View')
-  const toggle = view.getByRole('menuitemcheckbox', { name: 'Minimap' })
-  await expect(toggle).toHaveAttribute('aria-checked', 'false')
-  await toggle.click()
   await expect(minimap).toBeVisible()
 
   // Pressing the last screen on the map centres the canvas on it.
   const box = expectDefined(await minimap.boundingBox(), 'minimap bounds')
-  await page.mouse.click(box.x + box.width - 24, box.y + box.height / 2)
+  await page.mouse.click(box.x + box.width - 12, box.y + box.height / 2)
   const lastScreen = (SCREEN.count - 1) * (SCREEN.width + SCREEN.gap)
   await expect.poll(async () => (await viewCenter(page)).x).toBeGreaterThan(lastScreen)
 
@@ -84,7 +79,43 @@ test('View › Minimap shows the page and moves the canvas from it', async ({ pa
   expect(after.x).toBeLessThan(before.x - SCREEN.width)
   expect(after.y).toBeCloseTo(before.y, 0)
 
-  await (await openAppMenu(page, 'View')).getByRole('menuitemcheckbox', { name: 'Minimap' }).click()
+  canvas.assertNoErrors()
+})
+
+test('the minimap hides from its own menu and comes back from View', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test&minimap')
+  await canvas.waitForInit()
+  await addScreens(page)
+
+  const minimap = page.getByTestId('canvas-minimap')
+  await minimap.click({ button: 'right' })
+  const hide = page.getByRole('menuitem', { name: 'Hide minimap' })
+  await expect(hide).toBeVisible()
+  // The canvas's own menu stays closed: the minimap answers its right-click.
+  await expect(page.getByTestId('context-paste')).toHaveCount(0)
+  await hide.click()
+  await expect(minimap).toHaveCount(0)
+
+  const toggle = (await openAppMenu(page, 'View')).getByRole('menuitemcheckbox', {
+    name: 'Minimap'
+  })
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await toggle.click()
+  await expect(minimap).toBeVisible()
+
+  canvas.assertNoErrors()
+})
+
+test('a deck has no minimap: it moves slide by slide from its filmstrip', async ({ page }) => {
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test&minimap')
+  await canvas.waitForInit()
+  await addScreens(page)
+  const minimap = page.getByTestId('canvas-minimap')
+  await expect(minimap).toBeVisible()
+
+  await page.evaluate(() => window.openPencil?.getStore?.().setDocumentKind('slides'))
   await expect(minimap).toHaveCount(0)
 
   canvas.assertNoErrors()

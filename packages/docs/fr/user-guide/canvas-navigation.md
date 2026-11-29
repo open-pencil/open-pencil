@@ -44,7 +44,7 @@ Chaque page se souvient de l’endroit où vous étiez la dernière fois que vou
 
 ## Voir toute la page
 
-Activez **Affichage › Minicarte**, ou **Minicarte** dans le menu du zoom, pour garder un aperçu de la page dans le coin du canevas. Le rectangle bleu montre la partie que vous regardez.
+La minicarte dans le coin du canevas montre toute la page, et le rectangle bleu la partie que vous regardez. Pour la masquer, faites un clic droit dessus et choisissez **Masquer la minicarte** ; **Affichage › Minicarte**, ou **Minicarte** dans le menu du zoom, la réaffiche.
 
 - Cliquez sur un point de la minicarte pour vous y rendre.
 - Faites glisser le rectangle pour vous déplacer.

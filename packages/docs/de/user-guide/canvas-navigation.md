@@ -44,7 +44,7 @@ Jede Seite merkt sich, wo du beim letzten Mal warst.
 
 ## Die ganze Seite überblicken
 
-Schalte **Ansicht › Minikarte** oder **Minikarte** im Zoom-Menü ein, um eine Übersicht der Seite in der Ecke der Canvas zu sehen. Das blaue Rechteck zeigt den Bereich, den du gerade siehst.
+Die Minikarte in der Ecke der Canvas zeigt die ganze Seite, das blaue Rechteck den Bereich, den du gerade siehst. Zum Ausblenden klicke sie mit der rechten Maustaste an und wähle **Minikarte ausblenden**; **Ansicht › Minikarte** oder **Minikarte** im Zoom-Menü holt sie zurück.
 
 - Klicke auf eine Stelle der Minikarte, um dorthin zu springen.
 - Ziehe das Rechteck, um dich zu bewegen.

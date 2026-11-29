@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useDebounceFn, useDevicePixelRatio, useElementSize } from '@vueuse/core'
+import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { EditorState } from '@open-pencil/core'
@@ -20,6 +21,10 @@ import {
   thumbnailSize,
   viewportBounds
 } from '@/app/editor/canvas/minimap/geometry'
+import { setMinimapShown } from '@/app/settings/preferences/apply'
+import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
+import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
+import { useMenuUI } from '@/components/ui/menu/menu'
 
 import { useMinimapThumbnails } from './useMinimapThumbnails'
 
@@ -35,6 +40,7 @@ const SETTLE_MS = 400
 
 const store = useEditorStore()
 const menuText = useMessages('menu')
+const menu = useMenuUI({ content: 'min-w-40' })
 const { width: areaWidth, height: areaHeight } = useElementSize(() => area)
 const { pixelRatio } = useDevicePixelRatio()
 
@@ -227,39 +233,51 @@ function onWheel(event: WheelEvent) {
 </script>
 
 <template>
-  <div
-    v-if="shown"
-    data-test-id="canvas-minimap"
-    data-canvas-obstacle
-    role="img"
-    :aria-label="menuText.minimap"
-    class="absolute inset-e-3 bottom-3 z-10 cursor-pointer touch-none overflow-hidden rounded-lg bg-panel select-none"
-    :class="
-      lightPage
-        ? 'shadow-[0_0_0_1px_rgb(0_0_0/0.1),0_2px_6px_rgb(0_0_0/0.08)]'
-        : 'shadow-(--floating-bar-shadow)'
-    "
-    :style="{ width: `${size.width}px`, height: `${size.height}px` }"
-    @pointerdown="onPointerDown"
-    @pointermove="onPointerMove"
-    @pointerup="endDrag"
-    @pointercancel="endDrag"
-    @lostpointercapture="endDrag"
-    @wheel.prevent="onWheel"
-    @dblclick="store.zoomToFit()"
-    @contextmenu.stop.prevent
-  >
-    <!-- A canvas keeps the color space of its first drawing, so another one takes a new canvas. -->
-    <canvas
-      ref="map"
-      :key="store.state.documentColorSpace"
-      class="absolute inset-0 size-full"
-      aria-hidden="true"
-    />
-    <div
-      data-test-id="canvas-minimap-viewport"
-      class="pointer-events-none absolute inset-s-0 top-0 rounded-sm border-2 border-accent bg-accent/10"
-      :style="viewportStyle"
-    />
-  </div>
+  <AppContextMenuRoot v-if="shown" :modal="false">
+    <AppContextMenuTrigger as-child>
+      <!-- Its own right-click menu, in place of the canvas's (`data-canvas-overlay`). -->
+      <div
+        data-test-id="canvas-minimap"
+        data-canvas-obstacle
+        data-canvas-overlay="minimap"
+        role="img"
+        :aria-label="menuText.minimap"
+        class="absolute inset-e-3 bottom-3 z-10 cursor-pointer touch-none overflow-hidden rounded-lg bg-panel select-none"
+        :class="
+          lightPage
+            ? 'shadow-[0_0_0_1px_rgb(0_0_0/0.1),0_2px_6px_rgb(0_0_0/0.08)]'
+            : 'shadow-(--floating-bar-shadow)'
+        "
+        :style="{ width: `${size.width}px`, height: `${size.height}px` }"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="endDrag"
+        @pointercancel="endDrag"
+        @lostpointercapture="endDrag"
+        @wheel.prevent="onWheel"
+        @dblclick="store.zoomToFit()"
+        @contextmenu.stop
+      >
+        <!-- A canvas keeps the color space of its first drawing, so another one takes a new canvas. -->
+        <canvas
+          ref="map"
+          :key="store.state.documentColorSpace"
+          class="absolute inset-0 size-full"
+          aria-hidden="true"
+        />
+        <div
+          data-test-id="canvas-minimap-viewport"
+          class="pointer-events-none absolute inset-s-0 top-0 rounded-sm border-2 border-accent bg-accent/10"
+          :style="viewportStyle"
+        />
+      </div>
+    </AppContextMenuTrigger>
+    <ContextMenuPortal>
+      <ContextMenuContent :class="menu.content">
+        <ContextMenuItem :class="menu.item" @select="setMinimapShown(false)">
+          {{ menuText.hideMinimap }}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenuPortal>
+  </AppContextMenuRoot>
 </template>
