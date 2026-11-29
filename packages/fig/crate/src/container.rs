@@ -80,8 +80,13 @@ fn decompress(chunk: &[u8]) -> Result<Vec<u8>, Error> {
     if !chunk.starts_with(&ZSTD_MAGIC) {
         return inflate(chunk);
     }
-    zrip::decompress_with_limit(chunk, MAX_DECOMPRESSED).map_err(|error| match error {
-        zrip::DecompressError::OutputTooSmall => Error::TooLarge,
+    decode_within(chunk, MAX_DECOMPRESSED)
+}
+
+/// Every Zstandard frame in the chunk, in order, up to `limit` bytes in all.
+fn decode_within(chunk: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
+    zrip_decode::decompress_with_limit(chunk, limit).map_err(|error| match error {
+        zrip_core::DecompressError::OutputTooSmall => Error::TooLarge,
         _ => Error::Decompress,
     })
 }
@@ -157,4 +162,37 @@ fn is_likely_asset(name: &[u8]) -> bool {
     [b".png".as_slice(), b".jpg", b".json"]
         .iter()
         .any(|suffix| lower.ends_with(suffix))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(byte: u8, length: usize) -> Vec<u8> {
+        zrip_encode::compress(&vec![byte; length], 1).unwrap()
+    }
+
+    #[test]
+    fn decodes_every_frame_of_a_chunk_in_order() {
+        let chunk = [frame(b'a', 600), frame(b'b', 600)].concat();
+        let message = decode_within(&chunk, 1200).unwrap();
+        assert_eq!(message, [vec![b'a'; 600], vec![b'b'; 600]].concat());
+    }
+
+    #[test]
+    fn refuses_frames_that_decode_past_the_limit() {
+        assert_eq!(
+            decode_within(&frame(b'a', 1201), 1200),
+            Err(Error::TooLarge)
+        );
+        let chunk = [frame(b'a', 600), frame(b'b', 601)].concat();
+        assert_eq!(decode_within(&chunk, 1200), Err(Error::TooLarge));
+    }
+
+    #[test]
+    fn refuses_a_damaged_frame() {
+        let mut chunk = frame(b'a', 600);
+        chunk.truncate(chunk.len() - 4);
+        assert_eq!(decode_within(&chunk, 1200), Err(Error::Decompress));
+    }
 }

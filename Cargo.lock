@@ -3767,7 +3767,9 @@ dependencies = [
  "serde",
  "serde_bytes",
  "serde_json",
- "zrip",
+ "zrip-core",
+ "zrip-decode",
+ "zrip-encode",
 ]
 
 [[package]]
@@ -8325,17 +8327,6 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[package]]
-name = "zrip"
-version = "0.8.31"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3451f705b66207cab69fefc75eacbd132ce4f79b794dd46e1bbbc090ab8e625"
-dependencies = [
- "zrip-core",
- "zrip-decode",
- "zrip-encode",
-]
 
 [[package]]
 name = "zrip-core"
