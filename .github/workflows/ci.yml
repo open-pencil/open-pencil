@@ -245,7 +245,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud'
     # The desktop crate's unit tests build Tauri's dependencies, minutes on a cold cache.
-    timeout-minutes: 20
+    timeout-minutes: 30
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/open-pencil/native-contracts-ci@sha256:64e6b1b50a988c1cefe2b69ac9d58076fd743b18391fa2dbd1d153eba2be9521
@@ -255,6 +255,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The merge commit and its first parent, the base the mutation check diffs against.
+          fetch-depth: 2
           persist-credentials: false
 
       # The image has no Rust: rustup alone, which installs the toolchain rust-toolchain.toml pins.
@@ -285,6 +287,22 @@ jobs:
       # Linux is where the desktop crate's GTK and WebKitGTK code compiles and is linted.
       - name: Check the desktop crate's formatting, lints, and unit tests
         run: bun run check:rust:desktop
+
+      # The image runs as root over a checkout the runner's user owns, which git refuses as
+      # dubious ownership; checkout trusts it only for its own git calls.
+      - name: Trust the checkout inside the image
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-mutants@27.1.0
+
+      # Fails when a unit test misses a mutation of the lines this change makes (.cargo/mutants.toml).
+      - name: Mutate the desktop lines this change makes
+        timeout-minutes: 15
+        env:
+          MUTANTS_BASE: HEAD^1
+        run: bun run check:rust:mutants
 
   rust-crates:
     name: Rust crates

@@ -1011,6 +1011,12 @@
     "tools/dev/navigation-benchmark": {
       "name": "@open-pencil/navigation-benchmark-tools",
     },
+    "tools/dev/rust-mutants": {
+      "name": "@open-pencil/rust-mutants-tools",
+      "dependencies": {
+        "@open-pencil/package-artifacts-tools": "workspace:*",
+      },
+    },
     "tools/dev/unit-tests": {
       "name": "@open-pencil/unit-tests-tools",
       "dependencies": {
@@ -2095,6 +2101,8 @@
     "@open-pencil/pr-review-guidance-tools": ["@open-pencil/pr-review-guidance-tools@workspace:tools/ci/pr-review-guidance"],
 
     "@open-pencil/release-packages-tools": ["@open-pencil/release-packages-tools@workspace:tools/release/release-packages"],
+
+    "@open-pencil/rust-mutants-tools": ["@open-pencil/rust-mutants-tools@workspace:tools/dev/rust-mutants"],
 
     "@open-pencil/scene-graph": ["@open-pencil/scene-graph@workspace:packages/scene-graph"],
 
