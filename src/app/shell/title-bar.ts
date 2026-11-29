@@ -19,12 +19,17 @@ const TRAFFIC_LIGHTS_INSET_PX = 88
 const TRAFFIC_LIGHTS_ROW_PX = 38
 
 /** Whether the traffic lights sit over the tab bar; a fullscreen window hides them. */
-const trafficLightsVisible = shallowRef(OVERLAY_TITLE_BAR)
+export const trafficLightsVisible = shallowRef(OVERLAY_TITLE_BAR)
 
 if (OVERLAY_TITLE_BAR) {
   const window = getCurrentWindow()
+  // Resizes come in bursts while the window enters or leaves fullscreen, and nothing orders the
+  // answers, so only the latest query's answer counts.
+  let latestQuery = 0
   const sync = async () => {
-    trafficLightsVisible.value = !(await window.isFullscreen())
+    const query = ++latestQuery
+    const fullscreen = await window.isFullscreen()
+    if (query === latestQuery) trafficLightsVisible.value = !fullscreen
   }
   void sync()
   void window.onResized(() => void sync())
@@ -36,3 +41,6 @@ export const titleBarStyle = computed<StyleValue>(() =>
     ? { paddingLeft: `${TRAFFIC_LIGHTS_INSET_PX}px`, minHeight: `${TRAFFIC_LIGHTS_ROW_PX}px` }
     : {}
 )
+
+/** The title-bar row, for what has to cover exactly it. */
+export const titleBarRowStyle: StyleValue = { height: `${TRAFFIC_LIGHTS_ROW_PX}px` }
