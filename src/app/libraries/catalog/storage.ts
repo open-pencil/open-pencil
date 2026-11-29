@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 
 import {
+  assertPublishesOnLatest,
   COMPONENT_LIBRARY_SCHEMA_VERSION,
   createLibraryRevision,
   deserializeLibraryRevision,
@@ -108,9 +109,7 @@ export class StorageLibraryCatalog implements LibraryCatalog {
       ? await this.#objects.getObjectValue(manifestKey)
       : { bytes: await this.#objects.getObject(manifestKey), etag: null }
     const latest = latestValue.bytes ? (decodeLatest(latestValue.bytes)?.summary ?? null) : null
-    if ((input.previousRevisionId ?? null) !== (latest?.latestRevisionId ?? null)) {
-      throw new Error('Library revision conflict: latest revision has changed')
-    }
+    assertPublishesOnLatest(input.previousRevisionId, latest?.latestRevisionId)
     // A manifest an earlier version wrote is replaced as a current one would be.
     const existing = latestValue.bytes !== null
     if (existing && !latestValue.etag) {
