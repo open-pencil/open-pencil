@@ -68,6 +68,9 @@ describe('the shadcn/ui kit', () => {
     expect(open.height).toBeGreaterThan(closed.height)
 
     const [tabs] = graph.getChildren(set('Tabs').id)
+    const list = graph.getChildren(tabs.id).find(({ name }) => name === 'List')
+    // The list, as wide as its tabs, keeps them in auto layout, and the tabs it in theirs.
+    expect([tabs.layoutMode, list?.layoutMode]).toEqual(['VERTICAL', 'HORIZONTAL'])
     const panels = graph.getChildren(tabs.id).find(({ name }) => name === 'Panels')
     expect(panels && graph.getChildren(panels.id).map(({ visible }) => visible)).toEqual([
       true,

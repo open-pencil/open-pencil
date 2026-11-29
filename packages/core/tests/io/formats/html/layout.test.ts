@@ -220,6 +220,22 @@ describe('alignment the HTML engine computes', () => {
     expect(row).toMatchObject({ primaryAxisAlign: 'MAX', counterAxisAlign: 'MIN' })
     expect(item).toMatchObject({ x: 260, y: 0, height: 20 })
   })
+
+  test('keeps an item sized to its content from stretching across a column', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div style="display:flex;flex-direction:column;width:300px">
+        <div style="display:flex;width:fit-content;gap:4px">
+          <div style="width:40px;height:20px;background:red"></div>
+          <div style="width:40px;height:20px;background:blue"></div>
+        </div>
+      </div>`
+    )
+    const [column] = graph.getChildren(graph.getPages()[0].id)
+    const [row] = graph.getChildren(column.id)
+    expect(column.layoutMode).toBe('VERTICAL')
+    expect(row).toMatchObject({ layoutMode: 'HORIZONTAL', width: 84 })
+    expect(graph.getChildren(row.id).map(({ x }) => x)).toEqual([0, 44])
+  })
 })
 
 describe('fonts of HTML styled in a browser', () => {
