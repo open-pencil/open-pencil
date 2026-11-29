@@ -1,53 +1,38 @@
 ---
-title: Narzędzie Pióro
-description: Tworzenie ścieżek wektorowych i krzywych Béziera w OpenPencil.
+pageClass: guide
+title: Narzędzie pióro
+description: Rysuj piórem ścieżki z prostych linii i krzywych albo rysuj odręcznie ołówkiem.
 ---
 
-# Narzędzie Pióro
+# Narzędzie pióro
 
-Pióro tworzy ścieżki wektorowe na podstawie modelu sieci wektorowej zgodnego z `.fig`.
+Pióro rysuje ścieżkę punkt po punkcie: proste linie, krzywe albo jedno i drugie. Ołówek rysuje odręcznie, tak jak na papierze.
 
-## Włączanie
+## Rysowanie ścieżki
 
-Naciśnij <kbd>P</kbd>.
+1. Naciśnij <Keys mac="P" other="P" />.
+2. Kliknij, aby postawić punkt. Każde kliknięcie dodaje prostą linię od poprzedniego punktu.
+3. Zamiast klikać, przeciągnij, aby utworzyć krzywą. Kierunek i długość przeciągnięcia wyznaczają jej kształt. Przytrzymaj <Keys mac="Space" other="Space" /> podczas przeciągania, aby przesunąć sam punkt.
+4. Zakończ ścieżkę:
+   - Kliknij pierwszy punkt, aby ją zamknąć w kształt, który może mieć wypełnienie.
+   - Naciśnij <Keys mac="Esc" other="Esc" /> lub <Keys mac="Enter" other="Enter" />, aby zostawić ją otwartą, jako linię.
 
-## Tworzenie punktów
+<GuidePair>
 
-- Kliknij raz, aby umieścić punkt narożny i utworzyć prosty segment.
-- Kliknij i przeciągnij, aby umieścić punkt krzywej z uchwytami Béziera. Kierunek i odległość przeciągania określają kształt krzywej.
-- Nie zwalniając przycisku myszy, przytrzymaj <kbd>Space</kbd>, aby przesunąć właśnie tworzony punkt.
+<GuideImage name="pen-tool/drawing" alt="Rysowana ścieżka: dwa postawione punkty, krzywa z uchwytami i linia do kursora" caption="Podczas rysowania" />
+<GuideImage name="pen-tool/done" alt="Zaznaczona, gotowa otwarta ścieżka" caption="Gotowa ścieżka" />
 
-Dodawaj kolejne punkty, aby budować ścieżkę segment po segmencie. Linia podglądu łączy ostatni punkt z bieżącym położeniem wskaźnika.
+</GuidePair>
 
-## Zamknięta ścieżka
+Podczas rysowania <Keys mac="⌘ Z" other="Ctrl Z" /> cofa ostatni punkt. Aby później zmienić ścieżkę, [edytuj jej punkty](./vector-edit).
 
-Kliknij pierwszy punkt ścieżki, aby ją zamknąć. Zamknięta ścieżka może mieć zalew.
+## Rysowanie odręczne
 
-## Otwarta ścieżka
+Naciśnij <Keys mac="⇧ P" other="Shift P" /> albo wybierz **Ołówek** w menu pióra na pasku narzędzi i przeciągnij.
 
-Naciśnij <kbd>Escape</kbd>, aby zakończyć ścieżkę bez zamykania. Otwarta ścieżka jest wyświetlana tylko z obwiednią.
-
-## Sieci wektorowe
-
-Zamiast prostej sekwencji punktów OpenPencil używa sieci wektorowej. Model ten obsługuje rozgałęzienia i złożoną topologię. Figma stosuje ten sam model, dlatego ścieżki są zachowywane podczas importu i eksportu `.fig`.
-
-## Edycja istniejącej ścieżki
-
-Przy aktywnym Piórze:
-
-- kliknij punkt końcowy otwartej ścieżki, aby kontynuować rysowanie;
-- kliknij segment, aby dodać punkt;
-- przytrzymaj <kbd>Option</kbd> albo <kbd>Alt</kbd> i kliknij punkt, aby go usunąć, jeśli pozwala na to topologia.
-
-## Skróty klawiaturowe
-
-| Działanie | macOS | Windows / Linux |
-|-----------|-------|-----------------|
-| Pióro | <kbd>P</kbd> | <kbd>P</kbd> |
-| Zakończ otwartą ścieżkę | <kbd>Escape</kbd> | <kbd>Escape</kbd> |
-
-## Wskazówki
-
-- Linia podglądu zawsze zaczyna się w ostatnim dodanym punkcie.
-- Im dalej przeciągniesz wskaźnik podczas tworzenia punktu krzywej, tym dłuższe będą uchwyty Béziera.
-- Po utworzeniu ścieżki skonfiguruj zalew, obwiednię i efekty na panelu właściwości.
+- Każde pociągnięcie staje się osobną ścieżką, wygładzoną w krzywe, które możesz edytować jak każdą inną ścieżkę. Ołówek pozostaje wybrany do następnego pociągnięcia.
+- Przytrzymaj <Keys mac="⇧" other="Shift" />, aby rysować prosto w poziomie lub w pionie od miejsca, w którym go nacisnąłeś.
+- Zakończ pociągnięcie w miejscu, w którym się zaczęło, aby zamknąć je w kształt.
+- Powiększ widok, aby zachować więcej szczegółów: krzywa podąża za ruchem ręki z dokładnością do kilku pikseli na ekranie.
+- Pociągnięcie trafia do ramki, która mieści je w całości, a w przeciwnym razie na stronę.
+- Kolor nowego pociągnięcia odcina się od tego, na czym je narysowano. Zmień obrys ostatniego narysowanego pociągnięcia, a kolejne zachowają ten styl.

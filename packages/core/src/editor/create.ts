@@ -1,4 +1,4 @@
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type HyperlinkTarget, type SceneNode } from '@open-pencil/scene-graph'
 import { UndoManager } from '@open-pencil/scene-graph/undo'
 
 import { prefetchFigmaSchema } from '#core/clipboard'
@@ -45,6 +45,7 @@ import { createLineEndActions } from './line-ends'
 import { createMovePolicy } from './move-policy'
 import { createNodeActions } from './nodes/actions'
 import { createPageActions } from './pages'
+import { createPresentActions } from './present'
 import { createReadOnlyActions, guardEdits, guardUndo } from './read-only'
 import { createCanvasRenderers } from './renderers'
 import { createSelectionActions } from './selection'
@@ -246,6 +247,7 @@ export function createEditor(options?: EditorOptions) {
   const shaders = createShaderActions(ctx, nodes)
   const alignment = createAlignmentActions(ctx)
   const canvasViews = createCanvasViewActions(ctx)
+  const presenting = createPresentActions(ctx)
   const clipboardBridge = createClipboardBridge(clipboard, selection, slides, () => ctx.graph)
   const componentBridge = createComponentBridge(components, selection, structure, pages)
   const structureBridge = createStructureBridge(structure, selection)
@@ -346,6 +348,9 @@ export function createEditor(options?: EditorOptions) {
     stopFontLoadEvents()
     stopUnblockEvents()
     unsubscribeFromGraph()
+    // A presentation's frames and timer, and a build preview's frames, would go on asking to draw.
+    presenting.stopPresenting()
+    presenting.stopBuildPreview()
   }
 
   /** Releases what a document opened from a `.fig` holds: the editor's own, or one it replaced. */
@@ -451,12 +456,23 @@ export function createEditor(options?: EditorOptions) {
     getSelectionVariableBinding: textSelectionStyle.selectionVariableBinding,
     getTextSelectionStyle: textSelectionStyle.selectionStyle,
     layerChanges: textSelectionStyle.layerChanges,
+    /** Links the selected characters of a text, or all of it, or removes their link with `null`. */
+    setTextLink: (id: string, link: HyperlinkTarget | null) =>
+      textSelectionStyle.linkSelection(id, link, (target, next) =>
+        nodes.updateNodeWithUndo(target, next, link ? 'Add link' : 'Remove link')
+      ),
+    /** The link of a text's selected characters, or of its first character. */
+    getTextLink: (id: string): HyperlinkTarget | null => {
+      const node = ctx.graph.getNode(id)
+      return node ? textSelectionStyle.selectionLink(node) : null
+    },
 
     // Alignment (align, flip, rotate)
     ...alignment,
 
     // Canvas views: editing, or a preview where instances with a behaviour respond to the pointer
     ...canvasViews,
+    ...presenting,
 
     // Bitmap-to-vector replacement
     ...vectorize,

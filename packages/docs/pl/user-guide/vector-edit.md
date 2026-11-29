@@ -1,65 +1,59 @@
 ---
+pageClass: guide
 title: Edycja wektorów
-description: Edycja punktów, uchwytów Béziera i segmentów oraz używanie Pióra w trybie edycji.
+description: Przesuwaj punkty i krzywe ścieżki, dodawaj i usuwaj punkty oraz łącz kształty w nowe.
 ---
 
 # Edycja wektorów
 
-Tryb edycji wektorów pozwala zmieniać geometrię ścieżki: położenie punktów, kształt segmentów i uchwyty Béziera. Zamiast transformować cały obiekt, edytujesz samą ścieżkę.
+Ścieżka składa się z punktów połączonych prostymi lub krzywymi liniami. Aby zmienić jej kształt, edytuj same punkty.
 
-## Włączanie trybu edycji
+## Edycja ścieżki
 
-1. Wybierz obiekt wektorowy narzędziem Zaznaczenie.
-2. Kliknij dwukrotnie krzywą.
+Kliknij ścieżkę dwukrotnie albo zaznacz ją i naciśnij <Keys mac="Enter" other="Enter" />. Pojawiają się jej punkty, a uchwyty wokół warstwy znikają.
 
-Aby zakończyć edycję, naciśnij <kbd>Escape</kbd> albo przejdź do innego trybu.
+<GuideImage name="vector-edit/points" alt="Zakrzywiona ścieżka w trybie edycji z zaznaczonym punktem i jego dwoma uchwytami" />
 
-## Zachowanie interfejsu
+- Przeciągnij punkt, aby go przesunąć.
+- Przeciągnij uchwyt punktu, aby zmienić krzywą.
+- Kliknij linię między dwoma punktami, aby ją zaznaczyć, i przeciągnij ją, aby przesunąć oba jej punkty.
+- Przeciągnij po pustym miejscu, aby zaznaczyć punkty wewnątrz prostokąta.
+- Wewnątrz wypełnionego kształtu obszar pod kursorem jest zakreskowany. Kliknij, aby zaznaczyć go ze wszystkimi punktami, i przeciągnij, aby go przesunąć.
+- Przytrzymaj <Keys mac="⇧" other="Shift" /> i klikaj, aby dodawać do zaznaczenia.
 
-- Ramka transformacji jest ukryta.
-- Można wybierać i zmieniać punkty, segmenty oraz uchwyty.
-- Narożniki ramki nie aktywują zmiany rozmiaru ani obrotu.
+Aby zakończyć edycję, naciśnij <Keys mac="Esc" other="Esc" /> lub <Keys mac="Enter" other="Enter" /> albo kliknij puste miejsce na płótnie.
 
-## Podstawowe operacje
+## Kształtowanie krzywej
 
-### Przesuwanie punktu
+Podczas przeciągania uchwytu przytrzymaj klawisz:
 
-Przeciągnij punkt. Połączone segmenty i kształt ścieżki zmieniają się podczas przeciągania.
+| Przytrzymaj | Działanie |
+| ---- | ------------ |
+| <Keys mac="⌘" other="Ctrl" /> | Utrzymuje oba uchwyty w jednej linii, dając gładką krzywą. Zmienia się tylko długość tego uchwytu. |
+| <Keys mac="⌥" other="Alt" /> | Przesuwa tylko ten uchwyt, dając ostry narożnik. |
+| <Keys mac="⇧" other="Shift" /> | Zachowuje kierunek uchwytu i zmienia tylko jego długość. |
 
-### Edycja uchwytu Béziera
+Przytrzymaj <Keys mac="⌘" other="Ctrl" /> i przeciągnij punkt, aby wyciągnąć z niego uchwyty i wygiąć sąsiednie linie.
 
-Przeciągnij uchwyt przy punkcie. Domyślne zachowanie zależy od aktualnego typu punktu.
+## Dodawanie i usuwanie punktów
 
-## Modyfikatory uchwytów
+Podczas edycji naciśnij <Keys mac="P" other="P" />, aby użyć pióra:
 
-| Operacja | macOS | Windows / Linux |
-|----------|-------|-----------------|
-| Ciągły | <kbd>Cmd</kbd> + przeciągnięcie | <kbd>Ctrl</kbd> + przeciągnięcie |
-| Narożny, niezależne uchwyty | <kbd>Option</kbd> + przeciągnięcie | <kbd>Alt</kbd> + przeciągnięcie |
-| Zablokowany kierunek | <kbd>Shift</kbd> + przeciągnięcie | <kbd>Shift</kbd> + przeciągnięcie |
+- Kliknij linię, aby dodać na niej punkt.
+- Kliknij koniec otwartej ścieżki, aby rysować dalej od tego miejsca.
+- Przytrzymaj <Keys mac="⌥" other="Alt" /> i kliknij punkt, aby go usunąć.
 
-### Tryb ciągły
+Aby usunąć zaznaczenie, naciśnij <Keys mac="⌫" other="Delete" />. Usunięty punkt zabiera ze sobą swoje linie. Usunięta linia zostawia swoje punkty, chyba że nic innego ich nie trzyma, więc usunięcie linii w środku dzieli ścieżkę na dwie. Aby zamiast tego podzielić ścieżkę w punkcie, zaznacz punkt i naciśnij <Keys mac="⌥ ⌫" other="Alt Delete" />.
 
-Aktywny uchwyt pozostaje na jednej linii z drugim, zmienia się tylko jego długość, a krzywa zachowuje płynne przejście.
+## Łączenie kształtów
 
-### Tryb narożny
+Zaznacz co najmniej dwa kształty i w menu **Obiekt** wybierz, jak je połączyć:
 
-Aktywny uchwyt zmienia się niezależnie, a drugi pozostaje na miejscu. Pozwala to utworzyć ostre przejście.
+<GuideImage name="vector-edit/combine" alt="Nakładające się kwadrat i koło oraz cztery sposoby ich łączenia: suma, odejmowanie, część wspólna i wykluczenie" />
 
-### Zablokowany kierunek
+- **Połącz zaznaczenie** łączy je w jeden kształt.
+- **Odejmij zaznaczenie** wycina kształty leżące wyżej z kształtu na spodzie.
+- **Przetnij zaznaczenie** zostawia tylko część, w której się nakładają.
+- **Wyklucz zaznaczenie** zostawia wszystko poza częścią, w której się nakładają.
 
-Dla punktów typu **Continuous** albo **Symmetric** przytrzymanie <kbd>Shift</kbd> blokuje kierunek zapisany przed rozpoczęciem przeciągania. Zmienia się tylko długość jednego lub obu uchwytów.
-
-## Zmiana wygięcia przez przeciągnięcie punktu
-
-Gdy przeciągasz punkt z wciśniętym <kbd>Cmd</kbd> albo <kbd>Ctrl</kbd>, edytor wybiera właściwy uchwyt na podstawie kierunku dołączonego segmentu, a nie odległości od najbliższego punktu.
-
-Działa to również dla rozgałęzionych punktów w sieci wektorowej. Po wybraniu docelowy uchwyt nie zmienia się do końca przeciągania.
-
-## Pióro w trybie edycji
-
-- Kliknij segment, aby dodać punkt i podzielić segment.
-- Kliknij punkt końcowy otwartej ścieżki, aby wznowić rysowanie.
-- Kliknij punkt z wciśniętym <kbd>Option</kbd> albo <kbd>Alt</kbd>, aby go usunąć, jeśli pozwala na to topologia.
-
-Tworzenie i zamykanie ścieżek opisano na stronie [Narzędzie Pióro](./pen-tool.md).
+Wynik pozostaje edytowalny: każdy kształt zachowuje w nim własne punkty. **Spłaszcz** zamienia zaznaczenie w jedną zwykłą ścieżkę, a **Kontur obrysu** zamienia obrys w wypełniony kształt. Prostokąty, elipsy i gwiazdy po spłaszczeniu stają się ścieżkami, które możesz edytować punkt po punkcie.

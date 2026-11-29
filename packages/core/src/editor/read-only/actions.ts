@@ -38,6 +38,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'getSelectedNodes',
   'getSelectionVariableBinding',
   'getShownStatus',
+  'getTextLink',
   'getTextSelectionStyle',
   'getVariable',
   'getVariableCount',
@@ -146,6 +147,17 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'startPlay',
   'stopPlay',
   'togglePlay',
+
+  // Presenting
+  'present',
+  'presentFrames',
+  'presentationScene',
+  'presentNext',
+  'presentPrevious',
+  'presentSlide',
+  'stopPresenting',
+  'previewBuild',
+  'stopBuildPreview',
 
   // Copying out
   'copySelectionAsJSX',
