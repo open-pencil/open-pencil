@@ -1,9 +1,6 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
-import {
-  createPatternSourceLookup,
-  resolvedPatternSourceIds
-} from '@open-pencil/scene-graph/paints'
+import { createPatternSourceLookup, patternSourceIds } from '@open-pencil/scene-graph/paints'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { ResourceCache } from '#core/cache/resource'
@@ -74,8 +71,13 @@ function thumbnailKey({ nodeId, size }: LayerThumbnailRequest): string {
   return `${nodeId}@${size}`
 }
 
-function patternSourcesDrawnWith(graph: SceneGraph, rootId: string): Set<string> {
-  const findSource = createPatternSourceLookup(graph)
+type PatternSourceLookup = ReturnType<typeof createPatternSourceLookup>
+
+function patternSourcesDrawnWith(
+  graph: SceneGraph,
+  rootId: string,
+  findSource: PatternSourceLookup
+): Set<string> {
   const sources = new Set<string>()
   const visited = new Set<string>()
   const pending = [rootId]
@@ -85,9 +87,13 @@ function patternSourcesDrawnWith(graph: SceneGraph, rootId: string): Set<string>
     if (!node) {
       continue
     }
-    for (const sourceId of resolvedPatternSourceIds(node, findSource)) {
+    for (const sourceId of patternSourceIds(node)) {
       sources.add(sourceId)
-      pending.push(sourceId)
+      const source = findSource(sourceId)
+      if (source) {
+        sources.add(source.id)
+        pending.push(source.id)
+      }
     }
     appendAll(pending, node.childIds)
   }
@@ -141,7 +147,10 @@ export class LayerThumbnails {
     const changed = (id: string) => this.layerChanged(id)
     const all = () => this.everythingChanged()
     this.stops = [
-      host.onEditorEvent('node:created', (node) => this.layerChanged(node.parentId)),
+      host.onEditorEvent('node:created', (node) => {
+        this.layerChanged(node.id)
+        this.patternSourceChanged(node.source.id)
+      }),
       host.onEditorEvent('node:updated', changed),
       host.onEditorEvent('node:previewUpdated', changed),
       host.onEditorEvent('node:deleted', (id, parentId) => {
@@ -172,9 +181,11 @@ export class LayerThumbnails {
     if (!entry) {
       const kept = this.idle.peek(key)
       const hasKept = kept !== undefined
-      if (hasKept) this.idle.delete(key)
       entry = { request, listeners: new Set(), thumbnail: kept, stale: !hasKept }
       this.watched.set(key, entry)
+      if (hasKept) {
+        this.idle.delete(key)
+      }
       this.index(key, request.nodeId)
       if (entry.stale) this.queue(key, 0)
     }
@@ -196,7 +207,8 @@ export class LayerThumbnails {
     }
     for (const key of this.waiting.keys()) this.due.add(key)
     this.waiting.clear()
-    for (const key of this.due) this.drawKey(key)
+    const findSource = createPatternSourceLookup(this.host.graph)
+    for (const key of this.due) this.drawKey(key, findSource)
   }
 
   dispose(): void {
@@ -236,24 +248,24 @@ export class LayerThumbnails {
     if (keys?.size === 0) this.keysByNode.delete(nodeId)
   }
 
-  /**
-   * A change to `id` changes the thumbnail of every layer it lies in, itself included, and of every
-   * layer that repeats one of those as a pattern.
-   */
   private layerChanged(id: string | null | undefined): void {
     if (!id || this.keysByNode.size === 0) return
     const graph = this.host.graph
     const seen = new Set<string>()
-    const repeatsPatterns = this.keysByPatternSource.targetCount > 0
     for (let nodeId: string | null = id; nodeId && !seen.has(nodeId);) {
       seen.add(nodeId)
       for (const key of this.keysByNode.get(nodeId) ?? []) this.invalidate(key)
-      if (repeatsPatterns) {
-        for (const key of this.keysByPatternSource.takeTargetsOf(nodeId)) {
-          this.invalidate(key)
-        }
-      }
+      this.patternSourceChanged(nodeId)
       nodeId = graph.getNode(nodeId)?.parentId ?? null
+    }
+  }
+
+  private patternSourceChanged(sourceId: string | null): void {
+    if (!sourceId || this.keysByPatternSource.targetCount === 0) {
+      return
+    }
+    for (const key of this.keysByPatternSource.takeTargetsOf(sourceId)) {
+      this.invalidate(key)
     }
   }
 
@@ -333,15 +345,16 @@ export class LayerThumbnails {
     }
     this.promoteWaiting()
     const start = this.now()
+    const findSource = createPatternSourceLookup(this.host.graph)
     for (const key of this.due) {
-      this.drawKey(key)
+      this.drawKey(key, findSource)
       if (this.now() - start >= this.budgetMs) break
     }
     if (this.due.size > 0) this.cancelFrame = this.frame(() => this.drawSlice())
     else this.wakeForWaiting()
   }
 
-  private drawKey(key: string): void {
+  private drawKey(key: string, findSource: PatternSourceLookup): void {
     this.due.delete(key)
     this.waiting.delete(key)
     const entry = this.watched.get(key)
@@ -349,7 +362,11 @@ export class LayerThumbnails {
     entry.thumbnail = this.draw(entry.request)
     entry.stale = false
     this.keysByPatternSource.forgetTarget(key)
-    for (const sourceId of patternSourcesDrawnWith(this.host.graph, entry.request.nodeId)) {
+    for (const sourceId of patternSourcesDrawnWith(
+      this.host.graph,
+      entry.request.nodeId,
+      findSource
+    )) {
       this.keysByPatternSource.add(sourceId, key)
     }
     for (const listener of entry.listeners) listener(entry.thumbnail)

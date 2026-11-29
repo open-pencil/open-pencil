@@ -243,6 +243,41 @@ describe('layer thumbnails', () => {
     expect(drawn).toHaveLength(2)
   })
 
+  test('draw a kept thumbnail again after an edit inside its pattern source', () => {
+    const { scheduler, inner } = setUp()
+    const source = addOutlineSource(editor.graph, editor.state.currentPageId)
+    const outline = expectDefined(editor.graph.getChildren(source.id)[0], 'outline')
+    editor.graph.updateNode(inner.id, { fills: [patternOf(source.id)] })
+    const first = heard(inner)
+    scheduler.advance()
+    first.stop()
+
+    const again = heard(inner)
+    editor.graph.updateNode(outline.id, { x: 1 })
+    scheduler.advance()
+
+    expect(again.drawn).toHaveLength(2)
+  })
+
+  test('draw a layer again when the pattern source it repeats comes back', () => {
+    const { scheduler, inner } = setUp()
+    const source = addOutlineSource(editor.graph, editor.state.currentPageId)
+    editor.graph.updateNode(inner.id, { fills: [patternOf(source.id)] })
+    const { drawn } = heard(inner)
+    scheduler.advance()
+
+    editor.select([source.id])
+    editor.deleteSelected()
+    scheduler.advance()
+    editor.undoAction()
+    scheduler.advance()
+
+    expect(drawn).toHaveLength(3)
+    const [withSource, withoutSource, restored] = drawn.map((thumbnail) => thumbnail?.pixels.data)
+    expect(withoutSource).not.toEqual(withSource)
+    expect(restored).toEqual(withSource)
+  })
+
   test('draw every layer again when a font loads', async () => {
     const { scheduler, frame, other } = setUp()
     const first = heard(frame)

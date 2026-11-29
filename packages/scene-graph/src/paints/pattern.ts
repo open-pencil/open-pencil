@@ -53,7 +53,7 @@ function addPatternSourceIds(paints: readonly Fill[], ids: string[]) {
   }
 }
 
-function patternSourceIds(node: SceneNode): string[] {
+export function patternSourceIds(node: SceneNode): string[] {
   const ids: string[] = []
   addPatternSourceIds(node.fills, ids)
   addPatternSourceIds(node.strokes, ids)
