@@ -236,6 +236,18 @@ describe('alignment the HTML engine computes', () => {
     expect(row).toMatchObject({ layoutMode: 'HORIZONTAL', width: 84 })
     expect(graph.getChildren(row.id).map(({ x }) => x)).toEqual([0, 44])
   })
+  test('keeps an item sized to its content its width where it asks to stretch', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div style="display:flex;flex-direction:column;width:300px">
+        <div style="display:flex;width:fit-content;align-self:stretch">
+          <div style="width:40px;height:20px;background:red"></div>
+        </div>
+      </div>`
+    )
+    const [column] = graph.getChildren(graph.getPages()[0].id)
+    const [row] = graph.getChildren(column.id)
+    expect(row).toMatchObject({ layoutAlignSelf: 'MIN', width: 40 })
+  })
 })
 
 describe('lists', () => {

@@ -358,8 +358,8 @@ function applyParentFill(
 const INTRINSIC_SIZES = new Set(['fit-content', 'min-content', 'max-content'])
 
 /**
- * An item with a cross size of its own keeps it in a stretching flex container, as in CSS,
- * where only an `auto` cross size stretches: a fixed one, or one its content decides, as
+ * An item with a cross size of its own keeps it where a flex container or the item stretches
+ * it, as in CSS, where only an `auto` cross size stretches: a fixed one, or one its content decides, as
  * `width: fit-content` does.
  */
 function keepOwnCrossSize(
@@ -373,7 +373,9 @@ function keepOwnCrossSize(
   const crossSize = pickStyle(style, mainAxis === 'VERTICAL' ? 'width' : 'height')
   const own = crossFixed || (crossSize !== undefined && INTRINSIC_SIZES.has(crossSize))
   const inheritsStretch = node.layoutAlignSelf === 'AUTO' && parent.counterAxisAlign === 'STRETCH'
-  if (own && inheritsStretch) node.layoutAlignSelf = 'MIN'
+  // `align-self: stretch` too, which stretches only an `auto` cross size.
+  const stretches = inheritsStretch || pickStyle(style, 'align-self') === 'stretch'
+  if (own && stretches) node.layoutAlignSelf = 'MIN'
 }
 
 function hasDefiniteWidth(graph: SceneGraph, node: SceneNode): boolean {
