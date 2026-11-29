@@ -2,7 +2,8 @@ import type {
   CreateDocumentInput,
   DocumentDownload,
   DocumentSummary,
-  SharedDocument
+  SharedDocument,
+  UpdateDocumentInput
 } from '#cloud/contract'
 import { workspaceRoleCan } from '#cloud/server/auth/access-control'
 import { createUploadCleanupService } from '#cloud/server/cleanup'
@@ -89,7 +90,8 @@ export function createDocumentService(
         'storageObject.objectKey',
         'storageObject.byteSize',
         'storageObject.checksum',
-        'storageObject.contentType'
+        'storageObject.contentType',
+        'documentRevision.coverChecksum'
       ])
       .where('documentRevision.id', '=', document.currentRevisionId)
       .where('documentRevision.documentId', '=', documentId)
@@ -103,7 +105,8 @@ export function createDocumentService(
       checksum: revision.checksum,
       contentType: revision.contentType,
       download: await objects.createDownload({ key: revision.objectKey, expiresAt }),
-      images: await revisionImageDownloads(database, objects, revision.revisionId, expiresAt)
+      images: await revisionImageDownloads(database, objects, revision.revisionId, expiresAt),
+      cover: revision.coverChecksum
     }
   }
 
@@ -184,10 +187,37 @@ export function createDocumentService(
       return imageLinksOf(documentId, checksums)
     },
 
+    /**
+     * What a document is, without its file: also for one created through the API and not yet
+     * saved by an editor, which has no revision to download.
+     */
+    async summary(userId: string, documentId: string): Promise<DocumentSummary> {
+      const access = await resolveDocumentAccess(database, userId, documentId)
+      const row = access ? await getDocumentSummaryRow(database, documentId) : null
+      if (!row) throw new DocumentNotFoundError()
+      return documentSummary(row)
+    },
+
     async download(userId: string, documentId: string): Promise<DocumentDownload> {
       const access = await resolveDocumentAccess(database, userId, documentId)
       if (!access) throw new DocumentNotFoundError()
       return createDownload(documentId)
+    },
+
+    /**
+     * Sets what an editor may change besides the file. It is not an edit of the document's
+     * contents, so its last change and version stay as they were.
+     */
+    async update(userId: string, documentId: string, input: UpdateDocumentInput): Promise<void> {
+      const access = await resolveDocumentAccess(database, userId, documentId)
+      if (!access) throw new DocumentNotFoundError()
+      if (!canEditDocument(access)) throw new DocumentForbiddenError()
+      await database
+        .updateTable('document')
+        .set({ description: input.description || null })
+        .where('id', '=', documentId)
+        .where('deletedAt', 'is', null)
+        .execute()
     },
 
     async remove(userId: string, documentId: string): Promise<void> {

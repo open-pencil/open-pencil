@@ -18,7 +18,14 @@ import { convertLetterSpacing, convertLineHeight, mapTextDecoration } from '../t
 import { textRunVariableBindings } from '../variable/bindings'
 import { styleRefId } from './refs'
 
-const TEXT_CASES = new Set<unknown>(['ORIGINAL', 'UPPER', 'LOWER', 'TITLE'] satisfies TextCase[])
+const TEXT_CASES = new Set<unknown>([
+  'ORIGINAL',
+  'UPPER',
+  'LOWER',
+  'TITLE',
+  'SMALL_CAPS',
+  'SMALL_CAPS_FORCED'
+] satisfies TextCase[])
 
 /** A link Figma keeps on characters: to a URL, or to a node by its GUID. */
 export function importHyperlink(value: unknown): HyperlinkTarget | undefined {
@@ -94,10 +101,8 @@ function convertStyleOverride(override: NodeChange, text: NodeChange): Character
     style.lineHeight = convertLineHeight(override.lineHeight)
   }
   applyTextDecorationOverride(style, override)
-  if (override.fillPaints) {
-    const fills = convertFills(override.fillPaints)
-    if (fills.length > 0) style.fills = fills
-  }
+  // An empty list is the range's own: Figma draws a range whose fills were all removed as nothing.
+  if (override.fillPaints) style.fills = convertFills(override.fillPaints)
   applyRangeReferences(style, override, text)
   return style
 }

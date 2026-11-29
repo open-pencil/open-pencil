@@ -74,7 +74,21 @@ The server serves the editor at its own address. Visitors who are not signed in 
 
 For a server only its members use, set `deployment.local_editor = false`: the welcome page then offers only signing in, and every editor page asks for it. To keep shared links to members too, turn off `guest_view`, `guest_edit`, and `guest_presence` under `[entitlements.sharing]`; links then open after signing in to the server. With `guest_view` on and `guest_edit` off, as the shipped configurations have it, a guest opens an edit link view-only and signs in to edit.
 
+Set `deployment.agent_pairing = true` to let the server's editor pair with a coding agent without an account, from the agent's own sign-in where `[oauth]` is on and `deployment.local_editor` is left on, or through **Settings → MCP → Agent in this browser** ([how it works](../../developers/mcp-server#agent-pairing)). The server then also answers the MCP endpoint at `/mcp` for pairing tokens, which reach only the designs open in the browser holding them; it keeps no design, deletes a pairing token once its agent collects it or the minute to do so has passed, and, with `[authentication.trusted_proxies] headers` set, limits each address's calls. It is off unless you set it.
+
 Links the server sends point at its own address: `/documents/<id>` for a document, `/share/<id>` for a shared link, and `/invitations/<id>` for an invitation. An editor at another address, such as a development build, can still connect when its origin is in `deployment.trusted_origins`; people sign in there by approving a code, as in the desktop app.
+
+## Embedding in other sites
+
+Other sites can show documents shared by link, and community gallery documents, in a frame at `/embed/…`, read-only and without the visitor's account. A shared document keeps up with edits as they happen; a community document shows its latest version, or the one its address names. Self-hosted servers keep this off; turn it on under `[deployment.embedding]`, and list the sites that may embed documents, or leave the list out to let any site:
+
+```toml
+[deployment.embedding]
+enabled = true
+allowed_origins = ["https://wiki.example.com"]
+```
+
+Only `/embed/…` pages may be framed; every other page of the server refuses to be. A shared link embeds only where guests may view it (`guest_view` under `[entitlements.sharing]`), since an embed never signs in. Embeds are never indexed, whatever `deployment.indexing` says.
 
 ## Your name on the server's pages
 
@@ -100,7 +114,7 @@ Versions compare in SemVer order, where a pre-release comes before its release: 
 ## Reverse proxy
 
 - Terminate TLS in front of the server and the object store, on stable hostnames.
-- Forward WebSocket upgrades for `/api/collaboration/relay`. Collaboration tickets name the relay at `public_url` with a `ws:` or `wss:` scheme; set `[collaboration] relay_url` when clients reach it elsewhere.
+- Forward WebSocket upgrades for `/api/collaboration/relay`, and for `/api/agent-pairing/relay` where `deployment.agent_pairing` is on. Collaboration tickets name the relay at `public_url` with a `ws:` or `wss:` scheme; set `[collaboration] relay_url` when clients reach it elsewhere.
 - The object store must accept presigned uploads from the editor's origins: allow `PUT` and `GET` from `public_url` and any `trusted_origins` in its CORS rules, with the `Range` request header, which Home uses to read a document's preview without downloading the whole file.
 
 ## The first administrator
@@ -120,6 +134,19 @@ Deployment administrators can see what every document on the server looks like: 
 ## Terms and privacy
 
 The server shows no terms or privacy policy of its own: you run it, so the documents are yours to write. Add a `[legal]` table to link them. `terms_url` and `privacy_url` appear under the sign-in buttons and in the footer of the server's pages, `abuse_email` as a Report abuse link there and as the address a document's owner writes to when an administrator blocks it, and `minimum_age` as a line at sign-up; editors read them from discovery too. With `require_acceptance = true`, which needs both `terms_url` and `terms_version`, each account accepts that version on its first sign-in, and again whenever you change it, before it can use the server; declining signs out. Until it accepts, the account can still download its documents and delete itself from the terms page, and nothing else. The server records which version each account accepted and when, so give each version that needs accepting again a value never used before: going back to an earlier one asks nobody who accepted it.
+
+## Connected apps
+
+Add an `[oauth]` table to let people connect apps to their accounts through OAuth, with the server as the [apps' authorization server](../apps#for-app-developers):
+
+```toml
+[oauth]
+enabled = true
+```
+
+Apps register themselves, so anyone can register one, but each connection takes the person's approval and reaches one workspace they pick. Connected apps then read, and with the person's approval change, that workspace's documents, so say so in your privacy notice. Without the table, the server accepts no apps and its account pages have no **Connected apps**.
+
+The table also opens the MCP endpoint at `/mcp`, which apps such as ChatGPT, Claude, and Grok connect to, and lets apps name a client ID metadata document instead of registering: the server then fetches that document from the app's address, refusing private, loopback, and link-local addresses and redirects.
 
 ## Community gallery
 

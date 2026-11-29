@@ -9,7 +9,7 @@ import {
   triangleCapPoints
 } from '@open-pencil/scene-graph/arrow-caps'
 import { nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
-import { strokeAlignShare } from '@open-pencil/scene-graph/geometry'
+import { drawsStroke, strokeAlignShare } from '@open-pencil/scene-graph/geometry'
 import { drawnImageHash } from '@open-pencil/scene-graph/images'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -20,6 +20,7 @@ import {
   clearFillShader,
   clearStrokeShader
 } from '#core/canvas/fills/paint'
+import { drawnColor } from '#core/canvas/renderer/colors'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
   clipNodeShape,
@@ -295,13 +296,13 @@ export function forVisibleStrokes(
   graph: SceneGraph,
   draw: (stroke: Stroke, color: Color) => void
 ): void {
-  for (let index = 0; index < node.strokes.length; index++) {
-    const stroke = node.strokes[index]
-    if (!stroke.visible) continue
+  for (const stroke of node.strokes) {
+    // Skia would stroke a zero weight as a hairline.
+    if (!drawsStroke(node, stroke)) continue
     const draws = applyStrokeShader(r, stroke, node, graph)
     setStrokeBlendMode(r, stroke.blendMode)
     try {
-      if (draws) draw(stroke, r.resolveStrokeColor(stroke, index, node, graph))
+      if (draws) draw(stroke, drawnColor(stroke.color, graph))
     } finally {
       clearStrokeShader(r)
       clearFillShader(r)
