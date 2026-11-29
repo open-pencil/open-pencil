@@ -358,7 +358,9 @@ function recordEffectBindingClaims(owner: SceneNode, target: SceneNode, effects:
     const index = indexes[rawIndex]
     if (index === null) continue
     for (const property of EFFECT_BINDING_PROPERTIES) {
-      if (!effectVariableBinding(effect, property)) continue
+      if (!effectVariableBinding(effect, property)) {
+        continue
+      }
       const path = effectBindingField(index, property)
       setInstanceOverride(
         owner.instanceOverrides,

@@ -10,13 +10,10 @@ import {
 
 import type { Effect, VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import { floatVariableAlias } from '@open-pencil/test-support/fig/variable-expressions'
 
 const SIZE = 4
 const LIFT = 5
-
-function alias(localID: number): VariableDataEntry {
-  return { dataType: 'ALIAS', resolvedDataType: 'FLOAT', value: { alias: { guid: guid(localID) } } }
-}
 
 function expression(name: string, ...args: VariableDataEntry[]): VariableDataEntry {
   return {
@@ -35,9 +32,9 @@ describe('effect bindings read from a .fig effect', () => {
     const effects: Effect[] = [
       {
         type: 'DROP_SHADOW',
-        radiusVar: expression('MULTIPLY', alias(SIZE), factor(2)),
-        yVar: expression('MULTIPLY', factor(0.5), alias(LIFT)),
-        spreadVar: alias(SIZE)
+        radiusVar: expression('MULTIPLY', floatVariableAlias(SIZE), factor(2)),
+        yVar: expression('MULTIPLY', factor(0.5), floatVariableAlias(LIFT)),
+        spreadVar: floatVariableAlias(SIZE)
       }
     ]
 
@@ -56,8 +53,8 @@ describe('effect bindings read from a .fig effect', () => {
     const effects: Effect[] = [
       {
         type: 'DROP_SHADOW',
-        radiusVar: expression('ADDITION', alias(SIZE), factor(2)),
-        yVar: expression('MULTIPLY', alias(SIZE), alias(LIFT))
+        radiusVar: expression('ADDITION', floatVariableAlias(SIZE), factor(2)),
+        yVar: expression('MULTIPLY', floatVariableAlias(SIZE), floatVariableAlias(LIFT))
       }
     ]
 
@@ -68,8 +65,8 @@ describe('effect bindings read from a .fig effect', () => {
   test('list the variables an expression names, for library resolution', () => {
     const effect: Effect = {
       type: 'DROP_SHADOW',
-      radiusVar: expression('ADDITION', alias(SIZE), factor(2)),
-      yVar: expression('MULTIPLY', factor(2), alias(LIFT))
+      radiusVar: expression('ADDITION', floatVariableAlias(SIZE), factor(2)),
+      yVar: expression('MULTIPLY', factor(2), floatVariableAlias(LIFT))
     }
 
     expect(effectVariableAliases(effect)).toEqual([{ guid: guid(SIZE) }, { guid: guid(LIFT) }])
@@ -78,9 +75,13 @@ describe('effect bindings read from a .fig effect', () => {
   test('list no variables of an expression nested deeper than the decoder reads', () => {
     const tooDeep = Array.from({ length: 100 }).reduce<VariableDataEntry>(
       (inner) => expression('MULTIPLY', factor(1), inner),
-      alias(SIZE)
+      floatVariableAlias(SIZE)
     )
-    const effect: Effect = { type: 'DROP_SHADOW', radiusVar: tooDeep, yVar: alias(LIFT) }
+    const effect: Effect = {
+      type: 'DROP_SHADOW',
+      radiusVar: tooDeep,
+      yVar: floatVariableAlias(LIFT)
+    }
 
     expect(effectVariableAliases(effect)).toEqual([{ guid: guid(LIFT) }])
   })
@@ -89,8 +90,8 @@ describe('effect bindings read from a .fig effect', () => {
     const effects: Effect[] = [
       {
         type: 'DROP_SHADOW',
-        radiusVar: expression('MULTIPLY', factor(1.5), alias(SIZE)),
-        yVar: expression('MULTIPLY', factor(3), alias(LIFT))
+        radiusVar: expression('MULTIPLY', factor(1.5), floatVariableAlias(SIZE)),
+        yVar: expression('MULTIPLY', factor(3), floatVariableAlias(LIFT))
       }
     ]
 
@@ -101,7 +102,10 @@ describe('effect bindings read from a .fig effect', () => {
 
   test('take a constant that is 1 up to float rounding as a plain alias', () => {
     const effects: Effect[] = [
-      { type: 'DROP_SHADOW', radiusVar: expression('MULTIPLY', factor(1 - 1e-7), alias(SIZE)) }
+      {
+        type: 'DROP_SHADOW',
+        radiusVar: expression('MULTIPLY', factor(1 - 1e-7), floatVariableAlias(SIZE))
+      }
     ]
 
     expect(effectBindingScalesFromKiwi(effects)).toEqual({})
@@ -119,8 +123,8 @@ describe('effect bindings written to a .fig effect', () => {
   test('write a plain alias, or the variable times its constant', () => {
     expect(write({ 'effects/0/offsetY': 0.5 }, 1)).toEqual({
       type: 'DROP_SHADOW',
-      radiusVar: alias(SIZE),
-      yVar: expression('MULTIPLY', factor(0.5), alias(LIFT))
+      radiusVar: floatVariableAlias(SIZE),
+      yVar: expression('MULTIPLY', factor(0.5), floatVariableAlias(LIFT))
     })
   })
 
@@ -130,8 +134,8 @@ describe('effect bindings written to a .fig effect', () => {
     expect(write({ 'effects/0/radius': 1 / scale, 'effects/0/offsetY': 1 / scale }, scale)).toEqual(
       {
         type: 'DROP_SHADOW',
-        radiusVar: alias(SIZE),
-        yVar: alias(LIFT)
+        radiusVar: floatVariableAlias(SIZE),
+        yVar: floatVariableAlias(LIFT)
       }
     )
   })
@@ -157,8 +161,8 @@ describe('effect bindings written to a .fig effect', () => {
   test('put a scaled instance’s own scale back into its constants', () => {
     expect(write({ 'effects/0/offsetY': 2 }, 1.5)).toEqual({
       type: 'DROP_SHADOW',
-      radiusVar: expression('MULTIPLY', factor(1.5), alias(SIZE)),
-      yVar: expression('MULTIPLY', factor(3), alias(LIFT))
+      radiusVar: expression('MULTIPLY', factor(1.5), floatVariableAlias(SIZE)),
+      yVar: expression('MULTIPLY', factor(3), floatVariableAlias(LIFT))
     })
   })
 })
