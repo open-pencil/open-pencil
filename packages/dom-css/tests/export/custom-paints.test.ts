@@ -98,12 +98,15 @@ describe('Figma shader paints in HTML and Tailwind', () => {
         { position: 1, color: BLUE.color }
       ]
     }
-    const { html } = exported('TEXT', {
-      text: 'Hi there',
-      fills: [SHADER],
-      styleRuns: [{ start: 3, length: 5, style: { fills: [gradient] } }]
-    })
-    expect(html).toContain('<span style="color: #000000">there</span>')
+    const run = (fills: Fill[]) =>
+      exported('TEXT', {
+        text: 'Hi there',
+        fills: [SHADER],
+        styleRuns: [{ start: 3, length: 5, style: { fills } }]
+      }).html
+    expect(run([gradient])).toContain('<span style="color: #000000">there</span>')
+    expect(run([])).toContain('<span style="color: #000000">there</span>')
+    expect(run([{ ...RED, visible: false }])).toContain('<span style="color: #000000">there</span>')
   })
 
   test("a text's colour binding is the one on its first drawn fill", () => {

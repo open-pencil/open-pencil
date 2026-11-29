@@ -241,7 +241,7 @@ function inheritsHiddenColor(
   css: DesignStyleDeclaration,
   base: DesignStyleDeclaration
 ): boolean {
-  return base.color === 'transparent' && !('color' in css) && style.fills.some(isDrawnPaint)
+  return base.color === 'transparent' && !('color' in css) && !showsOnlyShaders(style.fills)
 }
 
 /** What `css` sets differently from `base`. */
