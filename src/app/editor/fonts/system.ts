@@ -22,9 +22,19 @@ interface FontFile {
 /** An installed face, by the file that holds it and its place there. */
 type SystemFace = InstalledFace<{ file: FontFile; face: SfntFace }>
 
-/** The faces read from each file so far, by path, until the installed fonts change. */
-let fileFaces = new Map<string, Promise<SystemFace[]>>()
-/** The faces of every file the platform lists, once listed. */
+/** A file's faces, and whether a read of it failed, so they may be incomplete. */
+interface FileFaces {
+  faces: SystemFace[]
+  failed: boolean
+}
+
+/**
+ * The faces read from each file so far, by path, until the installed fonts change. A file a
+ * read failed for is read again next time: one listed before the fonts changed is no longer
+ * listed (`read_font_file`), and a passing I/O failure would otherwise hide its faces.
+ */
+let fileFaces = new Map<string, Promise<FileFaces>>()
+/** The faces of every file the platform lists, once all were read. */
 let everyFace: Promise<SystemFace[]> | null = null
 
 async function readRanges(
@@ -36,34 +46,51 @@ async function readRanges(
 }
 
 /** Reads a listed file over IPC, its first 64 KiB in one read (`headReader`). */
-function fileReader(file: FontFile): FontFileReader {
+function fileReader(file: FontFile, failed: () => void): FontFileReader {
   return headReader({
     size: file.size,
     async read(position, length) {
+      // A malformed font asks for bytes past its end; that is no failure to read again.
+      if (position + length > file.size) return null
       const bytes = await readRanges(file.path, [[position, length]])
-      return bytes?.byteLength === length ? bytes : null
+      if (bytes?.byteLength === length) return bytes
+      failed()
+      return null
     }
   })
 }
 
-function facesOf(file: FontFile): Promise<SystemFace[]> {
+function facesOf(file: FontFile): Promise<FileFaces> {
   const key = `${file.path}|${file.size}`
-  let read = fileFaces.get(key)
-  if (!read) {
-    read = readInstalledFaces(fileReader(file), (face) => ({ file, face }))
-    fileFaces.set(key, read)
-  }
+  const cached = fileFaces.get(key)
+  if (cached) return cached
+  const faces = fileFaces
+  let failed = false
+  const reader = fileReader(file, () => {
+    failed = true
+  })
+  const read = readInstalledFaces(reader, (face) => ({ file, face })).then((found) => {
+    if (failed && faces.get(key) === read) faces.delete(key)
+    return { faces: found, failed }
+  })
+  faces.set(key, read)
   return read
 }
 
-async function filesFaces(files: readonly FontFile[]): Promise<SystemFace[]> {
-  return (await Promise.all(files.map(facesOf))).flat()
+async function filesFaces(files: readonly FontFile[]): Promise<FileFaces> {
+  const read = await Promise.all(files.map(facesOf))
+  return { faces: read.flatMap((file) => file.faces), failed: read.some((file) => file.failed) }
 }
 
 function allFaces(): Promise<SystemFace[]> {
   if (!everyFace) {
-    const read = invoke<FontFile[]>('font_files').then(filesFaces)
-    // A failed listing is asked again next time rather than kept.
+    // A listing that failed, or missed a file it could not read, is asked again next time.
+    const read: Promise<SystemFace[]> = invoke<FontFile[]>('font_files')
+      .then(filesFaces)
+      .then((listed) => {
+        if (listed.failed && everyFace === read) everyFace = null
+        return listed.faces
+      })
     void read.catch(() => {
       if (everyFace === read) everyFace = null
     })
@@ -78,7 +105,7 @@ async function familyFaces(family: string): Promise<SystemFace[]> {
       invoke<FontFile[]>('family_font_files', { family: name })
     )
   )
-  return filesFaces(listed.flat())
+  return (await filesFaces(listed.flat())).faces
 }
 
 async function readFace({ file, face }: SystemFace['handle']) {

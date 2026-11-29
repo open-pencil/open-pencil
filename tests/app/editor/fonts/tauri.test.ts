@@ -108,6 +108,25 @@ describe('Tauri font helpers', () => {
     expect(fontManager.unavailableReason('Inter Variable', 'Bold')).toBeNull()
   })
 
+  test('reads a file again after a read of it failed, rather than keeping it without faces', async () => {
+    const disk: Disk = { '/fonts/cjk.otf': await fixture(FONT_FIXTURES.cjk) }
+    let failures = 1
+    await mockTauriIPC((cmd, args) => {
+      if (cmd === 'font_files') return files(disk)
+      expect(cmd).toBe('read_font_file')
+      if (failures-- > 0) throw new Error('The file is not a font file the system lists')
+      const { path, ranges } = args as { path: string; ranges: [number, number][] }
+      const [[position, length]] = ranges
+      return disk[path].slice(position, position + length).buffer
+    })
+    const { forgetSystemFaces, listSystemFonts } = await import('@/app/editor/fonts/system')
+    forgetSystemFaces()
+
+    await expect(listSystemFonts()).resolves.toEqual([])
+    const listed = await listSystemFonts()
+    expect(listed.map((family) => family.family)).toEqual(['Noto Sans CJK SC'])
+  })
+
   test('falls back to font manager loading when the system font command fails', async () => {
     await mockTauriIPC((cmd) => {
       expect(cmd).toBe('family_font_files')
