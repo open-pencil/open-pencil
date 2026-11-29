@@ -13,6 +13,10 @@ const base = process.env.MUTANTS_BASE ?? 'origin/master'
 const dir = mkdtempSync(join(tmpdir(), 'rust-mutants-'))
 const diff = join(dir, `${CRATE}.diff`)
 
+// cargo-mutants exits before writing results when nothing is in the diff, which would leave
+// the previous run's results looking like this one's.
+rmSync(join(root, 'target', 'mutants.out'), { recursive: true, force: true })
+
 try {
   writeFileSync(diff, changesSince({ cwd: root, base, path: CRATE }))
   const proc = Bun.spawnSync(
