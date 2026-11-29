@@ -5,7 +5,7 @@ import type { CanvasGuide } from './guides'
 import type { InstanceOverrideState } from './instances/overrides'
 import type { Color, Matrix, Rect, Vector } from './primitives'
 import type { ShapeWithTextType } from './shape-with-text/kinds'
-import type { SlideSettings } from './slides/types'
+import type { LayerAnimation, SlideSettings } from './slides/types'
 
 export interface SceneGraphEvents {
   'node:created': (node: SceneNode) => void
@@ -416,7 +416,11 @@ export interface ConnectorLabelPosition {
   offAxis: 'NONE' | 'ABOVE' | 'BELOW'
 }
 export type TextAlignVertical = 'TOP' | 'CENTER' | 'BOTTOM'
-export type TextCase = 'ORIGINAL' | 'UPPER' | 'LOWER' | 'TITLE'
+/**
+ * How a text's letters are cased: as typed, re-cased, or drawn as small caps, which take the
+ * font's own small capitals for lower-case letters and, forced, for capitals too.
+ */
+export type TextCase = 'ORIGINAL' | 'UPPER' | 'LOWER' | 'TITLE' | 'SMALL_CAPS' | 'SMALL_CAPS_FORCED'
 export type TextDecoration = 'NONE' | 'UNDERLINE' | 'STRIKETHROUGH'
 export type TextDecorationStyle = 'SOLID' | 'DOTTED' | 'WAVY'
 export type LeadingTrim = 'NONE' | 'CAP_HEIGHT'
@@ -952,6 +956,8 @@ export interface SceneNode {
   shapeWithTextType: ShapeWithTextType
   /** What a slide keeps besides its layers; null on other layers. */
   slide: SlideSettings | null
+  /** How the layer comes onto or leaves the slide it is on while presenting; null for none. */
+  animation: LayerAnimation | null
   /** The height a shape with text was given; it grows past it to fit its label. 0 is unset. */
   shapeUserHeight: number
   /**

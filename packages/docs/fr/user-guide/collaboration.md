@@ -1,44 +1,51 @@
 ---
+pageClass: guide
 title: Collaboration
-description: Édition P2P en temps réel avec WebRTC et Yjs, sans serveur central.
+description: Modifiez un fichier ensemble en temps réel, discutez en appel vocal et suivez les autres personnes et leurs agents IA. Aucun compte nécessaire.
 ---
 
 # Collaboration
 
-OpenPencil permet à plusieurs personnes de modifier un document en temps réel. Les changements circulent directement entre les participants par WebRTC.
+Partagez un fichier, et toutes les personnes qui ont le lien le modifient avec vous en même temps. Vous voyez les curseurs et les sélections de chacun, ainsi que les agents IA que chacun utilise. Les personnes se connectent directement entre elles, sans compte.
 
-## Démarrer une session
+Pour des fichiers hébergés sur un serveur, avec connexion, partage et historique des versions, utilisez [OpenPencil Cloud](/cloud/).
 
-Ouvrez le menu de collaboration, créez une salle et partagez le lien. L’identifiant est généré avec un aléa cryptographique et ne contient aucune donnée du document.
+## Partager un fichier
 
-## Données partagées
+1. Cliquez sur **Partager** en haut à droite.
+2. Cliquez sur **Partager ce fichier**. Un lien vers la salle du fichier est copié.
+3. Envoyez le lien aux personnes avec qui vous voulez travailler.
 
-- **Document :** formes, texte, propriétés et disposition ;
-- **Présence :** nom, couleur, sélection et page active ;
-- **Curseurs :** position de chaque participant ;
-- **Vue :** possibilité de suivre le cadrage d’une autre personne ;
-- **Agents :** le chat AI intégré, les chats ACP et Pi harness et chaque client MCP connecté apparaissent sous la forme de curseurs sur les calques qu’ils lisent ou modifient, leur étiquette cerclée affichant une étincelle et un nom de code tel que *Fern*. Pendant que le chat diffuse du JSX, son curseur parcourt les éléments à mesure qu’ils apparaissent et les entoure. Le curseur et le contour ont la couleur de la personne qui utilise l’agent, ce qui permet de savoir à qui il appartient. Seuls son nom, son type, son modèle, son état, sa page, sa position et les calques modifiés sont partagés, jamais les instructions ni les réponses.
+Toute personne qui a le lien peut rejoindre la salle, y compris les personnes à qui on l’a transmis : ne le partagez donc qu’avec des personnes que vous laisseriez modifier le fichier.
 
-## Mode suivi
+## Rejoindre un fichier partagé
 
-Cliquez sur l’avatar d’une personne dans la barre supérieure pour suivre sa vue. Votre zone de travail se déplace et zoome comme la sienne, et un cadre de sa couleur avec une barre « Vous suivez … » indique qui vous suivez. Cliquez de nouveau sur l’avatar, appuyez sur <kbd>Esc</kbd>, ou cliquez, faites défiler, zoomez ou changez de page vous-même pour arrêter.
+Ouvrez le lien. Vous pouvez aussi coller le lien, ou simplement l’identifiant de la salle, dans **Rejoindre** du panneau de partage, ou dans **Rejoindre une salle…** sur l’Accueil. Le fichier s’ouvre dans un nouvel onglet : les fichiers que vous avez déjà ouverts ne changent pas. Dans le navigateur sur un ordinateur, **Ouvrir dans l’app de bureau** l’ouvre dans l’app.
 
-Vos propres agents, le chat IA et les clients MCP comme Claude Code ou Cursor, sont suivis automatiquement pendant qu’ils travaillent, pour garder en vue ce qu’ils modifient. Désactivez-le avec le bouton en forme de viseur en haut du panneau IA. Si vous arrêtez de suivre un agent pendant qu’il travaille, il n’est plus suivi jusqu’à la fin de son travail, puis l’est de nouveau à sa prochaine exécution.
+Vous rejoignez la salle sous un nom inventé, comme *Teal Fox*. Changez-le dans le panneau de partage ou dans les Paramètres ; il est utilisé dans toutes les salles.
 
-Un avatar compte les agents que cette personne utilise. Survolez-le pour voir chaque agent, ce qu’il fait et sur quelle page, puis cliquez sur **Suivre** à côté d’un agent pour garder à l’écran la page et les calques qu’il modifie ; le suivi se poursuit entre ses réponses et s’arrête quand il s’en va. Le bouton placé après les avatars énumère toutes les personnes de la salle avec leurs agents et fonctionne au clavier. Votre propre avatar énumère vos agents — cliquez sur l’un d’eux pour le renommer — et propose **Quitter la salle**.
+## Où se trouve le fichier
 
-Le panneau de partage énumère toutes les personnes de la salle avec les agents qu’elles utilisent, ce que fait chaque agent et sur quelle page. Suivez un agent de la même manière pour garder à l’écran la page et les calques qu’il modifie ; le suivi se poursuit entre ses réponses et s’arrête quand il s’en va. Double-cliquez sur l’un de vos agents pour le renommer.
+Aucun serveur ne conserve le fichier : il se trouve sur les ordinateurs des personnes qui sont passées dans la salle. Une salle ne s’ouvre donc que lorsque l’une d’elles est en ligne. En attendant, l’onglet indique qu’il attend, et le fichier s’ouvre dès qu’une personne qui l’a rejoint la salle. Une salle où vous êtes déjà allé s’ouvre immédiatement à partir de votre propre copie, et vos modifications se synchronisent quand les autres reviennent.
 
-## Architecture
+Les modifications de différentes personnes fusionnent, même quand deux personnes déplacent ou réordonnent des calques en même temps. Tout le monde doit avoir une version récente d’OpenPencil pour être dans la même salle.
 
-Yjs maintient l’état partagé sous forme de CRDT. Trystero découvre les participants et établit les connexions WebRTC. Un serveur de signalisation aide à initier la connexion, mais ne relaie pas le document.
+**Quitter la salle**, dans le panneau de partage, met fin à votre participation. Le fichier reste ouvert sous forme de copie que vous pouvez enregistrer.
 
-Aucun compte ni déploiement propre n’est nécessaire. La qualité dépend du réseau et de la possibilité d’établir WebRTC entre les participants.
+## Discuter en appel vocal
 
-## Confidentialité
+Dans une salle, **Démarrer un appel vocal**, en haut de la fenêtre, lance un appel, et les autres voient **Rejoindre l’appel vocal**. Son menu permet de couper votre micro et de choisir le microphone et les haut-parleurs. Le navigateur ou votre système demande une fois l’accès au microphone.
 
-Le contenu n’est pas stocké sur un serveur OpenPencil. Chaque participant conserve une copie locale. Ne partagez le lien qu’avec des personnes de confiance.
+## Suivre quelqu’un
 
-## Fin de session
+Cliquez sur l’avatar d’une personne en haut de la fenêtre pour voir ce qu’elle voit. Votre vue suit la sienne, encadrée de sa couleur. Cliquez à nouveau sur l’avatar, appuyez sur <Keys mac="Esc" other="Esc" /> ou déplacez-vous vous-même pour arrêter.
 
-Lorsque la session se termine, les participants distants et leurs curseurs sont supprimés. Les changements déjà synchronisés restent dans le document local.
+## Voir ce que font les agents IA
+
+Chaque agent IA apparaît sous forme de curseur sur les calques qu’il lit et modifie, avec un nom comme *Fern*. Dans une salle, le curseur d’un agent a la couleur de la personne qui l’utilise.
+
+- L’avatar d’une personne indique le nombre d’agents qu’elle utilise. Survolez-le pour voir ce que fait chacun et où, puis cliquez sur **Suivre** pour garder son travail en vue.
+- Vos propres agents sont suivis pendant qu’ils travaillent. Désactivez cela avec le bouton cible en haut du chat IA.
+- Cliquez sur l’un de vos agents dans la liste de votre propre avatar pour le renommer.
+
+Seuls le nom d’un agent, son modèle, ce qu’il fait et l’endroit où il travaille sont partagés, jamais vos messages ni ses réponses.

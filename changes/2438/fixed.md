@@ -1,0 +1,1 @@
+- The Code panel's Vue and React output draws icons from a set with the Iconify component instead of inlining their paths (#2438).

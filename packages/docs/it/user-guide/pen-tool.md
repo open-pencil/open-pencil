@@ -1,28 +1,38 @@
 ---
-title: Strumento Penna
-description: Disegnare tracciati vettoriali e curve di Bézier con lo strumento Penna.
+pageClass: guide
+title: Strumento penna
+description: Disegna tracciati di linee rette e curve con la penna, o disegna a mano libera con la matita.
 ---
 
-# Strumento Penna
+# Strumento penna
 
-Lo strumento Penna crea tracciati usando il modello di rete vettoriale compatibile con Figma. Premi <kbd>P</kbd> per attivarlo.
+La penna disegna un tracciato punto per punto: linee rette, curve o entrambe. La matita disegna a mano libera, come faresti sulla carta.
 
-## Disegnare
+## Disegnare un tracciato
 
-- Un clic crea un punto angolare e un segmento diritto.
-- Fai clic e trascina per creare un punto con maniglie di Bézier.
-- Tieni premuto <kbd>Space</kbd> durante il trascinamento per spostare il punto prima di rilasciarlo.
+1. Premi <Keys mac="P" other="P" />.
+2. Fai clic per inserire un punto. Ogni clic aggiunge una linea retta dall’ultimo punto.
+3. Trascina invece di fare clic per creare una curva. La direzione e la lunghezza del trascinamento ne definiscono la forma. Tieni premuto <Keys mac="Space" other="Space" /> mentre trascini per spostare il punto stesso.
+4. Termina il tracciato:
+   - Fai clic sul primo punto per chiuderlo in una forma, che può avere un riempimento.
+   - Premi <Keys mac="Esc" other="Esc" /> o <Keys mac="Enter" other="Enter" /> per lasciarlo aperto, come una linea.
 
-Ogni punto estende il tracciato. Una linea di anteprima collega l’ultimo punto al puntatore.
+<GuidePair>
 
-## Chiudere o terminare
+<GuideImage name="pen-tool/drawing" alt="Un tracciato in fase di disegno: due punti inseriti, una curva con le sue maniglie e una linea fino al puntatore" caption="Durante il disegno" />
+<GuideImage name="pen-tool/done" alt="Il tracciato aperto terminato, selezionato" caption="Il tracciato terminato" />
 
-Fai clic sul primo punto per chiudere il tracciato. Premi <kbd>Enter</kbd> o <kbd>Escape</kbd> per terminarlo aperto.
+</GuidePair>
 
-## Continuare un tracciato
+Durante il disegno, <Keys mac="⌘ Z" other="Ctrl Z" /> annulla l’ultimo punto. Per modificare un tracciato in seguito, [modificane i punti](./vector-edit).
 
-Seleziona un tracciato aperto e attiva Penna. Fai clic su una delle estremità per continuare da lì.
+## Disegnare a mano libera
 
-## Curve
+Premi <Keys mac="⇧ P" other="Shift P" />, oppure scegli **Matita** nel menu della penna nella barra degli strumenti, e trascina.
 
-Trascinare un punto crea due maniglie opposte e una curva uniforme. Durante la [modifica vettoriale](./vector-edit) puoi muoverle insieme o separatamente.
+- Ogni tratto diventa un tracciato a sé, levigato in curve che puoi modificare come qualsiasi altro tracciato. La matita resta attiva per il tratto successivo.
+- Tieni premuto <Keys mac="⇧" other="Shift" /> per disegnare in linea retta in orizzontale o in verticale dal punto in cui l’hai premuto.
+- Termina un tratto dove è iniziato per chiuderlo in una forma.
+- Ingrandisci per conservare più dettagli: la curva segue la tua mano con uno scarto di pochi pixel sullo schermo.
+- Un tratto finisce nella cornice che lo contiene per intero, altrimenti nella pagina.
+- Il colore di un nuovo tratto risalta su ciò su cui è disegnato. Cambia il contorno dell’ultimo tratto che hai disegnato, e i successivi mantengono quello stile.

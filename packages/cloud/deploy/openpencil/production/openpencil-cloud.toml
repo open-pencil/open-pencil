@@ -77,6 +77,10 @@ endpoint = "https://billing.openpencil.dev"
 # secret, which billing holds as CLOUD_SERVICE_TOKEN.
 [internal_api]
 
+# The team dashboard (feedback.openpencil.dev) reads daily usage counts with its own token, the
+# OPENPENCIL_CLOUD_USAGE_TOKEN secret, which the feedback Worker holds as CLOUD_SERVICE_TOKEN.
+[usage_report]
+
 [email]
 transport = "cloudflare"
 from = "cloud@openpencil.dev"
@@ -131,3 +135,9 @@ tour = "9116c412-c106-4cf0-9821-6013cdb587ca"
 [error_tracking]
 provider = "posthog"
 include_ids = true
+
+# OAuth stays off for now. When it goes on, apps can create documents through the API, and those
+# have no file until an editor saves one: editors before the first release with hosted MCP (#2330)
+# cannot open them. So turn on [oauth] together with `minimum_editor_version` under [deployment],
+# set to that release, which asks older desktop apps to update. Browser editors come from the
+# server and are always current.

@@ -5,6 +5,7 @@ import { isEqual } from 'es-toolkit/predicate'
 import {
   TEXT_BINDABLE_FIELDS,
   type CharacterStyleOverride,
+  type HyperlinkTarget,
   type SceneNode,
   type StyleRun,
   type TextBindableField
@@ -269,6 +270,27 @@ export function createTextSelectionStyle(
     return layerTextStyleChanges(node, changes)
   }
 
+  /**
+   * Links the selected characters to `link`, or the whole text when none are selected, or removes
+   * their link with `null`, in one undo step.
+   */
+  function linkSelection(id: string, link: HyperlinkTarget | null, update: NodeUpdate): void {
+    const node = ctx.graph.getNode(id)
+    if (!node) return
+    const range = selectedRange(id) ?? [0, node.text.length]
+    const styleRuns = styleRunsWithPatch(node, ...range, { hyperlink: link })
+    preview = null
+    if (ctx.state.editingTextId === id) runTextEditStep(() => update(id, { styleRuns }))
+    else update(id, { styleRuns })
+  }
+
+  /** The link of the selected characters, or of the text's first character when none are. */
+  function selectionLink(node: SceneNode): HyperlinkTarget | null {
+    const start = selectedRange(node.id)?.[0] ?? 0
+    // An empty text has no character to read.
+    return characterStyles(node, start, start + 1).at(0)?.hyperlink ?? null
+  }
+
   return {
     updateNode,
     updateNodeWithUndo,
@@ -277,6 +299,8 @@ export function createTextSelectionStyle(
     layerChanges,
     bindSelection,
     boundVariable,
-    boundVariableIds
+    boundVariableIds,
+    linkSelection,
+    selectionLink
   }
 }

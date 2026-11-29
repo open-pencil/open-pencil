@@ -125,6 +125,34 @@ describe('checkDocsIntegrity', () => {
     expect(check(docsRoot).errors).toEqual([])
   })
 
+  test('rejects a plain redirect after a wildcard, which Cloudflare would count as dynamic', async () => {
+    const docsRoot = await fixture()
+    await write(join(docsRoot, 'page.md'))
+    await write(join(docsRoot, 'next/page.md'))
+    await writeFile(
+      join(docsRoot, 'public/_redirects'),
+      '/before /page 301\n/old/* /next/:splat 301\n/after /page 301\n',
+      'utf8'
+    )
+
+    expect(check(docsRoot).errors).toEqual([
+      "Redirect '/after' follows the wildcard rule '/old/*'; put wildcard rules last."
+    ])
+  })
+
+  test('rejects a two-word key that Keys would show as two keys', async () => {
+    const docsRoot = await fixture()
+    await writeFile(join(docsRoot, 'public/_redirects'), '', 'utf8')
+    await write(
+      join(docsRoot, 'page.md'),
+      'Press <Keys mac="Page Down" other="Page\u00a0Down" /> or <Keys mac="⌘ Z" other="Ctrl Z" />.'
+    )
+
+    expect(check(docsRoot).errors).toEqual([
+      "page.md splits 'Page Down' into two keys; join it with a non-breaking space."
+    ])
+  })
+
   test('reports missing Markdown and sidebar targets', async () => {
     const docsRoot = await fixture()
     await write(join(docsRoot, 'index.md'), '[Missing](./missing)')
