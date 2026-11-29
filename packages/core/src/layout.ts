@@ -21,7 +21,6 @@ import { configureChildAsLeaf } from './layout/leaf'
 import { sizeAutoResizingText } from './layout/text-auto-resize'
 export { sizeAutoResizingText } from './layout/text-auto-resize'
 export {
-  flowChildren,
   flowGaps,
   gapTick,
   PADDING_SIDES,
@@ -44,7 +43,7 @@ export {
 } from './layout/text-measurement'
 import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { connectorSublayers, layoutConnector } from '@open-pencil/scene-graph/connectors'
-import { heldHugAxes, layoutSizing } from '@open-pencil/scene-graph/layout'
+import { heldHugAxes, inLayoutFlow, layoutSizing } from '@open-pencil/scene-graph/layout'
 
 import {
   alignCappedFill,
@@ -287,7 +286,7 @@ function insertFlexChildren(
 
     if (child.layoutPositioning === 'ABSOLUTE') {
       configureAbsoluteChild(item, child)
-    } else if (!child.visible) {
+    } else if (!inLayoutFlow(child)) {
       item.style.display = 'none'
     } else {
       configureInFlowChild(item, child, parent, graph, direction)

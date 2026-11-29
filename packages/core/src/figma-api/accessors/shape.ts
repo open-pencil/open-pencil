@@ -95,6 +95,8 @@ export function installShapeNodeProxyAccessors(
           'booleanOperation'
         )
         updateNode(this, internals, { booleanOperation })
+        // Without operands there is no result to change, and the boolean keeps the geometry saved.
+        if (raw(this, internals).childIds.length === 0) return
         // The result's bounds change with the operation, and the groups around it follow.
         fitEnclosingGroups(
           graphOf(this),
