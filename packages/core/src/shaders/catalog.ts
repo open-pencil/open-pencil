@@ -224,33 +224,44 @@ export function shaderEffectLabel(name: string): string {
 }
 
 let catalog: Promise<ShaderDefinition[]> | null = null
+let loaded: ShaderDefinition[] | null = null
+
+/** The catalog once something has loaded it, which code that cannot wait reads; null before. */
+export function loadedShaderCatalog(): ShaderDefinition[] | null {
+  return loaded
+}
 
 /**
  * Every component the `shaders` library draws, by name. The registry is large, so it is loaded
  * the first time something asks for it and kept for the session.
  */
 export function loadShaderCatalog(): Promise<ShaderDefinition[]> {
-  catalog ??= import('shaders/registry').then(({ getAllShaders }) =>
-    getAllShaders().flatMap((entry) => {
-      const parsed = v.safeParse(registryEntrySchema, entry)
-      if (!parsed.success) return []
-      const {
-        name,
-        category,
-        description = '',
-        requiresChild = false,
-        propsMetadata = {}
-      } = parsed.output
-      const props = Object.entries(propsMetadata).flatMap(([key, metadata]) => {
-        const item = control(key, metadata)
-        return item ? [item] : []
+  catalog ??= import('shaders/registry')
+    .then(({ getAllShaders }) =>
+      getAllShaders().flatMap((entry) => {
+        const parsed = v.safeParse(registryEntrySchema, entry)
+        if (!parsed.success) return []
+        const {
+          name,
+          category,
+          description = '',
+          requiresChild = false,
+          propsMetadata = {}
+        } = parsed.output
+        const props = Object.entries(propsMetadata).flatMap(([key, metadata]) => {
+          const item = control(key, metadata)
+          return item ? [item] : []
+        })
+        const definition = v.safeParse(definitionSchema, parsed.output.definition)
+        const bindings = definition.success
+          ? (definition.output.boundingBoxDeclaration?.propBindings ?? {})
+          : {}
+        return [{ name, category, description, filter: requiresChild, props, bindings }]
       })
-      const definition = v.safeParse(definitionSchema, parsed.output.definition)
-      const bindings = definition.success
-        ? (definition.output.boundingBoxDeclaration?.propBindings ?? {})
-        : {}
-      return [{ name, category, description, filter: requiresChild, props, bindings }]
+    )
+    .then((definitions) => {
+      loaded = definitions
+      return definitions
     })
-  )
   return catalog
 }

@@ -21,6 +21,7 @@ import {
 
 import type { FigmaEffect, FigmaEffectBindings } from '#core/figma-api/effects'
 import type { FigmaPaint } from '#core/figma-api/paints'
+import type { FigmaShaderEffect } from '#core/figma-api/shaders'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
 import { variableAlias, type FigmaVariableAlias } from './values'
@@ -283,13 +284,15 @@ export function effectBindings(node: SceneNode): Map<number, FigmaEffectBindings
 export function setEffectBindings(
   graph: SceneGraph,
   node: SceneNode,
-  effects: readonly FigmaEffect[]
+  effects: readonly (FigmaEffect | FigmaShaderEffect)[]
 ): void {
   const current = new Map(
     Object.entries(node.boundVariables).filter(([field]) => effectBindingTarget(field))
   )
   const wanted = new Map<string, string>()
   effects.forEach((effect, index) => {
+    // A Shader effect binds nothing.
+    if (effect.type === 'SHADER') return
     const bound: FigmaEffectBindings = effect.boundVariables ?? {}
     for (const property of effectBindableProperties(effect.type)) {
       const id = bound[property]?.id

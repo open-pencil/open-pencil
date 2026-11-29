@@ -1,4 +1,5 @@
 export {
+  loadedShaderCatalog,
   loadShaderCatalog,
   shaderEffectLabel,
   SHADER_ORIGINS,

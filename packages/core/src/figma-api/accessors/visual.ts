@@ -2,6 +2,7 @@ import * as v from 'valibot'
 
 import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
+import { readShaderPaints, withShaderPaints } from '@open-pencil/scene-graph/shaders'
 import { independentCornerChanges } from '@open-pencil/scene-graph/variables'
 import { regionFillsDiffer } from '@open-pencil/scene-graph/vector-network'
 
@@ -29,6 +30,12 @@ import {
   type FigmaPaint
 } from '#core/figma-api/paints'
 import { finiteNumber } from '#core/figma-api/schema'
+import {
+  figmaShaderEffect,
+  figmaShaderPaint,
+  type FigmaShaderEffect,
+  type ShaderWrites
+} from '#core/figma-api/shaders'
 import { getTextStyle } from '#core/figma-api/text/style'
 import {
   effectBindings,
@@ -45,13 +52,17 @@ import { textStyleChanges } from '#core/text/character/style'
  */
 export function figmaFills(node: SceneNode): FigmaPaint[] {
   const bound = paintBindings(node, 'fills')
-  return node.fills.map((fill, index) => toFigmaPaint(fill, bound.get(index)))
+  return node.fills.map(
+    (fill, index) => figmaShaderPaint(node, fill) ?? toFigmaPaint(fill, bound.get(index))
+  )
 }
 
 /** `node`'s strokes as Figma's plugin API reads them, as {@link figmaFills} reads fills. */
 export function figmaStrokes(node: SceneNode): FigmaPaint[] {
   const bound = paintBindings(node, 'strokes')
-  return node.strokes.map((stroke, index) => toFigmaPaint(stroke, bound.get(index)))
+  return node.strokes.map(
+    (stroke, index) => figmaShaderPaint(node, stroke) ?? toFigmaPaint(stroke, bound.get(index))
+  )
 }
 
 /**
@@ -59,9 +70,29 @@ export function figmaStrokes(node: SceneNode): FigmaPaint[] {
  * Bound values are read as the layer holds them, as bound sizes are: resolving bindings keeps them
  * current, and a layer scaled outside an instance keeps its scaled values until then, as in Figma.
  */
-export function figmaEffects(node: SceneNode): FigmaEffect[] {
+export function figmaEffects(node: SceneNode): (FigmaEffect | FigmaShaderEffect)[] {
   const bound = effectBindings(node)
-  return node.effects.map((effect, index) => toFigmaEffect(effect, bound.get(index)))
+  return node.effects.flatMap((effect, index): (FigmaEffect | FigmaShaderEffect)[] => {
+    if (effect.type !== 'SHADER') return [toFigmaEffect(effect, bound.get(index))]
+    // A Shader effect whose preset is gone draws nothing and reads as nothing.
+    const shader = figmaShaderEffect(node, effect)
+    return shader ? [shader] : []
+  })
+}
+
+/** The layer's plugin data with the shader entries a script's paints or effects brought. */
+function withWrittenShaders(
+  node: SceneNode,
+  changes: Pick<Partial<SceneNode>, 'fills' | 'strokes' | 'effects'>,
+  writes: ShaderWrites
+): Pick<Partial<SceneNode>, 'pluginData'> {
+  const fills = changes.fills ?? node.fills
+  const strokes = changes.strokes ?? node.strokes
+  const effects = changes.effects ?? node.effects
+  const keeps = writes.shaders.length > 0 || readShaderPaints(node).length > 0
+  return keeps
+    ? { pluginData: withShaderPaints(node, [...fills, ...strokes], writes.shaders, effects) }
+    : {}
 }
 
 function setFills(
@@ -71,12 +102,16 @@ function setFills(
   method: string
 ): void {
   const node = raw(target, internals)
-  const fills = withVideoPosters(parseFigmaPaints(value, method), graphOf(target), node.fills)
-  updateNode(
-    target,
-    internals,
-    node.type === 'TEXT' ? textStyleChanges(node, { fills }) : { fills }
+  const writes: ShaderWrites = { shaders: [] }
+  const fills = withVideoPosters(
+    parseFigmaPaints(value, method, 'fills', { node, paints: node.fills, writes }),
+    graphOf(target),
+    node.fills
   )
+  updateNode(target, internals, {
+    ...(node.type === 'TEXT' ? textStyleChanges(node, { fills }) : { fills }),
+    ...withWrittenShaders(node, { fills }, writes)
+  })
   setPaintBindings(graphOf(target), raw(target, internals), 'fills', value)
 }
 
@@ -88,10 +123,12 @@ function setStrokes(
   method: string
 ): void {
   const owner = strokeOwner(target, internals)
-  const geometry = newStrokeGeometry(raw(owner, internals))
-  const { dashPattern, strokes: previous } = raw(owner, internals)
+  const ownerNode = raw(owner, internals)
+  const geometry = newStrokeGeometry(ownerNode)
+  const { dashPattern, strokes: previous } = ownerNode
+  const writes: ShaderWrites = { shaders: [] }
   const parsed = withVideoPosters(
-    parseFigmaPaints(value, method, 'strokes'),
+    parseFigmaPaints(value, method, 'strokes', { node: ownerNode, paints: previous, writes }),
     graphOf(target),
     previous
   )
@@ -106,7 +143,12 @@ function setStrokes(
     strokeWeight: geometry.weight,
     strokeAlign: geometry.align
   })
-  updateNode(owner, internals, { strokes, strokeWeight: kept.weight, strokeAlign: kept.align })
+  updateNode(owner, internals, {
+    strokes,
+    strokeWeight: kept.weight,
+    strokeAlign: kept.align,
+    ...withWrittenShaders(ownerNode, { strokes }, writes)
+  })
   setPaintBindings(graphOf(target), raw(owner, internals), 'strokes', value)
 }
 
@@ -157,14 +199,17 @@ export function installVisualNodeProxyAccessors(
       }
     },
     effects: {
-      get(this: ProxyThis): readonly FigmaEffect[] {
+      get(this: ProxyThis): readonly (FigmaEffect | FigmaShaderEffect)[] {
         return Object.freeze(figmaEffects(raw(this, internals)))
       },
       set(this: ProxyThis, value: readonly FigmaEffect[]) {
         const node = raw(this, internals)
-        const effects = parseFigmaEffects(value)
+        const writes: ShaderWrites = { shaders: [] }
+        const effects = parseFigmaEffects(value, { node, writes })
         const fills = fillsGainingGlass(node.effects, effects, node.fills)
-        updateNode(this, internals, fills ? { effects, fills } : { effects })
+        const changes: Partial<SceneNode> = { effects }
+        if (fills) changes.fills = fills
+        updateNode(this, internals, { ...changes, ...withWrittenShaders(node, changes, writes) })
         setEffectBindings(graphOf(this), raw(this, internals), firstTextureOnly(value))
       }
     },
