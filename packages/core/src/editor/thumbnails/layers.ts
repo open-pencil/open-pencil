@@ -264,7 +264,7 @@ export class LayerThumbnails {
     if (!sourceId || this.keysByPatternSource.targetCount === 0) {
       return
     }
-    for (const key of this.keysByPatternSource.takeTargetsOf(sourceId)) {
+    for (const key of this.keysByPatternSource.targetsOf(sourceId)) {
       this.invalidate(key)
     }
   }

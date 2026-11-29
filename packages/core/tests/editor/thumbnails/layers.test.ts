@@ -227,6 +227,24 @@ describe('layer thumbnails', () => {
     expect([container.drawn.length, filled.drawn.length, unrelated.drawn.length]).toEqual([2, 2, 1])
   })
 
+  test('wait for edits to a pattern source to pause before drawing the layer again', () => {
+    const { scheduler, inner } = setUp()
+    const source = addOutlineSource(editor.graph, editor.state.currentPageId)
+    const outline = expectDefined(editor.graph.getChildren(source.id)[0], 'outline')
+    editor.graph.updateNode(inner.id, { fills: [patternOf(source.id)] })
+    const { drawn } = heard(inner)
+    scheduler.advance()
+
+    editor.graph.updateNode(outline.id, { x: 1 })
+    scheduler.advance(100)
+    editor.graph.updateNode(outline.id, { x: 2 })
+    scheduler.advance(60)
+    expect(drawn).toHaveLength(1)
+
+    scheduler.advance(100)
+    expect(drawn).toHaveLength(2)
+  })
+
   test('draw a layer again after an edit inside a source its pattern source repeats', () => {
     const { scheduler, inner } = setUp()
     const pageId = editor.state.currentPageId
