@@ -3,6 +3,7 @@
 //! hears that an agent is waiting, never the question's handle.
 
 use parking_lot::Mutex;
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
@@ -69,6 +70,9 @@ struct Queue {
     /// Whether the app is closing the window because nothing waited, so its closing refuses
     /// nothing: a question asked meanwhile goes to the next window.
     emptied: bool,
+    /// The programs that ended, whose questions are cancelled however late they come in.
+    /// Program ids are never reused.
+    ended: HashSet<u32>,
 }
 
 #[derive(Default)]
@@ -88,14 +92,28 @@ impl Permissions {
     ) -> (u64, oneshot::Receiver<Reply>) {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (reply, answer) = oneshot::channel();
-        self.queue.lock().pending.push(Pending {
-            shown: Shown { id, question },
-            process,
-            session,
-            reply,
-        });
+        {
+            let mut queue = self.queue.lock();
+            // A program that ended between reading its request and asking gets no question.
+            if queue.ended.contains(&process) {
+                let _ = reply.send(Reply::Cancelled);
+                return (id, answer);
+            }
+            queue.pending.push(Pending {
+                shown: Shown { id, question },
+                process,
+                session,
+                reply,
+            });
+        }
         show(app);
         (id, answer)
+    }
+
+    /// A program ended: what it asks, now or later, is cancelled.
+    pub fn ended<R: Runtime>(&self, app: &AppHandle<R>, process: u32) {
+        self.queue.lock().ended.insert(process);
+        self.cancel(app, process, None);
     }
 
     /// Settles the question `id`, if it still waits.

@@ -54,7 +54,14 @@ export function usePermissionQuestions() {
   // Each question is read on its own, so one the window cannot show hides no other. It is
   // refused instead, as the person cannot answer it.
   async function refresh() {
-    const listed = await invoke<unknown>('permission_questions')
+    let listed: unknown
+    try {
+      listed = await invoke<unknown>('permission_questions')
+    } catch (error) {
+      // The questions shown stay until the next change.
+      console.error('[permission] could not read the questions', error)
+      return
+    }
     const shown: PermissionQuestion[] = []
     for (const entry of Array.isArray(listed) ? listed : []) {
       const question = v.safeParse(questionSchema, entry)
@@ -63,7 +70,11 @@ export function usePermissionQuestions() {
         continue
       }
       const id = v.safeParse(v.object({ id: v.number() }), entry)
-      if (id.success) void invoke('permission_answer', { id: id.output.id, option: null })
+      if (id.success) {
+        invoke('permission_answer', { id: id.output.id, option: null }).catch((error: unknown) =>
+          console.error('[permission] could not refuse an unreadable question', error)
+        )
+      }
     }
     questions.value = shown
   }

@@ -607,8 +607,9 @@ fn str_at<'a>(value: &'a Value, key: &str) -> &'a str {
 }
 
 /// Whether a URL is OpenPencil's MCP server: the one the app runs, `getMCPServerURL` in
-/// `src/app/automation/mcp/spawn.ts`. A development build also takes the development server's,
-/// which is on this machine at a port of its own.
+/// `src/app/automation/mcp/spawn.ts`. A development build also takes the development server's on
+/// this machine at any port, as `OPENPENCIL_DEV_MCP_PORT` sets it and a portless URL has none
+/// (`localAutomationRoute` in `vite/automation.ts`).
 fn is_own_server_url(url: &str) -> bool {
     if url == format!("http://127.0.0.1:{MCP_PORT}/mcp") {
         return true;

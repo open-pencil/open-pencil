@@ -288,13 +288,18 @@ export async function writeInsideRoot(
   await moved((await resolveSafePath(parentDir, root)).realPath)
   // The file itself is written by name, never through a link in its place, such as one put
   // there while the person was asked about the file. Windows has no O_NOFOLLOW (it is undefined
-  // there), so only the checks guard it.
+  // there), so the file is emptied only once the one opened is the regular file of that name.
   const target = join(parentDir, basename(resolved))
-  const handle = await open(
-    target,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW
-  )
+  const handle = await open(target, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW)
   try {
+    const [opened, named] = await Promise.all([
+      handle.stat({ bigint: true }),
+      lstat(target, { bigint: true })
+    ])
+    if (!named.isFile() || named.dev !== opened.dev || named.ino !== opened.ino) {
+      throw new Error(`${resolved} is not a regular file.`)
+    }
+    await handle.truncate(0)
     await handle.writeFile(content)
   } finally {
     await handle.close()

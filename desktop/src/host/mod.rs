@@ -134,7 +134,7 @@ impl HostProcesses {
                 .collect()
         };
         for (id, running) in stopped {
-            app.state::<Permissions>().cancel(app, id, None);
+            app.state::<Permissions>().ended(app, id);
             stop(&running);
         }
     }
@@ -265,7 +265,7 @@ pub async fn host_start<R: Runtime>(
         let previous = processes.mcp_lock().take();
         if let Some(run) = previous {
             if let Some(process) = processes.lock().remove(&run.id) {
-                app.state::<Permissions>().cancel(&app, run.id, None);
+                app.state::<Permissions>().ended(&app, run.id);
                 stop(&process);
             }
         }
@@ -354,7 +354,7 @@ pub async fn host_start<R: Runtime>(
                     }
                 }
                 CommandEvent::Terminated(payload) => {
-                    app.state::<Permissions>().cancel(&app, id, None);
+                    app.state::<Permissions>().ended(&app, id);
                     let processes = app.state::<HostProcesses>();
                     let mut mcp = processes.mcp_lock();
                     if mcp.as_ref().is_some_and(|run| run.id == id) {
@@ -487,7 +487,7 @@ pub fn host_kill<R: Runtime>(
     id: u32,
 ) -> Result<(), String> {
     from_editor(&webview, &capabilities)?;
-    app.state::<Permissions>().cancel(&app, id, None);
+    app.state::<Permissions>().ended(&app, id);
     let processes = app.state::<HostProcesses>();
     let mut mcp = processes.mcp_lock();
     if mcp.as_ref().is_some_and(|run| run.id == id) {
