@@ -18,7 +18,10 @@ const MARKED = '\0marked-radix'
  */
 export function markedRadixPlugin(): Plugin {
   const parts = Object.fromEntries(
-    Object.entries(REKA_ELEMENTS).map(([name, roles]) => [name, Object.keys(roles)])
+    Object.entries(REKA_ELEMENTS).map(([name, roles]) => [
+      name,
+      Object.fromEntries(Object.entries(roles).map(([part, { role }]) => [part, role === 'root']))
+    ])
   )
   const marks: MarkAttributes = {
     reka: COMPONENT_ATTRIBUTES.reka,

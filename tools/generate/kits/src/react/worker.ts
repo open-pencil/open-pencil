@@ -109,7 +109,10 @@ async function render({ page, sources, about, instances }: RenderRequest): Promi
     const drawn = await server.ssrLoadModule(page)
     if (!isKitPage(drawn)) throw new Error(`${page} draws no page`)
     const marks = createKitMarks(COMPONENT_ATTRIBUTES)
-    return await mountedMarkup(drawn.default(marks, modules, about))
+    return await mountedMarkup(drawn.default(marks, modules, about), {
+      instance: COMPONENT_ATTRIBUTES.instance,
+      variant: COMPONENT_ATTRIBUTES.variant
+    })
   } finally {
     await server.close()
   }

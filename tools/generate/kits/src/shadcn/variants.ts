@@ -93,6 +93,31 @@ export const INSTANCES: KitInstances = {
   textarea: {
     Textarea: (props) => (unlike(props) ? null : instance('Textarea', { State: state(props) }))
   },
+  // A group's item is on as the group's value says, which its rendered `data-state` shows.
+  'radio-group': {
+    RadioGroupItem: (props) =>
+      unlike(props)
+        ? null
+        : {
+            of: 'Radio',
+            variant: {
+              Checked: { attribute: 'data-state', values: { checked: 'On', unchecked: 'Off' } },
+              State: state(props)
+            }
+          }
+  },
+  'toggle-group': {
+    ToggleGroupItem: (props) =>
+      unlike(props)
+        ? null
+        : {
+            of: 'Toggle Group Item',
+            variant: {
+              Pressed: { attribute: 'data-state', values: { on: 'On', off: 'Off' } },
+              State: state(props)
+            }
+          }
+  },
   label: { Label: () => instance('Label', { Type: 'Default' }) },
   kbd: { Kbd: () => instance('Kbd', { Type: 'Default' }) },
   avatar: {
