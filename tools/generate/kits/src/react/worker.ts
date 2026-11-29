@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import type { ReactElement } from 'react'
-import { createServer } from 'vite'
+import { createServer, type Plugin } from 'vite'
 
 import { COMPONENT_ATTRIBUTES } from '@open-pencil/dom-css/scene-graph'
 
@@ -80,6 +80,18 @@ async function instancesPlugin(instances: string | undefined, sources: KitSource
   ]
 }
 
+const STAND_IN = '\0kit-stand-in:'
+
+/** Serves each module the kit stands in for from its source, where an import names it. */
+function standInsPlugin(standIns: Record<string, string>): Plugin {
+  return {
+    name: 'open-pencil:kit-stand-ins',
+    enforce: 'pre',
+    resolveId: (id) => (Object.hasOwn(standIns, id) ? `${STAND_IN}${id}` : undefined),
+    load: (id) => (id.startsWith(STAND_IN) ? standIns[id.slice(STAND_IN.length)] : undefined)
+  }
+}
+
 function isInstancesModule(value: unknown): value is { INSTANCES: KitInstances } {
   return typeof value === 'object' && value !== null && 'INSTANCES' in value
 }
@@ -95,7 +107,11 @@ async function render({ page, sources, about, instances }: RenderRequest): Promi
     resolve: { alias: sources.aliases },
     // Kits are React; the repository's own TypeScript settings keep JSX for Vue.
     oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
-    plugins: [markedRadixPlugin(), ...(await instancesPlugin(instances, sources))],
+    plugins: [
+      markedRadixPlugin(),
+      standInsPlugin(sources.standIns),
+      ...(await instancesPlugin(instances, sources))
+    ],
     // Radix is served through the plugin rather than loaded as a package of its own.
     ssr: { noExternal: ['radix-ui'] }
   })

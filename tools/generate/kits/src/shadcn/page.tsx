@@ -29,9 +29,19 @@ const ORDER = [
   'progress',
   'accordion',
   'tabs',
+  'collapsible',
   'avatar',
   'alert',
   'card',
+  'item',
+  'empty',
+  'field',
+  'input-group',
+  'button-group',
+  'breadcrumb',
+  'pagination',
+  'table',
+  'spinner',
   'kbd',
   'separator',
   'skeleton'
@@ -113,7 +123,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function page(marks: KitMarks, modules: KitModules, about: KitAbout): ReactElement {
   const pages = ORDER.map((module) => {
     const doc = about.docs[module]
-    const ui: UI = (name) => kitComponent(modules, module, name)
+    const ui: UI = (name, from = module) => kitComponent(modules, from, name)
     const drawing = SETS[module](ui, marks)
     const Examples = kitComponent(modules, `${module}-example`, 'default')
     return (
