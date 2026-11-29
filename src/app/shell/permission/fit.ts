@@ -18,11 +18,15 @@ const MAX_WINDOW_HEIGHT = 560
  */
 export function useFitWindowHeight(target: MaybeRefOrGetter<HTMLElement | null | undefined>) {
   const { height } = useElementSize(target, undefined, { box: 'border-box' })
+  // Each height reads the window before it resizes it; only the latest one resizes.
+  let latest = 0
   watch(height, async (shown) => {
     if (shown <= 0) return
+    const measured = ++latest
     const win = getCurrentWindow()
     try {
       const [inner, scale] = await Promise.all([win.innerSize(), win.scaleFactor()])
+      if (measured !== latest) return
       // On macOS the window's inner size takes in its title bar, which the page does not get.
       const chrome = Math.max(0, inner.height / scale - window.innerHeight)
       const fitted = Math.ceil(shown + chrome)

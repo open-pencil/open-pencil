@@ -54,9 +54,15 @@ function reasonOf(call: ToolCall): string | null {
   return stringAt(call.rawInput, 'description')
 }
 
-/** The input's fields, as text; the description is shown as the reason instead. */
+/**
+ * The input's fields, as text; the description is shown as the reason instead. An input that is
+ * not an object, such as a list or a single value, shows as one field.
+ */
 function fieldsOf(input: unknown): { name: string; value: string }[] {
-  if (!isRecord(input)) return []
+  if (input === undefined || input === null) return []
+  if (!isRecord(input)) {
+    return [{ name: 'input', value: typeof input === 'string' ? input : JSON.stringify(input) }]
+  }
   return Object.entries(input)
     .filter(([name]) => name !== 'description')
     .map(([name, value]) => ({

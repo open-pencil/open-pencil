@@ -63,6 +63,21 @@ describe('summarizeToolCall', () => {
     })
   })
 
+  test('shows an input that is not an object as one field', () => {
+    expect(summarizeToolCall({ kind: 'other', rawInput: ['a.md', 'b.md'] }).subject).toEqual({
+      kind: 'tool',
+      fields: [{ name: 'input', value: '["a.md","b.md"]' }]
+    })
+    expect(summarizeToolCall({ kind: 'other', rawInput: 'ls' }).subject).toEqual({
+      kind: 'tool',
+      fields: [{ name: 'input', value: 'ls' }]
+    })
+    expect(summarizeToolCall({ kind: 'other', rawInput: null }).subject).toEqual({
+      kind: 'tool',
+      fields: []
+    })
+  })
+
   test('falls back to the fields when a command or file kind names none', () => {
     expect(summarizeToolCall({ kind: 'execute', rawInput: {} }).subject).toEqual({
       kind: 'tool',
