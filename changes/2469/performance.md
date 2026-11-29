@@ -1,1 +1,0 @@
-- The Rust `.fig` reader opens Zstandard-compressed designs faster (#2469).
