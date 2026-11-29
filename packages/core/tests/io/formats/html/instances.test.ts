@@ -159,4 +159,19 @@ describe('instances a page marks', () => {
       )
     ).rejects.toThrow('The page marks an instance of Toggle, which it marks no component')
   })
+
+  test('keep the size the page fixes a layer inside them at where their component hugs it', async () => {
+    const bar = (marks: string, inner: string) =>
+      `<div ${marks} style="display:flex;padding:2px;background:#eee"><div style="display:flex;${inner}background:#111"><span style="display:block;width:8px;height:4px"></span></div></div>`
+    const { graph } = await readHTMLDocument(
+      `${bar('data-op-component="Bar"', '')}<div id="row">${bar('data-op-instance="Bar"', 'width:80px;')}</div>`,
+      { components: true }
+    )
+    const [instance] = graph.getChildren(used(graph, 'row').id)
+    expect(instance.type).toBe('INSTANCE')
+    graph.syncInstances(instance.componentId ?? '')
+    const [fill] = graph.getChildren(instance.id)
+    expect(fill.width).toBe(80)
+    expect(fill.primaryAxisSizing).toBe('FIXED')
+  })
 })

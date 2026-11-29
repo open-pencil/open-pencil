@@ -165,13 +165,16 @@ function itemsPart(control: MarkedControl): string | undefined {
   return behaviourContract(control.scope.kind).parts.find((part) => part.items)?.id
 }
 
-/** Collects each instance of a control as an item of the group control it is in. */
-function collectItem(graph: SceneGraph, marks: MarkedControls, { node, type }: Marked): void {
+/**
+ * Collects each instance of a control as an item of the group control it is in, one whose items
+ * are of its namespace, such as a radio in a radio group; an instance anywhere else, such as a
+ * switch on the page or in a card, is just an instance.
+ */
+function collectItem(graph: SceneGraph, { controls }: MarkedControls, { node, type }: Marked) {
   if (node.type !== 'INSTANCE' || rekaRole(type)?.role !== 'root') return
-  const control = controlOf(graph, marks, node, type)
-  if (!control) return
-  if (!itemsPart(control)) throw new Error(`<${type}> is no item of a group control`)
-  control.items.push(node)
+  const owner = slotOwner(graph, node)
+  const control = owner ? controls.get(owner.id) : undefined
+  if (control?.namespace === namespaceOf(type) && itemsPart(control)) control.items.push(node)
 }
 
 /** The layout a container takes from the root whose items it holds, as the root laid them out. */
@@ -237,6 +240,13 @@ function holdItems(graph: SceneGraph, control: MarkedControl): void {
   }
 }
 
+/** A component, or the variants of a set. */
+function variantsOf(graph: SceneGraph, ownerId: string): string[] {
+  const owner = graph.getNode(ownerId)
+  if (owner?.type !== 'COMPONENT_SET') return [ownerId]
+  return graph.getChildren(ownerId).map(({ id }) => id)
+}
+
 /** The component a layer is inside, a set's variant for one in a set. */
 function slotOwnerVariant(graph: SceneGraph, node: SceneNode): string | undefined {
   for (let layer = node.parentId ? graph.getNode(node.parentId) : undefined; layer;) {
@@ -285,6 +295,9 @@ export function applyMarkedBehaviours(
   createInstances()
   for (const each of rekaMarked(graph, sources)) collectItem(graph, marks, each)
   for (const control of marks.controls.values()) holdItems(graph, control)
+  // The page's instances of a group were made before its items were held, so they take it now.
+  const groups = [...marks.controls.values()].filter(({ items }) => items.length > 0)
+  graph.syncInstancesTogether(groups.flatMap(({ scope }) => variantsOf(graph, scope.ownerId)))
   for (const { scope, spec } of marks.controls.values()) {
     finishBehaviour(graph, scope, { ...spec, kind: scope.kind })
   }

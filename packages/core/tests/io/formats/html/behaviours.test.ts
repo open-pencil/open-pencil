@@ -207,4 +207,32 @@ describe('controls a page marks with Reka UI elements', () => {
     )
     expect(readBehaviour(named(graph, 'Switch'))?.kind).toBe('switch')
   })
+
+  test('give an instance of a group the slot its items are held in', async () => {
+    const { graph } = await readHTMLDocument(
+      radioGroups(radioGroup('Type=Default', COLUMN)) +
+        `<div id="page">${radioGroup('Type=Default', COLUMN)
+          .replace(
+            'data-op-component="Type=Default"',
+            'data-op-instance="Radio Group" data-op-variant="Type=Default"'
+          )
+          .replace(' data-op-behaviour="{}"', '')}</div>`,
+      { components: true }
+    )
+    const [instance] = graph.getChildren(named(graph, 'page').id)
+    expect(instance.type).toBe('INSTANCE')
+    const [items] = graph.getChildren(instance.id)
+    expect(items.name).toBe('Items')
+    expect(graph.getChildren(items.id)).toHaveLength(2)
+  })
+
+  test('leave an instance of a control outside any group as it is', async () => {
+    const { graph } = await readHTMLDocument(
+      radioGroups(radioGroup('Type=Default', COLUMN)) +
+        `<div id="page">${radio('Off', 'data-op-instance="Radio" data-op-variant="Checked=Off"')}</div>`,
+      { components: true }
+    )
+    const [instance] = graph.getChildren(named(graph, 'page').id)
+    expect(instance.type).toBe('INSTANCE')
+  })
 })

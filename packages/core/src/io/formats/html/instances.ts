@@ -1,4 +1,4 @@
-import { difference, isEqual, omit, pick } from 'es-toolkit'
+import { difference, isEqual, omit, pick, sortBy } from 'es-toolkit'
 
 import type { DesignElement } from '@open-pencil/dom-css'
 import { COMPONENT_ATTRIBUTES, type LayerSources } from '@open-pencil/dom-css/scene-graph'
@@ -74,9 +74,6 @@ function drawsAs(graph: SceneGraph, layer: SceneNode, main: SceneNode, root = tr
   )
 }
 
-/** Where a layer is and how big, as the page laid it out. */
-const GEOMETRY = ['x', 'y', 'width', 'height'] as const satisfies readonly (keyof SceneNode)[]
-
 /**
  * Records the size the page gave a layer of an instance where it is its own, a fixed size other
  * than its component's, `main`, and how it sizes, so syncing the component keeps them; a size its
@@ -101,8 +98,8 @@ type SizeField = 'width' | 'height' | 'primaryAxisSizing' | 'counterAxisSizing'
 
 /**
  * Gives each layer of the instance what the page's layer had there: its text, as an override,
- * and where the page laid it out, which its text and the instance's size decide, keeping a size
- * of its own as `keepOwnSize` does.
+ * and where the page laid it out and how it sizes, which its text and the instance's size decide,
+ * keeping a size of its own as `keepOwnSize` does.
  */
 function takeOver(graph: SceneGraph, layer: SceneNode, copy: SceneNode): void {
   if (copy.type === 'TEXT' && copy.text !== layer.text) {
@@ -114,7 +111,7 @@ function takeOver(graph: SceneGraph, layer: SceneNode, copy: SceneNode): void {
     const own = children.at(index)
     if (!own) return
     const main = pick(child, ['width', 'height', 'primaryAxisSizing', 'counterAxisSizing'])
-    graph.updateNode(child.id, pick(own, GEOMETRY))
+    graph.updateNode(child.id, pick(own, PLACEMENT))
     keepOwnSize(graph, child, main)
     takeOver(graph, own, child)
   })
@@ -128,6 +125,14 @@ function componentsByName(graph: SceneGraph): Map<string, SceneNode> {
     if (isComponent && !named.has(node.name)) named.set(node.name, node)
   }
   return named
+}
+
+/** How many layers a layer is inside. */
+function depthOf(graph: SceneGraph, nodeId: string): number {
+  let depth = 0
+  for (let node = graph.getNode(nodeId); node?.parentId; node = graph.getNode(node.parentId))
+    depth++
+  return depth
 }
 
 /** Whether a page marks an element as an instance, rather than as a component. */
@@ -171,9 +176,12 @@ export function createMarkedInstances(graph: SceneGraph, sources: LayerSources):
     .map(([nodeId, element]) => ({
       nodeId,
       element,
-      main: namedComponent(graph, components, element)
+      main: namedComponent(graph, components, element),
+      depth: depthOf(graph, nodeId)
     }))
-  for (const { nodeId, element, main } of marked) {
+  // The innermost first, so an outer instance holds instances where its component does, as a
+  // radio group's radios are.
+  for (const { nodeId, element, main } of sortBy(marked, [({ depth }) => -depth])) {
     // An instance an outer one replaced is gone with it; a text layer shares its box's element.
     const layer = graph.getNode(nodeId)
     const parent = layer?.parentId ? graph.getNode(layer.parentId) : undefined
