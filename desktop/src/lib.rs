@@ -166,12 +166,21 @@ pub fn run() {
                 .first()
                 .cloned()
                 .ok_or("the main window is not configured")?;
-            let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
+            let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
                 .initialization_script(capabilities.init_script())
                 .on_new_window(system::opener::open_new_window_externally(
                     app.handle().clone(),
-                ))
-                .build()?;
+                ));
+            // On macOS the tab bar is the title bar: the page runs under it and the traffic
+            // lights sit centred in the bar's 38 px row (`src/app/shell/title-bar.ts`). The y
+            // is not their top or centre: tao makes AppKit's title-bar container 14 + y tall and
+            // the buttons stay about 9 pt above its bottom, so their centre lands near y - 2.25.
+            #[cfg(target_os = "macos")]
+            let builder = builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(14.0, 21.0));
+            let window = builder.build()?;
             #[cfg(target_os = "linux")]
             pinch::install(&window)?;
             fonts::watch::start(app.handle(), &window);
