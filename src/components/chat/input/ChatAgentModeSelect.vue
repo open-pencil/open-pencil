@@ -1,22 +1,25 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { agentModeKind } from '@/app/ai/agents/acp/modes'
 import type { AgentChoiceCategory } from '@/app/ai/agents/acp/options'
 import {
   chatAgentChoices,
-  chatAgentDefaults,
+  chatAgentID,
   chatAgentOptions,
   chooseAgentOption
 } from '@/app/ai/chat/thinking'
-import IconButton from '@/components/ui/button/IconButton.vue'
+import Tip from '@/components/ui/overlay/Tip.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import { chatAgentTheme, chatProfileTheme } from '../ui'
+import ChatAgentModeIcon from './ChatAgentModeIcon.vue'
 
 /**
- * How the Design agent works on the next message, such as Claude Code's Plan: an icon beside the
- * composer's other buttons, with the mode's name in its tooltip and the agent's own names and
- * descriptions in its menu. Agents name their modes differently, so the icon is one for all.
+ * How the Design agent works on the next message, such as Claude Code's Plan: the mode's icon and
+ * name, as the agent names it, with the name folding away in a narrow row. A mode that runs
+ * everything without asking shows in the warning colour; the menu lists the agent's modes with
+ * their icons and descriptions.
  */
 const { category } = defineProps<{ category: AgentChoiceCategory }>()
 
@@ -27,7 +30,8 @@ const options = computed(() =>
   (offered.value?.values ?? []).map((value) => ({
     value: value.id,
     label: value.name,
-    description: value.description ?? ''
+    description: value.description ?? '',
+    kind: agentModeKind(chatAgentID.value, category, value.id)
   }))
 )
 /** The chat's choice, or the value the agent runs on while it names none. */
@@ -35,47 +39,47 @@ const selected = computed({
   get: () => chatAgentChoices.value[category] || offered.value?.current || '',
   set: (value: string) => chooseAgentOption(category, value)
 })
-const selectedLabel = computed(
-  () => options.value.find((option) => option.value === selected.value)?.label ?? selected.value
-)
+const current = computed(() => options.value.find((option) => option.value === selected.value))
+const selectedLabel = computed(() => current.value?.label ?? selected.value)
 const label = computed(() => `${offered.value?.name ?? ''}: ${selectedLabel.value}`)
-/** A mode other than the agent's own shows the icon active, so a Plan left on is hard to miss. */
-const changed = computed(() => {
-  const own = chatAgentDefaults.value[category]
-  return own !== undefined && selected.value !== own
-})
-function descriptionOf(value: string): string {
-  return options.value.find((option) => option.value === value)?.description ?? ''
+const risky = computed(() => current.value?.kind === 'never-asks')
+
+function optionOf(value: string) {
+  return options.value.find((option) => option.value === value)
 }
 </script>
 
 <template>
-  <AppSelect
-    v-if="options.length > 0"
-    v-model="selected"
-    :label="label"
-    :options="options"
-    :ui="{ content: ui.modeContent(), item: profile.item() }"
-    data-test-id="chat-agent-mode"
-  >
-    <template #trigger>
-      <IconButton
-        :label="label"
-        menu
-        size="sm"
-        :active="changed"
-        :data-changed="changed || undefined"
-      >
-        <icon-lucide-shield class="size-4" />
-      </IconButton>
-    </template>
-    <template #option="{ option }">
-      <span :class="profile.text()">
-        <span :class="profile.name()">{{ option.label }}</span>
-        <span v-if="descriptionOf(option.value)" :class="ui.description()">
-          {{ descriptionOf(option.value) }}
+  <!-- The tooltip wraps the select, so the select's trigger attributes reach the button. -->
+  <Tip v-if="options.length > 0" :label="label">
+    <AppSelect
+      v-model="selected"
+      :label="label"
+      :options="options"
+      :ui="{ content: ui.modeContent(), item: profile.item() }"
+      data-test-id="chat-agent-mode"
+    >
+      <template #trigger>
+        <button type="button" :class="ui.control()" :data-risky="risky || undefined">
+          <ChatAgentModeIcon :kind="current?.kind ?? null" :class="ui.modeIcon({ risky })" />
+          <span :class="ui.modeLabel({ risky })">{{ selectedLabel }}</span>
+          <icon-lucide-chevron-down :class="ui.chevron()" aria-hidden="true" />
+        </button>
+      </template>
+      <template #option="{ option }">
+        <span :class="ui.modeOption()">
+          <ChatAgentModeIcon
+            :kind="optionOf(option.value)?.kind ?? null"
+            :class="ui.modeOptionIcon({ risky: optionOf(option.value)?.kind === 'never-asks' })"
+          />
+          <span :class="profile.text()">
+            <span :class="profile.name()">{{ option.label }}</span>
+            <span v-if="optionOf(option.value)?.description" :class="ui.description()">
+              {{ optionOf(option.value)?.description }}
+            </span>
+          </span>
         </span>
-      </span>
-    </template>
-  </AppSelect>
+      </template>
+    </AppSelect>
+  </Tip>
 </template>
