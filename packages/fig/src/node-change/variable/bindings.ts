@@ -390,10 +390,12 @@ export function exportedVariableConsumptionEntries(
     const styleField = textStyle ? TEXT_STYLE_BINDING_FIELDS[field] : undefined
     if (styleField) {
       // One FONT_STYLE entry holds the face, bound by weight or by style.
-      const bound = FACE_FIELDS.has(field)
-        ? node.boundVariables['fontWeight' in node.boundVariables ? 'fontWeight' : 'fontStyle']
-        : node.boundVariables[field]
-      return [consumptionEntry(styleField, bound, graph, ids)]
+      const face = 'fontWeight' in node.boundVariables ? 'fontWeight' : 'fontStyle'
+      const boundField = FACE_FIELDS.has(field) ? face : field
+      const variableId = node.boundVariables[boundField]
+      if (!variableId) return [{ variableField: styleField }]
+      const variable = boundVariable(node, boundField, variableId, graph)
+      return variable ? [consumptionEntry(styleField, variable, graph, ids)] : []
     }
     const multiplier =
       (node.variableBindingScales[field] ?? 1) /
