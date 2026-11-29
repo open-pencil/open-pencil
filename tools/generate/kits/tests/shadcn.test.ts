@@ -82,7 +82,14 @@ describe('the shadcn/ui kit', () => {
   test('draws overlays open where the page writes them, as they rest once open', () => {
     for (const name of ['Tooltip', 'Popover', 'Hover Card', 'Dropdown Menu', 'Select Content']) {
       const [variant] = graph.getChildren(set(name).id)
-      expect([name, variant.opacity, variant.height > 0]).toEqual([name, 1, true])
+      const drawn = graph.flattenTree(variant.id).some(({ node }) => node.type === 'TEXT')
+      expect([name, variant.visible, variant.opacity, variant.height > 0, drawn]).toEqual([
+        name,
+        true,
+        1,
+        true,
+        true
+      ])
     }
     // A dialog without the backdrop that dims the page around it.
     const [dialog] = graph.getChildren(set('Dialog').id)
