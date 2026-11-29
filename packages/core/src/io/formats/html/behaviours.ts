@@ -1,3 +1,4 @@
+import { groupBy, isEqual } from 'es-toolkit'
 import * as v from 'valibot'
 
 import {
@@ -27,10 +28,18 @@ interface MarkedControl {
   namespace: string
   scope: RekaScope
   spec: Spec
-  /** The `data-op-behaviour` text it was given, which every variant must repeat. */
-  written: string | undefined
   /** The instances that are its items, when it is a group, such as a radio group's radios. */
   items: SceneNode[]
+}
+
+/**
+ * The controls the page marks, by the component or set that keeps each behaviour, and the
+ * components whose roots it marks without opting them in with `data-op-behaviour`, whose marks
+ * only name what they are.
+ */
+interface MarkedControls {
+  controls: Map<string, MarkedControl>
+  passive: Set<string>
 }
 
 /** Each layer the page marks with a Reka element, once: a text layer shares its box's element. */
@@ -45,8 +54,7 @@ function rekaMarked(graph: SceneGraph, sources: LayerSources) {
   return found
 }
 
-function readSpec(type: string, written: string | undefined): Spec {
-  if (written === undefined) return {}
+function readSpec(type: string, written: string): Spec {
   const parsed = v.safeParse(markedSpecSchema, written)
   if (!parsed.success)
     throw new Error(`The behaviour of <${type}> is not a behaviour: ${v.summarize(parsed.issues)}`)
@@ -59,41 +67,68 @@ function namespaceOf(type: string): string {
 
 type Marked = ReturnType<typeof rekaMarked>[number]
 
-/** The controls the marked roots make, by the component or set that keeps each behaviour. */
-function markedControls(graph: SceneGraph, marked: readonly Marked[]): Map<string, MarkedControl> {
+/** Whether an element is marked as an instance, which the instance it becomes replaces. */
+function isInstance(element: DesignElement | undefined): boolean {
+  if (!element) return false
+  const { attrs } = element
+  return (
+    Object.hasOwn(attrs, COMPONENT_ATTRIBUTES.instance) &&
+    !Object.hasOwn(attrs, COMPONENT_ATTRIBUTES.component)
+  )
+}
+
+/** Whether a layer is, or is inside, one the page marks as an instance. */
+function insideInstance(graph: SceneGraph, sources: LayerSources, node: SceneNode): boolean {
+  for (let layer: SceneNode | undefined = node; layer;) {
+    if (isInstance(sources.get(layer.id))) return true
+    layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
+  }
+  return false
+}
+
+/** The controls the marked roots of components make, as `MarkedControls` says. */
+function markedControls(graph: SceneGraph, marked: readonly Marked[]): MarkedControls {
   const controls = new Map<string, MarkedControl>()
+  const passive = new Set<string>()
   for (const { node, element, type } of marked) {
     const role = rekaRole(type)
     if (!role) throw new Error(`<${type}> is no Reka UI element`)
-    // An instance of a control is an item of the group it is in, which the next pass finds.
-    if (role.role !== 'root' || node.type === 'INSTANCE') continue
+    // An element marked as an instance becomes one, an item of the group it is in.
+    if (role.role !== 'root' || isInstance(element)) continue
     const owner = behaviourOwner(graph, node)
     if (!owner) throw new Error(`<${type}> must be marked as a component too`)
-    const written = element.attrs[COMPONENT_ATTRIBUTES.behaviour]
+    if (!Object.hasOwn(element.attrs, COMPONENT_ATTRIBUTES.behaviour)) {
+      passive.add(owner.id)
+      continue
+    }
+    const spec = readSpec(type, element.attrs[COMPONENT_ATTRIBUTES.behaviour])
     const known = controls.get(owner.id)
-    if (known && (known.scope.kind !== role.kind || known.written !== written)) {
+    if (known && (known.scope.kind !== role.kind || !isEqual(known.spec, spec))) {
       throw new Error(`The variants of ${owner.name} mark different controls or bindings`)
     }
     if (known) continue
     controls.set(owner.id, {
       namespace: namespaceOf(type),
       scope: createScope(role.kind, owner.id),
-      spec: readSpec(type, written),
-      written,
+      spec,
       items: []
     })
   }
-  return controls
+  return { controls, passive }
 }
 
-/** The control a marked layer is inside, which must be one of `type`'s namespace. */
+/**
+ * The control a marked layer is inside, which must be one of `type`'s namespace; none when the
+ * page marks that component's root without opting it in.
+ */
 function controlOf(
   graph: SceneGraph,
-  controls: ReadonlyMap<string, MarkedControl>,
+  { controls, passive }: MarkedControls,
   node: SceneNode,
   type: string
-): MarkedControl {
+): MarkedControl | undefined {
   const owner = slotOwner(graph, node)
+  if (owner && passive.has(owner.id)) return undefined
   const control = owner ? controls.get(owner.id) : undefined
   if (!control || control.namespace !== namespaceOf(type)) {
     throw new Error(`<${type}> must be inside a component marked ${namespaceOf(type)}.Root`)
@@ -107,67 +142,99 @@ function itemsPart(control: MarkedControl): string | undefined {
 }
 
 /** Collects each instance of a control as an item of the group control it is in. */
-function collectItem(
-  graph: SceneGraph,
-  controls: ReadonlyMap<string, MarkedControl>,
-  { node, type }: Marked
-): void {
+function collectItem(graph: SceneGraph, marks: MarkedControls, { node, type }: Marked): void {
   if (node.type !== 'INSTANCE' || rekaRole(type)?.role !== 'root') return
-  const control = controlOf(graph, controls, node, type)
+  const control = controlOf(graph, marks, node, type)
+  if (!control) return
   if (!itemsPart(control)) throw new Error(`<${type}> is no item of a group control`)
   control.items.push(node)
 }
 
-/** The layout a container takes from the root whose items it holds, stacked as they were. */
-function stackedAs(root: SceneNode): Partial<SceneNode> {
-  const grid = root.layoutMode === 'GRID'
+/** The layout a container takes from the root whose items it holds, as the root laid them out. */
+function laidOutAs(root: SceneNode): Partial<SceneNode> {
+  const own: Partial<SceneNode> = { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG', fills: [] }
+  // A grid keeps its tracks, and its items the cells they are in.
+  if (root.layoutMode === 'GRID') {
+    return {
+      ...own,
+      layoutMode: 'GRID',
+      gridTemplateColumns: structuredClone(root.gridTemplateColumns),
+      gridTemplateRows: structuredClone(root.gridTemplateRows),
+      gridColumnGap: root.gridColumnGap,
+      gridRowGap: root.gridRowGap
+    }
+  }
   return {
-    layoutMode: grid || root.layoutMode === 'NONE' ? 'VERTICAL' : root.layoutMode,
-    itemSpacing: grid ? root.gridRowGap : root.itemSpacing,
-    primaryAxisAlign: grid ? 'MIN' : root.primaryAxisAlign,
-    counterAxisAlign: grid ? 'MIN' : root.counterAxisAlign,
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG',
-    fills: []
+    ...own,
+    layoutMode: root.layoutMode === 'NONE' ? 'VERTICAL' : root.layoutMode,
+    itemSpacing: root.itemSpacing,
+    primaryAxisAlign: root.primaryAxisAlign,
+    counterAxisAlign: root.counterAxisAlign
   }
 }
 
-/**
- * Gives a group control's items the slot its contract holds them in: a frame of their own in
- * their parent, where they were, laid out as the parent stacked them, as Design JSX wraps a
- * group's items written directly under its root.
- */
-function holdItems(graph: SceneGraph, control: MarkedControl): void {
-  const part = itemsPart(control)
-  const first = control.items.at(0)
-  const parentId = first?.parentId
-  if (!part || !first || !parentId || control.scope.slots.has(part)) return
-  if (control.items.some((item) => item.parentId !== parentId)) {
-    throw new Error(`The items of a ${control.scope.kind} must be side by side in it`)
-  }
-  const parent = graph.getNode(parentId)
+/** Wraps items that sit side by side in a frame of their own, where they were, as their slot. */
+function holdSideBySide(
+  graph: SceneGraph,
+  control: MarkedControl,
+  part: string,
+  items: readonly SceneNode[]
+): void {
+  const [first] = items
+  const parent = first.parentId ? graph.getNode(first.parentId) : undefined
   if (!parent) return
   const index = parent.childIds.indexOf(first.id)
-  const container = graph.createNode('FRAME', parentId, {
-    ...stackedAs(parent),
+  const container = graph.createNode('FRAME', parent.id, {
+    ...laidOutAs(parent),
     name: part.charAt(0).toUpperCase() + part.slice(1),
     x: first.x,
     y: first.y
   })
-  graph.insertChildAt(container.id, parentId, index)
-  for (const item of control.items) graph.reparentNode(item.id, container.id)
+  graph.insertChildAt(container.id, parent.id, index)
+  for (const item of items) graph.reparentNode(item.id, container.id)
   bindPart(graph, control.scope, container, part)
+}
+
+/**
+ * Gives a group control's items the slot its contract holds them in: in each variant, a frame of
+ * their own in their parent, where they were, laid out as the parent laid them out, as Design JSX
+ * wraps a group's items written directly under its root.
+ */
+function holdItems(graph: SceneGraph, control: MarkedControl): void {
+  const part = itemsPart(control)
+  if (!part || control.items.length === 0) return
+  const byVariant = groupBy(control.items, (item) => slotOwnerVariant(graph, item) ?? '')
+  for (const items of Object.values(byVariant)) {
+    const parents = new Set(items.map((item) => item.parentId))
+    if (parents.size > 1) {
+      throw new Error(`The items of a ${control.scope.kind} must be side by side in it`)
+    }
+    holdSideBySide(graph, control, part, items)
+  }
+}
+
+/** The component a layer is inside, a set's variant for one in a set. */
+function slotOwnerVariant(graph: SceneGraph, node: SceneNode): string | undefined {
+  for (let layer = node.parentId ? graph.getNode(node.parentId) : undefined; layer;) {
+    if (layer.type === 'COMPONENT') return layer.id
+    layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
+  }
+  return undefined
 }
 
 /** Makes a marked part the slot that draws it in its control, named after it. */
 function bindMarkedPart(
   graph: SceneGraph,
-  controls: ReadonlyMap<string, MarkedControl>,
+  sources: LayerSources,
+  marks: MarkedControls,
   { node, type }: Marked
 ): void {
   const role = rekaRole(type)
   if (role?.role === 'root' || role?.role === 'frame') return
-  const control = controlOf(graph, controls, node, type)
+  // A part of an element the page marks as an instance is the instance's component's.
+  if (insideInstance(graph, sources, node)) return
+  const control = controlOf(graph, marks, node, type)
+  if (!control) return
   if (role?.role !== 'part') throw new Error(`<${type}> is not read from HTML yet`)
   if (node.type !== 'FRAME') throw new Error(`<${type}> needs an element with a box`)
   graph.updateNode(node.id, { name: type.slice(type.indexOf('.') + 1) })
@@ -175,20 +242,26 @@ function bindMarkedPart(
 }
 
 /**
- * Makes the components the page marks with a Reka UI root behave as that control, as Design JSX
- * does for its Reka elements: the root's component, or the set its variants are in, keeps the
- * behaviour, and each box marked as a part of it becomes the slot that draws that part, named
- * after it. An instance of a control marked inside a group control, such as a radio in a radio
- * group, is one of the group's items. Every variant of a set must mark the same control with the
- * same bindings.
+ * Makes the components the page marks with a Reka UI root and opts in with `data-op-behaviour`
+ * behave as that control, as Design JSX does for its Reka elements: the root's component, or the
+ * set its variants are in, keeps the behaviour, and each box marked as a part of it becomes the
+ * slot that draws that part, named after it. Every variant of a set must mark the same control
+ * with the same bindings. `createInstances` makes the page's instances once the parts they copy
+ * are bound; an instance of a control marked inside a group control, such as a radio in a radio
+ * group, is then one of the group's items.
  */
-export function applyMarkedBehaviours(graph: SceneGraph, sources: LayerSources): void {
-  const marked = rekaMarked(graph, sources)
-  const controls = markedControls(graph, marked)
-  for (const each of marked) bindMarkedPart(graph, controls, each)
-  for (const each of marked) collectItem(graph, controls, each)
-  for (const control of controls.values()) holdItems(graph, control)
-  for (const { scope, spec } of controls.values()) {
+export function applyMarkedBehaviours(
+  graph: SceneGraph,
+  sources: LayerSources,
+  createInstances: () => void
+): void {
+  const components = rekaMarked(graph, sources)
+  const marks = markedControls(graph, components)
+  for (const each of components) bindMarkedPart(graph, sources, marks, each)
+  createInstances()
+  for (const each of rekaMarked(graph, sources)) collectItem(graph, marks, each)
+  for (const control of marks.controls.values()) holdItems(graph, control)
+  for (const { scope, spec } of marks.controls.values()) {
     finishBehaviour(graph, scope, { ...spec, kind: scope.kind })
   }
 }

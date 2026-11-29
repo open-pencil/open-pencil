@@ -17,6 +17,35 @@ function switchVariant(state: 'Off' | 'On', mark = 'Switch.Thumb') {
   </button>`
 }
 
+const DOT = 'display:block;width:16px;height:16px;border-radius:8px;border:1px solid #999'
+
+/** A radio, with its indicator when it is on. */
+function radio(checked: 'On' | 'Off', marks: string) {
+  const indicator = `<span data-op-reka="RadioGroup.Indicator" style="display:block;width:8px;height:8px;background:#111"></span>`
+  return `<button ${marks} data-op-reka="RadioGroup.Item" style="${DOT};padding:4px">${checked === 'On' ? indicator : ''}</button>`
+}
+
+const RADIO_BINDING = `data-op-behaviour='{"values":{"value":{"property":"Checked","on":"On","off":"Off"}}}'`
+
+/** A Radio set, and a Radio Group set of `groups`, each a variant's root holding its items. */
+function radioGroups(groups: string) {
+  return `<div data-op-component-set="Radio">
+    ${radio('Off', `data-op-component="Checked=Off" ${RADIO_BINDING}`)}
+    ${radio('On', `data-op-component="Checked=On" ${RADIO_BINDING}`)}
+  </div>
+  <div data-op-component-set="Radio Group">${groups}</div>`
+}
+
+/** A Radio Group variant `name` laid out as `layout`, holding a radio that is on and one off. */
+function radioGroup(name: string, layout: string) {
+  return `<div data-op-component="${name}" data-op-reka="RadioGroup.Root" data-op-behaviour="{}" style="${layout}">
+    ${radio('On', 'data-op-instance="Radio" data-op-variant="Checked=On"')}
+    ${radio('Off', 'data-op-instance="Radio" data-op-variant="Checked=Off"')}
+  </div>`
+}
+
+const COLUMN = 'display:flex;flex-direction:column;gap:8px'
+
 describe('controls a page marks with Reka UI elements', () => {
   test('behave as that control, with their parts as its slots', async () => {
     const { graph } = await readHTMLDocument(
@@ -80,27 +109,9 @@ describe('controls a page marks with Reka UI elements', () => {
   })
 
   test('make a group of instances of a control its items, held as a slot of their own', async () => {
-    const DOT = 'display:block;width:16px;height:16px;border-radius:8px;border:1px solid #999'
-    const radio = (checked: 'On' | 'Off', marks: string) =>
-      `<button ${marks} data-op-reka="RadioGroup.Item" style="${DOT};padding:4px">${
-        checked === 'On'
-          ? `<span data-op-reka="RadioGroup.Indicator" style="display:block;width:8px;height:8px;background:#111"></span>`
-          : ''
-      }</button>`
-    const binding = `data-op-behaviour='{"values":{"value":{"property":"Checked","on":"On","off":"Off"}}}'`
-    const { graph } = await readHTMLDocument(
-      `<div data-op-component-set="Radio">
-        ${radio('Off', `data-op-component="Checked=Off" ${binding}`)}
-        ${radio('On', `data-op-component="Checked=On" ${binding}`)}
-      </div>
-      <div data-op-component-set="Radio Group">
-        <div data-op-component="Type=Default" data-op-reka="RadioGroup.Root" data-op-behaviour="{}" style="display:flex;flex-direction:column;gap:8px">
-          ${radio('On', 'data-op-instance="Radio" data-op-variant="Checked=On"')}
-          ${radio('Off', 'data-op-instance="Radio" data-op-variant="Checked=Off"')}
-        </div>
-      </div>`,
-      { components: true }
-    )
+    const { graph } = await readHTMLDocument(radioGroups(radioGroup('Type=Default', COLUMN)), {
+      components: true
+    })
     const group = named(graph, 'Radio Group')
     const behaviour = readBehaviour(group)
     expect(behaviour?.kind).toBe('radioGroup')
@@ -112,12 +123,65 @@ describe('controls a page marks with Reka UI elements', () => {
     expect(graph.getChildren(items.id).map(({ type }) => type)).toEqual(['INSTANCE', 'INSTANCE'])
     expect(items.itemSpacing).toBe(8)
 
-    // Preview finds the radios as the group's items, each with its own behaviour.
+    // Preview finds the radios as the group's items, each with its own behaviour and parts.
     const instance = graph.createInstance(variant.id, graph.getPages()[0].id)
     if (!instance) throw new Error('No instance')
     const control = [...behaviourControls(graph, instance.id).values()].find(
       ({ kind }) => kind === 'radioGroup'
     )
     expect(control?.items.map(({ kind }) => kind)).toEqual(['radio', 'radio'])
+    expect(Object.keys(control?.items[0]?.parts ?? {})).toEqual(['indicator'])
+  })
+
+  test("hold each variant's items in a slot of that variant", async () => {
+    const { graph } = await readHTMLDocument(
+      radioGroups(
+        radioGroup('Orientation=Vertical', COLUMN) +
+          radioGroup('Orientation=Horizontal', 'display:flex;gap:8px')
+      ),
+      { components: true }
+    )
+    const group = named(graph, 'Radio Group')
+    const behaviour = readBehaviour(group)
+    if (!behaviour) throw new Error('No behaviour')
+    expect(missingBindings(graph, group, behaviour)).toEqual([])
+    const layouts = graph
+      .getChildren(group.id)
+      .map((variant) => graph.getChildren(variant.id)[0]?.layoutMode)
+    expect(layouts).toEqual(['VERTICAL', 'HORIZONTAL'])
+  })
+
+  test("keep a grid's items in its cells", async () => {
+    const { graph } = await readHTMLDocument(
+      radioGroups(
+        radioGroup('Type=Default', 'display:grid;grid-template-columns:24px 24px;gap:8px')
+      ),
+      { components: true }
+    )
+    const [variant] = graph.getChildren(named(graph, 'Radio Group').id)
+    const [items] = graph.getChildren(variant.id)
+    expect(items.layoutMode).toBe('GRID')
+    expect(items.gridTemplateColumns).toHaveLength(2)
+  })
+
+  test('leave a root the page does not opt in with a behaviour without one', async () => {
+    const { graph } = await readHTMLDocument(
+      `<button data-op-component="Plain" data-op-reka="Switch.Root" style="${TRACK}"><span data-op-reka="Switch.Thumb" style="${THUMB}"></span></button>`,
+      { components: true }
+    )
+    expect(readBehaviour(named(graph, 'Plain'))).toBeNull()
+  })
+
+  test('take variants that bind the control alike however their JSON is written', async () => {
+    const off = switchVariant('Off')
+    const on = switchVariant('On').replace(
+      `'{"values":{"value":"State"}}'`,
+      `'{ "values": { "value": "State" } }'`
+    )
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component-set="Switch">${off}${on}</div>`,
+      { components: true }
+    )
+    expect(readBehaviour(named(graph, 'Switch'))?.kind).toBe('switch')
   })
 })

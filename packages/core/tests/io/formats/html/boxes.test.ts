@@ -33,4 +33,13 @@ describe('box styles', () => {
       ['State=On', 24]
     ])
   })
+
+  test('a display: contents element the page marks keeps its layer', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component-set="Pair" style="display:contents"><span data-op-component="State=A" style="display:block;width:16px;height:16px;background:#ccc"></span><span data-op-component="State=B" style="display:block;width:16px;height:16px;background:#111"></span></div>`,
+      { components: true }
+    )
+    const set = [...graph.getAllNodes()].find((node) => node.name === 'Pair')
+    expect(set?.type).toBe('COMPONENT_SET')
+  })
 })

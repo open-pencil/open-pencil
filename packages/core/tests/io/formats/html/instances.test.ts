@@ -73,6 +73,26 @@ describe('instances a page marks', () => {
     expect(instance.width).toBe(300)
   })
 
+  test('keep the size the page fixes them at when their component changes', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component-set="Bar"><div data-op-component="State=Default" style="width:80px;height:20px;background:#eee"></div></div>
+       <div id="row" style="display:flex"><div data-op-instance="Bar" data-op-variant="State=Default" style="width:160px;height:20px;background:#eee"></div></div>`,
+      { components: true }
+    )
+    const [instance] = graph.getChildren(used(graph, 'row').id)
+    expect(instance.type).toBe('INSTANCE')
+    graph.syncInstances(instance.componentId ?? '')
+    expect(graph.getNode(instance.id)?.width).toBe(160)
+  })
+
+  test('stay layers where their text is styled otherwise than their component', async () => {
+    const graph = await page(
+      `<div id="row"><button data-op-instance="Button" data-op-variant="Variant=Primary" style="${BUTTON};${LOOKS.Primary};text-decoration:underline">Button</button></div>`
+    )
+    const [plain] = graph.getChildren(used(graph, 'row').id)
+    expect(plain.type).toBe('FRAME')
+  })
+
   test('stay the layers they are where they draw something their variant does not', async () => {
     const icon = '<span style="display:block;width:8px;height:8px;background:red"></span>'
     const graph = await page(

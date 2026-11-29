@@ -3,7 +3,9 @@ import { isEqual, omit, pick } from 'es-toolkit'
 import type { DesignElement } from '@open-pencil/dom-css'
 import { COMPONENT_ATTRIBUTES, type LayerSources } from '@open-pencil/dom-css/scene-graph'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { TEXT_STYLE_FIELDS } from '@open-pencil/scene-graph/fields'
 import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { layoutSizing } from '@open-pencil/scene-graph/layout'
 import { parseVariantName } from '@open-pencil/scene-graph/variant-name'
 
 /** What a layer looks like apart from its text and its size, which an instance can override. */
@@ -21,12 +23,7 @@ const LOOK = [
   'bottomRightRadius',
   'bottomLeftRadius',
   'vectorNetwork',
-  'fontFamily',
-  'fontSize',
-  'fontWeight',
-  'italic',
-  'lineHeight',
-  'letterSpacing',
+  ...TEXT_STYLE_FIELDS,
   'boundVariables'
 ] as const satisfies readonly (keyof SceneNode)[]
 
@@ -42,6 +39,7 @@ const PLACEMENT = [
   'layoutPositioning',
   'layoutGrow',
   'layoutAlignSelf',
+  'gridPosition',
   'primaryAxisSizing',
   'counterAxisSizing'
 ] as const satisfies readonly (keyof SceneNode)[]
@@ -92,6 +90,27 @@ function takeOver(graph: SceneGraph, layer: SceneNode, copy: SceneNode): void {
   })
 }
 
+/**
+ * Records the size the page gave an instance where it is its own, a fixed size other than its
+ * component's, and how it sizes, so syncing the component keeps them; a size its content decides
+ * stays the component's to decide.
+ */
+function keepOwnSize(graph: SceneGraph, instance: SceneNode, main: SceneNode): void {
+  const fields: string[] = []
+  const axes = [
+    ['HORIZONTAL', 'width'],
+    ['VERTICAL', 'height']
+  ] as const
+  for (const [axis, size] of axes) {
+    if (instance[size] !== main[size] && layoutSizing(graph, instance, axis) === 'FIXED')
+      fields.push(size)
+  }
+  for (const sizing of ['primaryAxisSizing', 'counterAxisSizing'] as const) {
+    if (instance[sizing] !== main[sizing]) fields.push(sizing)
+  }
+  if (fields.length > 0) recordInstanceOverride(graph, instance.id, fields)
+}
+
 /** The main component an element names: a component, or the variant of a set its values pick. */
 function namedComponent(
   graph: SceneGraph,
@@ -134,6 +153,7 @@ export function createMarkedInstances(graph: SceneGraph, sources: LayerSources):
     if (!instance) continue
     graph.insertChildAt(instance.id, parent.id, parent.childIds.indexOf(layer.id))
     takeOver(graph, layer, instance)
+    keepOwnSize(graph, instance, main)
     graph.deleteNode(layer.id)
     // The instance is the element's layer now, which later steps, such as behaviours, read.
     sources.delete(layer.id)
