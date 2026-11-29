@@ -1,0 +1,1 @@
+- On macOS the tab bar is the window's title bar, with the traffic lights in the tab row, which gives the canvas about 28 pt more height. Banners now open below the tab bar (#2443).
