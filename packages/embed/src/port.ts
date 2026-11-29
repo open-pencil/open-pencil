@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 
 import { errorMessage } from '@open-pencil/std/errors'
+import { randomHex } from '@open-pencil/std/random'
 
 import { EMBED_PROTOCOL_VERSION, type EventSpecs, type MethodSpecs } from './protocol'
 
@@ -81,6 +82,9 @@ export function createEmbedPort<
     { method: string; resolve: (value: unknown) => void; reject: (error: Error) => void }
   >()
   const listeners = new Map<keyof Heard, Set<(data: never) => void>>()
+  // Ids start with this connection's own prefix, so a late reply to a connection the page closed
+  // can never settle a request of the one that replaced it.
+  const idPrefix = randomHex(8)
   let nextId = 0
   let closed = false
 
@@ -148,11 +152,17 @@ export function createEmbedPort<
     ...[params]: object extends Params<Remote, K> ? [Params<Remote, K>?] : [Params<Remote, K>]
   ): Promise<Result<Remote, K>> => {
     if (closed) return Promise.reject(new EmbedRequestError(method, 'The connection is closed'))
-    const id = String(nextId++)
+    const id = `${idPrefix}-${nextId++}`
     const answered = new Promise<Result<Remote, K>>((resolve, reject) => {
       pending.set(id, { method, resolve: resolve as (value: unknown) => void, reject })
     })
-    post({ openpencil: EMBED_PROTOCOL_VERSION, id, method, params: params ?? {} })
+    try {
+      post({ openpencil: EMBED_PROTOCOL_VERSION, id, method, params: params ?? {} })
+    } catch (error) {
+      // The browser could not copy the arguments; nothing was sent, so nothing will answer.
+      pending.delete(id)
+      return Promise.reject(new EmbedRequestError(method, errorMessage(error)))
+    }
     return answered
   }
 
