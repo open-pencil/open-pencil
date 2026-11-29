@@ -1,0 +1,1 @@
+- The type settings panel offers every OpenType feature Google serves for a font, such as EB Garamond's fractions and tabular figures, whatever characters the text has; Latin, Cyrillic, Greek, Vietnamese, and Arabic Google font files now download whole instead of cut to the text (#2450).
