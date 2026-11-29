@@ -27,7 +27,7 @@ fn signal() {
     if let Some(signals) = SIGNALS.get() {
         let _ = signals
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .send(());
     }
 }
@@ -109,7 +109,7 @@ fn watch_new_folders() {
     };
     let mut folders = folders
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let Folders { watcher, watched } = &mut *folders;
     let wanted = watch_targets(font_folders());
     watched.retain(|path| {

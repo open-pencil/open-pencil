@@ -110,6 +110,16 @@ impl Document {
         Some(Expansion::page(&self.index, *self.index.pages.get(page)?))
     }
 
+    /// Expands a component or an instance on its own, by its GUID. A deleted style is kept only
+    /// for the layers that used it and expands to nothing.
+    pub fn expand_record(&self, guid: u64) -> Option<Expansion<'_>> {
+        let record = self.index.find(guid)?;
+        if self.index.records[record as usize].flags & index::DELETED_STYLE != 0 {
+            return None;
+        }
+        Some(Expansion::record(&self.index, record))
+    }
+
     /// The field values of an expanded page's occurrences.
     pub fn properties<'a>(&'a self, expansion: &'a Expansion<'a>) -> Result<Properties<'a>> {
         // Records are found by position, which only this document's expansions share.

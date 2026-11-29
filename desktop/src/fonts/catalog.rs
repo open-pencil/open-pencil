@@ -33,7 +33,7 @@ fn with_catalog<T>(f: impl FnOnce(&mut Catalog) -> T) -> T {
     });
     let mut catalog = catalog
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     f(&mut catalog)
 }
 

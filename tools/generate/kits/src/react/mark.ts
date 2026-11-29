@@ -8,6 +8,14 @@ import { createContext, createElement, forwardRef, useContext, type ElementType 
 export interface MarkAttributes {
   reka: string
   behaviour: string
+  /** The attribute a part Radix hides while closed is marked with, to keep it, hidden. */
+  revealed: string
+}
+
+/** How a Radix part is marked: whether it is a root, and whether its control shows and hides it. */
+export interface PartMark {
+  isRoot: boolean
+  reveals: boolean
 }
 
 type Props = Record<string, unknown>
@@ -17,25 +25,42 @@ type Namespace = Record<string, unknown>
 const MarkedRoot = createContext<string | null>(null)
 
 /**
- * A Radix part that writes the Reka UI element it is, `Switch.Thumb`. A root writes it when the
- * kit gives it a behaviour to bind, and its parts inside it then follow; the same primitives used
- * anywhere else render as they are.
+ * A Radix part that writes the Reka UI element it is, `Switch.Thumb`. A root, a control of its
+ * own such as `Switch.Root` or a group's `RadioGroup.Item`, writes it when the kit gives it a
+ * behaviour to bind or when it is inside a marked root of its namespace, as a group's items are;
+ * the parts inside a marked root then follow. A use may name another element of the namespace,
+ * as a tab trigger drawn as a `Tabs.Tab` of its own does. The same primitives used anywhere else
+ * render as they are.
+ *
+ * A part its control shows and hides, such as a collapsible's content or a tab's panel, is
+ * always mounted, so a closed one is drawn in its place, hidden, as preview shows it once open.
  */
-function markedPart(namespace: string, part: string, Original: ElementType, marks: MarkAttributes) {
+function markedPart(
+  namespace: string,
+  part: string,
+  { isRoot, reveals }: PartMark,
+  Original: ElementType,
+  marks: MarkAttributes
+) {
   const type = `${namespace}.${part}`
   return forwardRef<unknown, Props>((props, ref) => {
     const inside = useContext(MarkedRoot)
-    if (part === 'Root') {
-      const marked = marks.behaviour in props
-      const root = createElement(Original, {
-        ...props,
-        ref,
-        ...(marked ? { [marks.reka]: type } : {})
-      })
-      return createElement(MarkedRoot.Provider, { value: marked ? namespace : null }, root)
+    // A use that names its element, such as a tab trigger drawn as a `Tabs.Tab`, keeps it.
+    const marked =
+      !(marks.reka in props) && (inside === namespace || (isRoot && marks.behaviour in props))
+    const ownProps = (given: Props, ref: unknown): Props => {
+      const result: Props = {}
+      if (reveals) {
+        result.forceMount = true
+        result[marks.revealed] = ''
+      }
+      Object.assign(result, given, { ref })
+      if (marked) result[marks.reka] = type
+      return result
     }
-    const own = inside === namespace ? { [marks.reka]: type } : {}
-    return createElement(Original, { ...props, ref, ...own })
+    const own = createElement(Original, ownProps(props, ref))
+    if (!isRoot) return own
+    return createElement(MarkedRoot.Provider, { value: marked ? namespace : null }, own)
   })
 }
 
@@ -43,20 +68,24 @@ function isNamespace(value: unknown): value is Namespace {
   return typeof value === 'object' && value !== null
 }
 
-/** Radix's namespaces with each listed part marked; namespaces Radix lacks are left out. */
+/**
+ * Radix's namespaces with each listed part marked, as its `PartMark` says; namespaces Radix
+ * lacks are left out.
+ */
 export function markRadix(
   radix: Record<string, unknown>,
-  parts: Record<string, readonly string[]>,
+  parts: Record<string, Record<string, PartMark>>,
   marks: MarkAttributes
 ): Record<string, Namespace> {
   const marked: Record<string, Namespace> = {}
-  for (const [name, names] of Object.entries(parts)) {
+  for (const [name, roots] of Object.entries(parts)) {
     const namespace = radix[name]
     if (!isNamespace(namespace)) continue
     marked[name] = { ...namespace }
-    for (const part of names) {
+    for (const [part, mark] of Object.entries(roots)) {
       const Original = namespace[part]
-      if (Original) marked[name][part] = markedPart(name, part, Original as ElementType, marks)
+      if (Original)
+        marked[name][part] = markedPart(name, part, mark, Original as ElementType, marks)
     }
   }
   return marked

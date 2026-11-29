@@ -42,6 +42,14 @@ Aby zaznaczone obiekty wypełniły płótno, naciśnij <Keys mac="⇧ 2" other="
 
 Każda strona pamięta, w którym miejscu byłeś, gdy oglądałeś ją ostatnio.
 
+## Podgląd całej strony
+
+Minimapa w rogu płótna pokazuje całą stronę, a niebieski prostokąt część, którą właśnie oglądasz. Aby ją ukryć, kliknij ją prawym przyciskiem i wybierz **Ukryj minimapę**; **Widok › Minimapa** albo **Minimapa** w menu powiększenia pokazuje ją z powrotem.
+
+- Kliknij miejsce na minimapie, aby tam przejść.
+- Przeciągnij prostokąt, aby się przesuwać.
+- Przewijaj nad minimapą, aby powiększać, a kliknij ją dwukrotnie, aby dopasować wszystko do widoku.
+
 ## Mierzenie odległości
 
 1. Zaznacz warstwę.

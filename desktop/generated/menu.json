@@ -315,6 +315,12 @@
         "feature": "document"
       },
       {
+        "id": "view-minimap",
+        "label": "Minimap",
+        "checkbox": true,
+        "feature": "document"
+      },
+      {
         "id": "view-pixel-grid",
         "label": "Pixel Grid",
         "accelerator": "Shift+'",

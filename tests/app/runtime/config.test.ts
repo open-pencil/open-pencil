@@ -14,9 +14,14 @@ describe('app runtime configuration', () => {
       recentFiles: true,
       showChrome: false,
       showRulers: false,
+      showMinimap: false,
       collaborationTransport: 'test',
       collaborationRelayURL: 'ws://localhost:4000'
     })
+  })
+
+  test('shows the minimap in a test run only when asked', () => {
+    expect(parseAppRuntimeConfig('?test&minimap').showMinimap).toBe(true)
   })
 
   test('uses production-safe defaults for absent or unknown values', () => {
@@ -26,6 +31,7 @@ describe('app runtime configuration', () => {
       recentFiles: false,
       showChrome: true,
       showRulers: true,
+      showMinimap: true,
       collaborationTransport: 'default',
       collaborationRelayURL: null
     })

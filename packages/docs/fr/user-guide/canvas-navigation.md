@@ -42,6 +42,14 @@ Pour que votre sélection remplisse le canevas, appuyez sur <Keys mac="⇧ 2" ot
 
 Chaque page se souvient de l’endroit où vous étiez la dernière fois que vous l’avez vue.
 
+## Voir toute la page
+
+La minicarte dans le coin du canevas montre toute la page, et le rectangle bleu la partie que vous regardez. Pour la masquer, faites un clic droit dessus et choisissez **Masquer la minicarte** ; **Affichage › Minicarte**, ou **Minicarte** dans le menu du zoom, la réaffiche.
+
+- Cliquez sur un point de la minicarte pour vous y rendre.
+- Faites glisser le rectangle pour vous déplacer.
+- Faites défiler au-dessus de la minicarte pour zoomer, et double-cliquez dessus pour tout ajuster à la vue.
+
 ## Mesurer des distances
 
 1. Sélectionnez un calque.

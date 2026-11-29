@@ -38,13 +38,41 @@ describe('the shadcn/ui kit', () => {
     ['Checkbox', 'checkbox'],
     ['Toggle', 'toggle'],
     ['Slider', 'slider'],
-    ['Progress', 'progress']
+    ['Progress', 'progress'],
+    ['Radio Group', 'radioGroup'],
+    ['Toggle Group', 'toggleGroup'],
+    ['Accordion Item', 'collapsible'],
+    ['Accordion', 'accordion'],
+    ['Tab', 'tab'],
+    ['Tabs', 'tabs']
   ] as const)('makes %s behave as a %s, with nothing left to bind', (name, kind) => {
     const owner = set(name)
     const behaviour = readBehaviour(owner)
     expect(behaviour?.kind).toBe(kind)
     if (!behaviour) return
     expect(missingBindings(graph, owner, behaviour)).toEqual([])
+  })
+
+  test("draws a closed accordion item's content and an unchosen tab's panel hidden, in no room", () => {
+    const variant = (set: string, name: string) => {
+      const found = graph.getChildren(set).find((child) => child.name === name)
+      if (!found) throw new Error(`No ${name}`)
+      return found
+    }
+    const item = set('Accordion Item').id
+    const closed = variant(item, 'Border=Off, Open=Off')
+    const open = variant(item, 'Border=Off, Open=On')
+    const [header, content] = graph.getChildren(closed.id)
+    expect([header.name, content.name, content.visible]).toEqual(['Header', 'Content', false])
+    expect(closed.height).toBe(header.height)
+    expect(open.height).toBeGreaterThan(closed.height)
+
+    const [tabs] = graph.getChildren(set('Tabs').id)
+    const panels = graph.getChildren(tabs.id).find(({ name }) => name === 'Panels')
+    expect(panels && graph.getChildren(panels.id).map(({ visible }) => visible)).toEqual([
+      true,
+      false
+    ])
   })
 
   test('leaves components without a Radix root as they are', () => {
@@ -54,7 +82,7 @@ describe('the shadcn/ui kit', () => {
   test('puts each component on a page of its own, after a cover', () => {
     const pages = graph.getPages().map(({ name }) => name)
     expect(pages.slice(0, 4)).toEqual(['Cover', 'Foundations', 'Button', 'Badge'])
-    expect(pages).toHaveLength(18)
+    expect(pages).toHaveLength(22)
     const switchPage = graph.getPages().find(({ name }) => name === 'Switch')
     const texts = switchPage
       ? graph

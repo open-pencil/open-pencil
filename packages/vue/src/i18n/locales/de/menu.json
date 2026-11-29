@@ -76,6 +76,8 @@
   "snapToPixelGrid": "Am Pixelraster ausrichten",
   "renameSelection": "Auswahl umbenennen…",
   "rulers": "Lineale",
+  "minimap": "Minikarte",
+  "hideMinimap": "Minikarte ausblenden",
   "pixelGrid": "Pixelraster",
   "settings": "Einstellungen…",
   "variables": "Variablen…",

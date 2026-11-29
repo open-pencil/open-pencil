@@ -6,285 +6,12 @@
  * a Radix root are marked with the behaviour they bind, so the import makes them behave in
  * preview and code.
  */
-import type { ComponentType, ReactElement, ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 
-import {
-  kitComponent,
-  type KitAbout,
-  type KitBehaviour,
-  type KitCell,
-  type KitComponentProps,
-  type KitMarks,
-  type KitModules
-} from '../kit'
+import { kitComponent, type KitAbout, type KitCell, type KitMarks, type KitModules } from '../kit'
 import { RenderBoundary } from '../react/boundary'
-import {
-  ALERT_STYLES,
-  AVATAR_SIZES,
-  BADGE_STYLES,
-  BUTTON_SIZES,
-  BUTTON_STYLES,
-  named,
-  OFF_ON,
-  STATES,
-  TOGGLE_STYLES
-} from './variants'
-
-/** A control's checked or pressed value, bound to its `Checked` or `Pressed` variants. */
-const checked = (property: string): KitBehaviour => ({
-  values: { value: { property, on: 'On', off: 'Off' } },
-  states: 'State'
-})
-
-type UI = (name: string) => ComponentType<KitComponentProps>
-
-/**
- * A component's set: its variants, or, when they vary by state, a row of cells of one size per
- * `rows` label, one cell per state.
- */
-interface SetDrawing {
-  rows?: string[]
-  cell?: KitCell
-  variants: ReactElement[]
-}
-
-/** Every value of each property, combined in order, as one label per row. */
-const rowsOf = (...properties: (readonly string[])[]): string[] =>
-  properties.reduce<string[]>(
-    (rows, values) =>
-      rows.flatMap((row) => values.map((value) => (row ? `${row} · ${value}` : value))),
-    ['']
-  )
-
-/** How each component's set is drawn, by the module it is in. */
-const SETS: Record<string, (ui: UI, marks: KitMarks) => SetDrawing> = {
-  button: (ui, { variant }) => {
-    const Button = ui('Button')
-    return {
-      rows: rowsOf(BUTTON_STYLES.map(named), BUTTON_SIZES.map(named)),
-      cell: { width: 136, height: 52 },
-      variants: BUTTON_STYLES.flatMap((style) =>
-        BUTTON_SIZES.flatMap((size) =>
-          STATES.map((state) => (
-            <Button
-              key={`${style}${size}${state}`}
-              variant={style}
-              size={size}
-              {...variant({ Variant: named(style), Size: named(size), State: state }, { state })}
-            >
-              Button
-            </Button>
-          ))
-        )
-      )
-    }
-  },
-  badge: (ui, { variant }) => {
-    const Badge = ui('Badge')
-    return {
-      variants: BADGE_STYLES.map((style) => (
-        <Badge key={style} variant={style} {...variant({ Variant: named(style) })}>
-          Badge
-        </Badge>
-      ))
-    }
-  },
-  switch: (ui, { variant }) => {
-    const Switch = ui('Switch')
-    return {
-      rows: [...OFF_ON],
-      cell: { width: 96, height: 40 },
-      variants: OFF_ON.flatMap((value) =>
-        STATES.map((state) => (
-          <Switch
-            key={`${value}${state}`}
-            defaultChecked={value === 'On'}
-            {...variant({ Checked: value, State: state }, { state, behaviour: checked('Checked') })}
-          />
-        ))
-      )
-    }
-  },
-  checkbox: (ui, { variant }) => {
-    const Checkbox = ui('Checkbox')
-    return {
-      rows: [...OFF_ON],
-      cell: { width: 96, height: 40 },
-      variants: OFF_ON.flatMap((value) =>
-        STATES.map((state) => (
-          <Checkbox
-            key={`${value}${state}`}
-            defaultChecked={value === 'On'}
-            {...variant({ Checked: value, State: state }, { state, behaviour: checked('Checked') })}
-          />
-        ))
-      )
-    }
-  },
-  toggle: (ui, { variant }) => {
-    const Toggle = ui('Toggle')
-    return {
-      rows: rowsOf(TOGGLE_STYLES.map(named), OFF_ON),
-      cell: { width: 112, height: 52 },
-      variants: TOGGLE_STYLES.flatMap((style) =>
-        OFF_ON.flatMap((value) =>
-          STATES.map((state) => (
-            <Toggle
-              key={`${style}${value}${state}`}
-              variant={style}
-              defaultPressed={value === 'On'}
-              {...variant(
-                { Variant: named(style), Pressed: value, State: state },
-                { state, behaviour: checked('Pressed') }
-              )}
-            >
-              Bold
-            </Toggle>
-          ))
-        )
-      )
-    }
-  },
-  slider: (ui, { variant }) => {
-    const Slider = ui('Slider')
-    return {
-      rows: ['Default'],
-      cell: { width: 248, height: 40 },
-      variants: STATES.map((state) => (
-        <Slider
-          key={state}
-          defaultValue={[50]}
-          className="w-60"
-          {...variant(
-            { State: state },
-            { state, behaviour: { numbers: { value: { default: 50 } }, states: 'State' } }
-          )}
-        />
-      ))
-    }
-  },
-  progress: (ui, { variant }) => {
-    const Progress = ui('Progress')
-    return {
-      variants: [
-        <Progress
-          key="progress"
-          value={60}
-          className="w-60"
-          {...variant({ Type: 'Default' }, { behaviour: { numbers: { value: { default: 60 } } } })}
-        />
-      ]
-    }
-  },
-  input: (ui, { variant }) => {
-    const Input = ui('Input')
-    return {
-      rows: ['Default'],
-      cell: { width: 248, height: 48 },
-      variants: STATES.map((state) => (
-        <Input
-          key={state}
-          placeholder="Email"
-          className="w-60"
-          {...variant({ State: state }, { state })}
-        />
-      ))
-    }
-  },
-  textarea: (ui, { variant }) => {
-    const Textarea = ui('Textarea')
-    return {
-      rows: ['Default'],
-      cell: { width: 248, height: 96 },
-      variants: STATES.map((state) => (
-        <Textarea
-          key={state}
-          placeholder="Type your message here."
-          className="w-60"
-          {...variant({ State: state }, { state })}
-        />
-      ))
-    }
-  },
-  label: (ui, { variant }) => {
-    const Label = ui('Label')
-    return {
-      variants: [
-        <Label key="label" {...variant({ Type: 'Default' })}>
-          Email
-        </Label>
-      ]
-    }
-  },
-  kbd: (ui, { variant }) => {
-    const Kbd = ui('Kbd')
-    return {
-      variants: [
-        <Kbd key="kbd" {...variant({ Type: 'Default' })}>
-          ⌘K
-        </Kbd>
-      ]
-    }
-  },
-  separator: (ui, { variant }) => {
-    const Separator = ui('Separator')
-    return {
-      variants: [
-        <Separator key="separator" className="w-60" {...variant({ Orientation: 'Horizontal' })} />
-      ]
-    }
-  },
-  skeleton: (ui, { variant }) => {
-    const Skeleton = ui('Skeleton')
-    return {
-      variants: [<Skeleton key="skeleton" className="h-4 w-60" {...variant({ Type: 'Line' })} />]
-    }
-  },
-  avatar: (ui, { variant }) => {
-    const Avatar = ui('Avatar')
-    const AvatarFallback = ui('AvatarFallback')
-    return {
-      variants: AVATAR_SIZES.map((size) => (
-        <Avatar key={size} size={size} {...variant({ Size: named(size) })}>
-          <AvatarFallback>CN</AvatarFallback>
-        </Avatar>
-      ))
-    }
-  },
-  alert: (ui, { variant }) => {
-    const Alert = ui('Alert')
-    const AlertTitle = ui('AlertTitle')
-    const AlertDescription = ui('AlertDescription')
-    return {
-      variants: ALERT_STYLES.map((style) => (
-        <Alert key={style} variant={style} className="w-96" {...variant({ Variant: named(style) })}>
-          <AlertTitle>Heads up!</AlertTitle>
-          <AlertDescription>You can add components to your app.</AlertDescription>
-        </Alert>
-      ))
-    }
-  },
-  card: (ui, { variant }) => {
-    const Card = ui('Card')
-    const CardHeader = ui('CardHeader')
-    const CardTitle = ui('CardTitle')
-    const CardDescription = ui('CardDescription')
-    const CardContent = ui('CardContent')
-    return {
-      variants: [
-        <Card key="card" className="w-80" {...variant({ Type: 'Default' })}>
-          <CardHeader>
-            <CardTitle>Card Title</CardTitle>
-            <CardDescription>Card Description</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p>Card Content</p>
-          </CardContent>
-        </Card>
-      ]
-    }
-  }
-}
+import { SETS, type UI } from './sets'
+import { STATES } from './variants'
 
 /** The order the components' pages come in. */
 const ORDER = [
@@ -296,8 +23,12 @@ const ORDER = [
   'checkbox',
   'switch',
   'toggle',
+  'radio-group',
+  'toggle-group',
   'slider',
   'progress',
+  'accordion',
+  'tabs',
   'avatar',
   'alert',
   'card',
@@ -406,15 +137,29 @@ export default function page(marks: KitMarks, modules: KitModules, about: KitAbo
           </p>
         </header>
         <Section title="Component">
-          {drawing.rows && drawing.cell ? (
-            <LabelledSet rows={drawing.rows} cell={drawing.cell}>
-              <div {...marks.set(doc.title, { columns: STATES.length, cell: drawing.cell })}>
-                {drawing.variants}
+          {[drawing].flat().map((each, _, all) => {
+            const name = each.name ?? doc.title
+            const set =
+              each.rows && each.cell ? (
+                <LabelledSet key={name} rows={each.rows} cell={each.cell}>
+                  <div {...marks.set(name, { columns: STATES.length, cell: each.cell })}>
+                    {each.variants}
+                  </div>
+                </LabelledSet>
+              ) : (
+                <div key={name} {...marks.set(name)}>
+                  {each.variants}
+                </div>
+              )
+            // A page of several sets, such as a group and its item, names each.
+            if (all.length === 1) return set
+            return (
+              <div key={name} className="flex flex-col gap-2">
+                <h3 className="text-xs text-muted-foreground">{name}</h3>
+                {set}
               </div>
-            </LabelledSet>
-          ) : (
-            <div {...marks.set(doc.title)}>{drawing.variants}</div>
-          )}
+            )
+          })}
         </Section>
         <Section title="Examples">
           <RenderBoundary name={`The ${doc.title} examples`}>
