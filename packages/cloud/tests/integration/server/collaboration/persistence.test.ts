@@ -4,6 +4,7 @@ import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
 import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
 import { createCollaborationStateStore, createRevisionCompactionService } from '#cloud/server'
 import { unreferencedObject } from '#cloud/server/cleanup/objects'
+import { RoomTooLargeError } from '#cloud/server/collaboration/relay/persistence'
 
 async function storedRoom() {
   const runtime = await createCloudTestDatabase()
@@ -66,6 +67,29 @@ describe('collaboration state store', () => {
         .select('sequence')
         .execute()
       expect(logged).toEqual([])
+    } finally {
+      await runtime.close()
+    }
+  })
+
+  test('refuses a room whose snapshot and log hold more than the limit, before reading either', async () => {
+    const { runtime, objects, store, room } = await storedRoom()
+    try {
+      await store.compact(room, 1, new Uint8Array(600))
+      await store.append(room, 2, new Uint8Array(500))
+      const read = objects.store.read
+      let reads = 0
+      objects.store.read = async (key) => {
+        reads += 1
+        return read(key)
+      }
+      await expect(store.load(room, { maximumBytes: 1_000 })).rejects.toBeInstanceOf(
+        RoomTooLargeError
+      )
+      expect(reads).toBe(0)
+      const saved = await store.load(room, { maximumBytes: 1_100 })
+      expect(saved).toMatchObject({ sequence: 2, updates: [new Uint8Array(500)] })
+      expect(saved.snapshot?.byteLength).toBe(600)
     } finally {
       await runtime.close()
     }

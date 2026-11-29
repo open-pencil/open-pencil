@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { memoryStateStore, until } from '#cloud-tests/helpers/relay'
 import { openRoomLog, type RoomLog } from '#cloud/server/collaboration/relay/log'
+import { RoomTooLargeError } from '#cloud/server/collaboration/relay/persistence'
 import type { RoomState } from '#cloud/server/collaboration/relay/state'
 import * as Y from 'yjs'
 
@@ -104,6 +105,32 @@ describe('room log', () => {
     type(opened.log, 'z')
     await opened.log.save()
     expect((await store.load(room)).updates).toHaveLength(2)
+  })
+
+  test('writes a save past the byte limit as the snapshot rather than a log row', async () => {
+    const { store } = await openLog()
+    const opened = await openRoomLog(store, room, { updates: 100, bytes: 1_000 })
+    const { type } = editor()
+    type(opened.log, 'a')
+    await opened.log.save()
+    expect((await store.load(room)).updates).toHaveLength(1)
+    // An editor's whole document arriving in one save, as on joining an empty room.
+    type(opened.log, 'x'.repeat(10_000))
+    await opened.log.save()
+    const saved = await store.load(room)
+    expect(saved.updates).toEqual([])
+    expect(saved.snapshot?.byteLength).toBeGreaterThan(10_000)
+  })
+
+  test('refuses a saved room larger than the room limit before reading it', async () => {
+    const { log, store } = await openLog()
+    editor().type(log, 'x'.repeat(10_000))
+    await log.save({ closing: true })
+    await expect(openRoomLog(store, room, { ...limits, room: 1_000 })).rejects.toBeInstanceOf(
+      RoomTooLargeError
+    )
+    const reopened = await openRoomLog(store, room, { ...limits, room: 1_000_000 })
+    expect(textOf(reopened.state)).toHaveLength(10_000)
   })
 
   test('keeps a refused save for the next one, which writes a snapshot', async () => {

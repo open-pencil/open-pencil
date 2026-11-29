@@ -22,6 +22,7 @@ import {
 } from './connection'
 import { openRoomLog } from './log'
 import type { CollaborationRelayOptions, RelayErrorIds } from './options'
+import { RoomTooLargeError } from './persistence'
 import type { RelayPeerState } from './resume'
 import {
   answerAsServer,
@@ -85,14 +86,15 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
   let shuttingDown = false
   const persistDelayMs = options.persistDelayMs ?? PERSIST_DELAY_MS
   const persistRetryMs = options.persistRetryMs ?? PERSIST_RETRY_MS
-  const logLimits = {
-    updates: options.compactAfterUpdates ?? 500,
-    bytes: options.compactAfterBytes ?? 4 * 1024 * 1024
-  }
   const maximumRoomBytes = Math.min(
     options.maximumRoomBytes ?? MAX_COLLAB_MESSAGE_BYTES,
     MAX_COLLAB_MESSAGE_BYTES
   )
+  const logLimits = {
+    updates: options.compactAfterUpdates ?? 500,
+    bytes: options.compactAfterBytes ?? 4 * 1024 * 1024,
+    room: maximumRoomBytes
+  }
   const authTimeoutMs = options.authTimeoutMs ?? AUTH_TIMEOUT_MS
   const agentTools = createAgentToolCalls<RelayPeer>({
     timeoutMs: options.agentToolTimeoutMs,
@@ -166,6 +168,8 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
       await log.save({ closing })
       return true
     } catch (error) {
+      // A room too large to load holds nothing more than the store has: nothing here took an edit.
+      if (!room.content && error instanceof RoomTooLargeError) return true
       report('Saving a collaboration room failed', error, { documentId: room.identity.documentId })
       // The room holds edits the store doesn't have; save again without waiting for another edit.
       // A closing room retries through `saveAndClose`.

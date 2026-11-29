@@ -5,9 +5,9 @@ import { roomStateFromSaved, savedState, savedUpdates, type RoomState } from './
 
 /**
  * When a room folds its log into a fresh snapshot: after this many updates or bytes logged, though a
- * large room waits for more bytes (see `LOG_SHARE`).
+ * large room waits for more bytes (see `LOG_SHARE`). A room saved larger than `room` is not loaded.
  */
-export type RoomLogLimits = { updates: number; bytes: number }
+export type RoomLogLimits = { updates: number; bytes: number; room?: number }
 
 /**
  * The share of its snapshot a room's log reaches before the log's bytes, or the room closing, fold
@@ -41,7 +41,7 @@ export async function openRoomLog(
   room: CollaborationRoomIdentity,
   limits: RoomLogLimits
 ): Promise<{ state: RoomState; log: RoomLog }> {
-  const saved = await store.load(room)
+  const saved = await store.load(room, { maximumBytes: limits.room })
   const state = roomStateFromSaved(saved.snapshot, saved.updates)
 
   /** Updates since the last save, which the next one logs. */
@@ -59,10 +59,12 @@ export async function openRoomLog(
   async function write(closing: boolean) {
     const share = snapshotBytes * LOG_SHARE
     const unfolded = loggedBytes + sumBy(pending, (update) => update.byteLength)
+    // Counting what this save would log, so a large save, such as an editor's whole document on
+    // joining an empty room, becomes the snapshot instead of a log row every load reads again.
     const compact =
       compactNext ||
       loggedCount >= limits.updates ||
-      loggedBytes >= Math.max(limits.bytes, share) ||
+      (unfolded > 0 && unfolded >= Math.max(limits.bytes, share)) ||
       (closing && unfolded > 0 && unfolded >= share)
     // Updates that arrive while this save is in flight go to the next one, as does a compaction
     // asked for meanwhile; a failed save asks for one again.

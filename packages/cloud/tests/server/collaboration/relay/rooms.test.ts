@@ -13,6 +13,7 @@ import {
 } from '#cloud-tests/helpers/relay'
 import { RELAY_CLOSE } from '#cloud/contract'
 import { createCollaborationRelay, type CollaborationRelay } from '#cloud/server'
+import { RoomTooLargeError } from '#cloud/server/collaboration/relay/persistence'
 import * as Y from 'yjs'
 
 import { COLLAB_ACTIONS, RELAY_SERVER_PEER } from '@open-pencil/collab'
@@ -92,6 +93,19 @@ describe('collaboration relay rooms', () => {
     expect(reports).toEqual([
       { message: 'Checking a collaboration ticket failed', ids: { documentId, userId } }
     ])
+  })
+
+  test('turns a peer away for good when the saved room is larger than the relay holds', async () => {
+    const errors: unknown[] = []
+    const { relay: hub, store } = startTestRelay({
+      maximumRoomBytes: 1_000,
+      onError: (_message, error) => errors.push(error)
+    })
+    await store.append({ documentId, roomEpoch: 0 }, 1, new Uint8Array(2_000))
+    const peer = await join(hub)
+    // A final close: the peer does not reconnect to load the room again.
+    expect(peer.closed?.code).toBe(RELAY_CLOSE.protocol)
+    expect(errors).toEqual([expect.any(RoomTooLargeError)])
   })
 
   test('turns away a peer whose room was still opening when the document was restored', async () => {
