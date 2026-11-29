@@ -1,5 +1,7 @@
 import { noHandRolledColor, noHardcodedColorConstants } from '#lint/rules/data/color.ts'
 import { noHandRolledDataURLRule } from '#lint/rules/data/data-url.ts'
+import { noProviderIdChecks } from '#lint/rules/data/provider-kind.ts'
+import { noHandRolledStdHelpers } from '#lint/rules/data/std-helpers.ts'
 import {
   noDirectGraphEmitterSubscriptions,
   noDirectOpenPencilBrowserStore,
@@ -33,6 +35,7 @@ import {
   noFlatKiwiModules,
   noTopLevelPrefixedTestFiles,
   nonComponentSourceDirectoriesKebabCase,
+  storyTitles,
   vueComponentFilePascalCase
 } from '#lint/rules/structure.ts'
 import {
@@ -78,7 +81,9 @@ export const domains = {
   data: {
     'no-hand-rolled-color': noHandRolledColor,
     'no-hand-rolled-data-url': noHandRolledDataURLRule,
-    'no-hardcoded-color-constants': noHardcodedColorConstants
+    'no-hand-rolled-std-helpers': noHandRolledStdHelpers,
+    'no-hardcoded-color-constants': noHardcodedColorConstants,
+    'no-provider-id-checks': noProviderIdChecks
   },
   types: {
     'no-inline-named-types': noInlineNamedTypes,
@@ -107,6 +112,7 @@ export const domains = {
     'no-flat-kiwi-modules': noFlatKiwiModules,
     'no-top-level-prefixed-test-files': noTopLevelPrefixedTestFiles,
     'non-component-directories-kebab-case': nonComponentSourceDirectoriesKebabCase,
+    'story-titles': storyTitles,
     'vue-component-file-pascal-case': vueComponentFilePascalCase
   },
   vue: {

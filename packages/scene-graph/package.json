@@ -1,12 +1,13 @@
 {
   "name": "@open-pencil/scene-graph",
-  "version": "0.17.0-beta.4",
+  "version": "0.17.0",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/open-pencil/open-pencil.git",
     "directory": "packages/scene-graph"
   },
+  "funding": "https://ko-fi.com/dannote",
   "files": [
     "dist",
     "src",
@@ -91,6 +92,12 @@
       "bun": "./src/coordinate.ts",
       "import": "./dist/coordinate.js",
       "default": "./dist/coordinate.js"
+    },
+    "./corners": {
+      "types": "./dist/corners.d.ts",
+      "bun": "./src/corners.ts",
+      "import": "./dist/corners.js",
+      "default": "./dist/corners.js"
     },
     "./copy": {
       "types": "./dist/copy.d.ts",
@@ -206,6 +213,12 @@
       "import": "./dist/layout/index.js",
       "default": "./dist/layout/index.js"
     },
+    "./masks": {
+      "types": "./dist/masks.d.ts",
+      "bun": "./src/masks.ts",
+      "import": "./dist/masks.js",
+      "default": "./dist/masks.js"
+    },
     "./matrix": {
       "types": "./dist/matrix.d.ts",
       "bun": "./src/matrix.ts",
@@ -230,6 +243,12 @@
       "import": "./dist/order-keys.js",
       "default": "./dist/order-keys.js"
     },
+    "./slides": {
+      "types": "./dist/slides/index.d.ts",
+      "bun": "./src/slides/index.ts",
+      "import": "./dist/slides/index.js",
+      "default": "./dist/slides/index.js"
+    },
     "./outline": {
       "types": "./dist/outline/index.d.ts",
       "bun": "./src/outline/index.ts",
@@ -247,6 +266,12 @@
       "bun": "./src/parse-path.ts",
       "import": "./dist/parse-path.js",
       "default": "./dist/parse-path.js"
+    },
+    "./paths": {
+      "types": "./dist/paths/index.d.ts",
+      "bun": "./src/paths/index.ts",
+      "import": "./dist/paths/index.js",
+      "default": "./dist/paths/index.js"
     },
     "./plugin-data": {
       "types": "./dist/plugin-data/index.d.ts",
@@ -277,12 +302,6 @@
       "bun": "./src/primitives/index.ts",
       "import": "./dist/primitives/index.js",
       "default": "./dist/primitives/index.js"
-    },
-    "./random": {
-      "types": "./dist/random.d.ts",
-      "bun": "./src/random.ts",
-      "import": "./dist/random.js",
-      "default": "./dist/random.js"
     },
     "./resize": {
       "types": "./dist/resize.d.ts",
@@ -338,6 +357,12 @@
       "import": "./dist/statuses/index.js",
       "default": "./dist/statuses/index.js"
     },
+    "./strokes": {
+      "types": "./dist/strokes.d.ts",
+      "bun": "./src/strokes.ts",
+      "import": "./dist/strokes.js",
+      "default": "./dist/strokes.js"
+    },
     "./text": {
       "types": "./dist/text/index.d.ts",
       "bun": "./src/text/index.ts",
@@ -355,6 +380,12 @@
       "bun": "./src/text/picture.ts",
       "import": "./dist/text/picture.js",
       "default": "./dist/text/picture.js"
+    },
+    "./thumbnail": {
+      "types": "./dist/thumbnail.d.ts",
+      "bun": "./src/thumbnail.ts",
+      "import": "./dist/thumbnail.js",
+      "default": "./dist/thumbnail.js"
     },
     "./transfer": {
       "types": "./dist/transfer/index.d.ts",
@@ -406,6 +437,8 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
+    "@open-pencil/std": "workspace:*",
+    "bidi-js": "^1.1.0",
     "culori": "^4.0.2",
     "es-toolkit": "^1.52.0",
     "image-size": "^2.0.4",
@@ -413,6 +446,7 @@
     "nanoevents": "^9.1.0",
     "postcss-value-parser": "^4.2.0",
     "svgpath": "^2.6.0",
+    "ufo": "^1.6.4",
     "valibot": "^1.5.0"
   },
   "devDependencies": {

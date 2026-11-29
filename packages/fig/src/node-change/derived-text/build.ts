@@ -1,3 +1,4 @@
+import { bytesToHex } from '@noble/hashes/utils.js'
 import { groupBy } from 'es-toolkit/array'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -10,8 +11,8 @@ import {
   paragraphIndexAt,
   textParagraphRanges
 } from '@open-pencil/scene-graph/text'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
 
-import { bytesToHex } from '../bytes'
 import type { PlacedTextGlyph, TextDecorationRecord } from '../export/runtime'
 import { figmaStyleName, standardStyleNamer, type StyleNamer } from '../font/style'
 import { bakeGlyphScale, encodePathCommandsBlob, type OutlineCommand } from '../path/commands'
@@ -101,20 +102,24 @@ function fontMetaData(
   return fonts
 }
 
+type OutlinedGlyph = ShapedTextGlyph & { commands: OutlineCommand[] }
+
+function isOutlined(glyph: ShapedTextGlyph): glyph is OutlinedGlyph {
+  return glyph.commands !== null
+}
+
 function shapedGlyphRecords(
-  shaped: ShapedText,
+  glyphs: OutlinedGlyph[],
   context: DerivedTextBuildContext
 ): DerivedTextGlyphRecord[] {
-  return shaped.glyphs.map((glyph) => ({
-    commandsBlob: glyph.commands
-      ? appendGlyphBlob(
-          context,
-          encodePathCommandsBlob(
-            glyph.commands.length > 0 ? glyph.commands : EMPTY_GLYPH_COMMANDS,
-            glyph.fontSize
-          )
-        )
-      : undefined,
+  return glyphs.map((glyph) => ({
+    commandsBlob: appendGlyphBlob(
+      context,
+      encodePathCommandsBlob(
+        glyph.commands.length > 0 ? glyph.commands : EMPTY_GLYPH_COMMANDS,
+        glyph.fontSize
+      )
+    ),
     position: { x: glyph.x, y: glyph.y },
     fontSize: glyph.fontSize,
     firstCharacter: glyph.firstCharacter,
@@ -160,7 +165,7 @@ function savedGlyphCharacters(
  */
 function lineStart(node: SceneNode, line: SavedGlyph[], previousEnd: number | undefined): number {
   const characters = line.flatMap(({ character }) => (character === undefined ? [] : [character]))
-  if (characters.length > 0) return Math.min(...characters)
+  if (characters.length > 0) return minOf(characters)
   if (previousEnd === undefined) return 0
   const ranges = textParagraphRanges(node.text)
   return ranges[paragraphIndexAt(node.text, previousEnd) + 1]?.start ?? node.text.length
@@ -191,8 +196,8 @@ function savedGlyphLayout(
     // Markers stand before their item's text; a line starts where its characters do.
     const text = line.filter(({ character }) => character !== undefined)
     const startX = text.length
-      ? Math.min(...text.map(({ glyph }) => glyph.x))
-      : Math.max(...line.map(({ glyph }) => glyph.x + (glyph.advance ?? 0)))
+      ? minOf(text.map(({ glyph }) => glyph.x))
+      : maxOf(line.map(({ glyph }) => glyph.x + (glyph.advance ?? 0)))
     for (const { glyph, character } of text) {
       if (character !== undefined && character < offsets.length) {
         offsets[character] = glyph.x - startX
@@ -286,7 +291,9 @@ function shapeOrNull(node: SceneNode, context: DerivedTextBuildContext): ShapedT
 /**
  * The `derivedTextData` a text node is written with. Glyphs the node already has (from Figma,
  * or placed along a path) are kept; other text is shaped at the node's width. Text that cannot
- * be shaped gets no glyphs, so readers lay it out themselves instead of drawing a guess.
+ * be shaped gets no glyphs and no baselines, so readers lay it out themselves instead of drawing
+ * a guess. Text shaped without every outline gets no `derivedTextData`: Figma draws lines without
+ * outlines as blank text. A partial set would draw gaps, so it is all or none.
  */
 export function buildNodeDerivedTextData(
   node: SceneNode,
@@ -304,9 +311,11 @@ export function buildNodeDerivedTextData(
     })
   }
   const shaped = node.textPathData ? null : shapeOrNull(node, context)
+  const outlined = shaped?.glyphs.filter(isOutlined) ?? []
+  if (shaped && outlined.length < shaped.glyphs.length) return undefined
   return buildDerivedTextData({
     node,
-    glyphs: shaped ? shapedGlyphRecords(shaped, context) : [],
+    glyphs: shapedGlyphRecords(outlined, context),
     decorations: shaped ? derivedDecorations(node, shaped.glyphs, context) : undefined,
     fontMetaData: fonts,
     baselines: shaped?.baselines ?? [],

@@ -7,7 +7,7 @@ import { transformVectorNetwork } from '@open-pencil/scene-graph/vector-network'
 
 import { graphOf } from '#core/figma-api/graph'
 import { prepareSlotInsertion } from '#core/figma-api/slots'
-import { defineTool, nodeSummary, positionInputs, toolNumber } from '#core/tools/schema'
+import { layoutLength, defineTool, nodeSummary, positionInputs } from '#core/tools/schema'
 import { parseVectorNetworkJSON } from '#core/tools/vector/network'
 import { computeAccurateBounds } from '#core/vector/curve-math'
 
@@ -60,7 +60,7 @@ export const createVector = defineTool({
     ),
     fill: v.optional(v.pipe(v.string(), v.description('Fill color (hex)'))),
     stroke: v.optional(v.pipe(v.string(), v.description('Stroke color (hex)'))),
-    stroke_weight: v.optional(toolNumber(v.pipe(v.number(), v.description('Stroke weight')))),
+    stroke_weight: v.optional(layoutLength('Stroke weight', 0.1)),
     parent_id: v.optional(v.pipe(v.string(), v.description('Parent node ID')))
   }),
   execute: (figma, args) => {
@@ -82,14 +82,16 @@ export const createVector = defineTool({
       graphOf(figma).updateNode(node.id, { vectorNetwork: parsedPath.network })
     }
     if (args.fill) {
-      node.fills = [{ type: 'SOLID', color: parseColor(args.fill) }]
+      node.fills = [
+        { type: 'SOLID', color: parseColor(args.fill, graphOf(figma).documentColorSpace) }
+      ]
     }
     if (args.stroke) {
       graphOf(figma).updateNode(node.id, {
         strokes: [
           {
             type: 'SOLID',
-            color: parseColor(args.stroke),
+            color: parseColor(args.stroke, graphOf(figma).documentColorSpace),
             weight: args.stroke_weight ?? 1,
             opacity: 1,
             visible: true,

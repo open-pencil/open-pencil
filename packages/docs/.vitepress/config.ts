@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -9,16 +10,16 @@ import { defineConfig } from 'vitepress'
 import llmstxt from 'vitepress-plugin-llms'
 
 import { ensureBrandAssets } from '@open-pencil/brand-tools'
-import { ensureDemoDocument } from '@open-pencil/demo-tools'
 import { landingPosterFingerprint } from '@open-pencil/landing-posters-tools/fingerprint'
 import { appSourceConfig } from '@open-pencil/vite-config/app-source'
 
 import { landingPreloads } from './landing-head.ts'
 import { docsLocales } from './locales/docs.ts'
 import { rootThemeConfig } from './root-theme.ts'
+import { securityTxt } from './security-txt.ts'
 import { BASE, LOCALE_PREFIXES, applyPageSeo, siteHead, withAlternateSitemapLinks } from './seo.ts'
 
-await Promise.all([ensureBrandAssets(['docs']), ensureDemoDocument()])
+await ensureBrandAssets(['docs'])
 
 const configDir = dirname(fileURLToPath(import.meta.url))
 const docsRoot = dirname(configDir)
@@ -71,6 +72,12 @@ export default defineConfig({
   },
   transformHead: landingPreloads,
 
+  // Security reports go to GitHub Security Advisories; the file's expiry moves with each build.
+  async buildEnd({ outDir }) {
+    await mkdir(resolve(outDir, '.well-known'), { recursive: true })
+    await writeFile(resolve(outDir, '.well-known/security.txt'), securityTxt(BASE, new Date()))
+  },
+
   markdown: {
     codeTransformers: [
       transformerTwoslash({
@@ -87,6 +94,9 @@ export default defineConfig({
               '@open-pencil/vue': ['packages/vue/src/index.ts'],
               '@open-pencil/vue/*': ['packages/vue/src/*'],
               '#vue/*': ['packages/vue/src/*'],
+              '@open-pencil/std/*': ['packages/std/src/*'],
+              '@open-pencil/theme': ['packages/theme/src/index.ts'],
+              '@open-pencil/theme/*': ['packages/theme/src/*'],
               '@open-pencil/scene-graph': ['packages/scene-graph/src/index.ts'],
               '@open-pencil/scene-graph/*': ['packages/scene-graph/src/*'],
               '#scene-graph/*': ['packages/scene-graph/src/*']
@@ -100,7 +110,7 @@ export default defineConfig({
   vite: {
     resolve: {
       alias: [
-        { find: '#docs-api', replacement: resolve(docsRoot, 'programmable/sdk/api') },
+        { find: '#docs-api', replacement: resolve(docsRoot, 'developers/sdk/api') },
         { find: '#docs', replacement: configDir },
         ...appSource.alias
       ]

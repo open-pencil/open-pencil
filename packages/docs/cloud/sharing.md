@@ -15,6 +15,16 @@ Select **Share** on a Cloud document.
 
 The server keeps only a fingerprint of each link, so a link can be copied only on the device that created it. On other devices, **Reset link** makes a new one you can copy; the old link stops working.
 
+## Embed a Document in Another Site
+
+Where the server allows it, which the hosted service does, a document shared with **Anyone with the link** can appear inside another site's page, such as a wiki, a blog post, or documentation. In **Share**, choose **Copy embed code** and paste the frame it copies into the page's HTML. The frame starts at 800 by 450 pixels; change its `width` and `height` to fit the page.
+
+The frame shows the document read-only, with its pages, **Zoom to fit**, and **Open in OpenPencil**, which opens the document in a tab of its own. It keeps up with edits as people make them, and nobody in the document sees who is looking at it. It never uses the visitor's account, so a document whose link needs signing in to the server does not show. Add `?theme=light` or `?theme=dark` to the frame's address before the `#` to choose its colors; otherwise it follows the visitor's system.
+
+The embed code carries the link itself, so anyone who can read the page can open the document. **Reset link** or **Restricted** stops every embed of the old link, as it stops the link.
+
+Community gallery documents embed the same way at `/embed/community/<id>` on their server, with `?version=<id>` for a named version.
+
 ## Open an Invitation
 
 An invitation link opens OpenPencil with who invited you, to which document, and on which server. If you have never used that server, OpenPencil warns you to sign in only if you trust it. Sign in with the address the invitation was sent to; if you are signed in as someone else, choose **Use another account**. Once you accept, the document opens and stays under **Shared with you** on Home.
@@ -39,4 +49,4 @@ People who open a link without an account, where the server allows it, join unde
 
 ## Report a Shared Document
 
-A document opened from a share link has a flag button, **Report this file**, beside the menu at the top of the window. Choose what's wrong (spam or phishing, illegal content, copyright, harassment, or something else), add details, and, if you want an answer, your email. Only the server's administrators see the report. They can dismiss it, or block the document so nobody can open it, its owner included, until they restore it. On the hosted service you can also write to [abuse@openpencil.dev](mailto:abuse@openpencil.dev).
+A document opened from a share link has a flag button, **Report this file**, beside the menu at the top of the window. Choose what's wrong (spam or phishing, illegal content, copyright, harassment, or something else), add details, and, if you want an answer, your email: on a server that sends email, which the hosted service does, you then get a confirmation that the report arrived, and later what the administrators decided. Only the server's administrators see the report. They can dismiss it, or block the document so nobody can open it, its owner included, until they restore it. On a server that sends email, the owner of the document's workspace gets an email when it's blocked, with the reason the administrators gave and where to contest it, and another when it's restored. On the hosted service you can also write to [abuse@openpencil.dev](mailto:abuse@openpencil.dev).

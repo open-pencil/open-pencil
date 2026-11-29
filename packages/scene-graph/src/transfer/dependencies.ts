@@ -1,7 +1,12 @@
+import { appendAll } from '@open-pencil/std/arrays'
+
+import { readBehaviour } from '../behaviours/model'
+import { transitionVariableIds } from '../behaviours/transition'
 import type { SceneGraph } from '../graph'
 import { imagePaintHashes } from '../images'
 import { overriddenBindingField } from '../instances/overrides'
 import { referencedStyleIds, sharedStyleLayers } from '../shared-styles'
+import { slideVariableIds } from '../slides/motion'
 import { styleRunReferences } from '../text/references'
 import type { SceneNode } from '../types'
 import { isUnsupportedVariableValue, variableValueReferences } from '../variables/value'
@@ -22,12 +27,18 @@ export interface LayerDependencies {
   images: Set<string>
 }
 
-/** The variables a layer names: its own bindings, its characters', and its overrides'. */
+/**
+ * The variables a layer names: its own bindings, its characters', its overrides', and those its
+ * behaviour's transition, slide transition and animation follow.
+ */
 export function layerVariableIds(node: SceneNode): string[] {
   const { self, descendants } = node.instanceOverrides
   const overridden = [...self, ...[...descendants.values()].flatMap((fields) => [...fields])]
+  const behaviour = readBehaviour(node)
   return [
     ...Object.values(node.boundVariables),
+    ...(behaviour ? transitionVariableIds(behaviour) : []),
+    ...slideVariableIds(node),
     ...styleRunReferences(node.styleRuns).variables,
     ...overridden.flatMap(([field, value]) =>
       typeof value === 'string' && overriddenBindingField(field) !== null ? [value] : []
@@ -70,7 +81,7 @@ export function layerDependencies(
     (styleLayers ??= sharedStyleLayers(graph)).get(id)
   const visit = (node: SceneNode): void => {
     for (const hash of layerImageHashes(node)) images.add(hash)
-    pending.push(...layerVariableIds(node))
+    appendAll(pending, layerVariableIds(node))
     for (const id of Object.keys(node.variableModes))
       if (graph.variableCollections.has(id)) collections.add(id)
     for (const id of referencedStyleIds(node)) {
@@ -113,7 +124,7 @@ export function variableDependencies(
     variables.add(id)
     collections.add(variable.collectionId)
     for (const value of Object.values(variable.valuesByMode)) {
-      pending.push(...variableValueReferences(value))
+      appendAll(pending, variableValueReferences(value))
       // A kept expression can name a mode of a collection none of its aliases reach.
       if (!isUnsupportedVariableValue(value)) continue
       for (const modeId of value.modes) {

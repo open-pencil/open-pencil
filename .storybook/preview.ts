@@ -1,5 +1,6 @@
 import { withThemeByDataAttribute } from '@storybook/addon-themes'
-import type { Preview, Renderer } from '@storybook/vue3-vite'
+import { setup, type Preview, type Renderer } from '@storybook/vue3-vite'
+import { createHead } from '@unhead/vue/client'
 import { useTextDirection } from '@vueuse/core'
 import { ConfigProvider } from 'reka-ui'
 import { computed, watch, watchEffect } from 'vue'
@@ -11,6 +12,11 @@ import { useAppTheme } from '@/app/shell/theme'
 import '@/app.css'
 
 registerInterfaceFont()
+
+// As src/boot.ts does: pages such as the Cloud portal's set their title through useHead.
+setup((app) => {
+  app.use(createHead())
+})
 
 const preview: Preview = {
   globalTypes: {
@@ -67,6 +73,8 @@ const preview: Preview = {
     options: {
       storySort: {
         // Design System follows the families under src/components/ui; App follows product areas.
+        // Every story sits under one of them (`@open-pencil/structure/story-titles`). Storybook reads
+        // this list without running the file, so it stays a literal here.
         order: [
           'Design System',
           [
@@ -87,9 +95,11 @@ const preview: Preview = {
             'Chat',
             ['Markdown', 'Message', 'Attachments'],
             'Collaboration',
-            'Settings',
+            'Cloud',
             'Home',
+            'Settings',
             'Shell',
+            'Metrics',
             'Brand'
           ],
           'Vue SDK',

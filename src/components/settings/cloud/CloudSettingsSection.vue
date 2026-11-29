@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { joinURL } from 'ufo'
 import { computed, ref } from 'vue'
 
-import { useCloudMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { cloudOfficialListed } from '@/app/cloud/availability'
 import { openCloudConnect } from '@/app/cloud/connect/flow'
@@ -18,15 +19,15 @@ import { cloudConnection, forgetCloudConnection } from '@/app/cloud/sessions/con
 import { signOutOfCloud } from '@/app/cloud/sessions/sign-out'
 import { clearCloudSessionToken } from '@/app/cloud/sessions/token'
 import { openExternalLink, toast } from '@/app/shell/ui'
+import CampaignNoteHost from '@/components/campaigns/CampaignNoteHost.vue'
 import AppConfirmationDialog from '@/components/ui/dialog/AppConfirmationDialog.vue'
 import { useHeldContent } from '@/components/ui/overlay/held'
 
 import CloudSettingsPanel from './CloudSettingsPanel.vue'
-import CloudWaitlist from './CloudWaitlist.vue'
 import type { CloudServerEntry } from './types'
 
 /** The Cloud section of Settings: the saved servers with their live sessions, and their actions. */
-const t = useCloudMessages()
+const t = useMessages('cloud/editor')
 const entries = computed<CloudServerEntry[]>(() =>
   cloudServers.value.map((server) => {
     const connection = cloudConnection(server.id)
@@ -35,6 +36,7 @@ const entries = computed<CloudServerEntry[]>(() =>
     if (
       connection.state === 'pending' ||
       connection.state === 'closed' ||
+      connection.state === 'two-step' ||
       connection.state === 'terms' ||
       connection.state === 'expired' ||
       connection.state === 'signed-out'
@@ -65,7 +67,13 @@ async function askToRemove(id: string) {
 
 function manageAccount(id: string) {
   const server = findCloudServer(id)
-  if (server) void openExternalLink(new URL('/account', server.url).href)
+  if (server) void openExternalLink(joinURL(server.url, '/account'))
+}
+
+/** Opens the server's page where this browser's session proves its second step. */
+function confirmTwoStep(id: string) {
+  const server = findCloudServer(id)
+  if (server) void openExternalLink(new URL('/account/confirm', server.url).href)
 }
 
 /** Opens the server's terms page, where accepting the current version lets the account back in. */
@@ -106,11 +114,12 @@ async function remove() {
       @sign-in="(id) => openCloudConnect({ serverId: id })"
       @manage-account="manageAccount"
       @review-terms="reviewTerms"
+      @confirm-two-step="confirmTwoStep"
       @show-on-home="showCloudServerOnHome"
       @sign-out="signOut"
       @remove="askToRemove"
     >
-      <template #hosted><CloudWaitlist /></template>
+      <template #campaign><CampaignNoteHost placement="settings-cloud" /></template>
     </CloudSettingsPanel>
     <AppConfirmationDialog
       :open="removing !== null"

@@ -1,97 +1,134 @@
 ---
+pageClass: guide
 title: Zmienne
-description: Zmienne projektu, kolekcje, tryby i powiązania kolorów w OpenPencil.
+description: Trzymaj kolory, rozmiary i inne wartości w jednym miejscu, przełączaj je trybami i przenoś do kodu jako CSS albo tokeny projektowe.
 ---
 
 # Zmienne
 
-Zmienne przechowują tokeny projektu przeznaczone do ponownego użycia: kolory, odstępy i inne właściwości, które można powiązać z obiektami. Po zmianie wartości zmiennej wszystkie obiekty, które jej używają, zostają zaktualizowane.
+Zmienna to nazwana wartość, na przykład kolor marki albo promień narożnika, której warstwy używają zamiast własnej liczby. Zmień zmienną, a zmieni się każda warstwa, która z niej korzysta. Tryby nadają tym samym zmiennym inne wartości, na przykład dla ciemnego motywu.
 
-## Otwieranie okna zmiennych
+## Otwieranie zmiennych
 
-Otwórz je z **Widok → Zmienne…**, wyszukując „Zmienne” w palecie poleceń albo, gdy żaden obiekt nie jest zaznaczony, z sekcji „Zmienne” na karcie „Projekt”. Przycisk **Rozwiń** w rogu okna daje mu większą część okna aplikacji.
+Wybierz **Widok → Zmienne…** albo kliknij pusty fragment płótna i otwórz **Zmienne** w panelu **Design**.
 
-Okno wyświetla po lewej zmienne aktywnej kolekcji, po prawej umożliwia edycję zaznaczonej zmiennej lub kolekcji, a poniżej pokazuje arkusz stylów, który z nich powstaje. W wąskim oknie lub na telefonie pokazuje jeden tryb naraz, a zmienna, ustawienia kolekcji albo arkusz stylów otwierają się nad listą z przyciskiem powrotu.
+<GuideImage name="variables/dialog" alt="Okno Zmienne z kolekcją Theme, czterema zmiennymi w trybach Light i Dark, ustawieniami kolekcji i arkuszem stylów" />
 
-## Kolekcje
+1. **Kolekcje** grupują zmienne, na przykład kolory albo odstępy.
+2. Każda **zmienna** ma wartość w każdym trybie, w kolumnach.
+3. **Ustawienia** zaznaczonej zmiennej albo kolekcji, gdy żadna zmienna nie jest zaznaczona.
+4. **Arkusz stylów** pokazuje kolekcję jako CSS.
 
-Zmienne są łączone w kolekcje. W szerokim oknie są wypisane na pasku bocznym wraz z liczbą zmiennych w każdej; w węższym są kartami, a na telefonie menu.
+**Rozwiń** w rogu okna powiększa je na większą część ekranu. W wąskim oknie albo na telefonie okno pokazuje jeden tryb naraz.
 
-- **Przejście do kolekcji:** kliknij ją na pasku bocznym lub jej kartę
-- **Tworzenie kolekcji:** kliknij **+** obok **Kolekcje** albo przycisk z folderem na pasku narzędzi (**Utwórz kolekcję**)
-- **Zmiana nazwy lub usuwanie:** gdy żadna zmienna nie jest zaznaczona, prawa strona edytuje kolekcję: zmień jej nazwę albo usuń ją z menu **⋯** obok nazwy (**Usuń kolekcję**)
-- **Atrybut przełączania:** atrybut, który włącza tryby przełączane ręcznie, domyślnie `data-theme` dla kolekcji o nazwie Theme; wpisz inną nazwę, np. `data-color-scheme`, aby dopasować go do istniejącego kodu
+## Tworzenie zmiennej
 
-## Tryby
+1. Kliknij **Utwórz zmienną** i wybierz typ: kolor, liczba, tekst, prawda/fałsz, wygładzanie albo czas.
+2. Wpisz nazwę. Ukośniki umieszczają zmienną w grupie: `Brand/Primary` pojawi się jako **Primary** w grupie **Brand**.
+3. Ustaw jej wartość w każdym trybie.
 
-Każda kolekcja może zawierać kilka trybów (na przykład Light i Dark). Tryby są wyświetlane na liście jako kolumny wartości, a zmienna ma wartość dla każdego trybu. Zarządza się nimi w sekcji **Ustawienia kolekcji**:
+Po prawej stronie możesz też ustawić:
 
-- **Dodawanie trybu:** kliknij **+** obok pozycji **Tryby**
-- **Zmiana nazwy:** edytuj nazwę trybu
-- **Duplikowanie, ustawianie jako domyślnego, usuwanie:** użyj menu **⋯** obok trybu (**Duplikuj tryb**, **Ustaw jako domyślny**, **Usuń tryb**)
+- **Nazwa CSS**, której używa arkusz stylów. Jeśli zostawisz ją pustą, powstanie z nazwy, na przykład `--color-brand-primary`.
+- **Jednostka** dla liczb: `px`, `rem`, `%`, `ms`, `s`, `deg` albo brak.
+- **Zakresy**, czyli ustawienia, w których zmienna jest dostępna.
+- **Opis** oraz **Ukryj przy publikowaniu**, żeby zmienna nie trafiła do [bibliotek](./component-libraries).
 
-Tryb domyślny jest **Zawsze włączony** i trafia do `:root`. Każdy inny tryb ma pole **Obowiązuje, gdy**, które określa, kiedy tryb przejmuje kontrolę w wyeksportowanym arkuszu stylów; wygenerowany CSS jest pokazany poniżej:
+Aby zmienna przejmowała wartość innej zmiennej, kliknij przycisk zmiennej obok jej wartości i wybierz tę drugą. **Odłącz zmienną** zamienia ją z powrotem w zwykłą wartość.
+
+## Używanie zmiennej
+
+<GuideLegend>
+
+<GuideImage name="variables/apply" alt="Wiersz Wypełnienie zaznaczonej warstwy z otwartym przyciskiem Zastosuj zmienną i listą kolorów Theme" />
+
+1. Zaznacz warstwę.
+2. Kliknij **Zastosuj zmienną** obok ustawienia, na przykład koloru wypełnienia, promienia narożnika albo odstępu.
+3. Wybierz zmienną.
+
+</GuideLegend>
+
+Ustawienie pokazuje wtedy nazwę zmiennej. Aby wrócić do zwykłej wartości, kliknij **Zastosuj zmienną** i wybierz **Odłącz zmienną**.
+
+## Używanie trybów
+
+Kolekcja może mieć kilka trybów, na przykład **Light** i **Dark**. Każda zmienna w kolekcji ma wartość w każdym z nich.
+
+- Aby dodać tryb, kliknij **+** obok **Tryby** w ustawieniach kolekcji.
+- Aby zmienić nazwę trybu, edytuj ją. Menu **⋯** obok niego pozwala go powielić, ustawić jako domyślny albo usunąć.
+
+<GuideLegend>
+
+<GuideImage name="variables/mode" alt="Otwarte ustawienie Theme w sekcji Wygląd z opcjami Auto, Light i Dark" />
+
+Aby pokazać ramkę w innym trybie, zaznacz ją i wybierz tryb w sekcji **Wygląd**. Warstwy w jej wnętrzu dostosują się, chyba że mają własny tryb. **Auto** przejmuje tryb od otaczającej warstwy.
+
+</GuideLegend>
+
+W kodzie ustawienie **Obowiązuje, gdy** określa, kiedy tryb zaczyna obowiązywać. Pod spodem widać CSS, który powstaje:
 
 | Obowiązuje, gdy | CSS |
 | --- | --- |
-| **przełączono ręcznie** | atrybut przełączania kolekcji z trybem jako wartością, na przykład `[data-theme="dark"]` dla trybu Dark kolekcji Theme |
-| **system jest w trybie ciemnym** / **system jest w trybie jasnym** | `@media (prefers-color-scheme: dark)` / `light` |
+| **przełączono ręcznie** | atrybut na elemencie, na przykład `[data-theme="dark"]` |
+| **system jest w trybie ciemnym** | `@media (prefers-color-scheme: dark)` |
+| **system jest w trybie jasnym** | `@media (prefers-color-scheme: light)` |
 | **włączony jest wysoki kontrast** | `@media (prefers-contrast: more)` |
 | **włączone jest ograniczenie ruchu** | `@media (prefers-reduced-motion: reduce)` |
-| **ekran jest węższy niż** / **ekran jest szerszy niż** szerokość | `@media (max-width: 640px)` / `min-width` |
-| **kontener jest węższy niż** / **kontener jest szerszy niż** szerokość | `@container (max-width: 640px)` / `min-width` |
+| **ekran jest węższy niż** podana szerokość | `@media (max-width: 640px)` |
+| **ekran jest szerszy niż** podana szerokość | `@media (min-width: 640px)` |
+| **kontener jest węższy niż** podana szerokość | `@container (max-width: 640px)` |
+| **kontener jest szerszy niż** podana szerokość | `@container (min-width: 640px)` |
 | **Własny CSS** | dowolny selektor albo zapytanie `@media`, `@supports` lub `@container` |
 
-Na płótnie warstwa pokazuje tryb, gdy ustawisz ją na ten tryb, niezależnie od warunku. W wyeksportowanym kodzie tryb przełączany ręcznie włącza się przez dodanie jego atrybutu do elementu, więc warstwy ustawione na ten tryb są eksportowane z tym atrybutem. Warstwy ustawione na tryb z dowolnym innym warunkiem, także z własnymi selektorami, są eksportowane z wartościami dosłownymi zamiast tokenów, ponieważ o tym, kiedy tryb obowiązuje, decyduje arkusz stylów, a nie warstwa.
+Tryb domyślny jest zawsze włączony i trafia do `:root`. **Atrybut przełączania** kolekcji, domyślnie `data-theme`, to atrybut, który włącza jej ręczne tryby. Zmień go tak, żeby pasował do twojego kodu, na przykład na `data-color-scheme`.
 
-## Praca ze zmiennymi
+Warstwy ustawione na tryb ręczny są eksportowane z jego atrybutem. Warstwy ustawione na tryb z dowolnym innym warunkiem są eksportowane ze zwykłymi wartościami, bo to arkusz stylów decyduje, kiedy taki tryb obowiązuje.
 
-Zmienne są grupowane według folderów w ich nazwach (`Brand/Primary` jest widoczna jako *Primary* w folderze *Brand*) i pokazują nazwę CSS oraz jedną wartość dla każdego trybu.
+## Porządkowanie zmiennych
 
-- **Tworzenie zmiennej:** kliknij **Utwórz zmienną** (lub **+**) i wybierz typ; nowa zmienna otworzy się do edycji
-- **Zaznaczanie:** kliknij wiersz albo poruszaj się strzałkami i naciśnij Enter. Kliknięcie z Shift zaznacza zakres, a kliknięcie z Cmd (Ctrl w Windows i Linuksie) dodaje wiersz lub usuwa go z zaznaczenia
-- **Filtrowanie:** wpisz tekst w pasku wyszukiwania, aby filtrować według nazwy, nazwy CSS, opisu lub wartości, np. `--color-brand`, koloru szesnastkowego albo zmiennej, na którą wskazuje alias, z tolerancją literówek jak w palecie poleceń; kliknij grupę na pasku bocznym, aby pokazać tylko ją i grupy w niej zawarte, albo użyj przycisku filtra (**Filtruj według typu**), aby pokazać tylko niektóre typy
-- **Zmiana nazwy lub edycja w miejscu:** kliknij dwukrotnie nazwę albo wartość liczbową lub tekstową na liście
-- **Prawy przycisk myszy:** zmień nazwę, zduplikuj (**Duplikuj**), przenieś do grupy lub nowej grupy (**Przenieś do grupy**, **Nowa grupa…**) albo usuń (**Usuń zmienne**) zaznaczone zmienne; usuwa je też Delete lub Backspace
-- **Zmiana kolejności:** przeciągnij wiersz; kolejność jest zapisywana w pliku
-- **Zaznaczonych kilka:** prawa strona przenosi je do grupy, duplikuje albo usuwa
-- **Cofnij i ponów:** Cmd+Z oraz Cmd+Shift+Z lub Cmd+Y (Ctrl w systemach Windows i Linux) działają w oknie tak jak na kanwie, jeden krok na zmianę. Enter zatwierdza pole i wraca do listy; dopóki pole zawiera niezatwierdzony tekst, Cmd+Z cofa wpisywanie
+- **Kolekcje:** kliknij **+** obok **Kolekcje**, żeby dodać kolekcję. Gdy żadna zmienna nie jest zaznaczona, po prawej stronie możesz zmienić nazwę kolekcji, a jej menu **⋯** pozwala ją usunąć.
+- **Wyszukiwanie:** wpisz tekst w polu wyszukiwania, żeby filtrować po nazwie, nazwie CSS, opisie albo wartości. Kliknij grupę, żeby pokazać tylko ją, albo użyj przycisku filtra, żeby pokazać tylko niektóre typy.
+- **Zaznaczanie:** kliknij wiersz albo użyj klawiszy strzałek. Kliknięcie z <Keys mac="⇧" other="Shift" /> zaznacza zakres, a kliknięcie z <Keys mac="⌘" other="Ctrl" /> dodaje pojedynczy wiersz.
+- **Edycja w miejscu:** kliknij dwukrotnie nazwę, liczbę albo tekst na liście.
+- **Przenoszenie i usuwanie:** kliknij prawym przyciskiem myszy, żeby zmienić nazwę, powielić, przenieść do grupy albo usunąć. Przeciągaj wiersze, żeby zmienić ich kolejność.
+- **Cofanie:** <Keys mac="⌘ Z" other="Ctrl Z" /> działa tu tak samo jak na płótnie.
 
-Zaznaczenie zmiennej pozwala edytować:
+## Pisanie formuły
 
-- **Nazwa** i **Nazwa CSS:** pozostaw nazwę CSS pustą, aby utworzyć ją z nazwy i zakresów, na przykład `--color-brand-primary`. Wpisz nazwę bez `--`; nazwa, której CSS nie może użyć, jest oznaczana i nie jest zapisywana
-- **Jednostka:** dla liczb `px`, `rem`, `%`, `ms`, `s`, `deg` albo brak; wartości wpisuje się w tej jednostce
-- **Wartość** lub **Wartości:** po jednej dla każdego trybu; kolor otwiera wybór koloru. Przycisk zmiennej (**Użyj zmiennej**) obok wartości kieruje ją do innej zmiennej tego samego typu, czyli aliasu, który podąża za tą zmienną; **Odłącz zmienną** przywraca wartość, którą pokazywał
-- **Wyrażenie CSS:** dla liczb wartość taka jak `clamp(1rem, 4vw, 1.5rem)` zapisywana w CSS zamiast liczby, podczas gdy kanwa nadal rysuje liczbę
-- **Zakresy:** dla jakich właściwości zmienna jest proponowana
-- **Opis**
-- **Ukryj przy publikowaniu:** pliki, które używają tego jako biblioteki, nie widzą zmiennej
+Wartością liczby może być formuła oparta na innych zmiennych, na przykład `space/base * 4`. Zacznij wpisywać nazwę zmiennej i wybierz ją albo wybierz **Użyj zmiennej**. Pole pokazuje wynik, na przykład `= 16px`. Dla innych typów wybierz **Użyj formuły** obok wartości.
 
-## Arkusz stylów
+- Liczby korzystają z `+`, `-`, `*`, `/` i nawiasów.
+- Wartości prawda/fałsz korzystają z `and`, `or` i `not` oraz porównań `==`, `!=`, `<`, `<=`, `>` i `>=`: `viewport > 1024 and not loading`.
+- Tekst zapisuje się w podwójnych cudzysłowach, a `+` go łączy: `"Hello, " + name`. `text(count)` zapisuje liczbę tak jak Figma.
+- `if(condition, then, otherwise)` wybiera jedną z dwóch wartości: `if(dark, gray/900, #FFFFFF)`.
+- `truthy(value)` daje fałsz dla `0`, pustego tekstu, `false`, `no` i `off`.
 
-Dół okna pokazuje aktywną kolekcję jako właściwości niestandardowe CSS. Przycisk kopiowania (**Kopiuj wszystkie zmienne jako CSS**) kopiuje zmienne całego dokumentu jako CSS albo motyw Tailwind v4 (**Kopiuj wszystkie zmienne jako motyw Tailwind**), dzięki czemu aliasy do innych kolekcji są rozwiązywane.
+Błędy, na przykład nieznana nazwa albo pętla, są pokazywane po wyjściu z pola, a poprzednia wartość zostaje. Zmiana nazwy zmiennej nie psuje formuł, które z niej korzystają.
 
-## Import i eksport tokenów projektowych
+W arkuszu stylów formuła liczbowa staje się `calc()`. Formuł z `if()`, tekstem albo wartościami prawda/fałsz nie da się zapisać jako CSS, więc są pomijane.
 
-Zmienne i style przechodzą między OpenPencil, Figmą i kodem jako [tokeny projektowe W3C](https://www.designtokens.org/):
+Liczba może też mieć **Wyrażenie CSS**, które zastępuje ją tylko w kodzie, na przykład `clamp(1rem, 4vw, var(--spacing-md))`. Dodasz je z menu **⋯** wartości.
 
-- **Eksport:** w menu kopiowania arkusza stylów wybierz **Eksportuj jako tokeny projektowe**. Archiwum zip zawiera po jednym pliku na każdy tryb kolekcji, który Figma importuje jako tryb; style tekstu i efektów jako tokeny typografii i cieni; oraz resolver, który łączy je dla narzędzi takich jak Style Dictionary
-- **Import:** kliknij **Importuj tokeny projektowe** na pasku narzędzi i wybierz pliki tokenów lub zip. Działają pliki z Figmy, resolver z plikami, które wskazuje, oraz motywy Tokens Studio
-- **Wybór miejsca:** zanim cokolwiek się zmieni, okno pokazuje każdą znalezioną kolekcję i tryb oraz to, dokąd trafią: do nowej kolekcji lub trybu, do istniejącego albo nigdzie. Zmienne i style o tej samej nazwie są aktualizowane, a reszta dodawana; nic nie jest usuwane. Okno podaje, co zostanie dodane, zaktualizowane i pominięte, oraz dlaczego pominięto każdy token
-- Import to jeden krok: **Cofnij** wycofuje go w całości
+## Zmienne wygładzania i czasu
 
-## Powiązywanie zmiennych z zalewami
+Zmienne wygładzania i czasu opisują ruch: jak długo trwa zmiana oraz jak przyspiesza i zwalnia. [Przejścia komponentów](./components#zamiana-komponentu-w-kontrolke) mogą z nich korzystać, więc tryb **Reduced motion** może naraz skrócić wszystkie przejścia.
 
-W sekcji „Zalew” panelu właściwości użyj wyboru zmiennej, aby powiązać zmienną koloru z zalewem obiektu.
+- **Czas** to długość trwania wpisana w milisekundach, na przykład `250ms`, albo w sekundach, na przykład `0.25s`.
+- **Wygładzanie** to krzywa albo sprężyna. Kliknij je, żeby otworzyć edytor:
+  - **Krzywa:** wybierz gotowe wygładzanie albo **Własna krzywa Béziera**, a potem przeciągnij dwa uchwyty albo wpisz liczby. **Odwróć krzywą** odtwarza ją od końca.
+  - **Sprężyna:** wybierz Łagodna, Szybka, Sprężysta, Wolna albo **Własna sprężyna**. Przeciągnij pierwsze przestrzelenie w sekcji **Czas** albo ustaw sztywność, tłumienie i masę w sekcji **Fizyka**.
 
-- **Powiązanie:** wybierz zmienną koloru z listy. Zalew pokazuje fioletową etykietę z nazwą zmiennej.
-- **Odłączenie:** kliknij przycisk odłączania na etykiecie, aby usunąć powiązanie. Zalew wraca do obliczonej wartości koloru.
+W CSS czas jest zapisywany w milisekundach, a krzywa jako funkcja czasu, na przykład `cubic-bezier(0.45, 1.45, 0.8, 1)`. Sprężyny nie mają tam odpowiednika w CSS, więc są pomijane.
 
-Gdy wartość zmiennej się zmienia (albo po przełączeniu trybu), wszystkie powiązane zalewy aktualizują się automatycznie.
+## Kopiowanie zmiennych jako kodu
 
-## Wskazówki
+Przycisk kopiowania nad arkuszem stylów kopiuje wszystkie kolekcje jako CSS albo jako motyw Tailwind v4.
 
-- Łącz powiązane tokeny w kolekcje, na przykład `Primitives` dla kolorów źródłowych, `Semantic` dla aliasów znaczeniowych i `Spacing` dla odstępów.
-- Tryby są przydatne do przełączania motywu: wartości Light i Dark można zdefiniować w tej samej kolekcji.
-- Zmienne obsługują aliasy: kolekcja `Semantic` może odwoływać się do wartości z kolekcji `Primitives`.
-- Zalewy i wybór koloru opisano na stronie [Kształty](./drawing-shapes).
+## Importowanie i eksportowanie tokenów projektowych
+
+Zmienne i style przenoszą się między OpenPencil, Figmą i kodem jako [tokeny projektowe](https://www.designtokens.org/).
+
+- **Eksport:** w menu kopiowania arkusza stylów wybierz **Eksportuj jako tokeny projektowe**. Dostaniesz plik zip z osobnym plikiem dla każdego trybu, który Figma importuje jako tryb, oraz ze stylami tekstu i efektów.
+- **Import:** kliknij **Importuj tokeny projektowe** u góry okna i wybierz pliki tokenów albo plik zip. Działają pliki z Figmy i Tokens Studio.
+
+Przed importem okno pokazuje, dokąd trafi każda kolekcja i każdy tryb: do nowej, do istniejącej albo nigdzie. Zmienne o tej samej nazwie są aktualizowane, pozostałe są dodawane i nic nie jest usuwane. **Cofnij** wycofuje cały import.

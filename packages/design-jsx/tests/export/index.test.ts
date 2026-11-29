@@ -1,24 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  backgroundBlur,
-  glass,
-  sceneNodeAttributes,
-  sceneNodeToJSX,
-  selectionToJSX
-} from '#design-jsx/index'
+import { sceneNodeAttributes, sceneNodeToJSX, selectionToJSX } from '#design-jsx/index'
 
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { createSticky } from '@open-pencil/scene-graph/generated'
 
-function makeGraph() {
-  const graph = new SceneGraph()
-  graph.createNode('CANVAS', graph.rootId, { name: 'Page 1' })
-  return graph
-}
-
-function pageId(graph: SceneGraph) {
-  return graph.getPages()[0].id
-}
+import { createPlainRenderer } from '../renderer'
+import { makeGraph, pageId } from './helpers'
 
 describe('sceneNodeToJSX', () => {
   test('a row aligned by baseline exports items="baseline"', () => {
@@ -336,229 +323,6 @@ describe('sceneNodeToJSX', () => {
     expect(jsx).not.toContain('rotate')
     expect(jsx).not.toContain('rounded')
   })
-
-  test('effects: shadow and blur', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      width: 100,
-      height: 100,
-      effects: [
-        {
-          type: 'DROP_SHADOW',
-          color: { r: 0, g: 0, b: 0, a: 0.25 },
-          offset: { x: 0, y: 4 },
-          radius: 8,
-          spread: 0,
-          visible: true
-        },
-        {
-          type: 'LAYER_BLUR',
-          color: { r: 0, g: 0, b: 0, a: 0 },
-          offset: { x: 0, y: 0 },
-          radius: 4,
-          spread: 0,
-          visible: true
-        }
-      ]
-    })
-    const jsx = sceneNodeToJSX(node.id, graph)
-    expect(jsx).toContain('shadow="0 4 8')
-    expect(jsx).toContain('blur={4}')
-  })
-
-  test('effects: two shadows become one effects prop, not duplicate attributes', () => {
-    const graph = makeGraph()
-    const shadow = {
-      type: 'DROP_SHADOW' as const,
-      color: { r: 0, g: 0, b: 0, a: 0.2 },
-      offset: { x: 0, y: 2 },
-      radius: 4,
-      spread: 0,
-      visible: true
-    }
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Card',
-      width: 10,
-      height: 10,
-      effects: [shadow, { ...shadow, offset: { x: 0, y: 8 }, radius: 16 }]
-    })
-    expect(sceneNodeToJSX(node.id, graph)).toBe(
-      [
-        '<Rectangle name="Card" w={10} h={10} effects={[',
-        '  dropShadow({ x: 0, y: 2, radius: 4, color: "#00000033" }),',
-        '  dropShadow({ x: 0, y: 8, radius: 16, color: "#00000033" })',
-        ']} />'
-      ].join('\n')
-    )
-  })
-
-  test('effects: a background blur is not exported as a layer blur', () => {
-    const graph = makeGraph()
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Glass',
-      width: 10,
-      height: 10,
-      effects: [
-        {
-          type: 'BACKGROUND_BLUR',
-          color: { r: 0, g: 0, b: 0, a: 0 },
-          offset: { x: 0, y: 0 },
-          radius: 12,
-          spread: 0,
-          visible: true
-        }
-      ]
-    })
-    expect(sceneNodeToJSX(node.id, graph)).toBe(
-      '<Rectangle name="Glass" w={10} h={10} effects={[backgroundBlur(12)]} />'
-    )
-  })
-
-  test('effects: a progressive blur exports as the call that builds it', () => {
-    const graph = makeGraph()
-    const effect = backgroundBlur({ radius: 20, startRadius: 2 })
-    expect(effect.progressive).toEqual({
-      startRadius: 2,
-      startOffset: { x: 0.5, y: 0 },
-      endOffset: { x: 0.5, y: 1 }
-    })
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Fade',
-      width: 10,
-      height: 10,
-      effects: [effect]
-    })
-    expect(sceneNodeToJSX(node.id, graph)).toBe(
-      [
-        '<Rectangle name="Fade" w={10} h={10} effects={[',
-        '  backgroundBlur({',
-        '    radius: 20,',
-        '    startRadius: 2,',
-        '    startOffset: { x: 0.5, y: 0 },',
-        '    endOffset: { x: 0.5, y: 1 }',
-        '  })',
-        ']} />'
-      ].join('\n')
-    )
-  })
-
-  test('effects: a glass effect exports as the glass() call that builds it', () => {
-    const graph = makeGraph()
-    const effect = glass({ refraction: 0.8, depth: 30, lightAngle: 15, radius: 2, visible: false })
-    expect(effect.glass).toEqual({
-      refraction: 0.8,
-      depth: 30,
-      lightAngle: 15,
-      lightIntensity: 0.5,
-      dispersion: 0
-    })
-    const node = graph.createNode('RECTANGLE', pageId(graph), {
-      name: 'Lens',
-      width: 10,
-      height: 10,
-      effects: [effect]
-    })
-    expect(sceneNodeToJSX(node.id, graph)).toBe(
-      [
-        '<Rectangle name="Lens" w={10} h={10} effects={[',
-        '  glass({',
-        '    refraction: 0.8,',
-        '    depth: 30,',
-        '    lightAngle: 15,',
-        '    lightIntensity: 0.5,',
-        '    dispersion: 0,',
-        '    radius: 2,',
-        '    visible: false',
-        '  })',
-        ']} />'
-      ].join('\n')
-    )
-  })
-
-  test('grid layout frame', () => {
-    const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      name: 'Grid',
-      width: 400,
-      height: 300,
-      layoutMode: 'GRID',
-      gridTemplateColumns: [
-        { sizing: 'FR', value: 1 },
-        { sizing: 'FR', value: 1 },
-        { sizing: 'FR', value: 1 }
-      ],
-      gridTemplateRows: [
-        { sizing: 'FR', value: 1 },
-        { sizing: 'FR', value: 1 }
-      ],
-      gridColumnGap: 16,
-      gridRowGap: 8,
-      paddingTop: 12,
-      paddingRight: 12,
-      paddingBottom: 12,
-      paddingLeft: 12
-    })
-    const jsx = sceneNodeToJSX(frame.id, graph)
-    expect(jsx).toContain('grid')
-    expect(jsx).toContain('columns="1fr 1fr 1fr"')
-    expect(jsx).toContain('rows="1fr 1fr"')
-    expect(jsx).toContain('columnGap={16}')
-    expect(jsx).toContain('rowGap={8}')
-    expect(jsx).toContain('p={12}')
-    expect(jsx).toContain('w={400}')
-    expect(jsx).not.toContain('flex')
-  })
-
-  test('grid with mixed track sizes', () => {
-    const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      width: 600,
-      height: 400,
-      layoutMode: 'GRID',
-      gridTemplateColumns: [
-        { sizing: 'FIXED', value: 200 },
-        { sizing: 'FR', value: 1 },
-        { sizing: 'AUTO', value: 0 }
-      ],
-      gridTemplateRows: [],
-      gridColumnGap: 0,
-      gridRowGap: 0
-    })
-    const jsx = sceneNodeToJSX(frame.id, graph)
-    expect(jsx).toContain('columns="200px 1fr auto"')
-    expect(jsx).not.toContain('rows=')
-    expect(jsx).not.toContain('columnGap')
-  })
-
-  test('child grid position', () => {
-    const graph = makeGraph()
-    const frame = graph.createNode('FRAME', pageId(graph), {
-      width: 400,
-      height: 300,
-      layoutMode: 'GRID',
-      gridTemplateColumns: [
-        { sizing: 'FR', value: 1 },
-        { sizing: 'FR', value: 1 }
-      ],
-      gridTemplateRows: [
-        { sizing: 'FR', value: 1 },
-        { sizing: 'FR', value: 1 }
-      ],
-      gridColumnGap: 0,
-      gridRowGap: 0
-    })
-    const child = graph.createNode('RECTANGLE', frame.id, {
-      name: 'Span',
-      width: 100,
-      height: 50,
-      gridPosition: { column: 1, row: 2, columnSpan: 2, rowSpan: 1 }
-    })
-    const jsx = sceneNodeToJSX(child.id, graph)
-    expect(jsx).toContain('colStart={1}')
-    expect(jsx).toContain('rowStart={2}')
-    expect(jsx).toContain('colSpan={2}')
-    expect(jsx).not.toContain('rowSpan')
-  })
 })
 
 describe('sceneNodeAttributes', () => {
@@ -628,5 +392,59 @@ describe('selectionToJSX', () => {
     })
     const jsx = selectionToJSX([a.id, b.id], graph)
     expect(jsx).toMatch(/^<>\n  <Rectangle [^\n]*\/>\n  <Ellipse [^\n]*\/>\n<\/>$/)
+  })
+})
+
+describe('FigJam export color alpha', () => {
+  const renderer = createPlainRenderer()
+
+  test('preserves alpha on translucent colors and reserves palette names for opaque matches', async () => {
+    const graph = makeGraph()
+    const page = pageId(graph)
+
+    const translucentCustom = createSticky(graph, page, {
+      text: 'Translucent note',
+      color: { r: 0x12 / 255, g: 0x34 / 255, b: 0x56 / 255, a: 128 / 255 }
+    })
+    const translucentWhite = createSticky(graph, page, {
+      text: 'Translucent white',
+      color: { r: 1, g: 1, b: 1, a: 128 / 255 }
+    })
+    const opaqueWhite = createSticky(graph, page, {
+      text: 'Opaque white',
+      color: { r: 1, g: 1, b: 1, a: 1 }
+    })
+    const opaqueCustom = createSticky(graph, page, {
+      text: 'Opaque custom',
+      color: { r: 0x12 / 255, g: 0x34 / 255, b: 0x56 / 255, a: 1 }
+    })
+
+    const customJSX = sceneNodeToJSX(translucentCustom.id, graph)
+    const whiteAlphaJSX = sceneNodeToJSX(translucentWhite.id, graph)
+    expect(customJSX).toContain('color="#12345680"')
+    expect(whiteAlphaJSX).toContain('color="#FFFFFF80"')
+    expect(sceneNodeToJSX(opaqueWhite.id, graph)).toContain('color="white"')
+    expect(sceneNodeToJSX(opaqueCustom.id, graph)).toContain('color="#123456"')
+
+    const reimported = makeGraph()
+    const [customResult] = await renderer.renderJSX(reimported, customJSX)
+    const roundTrippedFill = reimported.getNode(customResult.id)?.fills.at(0)
+    expect(roundTrippedFill?.color.a).toBeCloseTo(128 / 255, 4)
+
+    const [whiteResult] = await renderer.renderJSX(reimported, whiteAlphaJSX)
+    const roundTrippedWhiteFill = reimported.getNode(whiteResult.id)?.fills.at(0)
+    expect(roundTrippedWhiteFill?.color.a).toBeCloseTo(128 / 255, 4)
+  })
+
+  test('keeps alpha on a translucent connector stroke', async () => {
+    const graph = makeGraph()
+    await renderer.renderJSX(
+      graph,
+      '<Frame><Rectangle name="A" /><Rectangle name="B" /><Connector from="A" to="B" stroke="#12345680" /></Frame>'
+    )
+    const connector = [...graph.getAllNodes()].find((node) => node.type === 'CONNECTOR')
+    if (!connector) throw new Error('The connector is missing')
+    const jsx = sceneNodeToJSX(connector.id, graph)
+    expect(jsx).toContain('stroke="#12345680"')
   })
 })

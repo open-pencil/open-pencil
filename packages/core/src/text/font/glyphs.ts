@@ -54,7 +54,8 @@ function shardFont(data: ArrayBuffer): HarfBuzzFont | null {
   return parsed
 }
 
-function getParsedFont(family: string, style: string): HarfBuzzFont | null {
+/** A loaded face as HarfBuzz reads it, parsed once per file; null until it and HarfBuzz load. */
+export function getParsedFont(family: string, style: string): HarfBuzzFont | null {
   if (!isHarfBuzzLoaded()) return null
   const key = `${family}|${style}`
   const bytes = fontManager.loadedData(family, style)
@@ -220,6 +221,8 @@ export interface GlyphOutlineMetrics {
   commands: OutlineCommand[]
   x: number
   advance: number
+  /** The UTF-16 index in the shaped text the glyph starts at. */
+  cluster: number
 }
 
 export type FontGlyphCoverage = 'has' | 'missing' | 'unknown'
@@ -262,7 +265,8 @@ export function getGlyphOutlineMetricsSync(
     const metrics = {
       commands: glyphCommands(parsed, instance, glyph.codepoint, fontSize, baseline, offsetX),
       x: pen,
-      advance: (glyph.xAdvance ?? 0) * scale
+      advance: (glyph.xAdvance ?? 0) * scale,
+      cluster: glyph.cluster
     }
     pen += metrics.advance
     return metrics

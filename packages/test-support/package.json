@@ -8,6 +8,7 @@
   "sideEffects": false,
   "exports": {
     "./assert": "./src/assert.ts",
+    "./collab/memory-transport": "./src/collab/memory-transport.ts",
     "./dom-css": "./src/dom-css.ts",
     "./doubles": "./src/doubles.ts",
     "./fetch": "./src/fetch.ts",
@@ -19,10 +20,12 @@
     "./fig/traversal": "./src/fig/traversal.ts",
     "./fonts/bundled": "./src/fonts/bundled.ts",
     "./geometry": "./src/geometry.ts",
+    "./heap": "./src/heap.ts",
     "./heavy": "./src/heavy.ts",
     "./paths": "./src/paths.ts",
     "./scene": "./src/scene.ts",
-    "./vue/renderer": "./src/vue/renderer.ts"
+    "./vue/renderer": "./src/vue/renderer.ts",
+    "./vue/sfc": "./src/vue/sfc.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.3.14",
@@ -33,6 +36,7 @@
   },
   "peerDependencies": {
     "@acemir/cssom": "^0.9.31",
+    "@open-pencil/collab": "workspace:*",
     "@open-pencil/core": "workspace:*",
     "@open-pencil/dom-css": "workspace:*",
     "@open-pencil/fig": "workspace:*",
@@ -43,6 +47,9 @@
   },
   "peerDependenciesMeta": {
     "@acemir/cssom": {
+      "optional": true
+    },
+    "@open-pencil/collab": {
       "optional": true
     },
     "@open-pencil/core": {

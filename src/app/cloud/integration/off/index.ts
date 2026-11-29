@@ -2,9 +2,9 @@ import { noop } from 'es-toolkit'
 import { computed } from 'vue'
 
 import type { CloudServicesClient } from '@open-pencil/cloud/client'
-import type { WorkspaceSummary } from '@open-pencil/cloud/contract'
 
 import type { CloudAIWorkspace } from '@/app/cloud/ai/access'
+import type { HomeCloudWorkspace } from '@/app/cloud/home'
 import type { CloudAccount } from '@/app/cloud/servers/store'
 import type { EditorStore } from '@/app/editor/session'
 import type { SaveDestination, SaveFailure } from '@/app/storage/save-to/model'
@@ -19,8 +19,21 @@ export const CLOUD_INCLUDED: boolean = false
 // Still the identifier Home and Save to compare locations with; no provider registers it.
 export { CLOUD_STORAGE_PROVIDER_ID } from '@/app/cloud/sessions/token'
 
+/** The tour lives in OpenPencil Cloud's gallery, which a build without Cloud cannot reach. */
+export async function fetchOfficialTour(): Promise<Uint8Array | null> {
+  return null
+}
+
 /** Nothing opens from a Cloud link without Cloud. */
 export const openingCloudLink = computed(() => false)
+
+/** Agents pair with the editor through a Cloud server. */
+export function pairedWithAgent(): boolean {
+  return false
+}
+
+/** No account on OpenPencil Cloud without Cloud. */
+export const officialCloudSignedIn = computed(() => false)
 
 export type { CloudAIWorkspace } from '@/app/cloud/ai/access'
 
@@ -34,6 +47,22 @@ export function cloudAIClient(): CloudServicesClient | null {
 
 export async function cloudAIWorkspaces(): Promise<CloudAIWorkspace[]> {
   return []
+}
+
+export async function firstCloudAIWorkspace(): Promise<CloudAIWorkspace | null> {
+  return null
+}
+
+export function cloudOwnsWorkspace(): boolean | null {
+  return null
+}
+
+export function renewCloudAIToken(): void {
+  // Without Cloud there is no token to drop.
+}
+
+export async function cloudMonthlyAllowance(): Promise<number | null> {
+  return null
 }
 
 export function startCloud(): () => void {
@@ -88,7 +117,7 @@ export function useHomeCloud() {
     signedIn: computed(() => false),
     checking: computed(() => false),
     account: computed<(CloudAccount & { host: string }) | null>(() => null),
-    workspaces: computed<WorkspaceSummary[]>(() => []),
+    workspaces: computed<HomeCloudWorkspace[]>(() => []),
     serverId: computed<string | null>(() => null),
     connect: noop,
     openAccount: noop,

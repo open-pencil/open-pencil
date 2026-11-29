@@ -22,8 +22,17 @@
         "accelerator": "CmdOrCtrl+O"
       },
       {
+        "id": "open-url",
+        "label": "Open from URL…"
+      },
+      {
         "id": "open-recent",
         "label": "Open Recent"
+      },
+      {
+        "id": "place",
+        "label": "Place…",
+        "feature": "document"
       },
       {
         "type": "separator"
@@ -502,10 +511,6 @@
         "accelerator": "Alt+Shift+F"
       },
       {
-        "id": "selection.outlineText",
-        "label": "Outline text"
-      },
-      {
         "id": "selection.outlineStroke",
         "label": "Outline stroke"
       },
@@ -586,6 +591,10 @@
         "id": "text.underline",
         "label": "Underline",
         "accelerator": "CmdOrCtrl+U"
+      },
+      {
+        "id": "text.link",
+        "label": "Add link"
       }
     ]
   },
@@ -731,6 +740,11 @@
       {
         "id": "open-tour",
         "label": "Open the Tour"
+      },
+      {
+        "id": "check-updates",
+        "label": "Check for Updates…",
+        "feature": "self-update"
       },
       {
         "type": "separator"

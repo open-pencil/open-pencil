@@ -12,7 +12,7 @@ OpenPencil otwiera i zapisuje pliki `.fig` bez wcześniejszej konwersji. Import 
 - **Pióro:** sieci wektorowe, krzywe Béziera i uchwyty stycznych.
 - **Tekst:** edycja bezpośrednio na obszarze roboczym i obsługa IME.
 - **Formatowanie tekstu:** pogrubienie, kursywa, podkreślenie i przekreślenie wybranych zakresów.
-- **Automatyczny układ:** Flexbox i CSS Grid przez Yoga WASM; kierunek, odstępy, wypełnienie, wyrównanie, rozmiary i ścieżki siatki.
+- **Automatyczny układ:** Flexbox i CSS Grid przez Taffy WASM; kierunek, odstępy, wypełnienie, wyrównanie, rozmiary i ścieżki siatki.
 - **Komponenty:** tworzenie komponentów i zestawów, egzemplarze, nadpisania oraz automatyczna synchronizacja.
 - **Zmienne:** tokeny projektu z kolekcjami, trybami Light i Dark, typami Color, Float, String i Boolean oraz powiązaniami.
 - **Sekcje:** kontenery najwyższego poziomu przejmujące przecinające się obiekty.
@@ -29,14 +29,14 @@ Zawartość kart „Design”, „Kod”, „AI” i „Sprawdź” zależy od z
 - **Układ:** ustawienia automatycznego układu.
 - **Eksport:** skala, format PNG/JPG/WEBP/SVG i podgląd.
 - **Kod:** Design JSX i Tailwind JSX dla zaznaczenia; dwukierunkowa edycja Design JSX na żywo aktualizuje kod wraz ze zmianami warstw. Element pod kursorem obrysowuje swoją warstwę na obszarze roboczym, a problemy projektowe są podkreślone przy właściwości, która je powoduje.
-- **Sprawdź:** lint projektu na żywo dla strony lub zaznaczenia: niski kontrast, małe obszary dotykowe, niepowiązane kolory, odstępy spoza skali. Znaczniki problemów widać na obszarze roboczym, a zmienną można powiązać jednym kliknięciem ([Checking Designs](/user-guide/checking-designs)).
+- **Sprawdź:** lint projektu na żywo dla strony lub zaznaczenia: niski kontrast, małe obszary dotykowe, niepowiązane kolory, odstępy spoza skali. Znaczniki problemów widać na obszarze roboczym, a zmienną można powiązać jednym kliknięciem ([Checking Designs](/pl/user-guide/checking-designs)).
 
 ## Renderowanie
 
 OpenPencil używa Skia przez CanvasKit WASM — tego samego silnika graficznego co Figma:
 
 - gradienty liniowe, radialne, kątowe i diamentowe;
-- zalewy obrazami z różnymi trybami skalowania;
+- zalewy obrazami z różnymi trybami skalowania i korektami (ekspozycja, kontrast, nasycenie, temperatura, odcień, światła, cienie);
 - pamięć podręczna efektów osobnych obiektów;
 - łuki, częściowe elipsy i pierścienie;
 - pomijanie obiektów poza widokiem i ponowne użycie pędzli;
@@ -98,7 +98,7 @@ Połączenie równorzędne WebRTC nie wymaga centralnego serwera. Udostępnij od
 
 **Komputer:** Tauri v2, około 7 MB, dla macOS, Windows i Linux, z menu systemowymi, pracą bez sieci i automatycznym zapisem.
 
-**Internet:** [app.openpencil.dev](https://app.openpencil.dev), możliwość instalacji jako PWA i interfejs dotykowy.
+**Internet:** [cloud.openpencil.dev](https://cloud.openpencil.dev), możliwość instalacji jako PWA i interfejs dotykowy.
 
 ## Zastępcze ładowanie Google Fonts
 

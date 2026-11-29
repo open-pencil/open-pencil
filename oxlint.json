@@ -131,6 +131,8 @@
     "@open-pencil/data/no-hand-rolled-color": "error",
     "@open-pencil/data/no-raw-runtime-effect": "error",
     "@open-pencil/data/no-hand-rolled-data-url": "error",
+    "@open-pencil/data/no-hand-rolled-std-helpers": "error",
+    "@open-pencil/data/no-provider-id-checks": "error",
     "@open-pencil/runtime/no-raw-console-format": "off",
     "@open-pencil/runtime/no-typeof-window-check": "error",
     "@open-pencil/imports/no-vue-self-package": "error",
@@ -165,7 +167,7 @@
       "error",
       {
         "ignoredImports": [
-          "@agentclientprotocol/sdk",
+          "@agentclientprotocol/sdk/unstable",
           "@realfavicongenerator/generate-favicon",
           "@tauri-apps/plugin-clipboard-manager",
           "@tauri-apps/plugin-opener",
@@ -191,6 +193,7 @@
     "@open-pencil/structure/non-component-directories-kebab-case": "error",
     "@open-pencil/structure/no-component-root-sibling-folder": "error",
     "@open-pencil/structure/no-flat-kiwi-modules": "error",
+    "@open-pencil/structure/story-titles": "error",
     "@open-pencil/runtime/no-bun-globals-in-cli": "error",
     "@open-pencil/structure/no-top-level-prefixed-test-files": "error",
     "@open-pencil/editor/no-profile-inputs": "error",
@@ -228,6 +231,18 @@
           {
             "minDepth": 1,
             "alias": "#mcp/*"
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/theme/src/**"],
+      "rules": {
+        "@open-pencil/imports/no-deep-parent-relative-imports": [
+          "error",
+          {
+            "minDepth": 1,
+            "alias": "#theme/*"
           }
         ]
       }
@@ -389,7 +404,7 @@
     {
       "files": [
         "src/**/*.{ts,vue}",
-        "packages/{scene-graph,pen,kiwi,fig,core,dom-css,vue}/src/**/*.{ts,vue}",
+        "packages/{std,scene-graph,pen,kiwi,fig,core,dom-css,theme,vue}/src/**/*.{ts,vue}",
         "packages/cloud/src/{client,contract}/**/*.ts"
       ],
       "rules": {
@@ -432,7 +447,7 @@
     },
     {
       "files": [
-        "tests/e2e/perf/basic.spec.ts",
+        "tests/e2e/perf/**",
         "tests/e2e/viewport/zoom-pan.spec.ts",
         "packages/core/tests/canvas/visual/*.ts"
       ],
@@ -453,6 +468,12 @@
       }
     },
     {
+      "files": ["packages/core/src/ai/providers.ts"],
+      "rules": {
+        "@open-pencil/data/no-provider-id-checks": "off"
+      }
+    },
+    {
       "files": ["packages/scene-graph/src/images.ts"],
       "rules": {
         "@open-pencil/data/no-hand-rolled-data-url": "off"
@@ -470,7 +491,9 @@
         "packages/core/src/io/formats/fig/export/worker.ts",
         "packages/core/src/kiwi/fig/parse/worker.ts",
         "src/app/code/sandbox/frame.ts",
-        "src/app/code/sandbox/worker/index.ts"
+        "src/app/code/sandbox/worker/index.ts",
+        "src/app/editor/present/link.ts",
+        "src/app/editor/present/presenter.ts"
       ],
       "rules": {
         "unicorn/require-post-message-target-origin": "off"

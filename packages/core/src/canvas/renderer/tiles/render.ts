@@ -2,7 +2,6 @@ import type { Image as CKImage } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { paintPageBackground } from '#core/canvas/page/background'
-import type { SkiaRenderer } from '#core/canvas/renderer'
 import {
   type RenderChunk,
   type RenderChunkIndex,
@@ -10,6 +9,7 @@ import {
   drawRenderChunkDirect
 } from '#core/canvas/renderer/chunks'
 import { rendererNow } from '#core/canvas/renderer/clock'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
 import type { CachedTile } from './cache'
 import type { TileCostModel } from './cost'
@@ -151,7 +151,7 @@ export function renderTile(
   } finally {
     canvas.restore()
     renderer.images.detailScale = previousDetail
-    if (margin > 0) surface.delete()
+    if (margin > 0) surface.dispose()
     else surfacePool.release(surface)
   }
 }
@@ -203,14 +203,8 @@ export function downsampleTile(
   const paint = renderer.opacityPaint
   canvas.save()
   try {
-    canvas.clear(
-      renderer.ck.Color4f(
-        renderer.pageColor.r,
-        renderer.pageColor.g,
-        renderer.pageColor.b,
-        renderer.pageColor.a
-      )
-    )
+    const background = renderer.renderColor(renderer.pageColor)
+    canvas.clear(renderer.ck.Color4f(background.r, background.g, background.b, background.a))
     paint.setAlphaf(1)
     paint.setBlendMode(renderer.ck.BlendMode.Src)
     const drawStartedAt = rendererNow()

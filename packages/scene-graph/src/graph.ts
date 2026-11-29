@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- SceneGraph is the facade over the domain modules */
 import { omitBy, pick } from 'es-toolkit/object'
-import { isUndefined } from 'es-toolkit/predicate'
+import { isEmptyObject, isUndefined } from 'es-toolkit/predicate'
 
 import { removeStaleBindings } from './bindings'
 import { BufferedSceneEmitter } from './buffered-events'
@@ -15,7 +15,7 @@ import { cloneNodeProps, type NodeCloneMode } from './copy'
 import { bindNodeEvents } from './events'
 import { TRANSFORM_FIELDS } from './fields/geometry'
 import { LAYOUT_AFFECTING_KEYS } from './fields/layout'
-import { withGeneratedFrameSize } from './generated'
+import { isGeneratedFrame, withGeneratedFrameSize } from './generated'
 import * as HitTest from './hit-test'
 import { generateId } from './ids'
 import * as Instances from './instances'
@@ -25,17 +25,21 @@ import { CONTAINER_TYPES, createDefaultNode, createDefaultSourceMetadata } from 
 import { fractionalPosition, orderKeyBetween } from './order-keys'
 import { updateNodePreview, type NodePreviewObserver } from './preview'
 import type { Color, Rect, Vector } from './primitives'
+import { SharedStyleIndex } from './shared-style-index'
 import { markSourceFieldsEdited } from './source-metadata'
+import { strokeLineChanges } from './strokes'
+import { newTextNameChanges, textNameChanges } from './text/name'
 import { textCacheInvalidationChanges } from './text/picture'
 import { remapCopiedReferences } from './transfer/copied'
 import type {
-  DocumentColorSpace,
+  ColorProfile,
   DocumentKind,
   EnabledLibraryBinding,
   NodeChangeObserver,
   NodeType,
   SceneGraphEventHandlers,
   SceneNode,
+  SharedStyleType,
   Variable,
   VariableCollection,
   VariableType,
@@ -63,7 +67,7 @@ export class SceneGraph {
   figKiwiVersion: number | null = null
   /** Deflated kiwi schema bytes from the original .fig file, preserved for roundtrip fidelity. */
   figSchemaDeflated: Uint8Array | null = null
-  documentColorSpace: DocumentColorSpace = 'srgb'
+  documentColorSpace: ColorProfile = 'srgb'
   documentKind: DocumentKind = 'design'
   enabledLibraries = new Map<string, EnabledLibraryBinding>()
   readonly emitter = new BufferedSceneEmitter()
@@ -87,6 +91,7 @@ export class SceneGraph {
   instanceIndex = new Map<string, Set<string>>()
   /** Every connector in the graph, so routing need not scan every layer. */
   connectorIds = new Set<string>()
+  readonly sharedStyleIndex = new SharedStyleIndex(() => this.nodes)
 
   constructor(private readonly idGenerator: () => string = generateId) {
     const root = createDefaultNode(this.idGenerator, 'FRAME', {
@@ -345,6 +350,16 @@ export class SceneGraph {
     return Variables.getVariablesByType(this, type)
   }
 
+  /** Every variable but the deleted ones, which only their bindings still reach. */
+  getLiveVariables(): Variable[] {
+    return Variables.liveVariables(this)
+  }
+
+  /** Every collection but the deleted ones. */
+  getLiveCollections(): VariableCollection[] {
+    return Variables.liveCollections(this)
+  }
+
   bindVariable(nodeId: string, field: string, variableId: string): void {
     Variables.bindVariable(this, nodeId, field, variableId)
   }
@@ -466,6 +481,7 @@ export class SceneGraph {
     node.parentId = parentId
     this.nodes.set(node.id, node)
     if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
+    this.sharedStyleIndex.added(node)
     for (const observer of this.changeObservers) observer.created(node)
     if (node.type === 'INSTANCE' && node.componentId) this.indexInstance(node.componentId, node.id)
     this.emitter.emit('node:created', node)
@@ -478,6 +494,11 @@ export class SceneGraph {
 
   createNode(type: NodeType, parentId: string, overrides: Partial<SceneNode> = {}): SceneNode {
     const node = createDefaultNode(() => this.generateEntityId(), type, overrides)
+    Object.assign(
+      node,
+      strokeLineChanges(node, overrides),
+      this.textName(newTextNameChanges(node, overrides), parentId)
+    )
     const parent = this.nodes.get(parentId)
     this.willChangeNode(parent)
     parent?.childIds.push(node.id)
@@ -600,8 +621,9 @@ export class SceneGraph {
   }
   updateNodePreview(id: string, changes: Partial<SceneNode>): void {
     const node = this.nodes.get(id)
-    if (node) changes = this.sizedChanges(node, changes)
+    if (node) changes = this.impliedChanges(node, changes)
     const appliedChanges = updateNodePreview(this, id, changes, (node, applied) => {
+      for (const observer of this.changeObservers) observer.previewed?.(node)
       for (const observe of this.previewObservers) observe(node, applied)
     })
     if (appliedChanges) this.emitter.emit('node:previewUpdated', id, appliedChanges)
@@ -619,12 +641,42 @@ export class SceneGraph {
 
     const node = this.nodes.get(id)
     if (!node) return
-    this.applyNodeChanges(node, this.sizedChanges(node, omitBy(changes, isUndefined)))
+    this.applyNodeChanges(node, this.impliedChanges(node, omitBy(changes, isUndefined)))
   }
 
-  /** A size set from outside layout, with what it also sets on a generated frame. */
-  private sizedChanges(node: SceneNode, changes: Partial<SceneNode>): Partial<SceneNode> {
-    return this.isApplyingLayout ? changes : withGeneratedFrameSize(node, changes)
+  /** The node of the shared style with this ID, when the document holds one of `type`. */
+  getSharedStyleNode(styleId: string, type: SharedStyleType): SceneNode | undefined {
+    return this.sharedStyleIndex.styleNode(styleId, type)
+  }
+
+  private styleIndexWillChange(node: SceneNode, changes: Partial<SceneNode>): boolean {
+    return !this.isApplyingLayout && this.sharedStyleIndex.willChange(node, changes)
+  }
+
+  /**
+   * `changes` with what they also set: a size from outside layout on a generated frame, strokes
+   * and the layer's line fields kept in agreement (`strokeLineChanges`), and the name of a text
+   * layer that follows its text (`textName`).
+   */
+  private impliedChanges(node: SceneNode, changes: Partial<SceneNode>): Partial<SceneNode> {
+    const sized = this.isApplyingLayout ? changes : withGeneratedFrameSize(node, changes)
+    const implied = {
+      ...strokeLineChanges(node, sized),
+      ...this.textName(textNameChanges(node, sized), node.parentId)
+    }
+    return isEmptyObject(implied) ? sized : { ...sized, ...implied }
+  }
+
+  /**
+   * What a write sets on a text layer's name (`textNameChanges`, `newTextNameChanges`), except while a
+   * document loads with names of its own; in an instance, whose layers take their component's
+   * names, as Figma's do, even with their text overridden; and in a generated frame, such as a
+   * sticky note's body, which keeps its template's name while the frame is named by it.
+   */
+  private textName(named: Partial<SceneNode>, parentId: string | null): Partial<SceneNode> {
+    if (this.isApplyingImportedState || isEmptyObject(named)) return {}
+    const copied = (n: SceneNode) => n.type === 'INSTANCE' || isGeneratedFrame(n)
+    return parentId && this.closest(parentId, copied) ? {} : named
   }
 
   /** Replay captured properties without dropping explicit undefined values or absent keys. */
@@ -679,9 +731,11 @@ export class SceneGraph {
       changes,
       this.scopeDepths.sourceMetadata === 0 && !this.isApplyingDerivedLayout
     )
+    const restyled = this.styleIndexWillChange(node, changes)
     Object.assign(node, changes)
     this.followListBindings(node, changes)
     for (const key of absent) Reflect.deleteProperty(node, key)
+    this.sharedStyleIndex.didChange(node, restyled)
     this.publishNodeUpdate(id, changes)
   }
 
@@ -799,6 +853,7 @@ export class SceneGraph {
 
     if (node.type === 'INSTANCE' && node.componentId) this.unindexInstance(node.componentId, id)
     this.connectorIds.delete(id)
+    this.sharedStyleIndex.removed(node)
     this.nodes.delete(id)
     this.emitter.emit('node:deleted', id, node.parentId)
   }

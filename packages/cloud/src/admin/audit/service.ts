@@ -8,7 +8,7 @@ import {
 } from '#cloud/admin/list'
 import { isUUID } from '#cloud/admin/schema'
 import { cloudAdminAuditFilterSchema, type CloudAdminAuditFilter } from '#cloud/contract'
-import type { CloudDatabase } from '#cloud/server/db'
+import { userIdText, type CloudDatabase } from '#cloud/server/db'
 import { uniq } from 'es-toolkit'
 import type { ExpressionBuilder, Kysely } from 'kysely'
 
@@ -36,7 +36,7 @@ function searchCondition(pattern: string) {
         expression
           .selectFrom('user')
           .select('user.id')
-          .where((inner) => inner(inner.cast('user.id', 'text'), '=', inner.ref(column)))
+          .whereRef(userIdText, '=', column)
           .where((inner) =>
             inner.or([inner('user.name', 'ilike', pattern), inner('user.email', 'ilike', pattern)])
           )
@@ -70,6 +70,12 @@ function searchCondition(pattern: string) {
       ])
     ])
   }
+}
+
+/** The name an entry recorded about its subject, as deleting an account does. */
+function recordedName(metadata: unknown): string | undefined {
+  if (typeof metadata !== 'object' || metadata === null || !('name' in metadata)) return undefined
+  return typeof metadata.name === 'string' ? metadata.name : undefined
 }
 
 export function createAdminAuditService(database: Kysely<CloudDatabase>) {
@@ -144,7 +150,9 @@ export function createAdminAuditService(database: Kysely<CloudDatabase>) {
         subject: {
           type: event.subjectType,
           id: event.subjectId,
-          name: subjectName(event.subjectType, event.subjectId) ?? null
+          // A deleted account is named by what its deletion's entry recorded.
+          name:
+            subjectName(event.subjectType, event.subjectId) ?? recordedName(event.metadata) ?? null
         },
         metadata: event.metadata,
         createdAt: event.createdAt

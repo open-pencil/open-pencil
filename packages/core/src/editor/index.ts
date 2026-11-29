@@ -40,7 +40,7 @@ export {
   pickEditorViewState
 } from './state/view'
 export { createDefaultEditorState, createEditor } from './create'
-export { DEFAULT_VIEWPORT_CHROME, type ViewportInsets } from './viewport'
+export { DEFAULT_VIEWPORT_CHROME, type ViewportInsets } from './viewport/actions'
 export { executeAtomicTool, type AtomicToolOptions } from './history/atomic-tool'
 export { isEmptyDocumentChange, type DocumentChange } from './history/document-change'
 export type { RecordEditOptions } from './history/edit'
@@ -50,9 +50,15 @@ export type { ClipboardPayload, ClipboardSnapshot, CopyOptions } from './clipboa
 export type { PastedTextLink } from './clipboard/web'
 export { pastedPropertyChanges } from './clipboard/paste/properties'
 export { resolvePasteTarget } from './clipboard/paste/target'
-export { playIslandRoots } from './play/islands'
+export { playIslandRoots, slideIslandRoots } from './play/islands'
 export { resolvePlayState, type InstanceState } from './play/states'
-export { EDIT_VIEW, NO_HOST_RESTRICTIONS, resolveEditorProfile } from './views'
+export {
+  canvasRootId,
+  EDIT_VIEW,
+  NO_HOST_RESTRICTIONS,
+  resolveEditorProfile,
+  stagedSlide
+} from './views'
 export type {
   CanvasView,
   EditorProfile,
@@ -78,12 +84,19 @@ export type { ExposableComponentField } from './components/authoring/context'
 export type { VariableTokenFields } from './variables/actions'
 export { reapplyInstanceComponentProperties } from './components/properties'
 export { createGuideActions } from './guides'
+export { createPageLayouts } from './pages/layouts'
 export { createTextActions } from './text'
 export { resizedPathTextGlyphs } from './text/path-edit'
 export { opacityFromBuffer } from './nodes/actions'
 export { layerTypeOptions, type LayerType } from './structure/layer-type'
 export type { NodePreview } from './nodes/preview'
-export { BOARD_TOOL_SHORTCUTS, BOARD_TOOLS, EDITOR_TOOLS, TOOL_SHORTCUTS } from './tool-registry'
+export {
+  BOARD_TOOL_SHORTCUTS,
+  BOARD_TOOLS,
+  DECK_TOOL_SHORTCUTS,
+  EDITOR_TOOLS,
+  TOOL_SHORTCUTS
+} from './tool-registry'
 export {
   applySampledColor,
   eyedropperChanges,

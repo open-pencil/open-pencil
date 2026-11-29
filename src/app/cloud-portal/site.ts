@@ -6,7 +6,11 @@ import {
   discoverCloud,
   type CloudPortalClient
 } from '@open-pencil/cloud/client'
-import { parseCloudLinkPath, type CloudAccountStatus } from '@open-pencil/cloud/contract'
+import {
+  parseCloudEmbedPath,
+  parseCloudLinkPath,
+  type CloudAccountStatus
+} from '@open-pencil/cloud/contract'
 
 /**
  * A Cloud server serves the editor to signed-in people and, where the server allows the local
@@ -24,7 +28,7 @@ const SIGN_IN_PATH = '/auth/sign-in'
  */
 export function isSecretCloudLink(url: URL): boolean {
   const path = parseCloudLinkPath(url.pathname)
-  return path !== null && path.kind !== 'documents' && url.hash.length > 1
+  return (path?.kind === 'invitations' || path?.kind === 'share') && url.hash.length > 1
 }
 
 /** Whether this browser chose to use the server's editor without an account. */
@@ -34,9 +38,14 @@ const localEditor = useLocalStorage('open-pencil:cloud-site-local', false, {
   writeDefaults: false
 })
 
+/** Remembers that this browser uses the server's editor without an account. */
+export function chooseLocalEditor(): void {
+  localEditor.value = true
+}
+
 /** Opens the server's editor without an account, now and on later visits from this browser. */
 export function openLocalEditor(location: Pick<Location, 'assign'> = globalThis.location): void {
-  localEditor.value = true
+  chooseLocalEditor()
   location.assign('/')
 }
 
@@ -47,7 +56,8 @@ export type SiteAccount = CloudAccountStatus | null | 'unreachable'
  * Where a visit to an editor page belongs: null for the editor, or the welcome page, which sends
  * an account waiting for review on to its standing page. An account that may use the server
  * gets the editor, and so does an unreachable server, since the editor works without it.
- * A document's link needs an account: signed out, it goes to sign in and comes back after.
+ * A document's link needs an account: signed out, it goes to sign in and comes back after; a
+ * document of the community gallery needs none.
  * Without an account, the root asks first unless this browser chose the local editor, and every
  * page does where the server does not allow it.
  */
@@ -61,7 +71,10 @@ export function siteDestination(visit: {
 }): string | null {
   const { path, account } = visit
   if (account === 'unreachable' || account?.state === 'active') return null
-  if (parseCloudLinkPath(path)?.kind === 'documents') {
+  const link = parseCloudLinkPath(path)?.kind
+  // The community gallery is for everyone, with an account or without.
+  if (link === 'community') return null
+  if (link === 'documents') {
     if (account) return WELCOME_PATH
     const redirect = path + (visit.search ?? '')
     return `${SIGN_IN_PATH}?${new URLSearchParams({ redirect })}`
@@ -100,11 +113,13 @@ async function signedInAccount(api: CloudPortalClient): Promise<SiteAccount> {
 
 /**
  * Before the editor boots on a Cloud server: leaves for the welcome page when the visit belongs
- * there (`siteDestination`). Returns whether the editor should boot. A server whose discovery
+ * there (`siteDestination`); an embed always stays. Returns whether the editor should boot. A server whose discovery
  * fails is taken not to allow the local editor; one that cannot say who is signed in at all is
  * unreachable, and the editor opens.
  */
 export async function enterCloudSite(location: Location = globalThis.location): Promise<boolean> {
+  // An embed shows its document to whoever looks at the page around it, with no account.
+  if (parseCloudEmbedPath(location.pathname)) return true
   if (isSecretCloudLink(new URL(location.href))) return true
   const [discovery, account] = await Promise.all([
     discoverCloud(location.origin).catch(() => null),

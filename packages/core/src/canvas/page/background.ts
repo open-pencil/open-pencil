@@ -1,8 +1,8 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import type { SkiaRenderer } from '#core/canvas/renderer'
 import { fillWithShader, keptShader } from '#core/canvas/renderer/shaders'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { defineShader } from '#core/canvas/sksl'
 
 import dotGridSource from './dot-grid.sksl?raw'
@@ -44,7 +44,8 @@ export function paintPageBackground(
   origin: Vector,
   scale: number
 ): void {
-  canvas.clear(r.ck.Color4f(r.pageColor.r, r.pageColor.g, r.pageColor.b, 1))
+  const background = r.renderColor(r.pageColor)
+  canvas.clear(r.ck.Color4f(background.r, background.g, background.b, 1))
   if (r.pageDotGrid === null) return
   const zoom = scale / r.dpr
   const pitch = dotGridSpacing(r.pageDotGrid, zoom) * scale

@@ -1,6 +1,5 @@
 import type { Canvas, CanvasKit } from '@open-pencil/canvaskit'
 import type { SceneNode, SceneGraph } from '@open-pencil/scene-graph'
-import { computeAbsoluteBounds } from '@open-pencil/scene-graph/geometry'
 
 import { getGuideScreenSegment } from '#core/canvas/guides/geometry'
 import type { GuideOverlayState, GuideSelection } from '#core/canvas/guides/types'
@@ -18,9 +17,16 @@ import {
   RULER_TARGET_PIXEL_SPACING,
   RULER_MAJOR_TOLERANCE
 } from '#core/constants'
+import { selectionBounds, type RotationPreview } from '#core/geometry'
+import {
+  screenXToWorld,
+  screenYToWorld,
+  worldXToScreen,
+  worldYToScreen
+} from '#core/geometry/viewport'
 
-import { cachedGlyphWidth } from './labels/paragraph-cache'
-import type { SkiaRenderer } from './renderer'
+import { cachedGlyphWidth } from './labels/paragraphs'
+import type { SkiaRenderer } from './renderer/skia'
 
 interface SelectionScreenBounds {
   sx1: number
@@ -29,17 +35,19 @@ interface SelectionScreenBounds {
   sy2: number
 }
 
+/** What the rulers mark: the selection's bounds on the canvas, a turned layer's included, as in Figma. */
 function getSelectionScreenBounds(
   r: SkiaRenderer,
   graph: SceneGraph,
-  selNodes: SceneNode[]
+  selNodes: SceneNode[],
+  preview?: RotationPreview | null
 ): SelectionScreenBounds {
-  const b = computeAbsoluteBounds(selNodes, (id) => graph.getAbsolutePosition(id))
+  const b = selectionBounds(r.sceneGeometry(graph, preview), selNodes)
   return {
-    sx1: b.x * r.zoom + r.panX,
-    sx2: (b.x + b.width) * r.zoom + r.panX,
-    sy1: b.y * r.zoom + r.panY,
-    sy2: (b.y + b.height) * r.zoom + r.panY
+    sx1: worldXToScreen(r, b.x),
+    sx2: worldXToScreen(r, b.x + b.width),
+    sy1: worldYToScreen(r, b.y),
+    sy2: worldYToScreen(r, b.y + b.height)
   }
 }
 
@@ -48,7 +56,8 @@ function drawHorizontalRulerTicks(
   canvas: Canvas,
   font: InstanceType<CanvasKit['Font']>,
   step: number,
-  selBounds: SelectionScreenBounds | null
+  selBounds: SelectionScreenBounds | null,
+  origin: number
 ): void {
   const R = RULER_SIZE
   const vw = r.viewportWidth
@@ -57,14 +66,15 @@ function drawHorizontalRulerTicks(
 
   canvas.save()
   canvas.clipRect(r.ck.LTRBRect(R, 0, vw, R), r.ck.ClipOp.Intersect, false)
-  const worldLeft = -r.panX / r.zoom
-  const worldRight = (vw - r.panX) / r.zoom
-  const startX = Math.floor(worldLeft / step) * step
+  // Ticks count from `origin`: the slide on the stage's corner, else the page's.
+  const left = screenXToWorld(r, 0) - origin
+  const right = screenXToWorld(r, vw) - origin
+  const startX = Math.floor(left / step) * step
 
   // Every tick is one line segment in a single draw; only the labels are drawn one by one.
   const ticks: number[] = []
-  for (let wx = startX; wx <= worldRight; wx += minorStep) {
-    const sx = wx * r.zoom + r.panX
+  for (let wx = startX; wx <= right; wx += minorStep) {
+    const sx = worldXToScreen(r, wx + origin)
     if (sx < R) continue
     const isMajor = Math.abs(wx % step) < RULER_MAJOR_TOLERANCE
     const tickLen = isMajor ? R * RULER_MAJOR_TICK : R * RULER_MINOR_TICK
@@ -88,7 +98,8 @@ function drawVerticalRulerTicks(
   canvas: Canvas,
   font: InstanceType<CanvasKit['Font']>,
   step: number,
-  selBounds: SelectionScreenBounds | null
+  selBounds: SelectionScreenBounds | null,
+  origin: number
 ): void {
   const R = RULER_SIZE
   const vh = r.viewportHeight
@@ -97,13 +108,13 @@ function drawVerticalRulerTicks(
 
   canvas.save()
   canvas.clipRect(r.ck.LTRBRect(0, R, R, vh), r.ck.ClipOp.Intersect, false)
-  const worldTop = -r.panY / r.zoom
-  const worldBottom = (vh - r.panY) / r.zoom
-  const startY = Math.floor(worldTop / step) * step
+  const top = screenYToWorld(r, 0) - origin
+  const bottom = screenYToWorld(r, vh) - origin
+  const startY = Math.floor(top / step) * step
 
   const ticks: number[] = []
-  for (let wy = startY; wy <= worldBottom; wy += minorStep) {
-    const sy = wy * r.zoom + r.panY
+  for (let wy = startY; wy <= bottom; wy += minorStep) {
+    const sy = worldYToScreen(r, wy + origin)
     if (sy < R) continue
     const isMajor = Math.abs(wy % step) < RULER_MAJOR_TOLERANCE
     const tickLen = isMajor ? R * RULER_MAJOR_TICK : R * RULER_MINOR_TICK
@@ -131,7 +142,8 @@ export function drawRulers(
   canvas: Canvas,
   graph: SceneGraph,
   selectedIds: Set<string>,
-  guides?: GuideOverlayState
+  guides?: GuideOverlayState,
+  preview?: RotationPreview | null
 ): void {
   const R = RULER_SIZE
   const vw = r.viewportWidth
@@ -149,10 +161,14 @@ export function drawRulers(
   const selNodes = [...selectedIds]
     .map((id) => graph.getNode(id))
     .filter((n): n is SceneNode => n !== undefined)
-  const selBounds = selNodes.length > 0 ? getSelectionScreenBounds(r, graph, selNodes) : null
+  const selBounds =
+    selNodes.length > 0 ? getSelectionScreenBounds(r, graph, selNodes, preview) : null
 
-  drawHorizontalRulerTicks(r, canvas, font, step, selBounds)
-  drawVerticalRulerTicks(r, canvas, font, step, selBounds)
+  // On the stage, as the Design panel's X and Y do, the rulers count from the slide's corner.
+  const slide = r.stagedSlideId ? graph.getNode(r.stagedSlideId) : undefined
+  const origin = slide ? graph.getAbsolutePosition(slide.id) : { x: 0, y: 0 }
+  drawHorizontalRulerTicks(r, canvas, font, step, selBounds, origin.x)
+  drawVerticalRulerTicks(r, canvas, font, step, selBounds, origin.y)
 
   if (selBounds) {
     r.rulerHlPaint.setColor(r.selColor(RULER_HIGHLIGHT_ALPHA))
@@ -164,8 +180,8 @@ export function drawRulers(
       canvas,
       font,
       [
-        rulerEdgeLabel((selBounds.sx1 - r.panX) / r.zoom),
-        rulerEdgeLabel((selBounds.sx2 - r.panX) / r.zoom)
+        rulerEdgeLabel(screenXToWorld(r, selBounds.sx1) - origin.x),
+        rulerEdgeLabel(screenXToWorld(r, selBounds.sx2) - origin.x)
       ],
       [Math.max(R, selBounds.sx1), selBounds.sx2],
       'horizontal'
@@ -175,8 +191,8 @@ export function drawRulers(
       canvas,
       font,
       [
-        rulerEdgeLabel((selBounds.sy1 - r.panY) / r.zoom),
-        rulerEdgeLabel((selBounds.sy2 - r.panY) / r.zoom)
+        rulerEdgeLabel(screenYToWorld(r, selBounds.sy1) - origin.y),
+        rulerEdgeLabel(screenYToWorld(r, selBounds.sy2) - origin.y)
       ],
       [Math.max(R, selBounds.sy1), selBounds.sy2],
       'vertical'

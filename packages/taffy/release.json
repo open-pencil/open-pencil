@@ -1,0 +1,10 @@
+{
+  "repository": "open-pencil/taffy",
+  "tag": "taffy-e20c1cf14fe0df3172f295784e623702084be030",
+  "files": {
+    "taffy.js": "402066a336948fe184e1b18cb26d4177cd78edf752e02a288313cafae404fe01",
+    "taffy.wasm": "7709fef60f7f9c2c4d204ecb349001ed77c18153128f4fd87d54c0e0e6ca1c90",
+    "taffy.d.ts": "fe4a51ea45ceb670d4dc2a60d0c569b363581808237f61bf5e5cd3fceedbe970",
+    "THIRD-PARTY-NOTICES.md": "4585396059fa43beebaa4d5368fd77718e6a72dc93a89e42bed633dea487ec19"
+  }
+}

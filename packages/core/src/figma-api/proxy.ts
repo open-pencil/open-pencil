@@ -7,7 +7,6 @@ import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 import type { SkiaRenderer } from '#core/canvas'
 import { assertNodeEditable } from '#core/editor/capabilities'
 
-import { prepareFollowedFieldEdit, fitGroupsAround } from './accessor-utils'
 import { installBasicNodeProxyAccessors } from './accessors/basic'
 import { installComponentNodeAccessors } from './accessors/component'
 import { installConnectorNodeProxyAccessors } from './accessors/connector'
@@ -19,6 +18,7 @@ import { installStrokeNodeProxyAccessors } from './accessors/strokes'
 import { installStyleReferenceAccessors } from './accessors/styles'
 import { installTextNodeProxyAccessors } from './accessors/text'
 import { installTextRangeMethods } from './accessors/text/ranges'
+import { prepareFollowedFieldEdit, fitGroupsAround } from './accessors/utils'
 import { installVariableModeNodeProxyAccessors } from './accessors/variables'
 import { installVectorNodeProxyAccessors } from './accessors/vector'
 import { installVisualNodeProxyAccessors } from './accessors/visual'
@@ -38,6 +38,7 @@ import { flushPendingComponentSync } from './pending-sync'
 import { installPluginDataMethods } from './plugin-data'
 import { nodeProxyToJSON } from './serialization'
 import { installShapeWithTextAccessors } from './shape-with-text'
+import { installSlideNodeProxyAccessors } from './slides'
 import { installSlotAccessors, prepareSlotMove, prepareSlotRemoval } from './slots'
 import * as TextProxy from './text'
 import { containerTransform, setContainerTransform } from './transform'
@@ -397,6 +398,7 @@ const proxyInternals = {
 
 installStrokeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installStickyNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
+installSlideNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installConnectorNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installTextNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals, MIXED)
 installTextRangeMethods(FigmaNodeProxy.prototype, proxyInternals, MIXED)

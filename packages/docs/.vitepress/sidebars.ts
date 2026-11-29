@@ -1,122 +1,161 @@
 import type { DefaultTheme } from 'vitepress'
 
-import type { ProgrammableLabels, SidebarLabels } from './labels.ts'
+import type { NavLabels, ProgrammableLabels, SidebarLabels } from './labels.ts'
 
-export const guideSidebar = (prefix: string, labels: SidebarLabels): DefaultTheme.SidebarItem[] => [
-  {
-    text: labels.overview,
-    items: [
-      { text: labels.gettingStarted, link: `${prefix}/getting-started` },
-      { text: labels.features, link: `${prefix}/overview/features` },
-      { text: labels.comparison, link: `${prefix}/overview/comparison` },
-      // English only until translated; locales link to the canonical page.
-      { text: labels.privacy, link: '/overview/privacy' }
-    ]
-  }
-]
-
-export const userGuideSidebar = (
-  prefix: string,
-  labels: SidebarLabels
-): DefaultTheme.SidebarItem[] => [
-  {
-    text: labels.gettingAround,
-    items: [
-      { text: labels.canvasNav, link: `${prefix}/user-guide/canvas-navigation` },
-      { text: labels.selection, link: `${prefix}/user-guide/selection-and-manipulation` },
-      { text: labels.contextMenu, link: `${prefix}/user-guide/context-menu` }
-    ]
-  },
-  {
-    text: labels.creatingContent,
-    items: [
-      { text: labels.shapes, link: `${prefix}/user-guide/drawing-shapes` },
-      { text: labels.text, link: `${prefix}/user-guide/text-editing` },
-      { text: labels.pen, link: `${prefix}/user-guide/pen-tool` },
-      { text: labels.vectorEditing, link: `${prefix}/user-guide/vector-edit` },
-      // English only until translated; locales link to the canonical page.
-      { text: labels.icons, link: '/user-guide/icons' },
-      { text: labels.photos, link: '/user-guide/photos' }
-    ]
-  },
-  {
-    text: labels.organizing,
-    items: [
-      { text: labels.layers, link: `${prefix}/user-guide/layers-and-pages` },
-      { text: labels.exporting, link: `${prefix}/user-guide/exporting` },
-      // English only until translated; locales link to the canonical page.
-      { text: labels.cloudStorage, link: '/user-guide/cloud-storage' }
-    ]
-  },
-  {
-    text: labels.advanced,
-    items: [
-      { text: labels.autoLayout, link: `${prefix}/user-guide/auto-layout` },
-      { text: labels.components, link: `${prefix}/user-guide/components` },
-      { text: labels.variables, link: `${prefix}/user-guide/variables` },
-      // English only until translated; locales link to the canonical page.
-      { text: labels.checkingDesigns, link: '/user-guide/checking-designs' }
-    ]
-  }
-]
-
+/** The Developers section's own pages, by the tool they cover. */
 export const programmableSidebar = (
   prefix: string,
   labels: ProgrammableLabels
 ): DefaultTheme.SidebarItem[] => [
+  { text: labels.overview, link: `${prefix}/developers/` },
   {
-    text: labels.overview,
+    text: labels.cli,
     items: [
-      { text: labels.overview, link: `${prefix}/programmable/` },
-      { text: labels.cli, link: '/reference/cli' },
-      { text: labels.inspecting, link: `${prefix}/programmable/cli/inspecting` },
-      { text: labels.exporting, link: `${prefix}/programmable/cli/exporting` },
-      { text: labels.analyzing, link: `${prefix}/programmable/cli/analyzing` },
-      { text: labels.comparing, link: '/programmable/cli/comparing' },
-      { text: labels.appControl, link: '/programmable/cli/app-control' },
-      { text: labels.scripting, link: `${prefix}/programmable/cli/scripting` },
-      { text: labels.jsxRenderer, link: `${prefix}/programmable/jsx-renderer` },
-      { text: 'Native JavaScript APIs', link: '/programmable/native-api' },
-      { text: 'Design authoring reference', link: '/reference/design-authoring' },
-      { text: labels.mcpServer, link: '/programmable/mcp-server' },
-      { text: labels.aiChat, link: `${prefix}/programmable/ai-chat` },
-      ...(!prefix
-        ? [
-            { text: 'Coding agents', link: '/programmable/coding-agents' },
-            {
-              text: 'BYOK Compatibility',
-              link: '/programmable/byok-provider-compatibility'
-            }
-          ]
-        : []),
-      { text: labels.collaboration, link: `${prefix}/programmable/collaboration` }
+      { text: labels.commandReference, link: '/reference/cli' },
+      { text: labels.inspecting, link: `${prefix}/developers/cli/inspecting` },
+      { text: labels.exporting, link: `${prefix}/developers/cli/exporting` },
+      { text: labels.analyzing, link: `${prefix}/developers/cli/analyzing` },
+      { text: labels.comparing, link: '/developers/cli/comparing' },
+      { text: labels.appControl, link: '/developers/cli/app-control' },
+      { text: labels.scripting, link: `${prefix}/developers/cli/scripting` }
+    ]
+  },
+  {
+    text: labels.aiAgents,
+    items: [
+      { text: labels.mcpServer, link: '/developers/mcp-server' },
+      { text: labels.jsxRenderer, link: `${prefix}/developers/jsx-renderer` },
+      { text: 'Design Authoring Reference', link: '/reference/design-authoring' }
+    ]
+  },
+  {
+    text: labels.libraries,
+    items: [
+      { text: 'Vue SDK', link: `${prefix}/developers/sdk/` },
+      { text: 'Native JavaScript APIs', link: '/developers/native-api' }
     ]
   }
 ]
 
-export const referenceSidebar = (
+/** Reference pages for people using the editor; the rest of the reference is for developers. */
+export const USER_REFERENCE_PAGES = [
+  '/reference/keyboard-shortcuts',
+  '/reference/figma-compatibility'
+]
+
+const userReferenceNames = USER_REFERENCE_PAGES.map((page) =>
+  page.slice('/reference/'.length)
+).join('|')
+
+/** The header item a page belongs to, as `activeMatch` patterns for a locale's `prefix`. */
+export const sectionMatch = (prefix: string) => ({
+  docs: `^${prefix}/(getting-started|overview/|user-guide/|reference/(${userReferenceNames}))`,
+  developers: `^${prefix}/(developers/|development/|reference/(?!${userReferenceNames}))`
+})
+
+/**
+ * The Docs section, grouped by what the reader wants to do: the guide, what OpenPencil is, and
+ * the reference for using the editor. Pages without a translation link to the English page.
+ */
+export const docsSidebar = (
   prefix: string,
-  label: string,
-  labels: SidebarLabels
+  referenceLabel: string,
+  labels: SidebarLabels,
+  prog: ProgrammableLabels
 ): DefaultTheme.SidebarItem[] => [
   {
-    text: label,
+    text: labels.getStarted,
     items: [
-      { text: 'Keyboard Shortcuts', link: '/reference/keyboard-shortcuts' },
-      { text: 'CLI', link: '/reference/cli' },
-      { text: 'Node Types', link: '/reference/node-types' },
-      { text: 'Scene Graph', link: '/reference/scene-graph' },
-      { text: labels.figmaMatrix, link: `${prefix}/reference/figma-compatibility` },
-      ...(!prefix ? [{ text: 'DOM/CSS Mapping', link: '/reference/dom-css-mapping' }] : []),
-      { text: 'File Format', link: '/reference/file-format' }
+      { text: labels.gettingStarted, link: `${prefix}/getting-started` },
+      { text: labels.responsiveCard, link: `${prefix}/user-guide/responsive-card` },
+      { text: labels.comingFromFigma, link: `${prefix}/user-guide/coming-from-figma` },
+      { text: labels.comingFromPenDev, link: `${prefix}/user-guide/coming-from-pen-dev` },
+      { text: labels.canvasNav, link: `${prefix}/user-guide/canvas-navigation` },
+      { text: labels.selection, link: `${prefix}/user-guide/selection-and-manipulation` },
+      { text: labels.layers, link: `${prefix}/user-guide/layers-and-pages` },
+      { text: labels.files, link: `${prefix}/user-guide/files` }
+    ]
+  },
+  {
+    text: labels.draw,
+    items: [
+      { text: labels.shapes, link: `${prefix}/user-guide/drawing-shapes` },
+      { text: labels.pen, link: `${prefix}/user-guide/pen-tool` },
+      { text: labels.vectorEditing, link: `${prefix}/user-guide/vector-edit` },
+      { text: labels.text, link: `${prefix}/user-guide/text-editing` },
+      { text: labels.icons, link: `${prefix}/user-guide/icons` },
+      { text: labels.photos, link: `${prefix}/user-guide/photos` }
+    ]
+  },
+  {
+    text: labels.designSystem,
+    items: [
+      { text: labels.autoLayout, link: `${prefix}/user-guide/auto-layout` },
+      { text: labels.components, link: `${prefix}/user-guide/components` },
+      { text: labels.componentLibraries, link: `${prefix}/user-guide/component-libraries` },
+      { text: labels.variables, link: `${prefix}/user-guide/variables` }
+    ]
+  },
+  {
+    text: labels.designWithAI,
+    items: [
+      { text: prog.aiChat, link: `${prefix}/user-guide/ai-chat` },
+      { text: labels.codingAgents, link: `${prefix}/user-guide/coding-agents` },
+      { text: labels.modelsAndProviders, link: `${prefix}/user-guide/models-and-providers` }
+    ]
+  },
+  {
+    text: labels.checkAndShare,
+    items: [
+      { text: labels.checkingDesigns, link: `${prefix}/user-guide/checking-designs` },
+      { text: labels.exporting, link: `${prefix}/user-guide/exporting` },
+      { text: prog.collaboration, link: `${prefix}/user-guide/collaboration` },
+      { text: labels.cloudStorage, link: `${prefix}/user-guide/cloud-storage` }
+    ]
+  },
+  {
+    text: labels.about,
+    items: [
+      { text: labels.features, link: `${prefix}/overview/features` },
+      { text: labels.comparison, link: `${prefix}/overview/comparison` },
+      { text: labels.privacy, link: `${prefix}/overview/privacy` }
+    ]
+  },
+  {
+    text: referenceLabel,
+    items: [
+      { text: labels.keyboardShortcuts, link: '/reference/keyboard-shortcuts' },
+      { text: labels.figmaMatrix, link: `${prefix}/reference/figma-compatibility` }
     ]
   }
+]
+
+/** The Developers section: automation, the reference for code, and contributing. */
+export const developersSidebar = (
+  prefix: string,
+  nav: Pick<NavLabels, 'reference' | 'development'>,
+  labels: SidebarLabels,
+  prog: ProgrammableLabels
+): DefaultTheme.SidebarItem[] => [
+  ...programmableSidebar(prefix, prog),
+  {
+    text: nav.reference,
+    items: [
+      { text: 'Node Types', link: '/reference/node-types' },
+      { text: 'Scene Graph', link: '/reference/scene-graph' },
+      ...(!prefix ? [{ text: 'DOM/CSS Mapping', link: '/reference/dom-css-mapping' }] : []),
+      { text: 'File Format', link: '/reference/file-format' },
+      { text: prog.urlScheme, link: `${prefix}/developers/url-scheme` }
+    ]
+  },
+  ...developmentSidebar('', nav.development, labels, prog.internals)
 ]
 
 export const developmentSidebar = (
   prefix: string,
   label: string,
-  labels: SidebarLabels
+  labels: SidebarLabels,
+  internalsLabel: string
 ): DefaultTheme.SidebarItem[] => [
   {
     text: label,
@@ -126,19 +165,25 @@ export const developmentSidebar = (
       { text: labels.architecture, link: `${prefix}/development/architecture` },
       { text: '.fig Reader Architecture', link: '/development/fig-reader' },
       { text: labels.techStack, link: `${prefix}/development/tech-stack` },
-      ...(!prefix
-        ? [
-            { text: 'Roadmap', link: '/development/roadmap' },
-            { text: 'AI Chat Replies', link: '/development/ai-chat' },
-            { text: 'Behaviours and Preview', link: '/development/behaviours-and-preview' },
-            { text: 'Cloud Architecture', link: '/development/cloud' },
-            { text: 'Demo Tour', link: '/development/demo-tour' },
-            { text: 'Navigation Performance', link: '/development/navigation-performance' },
-            { text: 'Renderer Lifecycle', link: '/development/renderer-lifecycle' },
-            { text: 'Renderer Profiler', link: '/development/renderer-profiler' },
-            { text: 'Vector Conversion', link: '/development/vector-conversion' }
-          ]
-        : [])
+      { text: 'Testing a Model Provider', link: '/development/testing-model-providers' },
+      { text: 'Roadmap', link: '/development/roadmap' }
+    ]
+  },
+  {
+    // How parts of the editor work inside, for whoever changes them; English only.
+    text: internalsLabel,
+    collapsed: true,
+    items: [
+      { text: 'AI Chat Replies', link: '/development/ai-chat' },
+      { text: 'Behaviours and Preview', link: '/development/behaviours-and-preview' },
+      { text: 'Cloud Architecture', link: '/development/cloud' },
+      { text: 'Demo Tour', link: '/development/demo-tour' },
+      { text: 'Document Identity', link: '/development/document-identity' },
+      { text: 'Navigation Performance', link: '/development/navigation-performance' },
+      { text: 'Page Memory', link: '/development/page-memory' },
+      { text: 'Renderer Lifecycle', link: '/development/renderer-lifecycle' },
+      { text: 'Renderer Profiler', link: '/development/renderer-profiler' },
+      { text: 'Vector Conversion', link: '/development/vector-conversion' }
     ]
   }
 ]
@@ -149,7 +194,9 @@ export const cloudSidebar = (): DefaultTheme.SidebarItem[] => [
     text: 'Using Cloud',
     items: [
       { text: 'Overview', link: '/cloud/' },
+      { text: 'Connect a Server', link: '/cloud/connect' },
       { text: 'Your Account', link: '/cloud/account' },
+      { text: 'Connected Apps', link: '/cloud/apps' },
       { text: 'Documents', link: '/cloud/documents' },
       { text: 'Sharing and Teams', link: '/cloud/sharing' },
       { text: 'AI on Cloud', link: '/cloud/ai' },

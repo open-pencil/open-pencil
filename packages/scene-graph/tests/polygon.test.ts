@@ -9,6 +9,7 @@ import {
   polygonOutline,
   type PolygonOutlineCommand
 } from '@open-pencil/scene-graph/polygon'
+import { minOf } from '@open-pencil/std/arrays'
 
 // Outlines Figma desktop gives as `fillGeometry` for polygons and stars, recorded on 2026-10-10.
 const oracleSchema = v.object({
@@ -83,7 +84,7 @@ describe('polygon outlines', () => {
       test(`${sample.name} stays within a third of a pixel of Figma`, () => {
         const theirs = figma.flatMap((command) => command.points)
         for (const [x, y] of ours.flatMap((command) => command.points)) {
-          const nearest = Math.min(...theirs.map(([fx, fy]) => Math.hypot(x - fx, y - fy)))
+          const nearest = minOf(theirs.map(([fx, fy]) => Math.hypot(x - fx, y - fy)))
           expect(nearest).toBeLessThan(0.35)
         }
       })
