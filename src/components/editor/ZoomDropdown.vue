@@ -34,6 +34,8 @@ const { getCommand } = useEditorCommands()
 const menuText = useMessages('menu')
 // A deck moves slide by slide from its filmstrip and has no minimap to turn on.
 const offersMinimap = computed(() => resolveEditorProfile(store.state).minimap)
+// A board has no rulers to show, as FigJam has none.
+const offersRulers = computed(() => resolveEditorProfile(store.state).rulers)
 const commands = useMessages('commands')
 const panels = useMessages('panels')
 
@@ -209,7 +211,7 @@ watch(open, (v) => {
             <span class="flex-1">{{ menuText.snapToPixelGrid }}</span>
             <AppShortcutText>{{ appMenuShortcutLabel('snap-pixel-grid') }}</AppShortcutText>
           </DropdownMenuItem>
-          <DropdownMenuItem :class="itemCls" @select.prevent="toggleRulers">
+          <DropdownMenuItem v-if="offersRulers" :class="itemCls" @select.prevent="toggleRulers">
             <icon-lucide-check v-if="store.state.showRulers" class="absolute inset-s-2 size-3.5" />
             <span class="flex-1">{{ panels.rulers }}</span>
             <AppShortcutText>{{ appMenuShortcutLabel('view-rulers') }}</AppShortcutText>

@@ -42,7 +42,8 @@ export type AppMenuHandler = 'editor' | 'shell'
  * `local-file`: that document is backed by a file on disk; `cloud-document`: it is kept by a
  * Cloud server; `donation`: the build names a donation page, from the repository's `.github/FUNDING.yml`;
  * `self-update`: the desktop app installs its own updates, not a package manager or store;
- * `minimap`: the document in front offers a minimap, as a deck, moved slide by slide, does not.
+ * `minimap`: the document in front offers a minimap, as a deck, moved slide by slide, does not;
+ * `rulers`: the document in front shows rulers, as a FigJam board does not.
  */
 export type AppMenuFeature =
   | 'document'
@@ -51,6 +52,7 @@ export type AppMenuFeature =
   | 'donation'
   | 'self-update'
   | 'minimap'
+  | 'rulers'
 
 export interface AppMenuActionItem {
   type?: 'item'

@@ -25,7 +25,9 @@ const available: Record<AppMenuFeature, () => boolean> = {
   // The browser and packages a store or package manager updates have no updater to open.
   'self-update': () => canSelfUpdate(),
   // A deck moves slide by slide from its filmstrip, so it has no minimap to show or hide.
-  minimap: () => showsDocument() && resolveEditorProfile(store.state).minimap
+  minimap: () => showsDocument() && resolveEditorProfile(store.state).minimap,
+  // A board has no rulers, as FigJam has none.
+  rulers: () => showsDocument() && resolveEditorProfile(store.state).rulers
 }
 
 /** Whether a menu item that waits for a feature shows; items without one always do. */

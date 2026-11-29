@@ -67,7 +67,7 @@ export const VIEW_MENU: AppMenuGroupSchema = {
     { type: 'separator' },
     {
       id: 'view-rulers',
-      feature: 'document',
+      feature: 'rulers',
       label: 'Rulers',
       checkbox: true,
       shortcut: 'Shift+R'
