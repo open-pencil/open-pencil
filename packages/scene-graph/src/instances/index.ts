@@ -99,11 +99,15 @@ function placeCopiedChildrenForSize(
   // The component's size in the copies' coordinates, which a scaled instance holds apart.
   const from = sourceInTargetCoordinates(component, instance.componentScale)
   if (from.width === instance.width && from.height === instance.height) return
-  if (from.width <= 0 || from.height <= 0) return
   const originals = collectResizeDescendants(graph, instance.id)
   if (!originals) return
   const changes = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
   for (const [id, change] of changes) graph.updateNode(id, change)
+  // An auto layout frame places its own constrained layers for the size it has, which the first
+  // pass only now gave it; the plan starts from the snapshots again, so the rest stays put.
+  if (![...changes.keys()].some((id) => graph.nodes.get(id)?.layoutMode !== 'NONE')) return
+  const final = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
+  for (const [id, change] of final) graph.updateNode(id, change)
 }
 
 export function populateInstanceChildren(

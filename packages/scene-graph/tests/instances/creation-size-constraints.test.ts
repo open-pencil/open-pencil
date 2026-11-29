@@ -5,24 +5,16 @@ import { expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { geometryBlobBounds } from '@open-pencil/scene-graph/geometry'
+import { polygonBlob } from '@open-pencil/test-support/geometry'
 
-/** A square outline from (0, 0) to (`size`, `size`), as Figma stores a path. */
+/** A square outline from (0, 0) to (`size`, `size`). */
 function square(size: number): Uint8Array {
-  const blob = new Uint8Array(1 + 8 + 1 + 8 + 1 + 8 + 1)
-  const view = new DataView(blob.buffer)
-  let offset = 0
-  const command = (code: number, ...points: number[]) => {
-    blob[offset++] = code
-    for (const value of points) {
-      view.setFloat32(offset, value, true)
-      offset += 4
-    }
-  }
-  command(1, 0, 0)
-  command(2, size, 0)
-  command(2, size, size)
-  command(0)
-  return blob
+  return polygonBlob([
+    { x: 0, y: 0 },
+    { x: size, y: 0 },
+    { x: size, y: size },
+    { x: 0, y: size }
+  ])
 }
 
 const SCALES = { horizontalConstraint: 'SCALE', verticalConstraint: 'SCALE' } as const
@@ -147,4 +139,41 @@ test('an instance of a component without layers is created at another size', () 
 
   expect(instance.width).toBe(300)
   expect(graph.getChildren(instance.id)).toEqual([])
+})
+
+test('a layer an auto layout frame holds out of its flow follows the frame it scales with', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, { name: 'Card', width: 100, height: 100 })
+  const frame = graph.createNode('FRAME', component.id, {
+    name: 'Body',
+    width: 100,
+    height: 100,
+    layoutMode: 'VERTICAL',
+    ...SCALES
+  })
+  graph.createNode('RECTANGLE', frame.id, {
+    name: 'Backdrop',
+    width: 100,
+    height: 100,
+    layoutPositioning: 'ABSOLUTE',
+    ...SCALES
+  })
+  const body = onlyChild(graph, createAt(graph, component, { width: 200, height: 200 }))
+  const backdrop = onlyChild(graph, body)
+
+  expect(body.width).toBe(200)
+  expect(backdrop.width).toBe(200)
+  expect(backdrop.height).toBe(200)
+})
+
+test('an axis the component has no size on still lets the other one scale', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, { name: 'Rule', width: 0, height: 100 })
+  graph.createNode('RECTANGLE', component.id, { name: 'Line', width: 0, height: 100, ...SCALES })
+  const line = onlyChild(graph, createAt(graph, component, { width: 0, height: 200 }))
+
+  expect(line.width).toBe(0)
+  expect(line.height).toBe(200)
 })
