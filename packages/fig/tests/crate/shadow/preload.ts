@@ -137,6 +137,9 @@ spyOn(readModule, 'createArchiveDocumentReader').mockImplementation((bytes, page
   return { ...opened, reader: shadowReader(opened.reader, () => ({ file })) }
 })
 
+/** The differences a read's report lists. */
+const REPORTED = 5
+
 /** A read, and the layers its loop repair changed: instances left out and records dropped. */
 interface ReaderRead {
   read: InstanceOccurrence
@@ -217,14 +220,18 @@ async function compare({ kind, id, at, input }: Read): Promise<ShadowResult> {
     const crate = await openWithCrate(file)
     const root = kind === 'page' ? crate.pageIds.indexOf(id) : id
     if (root === -1) return result('different', `the crate has no page ${id}`)
-    const { values, differences } = compareLayers(expected.read, crate, root)
+    // Every difference, so one past the reported few still decides the outcome.
+    const { values, differences } = compareLayers(expected.read, crate, root, Infinity)
     if (!differences.length) return result('same', undefined, values)
     // The crate repairs no loops yet, so a difference on or below a layer the reader's repair
     // changed is expected; any other one is a real difference.
     const loops = differences.every(({ layers }) =>
       layers.some((layer) => expected.repaired.has(layer))
     )
-    const detail = differences.map(({ text }) => text).join('\n')
+    const detail = differences
+      .slice(0, REPORTED)
+      .map(({ text }) => text)
+      .join('\n')
     return result(loops ? 'loops' : 'different', detail, values)
   } catch (cause) {
     return result('different', `crate: ${String(cause)}`)
