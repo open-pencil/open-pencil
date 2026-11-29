@@ -68,6 +68,7 @@ jobs:
         with:
           workspaces: . -> target
           shared-key: html-engine
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Build and test the HTML engine's crate
         working-directory: packages/html-engine
@@ -112,6 +113,7 @@ jobs:
         with:
           workspaces: . -> target
           shared-key: native-test
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - uses: ./.github/actions/setup/workspace
         with:
