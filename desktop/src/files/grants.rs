@@ -57,22 +57,29 @@ pub fn restore<R: Runtime>(app: &AppHandle<R>) {
         let tauri::fs::Event::PathAllowed(path) = event else {
             return;
         };
-        let path = path.to_string_lossy().into_owned();
-        // A save's partial file has a name of its own each time, and is gone once it is moved.
-        if path.ends_with(SAVING_SUFFIX) {
-            return;
-        }
         let grants = handle.state::<FileGrants>();
         let mut paths = grants.paths.lock();
-        paths.retain(|kept| kept != &path);
-        paths.insert(0, path);
-        paths.truncate(MAX_GRANTS);
+        if !remember(&mut paths, path.to_string_lossy().into_owned()) {
+            return;
+        }
         if let (Some(file), Ok(json)) = (grants_file(&handle), serde_json::to_vec(&*paths)) {
             if let Err(error) = keep(&file, &json) {
                 eprintln!("[grants] could not keep the file grants: {error}");
             }
         }
     });
+}
+
+/// Puts `path` first among the grants, once, keeping the newest `MAX_GRANTS`; false when it is
+/// not kept. A save's partial file has a name of its own each time, and is gone once it is moved.
+fn remember(paths: &mut Vec<String>, path: String) -> bool {
+    if path.ends_with(SAVING_SUFFIX) {
+        return false;
+    }
+    paths.retain(|kept| kept != &path);
+    paths.insert(0, path);
+    paths.truncate(MAX_GRANTS);
+    true
 }
 
 /// Writes the grants beside the file and moves them over it, so a write that fails partway leaves
@@ -87,8 +94,9 @@ fn keep(file: &Path, json: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&partial, file)
 }
 
-fn from_editor<R: Runtime>(webview: &tauri::Webview<R>) -> Result<(), String> {
-    if webview.label() == "main" {
+/// Refuses a webview other than the editor's, by its label.
+fn from_editor(label: &str) -> Result<(), String> {
+    if label == "main" {
         Ok(())
     } else {
         Err("Only the editor reaches documents.".to_owned())
@@ -118,7 +126,7 @@ pub fn allow_save_partial<R: Runtime>(
     webview: tauri::Webview<R>,
     path: PathBuf,
 ) -> Result<PathBuf, String> {
-    from_editor(&webview)?;
+    from_editor(webview.label())?;
     granted(&app, &path)?;
     let mut bytes = [0u8; 4];
     getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
@@ -141,7 +149,7 @@ pub async fn read_document_asset<R: Runtime>(
     document: PathBuf,
     relative: String,
 ) -> Result<tauri::ipc::Response, String> {
-    from_editor(&webview)?;
+    from_editor(webview.label())?;
     granted(&app, &document)?;
     let bytes = match asset_path(&document, &relative) {
         Some(target) => tauri::async_runtime::spawn_blocking(move || std::fs::read(target))
@@ -186,6 +194,28 @@ fn asset_path(document: &Path, relative: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remembers_each_grant_once_newest_first() {
+        let mut paths = vec!["/a.fig".to_owned(), "/b.fig".to_owned()];
+        assert!(remember(&mut paths, "/b.fig".to_owned()));
+        assert_eq!(paths, ["/b.fig", "/a.fig"]);
+        assert!(!remember(&mut paths, "/b.fig.1a2b3c4d.saving".to_owned()));
+        assert_eq!(paths, ["/b.fig", "/a.fig"]);
+
+        let mut full: Vec<String> = (0..MAX_GRANTS).map(|n| format!("/{n}.fig")).collect();
+        assert!(remember(&mut full, "/new.fig".to_owned()));
+        assert_eq!(full.len(), MAX_GRANTS);
+        assert_eq!(full.first().map(String::as_str), Some("/new.fig"));
+        assert!(!full.contains(&format!("/{}.fig", MAX_GRANTS - 1)));
+    }
+
+    #[test]
+    fn reaches_documents_only_from_the_editor() {
+        assert!(from_editor("main").is_ok());
+        assert!(from_editor("permission").is_err());
+        assert!(from_editor("updater").is_err());
+    }
 
     #[test]
     fn keeps_grants_in_a_folder_it_makes() {
