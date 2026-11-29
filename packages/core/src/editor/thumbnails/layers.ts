@@ -1,0 +1,273 @@
+import type { SceneGraph } from '@open-pencil/scene-graph'
+
+import { ResourceCache } from '#core/cache/resource'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { nextFrame } from '#core/editor/next-frame'
+import type { EditorEventName, EditorEvents } from '#core/editor/types'
+import { exportBounds, renderNodesToPixels } from '#core/io/formats/raster/render'
+import type { RasterPixels } from '#core/io/formats/raster/surface'
+import { findPageId } from '#core/io/subgraph'
+
+/** What layer thumbnails read from the editor; an `Editor` is one. */
+export interface LayerThumbnailHost {
+  readonly graph: SceneGraph
+  readonly renderer: SkiaRenderer | null
+  isInteractiveEditing(): boolean
+  onEditorEvent<K extends EditorEventName>(event: K, handler: EditorEvents[K]): () => void
+}
+
+/** A layer drawn whole and on its own, as its export shows it, its longest side `size` pixels. */
+export interface LayerThumbnailRequest {
+  nodeId: string
+  size: number
+}
+
+/** Hears a thumbnail each time it is drawn; null when the layer draws nothing or is gone. */
+export type LayerThumbnailListener = (pixels: RasterPixels | null) => void
+
+export interface LayerThumbnailOptions {
+  /** How long edits pause before thumbnails are drawn again. */
+  settleMs?: number
+  /** How long a frame spends drawing thumbnails; at least one is drawn in each. */
+  budgetMs?: number
+  /** How many bytes of pixels thumbnails no one watches keep, to show again at once. */
+  maxIdleBytes?: number
+  /** Runs `callback` after `delayMs`; returns what cancels it. `setTimeout` by default. */
+  delay?: (callback: () => void, delayMs: number) => () => void
+  /** Runs `callback` before the next frame; returns what cancels it. */
+  frame?: (callback: () => void) => () => void
+}
+
+const DEFAULT_SETTLE_MS = 150
+const DEFAULT_BUDGET_MS = 4
+const DEFAULT_MAX_IDLE_BYTES = 16 * 1024 * 1024
+
+function delayWithTimeout(callback: () => void, delayMs: number): () => void {
+  const id = setTimeout(callback, delayMs)
+  return () => clearTimeout(id)
+}
+
+interface WatchedThumbnail {
+  request: LayerThumbnailRequest
+  listeners: Set<LayerThumbnailListener>
+  /** Undefined until first drawn. */
+  pixels: RasterPixels | null | undefined
+  stale: boolean
+}
+
+function thumbnailKey({ nodeId, size }: LayerThumbnailRequest): string {
+  return `${nodeId}@${size}`
+}
+
+/**
+ * Layer thumbnails drawn with the editor's renderer and kept until what they show changes. A layer
+ * is drawn again only after an edit to it or to a layer inside it, once edits pause, never during
+ * an interactive edit, and a few at a time between frames. Changes that reach every layer, such
+ * as another document, a color space, or a font loading, draw all of them again.
+ */
+export class LayerThumbnails {
+  private readonly watched = new Map<string, WatchedThumbnail>()
+  private readonly idle: ResourceCache<string, RasterPixels | null>
+  /** Thumbnail keys by the layer they show, watched or idle. */
+  private readonly keysByNode = new Map<string, Set<string>>()
+  private readonly pending = new Set<string>()
+  private readonly settleMs: number
+  private readonly budgetMs: number
+  private readonly delay: NonNullable<LayerThumbnailOptions['delay']>
+  private readonly frame: NonNullable<LayerThumbnailOptions['frame']>
+  private readonly stops: Array<() => void>
+  private cancelDelay: (() => void) | null = null
+  private cancelFrame: (() => void) | null = null
+
+  constructor(
+    private readonly host: LayerThumbnailHost,
+    options: LayerThumbnailOptions = {}
+  ) {
+    this.settleMs = options.settleMs ?? DEFAULT_SETTLE_MS
+    this.budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS
+    this.delay = options.delay ?? delayWithTimeout
+    this.frame = options.frame ?? nextFrame
+    this.idle = new ResourceCache({
+      maxWeight: options.maxIdleBytes ?? DEFAULT_MAX_IDLE_BYTES,
+      weight: (pixels) => pixels?.data.byteLength ?? 0,
+      maxEntries: 1024,
+      dispose: (_pixels, key, reason) => {
+        if (reason !== 'replace' && !this.watched.has(key)) this.unindex(key)
+      }
+    })
+    const changed = (id: string) => this.layerChanged(id)
+    const all = () => this.everythingChanged()
+    this.stops = [
+      host.onEditorEvent('node:created', (node) => this.layerChanged(node.parentId)),
+      host.onEditorEvent('node:updated', changed),
+      host.onEditorEvent('node:previewUpdated', changed),
+      host.onEditorEvent('node:deleted', (id, parentId) => {
+        this.layerChanged(id)
+        this.layerChanged(parentId)
+      }),
+      host.onEditorEvent('node:reparented', (id, oldParentId) => {
+        this.layerChanged(id)
+        this.layerChanged(oldParentId)
+      }),
+      host.onEditorEvent('node:reordered', (id, _parentId, _index, previousParentId) => {
+        this.layerChanged(id)
+        this.layerChanged(previousParentId)
+      }),
+      host.onEditorEvent('graph:replaced', all),
+      host.onEditorEvent('document:color-space-changed', all),
+      host.onEditorEvent('font:loaded', all)
+    ]
+  }
+
+  /**
+   * Hears the thumbnail `request` asks for: at once when one is kept and still current, and
+   * after each time it is drawn. The returned function stops listening.
+   */
+  watch(request: LayerThumbnailRequest, listener: LayerThumbnailListener): () => void {
+    const key = thumbnailKey(request)
+    let entry = this.watched.get(key)
+    if (!entry) {
+      const kept = this.idle.peek(key)
+      const hasKept = kept !== undefined
+      if (hasKept) this.idle.delete(key)
+      entry = { request, listeners: new Set(), pixels: kept, stale: !hasKept }
+      this.watched.set(key, entry)
+      this.index(key, request.nodeId)
+      if (entry.stale) this.queue(key, 0)
+    }
+    entry.listeners.add(listener)
+    if (entry.pixels !== undefined) listener(entry.pixels)
+
+    return () => this.unwatch(key, listener)
+  }
+
+  /** Draws every thumbnail waiting to be drawn now, without waiting for edits to pause. */
+  flush(): void {
+    this.cancelScheduled()
+    while (this.pending.size > 0) this.drawNext()
+  }
+
+  dispose(): void {
+    this.cancelScheduled()
+    for (const stop of this.stops) stop()
+    this.watched.clear()
+    this.idle.clear()
+    this.keysByNode.clear()
+    this.pending.clear()
+  }
+
+  private unwatch(key: string, listener: LayerThumbnailListener): void {
+    const entry = this.watched.get(key)
+    if (!entry?.listeners.delete(listener) || entry.listeners.size > 0) return
+    this.watched.delete(key)
+    this.pending.delete(key)
+    // A current thumbnail is kept to show again; a stale one would be drawn again anyway.
+    if (entry.pixels === undefined || entry.stale || !this.idle.set(key, entry.pixels)) {
+      this.unindex(key)
+    }
+  }
+
+  private index(key: string, nodeId: string): void {
+    const keys = this.keysByNode.get(nodeId) ?? new Set<string>()
+    keys.add(key)
+    this.keysByNode.set(nodeId, keys)
+  }
+
+  private unindex(key: string): void {
+    const nodeId = key.slice(0, key.lastIndexOf('@'))
+    const keys = this.keysByNode.get(nodeId)
+    keys?.delete(key)
+    if (keys?.size === 0) this.keysByNode.delete(nodeId)
+  }
+
+  /** A change to `id` changes the thumbnail of every layer it lies in, itself included. */
+  private layerChanged(id: string | null | undefined): void {
+    if (!id || this.keysByNode.size === 0) return
+    const graph = this.host.graph
+    const seen = new Set<string>()
+    for (let nodeId: string | null = id; nodeId && !seen.has(nodeId);) {
+      seen.add(nodeId)
+      for (const key of this.keysByNode.get(nodeId) ?? []) this.invalidate(key)
+      nodeId = graph.getNode(nodeId)?.parentId ?? null
+    }
+  }
+
+  private everythingChanged(): void {
+    this.idle.clear()
+    for (const key of this.watched.keys()) this.invalidate(key)
+  }
+
+  private invalidate(key: string): void {
+    const entry = this.watched.get(key)
+    if (!entry) {
+      this.idle.delete(key)
+      return
+    }
+    entry.stale = true
+    this.queue(key, this.settleMs)
+  }
+
+  private queue(key: string, delayMs: number): void {
+    this.pending.add(key)
+    // Drawing between frames already continues until nothing is left.
+    if (this.cancelFrame) return
+    this.drawAfter(delayMs)
+  }
+
+  private drawAfter(delayMs: number): void {
+    this.cancelDelay?.()
+    this.cancelDelay = this.delay(() => {
+      this.cancelDelay = null
+      this.drawSlice()
+    }, delayMs)
+  }
+
+  private drawSlice(): void {
+    this.cancelFrame = null
+    if (this.pending.size === 0) return
+    // An edit in progress, or a canvas not yet up, is waited out.
+    if (this.host.isInteractiveEditing() || !this.host.renderer) {
+      this.drawAfter(this.settleMs)
+      return
+    }
+    const start = performance.now()
+    do this.drawNext()
+    while (this.pending.size > 0 && performance.now() - start < this.budgetMs)
+    if (this.pending.size > 0) this.cancelFrame = this.frame(() => this.drawSlice())
+  }
+
+  private drawNext(): void {
+    const key = this.pending.values().next().value
+    if (key === undefined) return
+    this.pending.delete(key)
+    const entry = this.watched.get(key)
+    if (!entry) return
+    entry.pixels = this.draw(entry.request)
+    entry.stale = false
+    for (const listener of entry.listeners) listener(entry.pixels)
+  }
+
+  private draw({ nodeId, size }: LayerThumbnailRequest): RasterPixels | null {
+    const { graph, renderer } = this.host
+    const pageId = graph.getNode(nodeId) ? findPageId(graph, nodeId) : null
+    const bounds = pageId ? exportBounds(graph, [nodeId]) : null
+    if (!renderer || !pageId || !bounds) return null
+    const longest = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY)
+    if (!(longest > 0)) return null
+    try {
+      return renderNodesToPixels(renderer.ck, renderer, graph, pageId, [nodeId], {
+        scale: size / longest
+      })
+    } catch (error) {
+      console.warn('[Thumbnails] Could not draw a layer', nodeId, error)
+      return null
+    }
+  }
+
+  private cancelScheduled(): void {
+    this.cancelDelay?.()
+    this.cancelDelay = null
+    this.cancelFrame?.()
+    this.cancelFrame = null
+  }
+}

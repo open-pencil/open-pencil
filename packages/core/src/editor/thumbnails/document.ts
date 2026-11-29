@@ -5,7 +5,7 @@ import {
   setDocumentThumbnail
 } from '@open-pencil/scene-graph/thumbnail'
 
-import type { EditorContext } from './types'
+import type { EditorContext } from '#core/editor/types'
 
 /** The layer a document shows as its thumbnail, as Figma's Set as thumbnail chooses it. */
 export function createThumbnailActions(ctx: EditorContext) {
