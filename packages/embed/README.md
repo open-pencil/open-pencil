@@ -2,23 +2,24 @@
 
 The messages between an OpenPencil frame and the page around it, for the self-hosted web app and Cloud embeds alike. It depends only on [Valibot](https://valibot.dev) and `@open-pencil/std`.
 
-Give the frame's address your page's origin as `embedder`, and connect before the frame loads:
+Attach the frame, connect, and only then give it an address with your page's origin as `embedder`, so your page listens before the frame loads:
 
 ```ts
 import { connectOpenPencilFrame } from '@open-pencil/embed'
 
 const iframe = document.createElement('iframe')
+document.body.append(iframe)
 const frame = connectOpenPencilFrame(iframe, {
   origin: 'https://design.example.com',
   // Called when the document is saved in the frame: from the menu, the keyboard, autosave, or
-  // before a tab closes. The frame counts it saved once this returns.
+  // before a tab closes. The frame counts it saved once this returns, so throw when it is not.
   save: async ({ file }) => {
-    await fetch('/designs/42', { method: 'PUT', body: file })
+    const response = await fetch('/designs/42', { method: 'PUT', body: file })
+    if (!response.ok) throw new Error(`The design was not stored (${response.status})`)
     return {}
   }
 })
 iframe.src = `https://design.example.com/?embedder=${encodeURIComponent(location.origin)}`
-document.body.append(iframe)
 
 await frame.ready
 await frame.open(await fetchDesignFile(), { save: true })

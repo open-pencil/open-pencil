@@ -25,7 +25,7 @@ The embed code carries the link itself, so anyone who can read the page can open
 
 Community gallery documents embed the same way at `/embed/community/<id>` on their server, with `?version=<id>` for a named version.
 
-A page that adds `?embedder=<its origin>` to the frame's address hears when the document shows, through the same messages a page framing the web app uses ([Embedding the web app](/developers/url-scheme#embedding-the-web-app)).
+A page that adds an `embedder` parameter with its origin to the frame's address, such as `?embedder=https%3A%2F%2Fexample.com`, or `&embedder=…` after `?version=`, always before a shared link's `#`, hears when the document shows, through the same messages a page framing the web app uses ([Embedding the web app](/developers/url-scheme#embedding-the-web-app)).
 
 ## Open an Invitation
 

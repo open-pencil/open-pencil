@@ -31,21 +31,22 @@ On macOS the scheme belongs to the installed app bundle, so links reach an insta
 
 ## Embedding the web app
 
-A page that frames the web app can open a document in it and keep the file itself, through the messages of [`@open-pencil/embed`](https://github.com/open-pencil/open-pencil/tree/master/packages/embed). OpenPencil Cloud's editor pages refuse framing, so this works with a build of the web app you serve yourself, such as the `dist/` of `bun run build`. The page names its own origin in the frame's address and connects before the frame loads:
+A page that frames the web app can open a document in it and keep the file itself, through the messages of [`@open-pencil/embed`](https://github.com/open-pencil/open-pencil/tree/master/packages/embed). OpenPencil Cloud's editor pages refuse framing, so this works with a build of the web app you serve yourself, such as the `dist/` of `bun run build`. The page attaches the frame, connects, and only then gives the frame an address naming the page's own origin, so it listens before the frame loads:
 
 ```ts
 import { connectOpenPencilFrame } from '@open-pencil/embed'
 
 const iframe = document.createElement('iframe')
+document.body.append(iframe)
 const frame = connectOpenPencilFrame(iframe, {
   origin: 'https://design.example.com',
   save: async ({ file }) => {
-    await fetch('/designs/42', { method: 'PUT', body: file })
+    const response = await fetch('/designs/42', { method: 'PUT', body: file })
+    if (!response.ok) throw new Error(`The design was not stored (${response.status})`)
     return {}
   }
 })
 iframe.src = `https://design.example.com/?embedder=${encodeURIComponent(location.origin)}`
-document.body.append(iframe)
 
 await frame.ready
 await frame.open(file, { save: true })
