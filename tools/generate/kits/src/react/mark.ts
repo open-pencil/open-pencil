@@ -84,8 +84,13 @@ export function markRadix(
     marked[name] = { ...namespace }
     for (const [part, mark] of Object.entries(roots)) {
       const Original = namespace[part]
-      if (Original)
-        marked[name][part] = markedPart(name, part, mark, Original as ElementType, marks)
+      if (!Original) continue
+      const own = markedPart(name, part, mark, Original as ElementType, marks)
+      marked[name][part] = own
+      // Radix exports each part under its full name too, `Collapsible.CollapsibleTrigger`, as
+      // a kit may write it, and the root under the namespace's.
+      const alias = part === 'Root' ? name : `${name}${part}`
+      if (namespace[alias] === Original) marked[name][alias] = own
     }
   }
   return marked

@@ -34,3 +34,6 @@ zrip-decode = { version = "0.8.23", default-features = false, features = ["alloc
 [dev-dependencies]
 serde_json = "1"
 zrip-encode = { version = "0.10.8", default-features = false, features = ["alloc"] }
+
+[lints]
+workspace = true

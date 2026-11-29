@@ -44,6 +44,7 @@ Skia (CanvasKit WASM) — the same rendering engine as Figma:
 - Viewport culling and paint reuse
 - Snap guides with rotation-aware alignment
 - Canvas rulers with selection badges
+- A minimap of the page in the corner of the canvas, drawn from cached layer thumbnails
 - Hover highlight that follows actual geometry
 
 ## Undo/Redo

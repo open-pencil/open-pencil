@@ -42,6 +42,7 @@ Skia über CanvasKit WASM ist dieselbe Grafik-Engine, die auch Figma verwendet. 
 - Auslassen nicht sichtbarer Objekte und Wiederverwenden von Zeichenwerkzeugen;
 - Fanglinien mit Berücksichtigung der Drehung;
 - Lineale mit Markierung des Auswahlbereichs;
+- eine Minikarte der Seite in der Ecke der Canvas, aus zwischengespeicherten Ebenen-Vorschauen gezeichnet;
 - Hervorhebung entlang der tatsächlichen Geometrie.
 
 ## Rückgängig und Wiederholen
