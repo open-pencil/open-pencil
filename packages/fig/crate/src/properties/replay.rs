@@ -38,8 +38,8 @@ pub struct Replay {
 }
 
 impl Replay {
-    pub fn new() -> Replay {
-        Replay {
+    pub fn new() -> Self {
+        Self {
             props: NodeChange::default(),
             has_own_name: false,
             name_before: None,

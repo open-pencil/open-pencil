@@ -16,11 +16,11 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn of(bytes: &[u8]) -> Option<Kind> {
+    fn of(bytes: &[u8]) -> Option<Self> {
         match bytes.get(..8)? {
-            b"fig-kiwi" => Some(Kind::Design),
-            b"fig-jam." => Some(Kind::Board),
-            b"fig-deck" => Some(Kind::Slides),
+            b"fig-kiwi" => Some(Self::Design),
+            b"fig-jam." => Some(Self::Board),
+            b"fig-deck" => Some(Self::Slides),
             _ => None,
         }
     }

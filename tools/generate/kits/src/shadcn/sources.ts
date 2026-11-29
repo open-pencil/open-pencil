@@ -112,6 +112,8 @@ export async function shadcnSources(): Promise<KitSources> {
       ])
     ),
     aliases: { '@': src },
+    // The examples are written for Next.js, whose link and image render plain elements here.
+    standIns: { 'next/link': "export default 'a'", 'next/image': "export default 'img'" },
     installer: SHADCN_CLI,
     docs
   }

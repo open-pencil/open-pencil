@@ -152,6 +152,7 @@ const PROPERTIES: &[&str] = &[
     "text-wrap-style",
     "text-overflow",
     "vertical-align",
+    "list-style-position",
     "list-style-type",
     "content",
     "border-collapse",

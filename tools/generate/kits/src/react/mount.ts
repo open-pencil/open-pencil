@@ -4,10 +4,13 @@ import * as v from 'valibot'
 
 import { rasterImageSize } from '@open-pencil/html-engine'
 
-import { VARIANT_FROM, variantName, type KitVariantValue } from '../kit'
+import { REVEALED, VARIANT_FROM, variantName, type KitVariantValue } from '../kit'
 import type { InstanceAttributes } from './instance'
 
-/** Globals Node has that a page must see as the browser's own. */
+/**
+ * Globals Node has that a page must see as the browser's own: events among them, which the
+ * window's elements dispatch only when they are its own, as an OTP input's are.
+ */
 const BROWSER_OWNED = new Set([
   'window',
   'document',
@@ -15,7 +18,10 @@ const BROWSER_OWNED = new Set([
   'location',
   'self',
   'top',
-  'parent'
+  'parent',
+  'Event',
+  'CustomEvent',
+  'EventTarget'
 ])
 
 /**
@@ -134,9 +140,27 @@ function resolveVariants(container: Element, attributes: InstanceAttributes): vo
   }
 }
 
+/** The states Radix gives a part its control shows and hides while it is not shown. */
+const CLOSED_STATES = new Set(['closed', 'inactive'])
+
+/**
+ * Marks each part its control shows and hides, which Radix mounts and shows whatever its state,
+ * as a hidden layer while closed, as a closed accordion item's content or another tab's panel:
+ * laid out in its place as it is once open, and taking no room once hidden.
+ */
+function keepClosedParts(container: Element, hidden: string): void {
+  for (const part of container.querySelectorAll(`[${REVEALED}]`)) {
+    part.removeAttribute(REVEALED)
+    if (CLOSED_STATES.has(part.getAttribute('data-state') ?? '')) part.setAttribute(hidden, '')
+  }
+}
+
+/** The attributes the markup is marked with once mounted: its instances', and a hidden layer's. */
+export type MountAttributes = InstanceAttributes & { hidden: string }
+
 export async function mountedMarkup(
   element: ReactElement,
-  attributes: InstanceAttributes
+  attributes: MountAttributes
 ): Promise<string> {
   const { act } = await import('react')
   const { createRoot } = await import('react-dom/client')
@@ -146,6 +170,7 @@ export async function mountedMarkup(
   await act(async () => root.render(element))
   // What the images the page loads change, as an avatar's showing once it has loaded.
   while (loading.size > 0) await act(async () => Promise.all(loading))
+  keepClosedParts(container, attributes.hidden)
   resolveVariants(container, attributes)
   const html = container.innerHTML
   await act(async () => root.unmount())

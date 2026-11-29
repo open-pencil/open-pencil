@@ -79,6 +79,17 @@ describe('components a page marks', () => {
     ])
   })
 
+  test('stay hidden where the page marks them hidden, a set as its components', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component="Card" data-op-hidden style="width:40px;height:40px"></div>
+      <div data-op-component-set="Chip" data-op-hidden>
+        <div data-op-component="Size=Small" style="width:20px;height:20px"></div>
+      </div>`,
+      { components: true }
+    )
+    expect([named(graph, 'Card').visible, named(graph, 'Chip').visible]).toEqual([false, false])
+  })
+
   test('refuse a mark on a word inside a sentence', async () => {
     await expect(
       readHTMLDocument('<p>A <b data-op-text="Label">B</b> C</p>', { components: true })
