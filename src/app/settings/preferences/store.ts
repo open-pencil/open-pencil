@@ -186,6 +186,8 @@ export interface AppPreferences {
   }
   navigation: {
     zoomSpeed: ZoomSpeed
+    /** An overview of the page in the canvas's corner; View → Minimap. */
+    showMinimap: boolean
   }
   designCheck: DesignCheckPreferences
   comments: CommentPreferences
@@ -225,7 +227,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
   editing: {
     snapping: { ...DEFAULT_SNAPPING_PREFERENCES }
   },
-  navigation: { zoomSpeed: 1 },
+  navigation: { zoomSpeed: 1, showMinimap: false },
   designCheck: { showOnCanvas: false, preset: 'recommended', disabledRules: [] },
   comments: {
     showOnCanvas: true,
@@ -307,7 +309,8 @@ const appPreferencesSchema = section({
     })
   }),
   navigation: section({
-    zoomSpeed: v.fallback(v.picklist(ZOOM_SPEEDS), defaults.navigation.zoomSpeed)
+    zoomSpeed: v.fallback(v.picklist(ZOOM_SPEEDS), defaults.navigation.zoomSpeed),
+    showMinimap: v.fallback(v.boolean(), defaults.navigation.showMinimap)
   }),
   designCheck: section({
     showOnCanvas: v.fallback(v.boolean(), defaults.designCheck.showOnCanvas),
@@ -464,8 +467,11 @@ export function updateNotificationPreferences(changes: Partial<NotificationPrefe
   }
 }
 
-export function updateZoomSpeed(zoomSpeed: ZoomSpeed): void {
-  appPreferences.value = { ...stored(), navigation: { zoomSpeed } }
+export function updateNavigationPreferences(changes: Partial<AppPreferences['navigation']>): void {
+  appPreferences.value = {
+    ...stored(),
+    navigation: { ...stored().navigation, ...changes }
+  }
 }
 
 export function updateImportPreferences(changes: Partial<AppPreferences['import']>): void {

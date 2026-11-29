@@ -1,4 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import { ResourceCache } from '#core/cache/resource'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -22,8 +23,14 @@ export interface LayerThumbnailRequest {
   size: number
 }
 
+/** A drawn thumbnail: its pixels, and the page region they cover, as the layer's export does. */
+export interface LayerThumbnail {
+  pixels: RasterPixels
+  bounds: VisualBounds
+}
+
 /** Hears a thumbnail each time it is drawn; null when the layer draws nothing or is gone. */
-export type LayerThumbnailListener = (pixels: RasterPixels | null) => void
+export type LayerThumbnailListener = (thumbnail: LayerThumbnail | null) => void
 
 export interface LayerThumbnailOptions {
   /** How long edits pause before thumbnails are drawn again. */
@@ -51,7 +58,7 @@ interface WatchedThumbnail {
   request: LayerThumbnailRequest
   listeners: Set<LayerThumbnailListener>
   /** Undefined until first drawn. */
-  pixels: RasterPixels | null | undefined
+  thumbnail: LayerThumbnail | null | undefined
   stale: boolean
 }
 
@@ -67,7 +74,7 @@ function thumbnailKey({ nodeId, size }: LayerThumbnailRequest): string {
  */
 export class LayerThumbnails {
   private readonly watched = new Map<string, WatchedThumbnail>()
-  private readonly idle: ResourceCache<string, RasterPixels | null>
+  private readonly idle: ResourceCache<string, LayerThumbnail | null>
   /** Thumbnail keys by the layer they show, watched or idle. */
   private readonly keysByNode = new Map<string, Set<string>>()
   private readonly pending = new Set<string>()
@@ -89,9 +96,9 @@ export class LayerThumbnails {
     this.frame = options.frame ?? nextFrame
     this.idle = new ResourceCache({
       maxWeight: options.maxIdleBytes ?? DEFAULT_MAX_IDLE_BYTES,
-      weight: (pixels) => pixels?.data.byteLength ?? 0,
+      weight: (thumbnail) => thumbnail?.pixels.data.byteLength ?? 0,
       maxEntries: 1024,
-      dispose: (_pixels, key, reason) => {
+      dispose: (_thumbnail, key, reason) => {
         if (reason !== 'replace' && !this.watched.has(key)) this.unindex(key)
       }
     })
@@ -130,13 +137,13 @@ export class LayerThumbnails {
       const kept = this.idle.peek(key)
       const hasKept = kept !== undefined
       if (hasKept) this.idle.delete(key)
-      entry = { request, listeners: new Set(), pixels: kept, stale: !hasKept }
+      entry = { request, listeners: new Set(), thumbnail: kept, stale: !hasKept }
       this.watched.set(key, entry)
       this.index(key, request.nodeId)
       if (entry.stale) this.queue(key, 0)
     }
     entry.listeners.add(listener)
-    if (entry.pixels !== undefined) listener(entry.pixels)
+    if (entry.thumbnail !== undefined) listener(entry.thumbnail)
 
     return () => this.unwatch(key, listener)
   }
@@ -162,7 +169,7 @@ export class LayerThumbnails {
     this.watched.delete(key)
     this.pending.delete(key)
     // A current thumbnail is kept to show again; a stale one would be drawn again anyway.
-    if (entry.pixels === undefined || entry.stale || !this.idle.set(key, entry.pixels)) {
+    if (entry.thumbnail === undefined || entry.stale || !this.idle.set(key, entry.thumbnail)) {
       this.unindex(key)
     }
   }
@@ -242,12 +249,12 @@ export class LayerThumbnails {
     this.pending.delete(key)
     const entry = this.watched.get(key)
     if (!entry) return
-    entry.pixels = this.draw(entry.request)
+    entry.thumbnail = this.draw(entry.request)
     entry.stale = false
-    for (const listener of entry.listeners) listener(entry.pixels)
+    for (const listener of entry.listeners) listener(entry.thumbnail)
   }
 
-  private draw({ nodeId, size }: LayerThumbnailRequest): RasterPixels | null {
+  private draw({ nodeId, size }: LayerThumbnailRequest): LayerThumbnail | null {
     const { graph, renderer } = this.host
     const pageId = graph.getNode(nodeId) ? findPageId(graph, nodeId) : null
     const bounds = pageId ? exportBounds(graph, [nodeId]) : null
@@ -255,9 +262,10 @@ export class LayerThumbnails {
     const longest = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY)
     if (!(longest > 0)) return null
     try {
-      return renderNodesToPixels(renderer.ck, renderer, graph, pageId, [nodeId], {
+      const pixels = renderNodesToPixels(renderer.ck, renderer, graph, pageId, [nodeId], {
         scale: size / longest
       })
+      return pixels ? { pixels, bounds } : null
     } catch (error) {
       console.warn('[Thumbnails] Could not draw a layer', nodeId, error)
       return null

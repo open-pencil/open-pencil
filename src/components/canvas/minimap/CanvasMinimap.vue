@@ -1,0 +1,252 @@
+<script setup lang="ts">
+import { useDebounceFn, useDevicePixelRatio, useElementSize } from '@vueuse/core'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+
+import type { EditorState } from '@open-pencil/core'
+import { computeContentBounds } from '@open-pencil/core/io/formats/raster'
+import { colorToProfileCSS } from '@open-pencil/scene-graph/color'
+import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { useMessages } from '@open-pencil/vue/i18n'
+
+import { useEditorStore } from '@/app/editor/active-store'
+import {
+  boundsOnMinimap,
+  fitMinimap,
+  MINIMAP_HEIGHT,
+  MINIMAP_WIDTH,
+  minimapToWorld,
+  minimapWorld,
+  panToCenter,
+  thumbnailSize,
+  viewportBounds
+} from '@/app/editor/canvas/minimap/geometry'
+import { floatingSurface } from '@/theme/overlay'
+
+import { useMinimapThumbnails } from './useMinimapThumbnails'
+
+const { view, area } = defineProps<{
+  /** What the pane shows: its page, pan, zoom, and page colour. */
+  view: EditorState
+  /** The pane's canvas area, whose size the viewport rectangle follows. */
+  area: HTMLElement | null
+}>()
+
+/** How long the view stays still before the minimap fits it again. */
+const SETTLE_MS = 400
+
+const store = useEditorStore()
+const menuText = useMessages('menu')
+const { width: areaWidth, height: areaHeight } = useElementSize(() => area)
+const { pixelRatio } = useDevicePixelRatio()
+
+/** The page's top-level layers, bottom to top, each with the region it draws. */
+const layers = computed(() => {
+  void store.state.sceneVersion
+  const graph = store.graph
+  const page = graph.getNode(view.currentPageId)
+  return (page?.childIds ?? []).flatMap((id) => {
+    const bounds = computeContentBounds(graph, [id])
+    return bounds ? [{ id, bounds }] : []
+  })
+})
+
+const content = computed(() =>
+  layers.value.reduce<VisualBounds | null>(
+    (union, layer) => unionVisualBounds(union, layer.bounds),
+    null
+  )
+)
+
+const viewport = computed(() =>
+  viewportBounds(view, Math.max(areaWidth.value, 1), Math.max(areaHeight.value, 1))
+)
+
+// While the view moves the map only grows, and it fits again once the view is still.
+const settled = ref(true)
+const settle = useDebounceFn(() => {
+  settled.value = true
+}, SETTLE_MS)
+watch(viewport, () => {
+  settled.value = false
+  void settle()
+})
+
+const dragging = ref(false)
+const world = shallowRef<VisualBounds | null>(null)
+watch(
+  [content, viewport, settled],
+  () => {
+    // A drag keeps the map still under the pointer.
+    if (dragging.value && world.value) return
+    world.value = minimapWorld(content.value, viewport.value, world.value, settled.value)
+  },
+  { immediate: true }
+)
+const transform = computed(() => (world.value ? fitMinimap(world.value) : null))
+
+// Thumbnails are sized for the content fitted alone, the largest the map ever shows it, so moving
+// the view, which only widens the map, never draws them again.
+const requests = computed(() => {
+  const bounds = content.value
+  if (!bounds) return []
+  const { scale } = fitMinimap(bounds)
+  return layers.value.flatMap(({ id, bounds: drawn }) => {
+    const longest = Math.max(drawn.maxX - drawn.minX, drawn.maxY - drawn.minY)
+    const size = thumbnailSize(longest, scale, pixelRatio.value)
+    return size ? [{ nodeId: id, size }] : []
+  })
+})
+const { tiles, ready } = useMinimapThumbnails(store, requests)
+
+const shown = computed(() => ready.value && content.value !== null && transform.value !== null)
+
+const map = useTemplateRef<HTMLCanvasElement>('map')
+let frame: number | null = null
+function scheduleDraw() {
+  if (frame !== null) return
+  frame = requestAnimationFrame(() => {
+    frame = null
+    draw()
+  })
+}
+
+onBeforeUnmount(() => {
+  if (frame !== null) cancelAnimationFrame(frame)
+})
+
+function draw() {
+  const canvas = map.value
+  const placed = transform.value
+  if (!canvas || !placed) return
+  const ratio = pixelRatio.value
+  const width = Math.round(MINIMAP_WIDTH * ratio)
+  const height = Math.round(MINIMAP_HEIGHT * ratio)
+  if (canvas.width !== width) canvas.width = width
+  if (canvas.height !== height) canvas.height = height
+  const space = store.graph.documentColorSpace
+  const context = canvas.getContext('2d', { colorSpace: space })
+  if (!context) return
+  context.setTransform(ratio, 0, 0, ratio, 0, 0)
+  context.fillStyle = colorToProfileCSS({ ...view.pageColor, a: 1 }, space, space)
+  context.fillRect(0, 0, MINIMAP_WIDTH, MINIMAP_HEIGHT)
+  context.imageSmoothingQuality = 'high'
+  for (const { id } of layers.value) {
+    const tile = tiles.value.get(id)
+    if (!tile) continue
+    const { x, y, width: w, height: h } = boundsOnMinimap(placed, tile.thumbnail.bounds)
+    context.drawImage(tile.canvas, x, y, w, h)
+  }
+}
+
+watch([tiles, transform, layers, () => view.pageColor, pixelRatio, shown, map], scheduleDraw, {
+  flush: 'post'
+})
+
+const viewportStyle = computed(() => {
+  const placed = transform.value
+  if (!placed) return undefined
+  const { x, y, width, height } = boundsOnMinimap(placed, viewport.value)
+  return {
+    width: `${width}px`,
+    height: `${height}px`,
+    transform: `translate(${x}px, ${y}px)`
+  }
+})
+
+// Pressing outside the viewport centres the canvas there; dragging moves it with the pointer.
+let grab: { dx: number; dy: number } | null = null
+
+function worldAt(event: PointerEvent | WheelEvent) {
+  const placed = transform.value
+  const target = event.currentTarget
+  if (!placed || !(target instanceof HTMLElement)) return null
+  const box = target.getBoundingClientRect()
+  return minimapToWorld(placed, event.clientX - box.left, event.clientY - box.top)
+}
+
+/** Pans this pane, active once pressed, so its centre lands on the world point `(x, y)`. */
+function centerOn(x: number, y: number) {
+  const { panX, panY } = panToCenter(store.state, x, y, areaWidth.value, areaHeight.value)
+  store.pan(panX - store.state.panX, panY - store.state.panY)
+}
+
+function onPointerDown(event: PointerEvent) {
+  if (event.button !== 0) return
+  const point = worldAt(event)
+  if (!point) return
+  event.preventDefault()
+  if (event.currentTarget instanceof HTMLElement) {
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  dragging.value = true
+  const shownView = viewport.value
+  const inside =
+    point.x >= shownView.minX &&
+    point.x <= shownView.maxX &&
+    point.y >= shownView.minY &&
+    point.y <= shownView.maxY
+  if (inside) {
+    grab = {
+      dx: point.x - (shownView.minX + shownView.maxX) / 2,
+      dy: point.y - (shownView.minY + shownView.maxY) / 2
+    }
+  } else {
+    grab = { dx: 0, dy: 0 }
+    centerOn(point.x, point.y)
+  }
+}
+
+function onPointerMove(event: PointerEvent) {
+  if (!grab) return
+  const point = worldAt(event)
+  if (point) centerOn(point.x - grab.dx, point.y - grab.dy)
+}
+
+function endDrag() {
+  grab = null
+  dragging.value = false
+}
+
+function onWheel(event: WheelEvent) {
+  const point = worldAt(event)
+  if (!point) return
+  const { panX, panY, zoom } = store.state
+  store.applyZoom(event.deltaY, point.x * zoom + panX, point.y * zoom + panY)
+}
+</script>
+
+<template>
+  <div
+    v-if="shown"
+    data-test-id="canvas-minimap"
+    data-canvas-obstacle
+    role="img"
+    :aria-label="menuText.minimap"
+    :class="[
+      floatingSurface,
+      'absolute inset-e-3 bottom-3 z-10 cursor-pointer touch-none overflow-hidden select-none'
+    ]"
+    :style="{ width: `${MINIMAP_WIDTH}px`, height: `${MINIMAP_HEIGHT}px` }"
+    @pointerdown="onPointerDown"
+    @pointermove="onPointerMove"
+    @pointerup="endDrag"
+    @pointercancel="endDrag"
+    @lostpointercapture="endDrag"
+    @wheel.prevent="onWheel"
+    @dblclick="store.zoomToFit()"
+    @contextmenu.stop.prevent
+  >
+    <!-- A canvas keeps the color space of its first drawing, so another one takes a new canvas. -->
+    <canvas
+      ref="map"
+      :key="store.state.documentColorSpace"
+      class="absolute inset-0 size-full"
+      aria-hidden="true"
+    />
+    <div
+      data-test-id="canvas-minimap-viewport"
+      class="pointer-events-none absolute inset-s-0 top-0 rounded-sm border-2 border-accent bg-accent/10"
+      :style="viewportStyle"
+    />
+  </div>
+</template>

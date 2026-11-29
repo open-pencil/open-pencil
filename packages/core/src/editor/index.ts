@@ -42,6 +42,7 @@ export {
 export { createDefaultEditorState, createEditor } from './create'
 export {
   LayerThumbnails,
+  type LayerThumbnail,
   type LayerThumbnailHost,
   type LayerThumbnailListener,
   type LayerThumbnailOptions,

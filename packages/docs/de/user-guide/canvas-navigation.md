@@ -42,6 +42,14 @@ Um die Arbeitsfläche mit deiner Auswahl zu füllen, drück <Keys mac="⇧ 2" ot
 
 Jede Seite merkt sich, wo du beim letzten Mal warst.
 
+## Die ganze Seite überblicken
+
+Schalte **Ansicht › Minikarte** oder **Minikarte** im Zoom-Menü ein, um eine Übersicht der Seite in der Ecke der Canvas zu sehen. Das blaue Rechteck zeigt den Bereich, den du gerade siehst.
+
+- Klicke auf eine Stelle der Minikarte, um dorthin zu springen.
+- Ziehe das Rechteck, um dich zu bewegen.
+- Scrolle über der Minikarte zum Zoomen und doppelklicke sie, um alles einzupassen.
+
 ## Abstände messen
 
 1. Wähle eine Ebene aus.

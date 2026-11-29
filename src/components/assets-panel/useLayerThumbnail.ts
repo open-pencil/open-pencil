@@ -1,6 +1,6 @@
 import { shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
-import type { RasterPixels } from '@open-pencil/core/io/formats/raster'
+import type { LayerThumbnail } from '@open-pencil/core'
 
 import { useEditorStore } from '@/app/editor/active-store'
 
@@ -14,7 +14,7 @@ export function useLayerThumbnail(
   active: MaybeRefOrGetter<boolean>
 ) {
   const editor = useEditorStore()
-  const pixels = shallowRef<RasterPixels | null>(null)
+  const thumbnail = shallowRef<LayerThumbnail | null>(null)
 
   watch(
     () => [toValue(nodeId), toValue(size), toValue(active)] as const,
@@ -22,26 +22,12 @@ export function useLayerThumbnail(
       if (!id || !watching) return
       onCleanup(
         editor.layerThumbnails.watch({ nodeId: id, size: longest }, (drawn) => {
-          pixels.value = drawn
+          thumbnail.value = drawn
         })
       )
     },
     { immediate: true }
   )
 
-  return pixels
-}
-
-/** Puts `pixels` on `canvas`, sized to them, in the color space they are in. */
-export function paintThumbnail(canvas: HTMLCanvasElement, pixels: RasterPixels): void {
-  const { width, height, data, colorSpace } = pixels
-  canvas.width = width
-  canvas.height = height
-  const context = canvas.getContext('2d', { colorSpace })
-  if (!context) return
-  context.putImageData(
-    new ImageData(new Uint8ClampedArray(data), width, height, { colorSpace }),
-    0,
-    0
-  )
+  return thumbnail
 }

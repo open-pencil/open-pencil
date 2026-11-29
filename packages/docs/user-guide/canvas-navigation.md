@@ -42,6 +42,14 @@ To fill the canvas with what you selected, press <Keys mac="⇧ 2" other="Shift 
 
 Each page remembers where you were the last time you saw it.
 
+## See the Whole Page
+
+Turn on **View › Minimap**, or **Minimap** in the zoom menu, to keep an overview of the page in the corner of the canvas. The blue rectangle shows the part you are looking at.
+
+- Click a spot on the minimap to go there.
+- Drag the rectangle to move around.
+- Scroll over the minimap to zoom, and double-click it to zoom to fit.
+
 ## Measure Distances
 
 1. Select a layer.

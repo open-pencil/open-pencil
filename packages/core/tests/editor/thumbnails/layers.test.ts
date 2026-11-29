@@ -10,9 +10,9 @@ import {
   createEditor,
   LayerThumbnails,
   type Editor,
+  type LayerThumbnail,
   type LayerThumbnailListener
 } from '#core/editor'
-import type { RasterPixels } from '#core/io/formats/raster/surface'
 
 const ck = await getCanvasKit()
 const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
@@ -80,8 +80,8 @@ function setUp() {
 
 /** Records each thumbnail a watch hears. */
 function heard(node: SceneNode, size = 64) {
-  const drawn: Array<RasterPixels | null> = []
-  const listener: LayerThumbnailListener = (pixels) => drawn.push(pixels)
+  const drawn: Array<LayerThumbnail | null> = []
+  const listener: LayerThumbnailListener = (thumbnail) => drawn.push(thumbnail)
   const stop = thumbnails.watch({ nodeId: node.id, size }, listener)
   return { drawn, stop }
 }
@@ -95,8 +95,9 @@ describe('layer thumbnails', () => {
     scheduler.advance()
 
     expect(drawn).toHaveLength(1)
-    const pixels = expectDefined(drawn[0], 'pixels')
+    const { pixels, bounds } = expectDefined(drawn[0], 'thumbnail')
     expect([pixels.width, pixels.height]).toEqual([64, 32])
+    expect(bounds).toEqual({ minX: 0, minY: 0, maxX: 200, maxY: 100 })
     scheduler.advance()
     expect(drawn).toHaveLength(1)
   })
