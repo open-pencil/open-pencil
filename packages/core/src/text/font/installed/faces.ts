@@ -97,25 +97,6 @@ function namedWeight(weight: number): number {
   return Math.min(900, Math.max(100, Math.ceil(weight / 100 - 0.5) * 100))
 }
 
-/** Whether the face draws `weight` in that slant: by its own weight, or along its weight axis. */
-function drawsWeight(face: InstalledFaceTraits, weight: number, italic: boolean): boolean {
-  if (face.italic !== italic) return false
-  if (namedWeight(face.weight) === weight) return true
-  return face.weightAxis !== null && face.weightAxis[0] <= weight && weight <= face.weightAxis[1]
-}
-
-function chooseByWeight<Face extends InstalledFaceTraits>(
-  faces: readonly Face[],
-  weight: number,
-  italic: boolean
-): Face | undefined {
-  const sameSlant = faces.filter((face) => face.italic === italic)
-  return (
-    sameSlant.find((face) => namedWeight(face.weight) === weight) ??
-    sameSlant.find((face) => drawsWeight(face, weight, italic))
-  )
-}
-
 function ownNames(face: InstalledFaceTraits): string[] {
   return [face.style, ...face.instances]
 }
@@ -124,36 +105,54 @@ function listedNames(face: InstalledFaceTraits): string[] {
   return [face.listed?.style ?? '', ...ownNames(face)]
 }
 
+/** Ranks for a face whose weight is the style's, or whose weight axis reaches it. */
+const DRAWS_WEIGHT = 1
+const ON_WEIGHT_AXIS = 2
+/** Added for a face at another width, which only stands in when no normal-width face does. */
+const OTHER_WIDTH = 2
+
 /**
- * Whether the face is `style`: its font names it so, by its own style or a named instance, or,
- * for a style that only names a weight and slant, it draws that weight in that slant, a static
- * face at normal width. A face named apart from its weight ("Book", "Condensed Bold") is that
- * face or none. It is `chooseInstalledFace`'s rule for a host that reads faces one at a time.
+ * How closely a face is `style`, lower being closer, by the rule every host picks installed
+ * faces by; `null` when it is not that style at all. A face its font names so, by its own
+ * style or a named instance (`names`), ranks first: for a style that names a weight and slant,
+ * only in that slant, as an italic file may name an instance "Bold". Else, for such a style,
+ * a face of that slant whose weight is the style's, then one whose weight axis reaches it,
+ * each at normal width before another width. A face named apart from its weight ("Book",
+ * "Condensed Bold") is that style or none.
  */
-export function isInstalledFaceStyle(face: InstalledFaceTraits, style: string): boolean {
+export function installedFaceRank(
+  face: InstalledFaceTraits,
+  style: string,
+  names: readonly string[] = ownNames(face)
+): number | null {
   const wanted = styleSpelling(style)
-  if (ownNames(face).some((name) => styleSpelling(name) === wanted)) return true
-  if (!namesWeight(style)) return false
+  const weightOnly = namesWeight(style)
   const { weight, italic } = parseFontStyle(style)
-  return (face.normalWidth || face.weightAxis !== null) && drawsWeight(face, weight, italic)
+  const named = names.some(
+    (name) =>
+      styleSpelling(name) === wanted &&
+      (!weightOnly || (face.italic || parseFontStyle(name).italic) === italic)
+  )
+  if (named) return 0
+  if (!weightOnly || face.italic !== italic) return null
+  const width = face.normalWidth ? 0 : OTHER_WIDTH
+  if (namedWeight(face.weight) === weight) return DRAWS_WEIGHT + width
+  const axis = face.weightAxis
+  return axis && axis[0] <= weight && weight <= axis[1] ? ON_WEIGHT_AXIS + width : null
 }
 
-function namedFace<Face extends InstalledFaceTraits>(
+/** The face that ranks closest to `style`, the first given of those that rank alike. */
+function closestFace<Face extends InstalledFaceTraits>(
   faces: readonly Face[],
   style: string,
   names: (face: Face) => string[]
 ): Face | undefined {
-  const wanted = styleSpelling(style)
-  const named = faces.find((face) => names(face).some((name) => styleSpelling(name) === wanted))
-  if (named || !namesWeight(style)) return named
-  const { weight, italic } = parseFontStyle(style)
-  return (
-    chooseByWeight(
-      faces.filter((face) => face.normalWidth),
-      weight,
-      italic
-    ) ?? chooseByWeight(faces, weight, italic)
-  )
+  let closest: { face: Face; rank: number } | undefined
+  for (const face of faces) {
+    const rank = installedFaceRank(face, style, names(face))
+    if (rank !== null && (!closest || rank < closest.rank)) closest = { face, rank }
+  }
+  return closest?.face
 }
 
 function isFamily(name: string, wanted: string): boolean {
@@ -173,10 +172,8 @@ function familyNames(family: string): string[] {
 }
 
 /**
- * The installed face for a family and style, in the order the faces are given: a face or named
- * instance of that name, else, for a style that only names a weight and slant, the face of that
- * weight and slant, preferring normal width, or a variable face whose weight axis reaches it.
- * A family listed apart, such as "Segoe UI Semibold", finds its faces by the names they are
+ * The installed face for a family and style, the closest by `installedFaceRank`, in the order
+ * the faces are given. A family listed apart, such as "Segoe UI Semibold", finds its faces by the names they are
  * listed under, its style among them ("Regular"). Names compare without case or spaces.
  */
 export function chooseInstalledFace<Face extends InstalledFaceTraits>(
@@ -186,7 +183,7 @@ export function chooseInstalledFace<Face extends InstalledFaceTraits>(
 ): Face | undefined {
   for (const name of familyNames(family)) {
     const { own, listed } = familyFaces(faces, name)
-    const found = namedFace(own, style, ownNames) ?? namedFace(listed, style, listedNames)
+    const found = closestFace(own, style, ownNames) ?? closestFace(listed, style, listedNames)
     if (found) return found
   }
   return undefined

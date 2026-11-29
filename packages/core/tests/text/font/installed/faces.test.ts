@@ -7,7 +7,7 @@ import {
   chooseInstalledFace,
   describeInstalledFace,
   hasOnlyUndrawableFaces,
-  isInstalledFaceStyle,
+  installedFaceRank,
   type InstalledFace
 } from '#core/text/font/installed/faces'
 
@@ -127,22 +127,45 @@ describe('describeInstalledFace', () => {
   })
 })
 
-describe('isInstalledFaceStyle', () => {
+describe('installedFaceRank', () => {
   test('is the face its font names, or one drawing the weight a style names', () => {
     const [w3] = HIRAGINO
     if (!w3) throw new Error('Hiragino has a W3 face')
-    expect(isInstalledFaceStyle(w3, 'W3')).toBe(true)
-    expect(isInstalledFaceStyle(w3, 'Light')).toBe(true)
-    expect(isInstalledFaceStyle(w3, 'Regular')).toBe(false)
-    expect(isInstalledFaceStyle(w3, 'Book')).toBe(false)
+    expect(installedFaceRank(w3, 'W3')).toBe(0)
+    expect(installedFaceRank(w3, 'Light')).not.toBeNull()
+    expect(installedFaceRank(w3, 'Regular')).toBeNull()
+    expect(installedFaceRank(w3, 'Book')).toBeNull()
   })
 
-  test('reaches weights along a variable axis, and a static face only at normal width', () => {
+  test('reaches weights along a variable axis, and other widths only after normal width', () => {
     const flex = installed({ family: 'Flex', style: 'Regular', weightAxis: [100, 900] })
+    const regular = installed({ family: 'Sans', style: 'Book' })
     const condensed = installed({ family: 'Sans', style: 'Condensed', normalWidth: false })
-    expect(isInstalledFaceStyle(flex, 'ExtraBold')).toBe(true)
-    expect(isInstalledFaceStyle(flex, 'Bold Italic')).toBe(false)
-    expect(isInstalledFaceStyle(condensed, 'Regular')).toBe(false)
+    expect(installedFaceRank(flex, 'ExtraBold')).not.toBeNull()
+    expect(installedFaceRank(flex, 'Bold Italic')).toBeNull()
+    const normal = installedFaceRank(regular, 'Regular')
+    const other = installedFaceRank(condensed, 'Regular')
+    expect(normal !== null && other !== null && normal < other).toBe(true)
+  })
+
+  test('takes a name that only gives a weight in its own slant', () => {
+    const italic = installed({
+      family: 'Flex',
+      style: 'Italic',
+      italic: true,
+      weightAxis: [100, 900],
+      instances: ['Bold']
+    })
+    expect(installedFaceRank(italic, 'Bold')).toBeNull()
+    expect(installedFaceRank(italic, 'Bold Italic')).not.toBeNull()
+  })
+
+  test('picks the upright face for a weight even when an italic file names it first', () => {
+    const faces = [
+      installed({ family: 'Flex', style: 'Italic', italic: true, instances: ['Bold'] }),
+      installed({ family: 'Flex', style: 'Bold', weight: 700 })
+    ]
+    expect(chooseInstalledFace(faces, 'Flex', 'Bold')?.italic).toBe(false)
   })
 })
 
