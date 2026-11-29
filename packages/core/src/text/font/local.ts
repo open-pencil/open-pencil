@@ -7,8 +7,8 @@ import { IS_BROWSER } from '#core/constants'
 import type { FamilyFace } from '#core/text/font/faces'
 import {
   describeInstalledFace,
+  installedFaceRank,
   installedFaceStyles,
-  isInstalledFaceStyle,
   type InstalledFaceTraits
 } from '#core/text/font/installed/faces'
 import { SharedReads } from '#core/text/font/reads'
@@ -356,21 +356,33 @@ export class OwnFaceNames {
     return this.events.on('change', listener)
   }
 
+  /**
+   * The face of the family closest to `style` by `installedFaceRank`, as every host picks one:
+   * the faces are read one at a time, and the first named so ends the search.
+   */
   async find(fonts: FontData[], family: string, style: string): Promise<ArrayBuffer | null> {
     const generation = this.learned
+    let closest: { font: FontData; data: ArrayBuffer; rank: number } | null = null
     for (const font of candidatesFor(fonts, family, style)) {
       const known = this.names.get(font.postscriptName)
-      if (known === null || (known && !namesFace(known, font, family, style))) continue
+      if (known === null) continue
+      if (known) {
+        const rank = faceRank(known, font, family, style)
+        if (rank === null || (closest && rank >= closest.rank)) continue
+      }
       const data = await fontBytes(font)
       const names =
         known ??
         (generation === this.learned ? this.remember(font, data) : describeInstalledFace(data))
-      if (names && namesFace(names, font, family, style)) {
-        await this.learnFamily(fonts, font, data, { family, style, listed: false }, generation)
-        return data
-      }
+      const rank = names && faceRank(names, font, family, style)
+      if (rank === null || (closest && rank >= closest.rank)) continue
+      closest = { font, data, rank }
+      if (rank === 0) break
     }
-    return null
+    if (!closest) return null
+    const request = { family, style, listed: false }
+    await this.learnFamily(fonts, closest.font, closest.data, request, generation)
+    return closest.data
   }
 
   private remember(font: FontData, data: ArrayBuffer): InstalledFaceTraits | null {
@@ -401,16 +413,16 @@ function nameWords(name: string): string {
 }
 
 /**
- * Whether the face is `style` of the family: listed under the family, or its font names itself
- * that family; and it is that style by `isInstalledFaceStyle`, the rule every host picks by.
+ * How closely the face is `style` of the family (`installedFaceRank`), when it is listed under
+ * the family or its font names itself that family; `null` when it is not.
  */
-function namesFace(
+function faceRank(
   names: InstalledFaceTraits,
   font: FontData,
   family: string,
   style: string
-): boolean {
+): number | null {
   const wanted = styleSpelling(family)
-  if (styleSpelling(font.family) !== wanted && styleSpelling(names.family) !== wanted) return false
-  return isInstalledFaceStyle(names, style)
+  if (styleSpelling(font.family) !== wanted && styleSpelling(names.family) !== wanted) return null
+  return installedFaceRank(names, style)
 }

@@ -28,6 +28,9 @@ async function fontFolder(): Promise<string> {
   await copyFile(FONT_FIXTURES.cjk, join(linked, 'NotoSansCJK-Test.OTF'))
   await symlink(linked, join(folder, 'nested'), 'dir')
   await symlink(folder, join(linked, 'loop'), 'dir')
+  // A link to nothing, and one to itself, which the listing passes over.
+  await symlink(join(folder, 'gone'), join(folder, 'dangling'), 'dir')
+  await symlink(join(folder, 'self'), join(folder, 'self'), 'dir')
   await writeFile(
     join(folder, 'Pair.ttc'),
     await fontCollection([FONT_FIXTURES.interSemiBold, FONT_FIXTURES.naskh])

@@ -83,18 +83,23 @@ export async function systemFontDirectories(
   )
 }
 
-/** Errors that say a folder is not there to list, which a machine without it rightly has. */
-const MISSING_FOLDER_CODES = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'])
+/**
+ * Errors that say a folder or link is not there to follow, which a machine without it rightly
+ * has: missing, closed to this user, or a link that leads back to itself.
+ */
+const MISSING_FOLDER_CODES = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'])
 
 /**
- * Lists nothing for a folder that is missing or closed to this user; any other failure, such as
- * `EIO`, is thrown, so the listing is not kept and the next font asked for lists again.
+ * `missing` for a folder or link that is missing or closed to this user; any other failure,
+ * such as `EIO`, is thrown, so the listing is not kept and the next font asked for lists again.
  */
-function skipMissingFolder(error: unknown): [] {
-  if (error instanceof Error && 'code' in error && MISSING_FOLDER_CODES.has(String(error.code))) {
-    return []
+function unlessMissing<T>(missing: T): (error: unknown) => T {
+  return (error) => {
+    if (error instanceof Error && 'code' in error && MISSING_FOLDER_CODES.has(String(error.code))) {
+      return missing
+    }
+    throw error
   }
-  throw error
 }
 
 /**
@@ -103,16 +108,17 @@ function skipMissingFolder(error: unknown): [] {
  * link back up the tree ends.
  */
 async function fontFiles(directory: string, visited = new Set<string>()): Promise<string[]> {
-  const real = await realpath(directory).catch(() => null)
+  const real = await realpath(directory).catch(unlessMissing(null))
   if (!real || visited.has(real)) return []
   visited.add(real)
-  const entries = await readdir(directory, { withFileTypes: true }).catch(skipMissingFolder)
+  const entries = await readdir(directory, { withFileTypes: true }).catch(unlessMissing([]))
   const files: string[] = []
   for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
     const path = join(directory, entry.name)
     const isDirectory =
       entry.isDirectory() ||
-      (entry.isSymbolicLink() && (await stat(path).catch(() => null))?.isDirectory() === true)
+      (entry.isSymbolicLink() &&
+        (await stat(path).catch(unlessMissing(null)))?.isDirectory() === true)
     if (isDirectory) appendAll(files, await fontFiles(path, visited))
     else if (FONT_EXTENSIONS.has(extname(entry.name).toLowerCase())) files.push(path)
   }
