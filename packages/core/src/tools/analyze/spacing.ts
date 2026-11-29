@@ -56,7 +56,8 @@ export const analyzeSpacing = defineTool({
       // Gaps and padding lay out children only in auto layout; elsewhere they are left over.
       if (raw.layoutMode === 'NONE') return false
       count(gapMap, raw.itemSpacing)
-      count(gapMap, raw.counterAxisSpacing)
+      // The space between wrapped lines lays out nothing in a frame that does not wrap.
+      if (raw.layoutWrap === 'WRAP') count(gapMap, raw.counterAxisSpacing)
       for (const padding of [
         raw.paddingTop,
         raw.paddingRight,
