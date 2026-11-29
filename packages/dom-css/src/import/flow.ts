@@ -17,6 +17,7 @@ import {
 } from '@open-pencil/scene-graph/layout'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
+import { paintsBox } from './box'
 import { mergedStyle, pickStyle } from './css-values'
 import { isTableRow } from './table'
 
@@ -428,11 +429,32 @@ export function applyFlowSizing(
   if (node.type === 'TEXT') applyTextSizing(graph, node, style, size)
 }
 
-/** Whether a box is out of the flow, placed by its own position rather than in the lines. */
-function isOutOfFlow(node: DesignNode): boolean {
-  if (node.type !== 'element') return false
-  const position = pickStyle(mergedStyle(node), 'position')?.trim()
+/** Whether a style places its box by its own position rather than in the lines. */
+function placesOutOfFlow(style: DesignStyleDeclaration): boolean {
+  const position = pickStyle(style, 'position')?.trim()
   return position === 'absolute' || position === 'fixed'
+}
+
+/** Whether a box is out of the flow, placed by its own position rather than in the lines. */
+export function isOutOfFlow(node: DesignNode): boolean {
+  return node.type === 'element' && placesOutOfFlow(mergedStyle(node))
+}
+
+/**
+ * Whether a box shows nothing and takes no room in any mode: out of the flow, and either at zero
+ * opacity, which hides all it holds, or generated content that holds nothing and paints nothing,
+ * such as a `::after` that widens what a pointer can hit. A page keeps such a box for what it does
+ * rather than for how it looks.
+ */
+export function isUnseen(element: DesignElement): boolean {
+  const empty = element.tagName.startsWith('::') && element.children.length === 0
+  const styles = [mergedStyle(element), ...(element.modes ?? []).map((mode) => mode.computedStyle)]
+  return styles.every(
+    (style) =>
+      style !== undefined &&
+      placesOutOfFlow(style) &&
+      (parseCSSNumber(pickStyle(style, 'opacity')) === 0 || (empty && !paintsBox(style)))
+  )
 }
 
 /**
