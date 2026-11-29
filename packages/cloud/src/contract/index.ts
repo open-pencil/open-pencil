@@ -1,6 +1,11 @@
 export * from './account'
+export * from './locale'
+export * from './agent-tools'
+export * from './api'
+export * from './oauth'
 export {
   SERVICE_ERROR_STATUS,
+  roleModelsSchema,
   serviceCatalogSchema,
   creditBucketSchema,
   serviceErrorCodeSchema,
@@ -23,11 +28,11 @@ export {
   CLOUD_SERVICES_JWKS_PATH,
   CLOUD_SERVICES_TOKEN_AUDIENCE,
   cloudServicesDiscoverySchema,
-  cloudBillingDiscoverySchema,
   createServicesTokenSchema,
   parseUsageQuery,
   parseSearchRequest,
   parseCreateServicesToken,
+  type RoleModels,
   type ServiceCatalog,
   type CreditBucket,
   type ServiceError,
@@ -45,11 +50,45 @@ export {
   type SearchResult,
   type SearchResponse,
   type CloudServicesDiscovery,
-  type CloudBillingDiscovery,
   type CreateServicesTokenInput,
-  type CloudServicesAPI,
-  type CloudServicesSchema
+  sendsTokenSafely
 } from './services'
+export {
+  BILLING_ERROR_STATUS,
+  CLOUD_ACCOUNT_BILLING_PATH,
+  CLOUD_ACCOUNT_PLAN_PATH,
+  CLOUD_BILLING_API_PATHS,
+  CLOUD_BILLING_PAGE_PATHS,
+  CLOUD_BILLING_CONTRACT_VERSION,
+  CLOUD_BILLING_TOKEN_AUDIENCE,
+  CLOUD_BILLING_TOKEN_PATH,
+  billingAccountSchema,
+  billingCatalogSchema,
+  billingErrorCodeSchema,
+  billingErrorSchema,
+  billingFreePlanSchema,
+  billingPlanSchema,
+  billingSeatPricingSchema,
+  billingRedirectSchema,
+  billingTokenClaimsSchema,
+  billingTokenSchema,
+  checkoutRequestSchema,
+  cloudBillingDiscoverySchema,
+  creditPackSchema,
+  type BillingAccount,
+  type BillingCatalog,
+  type BillingError,
+  type BillingErrorCode,
+  type BillingFreePlan,
+  type BillingPlan,
+  type BillingSeatPricing,
+  type BillingRedirect,
+  type BillingToken,
+  type BillingTokenClaims,
+  type CheckoutRequest,
+  type CloudBillingDiscovery,
+  type CreditPack
+} from './billing'
 export * from './admin'
 export {
   cloudPresenceSchema,
@@ -60,27 +99,47 @@ export {
   type CollaborationTicket
 } from './collaboration'
 export * from './relay'
-export { workspaceEntitlementsSchema, type WorkspaceEntitlements } from './entitlements'
+export {
+  accountEntitlementsResponseSchema,
+  accountEntitlementsSchema,
+  staticEntitlementsSchema,
+  workspaceEntitlementsSchema,
+  type AccountEntitlements,
+  type StaticEntitlements,
+  type WorkspaceEntitlements
+} from './entitlements'
 export {
   CLOUD_DISCOVERY_PATH,
+  CLOUD_EDITOR_VERSION_HEADER,
   CLOUD_PROTOCOL_VERSION,
   cloudAuthenticationSchema,
+  cloudBrandingSchema,
   cloudCapabilitiesSchema,
   cloudDeploymentSchema,
+  cloudCommunityDiscoverySchema,
   cloudDiscoverySchema,
   cloudEditorVersionSchema,
+  cloudLegalDiscoverySchema,
   cloudListingSchema,
   cloudServerOrigin,
+  isEditorVersionAtLeast,
   parseCloudDiscovery,
   type CloudAuthentication,
+  type CloudBranding,
   type CloudCapabilities,
   type CloudDeployment,
+  type CloudCommunityDiscovery,
   type CloudDiscovery,
+  type CloudLegalDiscovery,
   type CloudListing
 } from './discovery'
 export {
+  CLOUD_COVER_MAX_BYTES,
+  CLOUD_COVER_SIZE,
+  CLOUD_DOCUMENT_DESCRIPTION_MAX_LENGTH,
   CLOUD_DOCUMENT_NAME_MAX_LENGTH,
   CLOUD_IMAGE_NAME_PATTERN,
+  CLOUD_API_MAX_BODY_BYTES,
   CLOUD_MAX_DOCUMENT_IMAGES,
   CLOUD_PROTOCOL_MAX_UPLOAD_BYTES,
   cloudActorSchema,
@@ -97,9 +156,15 @@ export {
   documentPermissionSchema,
   imageUploadOfferSchema,
   objectUploadSchema,
+  documentKindSchema,
   documentSummarySchema,
   sharedDocumentSchema,
   type SharedDocument,
+  trashSchema,
+  trashedDocumentSchema,
+  type TrashedDocument,
+  updateDocumentSchema,
+  type UpdateDocumentInput,
   workspaceUsageSchema,
   isCloudChecksum,
   parseCommitImageUploads,
@@ -143,12 +208,10 @@ export {
   documentShareSchema,
   invitationContinuationSchema,
   invitationPreviewSchema,
-  lookupCloudUserSchema,
   parseAcceptDocumentInvitation,
   parseCreateInvitationContinuation,
   parseCreateDocumentInvitation,
   parseCreateDocumentShare,
-  parseLookupCloudUser,
   parsePutDocumentGrant,
   parseRequestSharedImageLinks,
   parseResolveDocumentShare,
@@ -169,7 +232,6 @@ export {
   type DocumentShare,
   type InvitationContinuation,
   type InvitationPreview,
-  type LookupCloudUserInput,
   type PutDocumentGrantInput,
   type RequestSharedImageLinksInput,
   type ResolveDocumentShareInput,
@@ -205,14 +267,36 @@ export {
   type WorkspaceSummary
 } from './workspaces'
 export {
+  CLOUD_COMMUNITY_PATH,
+  cloudCommunityDesktopLinkURL,
+  cloudCommunityPagePath,
   cloudDesktopLinkURL,
   cloudDocumentPath,
+  cloudCommentURL,
   cloudDocumentURL,
   cloudInvitationURL,
   cloudShareURL,
   parseCloudLinkPath,
+  cloudCommunityPath,
+  cloudCommunityURL,
+  CLOUD_EMBED_PATH,
+  cloudEmbedCommunityURL,
+  cloudEmbedShareURL,
+  parseCloudEmbedPath,
+  type CloudEmbedKind,
   type CloudLinkKind,
   type CloudLinkPathKind
 } from './links'
-export { CLOUD_PORTAL_PAGE_ROOTS, isCloudPortalPage } from './portal'
+export { CLOUD_PORTAL_COMMUNITY_PAGES, CLOUD_PORTAL_PAGE_ROOTS, isCloudPortalPage } from './portal'
 export * from './versions'
+export * from './comments'
+export * from './community'
+export {
+  DOCUMENT_REPORT_DESCRIPTION_MAX,
+  documentReportReasonSchema,
+  fileDocumentReportResponseSchema,
+  fileDocumentReportSchema,
+  parseFileDocumentReport,
+  type DocumentReportReason,
+  type FileDocumentReportInput
+} from './reports'

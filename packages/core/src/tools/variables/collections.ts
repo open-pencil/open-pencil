@@ -9,7 +9,7 @@ export const listCollections = defineTool({
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({}),
   execute: (figma) => {
-    const collections = [...graphOf(figma).variableCollections.values()]
+    const collections = graphOf(figma).getLiveCollections()
     return { count: collections.length, collections }
   }
 })
@@ -25,10 +25,7 @@ export const getCollection = defineTool({
   execute: (figma, { id }) => {
     const collection = graphOf(figma).variableCollections.get(id)
     if (!collection) return { error: `Collection "${id}" not found` }
-    return {
-      ...collection,
-      activeModeId: graphOf(figma).getActiveModeId(id)
-    }
+    return collection
   }
 })
 

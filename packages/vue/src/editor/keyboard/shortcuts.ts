@@ -21,8 +21,16 @@ import type { createEditorKeyActions } from './actions'
 export interface EditorShortcut {
   id: string
   keys: HotkeyChord | readonly HotkeyChord[]
-  run: (event: KeyboardEvent) => void
-  /** Whether the browser's own action for the key is stopped; by default always. */
+  /**
+   * Runs the key's action. Returning `false` declines the key, so the shortcut it goes before on
+   * the same chord runs instead: a host's Escape that closes its popover only while one is open.
+   */
+  run: (event: KeyboardEvent) => unknown
+  /**
+   * Whether the key was the editor's, so the browser's own action is stopped and a closing menu
+   * that still has focus does not act on it too; by default always. Return false when the key
+   * did nothing, as an unbound tool key does.
+   */
   preventDefault?: (event: KeyboardEvent) => boolean
   /** Runs wherever focus is, in a text field or with a dialog open, as app-wide keys do. */
   global?: boolean
@@ -173,6 +181,18 @@ export function editorShortcuts(
       run: () => actions.confirmOrEditSelection()
     },
     { id: 'escape', keys: 'Escape', run: () => actions.escapeOrDeselect(), view: true },
+    // A deck's Shift+S adds a slide after the selected one, as in Figma Slides; elsewhere the key
+    // goes on to the Section tool.
+    {
+      id: 'new-slide',
+      keys: 'Shift+S',
+      run: () => {
+        if (!resolveEditorProfile(editor.state).filmstrip) return false
+        editor.addSlide()
+        return true
+      },
+      preventDefault: () => resolveEditorProfile(editor.state).filmstrip
+    },
     sibling('selection.selectNextSibling'),
     sibling('selection.selectPreviousSibling'),
     ...(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const).map(

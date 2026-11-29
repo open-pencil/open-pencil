@@ -1,23 +1,29 @@
 import type { EditorState, Tool } from '#core/editor/types'
+import type { PlayerScene } from '#core/present/player'
 
 /**
- * How much of a path vector edit mode may change: anything, or only the handles of its points,
- * which keep their places and connections. A host that lets players reshape curves but not
- * redraw them, as a lettering game does, offers handles only.
+ * How much of a path vector edit mode may change, widest first: anything, or only the handles of
+ * its points, which keep their places and connections. A host that lets players reshape curves
+ * but not redraw them, as a lettering game does, offers handles only.
  */
-export type PathEdits = 'all' | 'handles'
+export const PATH_EDIT_LEVELS = ['all', 'handles'] as const
+export type PathEdits = (typeof PATH_EDIT_LEVELS)[number]
 
 /**
- * Whether layers may change: anything, or none of them, so nothing is moved, resized, restyled,
- * renamed, added, or deleted, while vector edit mode still reshapes a path as far as `PathEdits`
- * lets it. A host that hands the player one path to reshape, as a lettering game does, offers
- * none.
+ * Whether layers may change, widest first: anything; only where they are, so layers move within
+ * their parents and nothing is resized, rotated, restyled, renamed, added, or deleted, as a game
+ * whose pieces are dragged into place offers; or none of them, while vector edit mode still
+ * reshapes a path as far as `PathEdits` lets it, as a lettering game that hands the player one
+ * path offers.
  */
-export type LayerEdits = 'all' | 'none'
+export const LAYER_EDIT_LEVELS = ['all', 'move', 'none'] as const
+export type LayerEdits = (typeof LAYER_EDIT_LEVELS)[number]
 
 /**
  * What the host takes away from every view, whatever the canvas shows. A restriction only ever
- * takes away from what the document's kind and the view offer.
+ * takes away from what the document's kind and the view offer. Each edit restriction is a level
+ * from a list ordered widest first: `'all'`, then narrower levels named for what still works,
+ * then `'none'` where a host needs it; the host's level and the view's combine to the narrower.
  */
 export interface EditorRestrictions {
   /**
@@ -34,10 +40,14 @@ export interface EditorRestrictions {
 }
 
 /**
- * What a canvas pane shows: the design being edited, or the design running as a preview whose
- * controls respond to the pointer. Each pane has its own.
+ * What a canvas shows: the design being edited, the design running as a preview whose controls
+ * respond to the pointer, or a deck being presented, whose canvas draws what `scene` gives for the
+ * moment it draws. Each pane has its own.
  */
-export type CanvasView = { id: 'edit' } | { id: 'play'; revision: number }
+export type CanvasView =
+  | { id: 'edit' }
+  | { id: 'play'; revision: number }
+  | { id: 'present'; scene: () => PlayerScene }
 
 /**
  * How the editor behaves for a canvas, resolved from what the document is for and the view it
@@ -61,6 +71,8 @@ export interface EditorProfile {
   panels: boolean
   /** The view leaving this one returns to, as Escape does, or null when there is none. */
   leaveTo: CanvasView | null
+  /** What a presenting canvas draws in place of the page, at the moment it draws; null otherwise. */
+  presentation: (() => PlayerScene) | null
   /**
    * Whether the document can change: actions that edit it, undo, and the canvas's edit handles,
    * text editing, value scrubbing, guide editing, and layer drags.
@@ -100,6 +112,8 @@ export interface EditorProfile {
   lint: boolean
   /** Whether the canvas shows rulers, from which guides are dragged; a FigJam board has none. */
   rulers: boolean
+  /** Whether the document is a deck, worked on slide by slide from a filmstrip in place of pages. */
+  filmstrip: boolean
   /**
    * Whether the side panels start open: a design's do, while a board starts on the canvas alone,
    * as FigJam shows it, with the panels a click away.

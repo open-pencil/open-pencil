@@ -13,11 +13,12 @@ import { computed, ref, type ComponentPublicInstance } from 'vue'
 
 import type { ComponentPropertyType } from '@open-pencil/scene-graph'
 import { useComponentPropertyAuthoring } from '@open-pencil/vue/controls/component-props'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { useFlatReorderDrag } from '@open-pencil/vue/shared/drag'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
+import { useInlineSide } from '@/components/ui/direction/inline-side'
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
@@ -32,10 +33,12 @@ import PropertyRow from './PropertyRow.vue'
 import PropertyTypeIcon from './PropertyTypeIcon.vue'
 import VariantValueList from './variant/VariantValueList.vue'
 
+const startSide = useInlineSide('start')
 /** A main component's text, boolean and swap properties, and the nested instances it exposes. */
 const authoring = useComponentPropertyAuthoring()
 const { context, definitions, rows, conflicts, componentSet, nestedInstances, editable } = authoring
-const { panels, common } = useI18n()
+const panels = useMessages('panels')
+const common = useMessages('common')
 const menu = useMenuUI({ content: 'min-w-44' })
 const item = menuItem({ justify: 'start' })
 const nestedOpen = ref(false)
@@ -272,7 +275,7 @@ function valueLabel(type: ComponentPropertyType, value: string) {
             >
               <button
                 type="button"
-                class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                class="flex min-w-0 flex-1 items-center gap-1.5 text-start"
                 @click="authoring.select(node.id)"
               >
                 <icon-lucide-component class="size-3.5 shrink-0 text-component" />
@@ -293,7 +296,7 @@ function valueLabel(type: ComponentPropertyType, value: string) {
     </PopoverAnchor>
     <PopoverPortal>
       <PopoverContent
-        side="left"
+        :side="startSide"
         align="start"
         :side-offset="8"
         :aria-label="panels.nestedInstances"
@@ -301,7 +304,7 @@ function valueLabel(type: ComponentPropertyType, value: string) {
       >
         <div :class="nestedStyles.header">
           <h3 class="text-xs font-semibold text-surface">{{ panels.nestedInstances }}</h3>
-          <AppButton :aria-label="common.close" class="ml-auto" @click="nestedOpen = false">
+          <AppButton :aria-label="common.close" class="ms-auto" @click="nestedOpen = false">
             <icon-lucide-x class="size-3.5" />
           </AppButton>
         </div>

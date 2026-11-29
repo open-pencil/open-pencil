@@ -1,3 +1,5 @@
+import { appendAll } from '@open-pencil/std/arrays'
+
 import type { EditorCommandId } from '#vue/editor/commands/types'
 import type { useEditorCommands } from '#vue/editor/commands/use'
 import type { MenuActionNode, MenuEntry, MenuSeparatorNode } from '#vue/editor/menu-model/types'
@@ -12,9 +14,10 @@ type CanvasMenuCommand =
   | 'selection.componentSetAction'
   | 'selection.instanceActions'
   | 'selection.iconActions'
-  | 'selection.ungroupWhenGroup'
+  | 'selection.ungroupWhenAvailable'
   | 'selection.moveToPageWhenAvailable'
   | 'selection.arrangeWhenAvailable'
+  | 'selection.thumbnailWhenAvailable'
 
 type CanvasMenuGroup = readonly CanvasMenuCommand[]
 
@@ -43,11 +46,10 @@ const CANVAS_MENU_GROUPS = [
   [
     'selection.group',
     'selection.frameSelection',
-    'selection.ungroupWhenGroup',
+    'selection.ungroupWhenAvailable',
     'selection.wrapInAutoLayout',
     'selection.toggleMask',
     'selection.flatten',
-    'selection.outlineText',
     'selection.outlineStroke'
   ],
   [
@@ -58,6 +60,7 @@ const CANVAS_MENU_GROUPS = [
   ],
   ['selection.toggleVisibility', 'selection.toggleLock'],
   ['selection.flipHorizontal', 'selection.flipVertical'],
+  ['selection.thumbnailWhenAvailable'],
   ['selection.arrangeWhenAvailable']
 ] satisfies readonly CanvasMenuGroup[]
 
@@ -121,6 +124,18 @@ function iconItems({ commandMenuItem, selection }: CanvasMenuOptions): MenuEntry
   return selection.isIcon.value ? [commandMenuItem('selection.detachIcon')] : []
 }
 
+/** Set as thumbnail on a layer that can be one, or Restore default thumbnail on the one that is. */
+function thumbnailItems({ commandMenuItem, selection }: CanvasMenuOptions): MenuEntry[] {
+  switch (selection.thumbnailAction.value) {
+    case 'set':
+      return [commandMenuItem('selection.setAsThumbnail')]
+    case 'restore':
+      return [commandMenuItem('selection.restoreDefaultThumbnail')]
+    default:
+      return []
+  }
+}
+
 function conditionalCommand(command: CanvasMenuCommand, options: CanvasMenuOptions): MenuEntry[] {
   switch (command) {
     case 'selection.moveToPageWhenAvailable':
@@ -135,8 +150,12 @@ function conditionalCommand(command: CanvasMenuCommand, options: CanvasMenuOptio
       return instanceItems(options)
     case 'selection.iconActions':
       return iconItems(options)
-    case 'selection.ungroupWhenGroup':
-      return options.selection.isGroup.value ? [options.commandMenuItem('selection.ungroup')] : []
+    case 'selection.thumbnailWhenAvailable':
+      return thumbnailItems(options)
+    case 'selection.ungroupWhenAvailable':
+      return options.selection.canUngroup.value
+        ? [options.commandMenuItem('selection.ungroup')]
+        : []
     default:
       return [options.commandMenuItem(command)]
   }
@@ -148,7 +167,7 @@ export function buildCanvasContextMenu(options: CanvasMenuOptions): MenuEntry[] 
     const groupEntries = group.flatMap((command) => conditionalCommand(command, options))
     if (groupEntries.length === 0) continue
     if (entries.length > 0) entries.push(separator())
-    entries.push(...groupEntries)
+    appendAll(entries, groupEntries)
   }
   return entries
 }

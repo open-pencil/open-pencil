@@ -58,6 +58,48 @@ describe('toast progress', () => {
     expect(toastDuration(entryAt(1))).toBe(toast.ERROR_TOAST_DURATION)
   })
 
+  test('keeps a save failure until the person dismisses it', () => {
+    toast.error(
+      'Could not save the document',
+      { label: 'Retry save', run: () => undefined },
+      { sticky: true }
+    )
+
+    expect(toastDuration(entryAt())).toBe(0)
+    toast.remove(entryAt().id)
+    expect(toast.toasts.value).toHaveLength(0)
+  })
+
+  test('keeps a sticky failure and its retry when newer messages arrive', () => {
+    toast.error(
+      'Could not save the document',
+      { label: 'Retry save', run: () => undefined },
+      { sticky: true }
+    )
+    for (let index = 0; index < 6; index += 1) toast.info(`Message ${index}`)
+
+    const failure = toast.toasts.value.find(
+      (entry) => entry.message === 'Could not save the document'
+    )
+    expect(failure?.sticky).toBe(true)
+    expect(failure?.action?.label).toBe('Retry save')
+
+    toast.error('Could not save the document')
+    expect(failure?.action?.label).toBe('Retry save')
+  })
+
+  test('shows the newest message even when sticky failures fill the stack', () => {
+    for (let index = 0; index < 5; index += 1)
+      toast.error(`Document ${index} failed`, undefined, { sticky: true, separate: true })
+    toast.info('Exported.')
+    expect(toast.toasts.value.map((entry) => entry.message).at(-1)).toBe('Exported.')
+    toast.info('Copied.')
+    const messages = toast.toasts.value.map((entry) => entry.message)
+    expect(messages.filter((message) => message.endsWith('failed'))).toHaveLength(5)
+    expect(messages.at(-1)).toBe('Copied.')
+    expect(messages).not.toContain('Exported.')
+  })
+
   test('ignores updates to a toast that was trimmed away', () => {
     const dropped = toast.startProgress('First download')
     for (let index = 0; index < 5; index += 1) toast.info(`Message ${index}`)

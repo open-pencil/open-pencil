@@ -117,6 +117,8 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     signal?: AbortSignal
   ): Promise<boolean | null> {
     throwIfAborted(signal)
+    // A page the reader has loaded, or one made here, has nothing to load.
+    if (!isReaderPagePending(ctx.graph, pageId)) return false
     const worker = populationWorker()
     const workerGeneration = populationWorkerGeneration
     const workerResult = worker ? await worker.populate(pageId, signal) : null
@@ -208,6 +210,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     if (previousPageId !== prepared.pageId) {
       ctx.emitEditorEvent('page:changed', prepared.pageId, previousPageId)
     }
+    ctx.emitEditorEvent('page:shown', prepared.pageId)
     ctx.requestRender()
     return true
   }
@@ -267,6 +270,18 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     )
     preparations.set(pageId, preparation)
     return preparation
+  }
+
+  /**
+   * Lays out the page on screen again when what sized its text has changed since, as for a page
+   * shown before any canvas could measure text, which preparing it leaves to the canvas.
+   */
+  function layOutStaleCurrentPage(): void {
+    const pageId = ctx.state.currentPageId
+    if (ctx.graph.getNode(pageId)?.type !== 'CANVAS' || pageLayouts.isCurrent(pageId)) return
+    ctx.graph.applyDerivedLayoutDuring(() => computeAllLayouts(ctx.graph, pageId))
+    pageLayouts.record(pageId)
+    ctx.requestRender()
   }
 
   async function switchPage(pageId: string, options: SwitchPageOptions = {}): Promise<void> {
@@ -351,6 +366,7 @@ export function createPageActions(ctx: EditorContext, drawing?: PageDrawing) {
     preparePage,
     commitPageSwitch,
     switchPage,
+    layOutStaleCurrentPage,
     switchToNextPage: () => switchToAdjacentPage(1),
     switchToPreviousPage: () => switchToAdjacentPage(-1),
     addPage,

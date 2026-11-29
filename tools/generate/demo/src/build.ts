@@ -1,11 +1,12 @@
-import { SkiaRenderer } from '@open-pencil/core/canvas'
+import { createOffscreenRenderer, type SkiaRenderer } from '@open-pencil/core/canvas'
+import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { setPageBackgrounds } from '@open-pencil/core/figma-api'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
-import { initCanvasKit } from '@open-pencil/core/io/formats/raster'
 import { computeAllLayouts, installTextMeasurer } from '@open-pencil/core/layout'
 import { fontManager, prepareGraphFonts } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
+import { setDocumentThumbnail } from '@open-pencil/scene-graph/thumbnail'
 
 import { createTipComponent } from './document/callout'
 import { arrangeChapters, type ChapterContext } from './document/chapters/chapter'
@@ -25,14 +26,17 @@ const INTER_STYLES = ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']
 /** The one page the tour is on. */
 export const PAGE_NAME = 'Tour'
 
-/** A renderer on a 1×1 surface, for measuring text while laying the document out. */
-export async function measuringRenderer() {
-  const ck = await initCanvasKit()
-  const surface = ck.MakeSurface(1, 1)
-  if (!surface) throw new Error('CanvasKit could not create a surface')
-  const renderer = new SkiaRenderer(ck, surface)
-  await renderer.loadFonts()
-  return { ck, renderer }
+/** Runs `job` with a renderer that measures text while the document is laid out, then frees it. */
+export async function withMeasuringRenderer<T>(
+  job: (renderer: SkiaRenderer) => Promise<T>
+): Promise<T> {
+  const renderer = await createOffscreenRenderer(await getCanvasKit())
+  if (!renderer) throw new Error('CanvasKit could not create a surface')
+  try {
+    return await job(renderer)
+  } finally {
+    renderer.destroy()
+  }
 }
 
 /** Runs `build` with Inter loaded and text measured by `renderer`, as demo layout needs. */
@@ -78,7 +82,7 @@ export function buildDemoGraph(renderer: SkiaRenderer): Promise<SceneGraph> {
     // Main components first, so the chapters before them can place instances.
     const parts = await createControlsChapter(context)
     const player = await createSlotsChapter(context, parts)
-    await createHelloChapter(context, player)
+    const hello = await createHelloChapter(context, player)
     await createModesChapter(context, player)
     await createShadersChapter(context)
     await createCodeChapter(context, player)
@@ -89,6 +93,9 @@ export function buildDemoGraph(renderer: SkiaRenderer): Promise<SceneGraph> {
       graph.getChildren(page.id).filter((node) => node.type === 'SECTION')
     )
 
+    // The first chapter is the file's thumbnail, rather than all eight stacked into a strip.
+    setDocumentThumbnail(graph, hello.section.id)
+
     await prepareGraphFonts(graph, [page.id])
     computeAllLayouts(graph, page.id)
     return graph
@@ -97,8 +104,9 @@ export function buildDemoGraph(renderer: SkiaRenderer): Promise<SceneGraph> {
 
 /** The demo document as `.fig` bytes, as `/demo` opens it. */
 export async function buildDemoDocument(): Promise<Uint8Array> {
-  const { ck, renderer } = await measuringRenderer()
-  const graph = await buildDemoGraph(renderer)
-  await drawShaderStills(graph)
-  return exportFigFile(graph, { ck, renderer })
+  return withMeasuringRenderer(async (renderer) => {
+    const graph = await buildDemoGraph(renderer)
+    await drawShaderStills(graph)
+    return exportFigFile(graph, { ck: renderer.ck, renderer })
+  })
 }

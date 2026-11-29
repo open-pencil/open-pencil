@@ -34,7 +34,7 @@ export const UNIT_TEST_GROUPS = {
   fig: ['packages/fig/tests', 'packages/kiwi/tests'],
   mcp: ['packages/mcp/tests'],
   render: ['packages/core/tests/canvas'],
-  'scene-graph': ['packages/scene-graph/tests', 'packages/collab/tests'],
+  'scene-graph': ['packages/std/tests', 'packages/scene-graph/tests', 'packages/collab/tests'],
   vue: ['packages/vue/tests']
 } as const
 
@@ -55,13 +55,15 @@ export const HEAVY_UNIT_TEST_PATTERNS = [
   'packages/core/tests/io/formats/fig/heavy/',
   'packages/core/tests/io/formats/fig/roundtrip/exhaustive.test.ts',
   'packages/core/tests/io/formats/fig/roundtrip/glyph-blob.test.ts',
+  'packages/core/tests/io/formats/fig/roundtrip/instance-size.test.ts',
   'packages/core/tests/io/formats/fig/roundtrip/variables.test.ts',
   'packages/core/tests/io/formats/fig/import/stale-overrides.test.ts',
   'packages/core/tests/io/formats/fig/export/text/basic.test.ts',
   'packages/core/tests/io/formats/fig/export/worker.test.ts',
   'packages/core/tests/io/formats/fig/import/group-reclassify.test.ts',
   'packages/core/tests/layout/auto-layout/text/measurement.test.ts',
-  'packages/core/tests/canvas/cache.test.ts'
+  'packages/core/tests/canvas/cache.test.ts',
+  'packages/fig/tests/crate/heavy/'
 ] as const
 
 export function unitTestGroupNames(): UnitTestGroup[] {

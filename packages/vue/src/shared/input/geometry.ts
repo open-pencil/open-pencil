@@ -1,4 +1,4 @@
-import { resolveEditorProfile, type Editor } from '@open-pencil/core'
+import { canvasRootId, resolveEditorProfile, type Editor } from '@open-pencil/core'
 import {
   HANDLE_HIT_RADIUS,
   LAYER_HIT_PAD,
@@ -15,9 +15,11 @@ import {
   type HandlePosition,
   type SceneGeometry,
   type RotationPreview,
-  type TransformZone
+  type TransformZone,
+  worldRectToScreen
 } from '@open-pencil/core/geometry'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { svgDataURL } from '@open-pencil/scene-graph/images'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
 import moveCursorSVG from '#vue/shared/assets/cursors/move.svg?raw'
@@ -25,7 +27,7 @@ import resizeCursorSVG from '#vue/shared/assets/cursors/resize.svg?raw'
 import rotateCursorSVG from '#vue/shared/assets/cursors/rotate.svg?raw'
 
 /** Figma's four-way cursor over a handle that moves a point, such as a line's end. */
-export const MOVE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(moveCursorSVG)}") 12 12, auto`
+export const MOVE_CURSOR = `url("${svgDataURL(moveCursorSVG)}") 12 12, auto`
 
 export function getPointerCoords(e: MouseEvent, canvas: HTMLCanvasElement | null, editor: Editor) {
   if (!canvas) return { sx: 0, sy: 0, cx: 0, cy: 0 }
@@ -66,7 +68,7 @@ export function hitTestLayerAt(
   const renderer = editor.renderer
   if (!renderer) return null
   const pad = LAYER_HIT_PAD / renderer.zoom
-  const scope = editor.state.currentPageId
+  const scope = canvasRootId(editor.graph, editor.state)
   if (editor.state.enteredContainerId && !editor.graph.getNode(editor.state.enteredContainerId)) {
     editor.state.enteredContainerId = null
   }
@@ -88,12 +90,8 @@ export function getScreenRect(
   panX: number,
   panY: number
 ) {
-  return {
-    x1: absX * zoom + panX,
-    y1: absY * zoom + panY,
-    x2: (absX + w) * zoom + panX,
-    y2: (absY + h) * zoom + panY
-  }
+  const screen = worldRectToScreen({ zoom, panX, panY }, { x: absX, y: absY, width: w, height: h })
+  return { x1: screen.x, y1: screen.y, x2: screen.x + screen.width, y2: screen.y + screen.height }
 }
 
 export function getHandlePositions(
@@ -250,7 +248,7 @@ export function buildRotationCursor(angleDeg: number): string {
       )
       .replace('</svg>', '</g></svg>')
   }
-  cached = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, auto`
+  cached = `url("${svgDataURL(svg)}") 12 12, auto`
   rotationCursorCache.set(key, cached)
   return cached
 }
@@ -277,7 +275,7 @@ export function buildResizeCursor(angleDeg: number): string {
       `<g transform='translate(512 512) rotate(${normalized}) translate(-512 -512)'><path`
     )
     .replace('</svg>', '</g></svg>')
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 12 12, auto`
+  return `url("${svgDataURL(svg)}") 12 12, auto`
 }
 
 /**

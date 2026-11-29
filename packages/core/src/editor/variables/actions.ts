@@ -115,15 +115,15 @@ export function createVariableActions(ctx: EditorContext) {
   }
 
   function getCollections() {
-    return [...ctx.graph.variableCollections.values()]
+    return ctx.graph.getLiveCollections()
   }
 
   function getCollectionCount() {
-    return ctx.graph.variableCollections.size
+    return ctx.graph.getLiveCollections().length
   }
 
   function getVariableCount() {
-    return ctx.graph.variables.size
+    return ctx.graph.getLiveVariables().length
   }
 
   function renameCollection(id: string, newName: string) {
@@ -443,11 +443,6 @@ export function createVariableActions(ctx: EditorContext) {
     return modeId
   }
 
-  function setActiveMode(collectionId: string, modeId: string) {
-    ctx.graph.setActiveMode(collectionId, modeId)
-    refreshVariables(collectionScope(collectionId))
-  }
-
   /**
    * Sets one mode's value. Calls that share a `coalesceKey`, such as the steps of one color picker
    * drag, undo together.
@@ -583,7 +578,6 @@ export function createVariableActions(ctx: EditorContext) {
     removeMode,
     renameMode,
     setDefaultMode,
-    duplicateMode,
-    setActiveMode
+    duplicateMode
   }
 }

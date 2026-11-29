@@ -1,19 +1,31 @@
-import type { Canvas, Path } from 'canvaskit-wasm'
-
+import type { Canvas, Path } from '@open-pencil/canvaskit'
 import type { BlendMode, Effect, SceneNode, Stroke } from '@open-pencil/scene-graph'
-import { blurSigma, drawnBlurRadius } from '@open-pencil/scene-graph/geometry'
+import { nodeHasRadius } from '@open-pencil/scene-graph/corners'
+import {
+  blurSigma,
+  drawnBlurRadius,
+  borderWeights,
+  strokeAlignShare,
+  isWholeArc
+} from '@open-pencil/scene-graph/geometry'
+import { paintShows } from '@open-pencil/scene-graph/paints'
 
-import { setPaintBlendMode } from '#core/canvas/blend'
-import type { SkiaRenderer } from '#core/canvas/renderer'
-import { drawOutline, makeNodeShapePath, nodeHasRadius, withNodeOutline } from '#core/canvas/shapes'
-import { sideStrokeRRects, strokeAlignShare } from '#core/canvas/strokes/sides'
-
-import { fillsCastShadow, paintCastsShadow } from './silhouette'
+import { setPaintBlendMode } from '#core/canvas/blend/modes'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
+import {
+  drawOutline,
+  makeNodeShapePath,
+  unitedOutlinePath,
+  withNodeOutline,
+  type NodeOutline
+} from '#core/canvas/shapes'
+import { sideStrokeRRects } from '#core/canvas/strokes/sides'
+import { fillsCastShadow } from '#core/geometry/shadows'
 
 /** Whether every region of a vector casts a shadow, from its own paints or the layer's. */
 function regionsCastShadow(node: SceneNode): boolean {
   const regions = node.vectorNetwork?.regions ?? []
-  return regions.every((region) => (region.fills ?? node.fills).some(paintCastsShadow))
+  return regions.every((region) => (region.fills ?? node.fills).some(paintShows))
 }
 
 /**
@@ -27,7 +39,7 @@ export function castsFromOwnShape(node: SceneNode): boolean {
     !isPartialArc(node) &&
     regionsCastShadow(node) &&
     fillsCastShadow(node) &&
-    node.strokes.every((stroke) => !paintCastsShadow(stroke) || stroke.align === 'INSIDE')
+    node.strokes.every((stroke) => !paintShows(stroke) || stroke.align === 'INSIDE')
   )
 }
 
@@ -44,7 +56,8 @@ const OUTLINE_SHAPE_TYPES: ReadonlySet<SceneNode['type']> = new Set<SceneNode['t
   'COMPONENT',
   'COMPONENT_SET',
   'INSTANCE',
-  'SECTION'
+  'SECTION',
+  'SLIDE'
 ])
 
 /**
@@ -54,7 +67,7 @@ const OUTLINE_SHAPE_TYPES: ReadonlySet<SceneNode['type']> = new Set<SceneNode['t
 function isPartialArc(node: SceneNode): boolean {
   const arc = node.type === 'ELLIPSE' ? node.arcData : null
   if (!arc) return false
-  return arc.innerRadius > 0 || Math.abs(arc.endingAngle - arc.startingAngle) < 2 * Math.PI - 1e-6
+  return arc.innerRadius > 0 || !isWholeArc(arc)
 }
 
 /** Distances from each side of a rectangle: top, right, bottom, left. */
@@ -89,18 +102,13 @@ function sideOutline([top, right, bottom, left]: Sides, align: Stroke['align']):
  */
 export function regularStrokeOutline(node: SceneNode, spread: number): StrokeOutline | null {
   if (!OUTLINE_SHAPE_TYPES.has(node.type) || isPartialArc(node)) return null
-  const strokes = node.strokes.filter(paintCastsShadow)
+  const strokes = node.strokes.filter(paintShows)
   if (strokes.length === 0) return evenOutline(0, 'INSIDE')
   const [stroke] = strokes
   if (strokes.length > 1 || stroke.dashPattern?.length) return null
   const sharp = node.type !== 'ELLIPSE' && !nodeHasRadius(node)
   if (node.independentStrokeWeights && node.type !== 'ELLIPSE') {
-    const sides: Sides = [
-      node.borderTopWeight,
-      node.borderRightWeight,
-      node.borderBottomWeight,
-      node.borderLeftWeight
-    ]
+    const sides: Sides = borderWeights(node)
     if (sides.every((weight) => weight === sides[0])) return evenOutline(sides[0], stroke.align)
     if (spread !== 0) return evenOutline(node.strokeWeight, stroke.align)
     return sideOutline(sides, stroke.align)
@@ -138,7 +146,8 @@ function drawMaskShadow(
   blendMode: BlendMode | undefined,
   draw: () => void
 ): void {
-  r.auxFill.setColor(r.color4f(effect.color.r, effect.color.g, effect.color.b, effect.color.a))
+  const color = r.renderColor(effect.color)
+  r.auxFill.setColor(r.color4f(color.r, color.g, color.b, color.a))
   r.auxFill.setMaskFilter(r.getCachedMaskBlur(blurSigma(effect.radius)))
   r.auxFill.setImageFilter(null)
   setPaintBlendMode(r, r.auxFill, blendMode)
@@ -163,8 +172,28 @@ export function drawShapeDropShadow(
   blendMode: BlendMode | undefined
 ): void {
   drawMaskShadow(r, canvas, effect, blendMode, () =>
-    withNodeOutline(r, node, (outline) => drawOutline(canvas, outline, r.auxFill), spread)
+    withNodeOutline(
+      r,
+      node,
+      (outline) => drawUnitedOutline(r, canvas, node, outline, spread),
+      spread
+    )
   )
+}
+
+function drawUnitedOutline(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  node: SceneNode,
+  outline: NodeOutline,
+  spread: number
+): void {
+  const united = unitedOutlinePath(r, node, outline, spread)
+  if (!united) {
+    drawOutline(canvas, outline, r.auxFill)
+    return
+  }
+  canvas.drawPath(united, r.auxFill)
 }
 
 /** Whether the stroke reaches past the shape on any side, so it grows the shadow. */
@@ -251,7 +280,8 @@ export function drawShapeInnerShadow(
   isolated = false
 ): void {
   const sp = spread
-  r.auxFill.setColorComponents(effect.color.r, effect.color.g, effect.color.b, effect.color.a)
+  const color = r.renderColor(effect.color)
+  r.auxFill.setColorComponents(color.r, color.g, color.b, color.a)
   r.auxFill.setImageFilter(r.getCachedDecalBlur(blurSigma(effect.radius)))
 
   canvas.save()

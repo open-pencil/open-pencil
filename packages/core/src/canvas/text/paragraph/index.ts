@@ -5,14 +5,19 @@ import type {
   Paragraph,
   ParagraphBuilder,
   TextFontFeatures,
-  TextFontVariations
-} from 'canvaskit-wasm'
-
-import type { SceneNode } from '@open-pencil/scene-graph'
-import { resolveRGBAForPreview } from '@open-pencil/scene-graph/color'
+  TextFontVariations,
+  TextStyle
+} from '@open-pencil/canvaskit'
+import type {
+  CharacterStyleOverride,
+  ColorProfile,
+  SceneNode,
+  TextCase
+} from '@open-pencil/scene-graph'
+import { normalizeColor, toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import { faceStyleKey, type NamedFace } from '@open-pencil/scene-graph/font-style'
 import { rangeFontStyle } from '@open-pencil/scene-graph/shared-styles'
-import { lineHeightPixels, textLengthPixels } from '@open-pencil/scene-graph/text'
+import { lineHeightPixels, styleRunPieces, textLengthPixels } from '@open-pencil/scene-graph/text'
 import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 
 import {
@@ -29,7 +34,8 @@ import { makeParagraphBuilder } from '#core/text/font/collection'
 import {
   drawnFontVariations,
   loadedFace,
-  resolveParagraphFontFamilies
+  resolveParagraphFontFamilies,
+  type LoadedFace
 } from '#core/text/font/families'
 import { fontManager } from '#core/text/font/manager'
 import { laidOutText } from '#core/text/keycap'
@@ -54,20 +60,20 @@ export function buildTruncateOpts(node: ParagraphNode): { maxLines?: number; ell
   return opts
 }
 
-function getParagraphTextAlign(
-  ck: CanvasKit,
-  node: Pick<SceneNode, 'textAlignHorizontal' | 'textDirection' | 'text'>
-) {
-  const direction = resolveNodeTextDirection(node)
+/**
+ * Alignment names a side of the box whatever the direction, as Figma aligns; the last line of
+ * justified text starts where its paragraph reads from.
+ */
+function getParagraphTextAlign(ck: CanvasKit, node: Pick<SceneNode, 'textAlignHorizontal'>) {
   switch (node.textAlignHorizontal) {
     case 'CENTER':
       return ck.TextAlign.Center
     case 'RIGHT':
-      return direction === 'RTL' ? ck.TextAlign.Left : ck.TextAlign.Right
+      return ck.TextAlign.Right
     case 'JUSTIFIED':
       return ck.TextAlign.Justify
     default:
-      return direction === 'RTL' ? ck.TextAlign.Right : ck.TextAlign.Left
+      return ck.TextAlign.Left
   }
 }
 
@@ -85,14 +91,30 @@ export function textFontVariations(
   return merged.map((variation) => ({ axis: variation.axis, value: variation.value }))
 }
 
+/** The features small caps turn on: capitals' small forms too when forced. */
+const SMALL_CAPS_FEATURES: Partial<Record<TextCase, readonly string[]>> = {
+  SMALL_CAPS: ['smcp'],
+  SMALL_CAPS_FORCED: ['smcp', 'c2sc']
+}
+
+/**
+ * The OpenType features a text or range asks for, with the small capitals its case draws, which
+ * the font's own features give, as in Figma.
+ */
 export function textFontFeatures(
-  features: SceneNode['fontFeatures'] | undefined
+  features: SceneNode['fontFeatures'] | undefined,
+  textCase?: TextCase
 ): TextFontFeatures[] | undefined {
-  if (!features || features.length === 0) return undefined
-  return features.map((feature) => ({
+  const own = (features ?? []).map((feature) => ({
     name: feature.tag.toLowerCase(),
     value: feature.enabled ? 1 : 0
   }))
+  const smallCaps = (textCase && SMALL_CAPS_FEATURES[textCase]) ?? []
+  const drawn = [
+    ...own.filter((feature) => !smallCaps.includes(feature.name)),
+    ...smallCaps.map((name) => ({ name, value: 1 }))
+  ]
+  return drawn.length > 0 ? drawn : undefined
 }
 
 /**
@@ -103,12 +125,11 @@ export function textFontFeatures(
  */
 function drawnFontStyle(
   ck: CanvasKit,
-  family: string,
+  loaded: LoadedFace | null,
   weight: number,
-  italic: boolean,
-  style: string
+  italic: boolean
 ): FontStyle {
-  const face = loadedFace(family, weight, italic, style) ?? { weight, italic }
+  const face = loaded ?? { weight, italic }
   return {
     weight: { value: face.weight },
     slant: face.italic ? ck.FontSlant.Italic : ck.FontSlant.Upright
@@ -119,12 +140,47 @@ function drawnFontStyle(
 export function styleRunColor(
   ck: CanvasKit,
   style: SceneNode['styleRuns'][number]['style'],
-  baseColor: Float32Array
+  baseColor: Float32Array,
+  space: ColorProfile
 ): Float32Array {
   const visibleFill = style.fills?.find((fill) => fill.visible && fill.type === 'SOLID')
   if (!visibleFill) return baseColor
-  const color = resolveRGBAForPreview(visibleFill.color).color
+  const color = toExtendedSRGB(normalizeColor(visibleFill.color), space)
   return ck.Color4f(color.r, color.g, color.b, color.a * visibleFill.opacity)
+}
+
+/**
+ * A text style's color. CanvasKit keeps `color` in 8-bit sRGB, which clips a wide-gamut color, and
+ * draws `foregroundColor` with float components, so both carry it; a pushed foreground paint, as
+ * a gradient fill draws with, still takes their place.
+ */
+function textColor(color: Float32Array) {
+  return { color, foregroundColor: color }
+}
+
+/**
+ * What a paragraph's style runs draw in when a pass paints them rather than colours them: the
+ * layer's paint, or a run's own one, over `background`, a clear paint the build deletes.
+ */
+interface RunPaints {
+  layer?: ParagraphPaintStyle
+  range?: ParagraphBuildOptions['rangePaint']
+  background?: Paint
+}
+
+/** Pushes the layer's paint for the whole paragraph, when it has one, and returns the run paints. */
+function pushRunPaints(
+  ck: CanvasKit,
+  builder: ParagraphBuilder,
+  baseTextStyle: TextStyle,
+  { foregroundPaint, rangePaint }: ParagraphBuildOptions
+): RunPaints {
+  if (!foregroundPaint && !rangePaint) return {}
+  const background = new ck.Paint()
+  background.setColor(ck.TRANSPARENT)
+  if (!foregroundPaint) return { range: rangePaint, background }
+  builder.pushPaintStyle(new ck.TextStyle(baseTextStyle), foregroundPaint, background)
+  return { layer: { foreground: foregroundPaint, background }, range: rangePaint, background }
 }
 
 function styleRunLanguage(
@@ -138,15 +194,14 @@ function pushStyleRun(
   r: TextRenderer,
   builder: ParagraphBuilder,
   node: ParagraphNode,
-  run: SceneNode['styleRuns'][number],
+  style: CharacterStyleOverride,
   baseColor: Float32Array,
   baseFontSize: number,
   fontFamilies: (primary: string, face: NamedFace) => string[],
   halfLeading: boolean,
-  paintStyle?: ParagraphPaintStyle
+  paints: RunPaints
 ): void {
   const ck = r.ck
-  const style = run.style
   const runFontSize = style.fontSize ?? baseFontSize
   // A percent follows the run's own font size, as in Figma.
   const runLineHeight = lineHeightPixels(
@@ -162,13 +217,15 @@ function pushStyleRun(
     fontStyle: rangeFontStyle(node, style)
   }
   const runKey = faceStyleKey(runFace)
+  const runLoaded = loadedFace(runFamily, runWeight, runItalic, runKey)
 
+  const runColor = styleRunColor(ck, style, baseColor, r.documentColorSpace ?? 'srgb')
   const textStyle = new ck.TextStyle({
-    color: styleRunColor(ck, style, baseColor),
+    ...textColor(runColor),
     fontFamilies: fontFamilies(runFamily, runFace),
     fontSize: runFontSize,
     locale: styleRunLanguage(style, node),
-    fontStyle: drawnFontStyle(ck, runFamily, runWeight, runItalic, runKey),
+    fontStyle: drawnFontStyle(ck, runLoaded, runWeight, runItalic),
     fontVariations: textFontVariations(
       drawnFontVariations({
         family: runFamily,
@@ -177,15 +234,24 @@ function pushStyleRun(
         style: runKey,
         fontSize: runFontSize,
         variations: style.fontVariations ?? node.fontVariations,
-        opticalSizeFromFontSize: style.opticalSizeFromFontSize ?? node.opticalSizeFromFontSize
+        opticalSizeFromFontSize: style.opticalSizeFromFontSize ?? node.opticalSizeFromFontSize,
+        loaded: runLoaded
       })
     ),
-    fontFeatures: textFontFeatures(style.fontFeatures ?? node.fontFeatures),
+    fontFeatures: textFontFeatures(
+      style.fontFeatures ?? node.fontFeatures,
+      style.textCase ?? node.textCase
+    ),
     letterSpacing: textLengthPixels(style.letterSpacing ?? node.letterSpacing, runFontSize),
     heightMultiplier: runLineHeight ? runLineHeight / runFontSize : undefined,
     halfLeading
   })
-  pushParagraphStyle(builder, textStyle, paintStyle)
+  const own = paints.range?.(style)
+  pushParagraphStyle(
+    builder,
+    textStyle,
+    own && paints.background ? { foreground: own, background: paints.background } : paints.layer
+  )
 }
 
 /** `text[start, end)` in the case each of its characters has. */
@@ -206,30 +272,49 @@ function addStyledRuns(
   baseFontSize: number,
   fontFamilies: (primary: string, face: NamedFace) => string[],
   halfLeading: boolean,
-  paintStyle?: ParagraphPaintStyle
+  paints: RunPaints
 ): void {
   const text = node.text
-  let pos = 0
-
-  for (const run of node.styleRuns) {
-    if (pos < run.start) addParagraphText(builder, node, pos, run.start)
+  // A run that starts or ends inside a surrogate pair moves to its end, as Skia would shape each
+  // half on its own.
+  const boundary = (index: number) => codePointBoundary(text, index)
+  for (const { start, end, style } of styleRunPieces(node.styleRuns, text.length, boundary)) {
+    if (!style) {
+      addParagraphText(builder, node, start, end)
+      continue
+    }
     pushStyleRun(
       r,
       builder,
       node,
-      run,
+      style,
       baseColor,
       baseFontSize,
       fontFamilies,
       halfLeading,
-      paintStyle
+      paints
     )
-    addParagraphText(builder, node, run.start, run.start + run.length)
+    addParagraphText(builder, node, start, end)
     builder.pop()
-    pos = run.start + run.length
   }
+}
 
-  if (pos < text.length) addParagraphText(builder, node, pos, text.length)
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff
+}
+
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff
+}
+
+/** `index`, or the end of the surrogate pair it splits. */
+function codePointBoundary(text: string, index: number): number {
+  const splitsPair =
+    index > 0 &&
+    index < text.length &&
+    isLowSurrogate(text.charCodeAt(index)) &&
+    isHighSurrogate(text.charCodeAt(index - 1))
+  return splitsPair ? index + 1 : index
 }
 
 /** What a paragraph that is one block of a longer text needs beyond its node's own style. */
@@ -253,9 +338,10 @@ export function buildSkParagraph(
   r: TextRenderer,
   node: ParagraphNode,
   color?: Float32Array,
-  { halfLeading = false, foregroundPaint }: ParagraphBuildOptions = {},
+  options: ParagraphBuildOptions = {},
   block: ParagraphBlockOptions = {}
 ): Paragraph {
+  const { halfLeading = false } = options
   const ck = r.ck
   const baseColor = color ?? ck.BLACK
   const baseFontSize = node.fontSize || DEFAULT_FONT_SIZE
@@ -273,32 +359,29 @@ export function buildSkParagraph(
       arabicFallbacks,
       cjkFallbacks
     )
+  const nodeFamily = node.fontFamily || DEFAULT_FONT_FAMILY
   const nodeKey = faceStyleKey(node)
+  const nodeLoaded = loadedFace(nodeFamily, node.fontWeight, node.italic, nodeKey)
 
   const baseTextStyle = {
-    color: baseColor,
-    fontFamilies: fontFamilies(node.fontFamily || DEFAULT_FONT_FAMILY, node),
+    ...textColor(baseColor),
+    fontFamilies: fontFamilies(nodeFamily, node),
     fontSize: baseFontSize,
     locale: node.textLanguage ?? undefined,
-    fontStyle: drawnFontStyle(
-      ck,
-      node.fontFamily || DEFAULT_FONT_FAMILY,
-      node.fontWeight,
-      node.italic,
-      nodeKey
-    ),
+    fontStyle: drawnFontStyle(ck, nodeLoaded, node.fontWeight, node.italic),
     fontVariations: textFontVariations(
       drawnFontVariations({
-        family: node.fontFamily || DEFAULT_FONT_FAMILY,
+        family: nodeFamily,
         weight: node.fontWeight,
         italic: node.italic,
         style: nodeKey,
         fontSize: baseFontSize,
         variations: node.fontVariations,
-        opticalSizeFromFontSize: node.opticalSizeFromFontSize
+        opticalSizeFromFontSize: node.opticalSizeFromFontSize,
+        loaded: nodeLoaded
       })
     ),
-    fontFeatures: textFontFeatures(node.fontFeatures),
+    fontFeatures: textFontFeatures(node.fontFeatures, node.textCase),
     letterSpacing: textLengthPixels(node.letterSpacing, baseFontSize),
     heightMultiplier: baseLineHeight ? baseLineHeight / baseFontSize : undefined,
     halfLeading
@@ -307,40 +390,28 @@ export function buildSkParagraph(
     textAlign: getParagraphTextAlign(ck, node),
     textDirection: textDirection === 'RTL' ? ck.TextDirection.RTL : ck.TextDirection.LTR,
     ...truncateOpts,
-    textStyle: baseTextStyle
+    textStyle: baseTextStyle,
+    // Figma fits and sizes lines by their glyphs, and starts them at their first glyph.
+    trimLetterSpacing: true,
+    applyRoundingHack: false
   })
 
   if (!r.fontProvider) throw new Error('Font provider not initialized')
   const builder = makeParagraphBuilder(ck, paraStyle, r.fontProvider)
 
-  let background: Paint | undefined
+  let paints: RunPaints = {}
   try {
-    let paintStyle: ParagraphPaintStyle | undefined
-    if (foregroundPaint) {
-      background = new ck.Paint()
-      background.setColor(ck.TRANSPARENT)
-      paintStyle = { foreground: foregroundPaint, background }
-      builder.pushPaintStyle(new ck.TextStyle(baseTextStyle), foregroundPaint, background)
-    }
+    paints = pushRunPaints(ck, builder, baseTextStyle, options)
     if (block.firstLineIndent) addFirstLineIndent(ck, builder, block.firstLineIndent)
     if (node.styleRuns.length === 0) {
       addParagraphText(builder, node, 0, node.text.length)
     } else {
-      addStyledRuns(
-        r,
-        builder,
-        node,
-        baseColor,
-        baseFontSize,
-        fontFamilies,
-        halfLeading,
-        paintStyle
-      )
+      addStyledRuns(r, builder, node, baseColor, baseFontSize, fontFamilies, halfLeading, paints)
     }
 
     return builder.build()
   } finally {
     builder.delete()
-    background?.delete()
+    paints.background?.delete()
   }
 }

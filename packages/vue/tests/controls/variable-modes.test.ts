@@ -30,19 +30,59 @@ function setup() {
   graph.createVariable('Gap', 'FLOAT', density.id, 8)
   const bound = { boundVariables: { 'fills/0/color': surface.id } }
   const outer = graph.createNode('FRAME', page, { name: 'Outer', ...bound })
-  const inner = graph.createNode('FRAME', outer.id, { name: 'Inner', ...bound })
+  const inner = graph.createNode('FRAME', outer.id, {
+    name: 'Inner',
+    ...bound
+  })
   const plain = graph.createNode('FRAME', page, { name: 'Plain' })
   const node = (id: string): SceneNode => expectDefined(graph.getNode(id), id)
-  return { editor, graph, page, theme, light, dark, density, outer, inner, plain, node }
+  return {
+    editor,
+    graph,
+    page,
+    theme,
+    light,
+    dark,
+    density,
+    outer,
+    inner,
+    plain,
+    node
+  }
 }
 
 describe('variable mode choices', () => {
-  test('offer the collections with more than one mode that the layers use', () => {
+  test('offer a frame every collection with more than one mode, before anything in it binds one', () => {
     const { editor, theme, outer, plain, node } = setup()
     expect(variableModeChoices(editor, [node(outer.id)]).map((c) => c.collectionId)).toEqual([
       theme.id
     ])
-    expect(variableModeChoices(editor, [node(plain.id)])).toEqual([])
+    expect(variableModeChoices(editor, [node(plain.id)]).map((c) => c.collectionId)).toEqual([
+      theme.id
+    ])
+  })
+
+  test('offer a layer that holds no others only the collections it uses', () => {
+    const { editor, graph, theme, page, node } = setup()
+    const surface = theme.variableIds[0] ?? ''
+    const bound = graph.createNode('RECTANGLE', page, {
+      boundVariables: { 'fills/0/color': surface }
+    })
+    const unbound = graph.createNode('RECTANGLE', page)
+    expect(variableModeChoices(editor, [node(bound.id)]).map((c) => c.collectionId)).toEqual([
+      theme.id
+    ])
+    expect(variableModeChoices(editor, [node(unbound.id)])).toEqual([])
+  })
+
+  test('offer a deleted collection only where its variables are still bound', () => {
+    const { editor, graph, theme, page, outer, plain, node } = setup()
+    graph.addCollection({ ...theme, deleted: true })
+    const offered = (id: string) =>
+      variableModeChoices(editor, [node(id)]).map((c) => c.collectionId)
+    expect(offered(outer.id)).toEqual([theme.id])
+    expect(offered(page)).toEqual([theme.id])
+    expect(offered(plain.id)).toEqual([])
   })
 
   test('offer every collection with more than one mode for a page', () => {
@@ -78,7 +118,9 @@ describe('setting a variable mode', () => {
   test('clearing it restores the inherited mode and keeps other collections', () => {
     const { editor, graph, theme, density, light, dark, outer, node } = setup()
     const densityMode = density.defaultModeId
-    graph.updateNode(outer.id, { variableModes: { [density.id]: densityMode } })
+    graph.updateNode(outer.id, {
+      variableModes: { [density.id]: densityMode }
+    })
     setVariableMode(editor, [node(outer.id)], theme.id, dark)
     setVariableMode(editor, [node(outer.id)], theme.id, null)
     expect(node(outer.id).variableModes).toEqual({ [density.id]: densityMode })

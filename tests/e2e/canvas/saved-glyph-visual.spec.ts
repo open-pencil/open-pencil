@@ -2,8 +2,12 @@ import type { Fill, StyleRun } from '@open-pencil/scene-graph'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import styledGlyphs from '#tests/fixtures/styled-saved-glyphs.json' with { type: 'json' }
+import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+
+/** A family no font provider has, so its text draws only from saved glyphs. */
+const SAVED_ONLY_FONT = 'Unavailable Visual Test Face'
 
 test('saved glyphs remain authoritative with an available font and invalidate on edit', async () => {
   await editor.page.evaluate(() => {
@@ -103,14 +107,93 @@ test('saved glyphs remain authoritative with an available font and invalidate on
 })
 
 /**
+ * A text whose font is missing lays out live in a substitute face when a fill cannot paint its
+ * saved glyphs: a blended style run, or a noise fill over a solid one that still paints them. Its
+ * descenders run past a half-height line box, and the layer at half opacity keeps them whole.
+ */
+test('half-transparent text drawn live in a substitute face keeps its descenders', async () => {
+  await editor.page.evaluate((fontFamily) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('Missing editor')
+    const bytes = new Uint8Array(37)
+    const view = new DataView(bytes.buffer)
+    for (const [index, [command, x, y]] of [
+      [1, 0.1, 0],
+      [2, 0.6, 0],
+      [2, 0.6, 0.7],
+      [2, 0.1, 0.7]
+    ].entries()) {
+      bytes[index * 9] = command
+      view.setFloat32(index * 9 + 1, x, true)
+      view.setFloat32(index * 9 + 5, y, true)
+    }
+    const black: Fill = {
+      type: 'SOLID',
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true
+    }
+    const multiplied: Fill = {
+      type: 'SOLID',
+      color: { r: 0.49, g: 0.23, b: 0.93, a: 1 },
+      opacity: 1,
+      visible: true,
+      blendMode: 'MULTIPLY'
+    }
+    const noise: Fill = {
+      type: 'NOISE',
+      color: { r: 0, g: 0, b: 1, a: 1 },
+      opacity: 1,
+      visible: true,
+      noiseType: 'MONOTONE',
+      density: 0.5
+    }
+    const shared = {
+      y: 100,
+      width: 160,
+      height: 32,
+      text: 'gyp',
+      fontFamily,
+      fontSize: 64,
+      lineHeight: { value: 50, unit: 'PERCENT' as const },
+      opacity: 0.5,
+      derivedTextGlyphs: [0, 1, 2].map((index) => ({
+        commandsBlob: bytes.slice(),
+        x: index * 40,
+        y: 32,
+        fontSize: 64,
+        firstCharacter: index
+      }))
+    }
+    store.graph.createNode('TEXT', store.state.currentPageId, {
+      ...shared,
+      x: 40,
+      fills: [black],
+      styleRuns: [{ start: 0, length: 3, style: { fills: [multiplied] } }]
+    })
+    store.graph.createNode('TEXT', store.state.currentPageId, {
+      ...shared,
+      x: 260,
+      fills: [black, noise]
+    })
+    store.requestRender()
+  }, SAVED_ONLY_FONT)
+  await waitForSettledScene(editor.page)
+  expect(await editor.canvas.screenshotCanvasRegion(440, 140)).toMatchSnapshot(
+    'substitute-face-descenders.png'
+  )
+})
+
+/**
  * Figma saves an emoji as a placeholder square 1 em wide, from 0.07 em below the baseline, with
  * the emoji's code points, and draws the emoji's image over it in its own colours: the text's
  * fill, here a half-transparent red or a gradient, colours the letters and never the emoji. A
  * gradient spans the layer as on a shape. Measured in Figma desktop; the square was drawn in the
  * fill colour before, and gradient text lost its emoji and stretched its gradient by the font size.
+ * The text's font is missing, so it draws from its saved glyphs: loaded text lays out live.
  */
 test('saved emoji glyphs draw the emoji, not their placeholder, in their own colours', async () => {
-  await editor.page.evaluate(() => {
+  await editor.page.evaluate((fontFamily) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Missing editor')
     const outline = (points: [number, number, number][]) => {
@@ -141,7 +224,7 @@ test('saved emoji glyphs draw the emoji, not their placeholder, in their own col
       width: 300,
       height: 80,
       text: 'H🖥️H👍🏽',
-      fontFamily: 'Inter',
+      fontFamily,
       fontSize: 64,
       fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 0.5, visible: true }],
       derivedTextGlyphs: [
@@ -180,7 +263,7 @@ test('saved emoji glyphs draw the emoji, not their placeholder, in their own col
       width: 240,
       height: 80,
       text: 'HH🖥️',
-      fontFamily: 'Inter',
+      fontFamily,
       fontSize: 64,
       fills: [
         {
@@ -217,13 +300,8 @@ test('saved emoji glyphs draw the emoji, not their placeholder, in their own col
       ]
     })
     store.requestRender()
-  })
-  await editor.page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      })
-  )
+  }, SAVED_ONLY_FONT)
+  await waitForSettledScene(editor.page)
   // A missing emoji covers less than the default 1% of the region, so allow only edge noise.
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('saved-emoji-glyphs.png', {
     maxDiffPixels: 500

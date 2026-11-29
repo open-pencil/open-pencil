@@ -8,7 +8,7 @@ export interface EditorToolDef {
 }
 
 export const EDITOR_TOOLS: EditorToolDef[] = [
-  { key: 'SELECT', label: 'Move', shortcut: 'V' },
+  { key: 'SELECT', label: 'Move', shortcut: 'V', flyout: ['SELECT', 'SCALE'] },
   { key: 'FRAME', label: 'Frame', shortcut: 'F', flyout: ['FRAME', 'SECTION'] },
   {
     key: 'RECTANGLE',
@@ -30,6 +30,7 @@ export const EDITOR_TOOLS: EditorToolDef[] = [
 
 export const TOOL_SHORTCUTS: Partial<Record<string, Tool>> = {
   V: 'SELECT',
+  K: 'SCALE',
   F: 'FRAME',
   A: 'FRAME',
   'Shift+S': 'SECTION',
@@ -43,6 +44,11 @@ export const TOOL_SHORTCUTS: Partial<Record<string, Tool>> = {
   C: 'COMMENT',
   I: 'EYEDROPPER'
 }
+
+/** A deck's tool keys: a design's, but Shift+S adds a slide, as in Figma Slides. */
+export const DECK_TOOL_SHORTCUTS: Partial<Record<string, Tool>> = Object.fromEntries(
+  Object.entries(TOOL_SHORTCUTS).filter(([key]) => key !== 'Shift+S')
+)
 
 /**
  * The tools a board offers, as FigJam's toolbar does: moving and panning, sticky notes, shapes,

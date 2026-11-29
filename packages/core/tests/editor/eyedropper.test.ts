@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
-import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
-import type { CanvasKit } from 'canvaskit-wasm'
+import { buildP3BlendCells } from '#core-tests/helpers/display-p3'
 
+import type { CanvasKit } from '@open-pencil/canvaskit'
 import type { Fill, SceneNode } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
-import { SkiaRenderer } from '#core/canvas/renderer'
+import { SkiaRenderer } from '#core/canvas/renderer/skia'
+import { getCanvasKit } from '#core/canvaskit'
 import { createEditor } from '#core/editor/create'
 import {
   applySampledColor,
@@ -17,7 +19,6 @@ import {
 } from '#core/editor/eyedropper'
 import { TOOL_SHORTCUTS } from '#core/editor/tool-registry'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
-import { initCanvasKit } from '#core/io/formats/raster/headless'
 
 function solid(color: Color): Fill {
   return { type: 'SOLID', color, opacity: 1, visible: true }
@@ -33,7 +34,7 @@ describe('sampleSceneColor', () => {
   let renderer: SkiaRenderer
 
   beforeAll(async () => {
-    ck = await initCanvasKit()
+    ck = await getCanvasKit()
     renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1)))
   })
   afterAll(() => renderer.destroy())
@@ -95,6 +96,20 @@ describe('sampleSceneColor', () => {
     expect(Math.abs(r - 128)).toBeLessThanOrEqual(1)
     expect(g).toBe(0)
     expect(Math.abs(b - 128)).toBeLessThanOrEqual(1)
+  })
+
+  test('reads a Display P3 document in its own components, blended as Figma blends them', () => {
+    const editor = createEditor()
+    editor.graph.documentColorSpace = 'display-p3'
+    const pageId = editor.graph.getPages()[0].id
+    for (const { x, y, expected } of buildP3BlendCells(editor.graph, pageId)) {
+      const [r, g, b] = bytes(sampleSceneColor(ck, renderer, editor.graph, pageId, x, y))
+      // Color burn divides, so a level of rounding in what it reads moves it by two.
+      ;[r, g, b].forEach((channel, index) =>
+        expect(Math.abs(channel - expected[index])).toBeLessThanOrEqual(2)
+      )
+    }
+    expect(renderer.documentColorSpace).toBe('srgb')
   })
 
   test('restores the renderer viewport it borrowed', () => {

@@ -1,14 +1,8 @@
-import type { CharacterStyleOverride, SceneNode } from '@open-pencil/scene-graph'
-import { parseFontStyle } from '@open-pencil/scene-graph/font-style'
+import type { CharacterStyleOverride, Fill, SceneNode } from '@open-pencil/scene-graph'
 import { textLengthPixels } from '@open-pencil/scene-graph/text'
 import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 
-import {
-  formatColor,
-  type SVGExportContext,
-  type SVGFontAlias,
-  type SVGFontRequest
-} from '#core/io/formats/svg/defs'
+import { formatColor, resolveFill, type SVGExportContext } from '#core/io/formats/svg/defs'
 import { svg, type SVGNode } from '#core/io/formats/svg/node'
 import { round } from '#core/io/formats/svg/paths'
 import {
@@ -19,15 +13,52 @@ import {
   type SVGFallbackFace
 } from '#core/io/formats/svg/text/lines'
 import { shownText } from '#core/text/case'
-import { drawnFontVariations } from '#core/text/font/families'
-import { textFontFace } from '#core/text/requirements/collect'
+
+type SVGAttrs = Record<string, string | number | undefined>
+
+/**
+ * A range's own fills, which replace the layer's: the first it shows, as the layer's own fill is
+ * written, a gradient or an image on the layer's box as the canvas draws it, and none at all when
+ * they are empty or hidden.
+ */
+function rangeFillAttrs(
+  fills: readonly Fill[],
+  node: SceneNode,
+  ctx: SVGExportContext,
+  parentFillOpacity: number | undefined
+): SVGAttrs {
+  const fill = fills.find((f) => f.visible)
+  if (!fill) return { fill: 'none' }
+  // `fill-opacity` inherits, so an opaque run has to cover a translucent parent.
+  const cover = parentFillOpacity !== undefined ? 1 : undefined
+  if (fill.type !== 'SOLID') {
+    // A paint with nothing to draw, such as an image the file does not hold, draws nothing, as on
+    // the canvas, rather than letting the layer's fill through.
+    const paint = resolveFill(fill, node, ctx, 'layer')
+    if (!paint) return { fill: 'none' }
+    const opacity = round(fill.opacity)
+    return { fill: paint, 'fill-opacity': opacity < 1 ? opacity : cover }
+  }
+  // Paragraphs and saved glyphs draw a run at color.a * opacity. Shapes paint opacity alone.
+  const alpha = round(fill.color.a * fill.opacity)
+  if (ctx.colors.to === 'display-p3') {
+    return {
+      fill: formatColor({ ...fill.color, a: 1 }, alpha, ctx.colors),
+      'fill-opacity': alpha < 1 ? undefined : cover
+    }
+  }
+  return {
+    fill: formatColor(fill.color, 1, ctx.colors),
+    'fill-opacity': alpha < 1 ? alpha : cover
+  }
+}
 
 function styleOverrideToTspanAttrs(
   style: CharacterStyleOverride,
-  colorSpace: 'srgb' | 'display-p3',
+  ctx: SVGExportContext,
   parentFillOpacity: number | undefined,
-  node: Pick<SceneNode, 'fontSize' | 'letterSpacing'>
-): Record<string, string | number | undefined> {
+  node: SceneNode
+): SVGAttrs {
   const attrs: Record<string, string | number | undefined> = {}
   if (style.fontFamily) attrs['font-family'] = style.fontFamily
   if (style.fontSize) attrs['font-size'] = style.fontSize
@@ -47,101 +78,48 @@ function styleOverrideToTspanAttrs(
   }
   if (style.textDecoration === 'UNDERLINE') attrs['text-decoration'] = 'underline'
   if (style.textDecoration === 'STRIKETHROUGH') attrs['text-decoration'] = 'line-through'
-  if (style.fills) {
-    const visibleFill = style.fills.find((f) => f.visible && f.type === 'SOLID')
-    if (visibleFill) {
-      // Paragraphs and saved glyphs draw a run at color.a * opacity. Shapes paint opacity alone.
-      const alpha = round(visibleFill.color.a * visibleFill.opacity)
-      if (colorSpace === 'display-p3') {
-        attrs.fill = formatColor({ ...visibleFill.color, a: 1 }, alpha, colorSpace)
-      } else {
-        attrs.fill = formatColor(visibleFill.color, 1, colorSpace)
-        if (alpha < 1) attrs['fill-opacity'] = alpha
-      }
-      // `fill-opacity` inherits, so an opaque run has to cover a translucent parent.
-      if (alpha >= 1 && parentFillOpacity !== undefined) attrs['fill-opacity'] = 1
-    }
-  }
+  if (style.fills) Object.assign(attrs, rangeFillAttrs(style.fills, node, ctx, parentFillOpacity))
   return attrs
 }
 
-/**
- * Font attributes naming a face's alias, such as the family a PDF embeds its file under, or else
- * the face itself, so text inside an aliased parent does not inherit the alias.
- */
-function aliasedFontAttrs(
-  face: SVGFontRequest,
-  fontAlias: SVGFontAlias
-): Record<string, string | number> {
-  const alias = fontAlias(face)
-  if (alias) return { 'font-family': alias, 'font-weight': 'normal', 'font-style': 'normal' }
-  return {
-    'font-family': face.family,
-    'font-weight': face.weight,
-    'font-style': face.italic ? 'italic' : 'normal'
-  }
-}
-
-/**
- * The font attributes of a span: its face's alias where there is one, otherwise the family of the
- * fallback face that draws it, if any.
- */
-function spanFontAttrs(
-  node: SceneNode,
-  style: CharacterStyleOverride,
-  fallback: SVGFallbackFace | undefined,
-  fontAlias: SVGFontAlias | undefined
-): Record<string, string | number> {
-  if (fontAlias) return aliasedFontAttrs(fontRequest(node, style, fallback), fontAlias)
+/** The family of the fallback face that draws a span's characters, if any. */
+function spanFontAttrs(fallback: SVGFallbackFace | undefined): Record<string, string> {
   return fallback ? { 'font-family': fallback.family } : {}
 }
 
 /**
- * The face a run of `node` is drawn in, or the fallback face that draws its characters instead,
- * with the size and axes its instance follows. A fallback is drawn at the axes the run's own font
- * is drawn at, as the paragraph draws every font it falls back to.
+ * The side of the box a line of unmeasured text stands against: alignment names a side whatever
+ * the direction, as Figma aligns, and justified text, a single line here, starts where it reads
+ * from.
  */
-function fontRequest(
-  node: SceneNode,
-  style: CharacterStyleOverride = {},
-  fallback?: SVGFallbackFace
-): SVGFontRequest {
-  const own: SVGFontRequest = {
-    ...textFontFace(node, style),
-    fontSize: style.fontSize ?? node.fontSize,
-    variations: style.fontVariations ?? node.fontVariations,
-    opticalSizeFromFontSize: style.opticalSizeFromFontSize ?? node.opticalSizeFromFontSize
-  }
-  if (!fallback) return own
-  return {
-    ...own,
-    ...fallback,
-    ...parseFontStyle(fallback.style),
-    variations: drawnFontVariations(own),
-    opticalSizeFromFontSize: false
+function textSide(node: SceneNode, direction: 'LTR' | 'RTL'): 'left' | 'center' | 'right' {
+  switch (node.textAlignHorizontal) {
+    case 'CENTER':
+      return 'center'
+    case 'RIGHT':
+      return 'right'
+    case 'JUSTIFIED':
+      return direction === 'RTL' ? 'right' : 'left'
+    default:
+      return 'left'
   }
 }
 
-function isLogicalTextEnd(node: SceneNode, direction: 'LTR' | 'RTL'): boolean {
-  return (
-    (direction === 'LTR' && node.textAlignHorizontal === 'RIGHT') ||
-    (direction === 'RTL' && node.textAlignHorizontal === 'LEFT')
-  )
-}
-
+/** The anchor that puts the text against its side: an anchor's start is where the text reads from. */
 function textAnchorForNode(
   node: SceneNode,
   direction: 'LTR' | 'RTL'
 ): 'middle' | 'end' | undefined {
-  if (node.textAlignHorizontal === 'CENTER') return 'middle'
-  if (isLogicalTextEnd(node, direction)) return 'end'
-  return undefined
+  const side = textSide(node, direction)
+  if (side === 'center') return 'middle'
+  const startSide = direction === 'RTL' ? 'right' : 'left'
+  return side === startSide ? undefined : 'end'
 }
 
 function textXForNode(node: SceneNode, direction: 'LTR' | 'RTL'): number {
-  if (node.textAlignHorizontal === 'CENTER') return round(node.width / 2)
-  if (isLogicalTextEnd(node, direction)) return round(node.width)
-  return 0
+  const side = textSide(node, direction)
+  if (side === 'center') return round(node.width / 2)
+  return side === 'right' ? round(node.width) : 0
 }
 
 /** Text with no measured layout: explicit newlines on their own baselines, otherwise one line. */
@@ -180,7 +158,7 @@ export function renderTextNode(
   ctx: SVGExportContext,
   fillOpacity?: number
 ): SVGNode {
-  const { colorSpace, textLayout, fontAlias } = ctx
+  const { textLayout } = ctx
   const direction = resolveNodeTextDirection(node)
   const lines = textLayout ? textLayout(node) : null
   const laidOut = lines && lines.length > 0 ? lines : null
@@ -201,12 +179,11 @@ export function renderTextNode(
     direction: direction === 'RTL' && !laidOut ? 'rtl' : undefined,
     'text-anchor': laidOut ? undefined : textAnchorForNode(node, direction),
     'text-decoration': textDecoration,
-    'letter-spacing': letterSpacing ? round(letterSpacing) : undefined,
-    ...(fontAlias ? aliasedFontAttrs(fontRequest(node), fontAlias) : {})
+    'letter-spacing': letterSpacing ? round(letterSpacing) : undefined
   }
   const spanAttrs = (style: CharacterStyleOverride, fallback?: SVGFallbackFace) => ({
-    ...styleOverrideToTspanAttrs(style, colorSpace, fillOpacity, node),
-    ...spanFontAttrs(node, style, fallback, fontAlias)
+    ...styleOverrideToTspanAttrs(style, ctx, fillOpacity, node),
+    ...spanFontAttrs(fallback)
   })
 
   if (laidOut) {

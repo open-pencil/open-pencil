@@ -1,4 +1,4 @@
-import { isEqual, isPlainObject, omit } from 'es-toolkit'
+import { isEqual, omit, pickBy } from 'es-toolkit'
 
 import type {
   FigmaSourcePayload,
@@ -15,13 +15,22 @@ import {
   createSceneMutationImpact,
   recordSceneMutations
 } from '@open-pencil/scene-graph/mutation-impact'
+import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 
 import type { EditorContext } from '#core/editor/types'
 import { computeAllLayouts } from '#core/layout'
 
 import { diffFields, type FieldChanges } from './diff'
-
-type Side = 'before' | 'after'
+import {
+  adoptChanges,
+  adoptRecordChanges,
+  copyRecord,
+  recordChangesOf,
+  restoreRecords,
+  type RecordChange,
+  type RecordCopies,
+  type Side
+} from './records'
 
 /**
  * The fields an edit changed on a layer that exists on both sides. Source metadata is compared
@@ -35,17 +44,18 @@ interface LayerUpdate {
   fig: FieldChanges<FigmaSourcePayload> | null
 }
 
+/**
+ * A layer an edit created or deleted, as its step keeps it: the fields that differ from a new
+ * layer of its type, which `SceneGraph.createNode` fills back in. A layer has some 170 fields and
+ * most hold their defaults, so a step costs what its layers hold rather than every field of each.
+ */
+export type StoredLayer = Partial<SceneNode> &
+  Pick<SceneNode, 'id' | 'type' | 'parentId' | 'childIds'>
+
 /** A parent's children in one state, listed parents first. */
 interface ChildList {
   id: string
   childIds: string[]
-}
-
-/** A variable or collection on each side of an edit; `null` on the side it does not exist. */
-interface RecordChange<T> {
-  id: string
-  before: T | null
-  after: T | null
 }
 
 /**
@@ -60,9 +70,9 @@ export interface DocumentChange {
   /** Pages whose layers the edit changed, laid out again when it is undone or redone. */
   pageIds: string[]
   /** Layers as the edit left them, parents first. */
-  created: SceneNode[]
+  created: StoredLayer[]
   /** Layers as they were before the edit removed them, parents first. */
-  deleted: SceneNode[]
+  deleted: StoredLayer[]
   /** Fields the edit changed on layers that exist in both states, children aside. */
   updated: LayerUpdate[]
   /** Child lists that differ between the states, each side's parents first. */
@@ -150,6 +160,14 @@ function captureNode(node: SceneNode): SceneNode {
   }
 }
 
+/** A copy of `node` that leaves out the fields a new layer of its type starts with. */
+function storeLayer(node: SceneNode): StoredLayer {
+  const defaults = createDefaultNode(() => node.id, node.type)
+  const fields = pickBy(node, (value, key) => !isEqual(value, defaults[key]))
+  const { id, type, parentId, childIds } = node
+  return structuredClone({ ...fields, id, type, parentId, childIds })
+}
+
 /**
  * A layer and its ancestors, nearest first. Like `SceneGraph.closest`, the walk visits at most as
  * many layers as there are, so a parent cycle in bad data cannot hang it.
@@ -187,109 +205,12 @@ function recordLayer(
     change.children.after.push({ id, childIds: [...current.childIds] })
   }
   if (!previous) {
-    if (current) change.created.push(structuredClone(current))
+    if (current) change.created.push(storeLayer(current))
   } else if (!current) {
-    change.deleted.push(structuredClone(previous))
+    change.deleted.push(storeLayer(previous))
   } else {
     const update = diffLayer(id, previous, current)
     if (update) change.updated.push(update)
-  }
-}
-
-/** Restores records in place where they exist, as views may hold them, as atomic tools do. */
-/** Make `target` hold `value` under `id`, or nothing; an existing record is kept and rewritten. */
-export function writeRecord<T extends object>(
-  target: Map<string, T>,
-  id: string,
-  value: T | null
-): void {
-  const existing = target.get(id)
-  if (!value) {
-    target.delete(id)
-  } else if (existing) {
-    for (const key of Object.keys(existing)) {
-      if (!Object.hasOwn(value, key)) Reflect.deleteProperty(existing, key)
-    }
-    Object.assign(existing, structuredClone(value))
-  } else {
-    target.set(id, structuredClone(value))
-  }
-}
-
-function restoreRecords<T extends object>(
-  target: Map<string, T>,
-  changes: RecordChange<T>[],
-  side: Side,
-  willChange: (id: string) => void
-): void {
-  for (const change of changes) {
-    // An edit recording meanwhile, such as an agent's waiting on a download, sees undo's change.
-    willChange(change.id)
-    writeRecord(target, change.id, change[side])
-  }
-}
-
-/** Records of one kind by id as an edit found them: `null` for one it added. */
-type RecordCopies<T> = Map<string, T | null>
-
-function copyRecord<T>(copies: RecordCopies<T>, live: ReadonlyMap<string, T>, id: string): void {
-  if (!copies.has(id)) copies.set(id, structuredClone(live.get(id) ?? null))
-}
-
-function recordChangesOf<T>(
-  copies: ReadonlyMap<string, T | null>,
-  live: ReadonlyMap<string, T>
-): RecordChange<T>[] {
-  return [...copies].flatMap(([id, before]) => {
-    const after = live.get(id) ?? null
-    return isEqual(before, after) ? [] : [{ id, before, after: structuredClone(after) }]
-  })
-}
-
-/**
- * `baseline`, a layer or record as it was before an edit, with what someone else changed on it
- * while the edit waited, from `atPause` to `live`, wherever the edit itself had left it alone:
- * field by field, and one level into fields that map keys to values, such as variable bindings
- * or a variable's values by mode, so independent entries of one field both survive.
- */
-function adoptChanges<T extends object>(baseline: T, atPause: T, live: T, depth = 1): T {
-  const adopted = { ...baseline }
-  for (const key of new Set([...Object.keys(atPause), ...Object.keys(live)])) {
-    const paused: unknown = Reflect.get(atPause, key)
-    const now: unknown = Reflect.get(live, key)
-    const base: unknown = Reflect.get(baseline, key)
-    const pausedHas = Object.hasOwn(atPause, key)
-    const liveHas = Object.hasOwn(live, key)
-    // Nobody else changed the field.
-    if (pausedHas === liveHas && isEqual(paused, now)) continue
-    if (Object.hasOwn(baseline, key) === pausedHas && isEqual(base, paused)) {
-      if (liveHas) Reflect.set(adopted, key, structuredClone(now))
-      else Reflect.deleteProperty(adopted, key)
-    } else if (depth > 0 && isPlainObject(base) && isPlainObject(paused) && isPlainObject(now)) {
-      Reflect.set(adopted, key, adoptChanges(base, paused, now, depth - 1))
-    }
-  }
-  return adopted
-}
-
-/**
- * Takes in the changes someone else made to records while an edit waited: a record the edit had
- * copied starts from its new state wherever the edit left it alone, and one removed meanwhile is
- * no longer the edit's to restore. A record the edit had not copied yet is copied as it is when
- * the edit first changes it.
- */
-function adoptRecordChanges<T extends object>(
-  copies: RecordCopies<T>,
-  atPause: RecordCopies<T>,
-  live: ReadonlyMap<string, T>
-): void {
-  for (const [id, paused] of atPause) {
-    if (!copies.has(id)) continue
-    const copy = copies.get(id) ?? null
-    const now = live.get(id) ?? null
-    if (isEqual(copy, paused)) copies.set(id, structuredClone(now))
-    else if (!now) copies.delete(id)
-    else if (copy && paused) copies.set(id, adoptChanges(copy, paused, now))
   }
 }
 
@@ -518,6 +439,32 @@ export function isEmptyDocumentChange(change: DocumentChange): boolean {
  * holds only part of the document, such as one page, gets the part of the change it has room
  * for.
  */
+/**
+ * Moves the children of `removed` layers that are not removed with them, layers someone else put
+ * there, to the nearest parent that stays, where the outermost removed layer was, keeping their
+ * place on the canvas.
+ */
+function keepOthersLayers(graph: SceneGraph, removed: readonly StoredLayer[]): void {
+  const removedIds = new Set(removed.map((node) => node.id))
+  for (const { id } of removed) {
+    const live = graph.getNode(id)
+    if (!live) continue
+    const others = live.childIds.filter((childId) => !removedIds.has(childId))
+    if (others.length === 0) continue
+    let outermost = live
+    let holder = live.parentId ? graph.getNode(live.parentId) : undefined
+    while (holder && removedIds.has(holder.id)) {
+      outermost = holder
+      holder = holder.parentId ? graph.getNode(holder.parentId) : undefined
+    }
+    if (!holder) continue
+    for (const childId of others) {
+      graph.reparentNode(childId, holder.id)
+      graph.insertChildAt(childId, holder.id, holder.childIds.indexOf(outermost.id))
+    }
+  }
+}
+
 export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, side: Side): void {
   const restored = side === 'before' ? change.deleted : change.created
   const removed = side === 'before' ? change.created : change.deleted
@@ -537,18 +484,24 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
         if (graph.getNode(id)?.childIds[index] !== childId) graph.insertChildAt(childId, id, index)
       }
     }
-    // Layers that survive have moved out of the removed ones by now.
+    // Layers that survive have moved out of the removed ones by now, except ones the edit never
+    // touched, such as a collaborator's put into an agent's frame: those move out here.
+    keepOthersLayers(graph, removed)
     for (const node of removed) graph.deleteNode(node.id)
     for (const update of change.updated) restoreLayer(graph, update, side)
   })
   graph.clearAbsPosCache()
 }
 
-/** Undoes or redoes an edit in the editor, whichever page is on screen. */
+/**
+ * Undoes or redoes an edit in the editor, whichever page is on screen. The selection on that page
+ * is cleared, or becomes `selection` where the edit says what it selects.
+ */
 export function restoreDocumentChange(
   ctx: EditorContext,
   change: DocumentChange,
-  side: Side
+  side: Side,
+  selection?: ReadonlySet<string>
 ): void {
   applyDocumentChange(ctx.graph, change, side)
   const pageIds = new Set(change.pageIds)
@@ -558,7 +511,7 @@ export function restoreDocumentChange(
     if (ctx.graph.getNode(pageId)) computeAllLayouts(ctx.graph, pageId)
   }
   if (pageIds.has(ctx.state.currentPageId)) {
-    ctx.setSelectedIds(new Set())
+    ctx.setSelectedIds(new Set([...(selection ?? [])].filter((id) => ctx.graph.getNode(id))))
     ctx.state.hoveredNodeId = null
   }
   ctx.requestRender()

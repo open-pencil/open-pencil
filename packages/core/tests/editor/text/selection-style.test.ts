@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { expectDefined } from '@open-pencil/test-support/assert'
 import { createEditor } from '@open-pencil/core'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
-import { initCanvasKit } from '@open-pencil/core/io/formats/raster'
+import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import type { Fill } from '@open-pencil/scene-graph'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 const cleanups: (() => void)[] = []
 
@@ -21,7 +21,7 @@ const RED: Fill = {
 
 /** An editor editing "Hello world" with "world" selected. */
 async function editingWorld() {
-  const ck = await initCanvasKit()
+  const ck = await getCanvasKit()
   const surface = expectDefined(ck.MakeSurface(200, 200), 'surface')
   const renderer = new SkiaRenderer(ck, surface)
   const editor = createEditor()
@@ -166,5 +166,31 @@ describe('panel edits to a text layer whose characters a range styled', () => {
     expect(editor.layerChanges(id, { textAlignHorizontal: 'CENTER' })).toEqual({
       textAlignHorizontal: 'CENTER'
     })
+  })
+})
+
+describe('links', () => {
+  const LINK = { type: 'URL' as const, value: 'https://openpencil.dev' }
+
+  test('link the selected characters, and undo the link', async () => {
+    const { editor, id, node } = await editingWorld()
+
+    editor.setTextLink(id, LINK)
+
+    expect(node().styleRuns).toEqual([{ start: 6, length: 5, style: { hyperlink: LINK } }])
+    expect(editor.getTextLink(id)).toEqual(LINK)
+    editor.undoAction()
+    expect(node().styleRuns).toEqual([])
+    expect(editor.getTextLink(id)).toBeNull()
+  })
+
+  test('link the whole text when it is not being edited, and remove the link', async () => {
+    const { editor, id, node } = await editingWorld()
+    editor.commitTextEdit()
+
+    editor.setTextLink(id, LINK)
+    expect(node().styleRuns).toEqual([{ start: 0, length: 11, style: { hyperlink: LINK } }])
+    editor.setTextLink(id, null)
+    expect(editor.getTextLink(id)).toBeNull()
   })
 })

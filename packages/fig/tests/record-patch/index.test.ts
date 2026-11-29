@@ -1,14 +1,19 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { parseFigBuffer, readStreamBytes, writeFigArchive, writeFigContainer } from '#fig/index'
 import {
+  figArchiveRecordInfo,
   figComponentUsePages,
   figRecordPages,
+  patchFigArchive,
   patchFigMessage,
   patchFigRecords
 } from '#fig/record-patch/index'
 import { deflateSync } from 'fflate'
 
 import {
+  createNodeChangesMessage,
+  encodeMessage,
   getCompiledSchema,
   getSchemaBytes,
   initCodec,
@@ -196,6 +201,128 @@ describe('splicing an encoded message', () => {
       'Frame renamed',
       'Renamed again',
       'Added'
+    ])
+  })
+})
+
+describe('writing the patched archive', () => {
+  const PATCH = { records: [], blobs: [], removed: [], replaceVariables: false }
+  const IMAGE = new Uint8Array(64 * 1024).map((_, index) => index % 251)
+  const input = {
+    thumbnailPNG: new Uint8Array([1]),
+    metaJSON: '{"file_name":"Patched"}',
+    images: [{ name: 'images/new', data: new Uint8Array([4, 5, 6]) }]
+  }
+  const document = () =>
+    encodeMessage(
+      createNodeChangesMessage(0, 0, [
+        { guid: guid(0), type: 'DOCUMENT', phase: 'CREATED', name: 'Doc' }
+      ])
+    )
+
+  beforeAll(async () => {
+    await initCodec()
+  })
+
+  test('passes the archive images through as views of it and adds the new ones', async () => {
+    const archive = writeFigArchive({
+      schemaDeflated: deflateSync(getSchemaBytes()),
+      kiwiData: document(),
+      thumbnailPNG: new Uint8Array(),
+      metaJSON: '{}',
+      images: [
+        { name: 'images/kept', data: IMAGE },
+        { name: 'images/new', data: new Uint8Array([7]) }
+      ]
+    })
+    const buffer = archive.slice().buffer
+    const reader = patchFigArchive(buffer, PATCH, input).getReader()
+    const chunks: Uint8Array[] = []
+    for (let next = await reader.read(); !next.done; next = await reader.read()) {
+      chunks.push(next.value)
+    }
+    const written = parseFigBuffer(
+      await new Blob(chunks.map((chunk) => chunk.slice())).arrayBuffer()
+    )
+
+    expect(chunks.some((chunk) => chunk.buffer === buffer)).toBe(true)
+    // An image the archive holds wins over a new one of the same name.
+    expect(Object.fromEntries(written.images)).toEqual({ kept: IMAGE, new: new Uint8Array([7]) })
+    expect(written.metaJSON).toBe(input.metaJSON)
+  })
+
+  test('writes a bare fig-kiwi file as an archive', async () => {
+    const bare = writeFigContainer({
+      schemaDeflated: deflateSync(getSchemaBytes()),
+      dataRaw: document()
+    })
+    const written = parseFigBuffer(
+      (await readStreamBytes(patchFigArchive(bare.slice().buffer, PATCH, input))).buffer
+    )
+
+    expect(written.nodeChanges.map((change) => change.name)).toEqual(['Doc'])
+    expect(written.images).toEqual([['new', new Uint8Array([4, 5, 6])]])
+  })
+})
+
+describe('what the archive tells a save', () => {
+  const paint = (localID: number, extra: Partial<NodeChange>) =>
+    ({
+      guid: guid(localID),
+      type: 'VARIABLE',
+      variableResolvedType: 'PAINT',
+      ...extra
+    }) as NodeChange
+  const info = (extra: Partial<Parameters<typeof figArchiveRecordInfo>[0]>) =>
+    figArchiveRecordInfo({
+      records: [],
+      resources: [],
+      slotContent: [],
+      blobs: [],
+      imageHashes: [],
+      ...extra
+    })
+
+  test('names the variable records the reader leaves out, with the collection each names', () => {
+    const sets = [
+      { guid: guid(3), type: 'VARIABLE_SET', key: 'lib', version: '1' },
+      { guid: guid(4), type: 'VARIABLE_SET', key: 'lib', version: '2' }
+    ] as NodeChange[]
+    const byGuid = paint(5, { variableSetID: { guid: guid(3) } })
+    const byParent = paint(6, { parentIndex: { guid: guid(4), position: '0' } })
+    const byVersion = paint(7, { variableSetID: { assetRef: { key: 'lib', version: '2' } } })
+    const unknown = paint(8, { variableSetID: { assetRef: { key: 'other', version: '1' } } })
+    const color = { guid: guid(9), type: 'VARIABLE', variableResolvedType: 'COLOR' } as NodeChange
+    const { unreadVariables } = info({
+      resources: [...sets, byGuid, byParent, byVersion, unknown, color]
+    })
+    expect(unreadVariables).toEqual([
+      { record: byGuid, collectionId: '1:3' },
+      { record: byParent, collectionId: '1:4' },
+      { record: byVersion, collectionId: '1:4' },
+      { record: unknown }
+    ])
+  })
+
+  test('hands over slot content with the blobs it cites, numbered from the first', () => {
+    const geometry = (index: number) => [{ windingRule: 'NONZERO', commandsBlob: index }]
+    const frame = record(10, 1, { fillGeometry: geometry(4) } as Partial<NodeChange>)
+    const child = record(11, 10, {
+      fillGeometry: geometry(2),
+      strokeGeometry: geometry(4),
+      fillPaints: [{ type: 'IMAGE', image: { dataBlob: 3 } }]
+    } as Partial<NodeChange>)
+    const blobs = [0, 1, 2, 3, 4].map((value) => new Uint8Array([value]))
+    const { slotContent } = info({ slotContent: [frame, child], blobs })
+    expect(slotContent.blobs).toEqual([4, 2, 3].map((value) => new Uint8Array([value])))
+    expect(slotContent.records).toEqual([
+      { ...frame, fillGeometry: geometry(0) },
+      {
+        ...child,
+        fillGeometry: geometry(1),
+        strokeGeometry: geometry(0),
+        fillPaints: [{ type: 'IMAGE', image: { dataBlob: 2 } }]
+      } as NodeChange
     ])
   })
 })

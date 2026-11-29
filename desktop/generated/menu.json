@@ -22,26 +22,17 @@
         "accelerator": "CmdOrCtrl+O"
       },
       {
+        "id": "open-url",
+        "label": "Open from URL…"
+      },
+      {
         "id": "open-recent",
         "label": "Open Recent"
       },
       {
-        "id": "open-tour",
-        "label": "Open the Tour"
-      },
-      {
-        "id": "diagnostics",
-        "label": "Diagnostics…"
-      },
-      {
-        "id": "report-problem",
-        "label": "Report a Problem…",
-        "feature": "reports"
-      },
-      {
-        "id": "support-openpencil",
-        "label": "Support OpenPencil…",
-        "feature": "donation"
+        "id": "place",
+        "label": "Place…",
+        "feature": "document"
       },
       {
         "type": "separator"
@@ -520,10 +511,6 @@
         "accelerator": "Alt+Shift+F"
       },
       {
-        "id": "selection.outlineText",
-        "label": "Outline text"
-      },
-      {
         "id": "selection.outlineStroke",
         "label": "Outline stroke"
       },
@@ -604,6 +591,10 @@
         "id": "text.underline",
         "label": "Underline",
         "accelerator": "CmdOrCtrl+U"
+      },
+      {
+        "id": "text.link",
+        "label": "Add link"
       }
     ]
   },
@@ -728,6 +719,59 @@
             "label": "Network"
           }
         ]
+      }
+    ]
+  },
+  {
+    "label": "Help",
+    "items": [
+      {
+        "id": "help-docs",
+        "label": "OpenPencil Documentation"
+      },
+      {
+        "id": "help-shortcuts",
+        "label": "Keyboard Shortcuts"
+      },
+      {
+        "id": "help-whats-new",
+        "label": "What’s New"
+      },
+      {
+        "id": "open-tour",
+        "label": "Open the Tour"
+      },
+      {
+        "id": "check-updates",
+        "label": "Check for Updates…",
+        "feature": "self-update"
+      },
+      {
+        "type": "separator"
+      },
+      {
+        "id": "report-problem",
+        "label": "Report a Problem…"
+      },
+      {
+        "id": "diagnostics",
+        "label": "Diagnostics…"
+      },
+      {
+        "type": "separator"
+      },
+      {
+        "id": "help-community",
+        "label": "Community on Discord"
+      },
+      {
+        "id": "help-github",
+        "label": "OpenPencil on GitHub"
+      },
+      {
+        "id": "support-openpencil",
+        "label": "Support OpenPencil…",
+        "feature": "donation"
       }
     ]
   }

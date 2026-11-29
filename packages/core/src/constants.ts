@@ -63,6 +63,7 @@ export const DEFAULT_STROKE_MITER_LIMIT = 4
 /** Figma's stroke weight for a node that has not been given one. */
 export const LABEL_FONT_SIZE = 11
 export const SIZE_FONT_SIZE = 10
+export const HUD_FONT_SIZE = 10
 export const VALUE_FONT_SIZE = 11
 
 export const HANDLE_HALF_SIZE = 3
@@ -189,6 +190,13 @@ export const OPEN_PENCIL_MCP_SERVER = 'open-pencil'
  * this chat's agent reached its tools before it sends the prompt.
  */
 export const MCP_CHAT_HEADER = 'x-openpencil-chat'
+
+/**
+ * Request header an app chat sends, set to `1`, for an agent that loads MCP tools only up to a
+ * total schema size: the server keeps their schemas small and provides the `call_mcp_tool` the
+ * agent calls the rest through.
+ */
+export const MCP_DEFERS_TOOLS_HEADER = 'x-openpencil-defers-tools'
 
 export const GOOGLE_FONTS_API_KEY = 'AIzaSyD1tYDR_dUEiV-Tw1vksEhZbUytgKW5pc8'
 

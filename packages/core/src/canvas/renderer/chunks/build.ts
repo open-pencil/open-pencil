@@ -1,11 +1,18 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import { nodeHasRadius, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { isVisibleMask } from '@open-pencil/scene-graph/masks'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 
-import { computeContentBounds, worldNodeVisualBounds } from '#core/canvas/renderer/visual-bounds'
-import { nodeHasRadius, nodeHasSmoothCorners } from '#core/canvas/shapes'
+import {
+  backdropReach,
+  computeContentBounds,
+  worldNodeVisualBounds
+} from '#core/canvas/renderer/visual-bounds'
+import { isFiniteVisualBounds } from '#core/geometry/render-bounds'
 
 export type RenderChunkKind = 'self' | 'subtree'
 
@@ -37,6 +44,11 @@ export interface RenderChunk {
   maxY: number
   nodeCount: number
   estimatedCost: number
+  /**
+   * How far past the chunk's bounds its glass or background blur reads the canvas, in page
+   * units, so a tile it draws into renders that much around itself; 0 for most chunks.
+   */
+  backdropReach: number
 }
 
 export interface RenderChunkBuildStats {
@@ -64,10 +76,47 @@ export function nodeRequiresAtomicChunk(graph: SceneGraph, node: SceneNode): boo
         effect.visible &&
         (effect.type === 'LAYER_BLUR' ||
           effect.type === 'FOREGROUND_BLUR' ||
-          effect.type === 'BACKGROUND_BLUR')
+          effect.type === 'BACKGROUND_BLUR' ||
+          effect.type === 'GLASS' ||
+          // A texture roughens what the layer and its children draw together, and noise grains
+          // only what they cover together.
+          effect.type === 'TEXTURE' ||
+          effect.type === 'NOISE')
     )
-  const hasMasks = node.childIds.some((childId) => graph.getNode(childId)?.isMask === true)
+  const hasMasks = node.childIds.some((childId) => {
+    const child = graph.getNode(childId)
+    return child !== undefined && isVisibleMask(child)
+  })
   return isolated || hasMasks
+}
+
+/**
+ * Whether a change to `node`, inside the subtree chunk rooted at `rootId`, draws only where the
+ * layer itself draws. A mask clips the layers above it, hidden or not, as the change may be what
+ * hid it; a boolean operation draws its result from its operands; a container's shadows and blurs are cast from what its children draw. Under none
+ * of them, the rest of the chunk draws as before, so only the layer's own bounds change.
+ */
+export function changeStaysWithinLayer(
+  graph: SceneGraph,
+  node: SceneNode,
+  rootId: string
+): boolean {
+  if (node.id === rootId || node.isMask) return false
+  const seen = new Set<string>()
+  let parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  while (parent && !seen.has(parent.id)) {
+    seen.add(parent.id)
+    if (
+      parent.type === 'BOOLEAN_OPERATION' ||
+      parent.effects.some((effect) => effect.visible) ||
+      parent.childIds.some((childId) => graph.getNode(childId)?.isMask === true)
+    ) {
+      return false
+    }
+    if (parent.id === rootId) return true
+    parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
+  }
+  return false
 }
 
 export function shouldSplit(graph: SceneGraph, node: SceneNode, descendantCount: number): boolean {
@@ -87,6 +136,18 @@ export function subtreeBounds(graph: SceneGraph, nodeId: string) {
   return computeContentBounds(graph, [nodeId])
 }
 
+export function indexableChunkBounds(
+  graph: SceneGraph,
+  node: SceneNode,
+  kind: RenderChunkKind
+): VisualBounds | null {
+  if (kind === 'subtree') {
+    return subtreeBounds(graph, node.id)
+  }
+  const bounds = worldNodeVisualBounds(graph, node)
+  return isFiniteVisualBounds(bounds) ? bounds : null
+}
+
 /** One walk from the root composes the parent's transform and gathers the clips on the way. */
 export function chunkContext(graph: SceneGraph, node: SceneNode): RenderChunkContext {
   const chain: SceneNode[] = []
@@ -101,7 +162,7 @@ export function chunkContext(graph: SceneGraph, node: SceneNode): RenderChunkCon
   for (let index = chain.length - 1; index >= 0; index--) {
     const ancestor = chain[index]
     matrix = Matrix.multiply(matrix, getNodeLocalMatrix(ancestor))
-    if (!ancestor.clipsContent) continue
+    if (!clipsChildren(ancestor)) continue
     const translated = matrix[0] === 1 && matrix[1] === 0 && matrix[3] === 0 && matrix[4] === 1
     if (translated && !nodeHasRadius(ancestor) && !nodeHasSmoothCorners(ancestor)) {
       const box = {
@@ -172,7 +233,7 @@ export function buildChunks(
     const descendantCount = counts.get(nodeId) ?? 1
     const split = shouldSplit(graph, node, descendantCount)
     const kind: RenderChunkKind = split ? 'self' : 'subtree'
-    const bounds = split ? worldNodeVisualBounds(graph, node) : subtreeBounds(graph, nodeId)
+    const bounds = indexableChunkBounds(graph, node, kind)
     if (bounds) {
       const nodeCount = split ? 1 : descendantCount
       chunks.push({
@@ -186,7 +247,8 @@ export function buildChunks(
         localOrder: position++,
         ...bounds,
         nodeCount,
-        estimatedCost: estimateCost(nodeCount, node)
+        estimatedCost: estimateCost(nodeCount, node),
+        backdropReach: backdropReach(graph, node, !split)
       })
     }
     if (!split) continue

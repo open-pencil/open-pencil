@@ -1,5 +1,3 @@
-import { i18n } from '#vue/i18n/create'
-
 export const commandMessageDefaults = {
   undo: 'Undo',
   redo: 'Redo',
@@ -18,6 +16,8 @@ export const commandMessageDefaults = {
   createInstance: 'Create instance',
   detachInstance: 'Detach instance',
   detachIcon: 'Detach icon',
+  setAsThumbnail: 'Set as thumbnail',
+  restoreDefaultThumbnail: 'Restore default thumbnail',
   goToMainComponent: 'Go to main component',
   addAutoLayout: 'Add auto layout',
   useAsMask: 'Use as mask',
@@ -33,7 +33,6 @@ export const commandMessageDefaults = {
   intersectSelection: 'Intersect selection',
   excludeSelection: 'Exclude selection',
   flattenSelection: 'Flatten',
-  outlineText: 'Outline text',
   outlineStroke: 'Outline stroke',
   booleanOperations: 'Boolean operations',
   flipHorizontal: 'Flip horizontal',
@@ -53,7 +52,6 @@ export const commandMessageDefaults = {
   arrangeRadial: 'Radial map',
   arrangeNetwork: 'Network',
   moveToPage: 'Move to page',
-  setOpacity: 'Set opacity',
   zoomTo50: 'Zoom to 50%',
   zoomTo100: 'Zoom to 100%',
   zoomTo200: 'Zoom to 200%',
@@ -74,5 +72,3 @@ export const commandMessageDefaults = {
   paletteNoCommands: 'No commands found.',
   paletteBack: 'Back'
 } as const
-
-export const commandMessages = i18n('commands', commandMessageDefaults)

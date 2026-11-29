@@ -2,7 +2,7 @@
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
 import { computed, ref } from 'vue'
 
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import {
   displayedToolOutput,
@@ -31,7 +31,7 @@ import { chatToolCardTheme } from './ui'
 
 /** `undone`: the user undid the call's edit, by Undo or the chat's Revert. */
 const { part, undone = false } = defineProps<{ part: ToolCallPart; undone?: boolean }>()
-const { ai } = useI18n()
+const ai = useMessages('ai')
 const ui = chatToolCardTheme()
 
 const state = computed(() => toolCallState(part))
@@ -44,7 +44,7 @@ const webResults = computed(() => toolWebResults(part))
 const nodeIds = computed(() => (state.value === 'pending' ? [] : toolNodeIds(part)))
 const hasInput = computed(() => toolHasInput(part))
 const output = computed(() => displayedToolOutput(part))
-// Error results such as `diff_apply`'s mismatch report stay inspectable next to the alert.
+// Error results such as `apply_patch`'s mismatch report stay inspectable next to the alert.
 const hasOutput = computed(() => output.value !== undefined)
 // Streaming source is worth watching; other pending calls have nothing to show yet.
 const expandable = computed(() => state.value !== 'pending' || source.value !== null)

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { MIXED } from '@open-pencil/vue/controls/node-props'
 import { isStrokeCapValue, useStrokeControls } from '@open-pencil/vue/controls/stroke'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import NumberField from '@/components/inputs/NumberField.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -10,7 +10,7 @@ import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
 const controls = useStrokeControls()
 const { cap, join, miterLimit } = controls
-const { panels } = useI18n()
+const panels = useMessages('panels')
 function setCap(value: string) {
   if (isStrokeCapValue(value)) controls.setCap(value)
 }
@@ -34,7 +34,11 @@ function setJoin(value: string) {
             <icon-lucide-minus v-if="option.value === 'NONE'" class="size-3" />
             <icon-lucide-circle v-else-if="option.value === 'ROUND'" class="size-2.5" />
             <icon-lucide-square v-else-if="option.value === 'SQUARE'" class="size-2.5" />
-            <icon-lucide-arrow-right v-else-if="option.value === 'ARROW_LINES'" class="size-3" />
+            <icon-lucide-arrow-right
+              v-else-if="option.value === 'ARROW_LINES'"
+              data-direction="physical"
+              class="size-3"
+            />
             <icon-lucide-triangle v-else class="size-2.5" />
           </Tip>
         </template>

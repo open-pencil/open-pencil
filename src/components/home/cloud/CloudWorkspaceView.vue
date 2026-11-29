@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useCloudMessages, useCommonMessages, useFileMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { formatStorageBytes } from '@/app/storage/format-bytes'
 import DocumentEntry from '@/components/home/document/DocumentEntry.vue'
@@ -54,9 +54,9 @@ const emit = defineEmits<{
   reviewConflicts: []
 }>()
 
-const t = useCloudMessages()
-const common = useCommonMessages()
-const files = useFileMessages()
+const t = useMessages('cloud/editor')
+const common = useMessages('common')
+const files = useMessages('files')
 const menu = (document: CloudDocumentRow) =>
   canDelete
     ? {
@@ -93,7 +93,7 @@ const metadata = (document: CloudDocumentRow) =>
           <template v-if="usage && usage.totalBytes !== null && usageLabel">
             <AppProgress
               :amount="{ value: usage.usedBytes, max: usage.totalBytes }"
-              :aria-label="t.homeWorkspaceStorage({ usage: usageLabel })"
+              :aria-label="t.homeOwnerStorage({ usage: usageLabel })"
               :ui="{ root: 'w-16' }"
             />
             <span>{{ usageLabel }}</span>

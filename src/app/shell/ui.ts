@@ -3,6 +3,7 @@ import { useEventListener } from '@vueuse/core'
 import { ref, toRaw } from 'vue'
 
 import { RefusedEditError } from '@open-pencil/core'
+import { errorMessage } from '@open-pencil/std/errors'
 
 import { recordRuntimeError } from '@/app/diagnostics'
 import { reportErrorAction } from '@/app/reports/state'
@@ -29,6 +30,10 @@ export interface Toast {
   progress?: ProgressAmount
   /** Measurement text beside the progress bar, formatted by the producing domain. */
   progressLabel?: string
+  /** Keeps the toast until the person dismisses it, for a failure they must act on. */
+  sticky?: boolean
+  /** Never merges with another toast, for one its owner removes or replaces by its ID. */
+  separate?: boolean
 }
 
 export interface ToastPatch {
@@ -58,35 +63,49 @@ let nextId = 0
 let errorHandlersInitialized = false
 
 /** Returns the toast's ID, which `remove` takes, also when it merged into a visible one. */
-function push(message: string, variant: ToastVariant, action?: ToastAction): number {
+function push(
+  message: string,
+  variant: ToastVariant,
+  action?: ToastAction,
+  sticky = false,
+  separate = false
+): number {
   // Dedupe: if the same message+variant is already visible, increment
   // its repeat count instead of stacking a duplicate. Prevents the
   // cascade-on-every-frame failure mode where a single unhealthy
   // event source floods the viewport. Toasts driven by a progress handle
   // are addressed by that handle and must never absorb or merge messages.
-  const existing = toasts.value.find(
-    (t) => t.message === message && t.variant === variant && !t.progress
-  )
+  const existing = separate
+    ? undefined
+    : toasts.value.find(
+        (t) => t.message === message && t.variant === variant && !t.progress && !t.separate
+      )
   if (existing) {
     existing.count += 1
-    existing.action = action
+    if (action || !existing.sticky) existing.action = action
+    if (sticky) existing.sticky = true
     return existing.id
   }
   const id = ++nextId
-  toasts.value.push({ id, message, variant, count: 1, action })
+  toasts.value.push({ id, message, variant, count: 1, action, sticky, separate })
   trim()
   return id
 }
 
 function trim() {
-  if (toasts.value.length > TOAST_STACK_LIMIT) {
-    toasts.value.splice(0, toasts.value.length - TOAST_STACK_LIMIT)
+  // A failure the person must act on stays until they dismiss it, even when newer messages
+  // arrive; ordinary messages give way first, oldest first, but the newest always shows.
+  while (toasts.value.length > TOAST_STACK_LIMIT) {
+    const newest = toasts.value.length - 1
+    const index = toasts.value.findIndex((entry, at) => !entry.sticky && at < newest)
+    if (index === -1) return
+    toasts.value.splice(index, 1)
   }
 }
 
 /** Toast-driven work keeps its toast open until progress clears or the work ends. */
 export function toastDuration(entry: Toast): number {
-  if (entry.progress) return 0
+  if (entry.progress || entry.sticky) return 0
   // A toast that offers an action stays long enough to reach it.
   return entry.variant === 'error' || entry.action ? ERROR_TOAST_DURATION : TOAST_DURATION
 }
@@ -125,12 +144,16 @@ function info(message: string, action?: ToastAction) {
   push(message, 'default', action)
 }
 
-function warning(message: string) {
-  push(message, 'warning')
+function warning(message: string, action?: ToastAction, options?: { sticky?: boolean }): number {
+  return push(message, 'warning', action, options?.sticky)
 }
 
-function error(message: string, action?: ToastAction): number {
-  return push(message, 'error', action)
+function error(
+  message: string,
+  action?: ToastAction,
+  options?: { sticky?: boolean; separate?: boolean }
+): number {
+  return push(message, 'error', action, options?.sticky, options?.separate)
 }
 
 function remove(id: number) {
@@ -167,7 +190,7 @@ function setupGlobalErrorHandler() {
       return
     }
     recordRuntimeError(e.reason, 'rejection')
-    const msg = e.reason instanceof Error ? e.reason.message : String(e.reason)
+    const msg = errorMessage(e.reason)
     error(msg || 'An unexpected error occurred', reportErrorAction(e.reason, 'rejection'))
   })
 }

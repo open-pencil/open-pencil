@@ -1,8 +1,17 @@
-import type { Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
-import { parseCSSNumber, splitCSSValue } from '@open-pencil/scene-graph/css'
+import type { Effect, Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { PILL_RADIUS } from '@open-pencil/scene-graph/corners'
+import {
+  dimension,
+  parseCSSAspectRatio,
+  parseCSSNumber,
+  parseCSSShadows,
+  splitCSSValue
+} from '@open-pencil/scene-graph/css'
+import type { Size } from '@open-pencil/scene-graph/primitives'
+import { maxOf } from '@open-pencil/std/arrays'
 
-import type { DesignStyleDeclaration } from '../types'
-import { colorToFillFromCSS, pickStyle } from './css-values'
+import type { DesignElement, DesignStyleDeclaration } from '../types'
+import { anyCSSColor, colorToFillFromCSS, colorToStrokeFromCSS, pickStyle } from './css-values'
 
 function firstCSSNumber(style: DesignStyleDeclaration, ...properties: string[]): number | null {
   for (const property of properties) {
@@ -16,17 +25,6 @@ export function fillsFromStyle(style: DesignStyleDeclaration, property: string):
   return colorToFillFromCSS(pickStyle(style, property))
 }
 
-function aspectRatioFromCSS(value: string | undefined): number | null {
-  if (!value || value === 'auto') return null
-  const parts = value
-    .split('/')
-    .map((part) => Number.parseFloat(part.trim()))
-    .filter(Number.isFinite)
-  if (parts.length === 1 && parts[0] > 0) return parts[0]
-  if (parts.length === 2 && parts[0] > 0 && parts[1] > 0) return parts[0] / parts[1]
-  return null
-}
-
 export function setNodeBox(node: SceneNode, style: DesignStyleDeclaration): void {
   const width = firstCSSNumber(style, 'width')
   const height = firstCSSNumber(style, 'height')
@@ -34,11 +32,21 @@ export function setNodeBox(node: SceneNode, style: DesignStyleDeclaration): void
   const maxWidth = firstCSSNumber(style, 'max-width')
   const minHeight = firstCSSNumber(style, 'min-height')
   const maxHeight = firstCSSNumber(style, 'max-height')
-  const aspectRatio = aspectRatioFromCSS(pickStyle(style, 'aspect-ratio'))
   if (width !== null) node.width = width
   if (height !== null) node.height = height
-  if (height === null && width !== null && aspectRatio !== null) node.height = width / aspectRatio
-  if (width === null && height !== null && aspectRatio !== null) node.width = height * aspectRatio
+  const aspect = parseCSSAspectRatio(pickStyle(style, 'aspect-ratio'))
+  if (aspect && (width === null) !== (height === null)) {
+    // The ratio sizes the box `box-sizing` names, or the content box beside `auto`.
+    const insets =
+      aspect.auto && pickStyle(style, 'box-sizing')?.trim() === 'border-box'
+        ? contentInsets(style)
+        : { top: 0, right: 0, bottom: 0, left: 0 }
+    const across = insets.left + insets.right
+    const down = insets.top + insets.bottom
+    // Padding and borders wider than the box leave an empty content box, as CSS floors it.
+    if (width !== null) node.height = Math.max(0, width - across) / aspect.ratio + down
+    if (height !== null) node.width = Math.max(0, height - down) * aspect.ratio + across
+  }
   if (minWidth !== null) node.minWidth = minWidth
   if (maxWidth !== null) node.maxWidth = maxWidth
   if (minHeight !== null) node.minHeight = minHeight
@@ -60,24 +68,46 @@ const SHORTHAND_VALUE_INDEX: Record<BorderSide, readonly number[]> = {
   left: [0, 1, 1, 3]
 }
 
-/** A side's own border style, or its value in the `border-style` shorthand. */
-function sideStyle(style: DesignStyleDeclaration, side: BorderSide): string | undefined {
-  const own = pickStyle(style, `border-${side}-style`)
+/** A side's own value, or the side's value in a one- to four-value box shorthand. */
+function sideValue(
+  style: DesignStyleDeclaration,
+  longhand: string,
+  shorthand: string,
+  side: BorderSide
+): string | undefined {
+  const own = pickStyle(style, longhand)
   if (own !== undefined) return own
-  const values = splitCSSValue(pickStyle(style, 'border-style') ?? '')
+  const values = splitCSSValue(pickStyle(style, shorthand) ?? '')
   if (values.length === 0 || values.length > 4) return undefined
   return values[SHORTHAND_VALUE_INDEX[side][values.length - 1]]
 }
 
-/** Whether a side's border is drawn: its style is neither `none`, CSS's default, nor `hidden`. */
+/** A side's own border style, or its value in the `border-style` shorthand. */
+function sideStyle(style: DesignStyleDeclaration, side: BorderSide): string | undefined {
+  return sideValue(style, `border-${side}-style`, 'border-style', side)
+}
+
+/**
+ * Whether a side's border is drawn: its style is neither `none`, CSS's default, nor `hidden`,
+ * and it has a width, as a reset such as `* { border: 0 solid }` styles every side without
+ * drawing any. A side with no width given is drawn, as `border: solid` gives it `medium`.
+ */
 function paints(style: DesignStyleDeclaration, side: BorderSide): boolean {
   const value = sideStyle(style, side)
-  return value !== undefined && value !== 'none' && value !== 'hidden'
+  if (value === undefined || value === 'none' || value === 'hidden') return false
+  const width = parseCSSNumber(sideValue(style, `border-${side}-width`, 'border-width', side))
+  return width === null || width > 0
 }
 
 /** The sides whose borders are drawn, in CSS order. */
 function paintedSides(style: DesignStyleDeclaration): BorderSide[] {
   return BORDER_SIDES.filter((side) => paints(style, side))
+}
+
+/** The property that colors the first side whose border is drawn. */
+export function firstStrokeProperty(style: DesignStyleDeclaration): string | null {
+  const side = paintedSides(style).at(0)
+  return side ? `border-${side}-color` : null
 }
 
 /** The color of the first side whose border is drawn, or the shorthand's. */
@@ -101,13 +131,105 @@ export function strokeWeightFromStyle(style: DesignStyleDeclaration) {
     firstCSSNumber(style, 'border-left-width')
   ].filter((weight): weight is number => weight !== null)
   if (sideWeights.length === 0) return null
-  return Math.max(...sideWeights)
+  return maxOf(sideWeights)
+}
+
+/**
+ * Whether a shadow is a ring around its box, as a focus ring drawn with `box-shadow: 0 0 0 3px`
+ * is: outside it, with a spread and neither an offset nor a blur.
+ */
+export function isRing(effect: Effect): boolean {
+  const { type, offset, radius, spread } = effect
+  return type === 'DROP_SHADOW' && offset.x === 0 && offset.y === 0 && radius === 0 && spread > 0
+}
+
+/**
+ * The shadow of a box that is only a ring, which becomes its outside stroke when the box draws no
+ * border; none when it has other shadows, which an outside stroke would grow, as Figma casts a
+ * shadow from the strokes too.
+ */
+export function ringOf(shadows: readonly Effect[], bordered: boolean): Effect | null {
+  const [ring] = shadows
+  return shadows.length === 1 && isRing(ring) && !bordered ? ring : null
+}
+
+/** CSS's `medium` border width, which a border with a style and no width has. */
+const MEDIUM_BORDER = 3
+
+function borderWidth(style: DesignStyleDeclaration, side: BorderSide): number {
+  const width = sideValue(style, `border-${side}-width`, 'border-width', side)
+  return parseCSSNumber(width) ?? MEDIUM_BORDER
+}
+
+/**
+ * Whether the element's border paints nothing in any mode it was styled in: it has a style and a
+ * width, but is transparent in each, as `border border-transparent` keeps the room for a border
+ * another variant shows.
+ */
+export function hasInvisibleBorder(element: DesignElement, style: DesignStyleDeclaration): boolean {
+  const sides = paintedSides(style)
+  if (sides.length === 0) return false
+  const styles = [style, ...(element.modes ?? []).map((mode) => mode.computedStyle)]
+  return styles.every(
+    (each) =>
+      each !== undefined &&
+      sides.every((side) => {
+        const color = sideValue(each, `border-${side}-color`, 'border-color', side)
+        return anyCSSColor(color)?.a === 0
+      })
+  )
+}
+
+/** Whether the element draws a border in some mode it was styled in. */
+export function drawsBorder(element: DesignElement, style: DesignStyleDeclaration): boolean {
+  return hasBorder(style) && !hasInvisibleBorder(element, style)
+}
+
+/** Adds an invisible border's widths to the padding, as the room CSS gives it inside the box. */
+function padForBorder(node: SceneNode, style: DesignStyleDeclaration): void {
+  const sides = new Set(paintedSides(style))
+  const width = (side: BorderSide) => (sides.has(side) ? borderWidth(style, side) : 0)
+  node.paddingTop += width('top')
+  node.paddingRight += width('right')
+  node.paddingBottom += width('bottom')
+  node.paddingLeft += width('left')
+}
+
+/**
+ * Makes the one ring around a box without a border, as a focus ring is, its outside stroke,
+ * since Figma spreads a shadow only on a filled frame that clips; returns the shadows left.
+ */
+export function applyRing(node: SceneNode, shadows: Effect[], bordered: boolean): Effect[] {
+  const ring = ringOf(shadows, bordered)
+  if (!ring) return shadows
+  const { color, spread: weight } = ring
+  node.strokes = [
+    { type: 'SOLID', color, weight, opacity: color.a, visible: true, align: 'OUTSIDE' }
+  ]
+  return shadows.filter((shadow) => shadow !== ring)
 }
 
 /**
  * Whether the element has a border on any side: a side needs a style other than `none`, its CSS
  * default, or `hidden`, whatever its width and color.
  */
+/** Whether a box draws anything of its own: a background, a border, or a shadow. */
+export function paintsBox(style: DesignStyleDeclaration): boolean {
+  return (
+    fillsFromStyle(style, 'background-color').length > 0 ||
+    (pickStyle(style, 'background-image')?.trim() ?? 'none') !== 'none' ||
+    hasBorder(style) ||
+    parseCSSShadows(pickStyle(style, 'box-shadow'), 'srgb').length > 0
+  )
+}
+
+/** Whether a box clips what it holds: any overflow but `visible` does, on either axis. */
+export function clipsOverflow(style: DesignStyleDeclaration): boolean {
+  return ['overflow', 'overflow-x', 'overflow-y'].some((property) =>
+    splitCSSValue(pickStyle(style, property) ?? 'visible').some((part) => part !== 'visible')
+  )
+}
+
 export function hasBorder(style: DesignStyleDeclaration): boolean {
   return paintedSides(style).length > 0
 }
@@ -138,17 +260,44 @@ export function setBorderWeights(
   )
 }
 
-export function applyCornerRadii(node: SceneNode, style: DesignStyleDeclaration): void {
-  const cornerRadius = firstCSSNumber(style, 'border-radius')
-  const topLeft = firstCSSNumber(style, 'border-top-left-radius')
-  const topRight = firstCSSNumber(style, 'border-top-right-radius')
-  const bottomRight = firstCSSNumber(style, 'border-bottom-right-radius')
-  const bottomLeft = firstCSSNumber(style, 'border-bottom-left-radius')
+/**
+ * A corner's radius in pixels. A percentage is of the box, across and down; a layer has one radius
+ * per corner, so it takes the smaller, which turns `50%` on a square into a circle.
+ */
+function cornerRadiusOf(value: string | undefined, box: Size | undefined): number | null {
+  const first = splitCSSValue(value ?? '').at(0)
+  const percentage = first ? dimension(first) : null
+  if (percentage?.unit === '%' && box) {
+    return (percentage.number / 100) * Math.min(box.width, box.height)
+  }
+  const radius = parseCSSNumber(first)
+  // CSS writes a fully round corner as an infinite radius, which computes to the largest float.
+  return radius === null ? null : Math.min(radius, PILL_RADIUS)
+}
 
-  if (cornerRadius !== null) node.cornerRadius = cornerRadius
-  if (topLeft === null && topRight === null && bottomRight === null && bottomLeft === null) return
+/** Corner radii, a percentage of `box`, the size the element was laid out at. */
+export function applyCornerRadii(
+  node: SceneNode,
+  style: DesignStyleDeclaration,
+  box: Size | undefined
+): void {
+  const radius = (property: string) => cornerRadiusOf(pickStyle(style, property), box)
+  const cornerRadius = radius('border-radius')
+  const topLeft = radius('border-top-left-radius')
+  const topRight = radius('border-top-right-radius')
+  const bottomRight = radius('border-bottom-right-radius')
+  const bottomLeft = radius('border-bottom-left-radius')
 
-  const fallback = cornerRadius ?? 0
+  const corners = [topLeft, topRight, bottomRight, bottomLeft]
+  // A runtime that reports only the longhands, as computed styles do, gives four equal corners
+  // for one radius.
+  const uniform =
+    cornerRadius ??
+    (corners.every((corner) => corner !== null && corner === topLeft) ? topLeft : null)
+  if (uniform !== null) node.cornerRadius = uniform
+  if (corners.every((corner) => corner === null)) return
+
+  const fallback = uniform ?? 0
   node.topLeftRadius = topLeft ?? fallback
   node.topRightRadius = topRight ?? fallback
   node.bottomRightRadius = bottomRight ?? fallback
@@ -190,10 +339,31 @@ export interface ContentInsets {
   left: number
 }
 
+/** The width of each side's border that is drawn; a side whose border is not drawn has none. */
+export function borderWidths(style: DesignStyleDeclaration): ContentInsets {
+  const side = (name: BorderSide) =>
+    paints(style, name)
+      ? (parseCSSNumber(sideValue(style, `border-${name}-width`, 'border-width', name)) ?? 0)
+      : 0
+  return { top: side('top'), right: side('right'), bottom: side('bottom'), left: side('left') }
+}
+
+/**
+ * A cell of a table with collapsed borders holds half of each, the neighbouring cell or the
+ * table the other half (CSS 2.1 §17.6.2).
+ */
+function isCollapsedCell(style: DesignStyleDeclaration): boolean {
+  return (
+    pickStyle(style, 'display')?.trim() === 'table-cell' &&
+    pickStyle(style, 'border-collapse')?.trim() === 'collapse'
+  )
+}
+
 export function contentInsets(style: DesignStyleDeclaration): ContentInsets {
+  const borders = borderWidths(style)
+  const share = isCollapsedCell(style) ? 0.5 : 1
   const side = (name: BorderSide, axis: 'block' | 'inline') =>
-    (firstCSSNumber(style, `padding-${name}`, `padding-${axis}`, 'padding') ?? 0) +
-    (paints(style, name) ? (firstCSSNumber(style, `border-${name}-width`, 'border-width') ?? 0) : 0)
+    paddingOf(style, name, axis) + borders[name] * share
   return {
     top: side('top', 'block'),
     right: side('right', 'inline'),
@@ -212,28 +382,79 @@ function contentBoxExtras(style: DesignStyleDeclaration): { width: number; heigh
   return { width: insets.left + insets.right, height: insets.top + insets.bottom }
 }
 
-/** Explicit sizes count the padding and borders CSS places outside them. */
+/**
+ * Explicit sizes count the padding and borders CSS places outside them, and a border-box size
+ * smaller than its padding and borders grows to hold them, as its content box is at least empty.
+ */
 export function applyBoxSizing(node: SceneNode, style: DesignStyleDeclaration): void {
-  const extras = contentBoxExtras(style)
   const width = firstCSSNumber(style, 'width')
   const height = firstCSSNumber(style, 'height')
   // A size `aspect-ratio` derives from the other is a content size too.
-  const ratio = aspectRatioFromCSS(pickStyle(style, 'aspect-ratio')) !== null
+  const ratio = parseCSSAspectRatio(pickStyle(style, 'aspect-ratio')) !== null
+  const sizedAcross = width !== null || (ratio && height !== null)
+  const sizedDown = height !== null || (ratio && width !== null)
+  if (pickStyle(style, 'box-sizing')?.trim() === 'border-box') {
+    const insets = contentInsets(style)
+    if (sizedAcross) node.width = Math.max(node.width, insets.left + insets.right)
+    if (sizedDown) node.height = Math.max(node.height, insets.top + insets.bottom)
+    return
+  }
+  const extras = contentBoxExtras(style)
   if (extras.width > 0) {
-    if (width !== null || (ratio && height !== null)) node.width += extras.width
+    if (sizedAcross) node.width += extras.width
     if (node.minWidth !== null) node.minWidth += extras.width
     if (node.maxWidth !== null) node.maxWidth += extras.width
   }
   if (extras.height > 0) {
-    if (height !== null || (ratio && width !== null)) node.height += extras.height
+    if (sizedDown) node.height += extras.height
     if (node.minHeight !== null) node.minHeight += extras.height
     if (node.maxHeight !== null) node.maxHeight += extras.height
   }
 }
 
+/** A side's padding: its own, its axis's, or its value in the `padding` shorthand. */
+function paddingOf(style: DesignStyleDeclaration, side: BorderSide, axis: 'block' | 'inline') {
+  return (
+    firstCSSNumber(style, `padding-${side}`, `padding-${axis}`) ??
+    parseCSSNumber(sideValue(style, `padding-${side}`, 'padding', side)) ??
+    0
+  )
+}
+
 export function applyPadding(node: SceneNode, style: DesignStyleDeclaration): void {
-  node.paddingTop = firstCSSNumber(style, 'padding-top', 'padding-block', 'padding') ?? 0
-  node.paddingRight = firstCSSNumber(style, 'padding-right', 'padding-inline', 'padding') ?? 0
-  node.paddingBottom = firstCSSNumber(style, 'padding-bottom', 'padding-block', 'padding') ?? 0
-  node.paddingLeft = firstCSSNumber(style, 'padding-left', 'padding-inline', 'padding') ?? 0
+  node.paddingTop = paddingOf(style, 'top', 'block')
+  node.paddingRight = paddingOf(style, 'right', 'inline')
+  node.paddingBottom = paddingOf(style, 'bottom', 'block')
+  node.paddingLeft = paddingOf(style, 'left', 'inline')
+}
+
+/**
+ * Draws the element's border as an inside stroke that takes room in layout, as a CSS border does,
+ * and returns whether it drew one. A border without a style is not drawn and takes no room; one
+ * transparent in every mode draws nothing and becomes the padding it takes; one a theme colors
+ * in another mode is kept while it is transparent.
+ */
+export function applyBorder(
+  node: SceneNode,
+  element: DesignElement,
+  style: DesignStyleDeclaration
+): boolean {
+  const bordered = drawsBorder(element, style)
+  if (hasBorder(style) && !bordered) padForBorder(node, style)
+  if (!bordered) return false
+  const strokes = colorToStrokeFromCSS(
+    firstStrokeColor(style),
+    strokeWeightFromStyle(style)?.toString(),
+    element.references !== undefined
+  )
+  if (strokes.length === 0) return true
+  const dashPattern = dashPatternFromCSS(style, strokes[0].weight)
+  if (dashPattern.length > 0) {
+    strokes[0].dashPattern = dashPattern
+    node.dashPattern = dashPattern
+  }
+  node.strokes = strokes
+  setBorderWeights(node, style, strokes[0])
+  node.strokesIncludedInLayout = true
+  return true
 }

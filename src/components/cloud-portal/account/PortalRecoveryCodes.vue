@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import { useCloudPortalMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { downloadBlob } from '@/app/document/io/browser'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -18,7 +18,7 @@ import AppDialogRoot from '@/components/ui/dialog/AppDialogRoot.vue'
 const { codes } = defineProps<{ codes: string[] }>()
 const open = defineModel<boolean>('open', { default: false })
 
-const messages = useCloudPortalMessages()
+const messages = useMessages('cloud/portal')
 const saved = ref(false)
 
 function downloadCodes() {
@@ -46,8 +46,8 @@ function downloadCodes() {
       </ul>
       <p v-if="!saved" class="mt-2 text-2xs text-muted">{{ messages.recoveryCodesSaveFirst }}</p>
     </AppDialogBody>
-    <AppDialogFooter :ui="{ footer: 'justify-between' }">
-      <div class="flex items-center gap-1">
+    <AppDialogFooter>
+      <template #start>
         <AppCopyButton
           :value="codes.join('\n')"
           :label="messages.copyCodes"
@@ -59,7 +59,7 @@ function downloadCodes() {
           <template #leading><icon-lucide-download class="size-3.5" /></template>
           {{ messages.downloadCodes }}
         </AppButton>
-      </div>
+      </template>
       <AppButton color="primary" variant="solid" :disabled="!saved" @click="open = false">
         {{ messages.done }}
       </AppButton>

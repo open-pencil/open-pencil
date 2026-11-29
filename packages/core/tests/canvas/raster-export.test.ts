@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, mock, test } from 'bun:test'
 
-import type { Canvas } from 'canvaskit-wasm'
-
+import type { Canvas } from '@open-pencil/canvaskit'
 import { SkiaRenderer } from '@open-pencil/core/canvas'
-import { renderNodesToImage, initCanvasKit } from '@open-pencil/core/io/formats/raster'
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { getCanvasKit } from '@open-pencil/core/canvaskit'
+import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
+import { SceneGraph, type ColorProfile } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -14,7 +14,7 @@ import { NodePathCaches } from '#core/canvas/paths/cache'
 import { renderSceneToCanvas } from '#core/canvas/renderer/pipeline'
 import { prepareSelectionRenderGraph } from '#core/io/formats/raster/render'
 import { extractExportGraph } from '#core/io/subgraph'
-let ck: Awaited<ReturnType<typeof initCanvasKit>>
+let ck: Awaited<ReturnType<typeof getCanvasKit>>
 
 function rectangleCommandsBlob(x: number, y: number, width: number, height: number): Uint8Array {
   const blob = new Uint8Array(1 + 4 * 9 + 1)
@@ -37,7 +37,7 @@ function rectangleCommandsBlob(x: number, y: number, width: number, height: numb
 }
 
 beforeAll(async () => {
-  ck = await initCanvasKit()
+  ck = await getCanvasKit()
 })
 
 describe('raster export', () => {
@@ -47,6 +47,10 @@ describe('raster export', () => {
     graph.createNode('RECTANGLE', page.id)
     const viewport = { x: 1, y: 2, w: 3, h: 4 }
     const renderer = {
+      documentColorSpace: 'srgb' as ColorProfile,
+      useDocumentColorSpace(space: ColorProfile) {
+        this.documentColorSpace = space
+      },
       editingTextId: null,
       invalidateNodePicture: mock(() => undefined),
       viewportImageRendering: true,
@@ -73,6 +77,10 @@ describe('raster export', () => {
     const invalidated: string[] = []
     const seen: Array<string | null> = []
     const renderer = {
+      documentColorSpace: 'srgb' as ColorProfile,
+      useDocumentColorSpace(space: ColorProfile) {
+        this.documentColorSpace = space
+      },
       editingTextId: 'edited' as string | null,
       invalidateNodePicture: mock((id: string) => {
         invalidated.push(id)

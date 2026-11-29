@@ -2,12 +2,15 @@
 import { tv } from 'tailwind-variants'
 import { computed, ref, useTemplateRef } from 'vue'
 
-import { IS_TAURI } from '@open-pencil/core/constants'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
+import { designModelConnection } from '@/app/ai/models'
 import type { AISetupEntry } from '@/app/ai/models/settings/onboarding/dialog'
 import type { OnboardingAccess } from '@/app/ai/models/settings/onboarding/plan'
 import { AI_SETUP_STEPS, useAIOnboarding } from '@/app/ai/models/settings/onboarding/use'
+import { OPENPENCIL_AI_PROVIDER } from '@/app/ai/providers/openpencil/provider'
+import { canRunHostProcesses } from '@/app/tauri/capabilities'
+import { isTauri } from '@/app/tauri/env'
 import SettingsSaveFeedback from '@/components/settings/layout/SettingsSaveFeedback.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogBody, AppDialogFooter, AppDialogHeader } from '@/components/ui/dialog'
@@ -27,7 +30,8 @@ const {
   offersTour = true,
   tourOpening = false,
   tourFailed = false,
-  agentsAvailable = IS_TAURI
+  agentsAvailable = canRunHostProcesses(),
+  subscriptionsAvailable = isTauri()
 } = defineProps<{
   entry: AISetupEntry
   offersTour?: boolean
@@ -36,12 +40,14 @@ const {
   /** The tour could not be opened; the person can try again. */
   tourFailed?: boolean
   agentsAvailable?: boolean
+  subscriptionsAvailable?: boolean
 }>()
 const emit = defineEmits<{ close: []; advanced: []; tour: [] }>()
-const { ai, common } = useI18n()
+const ai = useMessages('ai')
+const common = useMessages('common')
 const styles = tv(theme)()
 
-const onboarding = useAIOnboarding({ agentsAvailable })
+const onboarding = useAIOnboarding({ agentsAvailable, subscriptionsAvailable })
 const {
   answers,
   step,
@@ -57,6 +63,10 @@ const {
 } = onboarding
 const { isRecommended } = roles
 const phase = ref<'welcome' | 'wizard' | 'saved'>(entry === 'welcome' ? 'welcome' : 'wizard')
+// The welcome opens before sign-in, and signing in to Cloud sets AI up while it shows.
+const cloudReady = computed(
+  () => designModelConnection.value?.providerID === OPENPENCIL_AI_PROVIDER
+)
 
 const goals = computed(() => [
   {
@@ -116,13 +126,9 @@ async function finish(): Promise<void> {
 </script>
 
 <template>
-  <AppDialogHeader
-    :heading="header.heading"
-    :description="header.description"
-    :close-label="common.close"
-  >
+  <AppDialogHeader :heading="header.heading" :description="header.description">
     <template #actions>
-      <AppButton v-if="phase === 'wizard'" size="xs" class="mr-1 ml-auto" @click="emit('advanced')">
+      <AppButton v-if="phase === 'wizard'" size="xs" class="me-1 ms-auto" @click="emit('advanced')">
         {{ ai.aiSetupAdvanced }}
       </AppButton>
     </template>
@@ -135,6 +141,7 @@ async function finish(): Promise<void> {
         :offers-tour="offersTour"
         :tour-opening="tourOpening"
         :tour-failed="tourFailed"
+        :cloud-ready="cloudReady"
         @tour="emit('tour')"
       />
 
@@ -158,6 +165,7 @@ async function finish(): Promise<void> {
         <AISetupAccess
           v-model="answers.access"
           :agents-available="agentsAvailable"
+          :subscriptions-available="subscriptionsAvailable"
           :detections="detections"
         />
       </template>
@@ -238,15 +246,20 @@ async function finish(): Promise<void> {
     </div>
   </AppDialogBody>
 
-  <AppDialogFooter :ui="{ footer: 'justify-between' }">
+  <AppDialogFooter>
     <template v-if="phase === 'welcome'">
-      <AppButton variant="outline" @click="emit('close')">{{ ai.aiSetupSkip }}</AppButton>
-      <AppButton color="primary" variant="solid" @click="phase = 'wizard'">
-        {{ ai.aiSetupStart }}
+      <AppButton v-if="cloudReady" color="primary" variant="solid" @click="emit('close')">
+        {{ ai.aiSetupSkip }}
       </AppButton>
+      <template v-else>
+        <AppButton variant="outline" @click="emit('close')">{{ ai.aiSetupSkip }}</AppButton>
+        <AppButton color="primary" variant="solid" @click="phase = 'wizard'">
+          {{ ai.aiSetupStart }}
+        </AppButton>
+      </template>
     </template>
     <template v-else-if="phase === 'saved'">
-      <AppButton class="ml-auto" color="primary" variant="solid" @click="emit('close')">
+      <AppButton color="primary" variant="solid" @click="emit('close')">
         {{ common.done }}
       </AppButton>
     </template>

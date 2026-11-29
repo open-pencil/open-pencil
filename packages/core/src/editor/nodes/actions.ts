@@ -1,9 +1,15 @@
+import { uniq } from 'es-toolkit/array'
 import { pick } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { findInstanceAncestor, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  findInstanceAncestor,
+  instanceOverrideFields,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import { styleDetachmentChanges } from '@open-pencil/scene-graph/shared-styles'
+import { strokeLineChanges } from '@open-pencil/scene-graph/strokes'
 import { regionFillChanges } from '@open-pencil/scene-graph/vector-network'
 
 import {
@@ -28,6 +34,29 @@ export function opacityFromBuffer(buffer: string): number {
   if (!Number.isFinite(n)) return 1
   const percent = buffer.length === 1 ? n * 10 : n
   return Math.min(100, Math.max(0, percent)) / 100
+}
+
+/**
+ * Fields that let layout size a layer: Fill, Hug, stretch, and its limits. Layout writes the size
+ * it gives the layer into its width and height, which a Fixed axis then keeps, so a step that sets
+ * one of these keeps the layer's size from before to give back on undo, as Figma does.
+ */
+const LAYOUT_SIZED_FIELDS = new Set<keyof SceneNode>([
+  'layoutGrow',
+  'layoutAlignSelf',
+  'primaryAxisSizing',
+  'counterAxisSizing',
+  'minWidth',
+  'maxWidth',
+  'minHeight',
+  'maxHeight'
+])
+
+function undoneFields(changes: Partial<SceneNode>): (keyof SceneNode)[] {
+  const keys = Object.keys(changes) as (keyof SceneNode)[]
+  return keys.some((key) => LAYOUT_SIZED_FIELDS.has(key))
+    ? uniq([...keys, 'width', 'height'] as const)
+    : keys
 }
 
 function changesMoreThanModes(changes: Partial<SceneNode>): boolean {
@@ -58,12 +87,14 @@ export function createNodeActions(ctx: EditorContext) {
     // (path text is textAutoResize NONE so they don't collide today).
     const nextChanges = styleDetachmentChanges(node, {
       ...changes,
+      ...strokeLineChanges(node, changes),
       ...regionFillChanges(node, changes),
       ...textAutoResizeChanges(node, changes),
       ...pathTextEditChanges(node, changes)
     })
+    const overridden = instanceOverrideFields(node, nextChanges)
     ctx.graph.updateNode(id, nextChanges)
-    recordInstanceOverride(ctx.graph, id, Object.keys(nextChanges))
+    recordInstanceOverride(ctx.graph, id, overridden)
     runChangedLayout(id, nextChanges)
   }
 
@@ -88,6 +119,7 @@ export function createNodeActions(ctx: EditorContext) {
     // Same ordering rationale as updateNode: reflowed path-text glyphs win.
     const nextChanges = styleDetachmentChanges(node, {
       ...changes,
+      ...strokeLineChanges(node, changes),
       ...regionFillChanges(node, changes),
       ...textAutoResizeChanges(node, changes),
       ...pathTextEditChanges(node, changes)
@@ -96,18 +128,16 @@ export function createNodeActions(ctx: EditorContext) {
     const previousOverrides = owner
       ? cloneInstanceOverrideState(owner.instanceOverrides)
       : undefined
-    const previous = pick(
-      node,
-      Object.keys(nextChanges) as (keyof SceneNode)[]
-    ) as Partial<SceneNode>
+    const previous = pick(node, undoneFields(nextChanges)) as Partial<SceneNode>
+    const overridden = instanceOverrideFields(node, nextChanges)
     ctx.graph.updateNode(id, nextChanges)
-    recordInstanceOverride(ctx.graph, id, Object.keys(nextChanges))
+    recordInstanceOverride(ctx.graph, id, overridden)
     runChangedLayout(id, nextChanges)
     ctx.undo.push({
       label,
       forward: () => {
         ctx.graph.updateNode(id, nextChanges)
-        recordInstanceOverride(ctx.graph, id, Object.keys(nextChanges))
+        recordInstanceOverride(ctx.graph, id, overridden)
         runChangedLayout(id, nextChanges)
       },
       inverse: () => {

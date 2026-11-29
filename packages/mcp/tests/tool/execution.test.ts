@@ -70,7 +70,7 @@ describe('MCP tool execution', () => {
       height: 400,
       name: 'Parent'
     }) as { id: string }
-    const text = findTool('create_shape').execute(api, {
+    const textArgs = {
       type: 'TEXT',
       x: 0,
       y: 0,
@@ -78,7 +78,9 @@ describe('MCP tool execution', () => {
       height: 20,
       parent_id: parent.id,
       name: 'Nested text'
-    }) as { id: string }
+    }
+    await findTool('create_shape').loadFonts(api, textArgs)
+    const text = findTool('create_shape').execute(api, textArgs) as { id: string }
     findTool('create_shape').execute(api, {
       type: 'RECTANGLE',
       x: 0,
@@ -184,7 +186,7 @@ describe('MCP tool execution', () => {
       name: 'Parent'
     }) as { id: string }
 
-    findTool('create_shape').execute(api, {
+    const textArgs = {
       type: 'TEXT',
       x: 0,
       y: 0,
@@ -192,7 +194,9 @@ describe('MCP tool execution', () => {
       height: 30,
       name: 'Child',
       parent_id: parent.id
-    })
+    }
+    await findTool('create_shape').loadFonts(api, textArgs)
+    findTool('create_shape').execute(api, textArgs)
 
     const tree = (await findTool('get_page_tree').execute(api, {})) as PageTreeResult
     const parentNode = expectDefined(
@@ -202,7 +206,7 @@ describe('MCP tool execution', () => {
     expect(parentNode.children).toBeArray()
   })
 
-  test('delete_node removes node', () => {
+  test('delete_nodes removes node', () => {
     const { api } = setup()
     const frame = findTool('create_shape').execute(api, {
       type: 'RECTANGLE',
@@ -212,7 +216,7 @@ describe('MCP tool execution', () => {
       height: 100
     }) as { id: string }
 
-    findTool('delete_node').execute(api, { id: frame.id })
+    findTool('delete_nodes').execute(api, { ids: [frame.id] })
     expect(api.getNodeById(frame.id)).toBeNull()
   })
 
@@ -247,7 +251,7 @@ describe('MCP tool execution', () => {
     expect(result.count).toBe(2)
   })
 
-  test('clone_node duplicates a node', () => {
+  test('clone_nodes duplicates a node', () => {
     const { api } = setup()
     const frame = findTool('create_shape').execute(api, {
       type: 'RECTANGLE',
@@ -257,7 +261,9 @@ describe('MCP tool execution', () => {
       height: 50
     }) as { id: string }
 
-    const clone = findTool('clone_node').execute(api, { id: frame.id }) as { id: string }
+    const {
+      clones: [clone]
+    } = findTool('clone_nodes').execute(api, { ids: [frame.id] }) as { clones: { id: string }[] }
     expect(clone.id).not.toBe(frame.id)
     const clonedNode = expectDefined(api.getNodeById(clone.id), 'cloned node')
     expect(clonedNode.width).toBe(100)

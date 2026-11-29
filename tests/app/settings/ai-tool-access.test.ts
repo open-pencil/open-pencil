@@ -21,15 +21,15 @@ test('AI catalog includes exposed extended tools while preserving compact defaul
   expect(configurableAITools.map((tool) => tool.name)).toEqual(
     ALL_TOOLS.filter((tool) => isToolExposed(tool, 'ai')).map((tool) => tool.name)
   )
-  const defaults = enabledAIToolDefinitions({}).map((tool) => tool.name)
+  const defaults = enabledAIToolDefinitions({}, 'design').map((tool) => tool.name)
   for (const tool of CORE_TOOLS) {
     if (isToolExposed(tool, 'ai')) expect(defaults).toContain(tool.name)
   }
-  expect(defaults).toContain('get_components')
+  expect(defaults).toContain('list_components')
   expect(defaults).toContain('list_libraries')
   expect(defaults).toContain('insert_library_component')
   for (const name of [
-    'get_comments',
+    'list_comments',
     'add_comment',
     'reply_to_comment',
     'resolve_comment',
@@ -38,6 +38,8 @@ test('AI catalog includes exposed extended tools while preserving compact defaul
     'create_variable',
     'set_variable',
     'bind_variable',
+    'set_variable_mode',
+    'get_variable_modes',
     'lint',
     'lint_fix',
     'export_image',
@@ -48,39 +50,47 @@ test('AI catalog includes exposed extended tools while preserving compact defaul
   }
   // Moving the view stays the user's choice.
   expect(defaults).not.toContain('switch_page')
-  expect(defaults).not.toContain('create_component')
-  expect(enabledAIToolDefinitions({ create_component: true }).map((tool) => tool.name)).toContain(
-    'create_component'
-  )
+  expect(defaults).not.toContain('convert_to_components')
   expect(
-    enabledAIToolDefinitions({ get_components: false }).map((tool) => tool.name)
-  ).not.toContain('get_components')
-  expect(enabledAIToolDefinitions({ unknown_tool: true }).map((tool) => tool.name)).not.toContain(
-    'unknown_tool'
-  )
+    enabledAIToolDefinitions({ convert_to_components: true }, 'design').map((tool) => tool.name)
+  ).toContain('convert_to_components')
+  expect(
+    enabledAIToolDefinitions({ list_components: false }, 'design').map((tool) => tool.name)
+  ).not.toContain('list_components')
+  expect(
+    enabledAIToolDefinitions({ unknown_tool: true }, 'design').map((tool) => tool.name)
+  ).not.toContain('unknown_tool')
 })
 
 test('each kind of agent keeps its own permissions through bulk changes and reset', () => {
   aiToolOverrides.value = {}
-  disabledMCPTools.value = ['create_component']
+  disabledMCPTools.value = ['convert_to_components']
   const ai = useToolAccessSettings('ai')
   const mcp = useToolAccessSettings('mcp')
-  expect(ai.disabled.value).toContain('create_component')
-  ai.disabled.value = ai.disabled.value.filter((name) => name !== 'create_component')
-  expect(disabledAITools.value).not.toContain('create_component')
-  expect(disabledMCPTools.value).toEqual(['create_component'])
+  expect(ai.disabled.value).toContain('convert_to_components')
+  ai.disabled.value = ai.disabled.value.filter((name) => name !== 'convert_to_components')
+  expect(disabledAITools.value).not.toContain('convert_to_components')
+  expect(disabledMCPTools.value).toEqual(['convert_to_components'])
   mcp.reset()
   expect(disabledMCPTools.value).toEqual([])
-  expect(disabledAITools.value).not.toContain('create_component')
+  expect(disabledAITools.value).not.toContain('convert_to_components')
   mcp.disabled.value = ['find_nodes']
   ai.reset()
   expect(aiToolOverrides.value).toEqual({})
-  expect(disabledAITools.value).toContain('create_component')
+  expect(disabledAITools.value).toContain('convert_to_components')
   expect(disabledMCPTools.value).toEqual(['find_nodes'])
 })
 
 test('disabling all AI tools is preserved and does not change MCP access', () => {
   const access = useToolAccessSettings('ai')
   access.disabled.value = configurableAITools.map((tool) => tool.name)
-  expect(enabledAIToolDefinitions(aiToolOverrides.value)).toEqual([])
+  expect(enabledAIToolDefinitions(aiToolOverrides.value, 'design')).toEqual([])
+})
+
+test('the slide tools are offered on a deck only, and on by default there', () => {
+  const names = (kind: 'design' | 'board' | 'slides') =>
+    enabledAIToolDefinitions({}, kind).map((tool) => tool.name)
+  expect(names('slides')).toContain('get_deck')
+  expect(names('design')).not.toContain('get_deck')
+  expect(names('board')).not.toContain('get_deck')
 })

@@ -1,5 +1,3 @@
-import type { Hono, TypedResponse } from 'hono'
-import type { BlankEnv, BlankInput, ToSchema } from 'hono/types'
 import * as v from 'valibot'
 
 /**
@@ -37,9 +35,6 @@ export const cloudServicesDiscoverySchema = v.object({
 })
 export type CloudServicesDiscovery = v.InferOutput<typeof cloudServicesDiscoverySchema>
 
-export const cloudBillingDiscoverySchema = v.object({ portalURL: urlSchema })
-export type CloudBillingDiscovery = v.InferOutput<typeof cloudBillingDiscoverySchema>
-
 export const createServicesTokenSchema = v.object({ workspaceId: v.pipe(v.string(), v.uuid()) })
 export type CreateServicesTokenInput = v.InferOutput<typeof createServicesTokenSchema>
 
@@ -59,7 +54,12 @@ export const servicesTokenClaimsSchema = v.object({
   aud: v.literal(CLOUD_SERVICES_TOKEN_AUDIENCE),
   sub: v.pipe(v.string(), v.minLength(1)),
   workspaceId: v.pipe(v.string(), v.uuid()),
-  /** Credits the workspace's plan grants each month; `null` when Cloud sets no allowance. */
+  /**
+   * The account whose credits the request spends: the workspace's owner, whose allowance every
+   * workspace they own shares.
+   */
+  accountId: v.pipe(v.string(), v.minLength(1)),
+  /** Credits the owner's plan grants each month; `null` when Cloud sets no allowance. */
   monthlyCreditAllowance: v.nullable(creditsSchema),
   iat: v.pipe(v.number(), v.integer()),
   exp: v.pipe(v.number(), v.integer())
@@ -81,11 +81,51 @@ export type ChatModel = v.InferOutput<typeof chatModelSchema>
 export const searchPricingSchema = v.object({ creditsPerRequest: creditsSchema })
 export type SearchPricing = v.InferOutput<typeof searchPricingSchema>
 
-export const serviceCatalogSchema = v.object({
-  models: v.array(chatModelSchema),
-  defaultModelID: v.pipe(v.string(), v.minLength(1)),
-  search: v.optional(searchPricingSchema)
+const modelIDSchema = v.pipe(v.string(), v.minLength(1))
+
+/**
+ * The model the service recommends for each of the editor's roles: Design runs the chat, Review
+ * critiques designs, Fast does quick tasks such as naming conversations, and Vision reads images.
+ * An editor signed in to the service with no model of its own yet sets itself up with them, so
+ * nobody has to choose one. Vision `null` recommends none, and the editor leaves it unassigned.
+ */
+export const roleModelsSchema = v.object({
+  design: modelIDSchema,
+  review: modelIDSchema,
+  fast: modelIDSchema,
+  vision: v.nullable(modelIDSchema)
 })
+export type RoleModels = v.InferOutput<typeof roleModelsSchema>
+
+export const serviceCatalogSchema = v.pipe(
+  v.object({
+    models: v.array(chatModelSchema),
+    defaultModelID: modelIDSchema,
+    /**
+     * Absent from a service that predates it, or whose default model can't run the chat. Editors
+     * then use `defaultModelID` for every role, except Vision when that model reads no images,
+     * and set nothing up when it calls no tools.
+     */
+    roleModels: v.optional(roleModelsSchema),
+    search: v.optional(searchPricingSchema)
+  }),
+  // Every recommendation names a model the catalog lists and can do its role: Design and Fast
+  // call tools, and Vision reads images. An editor then never sets up a role it can't run.
+  v.check(({ models, roleModels }) => {
+    if (!roleModels) return true
+    const can = (id: string | null, capability: 'tools' | 'vision' | null) => {
+      if (id === null) return true
+      const model = models.find((candidate) => candidate.id === id)
+      return model !== undefined && (capability === null || model.capabilities[capability])
+    }
+    return (
+      can(roleModels.design, 'tools') &&
+      can(roleModels.review, null) &&
+      can(roleModels.fast, 'tools') &&
+      can(roleModels.vision, 'vision')
+    )
+  }, 'A recommended model is not in the catalog or cannot do its role')
+)
 export type ServiceCatalog = v.InferOutput<typeof serviceCatalogSchema>
 
 export const creditBucketSchema = v.object({
@@ -196,32 +236,14 @@ export const SERVICE_ERROR_STATUS = {
   rate_limited: 429
 } as const satisfies Record<ServiceErrorCode, number>
 
-/** A route's input, and the JSON it answers with a 200. */
-type JSONRoute<
-  Method extends string,
-  Path extends string,
-  Input extends BlankInput,
-  Output
-> = ToSchema<Method, Path, Input, TypedResponse<Output, 200, 'json'>>
-
 /**
- * Every route a service answers besides chat completions, which OpenAI-compatible clients call
- * themselves. Editors build a typed client from it with Hono's `hc`; a service's own app must
- * match it, so the two cannot drift apart.
+ * Whether a bearer token may travel to `url`: over HTTPS, or in the clear only to a loopback
+ * address, for development. Only literal addresses count, since a name such as `localhost` is
+ * whatever the resolver answers. Services and billing tokens act as the account until they expire.
  */
-export type CloudServicesSchema = JSONRoute<
-  'get',
-  typeof CLOUD_SERVICES_API_PATHS.catalog,
-  BlankInput,
-  ServiceCatalog
-> &
-  JSONRoute<'get', typeof CLOUD_SERVICES_API_PATHS.wallet, BlankInput, CreditWallet> &
-  JSONRoute<'get', typeof CLOUD_SERVICES_API_PATHS.usage, { query: UsageQuery }, UsagePage> &
-  JSONRoute<
-    'post',
-    typeof CLOUD_SERVICES_API_PATHS.search,
-    { json: SearchRequestInput },
-    SearchResponse
-  >
-
-export type CloudServicesAPI = Hono<BlankEnv, CloudServicesSchema>
+export function sendsTokenSafely(url: string | URL): boolean {
+  const { protocol, hostname } = new URL(url)
+  if (protocol === 'https:') return true
+  if (protocol !== 'http:') return false
+  return hostname === '[::1]' || /^127(\.\d{1,3}){3}$/.test(hostname)
+}

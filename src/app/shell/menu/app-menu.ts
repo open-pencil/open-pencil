@@ -19,16 +19,14 @@ import type { BuiltinIOFormatId } from '@open-pencil/core/io'
 import { formatShortcutKeys, useEditorCommands } from '@open-pencil/vue/editor/commands'
 import type { MenuEntry } from '@open-pencil/vue/editor/menu-model'
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages, useLocale } from '@open-pencil/vue/i18n'
 import type {
   CommandPaletteGroup,
   CommandPaletteItem
 } from '@open-pencil/vue/primitives/CommandPalette'
 
-import { openTourFromMenu } from '@/app/demo/document'
-import { donate } from '@/app/donation'
+import { createPlaceMenuActions } from '@/app/document/io/place'
 import { useEditorStore } from '@/app/editor/active-store'
-import { openReportDialog } from '@/app/reports/state'
 import { openSettingsDialog } from '@/app/settings/dialog'
 import {
   setCommentsOnCanvas,
@@ -38,8 +36,10 @@ import {
 import { appPreferences } from '@/app/settings/preferences/store'
 import { createSharedEditorMenuActions } from '@/app/shell/menu/actions/editor'
 import { createSelectionMenuActions } from '@/app/shell/menu/actions/selection'
+import { createTabMenuActions } from '@/app/shell/menu/actions/tabs'
 import { visibleMenuEntries } from '@/app/shell/menu/entry'
 import { menuFeatureAvailable } from '@/app/shell/menu/features'
+import { createHelpMenuActions } from '@/app/shell/menu/help'
 import { createSaveMenuActions } from '@/app/shell/menu/save-actions'
 import type {
   AppMenuActionItem,
@@ -50,16 +50,7 @@ import type {
 } from '@/app/shell/menu/schema'
 import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
 import { appMenuShortcut, appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
-import { openFileDialog } from '@/app/shell/menu/use'
 import { useAppTheme } from '@/app/shell/theme'
-import {
-  closeTab,
-  activeTab,
-  createDocumentTab,
-  createTab,
-  openNewFileTab,
-  switchAdjacentTab
-} from '@/app/tabs'
 
 export interface AppMenuGroup {
   label: string
@@ -100,7 +91,9 @@ export function useAppMenu() {
     otherPages,
     moveSelectionToPage
   } = useEditorCommands()
-  const { menu, locale, availableLocales, localeLabels, setLocale } = useI18n()
+  const menu = useMessages('menu')
+  const updates = useMessages('updates')
+  const { locale, availableLocales, localeLabels, setLocale } = useLocale()
   const { theme, setTheme } = useAppTheme()
   const { isMobile } = useViewportKind()
 
@@ -109,10 +102,18 @@ export function useAppMenu() {
     'new-board': 'newBoard',
     'new-tab': 'newTab',
     open: 'open',
+    'open-url': 'openURL',
+    place: 'place',
     'open-tour': 'openTour',
     diagnostics: 'diagnostics',
     'report-problem': 'reportProblem',
     'support-openpencil': 'supportOpenPencil',
+    'help-docs': 'documentation',
+    'help-shortcuts': 'keyboardShortcuts',
+    'help-whats-new': 'whatsNew',
+    'check-updates': 'checkUpdates',
+    'help-community': 'community',
+    'help-github': 'github',
     save: 'save',
     'save-as': 'saveAs',
     'save-to': 'saveTo',
@@ -161,6 +162,7 @@ export function useAppMenu() {
     'text.bold': 'bold',
     'text.italic': 'italic',
     'text.underline': 'underline',
+    'text.link': 'addLink',
     'arrange.align-left': 'arrangeAlignLeft',
     'arrange.align-center': 'arrangeAlignCenter',
     'arrange.align-right': 'arrangeAlignRight',
@@ -184,23 +186,13 @@ export function useAppMenu() {
   }
 
   const actions: Partial<Record<string, () => void>> = {
-    new: () => createTab(),
-    'new-board': () => createDocumentTab('board'),
-    'new-tab': () => openNewFileTab(),
-    open: () => void openFileDialog(),
-    'open-tour': openTourFromMenu,
-    ...createSaveMenuActions(store),
+    ...createTabMenuActions(),
+    ...createSaveMenuActions(),
+    ...createPlaceMenuActions(),
     'export-selection': () => exportSelection('png'),
     ...createSelectionMenuActions(store),
-    close: () => {
-      if (activeTab.value) void closeTab(activeTab.value.id)
-    },
-    'previous-tab': () => switchAdjacentTab(-1),
-    'next-tab': () => switchAdjacentTab(1),
     settings: openSettingsDialog,
-    diagnostics: () => openSettingsDialog('diagnostics'),
-    'report-problem': () => openReportDialog(),
-    'support-openpencil': () => donate('menu'),
+    ...createHelpMenuActions(updates),
     'export-png': () => exportSelection('png'),
     'export-svg': () => exportSelection('svg'),
     'export-pptx': () => exportSelection('pptx'),

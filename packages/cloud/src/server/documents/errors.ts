@@ -6,6 +6,10 @@ export class DocumentNotFoundError extends Error {
 export class DocumentForbiddenError extends Error {
   override readonly name = 'DocumentForbiddenError'
 }
+/** A tool for some kinds of document only, such as the slide tools for decks, met another kind. */
+export class DocumentKindMismatchError extends Error {
+  override readonly name = 'DocumentKindMismatchError'
+}
 /** A save named a base revision the document has moved on from. */
 export class DocumentConflictError extends Error {
   override readonly name = 'DocumentConflictError'
@@ -13,4 +17,11 @@ export class DocumentConflictError extends Error {
 /** An upload is not the file it declared, or no longer one that can land. */
 export class UploadInvalidError extends Error {
   override readonly name = 'UploadInvalidError'
+}
+/**
+ * Destroying a document deleted forever with no grace failed. The failure, its cause, was
+ * reported where cleanup reports; the document is out of Trash, and cleanup tries again.
+ */
+export class DocumentPurgeFailedError extends Error {
+  override readonly name = 'DocumentPurgeFailedError'
 }

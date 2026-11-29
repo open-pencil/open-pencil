@@ -4,8 +4,9 @@ import { detectPlatform } from '@tanstack/hotkeys'
 import { Window } from 'happy-dom'
 import { defineComponent, h } from 'vue'
 
-import { createEditor, type Editor } from '@open-pencil/core'
+import { createDocumentGraph, createEditor, type Editor } from '@open-pencil/core'
 import type { VectorNetwork } from '@open-pencil/scene-graph'
+import { slideRows } from '@open-pencil/scene-graph/slides'
 import { createTestRenderer, hostNode } from '@open-pencil/test-support/vue/renderer'
 
 import { provideEditor } from '#vue/editor/context'
@@ -126,6 +127,18 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('SELECT')
   })
 
+  test('Shift+S adds a slide in a deck and picks the Section tool in a design', () => {
+    const editor = mountKeyboard()
+    press('KeyS', { key: 'S', shiftKey: true })
+    expect(editor.state.activeTool).toBe('SECTION')
+    editor.setTool('SELECT')
+    editor.replaceGraph(createDocumentGraph('slides', 'light'))
+    const before = slideRows(editor.graph, editor.state.currentPageId).flat().length
+    expect(press('KeyS', { key: 'S', shiftKey: true })).toBe(true)
+    expect(slideRows(editor.graph, editor.state.currentPageId).flat()).toHaveLength(before + 1)
+    expect(editor.state.activeTool).toBe('SELECT')
+  })
+
   test('holds the hand while Space is down and gives the tool back on release', () => {
     const editor = mountKeyboard()
     press('KeyP')
@@ -188,14 +201,13 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.nodeEditState?.nodeId).toBe(vector.id)
   })
 
-  test("runs the host's keys and its Escape first", () => {
+  test("runs the host's keys, and its key on an editor key before the editor's", () => {
     const ran: string[] = []
     const editor = mountKeyboard({
-      shortcuts: [{ id: 'save', keys: 'Mod+S', run: () => ran.push('save') }],
-      onEscape: () => {
-        ran.push('escape')
-        return true
-      }
+      shortcuts: [
+        { id: 'save', keys: 'Mod+S', run: () => ran.push('save') },
+        { id: 'host-escape', keys: 'Escape', run: () => ran.push('escape') }
+      ]
     })
     const rect = editor.createShape('RECTANGLE', 0, 0, 40, 40)
     editor.select([rect])
@@ -203,6 +215,61 @@ describe('useEditorKeyboard', () => {
     press('Escape')
     expect(ran).toEqual(['save', 'escape'])
     expect(editor.state.selectedIds.has(rect)).toBe(true)
+  })
+
+  test("a host key that declines leaves the key to the editor's", () => {
+    let popoverOpen = true
+    const editor = mountKeyboard({
+      shortcuts: [
+        {
+          id: 'close-popover',
+          keys: 'Escape',
+          run: () => {
+            if (!popoverOpen) return false
+            popoverOpen = false
+          }
+        }
+      ]
+    })
+    const rect = editor.createShape('RECTANGLE', 0, 0, 40, 40)
+    editor.select([rect])
+    press('Escape')
+    expect([popoverOpen, editor.state.selectedIds.has(rect)]).toEqual([false, true])
+    press('Escape')
+    expect(editor.state.selectedIds.size).toBe(0)
+  })
+
+  test('a host Escape goes before the pen, which keeps its points when it declines', () => {
+    let drawing = true
+    const editor = mountKeyboard({
+      shortcuts: [
+        {
+          id: 'start-over',
+          keys: 'Escape',
+          run: () => {
+            if (!drawing) return false
+            editor.penCancel()
+          }
+        }
+      ]
+    })
+    editor.setTool('PEN')
+    editor.penAddVertex(0, 0)
+    editor.penAddVertex(40, 0)
+    press('Escape')
+    expect([
+      editor.state.penState,
+      editor.graph.getChildren(editor.state.currentPageId).length
+    ]).toEqual([null, 0])
+    drawing = false
+    editor.setTool('PEN')
+    editor.penAddVertex(0, 0)
+    editor.penAddVertex(40, 0)
+    press('Escape')
+    expect([
+      editor.state.penState,
+      editor.graph.getChildren(editor.state.currentPageId).length
+    ]).toEqual([null, 1])
   })
 
   test('leaves keys typed into a text field to the field', () => {
@@ -217,14 +284,68 @@ describe('useEditorKeyboard', () => {
     input.remove()
   })
 
-  test('a host key that replaces an editor key carries its own view and history rules', () => {
+  test('leaves keys pressed in an open menu to the menu, and takes them once it is closing', () => {
+    const editor = mountKeyboard()
+    const menu = dom.document.createElement('div')
+    menu.setAttribute('role', 'menu')
+    menu.setAttribute('data-state', 'open')
+    menu.tabIndex = -1
+    dom.document.body.appendChild(menu)
+    const pressInMenu = () =>
+      menu.dispatchEvent(
+        new dom.KeyboardEvent('keydown', {
+          code: 'KeyR',
+          key: 'r',
+          bubbles: true,
+          cancelable: true
+        })
+      )
+
+    pressInMenu()
+    expect(editor.state.activeTool).toBe('SELECT')
+
+    menu.setAttribute('data-state', 'closed')
+    pressInMenu()
+    expect(editor.state.activeTool).toBe('RECTANGLE')
+    menu.remove()
+  })
+
+  test('keeps a key it takes from the item of a closing menu, which would act on it too', () => {
+    const editor = mountKeyboard()
+    const menu = dom.document.createElement('div')
+    menu.setAttribute('role', 'menu')
+    menu.setAttribute('data-state', 'closed')
+    const item = dom.document.createElement('div')
+    item.setAttribute('role', 'menuitem')
+    menu.appendChild(item)
+    dom.document.body.appendChild(menu)
+    const itemKeys: string[] = []
+    item.addEventListener('keydown', (event) => {
+      if (event instanceof dom.KeyboardEvent) itemKeys.push(event.key)
+    })
+    const pressInItem = (code: string, key: string) =>
+      item.dispatchEvent(
+        new dom.KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true })
+      )
+
+    pressInItem('KeyR', 'r')
+    pressInItem('KeyQ', 'q')
+    // X arms a connector only on a board; in a design file it is the menu's.
+    pressInItem('KeyX', 'x')
+
+    expect(editor.state.activeTool).toBe('RECTANGLE')
+    expect(itemKeys).toEqual(['q', 'x'])
+    menu.remove()
+  })
+
+  test("a host key on an editor key carries its own view rules, and the editor's runs where it can't", () => {
     const ran: string[] = []
     const editor = mountKeyboard({
       shortcuts: [{ id: 'host-escape', keys: 'Escape', run: () => ran.push('escape') }]
     })
     editor.startPlay()
     press('Escape')
-    expect(ran).toEqual([])
+    expect([ran, editor.state.canvasView.id]).toEqual([[], 'edit'])
   })
 
   test('keeps still while the host says another editor has the keys', () => {
@@ -312,6 +433,17 @@ describe('useEditorKeyboard', () => {
 
     press('KeyZ', mod())
     expect(editor.state.nodeEditState?.segments[0]?.tangentStart).toEqual({ x: 0, y: 0 })
+  })
+
+  test("a global host key runs while text is edited and stops the browser's own action", () => {
+    const ran: string[] = []
+    const editor = mountKeyboard({
+      shortcuts: [{ id: 'host-save', keys: 'Mod+S', run: () => ran.push('save'), global: true }]
+    })
+    const text = editor.createShape('TEXT', 0, 0, 100, 20)
+    editor.state.editingTextId = text
+    expect(press('KeyS', mod())).toBe(true)
+    expect(ran).toEqual(['save'])
   })
 
   test("a preview leaves Space to its controls and still stops the browser's own Save", () => {

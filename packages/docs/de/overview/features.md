@@ -12,7 +12,7 @@ OpenPencil öffnet und speichert `.fig`-Dateien direkt. Import und Export verwen
 - **Zeichenstift:** Vektornetzwerke statt einfacher Pfade, Bézierkurven mit Tangentengriffen.
 - **Text:** Bearbeitung direkt auf der Arbeitsfläche, IME-Unterstützung und Doppelklick zum Wechsel in den Bearbeitungsmodus.
 - **Formatierter Text:** Fett, Kursiv, Unterstrichen und Durchgestrichen für einzelne Zeichenbereiche.
-- **Automatische Anordnung:** Flexbox und CSS Grid über Yoga WASM mit Richtung, Abstand, Innenabstand, Verteilung, Ausrichtung, Größenmodi und Rasterspuren.
+- **Automatische Anordnung:** Flexbox und CSS Grid über Taffy WASM mit Richtung, Abstand, Innenabstand, Verteilung, Ausrichtung, Größenmodi und Rasterspuren.
 - **Komponenten:** Komponenten und Komponentensätze, Instanzen mit Überschreibungen und automatische Synchronisierung.
 - **Variablen:** Designtoken mit Sammlungen, Modi wie Hell und Dunkel, den Typen Color, Float, String und Boolean sowie Variablenbindungen.
 - **Sektionen:** Container zur Organisation mit automatischer Übernahme überlappender Objekte.
@@ -29,14 +29,14 @@ Die Registerkarten Design, Code, KI und Prüfen passen sich der aktuellen Auswah
 - **Anordnung:** Einstellungen der automatischen Anordnung.
 - **Export:** Maßstab, PNG/JPG/WEBP/SVG und Vorschau.
 - **Code:** Design JSX und Tailwind JSX für die Auswahl, mit Design JSX live in beide Richtungen bearbeitbar: Der Code wird angepasst, wenn sich Ebenen ändern. Das Element an der Cursorposition umrandet seine Ebene auf der Arbeitsfläche, und Designprobleme werden an der Eigenschaft unterstrichen, die sie verursacht.
-- **Prüfen:** Live-Designprüfung für die Seite oder die Auswahl: geringer Kontrast, kleine Touch-Ziele, nicht gebundene Farben, Abstände außerhalb der Skala, mit Problemmarkierungen auf der Arbeitsfläche und Variablenbindung per Klick ([Designs prüfen](/user-guide/checking-designs)).
+- **Prüfen:** Live-Designprüfung für die Seite oder die Auswahl: geringer Kontrast, kleine Touch-Ziele, nicht gebundene Farben, Abstände außerhalb der Skala, mit Problemmarkierungen auf der Arbeitsfläche und Variablenbindung per Klick ([Designs prüfen](/de/user-guide/checking-designs)).
 
 ## Darstellung
 
 Skia über CanvasKit WASM ist dieselbe Grafik-Engine, die auch Figma verwendet. OpenPencil unterstützt unter anderem:
 
 - lineare, radiale, Winkel- und Diamantverläufe;
-- Bildfüllungen mit verschiedenen Skalierungsarten;
+- Bildfüllungen mit verschiedenen Skalierungsarten und Anpassungen (Belichtung, Kontrast, Sättigung, Temperatur, Tönung, Lichter, Tiefen);
 - Zwischenspeicherung von Effekten pro Objekt;
 - Bögen, partielle Ellipsen und Ringe;
 - Auslassen nicht sichtbarer Objekte und Wiederverwenden von Zeichenwerkzeugen;
@@ -100,7 +100,7 @@ Die Zusammenarbeit erfolgt direkt zwischen den Teilnehmern über WebRTC und ben�
 
 **Desktop:** Tauri v2, rund 7 MB, für macOS, Windows und Linux, mit nativen Menüs, Offlinebetrieb und automatischem Speichern.
 
-**Web:** [app.openpencil.dev](https://app.openpencil.dev), als PWA installierbar und für Touch-Bedienung optimiert.
+**Web:** [cloud.openpencil.dev](https://cloud.openpencil.dev), als PWA installierbar und für Touch-Bedienung optimiert.
 
 ## Ersatzweise Google Fonts laden
 

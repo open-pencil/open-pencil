@@ -2,19 +2,16 @@ import { isEqual } from 'es-toolkit'
 import * as v from 'valibot'
 import { effectScope, onScopeDispose, shallowRef, watch } from 'vue'
 
-import {
-  cloudPresenceSchema,
-  RELAY_SERVER_PEER,
-  type CollaborationTicket
-} from '@open-pencil/cloud/contract'
+import { cloudRoomImages, cloudTicketRelayJoin } from '@open-pencil/cloud/client'
+import { cloudPresenceSchema } from '@open-pencil/cloud/contract'
+import { type JoinCollabRoom, RELAY_SERVER_PEER, type RoomImageStore } from '@open-pencil/collab'
+import { minOf } from '@open-pencil/std/arrays'
 
-import type { RoomImageStore } from '@/app/collab/images'
 import { leaveRoom, openDocumentRoom, roomForStore } from '@/app/collab/rooms'
 import type { RoomIdentity, RoomSession } from '@/app/collab/session'
-import type { JoinCollabRoom } from '@/app/collab/transport'
-import { createCloudRelayJoin } from '@/app/collab/transport/cloud'
 import type { EditorStore } from '@/app/editor/session'
 import { createStorageAdapter } from '@/app/integrations/storage'
+import { storageFetch } from '@/app/integrations/storage/s3/fetch'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import {
   adoptStoredVersion,
@@ -25,16 +22,22 @@ import {
 import { onStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 import { allTabs, getTabForStore, getTabsSnapshot, reloadStorageDocumentInTab } from '@/app/tabs'
 
+import { cloudCommentsChanged } from '../comments/followers'
 import { isCloudBinding } from '../documents/status'
 import { cloudConnection, cloudConnections, type CloudSessionState } from '../sessions/connection'
 import { cloudShareTarget } from '../sharing/document'
 import { versionsChanged } from '../versions/history'
+import { serveRoomAgentTools } from './agent-tools'
 import { accountRoomIdentity } from './identity'
-import { cloudRoomImages } from './images'
 import { onceOnServer, shareRoomUploads, uploadStoredDocument } from './upload'
 
 /** Each Cloud tab's permission in its room, for the status beside the name. */
 export const cloudRoomPermissions = shallowRef<ReadonlyMap<EditorStore, 'edit' | 'view'>>(new Map())
+/**
+ * Tabs that view their room only because the document's owner holds their whole storage
+ * allowance, for the status beside the name to say so and how to get editing back.
+ */
+export const cloudRoomsAtStorageLimit = shallowRef<ReadonlySet<EditorStore>>(new Set())
 /** Tabs the relay turned away for good, for the status beside the name; they do not rejoin on their own. */
 export const cloudRoomsRefused = shallowRef<ReadonlySet<EditorStore>>(new Set())
 const starting = new WeakSet<EditorStore>()
@@ -44,6 +47,13 @@ function setPermission(store: EditorStore, permission: 'edit' | 'view' | null) {
   if (permission) next.set(store, permission)
   else next.delete(store)
   cloudRoomPermissions.value = next
+}
+
+function setAtStorageLimit(store: EditorStore, atLimit: boolean) {
+  const next = new Set(cloudRoomsAtStorageLimit.value)
+  if (atLimit) next.add(store)
+  else next.delete(store)
+  cloudRoomsAtStorageLimit.value = next
 }
 
 /**
@@ -62,7 +72,7 @@ export function electCloudSaver(
       return cloud.success && cloud.output.permission === 'edit' && cloud.output.kind === 'user'
     })
     .map(([clientId]) => clientId)
-  return editors.length ? Math.min(...editors) : null
+  return editors.length ? minOf(editors) : null
 }
 
 /** Building on the server's latest revision: the room already holds every edit in it. */
@@ -202,6 +212,8 @@ export function openCloudDocumentRoom(
     roomId: string
     transport: JoinCollabRoom
     permission: 'edit' | 'view'
+    /** Why a tab that could edit only views: its owner holds their whole storage allowance. */
+    readOnly?: 'storage-limit'
     /** A guest from a link edits but has no account to save with. */
     guest?: boolean
     /**
@@ -231,16 +243,20 @@ export function openCloudDocumentRoom(
   const scope = effectScope(true)
   const uploads = scope.run(() => {
     setPermission(store, options.permission)
+    setAtStorageLimit(store, options.readOnly === 'storage-limit')
     // A viewer sees the room's edits and makes none, as Figma's view-only files do.
     store.setReadOnly(!canEdit)
     if (!canSave) store.state.autosaveEnabled = false
     onScopeDispose(() => {
       setPermission(store, null)
+      setAtStorageLimit(store, false)
       store.setReadOnly(false)
     })
     followRelay(store, session)
     // Someone named, renamed, or saved a checkpoint anywhere: an open history loads it again.
     onScopeDispose(session.onVersionsChanged(() => versionsChanged(store)))
+    // Someone changed a comment thread: the tab fetches it from the server, which keeps them.
+    onScopeDispose(session.onCommentsChanged((threadId) => cloudCommentsChanged(store, threadId)))
     const stopSynced = session.onSynced((peerId) => {
       if (peerId !== RELAY_SERVER_PEER) return
       stopSynced()
@@ -267,6 +283,14 @@ export function openCloudDocumentRoom(
       upload: options.uploadNow ?? (() => uploadStoredDocument(store))
     })
     onScopeDispose(() => shared.stop())
+    // Apps the person connected run design tools through a tab where they edit, signed in.
+    if (canSave) {
+      const tools = serveRoomAgentTools(session.agentTools, {
+        store: () => store,
+        onPeerJoin: (handler) => session.onPeerJoin(handler)
+      })
+      onScopeDispose(() => tools.stop())
+    }
     return shared
   })
   if (!uploads) throw new Error('The room could not start')
@@ -276,32 +300,6 @@ export function openCloudDocumentRoom(
     upload: uploads.upload,
     stop: () => scope.stop()
   }
-}
-
-/**
- * The relay connection for a room, presenting the ticket just issued first and a fresh one from
- * `next` before each expires.
- */
-export function cloudRelayTransport(
-  url: string,
-  first: CollaborationTicket,
-  next: () => Promise<CollaborationTicket>,
-  events: { onRestored?: () => void; onRefused?: () => void } = {}
-): JoinCollabRoom {
-  let unused: CollaborationTicket | null = first
-  return createCloudRelayJoin({
-    url,
-    async ticket() {
-      const ticket = unused ?? (await next())
-      unused = null
-      // A restore moves the document to a new room; this one has nothing left to join.
-      if (ticket.roomId !== first.roomId) return null
-      return { token: ticket.token, expiresAt: ticket.expiresAt }
-    },
-    onRestored: events.onRestored,
-    onRefused: events.onRefused,
-    heartbeat: first.relayHeartbeat
-  })
 }
 
 type LiveRoom = Pick<ReturnType<typeof openCloudDocumentRoom>, 'stop' | 'upload'>
@@ -425,12 +423,18 @@ export async function startCloudRoom(store: EditorStore): Promise<void> {
         ? accountRoomIdentity(() => cloudConnection(target.server.id).account ?? account)
         : undefined,
       roomId: first.roomId,
-      transport: cloudRelayTransport(first.serverURL, first, nextTicket, {
+      transport: cloudTicketRelayJoin(first.serverURL, first, nextTicket, {
         onRestored: restart,
         onRefused: () => leaveRefusedRoom(store, { permission: first.permission, canSave: true })
       }),
       permission: first.permission,
-      images: cloudRoomImages(target.client, binding.documentId, first.permission === 'edit'),
+      readOnly: first.readOnly,
+      images: cloudRoomImages({
+        client: target.client,
+        documentId: binding.documentId,
+        canStore: first.permission === 'edit',
+        objectFetch: storageFetch
+      }),
       roomIsCurrent: async () => (await nextTicket()).roomId === first.roomId,
       onRestored: restart
     })
@@ -452,7 +456,7 @@ export function uploadCloudDocument(store: EditorStore): Promise<boolean> {
 const restarting = new WeakSet<EditorStore>()
 
 /** Takes the tab out of its room, leaving the document it shows as it is. */
-function leaveCloudRoom(store: EditorStore): void {
+export function leaveCloudRoom(store: EditorStore): void {
   const live = liveRooms.get(store)
   live?.stopWatching()
   live?.room.stop()
@@ -477,8 +481,17 @@ async function rejoinCloudRoom(store: EditorStore): Promise<void> {
   }
 }
 
-/** Sessions that ended for good, unlike a check in progress or a server out of reach for now. */
-const ENDED: ReadonlySet<CloudSessionState> = new Set(['signed-out', 'expired', 'closed'])
+/**
+ * Sessions that ended for good, unlike a check in progress or a server out of reach for now; one
+ * whose terms changed ends until they are accepted, and its rooms with it.
+ */
+const ENDED: ReadonlySet<CloudSessionState> = new Set([
+  'signed-out',
+  'expired',
+  'closed',
+  'two-step',
+  'terms'
+])
 
 /**
  * Whether the tab's room was joined as someone the server no longer has signed in here: a session

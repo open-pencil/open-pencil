@@ -1,5 +1,4 @@
-import type { CanvasKit, LineMetrics, Paragraph, ShapedLine } from 'canvaskit-wasm'
-
+import type { CanvasKit, LineMetrics, Paragraph, ShapedLine } from '@open-pencil/canvaskit'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 /** A stretch of a paragraph's characters set at one line height, `null` for auto. */
@@ -69,6 +68,11 @@ export interface BlockPlacement {
   boxes: LineBox[]
   /** Paragraphs of lines that move together, drawn in place of the block's when lines move apart. */
   pieces: LinePiece[] | null
+}
+
+/** A block's placement, with where its top ends up. */
+export interface PlacedBlock extends BlockPlacement {
+  y: number
 }
 
 /** A line as Figma sets it: its height, and how far its baseline stands below its top. */
@@ -269,7 +273,7 @@ function buildPieces(
 
 /** Where `placeLines` puts each block, and the text's height. */
 export interface PlacedLines<Block> {
-  blocks: Map<Block, BlockPlacement & { y: number }>
+  blocks: Map<Block, PlacedBlock>
   height: number
 }
 
@@ -314,7 +318,7 @@ export function placeLines<Block extends LineBlock>(
   )
   if (alike && stacked) return null
 
-  const placed = new Map<Block, BlockPlacement & { y: number }>()
+  const placed = new Map<Block, PlacedBlock>()
   for (const [index, block] of blocks.entries()) {
     const lines = metrics[index]
     const blockBoxes = boxes[index]

@@ -17,7 +17,7 @@ import {
   type EditorCommandId
 } from '@open-pencil/vue/editor/commands'
 import { AUTO_ARRANGE_GROUPS } from '@open-pencil/vue/editor/menu-model'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -26,7 +26,8 @@ import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
 
 const { getCommand, runCommand } = useEditorCommands()
-const { panels, menu } = useI18n()
+const panels = useMessages('panels')
+const menu = useMessages('menu')
 const { open: popupOpen, portalActive } = useRetainedPopup()
 
 // Figma's alignment row offers the first group; Pack and Auto Arrange follow it.
@@ -65,7 +66,7 @@ const testId = (id: EditorCommandId) => `alignment-action-${id.replace('selectio
               @select="runCommand(id)"
             >
               <span>{{ getCommand(id).label }}</span>
-              <span class="ml-6 text-2xs text-muted">{{
+              <span class="ms-6 text-2xs text-muted">{{
                 formatShortcut(editorCommandMetadata(id).shortcut)
               }}</span>
             </DropdownMenuItem>
@@ -78,7 +79,7 @@ const testId = (id: EditorCommandId) => `alignment-action-${id.replace('selectio
               :disabled="!getCommand('selection.arrangeSpread').enabled.value"
             >
               {{ menu.autoArrange }}
-              <icon-lucide-chevron-right :class="menuCls.icon" />
+              <icon-lucide-chevron-right data-direction="reading" :class="menuCls.icon" />
             </DropdownMenuSubTrigger>
             <DropdownMenuPortal>
               <DropdownMenuSubContent :side-offset="4" :class="menuCls.content">

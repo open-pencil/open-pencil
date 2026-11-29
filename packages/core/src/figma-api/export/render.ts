@@ -1,10 +1,16 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type {
+  ColorProfile,
+  ExportColorProfile,
+  SceneGraph,
+  SceneNode
+} from '@open-pencil/scene-graph'
 import {
   isValidExportScale,
   MAX_EXPORT_SCALE,
   MIN_EXPORT_SCALE
 } from '@open-pencil/scene-graph/export-scale'
 
+import type { SkiaRenderer } from '#core/canvas'
 import { flushPendingLayout } from '#core/figma-api/pending-layout'
 import type { ExportImageOptions } from '#core/figma-api/types'
 import type { RasterCodec } from '#core/io/formats/raster/pixels'
@@ -12,10 +18,26 @@ import { findPageId } from '#core/io/subgraph'
 
 import type { ExportRequest } from './settings'
 
-/** What a host lends an export: its renderer, for raster formats, and its image codec. */
+/**
+ * The profile an image export is encoded in, by Figma's export setting: `DOCUMENT` the document's
+ * own, the others a profile of their own, into which the document's colors are converted.
+ */
+const EXPORT_COLOR_PROFILES = {
+  DOCUMENT: undefined,
+  SRGB: 'srgb',
+  DISPLAY_P3_V4: 'display-p3'
+} as const satisfies Record<ExportColorProfile, ColorProfile | undefined>
+
+/** The profile `request` is encoded in, or undefined for the document's own. */
+function exportProfile(request: { colorProfile?: ExportColorProfile }): ColorProfile | undefined {
+  return EXPORT_COLOR_PROFILES[request.colorProfile ?? 'DOCUMENT']
+}
+
+/** What a host lends an export: its renderer, for raster formats and PDF, and its image codec. */
 export interface ExportHost {
   exportImage?: (nodeIds: string[], options: ExportImageOptions) => Promise<Uint8Array | null>
   rasterCodec?: RasterCodec
+  readonly renderer?: SkiaRenderer | null
 }
 
 /** A layer or page as `exportAsync` writes it: bytes, an SVG string for `SVG_STRING`. */
@@ -42,14 +64,17 @@ export async function exportLayer(
       const svg = await renderNodesToLaidOutSVG(graph, pageId, ids, {
         xmlDeclaration: false,
         layerIds: request.svgIdAttribute,
-        useAbsoluteBounds: request.useAbsoluteBounds
+        useAbsoluteBounds: request.useAbsoluteBounds,
+        colorSpace: exportProfile(request)
       })
       if (svg === null) throw noVisibleLayers()
       return request.format === 'SVG' ? new TextEncoder().encode(svg) : svg
     }
     case 'PDF': {
       const { exportPDFDocument } = await import('#core/io/formats/pdf/document')
-      const pdf = await exportPDFDocument(graph, [{ pageId, nodeIds: ids }], { embedFonts: false })
+      const pdf = await exportPDFDocument(graph, [{ pageId, nodeIds: ids }], {
+        renderer: host.renderer
+      })
       if (!pdf || pdf.data.length === 0) throw noVisibleLayers()
       return pdf.data
     }
@@ -92,7 +117,8 @@ async function exportImage(
     scale,
     format: request.format,
     pageId,
-    useAbsoluteBounds: request.useAbsoluteBounds
+    useAbsoluteBounds: request.useAbsoluteBounds,
+    colorSpace: exportProfile(request)
   })
   if (!data || data.length === 0) throw nothingToExport()
   return data

@@ -1,30 +1,21 @@
 import { opacityFromBuffer, type Editor } from '@open-pencil/core'
 import { generatedFrameText } from '@open-pencil/scene-graph/generated'
-import { randomHex } from '@open-pencil/scene-graph/random'
+import { randomHex } from '@open-pencil/std/random'
 
 import type { useEditorCommands } from '#vue/editor/commands'
 
 type EditorCommands = ReturnType<typeof useEditorCommands>
 
+/** Digits typed within this long of each other set one opacity: 5 then 0 is 50%, not 0%. */
+const OPACITY_TYPING_WINDOW_MS = 800
+
 export interface EditorKeyActionsOptions {
   editor: Editor
   runCommand: EditorCommands['runCommand']
-  setOpacityTarget: EditorCommands['setOpacityTarget']
-  /**
-   * The host's own Escape, run once nothing in progress took it (a path, a pen or pencil stroke,
-   * a preview, a rotation, the eyedropper) and before the selection clears: return true when it
-   * handled the key, as closing a comment card does.
-   */
-  onEscape?: () => boolean
 }
 
 /** What the editor's keys do beyond running one command: Delete, Enter, Escape, Shift+A, digits. */
-export function createEditorKeyActions({
-  editor,
-  runCommand,
-  setOpacityTarget,
-  onEscape
-}: EditorKeyActionsOptions) {
+export function createEditorKeyActions({ editor, runCommand }: EditorKeyActionsOptions) {
   function hasNodeEditSelection() {
     return (
       editor.state.nodeEditState &&
@@ -97,7 +88,6 @@ export function createEditorKeyActions({
       else editor.penCancel()
       return
     }
-    if (onEscape?.()) return
     // Figma's Escape clears the selection at any depth; Shift+Enter is the way up a level.
     editor.exitContainers()
     editor.clearSelection()
@@ -135,10 +125,9 @@ export function createEditorKeyActions({
     }
     opacityBuffer += digit
     if (opacityBuffer.length > 3) opacityBuffer = opacityBuffer.slice(-3)
-    setOpacityTarget(opacityFromBuffer(opacityBuffer), opacityCoalesceKey)
-    runCommand('selection.setOpacity')
+    editor.setOpacity(opacityFromBuffer(opacityBuffer), opacityCoalesceKey)
     clearTimeout(opacityResetTimer)
-    opacityResetTimer = setTimeout(resetOpacityBuffer, 800)
+    opacityResetTimer = setTimeout(resetOpacityBuffer, OPACITY_TYPING_WINDOW_MS)
   }
 
   return {

@@ -10,7 +10,14 @@ const discovery: CloudDiscovery = {
   authURL: 'https://cloud.example/api/auth',
   localEditor: true,
   authentication: { socialProviders: [], enterpriseSSO: false, enrollmentMode: 'open' },
-  capabilities: { documents: true, workspaces: true, collaboration: true }
+  capabilities: {
+    documents: true,
+    workspaces: true,
+    collaboration: true,
+    embedding: false,
+    apps: false,
+    agents: false
+  }
 }
 
 test('email-only instance owns sign-in and preserves an opaque invitation continuation', () => {
@@ -21,6 +28,14 @@ test('email-only instance owns sign-in and preserves an opaque invitation contin
   const callback = new URL(login.searchParams.get('redirect') ?? '', login.origin)
   expect(callback.pathname).toBe('/auth/return')
   expect(cloudEditorReturnURL(discovery, callback.searchParams.get('editor') ?? '')).toBe(target)
+})
+
+test('the sign-up page comes back to the editor as sign-in does', () => {
+  const signUp = new URL(cloudSignInURL(discovery, 'https://cloud.example/', undefined, 'sign-up'))
+  expect(signUp.pathname).toBe('/auth/sign-up')
+  const callback = new URL(signUp.searchParams.get('redirect') ?? '', signUp.origin)
+  expect(callback.pathname).toBe('/auth/return')
+  expect(callback.searchParams.get('editor')).toBe('https://cloud.example/')
 })
 
 test('return navigation rejects foreign origins and userinfo and strips fragment secrets', () => {

@@ -1,10 +1,11 @@
 import { describe, expect, mock, test } from 'bun:test'
 
+import { asCanvas } from '#core-tests/canvas/helpers'
+
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 
-import { renderEffects } from '#core/canvas/shadows'
+import { renderEffects } from '#core/canvas/shadows/render'
 
-import { asCanvas } from '#core-tests/canvas/helpers'
 import {
   createMockCanvas,
   createMockRenderer,
@@ -185,7 +186,9 @@ describe('Edge cases and bug fixes', () => {
       'text failed'
     )
 
-    expect(mockCalls(canvas.restore).length).toBe(1)
+    const opened = mockCalls(canvas.save).length + mockCalls(canvas.saveLayer).length
+    expect(opened).toBeGreaterThan(0)
+    expect(mockCalls(canvas.restore).length).toBe(opened)
     expect(r.effectLayerPaint.setColorFilter).toHaveBeenCalledWith(null)
     expect(r.effectLayerPaint.setImageFilter).toHaveBeenCalledWith(null)
   })

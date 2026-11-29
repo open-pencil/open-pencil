@@ -1,7 +1,5 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 export const mediaMessageDefaults = {
   vectorization: 'Image vectorization',
   vectorizationDescription:
@@ -13,7 +11,7 @@ export const mediaMessageDefaults = {
     'With your own Exa key, the AI agent and agents using OpenPencil’s tools can search the web with any model, and Exa bills you instead of using Cloud credits.',
   pexelsAPIKey: 'Pexels API Key (stock photos)',
   unsplashAccessKey: 'Unsplash Access Key',
-  stockPhotoToolOptional: 'Optional — for stock_photo tool',
+  stockPhotoToolOptional: 'Optional — for search_stock_photos tool',
   pexelsAlternativeOptional: 'Optional — alternative to Pexels',
   getPexelsAPIKey: 'Get free Pexels API key →',
   getUnsplashAccessKey: 'Get free Unsplash access key →',
@@ -27,5 +25,3 @@ export const mediaMessageDefaults = {
   photoKeyUnreachable: params('Couldn’t reach {service}. Check your network connection.'),
   photoKeyCheckFailed: params('{service} didn’t answer the test. Try again later.')
 } as const
-
-export const mediaMessages = i18n('media', mediaMessageDefaults)

@@ -1,17 +1,28 @@
 import { omitBy, range } from 'es-toolkit'
+import * as v from 'valibot'
 
 import type { NodeType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseColor } from '@open-pencil/scene-graph/color'
+import { parseCSSNumber } from '@open-pencil/scene-graph/css'
+import { centerGlyph, iconOptionsSchema, readIconTint } from '@open-pencil/scene-graph/icons'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 
 import type { RekaScope } from '../behaviours'
 import { renderRekaNode } from '../behaviours/render'
 import { componentIdNamed, renderInstanceNode } from '../components/instances'
 import { bindProperties, inferComponentSetProperties } from '../components/properties'
+import { designJSXPropertyNames } from '../definitions'
 import { elementNodeType, elementOwnLayer, type OwnLayerRenderer } from '../elements'
-import { applySizeOverrides, propsToOverrides, shapeOverrides } from '../overrides'
+import {
+  applySizeOverrides,
+  explicitSize,
+  layoutLengthProp,
+  propsToOverrides,
+  shapeOverrides
+} from '../overrides'
 import { placeVectorPaths } from '../overrides/vector'
 import type { LayerRefs } from '../refs'
-import { readElementProps } from '../schema'
+import { readElementProps, readLayerProps, type LayerProps } from '../schema'
 import type { DesignJSXServices, MarkdownService } from '../services'
 import { isTextContent, TEXT_CONTENT_NAMES, textContentFields } from '../text-content'
 import { isTreeNode } from '../tree'
@@ -48,7 +59,12 @@ function renderOwnLayerElement(
   const parentLayout = graph.getNode(parentId)?.layoutMode ?? 'NONE'
   const layer = omitBy(
     {
-      ...propsToOverrides(readElementProps(element.layer, props), false, parentLayout),
+      ...propsToOverrides(
+        readElementProps(element.layer, props),
+        false,
+        parentLayout,
+        graph.documentColorSpace
+      ),
       ...layerMetadata(modes, bound.references)
     },
     (value) => value === undefined
@@ -61,7 +77,8 @@ function renderOwnLayerElement(
       propsToOverrides(
         preparePropsForRender(graph, spanProps, true, { parentId, modes }).props,
         true,
-        'NONE'
+        'NONE',
+        graph.documentColorSpace
       )
     graph.updateNode(textLayer.id, textContentFields(tree, {}, textLayer, spanOverrides))
   }
@@ -74,6 +91,35 @@ function renderOwnLayerElement(
     throw error
   }
   return node
+}
+
+/** The side of an `<Icon>` or inline `<svg>` that sets neither `w`, `h`, nor `size`. */
+const DEFAULT_ARTWORK_SIZE = 24
+
+/**
+ * The box an `<Icon>` or inline `<svg>` is drawn in: its `w` and `h` under either of their names,
+ * a side it leaves out following the one it sets, or the square `size` when it sets neither. A
+ * side set to 0 stays 0, as the layer's own size does.
+ */
+function artworkBox(props: Record<string, unknown>): Size {
+  const { width, height } = explicitSize(props)
+  const square = layoutLengthProp(props.size) ?? DEFAULT_ARTWORK_SIZE
+  return { width: width ?? height ?? square, height: height ?? width ?? square }
+}
+
+/**
+ * An inline `<svg>`'s props with a `width` or `height` written as SVG markup writes it, `"20"` or
+ * `"20px"`, as the number of pixels it means. A length that depends on what holds the layer, such
+ * as `"100%"`, stays as written and sets no size.
+ */
+function svgSizeProps(props: Record<string, unknown>): Record<string, unknown> {
+  const sized = { ...props }
+  for (const key of [...designJSXPropertyNames('w'), ...designJSXPropertyNames('h')]) {
+    const value = props[key]
+    const pixels = typeof value === 'string' ? parseCSSNumber(value) : null
+    if (pixels !== null) sized[key] = pixels
+  }
+  return sized
 }
 
 function applyIconSize(
@@ -93,46 +139,62 @@ async function renderIconNode<Artwork>(
   tree: TreeNode,
   parentId: string
 ): Promise<SceneNode> {
-  const props = tree.props
-  const iconName = props.name as string | undefined
+  const props = readLayerProps(tree.props)
+  const iconName = props.name
   if (!iconName) throw new Error('<Icon> requires a name prop (e.g. name="lucide:heart")')
 
-  const size = (props.size as number | undefined) ?? 24
-  const artwork = await graph.waitOutsideEdit(services.icon(iconName, size))
+  // An icon is square, so it fits the smaller side of its box and sits in the middle of the other.
+  const box = artworkBox(props)
+  const size = Math.min(box.width, box.height)
+  const options = v.safeParse(iconOptionsSchema, props.options ?? {})
+  if (!options.success)
+    throw new Error('<Icon> options map option names to numbers or strings (e.g. { wght: 600 })')
+  const artwork = await graph.waitOutsideEdit(services.icon(iconName, size, options.output))
   if (!artwork) throw new Error(`Icon "${iconName}" not found`)
-  return placeArtwork(services, graph, artwork, props, size, parentId)
+  const node = placeArtwork(services, graph, artwork, props, size, parentId)
+  centerGlyph(graph, node.id, size)
+  return graph.getNode(node.id) ?? node
 }
 
 function placeArtwork<Artwork>(
   services: DesignJSXServices<Artwork>,
   graph: SceneGraph,
   artwork: Artwork,
-  props: Record<string, unknown>,
+  props: LayerProps,
   size: number,
   parentId: string
 ): SceneNode {
   const parentLayout = graph.getNode(parentId)?.layoutMode ?? 'NONE'
   const overrides: Partial<SceneNode> = {}
-  if (props.label) overrides.name = props.label as string
+  if (props.label) overrides.name = props.label
   applyIconSize(props, overrides, parentLayout, size)
   const modes = variableModes(graph, props.mode)
   if (modes) overrides.variableModes = modes
   const variableId = isVariable(props.color) ? requireVariableId(graph, props.color) : undefined
   const resolved = variableId && resolveForLayer(graph, variableId, parentId, modes)
-  if (isVariable(props.color) && typeof resolved !== 'object')
+  const resolvedColor = typeof resolved === 'object' && 'r' in resolved ? resolved : undefined
+  if (isVariable(props.color) && !resolvedColor)
     throw new Error(`Cannot resolve color variable ${props.color.name} for color`)
-  const color =
-    typeof resolved === 'object'
-      ? resolved
-      : parseColor(typeof props.color === 'string' ? props.color : '#000000')
+  const color = resolvedColor
+    ? resolvedColor
+    : parseColor(
+        typeof props.color === 'string' ? props.color : '#000000',
+        graph.documentColorSpace
+      )
   const node = services.createArtwork(graph, artwork, { parentId, size, color, overrides })
   if (variableId) bindSolidPaints(graph, node, variableId)
   return node
 }
 
-/** Bind every solid paint of an artwork's paths, so it follows the variable it was drawn in. */
+/**
+ * Bind the solid paints of an artwork's paths that take its color, so they follow the variable it
+ * was drawn in. Paints of their own, such as a multicolor icon's or a palette's other colors, keep
+ * theirs.
+ */
 function bindSolidPaints(graph: SceneGraph, node: SceneNode, variableId: string): void {
+  const tint = readIconTint(node)
   for (const field of ['fills', 'strokes'] as const) {
+    if (!tint.includes(field === 'fills' ? 'fill' : 'stroke')) continue
     node[field].forEach((paint, index) => {
       if (paint.type === 'SOLID') graph.bindVariable(node.id, `${field}/${index}/color`, variableId)
     })
@@ -150,21 +212,20 @@ function renderSVGNode<Artwork>(
   tree: TreeNode,
   parentId: string
 ): SceneNode {
-  const props = tree.props
-  const explicitW = typeof props.w === 'number' ? props.w : 0
-  const explicitH = typeof props.h === 'number' ? props.h : 0
-  const size =
-    explicitW > 0 || explicitH > 0
-      ? Math.max(explicitW, explicitH)
-      : ((props.size as number | undefined) ?? 24)
+  const source = svgSizeProps(tree.props)
+  const props = readLayerProps(source)
   const body =
-    (typeof props.body === 'string' && props.body) ||
+    (typeof source.body === 'string' && source.body) ||
     tree.children.filter((c): c is string => typeof c === 'string').join('')
-  const artwork = services.svg({ body, elements: tree.children.filter(isTreeNode), props }, size)
+  // The viewBox maps into the layer's own box, which `w` and `h` set apart from the square `size`.
+  const box = artworkBox(props)
+  // The markup reads its root's attributes as written, such as a quoted `strokeWidth`.
+  const elements = tree.children.filter(isTreeNode)
+  const artwork = services.svg({ body, elements, props: source }, box)
   if (!artwork) {
     throw new Error('<svg> requires SVG markup, a body prop, or supported SVG shape children')
   }
-  return placeArtwork(services, graph, artwork, props, size, parentId)
+  return placeArtwork(services, graph, artwork, props, Math.max(box.width, box.height), parentId)
 }
 
 async function renderArtworkNode<Artwork>(
@@ -222,7 +283,7 @@ export function elementOverrides(
   const layer = { parentId, modes }
   const { props, bindings } = preparePropsForRender(graph, bound.props, isText, layer)
   const overrides = {
-    ...propsToOverrides(props, isText, parentLayout),
+    ...propsToOverrides(props, isText, parentLayout, graph.documentColorSpace),
     ...shapeOverrides(nodeType, props),
     ...layerMetadata(modes, bound.references)
   }
@@ -230,7 +291,12 @@ export function elementOverrides(
   if (isText) {
     // A span's variables give their values; characters keep no bindings of their own.
     const spanOverrides = (spanProps: Record<string, unknown>) =>
-      propsToOverrides(preparePropsForRender(graph, spanProps, true, layer).props, true, 'NONE')
+      propsToOverrides(
+        preparePropsForRender(graph, spanProps, true, layer).props,
+        true,
+        'NONE',
+        graph.documentColorSpace
+      )
     Object.assign(overrides, textContentFields(tree, props, overrides, spanOverrides, markdown))
   }
   return { overrides, bindings }

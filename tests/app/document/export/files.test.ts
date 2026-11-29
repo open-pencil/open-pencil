@@ -23,6 +23,7 @@ describe('Tauri file actions', () => {
               extensions: [
                 'fig',
                 'jam',
+                'deck',
                 'pen',
                 'drawio',
                 'dio',
@@ -130,6 +131,9 @@ describe('Tauri file actions', () => {
       () => calls.push('reload')
     )
     watcher.onEvent?.({ type: { modify: { kind: 'data' } } })
+    expect(calls).toEqual(['reload'])
+    // macOS updates a file's last-used date when it is opened, which changes nothing on screen.
+    watcher.onEvent?.({ type: { modify: { kind: 'metadata', mode: 'extended' } } })
     expect(calls).toEqual(['reload'])
 
     await clearTauriMocks()

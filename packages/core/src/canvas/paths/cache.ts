@@ -1,4 +1,4 @@
-import type { Path } from 'canvaskit-wasm'
+import type { Path } from '@open-pencil/canvaskit'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
 

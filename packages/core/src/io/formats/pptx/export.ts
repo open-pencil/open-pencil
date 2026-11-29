@@ -1,10 +1,12 @@
-import { fromUint8Array } from 'js-base64'
 import type PptxGenJS from 'pptxgenjs'
 
-import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import { imageDataURL } from '@open-pencil/scene-graph/images'
 import TransformMatrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
-import { lineHeightPixels, textLengthPixels } from '@open-pencil/scene-graph/text'
+import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
+import { slideSettings } from '@open-pencil/scene-graph/slides'
+import { lineHeightPixels, styleRunPieces, textLengthPixels } from '@open-pencil/scene-graph/text'
 
 import {
   hasUnsupportedTransform,
@@ -130,7 +132,12 @@ export async function renderNodesToPPTX(
       stats
     }
 
-    if (root.type !== 'FRAME') {
+    // A deck's slide keeps its speaker notes, and one presenting skips stays as a hidden slide.
+    const settings = slideSettings(root)
+    if (settings?.notes) slide.addNotes(settings.notes)
+    if (settings?.skipped) slide.hidden = true
+
+    if (root.type !== 'FRAME' && root.type !== 'SLIDE') {
       // Non-frame root: export as a single image on its own slide.
       await addFallbackImage(ctx, root, root.opacity, `root node type ${root.type}`)
       continue
@@ -244,7 +251,8 @@ function rootRasterReason(root: SceneNode): string | null {
   // visible — rasterizing the whole slide for it would only cost editability.
   if (root.effects.some((e) => e.visible && e.type !== 'DROP_SHADOW' && e.type !== 'INNER_SHADOW'))
     return 'blur effect'
-  const shadowReason = getShadowFallbackReason(root)
+  // A deck's slide wears its shadows only to stand out in the grid, so they are not its paint.
+  const shadowReason = root.type === 'SLIDE' ? null : getShadowFallbackReason(root)
   if (shadowReason) return shadowReason
   if (hasAsymmetricCorners(root)) return 'asymmetric corners'
   if (root.strokes.filter((stroke) => stroke.visible).length > 1) return 'multiple strokes'
@@ -324,7 +332,7 @@ function isImageLeaf(node: SceneNode): boolean {
 
 /** True when `node` clips and some descendant actually reaches past its bounds. */
 function clipsOverflowingContent(graph: SceneGraph, node: SceneNode): boolean {
-  if (!node.clipsContent || !CONTAINER_TYPES.has(node.type)) return false
+  if (!clipsChildren(node) || !CONTAINER_TYPES.has(node.type)) return false
   const toNodeSpace = TransformMatrix.invert(getWorldMatrix(node, graph))
   if (!toNodeSpace) return false
 
@@ -350,7 +358,7 @@ function clipsOverflowingContent(graph: SceneGraph, node: SceneNode): boolean {
         corners[i + 1] < -CLIP_EPSILON_PX || corners[i + 1] > node.height + CLIP_EPSILON_PX
       if (outsideX || outsideY) return true
     }
-    pending.push(...child.childIds)
+    for (const childId of child.childIds) pending.push(childId)
   }
   return false
 }
@@ -460,28 +468,14 @@ function addEditableText(ctx: ExportCtx, node: SceneNode, opacity: number): void
 function buildTextRuns(ctx: ExportCtx, node: SceneNode, opacity: number): PptxGenJS.TextProps[] {
   const text = applyTextCase(node.text, node.textCase)
 
-  interface Seg {
-    start: number
-    end: number
-    style: Partial<SceneNode> & { fills?: Fill[] }
-  }
-  const segs: Seg[] = []
-  const sorted = [...node.styleRuns].sort((a, b) => a.start - b.start)
-  let cursor = 0
-  for (const run of sorted) {
-    const start = Math.max(run.start, cursor)
-    const end = Math.min(run.start + run.length, text.length)
-    if (start > cursor) segs.push({ start: cursor, end: start, style: {} })
-    if (end > start) segs.push({ start, end, style: run.style })
-    cursor = Math.max(cursor, end)
-  }
-  if (cursor < text.length) segs.push({ start: cursor, end: text.length, style: {} })
-  if (segs.length === 0) segs.push({ start: 0, end: text.length, style: {} })
+  const pieces = styleRunPieces(node.styleRuns, text.length)
+  const segs = pieces.length > 0 ? pieces : [{ start: 0, end: 0, style: null }]
 
   const baseFill = firstVisibleFill(node)
   return segs.map((seg) => {
-    const s = seg.style
-    const fill = s.fills?.find((f) => f.visible && f.type === 'SOLID') ?? baseFill
+    const s = seg.style ?? {}
+    // A run's own fills replace the layer's: one whose fills are empty or hidden draws nothing.
+    const fill = s.fills ? (s.fills.find((f) => f.visible) ?? null) : baseFill
     const fontSize = s.fontSize ?? node.fontSize
     const weight = s.fontWeight ?? node.fontWeight
     const deco = s.textDecoration ?? node.textDecoration
@@ -493,7 +487,7 @@ function buildTextRuns(ctx: ExportCtx, node: SceneNode, opacity: number): PptxGe
         bold: weight >= 600,
         italic: s.italic ?? node.italic,
         color: fill ? hex(fill.color) : '000000',
-        transparency: transparency(opacity * (fill ? fill.opacity * fill.color.a : 1)),
+        transparency: fill ? transparency(opacity * fill.opacity * fill.color.a) : 100,
         charSpacing: charSpacingPt(
           ctx,
           textLengthPixels(s.letterSpacing ?? node.letterSpacing, fontSize)
@@ -519,7 +513,7 @@ async function addFallbackImage(
   }
   const box = nodeBox(ctx, node)
   ctx.slide.addImage({
-    data: `data:image/png;base64,${fromUint8Array(data)}`,
+    data: imageDataURL(data),
     x: box.x,
     y: box.y,
     w: box.w,

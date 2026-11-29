@@ -1,11 +1,14 @@
 import { defaultRelayURL } from '#cloud/contract'
-import { createPostHogErrorReporter } from '#cloud/runtime/posthog/errors'
+import { createPostgresCloudDatabase } from '#cloud/runtime/postgres/database'
+import { createCloudErrorReporter } from '#cloud/runtime/posthog/errors'
 import { createS3ObjectStore } from '#cloud/runtime/s3/objects'
 import { createCloudServer, type SiteFiles } from '#cloud/runtime/site/server'
 import {
   createCloudApp,
+  createLoggingErrorReporter,
   loadServicesSigningKey,
   createCloudAuthenticationRuntime,
+  createAgentPairingHub,
   createCollaborationRelay,
   createCollaborationStateStore,
   cleanupPassOptions,
@@ -15,15 +18,20 @@ import {
   reportCloudError,
   startCleanupWorker,
   startTransactionalEmailWorker,
+  writeJSONLine,
   type CloudErrorReporter,
   type CloudServerConfig
 } from '#cloud/server'
+import { fetchClientMetadataResource } from '@better-auth/cimd/node'
+
+import { MAX_COLLAB_MESSAGE_BYTES } from '@open-pencil/collab'
 
 import { migratedNodeCloudDatabase } from './bootstrap'
 import { loadNodeCloudServerConfig } from './config'
 import { createNodeTransactionalEmailRuntime } from './email/runtime'
 import { listen } from './listen'
 import { attachCollaborationRelay } from './relay'
+import { proxyRequestId } from './request-id'
 import { developmentSiteFiles, nodeSiteFiles } from './site'
 
 export type NodeCloudServerOptions = {
@@ -53,11 +61,14 @@ function siteFiles(
 export async function startNodeCloudServer(options: NodeCloudServerOptions = {}) {
   const environment = options.environment ?? process.env
   const config = await loadNodeCloudServerConfig(environment)
-  const reportError = createPostHogErrorReporter(config, 'node')
+  const reportError = createLoggingErrorReporter(
+    writeJSONLine,
+    createCloudErrorReporter(config, 'node')
+  )
   try {
     return await startConfiguredServer(config, environment, options, reportError)
   } catch (error) {
-    await reportCloudError(reportError, 'Starting the server failed:', error, { source: 'setup' })
+    await reportCloudError(reportError, 'Starting the server failed', error, { source: 'setup' })
     throw error
   }
 }
@@ -68,6 +79,7 @@ async function startConfiguredServer(
   options: NodeCloudServerOptions,
   reportError: CloudErrorReporter | undefined
 ) {
+  console.log('[Cloud] Connecting to PostgreSQL and applying migrations')
   const { database } = await migratedNodeCloudDatabase(config)
   // Before any worker starts, so a key that cannot sign leaves nothing running.
   const servicesSigningKey = await loadServicesSigningKey(config).catch(async (error: unknown) => {
@@ -80,14 +92,45 @@ async function startConfiguredServer(
     invitationOutbox,
     transport: emailTransport
   } = createNodeTransactionalEmailRuntime(config, database)
-  const { auth, enrollment } = createCloudAuthenticationRuntime(config, database, email)
+  // The adapter that serves for as long as the server runs checks the schema once it starts.
+  const { auth, enrollment } = createCloudAuthenticationRuntime(config, database, email, {
+    validateSchema: true,
+    fetchClientMetadata: fetchClientMetadataResource
+  })
   const policy = createConfiguredCloudPolicy(config, database)
-  const cleanup = config.cleanupEnabled
-    ? startCleanupWorker(createCleanupServices(config, database, objects, policy), {
-        ...cleanupPassOptions(config),
-        intervalMs: config.cleanupIntervalMs,
-        onError: (error) =>
-          void reportCloudError(reportError, 'Cleanup worker failed:', error, { source: 'cleanup' })
+  // Cleanup sweeps may run longer than a request should, so they have a connection of their own
+  // without the statement timeout.
+  const cleanupDatabase = config.cleanupEnabled
+    ? createPostgresCloudDatabase({
+        connectionString: config.databaseURL,
+        statementTimeoutMs: null
+      })
+    : undefined
+  const cleanup = cleanupDatabase
+    ? startCleanupWorker(
+        createCleanupServices(
+          config,
+          cleanupDatabase,
+          objects,
+          policy,
+          reportError,
+          emailTransport ? email : undefined
+        ),
+        {
+          ...cleanupPassOptions(config),
+          intervalMs: config.cleanupIntervalMs,
+          onError: (error) =>
+            void reportCloudError(reportError, 'Cleanup worker failed', error, {
+              source: 'cleanup'
+            })
+        }
+      )
+    : undefined
+  // Tabs of this server's editor pair with coding agents through it, where the deployment lets them.
+  const pairing = config.agentPairing
+    ? createAgentPairingHub({
+        maximumMessageBytes: config.technicalLimits.maximumCollaborationMessageBytes,
+        maximumAnswerBytes: MAX_COLLAB_MESSAGE_BYTES
       })
     : undefined
   const relay = createCollaborationRelay({
@@ -95,8 +138,12 @@ async function startConfiguredServer(
     store: createCollaborationStateStore(database, objects),
     maximumMessageBytes: config.technicalLimits.maximumCollaborationMessageBytes,
     maximumConnectionsPerRoom: config.technicalLimits.maximumConnectionsPerRoom,
-    onError: (message, error) =>
-      void reportCloudError(reportError, message, error, { source: 'relay' }),
+    onError: (message, error, { userId, ...resources } = {}) =>
+      void reportCloudError(reportError, message, error, {
+        source: 'relay',
+        resources,
+        ...(userId && { userId })
+      }),
     ...relayDocumentLookups(database, policy, config.deployment)
   })
   const app = createCloudApp({
@@ -110,8 +157,14 @@ async function startConfiguredServer(
     servicesSigningKey,
     relayURL: config.relayURL ?? defaultRelayURL(config.publicURL),
     onDocumentRestored: (documentId) => relay.startOver(documentId),
+    onDocumentTakenDown: (documentId) => relay.closeDocument(documentId),
     onDocumentVersionsChanged: (documentId) => relay.announceVersions(documentId),
-    reportError
+    onDocumentCommentsChanged: (documentId, threadId) =>
+      relay.announceComments(documentId, threadId),
+    callDocumentTool: (documentId, userId, call) => relay.callTool(documentId, userId, call),
+    callPairedTool: pairing && ((pairingId, call) => pairing.call(pairingId, call)),
+    reportError,
+    forwardedRequestId: proxyRequestId
   })
   const emailWorker = emailTransport
     ? startTransactionalEmailWorker(email, {
@@ -120,13 +173,16 @@ async function startConfiguredServer(
         leaseDurationMs: config.emailLeaseDurationMs,
         maximumAttempts: config.emailMaximumAttempts,
         onError: (error) =>
-          void reportCloudError(reportError, 'Email worker failed:', error, { source: 'email' })
+          void reportCloudError(reportError, 'Email worker failed', error, { source: 'email' })
       })
     : undefined
   const cloudServer = createCloudServer(app, {
     site: siteFiles(environment),
     indexingPolicy: config.indexingPolicy,
-    reportError
+    publicURL: config.publicURL,
+    embedding: config.embeddingEnabled ? { allowedOrigins: config.embeddingOrigins } : undefined,
+    reportError,
+    forwardedRequestId: proxyRequestId
   })
   const server = await listen(
     async (request) => cloudServer.fetch(request),
@@ -136,7 +192,8 @@ async function startConfiguredServer(
   const relayListener = attachCollaborationRelay(
     server.http,
     relay,
-    config.technicalLimits.maximumCollaborationMessageBytes
+    config.technicalLimits.maximumCollaborationMessageBytes,
+    pairing
   )
   return {
     app,
@@ -146,6 +203,7 @@ async function startConfiguredServer(
       await relayListener.close()
       await server.close()
       await cleanup?.stop()
+      await cleanupDatabase?.destroy()
       await emailWorker?.stop()
       await database.destroy()
     }

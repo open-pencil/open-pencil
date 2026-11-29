@@ -32,6 +32,7 @@ export function createDocumentIOActions(
     state,
     getFilePath: sourceState.getFilePath,
     getFileHandle: sourceState.getFileHandle,
+    hasUnsavedChanges: () => sourceActions.hasUnsavedChanges(),
     markDocumentSaved: () => sourceActions.markDocumentSaved(),
     preparationController
   })
@@ -70,6 +71,7 @@ export function createDocumentIOActions(
   return {
     renameDocument: sourceActions.renameDocument,
     onDocumentRenamed: sourceActions.onDocumentRenamed,
+    onAutosaveFailed: sourceActions.onAutosaveFailed,
     downloadBlob,
     fitCurrentPageToViewport,
     getDocumentFilePath: sourceState.getFilePath,

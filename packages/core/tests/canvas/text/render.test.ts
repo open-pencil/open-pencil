@@ -2,24 +2,24 @@
 
 import { describe, test, expect, mock, spyOn } from 'bun:test'
 
+import { asDouble, attachFontProvider, expectRgbaPixels } from '#core-tests/canvas/helpers'
+
 import { SkiaRenderer as SkiaRendererClass } from '@open-pencil/core/canvas'
+import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
-import { pixelLength } from '@open-pencil/scene-graph/text'
-import { detectTextDirection, resolveTextDirection } from '@open-pencil/scene-graph/text/direction'
+import { pixelLength, textVerticalOffset } from '@open-pencil/scene-graph/text'
+import { appendAll } from '@open-pencil/std/arrays'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { initCanvasKit } from '@open-pencil/core/io/formats/raster'
-import type { SkiaRenderer } from '#core/canvas/renderer'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { renderText } from '#core/canvas/scene'
-import { buildParagraph, isNodeFontLoaded, nodeFontReadiness, textVerticalOffset } from '#core/canvas/text'
+import { buildParagraph, isNodeFontLoaded, nodeFontReadiness } from '#core/canvas/text'
 import { createDerivedGlyphPathCache } from '#core/canvas/text/derived'
 import { transformTextCase } from '#core/text/case'
 import { fontManager } from '#core/text/font/manager'
 import { fontFaceDemand, fontResolver, missingGlyphCharacters } from '#core/text/resolver'
-
-import { asDouble, attachFontProvider, expectRgbaPixels } from '#core-tests/canvas/helpers'
 
 function createMockCanvas() {
   return {
@@ -117,7 +117,7 @@ function textNode(overrides: Partial<SceneNode> = {}): SceneNode {
 }
 
 async function createTextRenderer() {
-  const ck = await initCanvasKit()
+  const ck = await getCanvasKit()
   const surface = expectDefined(ck.MakeSurface(400, 120), 'surface')
   const renderer = new SkiaRendererClass(ck, surface)
   return { renderer, surface }
@@ -135,7 +135,12 @@ describe('text case and vertical alignment', () => {
     expect(textVerticalOffset(textNode({ height: 100, textAlignVertical: 'TOP' }), 20)).toBe(0)
     expect(textVerticalOffset(textNode({ height: 100, textAlignVertical: 'CENTER' }), 20)).toBe(40)
     expect(textVerticalOffset(textNode({ height: 100, textAlignVertical: 'BOTTOM' }), 20)).toBe(80)
-    expect(textVerticalOffset(textNode({ height: 10, textAlignVertical: 'BOTTOM' }), 20)).toBe(0)
+  })
+
+  test('lets text taller than its box overflow away from its alignment', () => {
+    expect(textVerticalOffset(textNode({ height: 12, textAlignVertical: 'TOP' }), 20)).toBe(0)
+    expect(textVerticalOffset(textNode({ height: 12, textAlignVertical: 'CENTER' }), 20)).toBe(-4)
+    expect(textVerticalOffset(textNode({ height: 12, textAlignVertical: 'BOTTOM' }), 20)).toBe(-8)
   })
 })
 
@@ -410,17 +415,12 @@ describe('paragraph font weights', () => {
 })
 
 describe('renderText headless visual', () => {
-  test('detects base direction for Arabic and mixed text', () => {
-    expect(detectTextDirection('مرحبا')).toBe('RTL')
-    expect(resolveTextDirection('AUTO', 'مرحبا world')).toBe('RTL')
-    expect(resolveTextDirection('AUTO', 'Hello مرحبا')).toBe('LTR')
-    expect(resolveTextDirection('RTL', 'Hello')).toBe('RTL')
-  })
-
   test('observes CanvasKit notdef glyphs for unsupported CJK text', async () => {
-    const ck = await initCanvasKit()
+    const ck = await getCanvasKit()
     const fontProvider = attachFontProvider(ck)
-    const interData = await Bun.file(repoPath('packages/core/assets/InterVariable.ttf')).arrayBuffer()
+    const interData = await Bun.file(
+      repoPath('packages/core/assets/InterVariable.ttf')
+    ).arrayBuffer()
     fontProvider.registerFont(interData, 'Inter')
     await fontManager.markLoaded('Inter', 'Regular', interData)
     const fallbackFamilies = fontManager.getCJKFallbackFamilies()
@@ -441,15 +441,18 @@ describe('renderText headless visual', () => {
       expect(missingGlyphCharacters('A𠀀B', paragraph.getShapedLines())).toEqual(['𠀀'])
       paragraph.delete()
     } finally {
-      fallbackFamilies.splice(0, fallbackFamilies.length, ...originalFallbacks)
+      fallbackFamilies.length = 0
+      appendAll(fallbackFamilies, originalFallbacks)
       surface.delete()
     }
   })
 
   test('requests a CJK fallback for text whose face is substituted', async () => {
-    const ck = await initCanvasKit()
+    const ck = await getCanvasKit()
     const fontProvider = attachFontProvider(ck)
-    const interData = await Bun.file(repoPath('packages/core/assets/InterVariable.ttf')).arrayBuffer()
+    const interData = await Bun.file(
+      repoPath('packages/core/assets/InterVariable.ttf')
+    ).arrayBuffer()
     await fontManager.markLoaded('Inter', 'Regular', interData)
     const fallbackFamilies = fontManager.getCJKFallbackFamilies()
     const originalFallbacks = [...fallbackFamilies]
@@ -472,7 +475,8 @@ describe('renderText headless visual', () => {
     } finally {
       fallbackPack.mockRestore()
       fontResolver.reset(face)
-      fallbackFamilies.splice(0, fallbackFamilies.length, ...originalFallbacks)
+      fallbackFamilies.length = 0
+      appendAll(fallbackFamilies, originalFallbacks)
       surface.delete()
     }
   })
@@ -493,15 +497,18 @@ describe('renderText headless visual', () => {
 
       expect(loaded).toBe(true)
     } finally {
-      fallbackFamilies.splice(0, fallbackFamilies.length, ...originalFallbacks)
+      fallbackFamilies.length = 0
+      appendAll(fallbackFamilies, originalFallbacks)
     }
   })
 
   test('renders CJK text via fallback font through paragraph shaper', async () => {
-    const ck = await initCanvasKit()
+    const ck = await getCanvasKit()
     const fontProvider = attachFontProvider(ck)
 
-    const interData = await Bun.file(repoPath('packages/core/assets/InterVariable.ttf')).arrayBuffer()
+    const interData = await Bun.file(
+      repoPath('packages/core/assets/InterVariable.ttf')
+    ).arrayBuffer()
     await fontManager.markLoaded('Inter', 'Regular', interData)
 
     const notoPath = repoPath('tests/fixtures/fonts/NotoSansSC-Regular.ttf')
@@ -569,10 +576,12 @@ describe('renderText headless visual', () => {
   })
 
   test('renders linear gradient text through the canvas scene fill path', async () => {
-    const ck = await initCanvasKit()
+    const ck = await getCanvasKit()
     const fontProvider = attachFontProvider(ck)
 
-    const interData = await Bun.file(repoPath('packages/core/assets/InterVariable.ttf')).arrayBuffer()
+    const interData = await Bun.file(
+      repoPath('packages/core/assets/InterVariable.ttf')
+    ).arrayBuffer()
     fontProvider.registerFont(interData, 'Inter')
     await fontManager.markLoaded('Inter', 'Regular', interData)
 
@@ -647,10 +656,12 @@ describe('renderText headless visual', () => {
   })
 
   test('renders Arabic text via fallback font through paragraph shaper', async () => {
-    const ck = await initCanvasKit()
+    const ck = await getCanvasKit()
     const fontProvider = attachFontProvider(ck)
 
-    const interData = await Bun.file(repoPath('packages/core/assets/InterVariable.ttf')).arrayBuffer()
+    const interData = await Bun.file(
+      repoPath('packages/core/assets/InterVariable.ttf')
+    ).arrayBuffer()
     fontProvider.registerFont(interData, 'Inter')
     await fontManager.markLoaded('Inter', 'Regular', interData)
 

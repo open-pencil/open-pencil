@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/vue",
-  "version": "0.17.0-beta.2",
+  "version": "0.17.0",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -58,6 +58,11 @@
       "types": "./dist/controls/appearance/index.d.ts",
       "import": "./dist/controls/appearance/index.js",
       "default": "./dist/controls/appearance/index.js"
+    },
+    "./controls/motion": {
+      "types": "./dist/controls/motion/index.d.ts",
+      "import": "./dist/controls/motion/index.js",
+      "default": "./dist/controls/motion/index.js"
     },
     "./controls/behaviour": {
       "types": "./dist/controls/behaviour/index.d.ts",
@@ -158,6 +163,11 @@
       "types": "./dist/controls/property-list/index.d.ts",
       "import": "./dist/controls/property-list/index.js",
       "default": "./dist/controls/property-list/index.js"
+    },
+    "./controls/scale": {
+      "types": "./dist/controls/scale/index.d.ts",
+      "import": "./dist/controls/scale/index.js",
+      "default": "./dist/controls/scale/index.js"
     },
     "./controls/selection-colors": {
       "types": "./dist/controls/selection-colors/index.d.ts",
@@ -419,6 +429,11 @@
       "import": "./dist/shared/input/index.js",
       "default": "./dist/shared/input/index.js"
     },
+    "./shared/refresh": {
+      "types": "./dist/shared/refresh.d.ts",
+      "import": "./dist/shared/refresh.js",
+      "default": "./dist/shared/refresh.js"
+    },
     "./shared/search": {
       "types": "./dist/shared/search/index.d.ts",
       "import": "./dist/shared/search/index.js",
@@ -451,17 +466,18 @@
     "url": "git+https://github.com/open-pencil/open-pencil.git",
     "directory": "packages/vue"
   },
+  "funding": "https://ko-fi.com/dannote",
   "publishConfig": {
     "access": "public",
     "provenance": true
   },
   "peerDependencies": {
+    "@open-pencil/canvaskit": "workspace:*",
     "@open-pencil/core": "workspace:*",
-    "canvaskit-wasm": ">=0.41.1",
     "vue": "^3.5.41"
   },
   "peerDependenciesMeta": {
-    "canvaskit-wasm": {
+    "@open-pencil/canvaskit": {
       "optional": true
     }
   },
@@ -472,6 +488,7 @@
     "@nanostores/vue": "^1.1.0",
     "@open-pencil/dom-css": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
+    "@open-pencil/std": "workspace:*",
     "@tanstack/hotkeys": "^0.24.0",
     "@vueuse/core": "^14.4.0",
     "es-toolkit": "^1.52.0",
