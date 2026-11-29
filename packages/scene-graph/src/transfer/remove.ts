@@ -1,5 +1,5 @@
 import type { SceneGraph } from '../graph'
-import type { GraphTransferPlan } from './apply'
+import { leaveHeldCollections, type GraphTransferPlan } from './apply'
 import { semanticTransferReferences } from './nodes'
 
 /** Refuse to remove transferred content that has acquired external dependents. */
@@ -30,6 +30,7 @@ export function removeGraphTransfer(graph: SceneGraph, plan: GraphTransferPlan):
   }
   graph.withBufferedEvents(() => {
     for (const node of plan.nodes.toReversed()) graph.deleteNode(node.id)
+    leaveHeldCollections(graph, plan)
     for (const id of variables) {
       graph.willChangeVariable(id)
       graph.variables.delete(id)

@@ -22,6 +22,7 @@
     "./geometry": "./src/geometry.ts",
     "./heap": "./src/heap.ts",
     "./heavy": "./src/heavy.ts",
+    "./library": "./src/library.ts",
     "./paths": "./src/paths.ts",
     "./scene": "./src/scene.ts",
     "./vue/renderer": "./src/vue/renderer.ts",
