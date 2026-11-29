@@ -158,6 +158,21 @@ function keepClosedParts(container: Element, hidden: string): void {
 /** The attributes the markup is marked with once mounted: its instances', and a hidden layer's. */
 export type MountAttributes = InstanceAttributes & { hidden: string }
 
+/**
+ * Lays each open overlay out where the page writes it, as a drawn component: Radix positions a
+ * floating one, such as a popover's content, in a wrapper fixed to the viewport, measured from
+ * boxes a page that is not laid out does not have, and a kit fixes a modal to its middle.
+ */
+function placeOpenOverlays(container: Element): void {
+  for (const wrapper of container.querySelectorAll('[data-radix-popper-content-wrapper]')) {
+    if (wrapper instanceof HTMLElement) wrapper.style.display = 'contents'
+  }
+  for (const modal of container.querySelectorAll('[role=dialog], [role=alertdialog]')) {
+    if (!(modal instanceof HTMLElement)) continue
+    Object.assign(modal.style, { position: 'relative', inset: 'auto', translate: 'none' })
+  }
+}
+
 export async function mountedMarkup(
   element: ReactElement,
   attributes: MountAttributes
@@ -171,6 +186,7 @@ export async function mountedMarkup(
   // What the images the page loads change, as an avatar's showing once it has loaded.
   while (loading.size > 0) await act(async () => Promise.all(loading))
   keepClosedParts(container, attributes.hidden)
+  placeOpenOverlays(container)
   resolveVariants(container, attributes)
   const html = container.innerHTML
   await act(async () => root.unmount())
