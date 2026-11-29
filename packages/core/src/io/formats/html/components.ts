@@ -142,6 +142,19 @@ function createSet(graph: SceneGraph, { node, name }: Marked): void {
 }
 
 /** Refuses a marked element that became no layer of its own, such as a word inside a sentence. */
+/**
+ * Hides the layers the page marks `hidden`, once the page's layout has placed them, so the layout
+ * that follows gives them no room; a text layer shares its box's element.
+ */
+function hideMarkedLayers(graph: SceneGraph, sources: LayerSources): void {
+  for (const [nodeId, element] of sources) {
+    if (!Object.hasOwn(element.attrs, COMPONENT_ATTRIBUTES.hidden)) continue
+    const node = graph.getNode(nodeId)
+    const parent = node?.parentId ? sources.get(node.parentId) : undefined
+    if (node && parent !== element) graph.updateNode(node.id, { visible: false })
+  }
+}
+
 function requireLayers(sources: LayerSources, page: DesignDocument): void {
   const layered = new Set(sources.values())
   const visit = (parent: DesignDocument | DesignElement) => {
@@ -171,6 +184,7 @@ export function createMarkedComponents(
   page: DesignDocument
 ): void {
   requireLayers(sources, page)
+  hideMarkedLayers(graph, sources)
   const sets = marked(graph, sources, COMPONENT_ATTRIBUTES.set)
   // Inner components first, so an outer one takes them as they end up.
   const components = marked(graph, sources, COMPONENT_ATTRIBUTES.component).toReversed()
