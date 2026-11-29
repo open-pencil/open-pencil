@@ -190,4 +190,41 @@ describe('variable-bindings undo resilience', () => {
 
     expect(getNodeOrThrow(editor.graph, node.id).boundVariables['fills/0/color']).toBeUndefined()
   })
+
+  // A collaborator, or a script outside the undo history, changes another binding in between.
+  test("binding undo leaves the layer's other bindings as they are now", () => {
+    const editor = createEditor()
+    editor.graph.addCollection({
+      id: 'col1',
+      name: 'Sizes',
+      modes: [{ modeId: 'm1', name: 'Default' }],
+      defaultModeId: 'm1',
+      variableIds: []
+    })
+    editor.graph.addVariable({
+      id: 'size',
+      name: 'Size',
+      type: 'FLOAT',
+      collectionId: 'col1',
+      valuesByMode: { m1: 40 },
+      description: '',
+      hiddenFromPublishing: false
+    })
+    const node = editor.graph.createNode('RECTANGLE', pageId(editor), { width: 10, height: 10 })
+    // `library:1` stands for a variable of a library the file does not hold.
+    editor.graph.updateNode(node.id, {
+      boundVariables: { width: 'library:1', height: 'size' },
+      variableBindingScales: { width: 1, height: 1 }
+    })
+
+    editor.unbindVariable(node.id, 'height')
+    editor.graph.unbindVariable(node.id, 'width')
+    editor.undo.undo()
+
+    const { boundVariables, variableBindingScales } = getNodeOrThrow(editor.graph, node.id)
+    expect({ boundVariables, variableBindingScales }).toEqual({
+      boundVariables: { height: 'size' },
+      variableBindingScales: { height: 1 }
+    })
+  })
 })

@@ -1,3 +1,5 @@
+import { omit, pick, pickBy } from 'es-toolkit/object'
+
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { copyFills, copyStrokes } from '@open-pencil/scene-graph/copy'
 import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
@@ -22,18 +24,20 @@ export function createVariableBindingActions(ctx: EditorContext) {
   function changeBinding(nodeId: string, path: string, variableId?: string) {
     const node = ctx.graph.getNode(nodeId)
     if (!node || (variableId === undefined && !(path in node.boundVariables))) return
-    const previous = {
-      boundVariables: { ...node.boundVariables },
-      variableBindingScales: { ...node.variableBindingScales }
-    }
-    const heldBefore = new Set(
-      Object.values(previous.boundVariables).filter((id) => ctx.graph.variables.has(id))
-    )
-    const stillHeldOrNeverHeld = (id: string) => ctx.graph.variables.has(id) || !heldBefore.has(id)
-    if (isNumericVariableBindingField(path))
-      Object.assign(previous, { [path]: node[path as keyof SceneNode] })
-    // Binding a paint gives it its variable's color, which undo takes back from that paint alone.
     const target = paintBindingTarget(path)
+    // A binding change writes its own field and scale. Undo puts back just those, so later changes
+    // to the layer's other bindings stay.
+    const previousBindings = pick(node.boundVariables, [path])
+    const previousScales = pick(node.variableBindingScales, [path])
+    const heldBefore = new Set(
+      Object.values(previousBindings).filter((id) => ctx.graph.variables.has(id))
+    )
+    // A variable deleted since keeps its binding gone; one the file never held keeps its binding.
+    const restorable = (id: string) => ctx.graph.variables.has(id) || !heldBefore.has(id)
+    const previousValue: Partial<SceneNode> = isNumericVariableBindingField(path)
+      ? { [path]: node[path as keyof SceneNode] }
+      : {}
+    // Binding a paint gives it its variable's color, which undo takes back from that paint alone.
     const targetPaint = target ? node[target.list].at(target.index) : undefined
     const previousPaint =
       target && targetPaint
@@ -65,17 +69,20 @@ export function createVariableBindingActions(ctx: EditorContext) {
         for (const [id, state] of owners) {
           ctx.graph.updateNode(id, { instanceOverrides: cloneInstanceOverrideState(state) })
         }
-        const restored = structuredClone(previous)
-        restored.boundVariables = Object.fromEntries(
-          Object.entries(restored.boundVariables).filter(([, id]) => stillHeldOrNeverHeld(id))
-        )
-        restored.variableBindingScales = Object.fromEntries(
-          Object.entries(restored.variableBindingScales).filter(
-            ([field]) => field in restored.boundVariables
-          )
-        )
         const current = ctx.graph.getNode(nodeId)
-        if (previousPaint && current?.[previousPaint.list].at(previousPaint.index)) {
+        if (!current) return
+        const kept = pickBy(previousBindings, restorable)
+        const boundVariables = { ...omit(current.boundVariables, [path]), ...kept }
+        const variableBindingScales = {
+          ...omit(current.variableBindingScales, [path]),
+          ...pick(previousScales, Object.keys(kept))
+        }
+        const restored: Partial<SceneNode> = {
+          ...previousValue,
+          boundVariables,
+          variableBindingScales
+        }
+        if (previousPaint && current[previousPaint.list].at(previousPaint.index)) {
           const { list, index, color, opacity } = previousPaint
           const paints = list === 'fills' ? copyFills(current.fills) : copyStrokes(current.strokes)
           Object.assign(paints[index], { color: { ...color }, opacity })
