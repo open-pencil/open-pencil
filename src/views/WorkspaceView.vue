@@ -303,7 +303,7 @@ onUnmounted(() => {
 
 <template>
   <div data-test-id="editor-root" class="flex h-screen w-screen flex-col">
-    <!-- First, because on macOS it is the window's title bar (`src/app/shell/title-bar.ts`). -->
+    <!-- First, because on the desktop it can be the window's title bar (`src/app/shell/title-bar`). -->
     <TabBar />
     <CloudMovingBanner />
     <FileApiBanner />
