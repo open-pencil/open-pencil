@@ -337,4 +337,30 @@ describe('extracting an export', () => {
     const copy = extractExportGraph(graph, { scope: 'selection', nodeIds: [text.id] }).graph
     expect(copy.getNode(source.id)).toBeDefined()
   })
+
+  test('brings the layers the pattern fills of text decorations tile', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const sources = graph.addPage('Sources')
+    const wholeSource = graph.createNode('FRAME', sources.id)
+    const rangeSource = graph.createNode('FRAME', sources.id)
+    const pattern = (sourceNodeId: string) => ({
+      type: 'PATTERN' as const,
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true,
+      sourceNodeId
+    })
+    const text = graph.createNode('TEXT', pageId, {
+      text: 'ab',
+      textDecoration: 'UNDERLINE',
+      textDecorationFills: [pattern(wholeSource.id)],
+      styleRuns: [
+        { start: 1, length: 1, style: { textDecorationFills: [pattern(rangeSource.id)] } }
+      ]
+    })
+    const copy = extractExportGraph(graph, { scope: 'selection', nodeIds: [text.id] }).graph
+    expect(copy.getNode(wholeSource.id)).toBeDefined()
+    expect(copy.getNode(rangeSource.id)).toBeDefined()
+  })
 })

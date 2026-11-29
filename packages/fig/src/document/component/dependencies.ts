@@ -89,11 +89,13 @@ export function patternSourceDependencies(node: NodeChange): ReadonlySet<string>
   forEachOverrideRecord(node, (source) => {
     addPatternSources(source.fillPaints, dependencies)
     addPatternSources(source.strokePaints, dependencies)
+    addPatternSources(source.textDecorationFillPaints, dependencies)
     for (const region of vectorStyleTable(source)) {
       addPatternSources(region.fillPaints, dependencies)
     }
     for (const range of source.textData?.styleOverrideTable ?? []) {
       addPatternSources(range.fillPaints, dependencies)
+      addPatternSources(range.textDecorationFillPaints, dependencies)
     }
   })
   return dependencies

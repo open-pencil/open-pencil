@@ -57,11 +57,13 @@ export function patternSourceIds(node: SceneNode): string[] {
   const ids: string[] = []
   addPatternSourceIds(node.fills, ids)
   addPatternSourceIds(node.strokes, ids)
+  addPatternSourceIds(node.textDecorationFills, ids)
   for (const region of node.vectorNetwork?.regions ?? []) {
     addPatternSourceIds(region.fills ?? [], ids)
   }
   for (const run of node.styleRuns) {
     addPatternSourceIds(run.style.fills ?? [], ids)
+    addPatternSourceIds(run.style.textDecorationFills ?? [], ids)
   }
   return ids
 }

@@ -228,6 +228,15 @@ test('reaches the layer a pattern paint tiles, wherever it is kept', () => {
         characterStyleIDs: [0, 1],
         styleOverrideTable: [{ styleID: 1, fillPaints: [patternPaint(5)] }]
       }
+    },
+    { type: 'TEXT', textDecorationFillPaints: [patternPaint(5)] },
+    {
+      type: 'TEXT',
+      textData: {
+        characters: 'ab',
+        characterStyleIDs: [0, 1],
+        styleOverrideTable: [{ styleID: 1, textDecorationFillPaints: [patternPaint(5)] }]
+      }
     }
   ] as Partial<NodeChange>[]) {
     const changes = patternDocument(target)
