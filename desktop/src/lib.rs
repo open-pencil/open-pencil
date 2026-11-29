@@ -121,6 +121,7 @@ pub fn run() {
             icons::sf_symbols_render,
             proxy_http_request,
             cancel_http_request,
+            files::recent::missing_recent_files,
             files::recent::set_recent_files,
             set_native_menu_features,
             set_native_menu_disabled,
