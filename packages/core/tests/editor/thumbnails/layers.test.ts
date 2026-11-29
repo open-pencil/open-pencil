@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 
-import { addOutlineSource, patternOf } from '#core-tests/helpers/patterns'
+import { addOutlineSource, BLACK, patternOf, solid, TILE } from '#core-tests/helpers/patterns'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { fontManager } from '@open-pencil/core/text'
@@ -276,6 +276,47 @@ describe('layer thumbnails', () => {
     const [withSource, withoutSource, restored] = drawn.map((thumbnail) => thumbnail?.pixels.data)
     expect(withoutSource).not.toEqual(withSource)
     expect(restored).toEqual(withSource)
+  })
+
+  test('draw a layer again when the pattern source named by its Figma id comes back', () => {
+    const { scheduler, inner } = setUp()
+    const figmaId = '12:34'
+    const source = addOutlineSource(editor.graph, editor.state.currentPageId)
+    editor.graph.updateNode(source.id, { source: { ...source.source, id: figmaId } })
+    editor.graph.updateNode(inner.id, { fills: [patternOf(figmaId)] })
+    const { drawn } = heard(inner)
+    scheduler.advance()
+
+    editor.select([source.id])
+    editor.deleteSelected()
+    scheduler.advance()
+    editor.undoAction()
+    scheduler.advance()
+
+    expect(drawn).toHaveLength(3)
+    const [withSource, withoutSource, restored] = drawn.map((thumbnail) => thumbnail?.pixels.data)
+    expect(withoutSource).not.toEqual(withSource)
+    expect(restored).toEqual(withSource)
+  })
+
+  test('draw a layer again when the leaf pattern source it names is created', () => {
+    const { scheduler, inner } = setUp()
+    const sourceId = 'remote-source'
+    editor.graph.updateNode(inner.id, { fills: [patternOf(sourceId)] })
+    const { drawn } = heard(inner)
+    scheduler.advance()
+
+    editor.graph.createNodeWithId(sourceId, 'ELLIPSE', editor.state.currentPageId, {
+      x: 300,
+      width: TILE,
+      height: TILE,
+      fills: [solid(BLACK)]
+    })
+    scheduler.advance()
+
+    expect(drawn).toHaveLength(2)
+    const [withoutSource, withSource] = drawn.map((thumbnail) => thumbnail?.pixels.data)
+    expect(withSource).not.toEqual(withoutSource)
   })
 
   test('draw every layer again when a font loads', async () => {
