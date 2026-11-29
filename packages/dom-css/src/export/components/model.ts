@@ -418,18 +418,20 @@ const drawnFlags = (args: BehaviourArgs): Flags => {
   return { disabled: draws('disabled'), invalid: draws('invalid') }
 }
 
-/** The layers used rather than drawn: a group's items, then other generated components. */
+/**
+ * The layers used rather than drawn: a group's items, then other generated components and icons.
+ * Icons are used even when no other component is generated alongside.
+ */
 function usedLayers(
   graph: SceneGraph,
   root: StateElement,
   variantIds: readonly string[],
   items: ReadonlyMap<StateElement, UsedLayer> | undefined,
-  references: ComponentReferences | undefined
+  references: ComponentReferences = new Map()
 ): Map<StateElement, UsedLayer> {
   const used = new Map(items)
-  if (references)
-    for (const [element, layer] of referencedLayers(graph, root, variantIds, references, used))
-      used.set(element, layer)
+  for (const [element, layer] of referencedLayers(graph, root, variantIds, references, used))
+    used.set(element, layer)
   return used
 }
 

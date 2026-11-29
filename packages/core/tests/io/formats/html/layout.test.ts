@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
+import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
 import { sceneGraphFromStyledHTML } from '@open-pencil/core/io/formats/html/layers'
 import type {
   DesignElement,
@@ -203,6 +204,21 @@ describe('laying out HTML from its captured layout', () => {
     const labelLayer = graph.getChildren(graph.getPages()[0].id)[0]
 
     expect(labelLayer.layoutMode).toBe('VERTICAL')
+  })
+})
+
+describe('alignment the HTML engine computes', () => {
+  test('aligns flex items at the start and the end the page names, without stretching them', async () => {
+    // The engine reports `flex-start` and `flex-end` as the `flow-start` and `flow-end` they compute to.
+    const { graph } = await readHTMLDocument(
+      `<div style="display:flex;width:300px;height:100px;align-items:flex-start;justify-content:flex-end">
+        <div style="width:40px;height:20px;background:red"></div>
+      </div>`
+    )
+    const [row] = graph.getChildren(graph.getPages()[0].id)
+    const [item] = graph.getChildren(row.id)
+    expect(row).toMatchObject({ primaryAxisAlign: 'MAX', counterAxisAlign: 'MIN' })
+    expect(item).toMatchObject({ x: 260, y: 0, height: 20 })
   })
 })
 

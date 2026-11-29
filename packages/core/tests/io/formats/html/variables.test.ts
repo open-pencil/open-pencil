@@ -260,6 +260,34 @@ describe('variables from custom properties', () => {
     expect(part.boundVariables).toEqual({})
   })
 
+  test('bind a calc() that adds zero', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div id="row" style="display:flex;padding:calc(var(--spacing) + 0px)"></div>`,
+      { cssText: ':root { --spacing: 4px } .dark { --spacing: 5px }', variables: VARIABLES }
+    )
+    expect(bound(graph, named(graph, 'row'), 'paddingTop')).toBe('spacing + 0')
+  })
+
+  test('leave a calc() nested too deeply for a formula unbound', async () => {
+    const deep = `calc(var(--spacing)${' + 1px'.repeat(70)})`
+    const { graph } = await readHTMLDocument(
+      `<div id="row" style="display:flex;padding:${deep}"></div>`,
+      { cssText: ':root { --spacing: 4px }', variables: VARIABLES }
+    )
+    expect(named(graph, 'row').boundVariables.paddingTop).toBeUndefined()
+  })
+
+  test("leave a content box's size unbound where a mode pads it", async () => {
+    const { graph } = await readHTMLDocument(
+      `<div id="box" style="width:calc(var(--spacing) * 20);height:10px;padding:var(--pad)"></div>`,
+      {
+        cssText: ':root { --spacing: 4px; --pad: 0px } .dark { --spacing: 5px; --pad: 10px }',
+        variables: VARIABLES
+      }
+    )
+    expect(named(graph, 'box').boundVariables.width).toBeUndefined()
+  })
+
   test('bind generated content, and the window of a framed page, in every mode', async () => {
     const { graph } = await readHTMLDocument('<div class="tag"></div>', {
       cssText:

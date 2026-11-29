@@ -1,6 +1,7 @@
 import { slideRows } from '@open-pencil/scene-graph/slides'
 import { randomHex } from '@open-pencil/std/random'
 
+import { nextFrame } from '#core/editor/next-frame'
 import type { EditorContext } from '#core/editor/types'
 import {
   createSlidePlayer,
@@ -13,19 +14,6 @@ import {
 /** Seconds on a clock that only moves forwards, for timing a presentation's motion. */
 function seconds(): number {
   return performance.now() / 1000
-}
-
-/** How long a frame lasts where the host draws none of its own, as a headless one: 60 a second. */
-const FALLBACK_FRAME_MS = 16
-
-/** Runs `callback` before the next frame, or soon where there are no frames. */
-function nextFrame(callback: () => void): () => void {
-  if (typeof requestAnimationFrame === 'function') {
-    const id = requestAnimationFrame(callback)
-    return () => cancelAnimationFrame(id)
-  }
-  const id = setTimeout(callback, FALLBACK_FRAME_MS)
-  return () => clearTimeout(id)
 }
 
 /**

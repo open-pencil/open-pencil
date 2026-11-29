@@ -16,7 +16,7 @@ For files that live on a server, with sign-in, sharing, and version history, use
 2. Click **Share this file**. A link to the file's room is copied.
 3. Send the link to the people you want to work with.
 
-Anyone with the link can join. The link is hard to guess, so only people you send it to can find the room.
+Anyone with the link can join, also people it's passed on to, so share it only with people you'd let edit the file.
 
 ## Join a Shared File
 

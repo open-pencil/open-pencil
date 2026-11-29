@@ -7,6 +7,7 @@
     "core:default",
     "core:window:allow-destroy",
     "core:window:allow-set-focus",
+    "core:window:allow-start-dragging",
     "core:window:allow-unminimize",
     "opener:default",
     "notification:default",

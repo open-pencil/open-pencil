@@ -20,6 +20,7 @@ import {
   setNodeBox
 } from './box'
 import { hasBoxStyle } from './boxes'
+import { flattenContentsBoxes } from './contents'
 import { mergedStyle, pickStyle } from './css-values'
 import {
   alignBlocksInFlow,
@@ -547,6 +548,7 @@ export function designDocumentToLayers(
 
   page.name = options.pageName ?? 'DesignDOM'
 
+  flattenContentsBoxes(document)
   for (const child of document.children) {
     createDesignNode(graph, page.id, child, 'none', recorded)
   }
