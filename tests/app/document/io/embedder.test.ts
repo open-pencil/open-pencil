@@ -12,7 +12,11 @@ import type { DocumentKeeper } from '@/app/document/io/types'
 const PAGE = 'https://host.example'
 const APP = 'https://design.example'
 
-function harness({ tabOpen = true, opening = Promise.resolve() } = {}) {
+function harness({
+  tabOpen = true,
+  opening = Promise.resolve(),
+  onOpening = () => undefined
+}: { tabOpen?: boolean; opening?: Promise<unknown>; onOpening?: () => void } = {}) {
   const pageWindow = new FakeWindow(PAGE)
   const appWindow = new FakeWindow(APP)
   const { toPage, toFrame } = pair(pageWindow, appWindow)
@@ -45,6 +49,7 @@ function harness({ tabOpen = true, opening = Promise.resolve() } = {}) {
   }
   const stop = startEmbedderBridge(PAGE, Object.assign(appWindow, { parent: toPage }), {
     open: async (file) => {
+      onOpening()
       await opening
       opened.push(`${file.name}:${file.size}`)
       return document
@@ -105,13 +110,17 @@ describe('startEmbedderBridge', () => {
 
   test('stays quiet about a file that finishes opening after it stopped', async () => {
     const opening = createDeferred<undefined>()
-    const { page, edited, opened, stop, appWindow } = harness({ opening: opening.promise })
+    const entered = createDeferred<undefined>()
+    const { page, edited, opened, stop, appWindow } = harness({
+      opening: opening.promise,
+      onOpening: () => entered.resolve(undefined)
+    })
     const heard: string[] = []
     page.on('opened', () => heard.push('opened'))
     page.on('edited', () => heard.push('edited'))
     await page.ready
     void page.open(new File(['abcd'], 'design.fig')).catch(() => undefined)
-    await settle()
+    await entered.promise
     stop()
     opening.resolve(undefined)
     await settle()

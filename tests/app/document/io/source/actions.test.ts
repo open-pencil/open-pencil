@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test, vi } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
+import * as saveTargets from '@/app/document/io/save/targets'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 
 const CLOUD = { providerId: 'cloud', containerId: 'workspace', documentId: 'document' }
@@ -56,14 +59,20 @@ describe('a document a keeper keeps', () => {
   }
 
   test('saves in place, handing the keeper the file, and counts once it answers', async () => {
-    const kept: File[] = []
-    keptDocument(async (file) => {
-      kept.push(file)
+    const received = createDeferred<File>()
+    const answer = createDeferred<undefined>()
+    keptDocument((file) => {
+      received.resolve(file)
+      return answer.promise
     })
     expect(store.hasWritableSource()).toBe(true)
-    expect(await store.saveFigFile()).toBe(true)
-    expect(kept.map((file) => file.name)).toEqual(['design.fig'])
-    expect(kept[0]?.size).toBeGreaterThan(0)
+    const saving = store.saveFigFile()
+    const file = await received.promise
+    expect(file.name).toBe('design.fig')
+    expect(file.size).toBeGreaterThan(0)
+    expect(store.hasUnsavedChanges()).toBe(true)
+    answer.resolve(undefined)
+    expect(await saving).toBe(true)
     expect(store.hasUnsavedChanges()).toBe(false)
   })
 
@@ -77,5 +86,27 @@ describe('a document a keeper keeps', () => {
     keptDocument(() => Promise.resolve())
     store.setDocumentSource('other.fig', 'fig')
     expect(store.hasWritableSource()).toBe(false)
+  })
+
+  test('stays kept when saving it as a file fails', async () => {
+    const kept: File[] = []
+    keptDocument(async (file) => {
+      kept.push(file)
+    })
+    const pick = vi.spyOn(saveTargets, 'chooseBrowserFigSaveHandle').mockResolvedValue(
+      asDouble<FileSystemFileHandle>({
+        kind: 'file',
+        name: 'copy.fig',
+        createWritable: () => Promise.reject(new Error('The disk is full'))
+      })
+    )
+    try {
+      await expect(store.saveFigFileAs()).rejects.toThrow('The disk is full')
+    } finally {
+      pick.mockRestore()
+    }
+    expect(store.getDocumentFileHandle()).toBeNull()
+    expect(await store.saveFigFile()).toBe(true)
+    expect(kept.map((file) => file.name)).toEqual(['design.fig'])
   })
 })
