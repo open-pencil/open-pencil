@@ -1,3 +1,10 @@
+// Tauri deserializes a command's arguments and hands it managed state by value, so a command
+// cannot borrow them; plain functions take references.
+#![expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri commands take their arguments and state by value"
+)]
+
 mod agents;
 mod capabilities;
 mod credentials;
@@ -32,6 +39,10 @@ use system::window::show_main_window;
 use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[expect(
+    clippy::expect_used,
+    reason = "the app cannot start without its Tauri runtime"
+)]
 pub fn run() {
     // Before anything starts GTK or EGL, which read the variable once: WebKitGTK before 2.54.2
     // crashes on Wayland with NVIDIA otherwise (`explicit_sync`).
@@ -65,7 +76,7 @@ pub fn run() {
     ))]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            launch::queue_deep_links(app, args::deep_links_from_args(&args));
+            launch::queue_deep_links(app, &args::deep_links_from_args(&args));
             launch::queue_open_paths(
                 app,
                 args::open_paths_from_args(args, std::path::Path::new(&cwd)),
@@ -185,7 +196,7 @@ pub fn run() {
             // `Opened` arm further down keeps handling file URLs.
             let handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {
-                launch::queue_deep_links(&handle, event.urls());
+                launch::queue_deep_links(&handle, &event.urls());
             });
             #[cfg(any(windows, target_os = "linux"))]
             {
@@ -209,7 +220,7 @@ pub fn run() {
             // arrive between the registration above and this read — anything later goes
             // to `on_open_url` and is no longer in `current` by the time it is read.
             if let Ok(Some(urls)) = app.deep_link().get_current() {
-                launch::queue_deep_links(app.handle(), urls);
+                launch::queue_deep_links(app.handle(), &urls);
             }
 
             Ok(install_app_menu(
@@ -232,7 +243,7 @@ pub fn run() {
                 let paths = urls
                     .into_iter()
                     .filter_map(|url| url.to_file_path().ok())
-                    .filter_map(args::file_association_path)
+                    .filter_map(|path| args::file_association_path(&path))
                     .collect();
                 launch::queue_open_paths(_app, paths);
             }

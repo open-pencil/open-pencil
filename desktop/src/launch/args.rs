@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-pub fn file_association_path(path: PathBuf) -> Option<PathBuf> {
+pub fn file_association_path(path: &Path) -> Option<PathBuf> {
     let path = path.canonicalize().ok()?;
     if !path.is_file() {
         return None;
@@ -37,7 +37,7 @@ fn path_from_arg(arg: String, cwd: &Path) -> Option<PathBuf> {
 pub fn open_paths_from_args(args: Vec<String>, cwd: &Path) -> Vec<PathBuf> {
     args.into_iter()
         .filter_map(|arg| path_from_arg(arg, cwd))
-        .filter_map(file_association_path)
+        .filter_map(|path| file_association_path(&path))
         .collect()
 }
 

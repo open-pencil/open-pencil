@@ -35,8 +35,8 @@ pub async fn compress_fig_canvas(request: Request<'_>) -> Result<Response, Strin
 
     tauri::async_runtime::spawn_blocking(move || {
         write_fig_canvas(
-            schema_deflated,
-            kiwi_data,
+            &schema_deflated,
+            &kiwi_data,
             version,
             compression_level,
             kind_header,
@@ -59,8 +59,8 @@ fn canvas_header(kind: Option<&str>) -> Result<&'static [u8; 8], String> {
 
 /// The `fig-kiwi` container Figma reads as a document's data.
 fn write_fig_canvas(
-    schema_deflated: Vec<u8>,
-    kiwi_data: Vec<u8>,
+    schema_deflated: &[u8],
+    kiwi_data: &[u8],
     version: u32,
     compression_level: Option<i32>,
     kind_header: &'static [u8; 8],
@@ -77,18 +77,23 @@ fn write_fig_canvas(
     encoder
         .set_pledged_src_size(Some(kiwi_data.len() as u64))
         .map_err(|e| e.to_string())?;
-    encoder.write_all(&kiwi_data).map_err(|e| e.to_string())?;
+    encoder.write_all(kiwi_data).map_err(|e| e.to_string())?;
     let zstd_data = encoder.finish().map_err(|e| e.to_string())?;
 
     let fig_kiwi_len = 8 + 4 + 4 + schema_deflated.len() + 4 + zstd_data.len();
     let mut fig_kiwi = Vec::with_capacity(fig_kiwi_len);
     fig_kiwi.extend_from_slice(kind_header);
     fig_kiwi.extend_from_slice(&version.to_le_bytes());
-    fig_kiwi.extend_from_slice(&(schema_deflated.len() as u32).to_le_bytes());
-    fig_kiwi.extend_from_slice(&schema_deflated);
-    fig_kiwi.extend_from_slice(&(zstd_data.len() as u32).to_le_bytes());
+    fig_kiwi.extend_from_slice(&chunk_length(schema_deflated)?.to_le_bytes());
+    fig_kiwi.extend_from_slice(schema_deflated);
+    fig_kiwi.extend_from_slice(&chunk_length(&zstd_data)?.to_le_bytes());
     fig_kiwi.extend_from_slice(&zstd_data);
     Ok(fig_kiwi)
+}
+
+/// A chunk's length as the container's `u32` field holds it.
+fn chunk_length(chunk: &[u8]) -> Result<u32, String> {
+    u32::try_from(chunk.len()).map_err(|_| "a canvas chunk exceeds 4 GiB".to_owned())
 }
 
 #[cfg(test)]
@@ -103,7 +108,7 @@ mod tests {
             ("slides", b"fig-deck"),
         ] {
             let header = canvas_header(Some(kind)).unwrap();
-            let canvas = write_fig_canvas(Vec::new(), vec![1, 2, 3], 101, Some(3), header).unwrap();
+            let canvas = write_fig_canvas(&[], &[1, 2, 3], 101, Some(3), header).unwrap();
             assert_eq!(&canvas[..8], expected);
         }
         assert!(canvas_header(Some("spreadsheet")).is_err());

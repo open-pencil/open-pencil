@@ -80,7 +80,7 @@ pub fn face_names(data: &[u8], index: u32) -> FaceNames {
             Some(
                 instances
                     .iter()
-                    .filter_map(|instance| instance.ok())
+                    .filter_map(std::result::Result::ok)
                     .filter_map(|instance| {
                         Some(NamedInstance {
                             name: name_string(&name, instance.subfamily_name_id)?,
