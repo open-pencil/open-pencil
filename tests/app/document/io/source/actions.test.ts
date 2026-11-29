@@ -133,4 +133,27 @@ describe('a save to storage that fails', () => {
     expect(written.length).toBeGreaterThan(0)
     expect(kept).toEqual([])
   })
+
+  test('keeps a rename made while the upload waited, and goes back to the old target', async () => {
+    store = createEditorStore(new SceneGraph())
+    store.setDocumentSource('design.fig', 'fig')
+    store.markDocumentChanged()
+    const reached = createDeferred<undefined>()
+    const upload = createDeferred<never>()
+    const persist = vi.spyOn(storageSync, 'persistStorageCanvasLocally').mockImplementation(() => {
+      reached.resolve(undefined)
+      return upload.promise
+    })
+    try {
+      const toStorage = store.saveFigFileToStorage({ providerId: 'cloud', containerId: 'team' })
+      await reached.promise
+      store.renameDocument('Checkout')
+      upload.reject(new Error('The upload failed'))
+      await expect(toStorage).rejects.toThrow('The upload failed')
+    } finally {
+      persist.mockRestore()
+    }
+    expect(store.state.documentName).toBe('Checkout')
+    expect(store.getStorageBinding()).toBeNull()
+  })
 })

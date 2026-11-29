@@ -280,6 +280,7 @@ export function createDocumentSourceActions({
     const previous = { ...currentTarget(), documentName: state.documentName }
     planTarget()
     const planned = currentTarget()
+    const plannedName = state.documentName
     const restore = () => {
       const now = currentTarget()
       const moved =
@@ -294,7 +295,8 @@ export function createDocumentSourceActions({
       setFileHandle(previous.fileHandle)
       setFilePath(previous.filePath)
       setDownloadName(previous.downloadName)
-      state.documentName = previous.documentName
+      // A rename made while the save waited stays.
+      if (state.documentName === plannedName) state.documentName = previous.documentName
       if (previous.filePath || previous.fileHandle) void startWatchingFile()
     }
     try {
