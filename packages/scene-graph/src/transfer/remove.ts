@@ -25,8 +25,11 @@ export function removeGraphTransfer(graph: SceneGraph, plan: GraphTransferPlan):
       throw new Error(`Transferred content is referenced by ${node.id}`)
   }
   for (const variable of graph.variables.values()) {
-    if (!variables.has(variable.id) && referencesOwned(variable.valuesByMode))
+    if (variables.has(variable.id)) continue
+    if (referencesOwned(variable.valuesByMode))
       throw new Error('Transferred variable has external aliases')
+    if (collections.has(variable.collectionId))
+      throw new Error('Transferred collection holds non-owned variables')
   }
   graph.withBufferedEvents(() => {
     for (const node of plan.nodes.toReversed()) graph.deleteNode(node.id)

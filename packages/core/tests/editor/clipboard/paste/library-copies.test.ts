@@ -1,13 +1,25 @@
-import { beforeAll, expect, test } from 'bun:test'
+import { afterEach, beforeAll, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
-import { SceneGraph, type Color, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import type { Color } from '@open-pencil/scene-graph/primitives'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { addLibraryFillStyle, solidFill } from '@open-pencil/test-support/library'
 
 beforeAll(initCodec)
+
+const editors: Editor[] = []
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
+
+function opened(graph: SceneGraph): Editor {
+  const editor = createEditor({ graph })
+  editors.push(editor)
+  return editor
+}
 
 const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
 
@@ -30,6 +42,8 @@ async function copiedLibraryLayer() {
     collectionId: 'brand',
     key: 'red-key',
     version: '1:2',
+    description: '',
+    hiddenFromPublishing: false,
     valuesByMode: { light: RED }
   })
   const style = addLibraryFillStyle(graph, { key: 'style-key', version: '1:3', color: RED })
@@ -39,7 +53,7 @@ async function copiedLibraryLayer() {
     fillStyleId: expectDefined(style.source.id),
     boundVariables: { 'fills/0/color': 'red' }
   })
-  const editor = createEditor({ graph })
+  const editor = opened(graph)
   editor.select([layer.id])
   return expectDefined((await editor.prepareCopy()).snapshot)
 }
@@ -57,7 +71,7 @@ function swatches(graph: SceneGraph): SceneNode[] {
 test('pasting a library style and variable from another document again reuses the copies', async () => {
   const snapshot = await copiedLibraryLayer()
   const target = new SceneGraph()
-  const editor = createEditor({ graph: target })
+  const editor = opened(target)
   await editor.pasteSnapshot(snapshot)
   await editor.pasteSnapshot(snapshot)
 

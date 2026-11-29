@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { SceneGraph, type Color, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import type { Color } from '@open-pencil/scene-graph/primitives'
 import { internalCanvas, sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import {
   applyGraphTransfer,
@@ -41,6 +42,8 @@ function fragment(variable: 'Red' | 'Blue' = 'Red') {
     collectionId: 'library:brand',
     key: `${variable}-key`,
     version: '1:2',
+    description: '',
+    hiddenFromPublishing: false,
     valuesByMode: { 'library:light': color, 'library:dark': color }
   })
   const style = addLibraryFillStyle(source, { key: 'style-key', version: '1:3', color: RED })
@@ -125,6 +128,20 @@ test('a variable new to a library collection the document holds joins it, until 
   expect(collection.variableIds).toEqual([red])
   applyGraphTransfer(target, captured)
   expect(collection.variableIds).toEqual([red, blue.id])
+})
+
+test('the paste that brought a library collection stays while a later variable is in it', () => {
+  const target = new SceneGraph()
+  const red = paste(target, 'Red').plan
+  const blue = paste(target, 'Blue')
+  // The Blue layer leaves its mode to the collection, so only the variable names it.
+  target.updateNode(blue.layer.id, { variableModes: {} })
+
+  expect(() => removeGraphTransfer(target, captureTransferredState(target, red))).toThrow()
+  removeGraphTransfer(target, captureTransferredState(target, blue.plan))
+  removeGraphTransfer(target, captureTransferredState(target, red))
+  expect(target.variableCollections.size).toBe(0)
+  expect(target.variables.size).toBe(0)
 })
 
 test('a library copy whose modes do not pair becomes the document’s own instead', () => {
