@@ -62,6 +62,7 @@ fn random_hex() -> Result<String, String> {
 
 /// The token an MCP client connects with: an HMAC-SHA-256 of the context, keyed with the
 /// server's token, as `mcpClientToken` works it out.
+#[expect(clippy::expect_used, reason = "HMAC takes a key of any length")]
 fn client_token(server: &str) -> String {
     let mut mac =
         Hmac::<Sha256>::new_from_slice(server.as_bytes()).expect("HMAC takes a key of any length");
@@ -112,6 +113,7 @@ pub fn consent_request(line: &str) -> Option<ConsentRequest> {
 }
 
 /// The answer line the server reads.
+#[expect(clippy::expect_used, reason = "two plain fields always serialize")]
 pub fn consent_answer(id: u64, allowed: bool) -> String {
     serde_json::to_string(&ConsentAnswer { id, allowed }).expect("an answer serializes")
 }

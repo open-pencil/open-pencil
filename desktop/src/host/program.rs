@@ -23,30 +23,30 @@ pub enum Agent {
 impl Agent {
     pub fn name(self) -> &'static str {
         match self {
-            Agent::ClaudeCode => "Claude Code",
-            Agent::Codex => "Codex",
-            Agent::GeminiCli => "Gemini CLI",
-            Agent::Antigravity => "Antigravity",
-            Agent::Cursor => "Cursor",
-            Agent::GrokBuild => "Grok Build",
+            Self::ClaudeCode => "Claude Code",
+            Self::Codex => "Codex",
+            Self::GeminiCli => "Gemini CLI",
+            Self::Antigravity => "Antigravity",
+            Self::Cursor => "Cursor",
+            Self::GrokBuild => "Grok Build",
         }
     }
 
     fn command(self) -> (&'static str, &'static [&'static str]) {
         match self {
-            Agent::ClaudeCode => ("claude-agent-acp", &[]),
-            Agent::Codex => ("codex-acp", &[]),
-            Agent::GeminiCli => ("gemini", &["--acp"]),
-            Agent::Antigravity => ("agy", &["acp", "--process-per-session"]),
-            Agent::Cursor => ("cursor-agent", &["acp"]),
-            Agent::GrokBuild => ("grok", &["agent", "stdio"]),
+            Self::ClaudeCode => ("claude-agent-acp", &[]),
+            Self::Codex => ("codex-acp", &[]),
+            Self::GeminiCli => ("gemini", &["--acp"]),
+            Self::Antigravity => ("agy", &["acp", "--process-per-session"]),
+            Self::Cursor => ("cursor-agent", &["acp"]),
+            Self::GrokBuild => ("grok", &["agent", "stdio"]),
         }
     }
 
     /// The login an agent signs in with outside ACP, for the agents that have one.
     fn sign_in(self) -> Option<(&'static str, &'static [&'static str])> {
         match self {
-            Agent::ClaudeCode => Some((
+            Self::ClaudeCode => Some((
                 "claude-agent-acp",
                 &["--cli", "auth", "login", "--claudeai"],
             )),
@@ -57,8 +57,8 @@ impl Agent {
     /// The npm package that adds ACP to an agent that lacks it.
     fn adapter_package(self) -> Option<&'static str> {
         match self {
-            Agent::ClaudeCode => Some("@agentclientprotocol/claude-agent-acp"),
-            Agent::Codex => Some("@agentclientprotocol/codex-acp"),
+            Self::ClaudeCode => Some("@agentclientprotocol/claude-agent-acp"),
+            Self::Codex => Some("@agentclientprotocol/codex-acp"),
             _ => None,
         }
     }
@@ -171,7 +171,7 @@ const PUBLIC_REGISTRY: &str = "--registry=https://registry.npmjs.org";
 impl ProgramRequest {
     pub fn launch(&self, context: &LaunchContext) -> Result<Launch, String> {
         match self {
-            ProgramRequest::Agent {
+            Self::Agent {
                 agent,
                 refuses_tools,
             } => {
@@ -185,13 +185,13 @@ impl ProgramRequest {
                     protocol: Protocol::Acp(*agent, *refuses_tools),
                 })
             }
-            ProgramRequest::SignIn { agent } => {
+            Self::SignIn { agent } => {
                 let (program, args) = agent
                     .sign_in()
                     .ok_or_else(|| format!("{} signs in through ACP.", agent.name()))?;
                 Ok(plain(program, strings(args)))
             }
-            ProgramRequest::Install { manager, package } => {
+            Self::Install { manager, package } => {
                 let name = package_name(package)?;
                 let args = match manager {
                     PackageManager::Npm => vec!["install", "--global", &name, PUBLIC_REGISTRY],
@@ -211,7 +211,7 @@ impl ProgramRequest {
                     args.into_iter().map(str::to_owned).collect(),
                 ))
             }
-            ProgramRequest::McpServer {
+            Self::McpServer {
                 tokenless_clients,
                 root,
                 disabled_tools,
@@ -259,7 +259,7 @@ impl ProgramRequest {
                     ..plain("openpencil-mcp-http", Vec::new())
                 })
             }
-            ProgramRequest::Harness { api_key, agent_dir } => {
+            Self::Harness { api_key, agent_dir } => {
                 let env = match (api_key, agent_dir) {
                     (Some(key), None) => {
                         BTreeMap::from([("OPENPENCIL_HARNESS_API_KEY", key.clone())])

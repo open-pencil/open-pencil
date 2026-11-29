@@ -82,6 +82,10 @@ struct Error<'a> {
     data: Option<Value>,
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the messages hold JSON values and strings, which always serialize"
+)]
 fn line(message: &impl Serialize) -> String {
     serde_json::to_string(message).expect("a JSON-RPC message serializes")
 }
