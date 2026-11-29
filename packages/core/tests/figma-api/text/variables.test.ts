@@ -7,6 +7,8 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
+import { graphOf } from '#core/figma-api/graph'
+
 beforeAll(async () => {
   await registerTestFont()
 })
@@ -186,6 +188,34 @@ describe('range paints bound to colour variables', () => {
 
     text.fills = [bound(accent)]
     expect(text.boundVariables).toEqual({ fills: [alias(accent)] })
+  })
+
+  test("keep a range unbound from the text's size when fills replace its colour", () => {
+    const { api, text, collection, brand, black } = branded()
+    const size = api.variables.createVariable('size', collection, 'FLOAT')
+    size.setValueForMode(collection.defaultModeId, 28)
+    // The layer binds the size, and "world" binds only its colour, as a detached style leaves it.
+    graphOf(api).updateNode(text.id, {
+      boundVariables: { fontSize: size.id },
+      styleRuns: [
+        {
+          start: 6,
+          length: 5,
+          style: {
+            fills: [{ type: 'SOLID', color: RED, opacity: 1, visible: true }],
+            boundVariables: { 'fills/0/color': brand.id }
+          }
+        }
+      ]
+    })
+
+    text.fills = [black]
+
+    expect(text.getRangeBoundVariable(0, 5, 'fontSize')).toEqual({
+      type: 'VARIABLE_ALIAS',
+      id: size.id
+    })
+    expect(text.getRangeBoundVariable(6, 11, 'fontSize')).toBeNull()
   })
 
   test('drop the variable of a range paint replaced by an unbound one', () => {

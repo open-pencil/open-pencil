@@ -264,16 +264,17 @@ export function styleRunsWithPatchOver(
   return withoutRedundantOverrides(node, runs)
 }
 
-/** A range's style without the variables of its own fills, which fills set on the text replace. */
+/**
+ * A range's style without the variables of its own fills, which fills set on the text replace.
+ * The range keeps its binding map, even empty, so the layer's bindings it hid stay hidden.
+ */
 function withoutFillBindings(style: CharacterStyleOverride): CharacterStyleOverride {
   if (!style.boundVariables) return style
   const bound: TextBoundVariables = {}
   for (const [field, variableId] of Object.entries(style.boundVariables)) {
     if (paintBindingTarget(field)?.list !== 'fills') bound[field] = variableId
   }
-  return isEmptyObject(bound)
-    ? omit(style, ['boundVariables'])
-    : { ...style, boundVariables: bound }
+  return { ...style, boundVariables: bound }
 }
 
 /**
