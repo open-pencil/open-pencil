@@ -318,7 +318,7 @@
         "id": "view-minimap",
         "label": "Minimap",
         "checkbox": true,
-        "feature": "document"
+        "feature": "minimap"
       },
       {
         "id": "view-pixel-grid",
