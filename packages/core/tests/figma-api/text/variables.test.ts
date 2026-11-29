@@ -165,6 +165,29 @@ describe('range paints bound to colour variables', () => {
     expect(paint?.color).toEqual({ r: 1, g: 0, b: 0 })
   })
 
+  // Live Figma: the text lists each range fill's variable once, by variable, under
+  // `textRangeFills`, and replacing the text's fills leaves only the layer's under `fills`.
+  test("list the variables of the ranges' fills on the text", () => {
+    const { api, text, collection, brand, black } = branded()
+    const accent = api.variables.createVariable('accent', collection, 'COLOR')
+    accent.setValueForMode(collection.defaultModeId, { r: 0, g: 0, b: 1, a: 1 })
+    const bound = (variable: typeof brand) =>
+      api.variables.setBoundVariableForPaint(black, 'color', variable)
+
+    text.setRangeFills(6, 11, [bound(brand)])
+    text.setRangeFills(0, 5, [bound(accent)])
+    text.setRangeFills(0, 3, [bound(brand)])
+
+    const alias = (variable: typeof brand) => ({
+      type: 'VARIABLE_ALIAS' as const,
+      id: variable.id
+    })
+    expect(text.boundVariables).toEqual({ textRangeFills: [alias(brand), alias(accent)] })
+
+    text.fills = [bound(accent)]
+    expect(text.boundVariables).toEqual({ fills: [alias(accent)] })
+  })
+
   test('drop the variable of a range paint replaced by an unbound one', () => {
     const { api, text, brand, black } = branded()
     text.setRangeFills(6, 11, [api.variables.setBoundVariableForPaint(black, 'color', brand)])

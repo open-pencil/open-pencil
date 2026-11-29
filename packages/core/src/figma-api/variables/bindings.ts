@@ -317,7 +317,8 @@ type FigmaBoundVariables = Record<string, FigmaVariableAlias | FigmaVariableAlia
 
 /**
  * A layer's bindings as Figma's `boundVariables` reads them: a reference per node field, a list
- * per text style field and per bound paint, and one list of every variable its effects use.
+ * per text style field and per bound paint, one list of the variables its ranges' fills use, and
+ * one list of every variable its effects use.
  */
 export function figmaBoundVariables(node: SceneNode): FigmaBoundVariables {
   const result: FigmaBoundVariables = {}
@@ -339,6 +340,13 @@ export function figmaBoundVariables(node: SceneNode): FigmaBoundVariables {
       ])
       if (ids.length > 0) result[field] = ids.map(variableAlias)
     }
+    // Figma lists the colour variables of the ranges' own fills once each, by variable.
+    const rangeFillIds = node.styleRuns.flatMap((run) =>
+      Object.entries(run.style.boundVariables ?? {})
+        .filter(([field]) => paintBindingTarget(field)?.list === 'fills')
+        .map(([, id]) => id)
+    )
+    if (rangeFillIds.length > 0) result.textRangeFills = byVariableId(rangeFillIds)
   }
   for (const key of ['fills', 'strokes'] as const) {
     const bindings = paintBindings(node, key)

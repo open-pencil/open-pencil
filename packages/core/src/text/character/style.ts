@@ -18,6 +18,7 @@ import {
   styleDetachmentChanges
 } from '@open-pencil/scene-graph/shared-styles'
 import { appendStyleRun, characterOverrides } from '@open-pencil/scene-graph/text'
+import { paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
 /** A character's style: the text's own, with its run's overrides over it. */
 export type CharacterStyle = Required<
@@ -263,6 +264,18 @@ export function styleRunsWithPatchOver(
   return withoutRedundantOverrides(node, runs)
 }
 
+/** A range's style without the variables of its own fills, which fills set on the text replace. */
+function withoutFillBindings(style: CharacterStyleOverride): CharacterStyleOverride {
+  if (!style.boundVariables) return style
+  const bound: TextBoundVariables = {}
+  for (const [field, variableId] of Object.entries(style.boundVariables)) {
+    if (paintBindingTarget(field)?.list !== 'fills') bound[field] = variableId
+  }
+  return isEmptyObject(bound)
+    ? omit(style, ['boundVariables'])
+    : { ...style, boundVariables: bound }
+}
+
 /**
  * The change that sets a style for the whole text, as Figma's node setters do: the text takes
  * the value and no range keeps one of its own.
@@ -285,7 +298,12 @@ export function textStyleChanges(
       ? (['fontStyle'] as const)
       : [])
   ]
-  const runs = node.styleRuns.map((run) => ({ ...run, style: omit(run.style, keys) }))
+  const runs = node.styleRuns.map((run) => ({
+    ...run,
+    style: changed.includes('fills')
+      ? withoutFillBindings(omit(run.style, keys))
+      : omit(run.style, keys)
+  }))
   const updated = { ...node, ...changes }
   const styleRuns = withoutRedundantOverrides(updated, runs)
   // A percent gives characters of another size their own length.
