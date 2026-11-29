@@ -226,10 +226,11 @@ export function applyPatternFill(
   if (!sourceId || sourceId === node.id || sourceId === node.source.id) return false
   r.patternTargets.add(sourceId, node.id)
   const source = resolvePatternSource(graph, sourceId)
-  if (!source || source.width <= 0 || source.height <= 0) return false
+  if (!source) return false
   if (source.id !== sourceId) {
     r.patternTargets.addCopy(source.id, sourceId)
   }
+  if (source.width <= 0 || source.height <= 0) return false
   if (patternStack.has(source.id)) return false
 
   patternStack.add(source.id)

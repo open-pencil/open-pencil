@@ -209,6 +209,22 @@ describe('pattern strokes', () => {
     expect(at(21, 40)).toEqual([255, 0, 0, 255])
   })
 
+  test('redraws the stroke when a copy of the source with no width grows one', () => {
+    const at = renderWithPatternSource(
+      (graph, pageId, sourceId) => {
+        graph.updateNode(sourceId, { width: 0 })
+        withSourceAsLibraryCopy(squareDrawnThroughNodePicture)(graph, pageId, sourceId)
+      },
+      [
+        (graph, renderer, sourceId) => {
+          graph.updateNode(sourceId, { width: 10 })
+          renderer.invalidateNodePicture(sourceId)
+        }
+      ]
+    )
+    expect(at(21, 40)).toEqual([255, 255, 255, 255])
+  })
+
   test('draws the arrowhead of a line in the source layer', () => {
     const at = renderWithPatternSource((graph, pageId, sourceId) => {
       graph.createNode('LINE', pageId, {
