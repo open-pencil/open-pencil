@@ -48,14 +48,7 @@ export function useLayerTreeRows(editor: Editor) {
 
   function isUnderCanvasRoot(id: string) {
     const root = canvasRoot()
-    let node = editor.graph.getNode(id)
-    while (node?.parentId) {
-      if (node.parentId === root) {
-        return true
-      }
-      node = editor.graph.getNode(node.parentId)
-    }
-    return false
+    return !!editor.graph.closest(id, (node) => node.parentId === root)
   }
 
   function rebuildTree() {
