@@ -73,6 +73,10 @@ webkit2gtk-sys = "2"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# Desktop-only: forks a login shell to rebuild $PATH (no /bin/sh on Android).
+fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs", branch = "dev" }
+# Desktop-only: self-update has no meaning on mobile and reads updater config at init.
+tauri-plugin-updater = "2"
 
 # A panic must unwind: `access_state` in `credentials.rs` recovers the lock a panic poisons, so no `panic = "abort"`.
 [profile.release]

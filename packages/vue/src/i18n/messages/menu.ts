@@ -23,6 +23,7 @@ export const menuMessageDefaults = {
   community: 'Community on Discord',
   github: 'OpenPencil on GitHub',
   save: 'Save',
+  saveFailedHeading: 'Couldn’t save the document',
   saveAs: 'Save as…',
   saveTo: 'Save to…',
   showVersionHistory: 'Show version history',

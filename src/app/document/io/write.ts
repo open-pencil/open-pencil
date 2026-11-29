@@ -1,4 +1,12 @@
-import { lstat, remove, rename, writeFile as tauriWrite } from '@tauri-apps/plugin-fs'
+import { invoke } from '@tauri-apps/api/core'
+import { appCacheDir } from '@tauri-apps/api/path'
+import {
+  BaseDirectory,
+  lstat,
+  remove,
+  rename,
+  writeFile as tauriWrite
+} from '@tauri-apps/plugin-fs'
 
 import { createMutex } from '@open-pencil/std/async'
 import { randomHex } from '@open-pencil/std/random'
@@ -8,9 +16,72 @@ import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageCoverDrawer } from '@/app/integrations/storage/providers'
 import type { StorageCoverDrawer, StorageDocumentBinding } from '@/app/integrations/storage/types'
 import { persistStorageCanvasLocally } from '@/app/storage/sync/persist'
-import { isTauri } from '@/app/tauri/env'
+import { isAndroid, isTauri } from '@/app/tauri/env'
 
 type WriteDocumentState = { documentName: string }
+
+/** Distinguishes staging files written within the same millisecond. */
+let stagingWrites = 0
+
+/**
+ * Writes a saved document into a file the user picked with the system "save as" sheet.
+ *
+ * That picker hands back a `content://` URI, and the fs plugin resolves paths with
+ * `std::fs`, which cannot open one. The webview stages the bytes in the cache directory
+ * and the platform copies them through its ContentResolver — sending a multi-megabyte
+ * design file over IPC would be slow and memory-hungry on a device.
+ */
+async function writeToAndroidDocument(uri: string, data: Uint8Array): Promise<void> {
+  // Each save stages its own file: nothing serializes two saves around this name, and a
+  // shared one would let the first one's cleanup delete the bytes the second one is copying.
+  stagingWrites += 1
+  const name = `openpencil-save-${Date.now()}-${stagingWrites}.fig`
+  // The write itself is inside the guard: a full disk fails there rather than in the copy,
+  // and a staged file left behind by that failure would never be cleaned up.
+  try {
+    await tauriWrite(name, data, { baseDir: BaseDirectory.Cache })
+    await invoke('write_content_uri', {
+      uri,
+      sourcePath: `${await appCacheDir()}/${name}`
+    })
+  } finally {
+    await remove(name, { baseDir: BaseDirectory.Cache }).catch(() => undefined)
+  }
+}
+
+/**
+ * The name the picked document has in its provider, such as `Final.fig`.
+ *
+ * A `content://` URI carries no name of its own, and the save sheet lets the person rename
+ * the file, so the editor asks the provider rather than keeping the previous name. Some
+ * providers answer with nothing at all, and the document id is then the only source left —
+ * it usually still ends in the name that was typed, as `primary:Download/Final.fig` does.
+ */
+export async function androidDocumentName(uri: string): Promise<string | null> {
+  // A provider that refuses the query leaves the URI as the only source of the name.
+  const name = await invoke<string>('content_uri_display_name', { uri }).catch(() => null)
+  return name || nameFromDocumentURI(uri)
+}
+
+/** The file name a document URI still carries, decoded, or `null` when it carries none. */
+function nameFromDocumentURI(uri: string): string | null {
+  const withoutQuery = uri.split('?')[0] ?? ''
+  const lastSegment = withoutQuery.slice(withoutQuery.lastIndexOf('/') + 1)
+  if (!lastSegment) return null
+
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(lastSegment)
+  } catch {
+    return null
+  }
+
+  // A document id reads `primary:Download/Final.fig`: the volume ends at the first colon
+  // and the name follows the last slash, so an id with neither keeps the name it was.
+  const afterVolume = decoded.slice(decoded.indexOf(':') + 1)
+  const name = afterVolume.slice(afterVolume.lastIndexOf('/') + 1)
+  return name || null
+}
 
 type DocumentWriterOptions = {
   state: WriteDocumentState
@@ -133,6 +204,14 @@ export function createDocumentWriter({
         return await finishWrite(version)
       }
       if (filePath && isTauri()) {
+        // The system picker answers with a document URI, which no filesystem call can open.
+        // Stage the stream's bytes in the cache and let the platform copy them through its
+        // ContentResolver — sending a multi-megabyte archive over IPC would be slow on device.
+        if (isAndroid() && filePath.startsWith('content://')) {
+          const data = new Uint8Array(await new Response(stream).arrayBuffer())
+          await writeToAndroidDocument(filePath, data)
+          return await finishWrite(version)
+        }
         const replaced = await saveTauriFile(filePath, stream)
         const finished = await finishWrite(version)
         if (replaced) onFileReplaced?.()
