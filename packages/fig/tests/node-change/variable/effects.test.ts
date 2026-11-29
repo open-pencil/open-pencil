@@ -136,6 +136,24 @@ describe('effect bindings written to a .fig effect', () => {
     )
   })
 
+  test('keep a colour binding a plain colour alias on a scaled instance', () => {
+    const colorAlias = {
+      dataType: 'ALIAS',
+      resolvedDataType: 'COLOR',
+      value: { alias: { guid: guid(SIZE) } }
+    }
+    const written = kiwiEffectWithBindings(
+      { type: 'DROP_SHADOW' },
+      0,
+      { 'effects/0/color': '1:4' },
+      {},
+      1.5,
+      (id) => ({ guid: guid(Number(id.split(':')[1])) })
+    )
+
+    expect(written).toEqual({ type: 'DROP_SHADOW', colorVar: colorAlias })
+  })
+
   test('put a scaled instance’s own scale back into its constants', () => {
     expect(write({ 'effects/0/offsetY': 2 }, 1.5)).toEqual({
       type: 'DROP_SHADOW',

@@ -157,7 +157,8 @@ export function kiwiEffectWithBindings(
       resolvedDataType: effectBindingVariableType(property),
       value: { alias: alias(variableId) }
     }
-    const multiplier = (bindingScales[field] ?? 1) * ownScale
+    const multiplier =
+      effectBindingVariableType(property) === 'FLOAT' ? (bindingScales[field] ?? 1) * ownScale : 1
     next[EFFECT_VARIABLE_FIELDS[property]] = isUnitMultiplier(multiplier)
       ? aliasData
       : multipliedVariableData(aliasData, multiplier)
