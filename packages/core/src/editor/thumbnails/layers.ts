@@ -79,8 +79,10 @@ export class LayerThumbnails {
   private readonly idle: ResourceCache<string, LayerThumbnail | null>
   /** Thumbnail keys by the layer they show, watched or idle. */
   private readonly keysByNode = new Map<string, Set<string>>()
-  /** Thumbnails waiting to be drawn, each with the earliest time it may be: an edit waits to pause. */
-  private readonly pending = new Map<string, number>()
+  /** Thumbnails that may be drawn as soon as there is time, in the order they were asked for. */
+  private readonly due = new Set<string>()
+  /** Edited thumbnails waiting for edits to pause, each with the earliest time it may be drawn. */
+  private readonly waiting = new Map<string, number>()
   private readonly settleMs: number
   private readonly budgetMs: number
   private readonly delay: NonNullable<LayerThumbnailOptions['delay']>
@@ -88,6 +90,8 @@ export class LayerThumbnails {
   private readonly now: () => number
   private readonly stops: Array<() => void>
   private cancelDelay: (() => void) | null = null
+  /** When the delay set runs. */
+  private delayedUntil = Infinity
   private cancelFrame: (() => void) | null = null
 
   constructor(
@@ -160,10 +164,12 @@ export class LayerThumbnails {
   flush(): void {
     this.cancelScheduled()
     if (!this.host.renderer) {
-      if (this.pending.size > 0) this.drawAfter(this.settleMs)
+      if (this.due.size + this.waiting.size > 0) this.drawAfter(this.settleMs)
       return
     }
-    for (const key of this.pending.keys()) this.drawKey(key)
+    for (const key of this.waiting.keys()) this.due.add(key)
+    this.waiting.clear()
+    for (const key of this.due) this.drawKey(key)
   }
 
   dispose(): void {
@@ -172,14 +178,16 @@ export class LayerThumbnails {
     this.watched.clear()
     this.idle.clear()
     this.keysByNode.clear()
-    this.pending.clear()
+    this.due.clear()
+    this.waiting.clear()
   }
 
   private unwatch(key: string, listener: LayerThumbnailListener): void {
     const entry = this.watched.get(key)
     if (!entry?.listeners.delete(listener) || entry.listeners.size > 0) return
     this.watched.delete(key)
-    this.pending.delete(key)
+    this.due.delete(key)
+    this.waiting.delete(key)
     // A current thumbnail is kept to show again; a stale one would be drawn again anyway.
     if (entry.thumbnail === undefined || entry.stale || !this.idle.set(key, entry.thumbnail)) {
       this.unindex(key)
@@ -226,58 +234,78 @@ export class LayerThumbnails {
     this.queue(key, this.settleMs)
   }
 
+  /** Asks for a thumbnail in `delayMs`, at once or once edits pause; constant time, however many wait. */
   private queue(key: string, delayMs: number): void {
-    const readyAt = this.now() + delayMs
-    const waiting = this.pending.get(key)
-    // Another edit pushes the draw back; a new watch never brings an edited one forward.
-    this.pending.set(key, waiting === undefined ? readyAt : Math.max(waiting, readyAt))
-    // Drawing between frames already continues until nothing is left.
-    if (this.cancelFrame) return
-    this.scheduleNext()
-  }
-
-  /** Waits for the earliest thumbnail that may be drawn. */
-  private scheduleNext(): void {
-    let earliest = Infinity
-    for (const readyAt of this.pending.values()) earliest = Math.min(earliest, readyAt)
-    if (earliest === Infinity) return
-    this.drawAfter(Math.max(0, earliest - this.now()))
-  }
-
-  /** A thumbnail whose time to be drawn has come, if any. */
-  private nextReady(): string | undefined {
     const now = this.now()
-    for (const [key, readyAt] of this.pending) if (readyAt <= now) return key
-    return undefined
+    let readyAt = now
+    // An edit waits for edits to pause, and another pushes it back; a new watch never brings an
+    // edited thumbnail forward.
+    if (delayMs > 0 || this.waiting.has(key)) {
+      readyAt = Math.max(this.waiting.get(key) ?? now, now + delayMs)
+      this.due.delete(key)
+      this.waiting.set(key, readyAt)
+    } else {
+      this.due.add(key)
+    }
+    // Drawing between frames already continues until nothing is due.
+    if (this.cancelFrame) return
+    this.wakeAt(readyAt)
+  }
+
+  /** Makes sure a slice runs by `time`, keeping a delay already set to run no later. */
+  private wakeAt(time: number): void {
+    if (this.cancelDelay && this.delayedUntil <= time) return
+    this.drawAfter(Math.max(0, time - this.now()))
+  }
+
+  /** Moves the edited thumbnails whose pause is over to those due. */
+  private promoteWaiting(): void {
+    const now = this.now()
+    for (const [key, readyAt] of this.waiting) {
+      if (readyAt > now) continue
+      this.waiting.delete(key)
+      this.due.add(key)
+    }
+  }
+
+  /** Waits for the earliest edited thumbnail, once nothing else is due. */
+  private wakeForWaiting(): void {
+    let earliest = Infinity
+    for (const readyAt of this.waiting.values()) earliest = Math.min(earliest, readyAt)
+    if (earliest !== Infinity) this.wakeAt(earliest)
   }
 
   private drawAfter(delayMs: number): void {
     this.cancelDelay?.()
+    this.delayedUntil = this.now() + delayMs
     this.cancelDelay = this.delay(() => {
       this.cancelDelay = null
+      this.delayedUntil = Infinity
       this.drawSlice()
     }, delayMs)
   }
 
   private drawSlice(): void {
     this.cancelFrame = null
-    if (this.pending.size === 0) return
+    if (this.due.size + this.waiting.size === 0) return
     // An edit in progress, or a canvas not yet up, is waited out.
     if (this.host.isInteractiveEditing() || !this.host.renderer) {
       this.drawAfter(this.settleMs)
       return
     }
+    this.promoteWaiting()
     const start = this.now()
-    for (let key = this.nextReady(); key !== undefined; key = this.nextReady()) {
+    for (const key of this.due) {
       this.drawKey(key)
       if (this.now() - start >= this.budgetMs) break
     }
-    if (this.nextReady() !== undefined) this.cancelFrame = this.frame(() => this.drawSlice())
-    else this.scheduleNext()
+    if (this.due.size > 0) this.cancelFrame = this.frame(() => this.drawSlice())
+    else this.wakeForWaiting()
   }
 
   private drawKey(key: string): void {
-    this.pending.delete(key)
+    this.due.delete(key)
+    this.waiting.delete(key)
     const entry = this.watched.get(key)
     if (!entry) return
     entry.thumbnail = this.draw(entry.request)
@@ -306,6 +334,7 @@ export class LayerThumbnails {
   private cancelScheduled(): void {
     this.cancelDelay?.()
     this.cancelDelay = null
+    this.delayedUntil = Infinity
     this.cancelFrame?.()
     this.cancelFrame = null
   }
