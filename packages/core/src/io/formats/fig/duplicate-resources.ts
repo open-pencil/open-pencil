@@ -8,7 +8,7 @@ const repaired = new WeakSet<SceneGraph>()
  * until it is saved: the app counts that as a change, so the document saves without them.
  * Remove in 0.19.
  */
-export function madeLibraryCopiesLocal(graph: SceneGraph): boolean {
+export function madeDuplicateResourcesLocal(graph: SceneGraph): boolean {
   return repaired.has(graph)
 }
 
@@ -19,7 +19,7 @@ export function madeLibraryCopiesLocal(graph: SceneGraph): boolean {
  * key read the first copy, so the others lose only their library key and version, and the next
  * save writes them without, which leaves the file as Figma would write it. Remove in 0.19.
  */
-export function makeDuplicateLibraryCopiesLocal(graph: SceneGraph, ids: readonly string[]): void {
+export function makeDuplicateResourcesLocal(graph: SceneGraph, ids: readonly string[]): void {
   if (ids.length === 0) return
   repaired.add(graph)
   const styles = sharedStyleLayers(graph)

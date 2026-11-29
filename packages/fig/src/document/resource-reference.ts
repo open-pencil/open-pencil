@@ -42,7 +42,7 @@ export function createResourceResolver(resources: readonly NodeChange[]) {
 /**
  * Records past the first of a key and version, which Figma never writes: OpenPencil 0.17 saved
  * one each time a paste brought in a library style or variable the document already had, and
- * opening such a document makes them its own (`makeDuplicateLibraryCopiesLocal` in Core).
+ * opening such a document makes them its own (`makeDuplicateResourcesLocal` in Core).
  * Remove in 0.19.
  */
 export function duplicateResourceIds(resources: readonly NodeChange[]): string[] {

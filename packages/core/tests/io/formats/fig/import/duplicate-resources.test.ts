@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'bun:test'
 
 import {
   exportFigFile,
-  madeLibraryCopiesLocal,
+  madeDuplicateResourcesLocal,
   parseFigFile,
   populateAllFigPages
 } from '@open-pencil/core/io/formats/fig'
@@ -47,7 +47,7 @@ test('a document 0.17 saved with a library resource pasted twice opens, and save
 
   const graph = await opened(saved)
   // A change the file does not have yet, which the app saves.
-  expect(madeLibraryCopiesLocal(graph)).toBe(true)
+  expect(madeDuplicateResourcesLocal(graph)).toBe(true)
   // The first copy of each stays the library's; the others are the document's own.
   expect(keyed(graph.variableCollections.values())).toHaveLength(1)
   expect(keyed(graph.variables.values())).toHaveLength(1)
@@ -71,7 +71,7 @@ test('a document 0.17 saved with a library resource pasted twice opens, and save
   const resaved = await exportFigFile(graph)
   expect(duplicates(resaved)).toEqual([])
   const reopened = await opened(resaved)
-  expect(madeLibraryCopiesLocal(reopened)).toBe(false)
+  expect(madeDuplicateResourcesLocal(reopened)).toBe(false)
   expect(keyed(reopened.variables.values())).toHaveLength(1)
   expect(libraryStyles(reopened)).toHaveLength(1)
 })

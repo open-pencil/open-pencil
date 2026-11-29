@@ -4,7 +4,7 @@ import type { Editor, EditorState } from '@open-pencil/core'
 import {
   exportFigFile,
   exportFigFileStream,
-  madeLibraryCopiesLocal
+  madeDuplicateResourcesLocal
 } from '@open-pencil/core/io/formats/fig'
 
 import { createAutosave } from '@/app/document/autosave'
@@ -188,7 +188,7 @@ export function createDocumentSourceActions({
    */
   function markDocumentOpened() {
     markDocumentSaved()
-    if (madeLibraryCopiesLocal(editor.graph)) changes.markChanged()
+    if (madeDuplicateResourcesLocal(editor.graph)) changes.markChanged()
   }
 
   // Only names the person gives; a save's provisional name and the room's own are no rename.
