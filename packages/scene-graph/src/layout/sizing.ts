@@ -1,5 +1,6 @@
 import type { SceneGraph } from '../graph'
 import type { LayoutSizing, SceneNode, TextAutoResize } from '../types'
+import { flowChildren } from './flow'
 
 /**
  * How a node sizes along one screen axis, as Figma's `layoutSizingHorizontal` and
@@ -210,9 +211,7 @@ export function heldHugAxes(graph: SceneGraph, frame: SceneNode): ('width' | 'he
     ...(frame.primaryAxisSizing === 'HUG' ? [primary] : []),
     ...(frame.counterAxisSizing === 'HUG' ? [counter] : [])
   ]
-  const flow = graph
-    .getChildren(frame.id)
-    .filter((child) => child.visible && child.layoutPositioning !== 'ABSOLUTE')
+  const flow = flowChildren(graph, frame)
   if (flow.length === 0) return hugged
   const filled = flow.every(
     (child) =>

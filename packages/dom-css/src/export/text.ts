@@ -9,6 +9,8 @@ import type {
   SceneNode,
   TextLength
 } from '@open-pencil/scene-graph'
+import { BLACK } from '@open-pencil/scene-graph/constants'
+import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import {
   hasTextList,
   listNumberFormat,
@@ -25,7 +27,8 @@ import {
 import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { fillToCSS, letterSpacingToCSS, lineHeightToCSS } from './css'
+import { cssColor, fillToCSS, letterSpacingToCSS, lineHeightToCSS, showsOnlyShaders } from './css'
+import type { FieldCSS } from './paint-style'
 
 /** The character styles CSS writes, as a text layer and its runs hold them. */
 type CharacterStyle = Pick<
@@ -123,6 +126,21 @@ export function uniformLetterSpacing(node: SceneNode): TextLength | undefined {
   return pixels.length === 1 ? pixelLength(pixels[0]) : undefined
 }
 
+/** Small caps, which CSS writes as a font variant rather than a transform of the letters. */
+export function textCaseToFontVariantCaps(value: SceneNode['textCase']): string | undefined {
+  if (value === 'SMALL_CAPS') return 'small-caps'
+  if (value === 'SMALL_CAPS_FORCED') return 'all-small-caps'
+  return undefined
+}
+
+/** A text's case, as the letters' transform or the small caps its font draws. */
+export function addTextCase(style: DesignStyleDeclaration, node: SceneNode): void {
+  const transform = textCaseToCSS(node.textCase)
+  if (transform) style['text-transform'] = transform
+  const variantCaps = textCaseToFontVariantCaps(node.textCase)
+  if (variantCaps) style['font-variant-caps'] = variantCaps
+}
+
 export function textCaseToCSS(value: SceneNode['textCase']): string | undefined {
   if (value === 'UPPER') return 'uppercase'
   if (value === 'LOWER') return 'lowercase'
@@ -180,7 +198,9 @@ function characterCSS(
   profile: ColorProfile
 ): DesignStyleDeclaration {
   return {
-    color: fillToCSS(style.fills.at(0), profile) ?? '',
+    color: showsOnlyShaders(style.fills)
+      ? 'transparent'
+      : (fillToCSS(style.fills.find(isDrawnPaint), profile) ?? ''),
     'font-family': style.fontFamily,
     'font-size': px(style.fontSize),
     'font-weight': String(style.fontWeight),
@@ -188,6 +208,7 @@ function characterCSS(
     'letter-spacing': letterSpacingToCSS(style.letterSpacing),
     'line-height': style.lineHeight === null ? 'normal' : lineHeightToCSS(style.lineHeight),
     'text-transform': textCaseToCSS(style.textCase) ?? 'none',
+    'font-variant-caps': textCaseToFontVariantCaps(style.textCase) ?? 'normal',
     ...(decorated ? decorationCSS(style, profile) : {})
   }
 }
@@ -205,11 +226,22 @@ function spanCSS(
 ): DesignStyleDeclaration {
   const own = characterCSS(style, decorated, profile)
   const css = differing(own, base)
+  if (inheritsHiddenColor(style, css, base)) {
+    css.color = cssColor(BLACK, profile)
+  }
   const { unit, value } = style.letterSpacing
   if (unit === 'PERCENT' && value !== 0 && 'font-size' in css) {
     css['letter-spacing'] = own['letter-spacing']
   }
   return css
+}
+
+function inheritsHiddenColor(
+  style: CharacterStyle,
+  css: DesignStyleDeclaration,
+  base: DesignStyleDeclaration
+): boolean {
+  return base.color === 'transparent' && !('color' in css) && !showsOnlyShaders(style.fills)
 }
 
 /** What `css` sets differently from `base`. */
@@ -521,4 +553,13 @@ export function addTextBox(
   if (node.textAlignHorizontal !== 'LEFT' || rtl)
     style['text-align'] =
       node.textAlignHorizontal === 'JUSTIFIED' ? 'justify' : node.textAlignHorizontal.toLowerCase()
+}
+
+export function textColor(node: SceneNode, css: FieldCSS, profile: ColorProfile): string {
+  const colorIndex = node.fills.findIndex(isDrawnPaint)
+  if (colorIndex === -1) {
+    return showsOnlyShaders(node.fills) ? 'transparent' : cssColor(BLACK, profile)
+  }
+  const color = fillToCSS(node.fills[colorIndex], profile)
+  return color ? css(`fills/${colorIndex}/color`, color) : cssColor(BLACK, profile)
 }

@@ -195,4 +195,53 @@ describe('exporting variable bindings of imported layers', () => {
         .toSorted()
     ).toEqual(['FONT_STYLE cleared', 'PARAGRAPH_INDENT ALIAS', 'PARAGRAPH_SPACING cleared'])
   })
+
+  test('keeps a text style bound to a variable the file does not hold', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const guid = { sessionID: 1, localID: 9 }
+    const style = graph.createNode('TEXT', page.id, { name: 'Body', sharedStyleType: 'TEXT' })
+    graph.updateNode(style.id, {
+      boundVariables: { paragraphIndent: '1:9' },
+      source: {
+        ...style.source,
+        id: '1:5',
+        fig: {
+          ...style.source.fig,
+          rawNodeFields: {
+            parameterConsumptionMap: {
+              entries: [
+                {
+                  variableField: 'PARAGRAPH_INDENT',
+                  variableData: {
+                    dataType: 'ALIAS',
+                    resolvedDataType: 'FLOAT',
+                    value: { alias: { guid } }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    })
+    const updated = graph.getNode(style.id)
+    if (!updated) throw new Error('Expected the style node')
+
+    const [change] = sceneNodeToKiwi(
+      updated,
+      { sessionID: 1, localID: 5 },
+      0,
+      { value: 2 },
+      graph,
+      []
+    )
+
+    expect(change.parameterConsumptionMap?.entries).toEqual([
+      {
+        variableField: 'PARAGRAPH_INDENT',
+        variableData: { dataType: 'ALIAS', resolvedDataType: 'FLOAT', value: { alias: { guid } } }
+      }
+    ])
+  })
 })

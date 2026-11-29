@@ -3,7 +3,8 @@ import { isEqual, omitBy, pick } from 'es-toolkit'
 import type { ArcData, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { DEFAULT_FONT_FAMILY } from '@open-pencil/scene-graph/constants'
 import { counterAxisSpacingOf, layoutSizing } from '@open-pencil/scene-graph/layout'
-import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
+import { createDefaultNode, defaultNodeName } from '@open-pencil/scene-graph/node-defaults'
+import { textLayerName } from '@open-pencil/scene-graph/text'
 import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 import { vectorNetworkPaths } from '@open-pencil/scene-graph/vector-network'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -354,7 +355,12 @@ export function collectProps(
   const props: JSXProp[] = []
   const ctx = getNodeContext(node, graph)
 
-  if (node.name && node.name !== node.type) props.push(['name', node.name])
+  // A name a render gives back is left out: a text's own while it follows its text, and another
+  // layer's type name. A text that keeps its name writes it, even when that is its type's name.
+  const followsText =
+    node.type === 'TEXT' && node.autoRename && node.name === textLayerName(node.text)
+  const givenBack = node.type === 'TEXT' ? followsText : node.name === defaultNodeName(node.type)
+  if (node.name && !givenBack) props.push(['name', node.name])
 
   collectPositionProps(node, ctx, props)
   collectSizingProps(node, ctx, graph, props)
