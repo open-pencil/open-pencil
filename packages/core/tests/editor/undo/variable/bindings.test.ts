@@ -227,4 +227,28 @@ describe('variable-bindings undo resilience', () => {
       variableBindingScales: { height: 1 }
     })
   })
+
+  test('binding undo keeps the claim an instance holds on a binding removed since', () => {
+    const editor = createEditor()
+    const { graph } = editor
+    const sizes = graph.createCollection('Sizes')
+    const size = graph.createVariable('Size', 'FLOAT', sizes.id, 40)
+    const card = graph.createNode('COMPONENT', pageId(editor))
+    graph.createNode('RECTANGLE', card.id, {
+      width: 40,
+      height: 40,
+      boundVariables: { width: size.id, height: size.id },
+      variableBindingScales: { width: 1, height: 1 }
+    })
+    const placed = graph.createInstance(card.id, pageId(editor))
+    if (!placed) throw new Error('No instance')
+    const layer = getNodeOrThrow(graph, placed.childIds[0])
+
+    editor.unbindVariable(layer.id, 'height')
+    graph.unbindVariable(layer.id, 'width')
+    editor.undo.undo()
+    graph.syncInstances(card.id)
+
+    expect(getNodeOrThrow(graph, layer.id).boundVariables).toEqual({ height: size.id })
+  })
 })

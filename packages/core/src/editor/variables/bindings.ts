@@ -3,7 +3,15 @@ import { omit, pick, pickBy } from 'es-toolkit/object'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { copyFills, copyStrokes } from '@open-pencil/scene-graph/copy'
 import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  bindingOverrideField,
+  deleteInstanceOverride,
+  getInstanceOverride,
+  hasInstanceOverride,
+  overriddenBindingField,
+  setInstanceOverride
+} from '@open-pencil/scene-graph/instances/overrides'
+import type { InstanceOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 import {
   variableBindingOwner,
   isNumericVariableBindingField,
@@ -45,11 +53,37 @@ export function createVariableBindingActions(ctx: EditorContext) {
         : null
     const owner = variableBindingOwner(ctx.graph, node)
     const nearest = findInstanceAncestor(ctx.graph, nodeId)
-    const owners = new Map(
-      [owner, ...(nearest ? [nearest] : [])].map(
-        (item) => [item.id, cloneInstanceOverrideState(item.instanceOverrides)] as const
-      )
+    // The change claims this field's binding, and the layer's bindings as a whole, on the instances
+    // around the layer. Undo gives back those claims alone, so claims made since stay.
+    const claimFields = [bindingOverrideField(path), 'boundVariables']
+    const previousClaims = new Map(
+      [owner, ...(nearest ? [nearest] : [])].map((instance) => {
+        const state = instance.instanceOverrides
+        const claims = new Map<InstanceOverrideField, unknown>()
+        for (const field of claimFields)
+          if (hasInstanceOverride(state, instance.id, nodeId, field))
+            claims.set(field, getInstanceOverride(state, instance.id, nodeId, field))
+        return [instance.id, claims] as const
+      })
     )
+    const restoreClaims = () => {
+      for (const [instanceId, claims] of previousClaims) {
+        const instance = ctx.graph.getNode(instanceId)
+        if (!instance) continue
+        const state = instance.instanceOverrides
+        ctx.graph.willChangeNode(instance)
+        for (const field of claimFields) {
+          if (claims.has(field))
+            setInstanceOverride(state, instanceId, nodeId, field, claims.get(field))
+          else deleteInstanceOverride(state, instanceId, nodeId, field)
+        }
+        // A claim on another binding made since needs the layer's claim beside it.
+        const fields = instanceId === nodeId ? state.self : state.descendants.get(nodeId)
+        if (fields && [...fields.keys()].some((field) => overriddenBindingField(field) !== null))
+          setInstanceOverride(state, instanceId, nodeId, 'boundVariables')
+        ctx.graph.updateNode(instanceId, { instanceOverrides: state })
+      }
+    }
     const apply = () => {
       if (variableId === undefined) ctx.graph.unbindVariable(nodeId, path)
       else ctx.graph.bindVariable(nodeId, path, variableId)
@@ -66,9 +100,7 @@ export function createVariableBindingActions(ctx: EditorContext) {
         }
       },
       inverse: () => {
-        for (const [id, state] of owners) {
-          ctx.graph.updateNode(id, { instanceOverrides: cloneInstanceOverrideState(state) })
-        }
+        restoreClaims()
         const current = ctx.graph.getNode(nodeId)
         if (!current) return
         const kept = pickBy(previousBindings, restorable)
