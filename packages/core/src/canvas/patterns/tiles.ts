@@ -43,8 +43,8 @@ export class PatternTargets {
     addLink(this.sourcesByTarget, targetId, sourceId)
   }
 
-  targetsOf(sourceId: string): ReadonlySet<string> {
-    return this.targetsBySource.get(sourceId) ?? new Set<string>()
+  targetsOf(sourceId: string): readonly string[] {
+    return Array.from(this.targetsBySource.get(sourceId) ?? [])
   }
 
   takeTargetsOf(sourceId: string): Set<string> {

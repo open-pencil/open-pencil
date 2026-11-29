@@ -1,6 +1,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 
 import { addOutlineSource, BLACK, patternOf, solid, TILE } from '#core-tests/helpers/patterns'
+import { noop } from 'es-toolkit'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { fontManager } from '@open-pencil/core/text'
@@ -243,6 +244,75 @@ describe('layer thumbnails', () => {
 
     scheduler.advance(100)
     expect(drawn).toHaveLength(2)
+  })
+
+  test('draw a layer again after an edit inside the pattern source its text decoration repeats', () => {
+    const { scheduler } = setUp()
+    const pageId = editor.state.currentPageId
+    const source = addOutlineSource(editor.graph, pageId)
+    const outline = expectDefined(editor.graph.getChildren(source.id)[0], 'outline')
+    const text = editor.graph.createNode('TEXT', pageId, {
+      y: 200,
+      width: 80,
+      height: 20,
+      text: 'Link',
+      textDecoration: 'UNDERLINE',
+      textDecorationFills: [patternOf(source.id)]
+    })
+    const { drawn } = heard(text)
+    scheduler.advance()
+
+    editor.graph.updateNode(outline.id, { x: 1 })
+    scheduler.advance()
+
+    expect(drawn).toHaveLength(2)
+  })
+
+  test('draw each layer once when drawing is immediate and two layers share a pattern source', () => {
+    editor = createEditor()
+    const pageId = editor.state.currentPageId
+    const host = {
+      get graph() {
+        return editor.graph
+      },
+      renderer: renderer as SkiaRenderer | null,
+      isInteractiveEditing: () => editor.isInteractiveEditing(),
+      onEditorEvent: editor.onEditorEvent
+    }
+    const runNow = (run: () => void) => {
+      run()
+      return noop
+    }
+    thumbnails = new LayerThumbnails(host, {
+      budgetMs: Infinity,
+      settleMs: 0,
+      delay: runNow,
+      frame: runNow
+    })
+    const source = addOutlineSource(editor.graph, pageId)
+    const outline = expectDefined(editor.graph.getChildren(source.id)[0], 'outline')
+    const layers = [0, 100].map((x) =>
+      editor.graph.createNode('RECTANGLE', pageId, {
+        x,
+        width: 20,
+        height: 20,
+        fills: [patternOf(source.id)]
+      })
+    )
+    const draws = layers.map(() => 0)
+    const tooManyDraws = 10
+    layers.forEach((layer, index) => {
+      thumbnails.watch({ nodeId: layer.id, size: 64 }, () => {
+        draws[index] = (draws[index] ?? 0) + 1
+        if ((draws[index] ?? 0) > tooManyDraws) {
+          throw new Error('thumbnail drawn again and again')
+        }
+      })
+    })
+
+    editor.graph.updateNode(outline.id, { x: 1 })
+
+    expect(draws).toEqual([2, 2])
   })
 
   test('draw a layer again after an edit inside a source its pattern source repeats', () => {
