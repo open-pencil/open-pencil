@@ -292,7 +292,7 @@ describe('a typed width or height on a vector', () => {
     const label = editor.graph.createNode('TEXT', row.id, {
       width: 300,
       height: 20,
-      characters: 'Label',
+      text: 'Label',
       layoutGrow: 1,
       fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: new Uint8Array([1, 0, 0, 0, 0]) }]
     })
