@@ -3799,7 +3799,6 @@ dependencies = [
  "notify",
  "objc2-core-foundation",
  "objc2-core-text",
- "read-fonts 0.41.0",
  "reqwest 0.12.28",
  "security-framework",
  "semver",

@@ -42,8 +42,6 @@ zstd = "0.13"
 which = "7.0.3"
 semver = "1"
 fontique = "0.11"
-# The same read-fonts fontique uses, to read each face's style names and named instances.
-read-fonts = "0.41"
 # Lists the system fonts again when a font folder changes (`fonts/watch.rs`).
 notify = "8"
 fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs", branch = "dev" }

@@ -1,101 +1,111 @@
 import { invoke } from '@tauri-apps/api/core'
-import { compact, uniq } from 'es-toolkit'
+import { uniq } from 'es-toolkit'
 
 import {
-  describeInstalledFace,
+  type FontFileReader,
+  headReader,
+  type HostFontFamily,
   type InstalledFace,
+  installedFamilies,
   loadInstalledFace,
-  UnsupportedFontFormatError
+  readInstalledFaces,
+  type SfntFace
 } from '@open-pencil/core/text'
 import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
 
-/** Where the desktop catalog lists a face; opaque here, and stale once the fonts change. */
-interface FaceHandle {
-  generation: number
-  listed: string
-  position: number
+/** A font file the platform lists, as `desktop/src/fonts/catalog.rs` lists it. */
+interface FontFile {
+  path: string
+  size: number
 }
 
-/** What `family_faces` in `desktop/src/fonts/mod.rs` answers. */
-interface FamilyFaces {
-  faces: { handle: FaceHandle; index: number; drawable: boolean }[]
-  unsupported: boolean
+/** An installed face, by the file that holds it and its place there. */
+type SystemFace = InstalledFace<{ file: FontFile; face: SfntFace }>
+
+/** The faces read from each file so far, by path, until the installed fonts change. */
+let fileFaces = new Map<string, Promise<SystemFace[]>>()
+/** The faces of every file the platform lists, once listed. */
+let everyFace: Promise<SystemFace[]> | null = null
+
+async function readRanges(
+  path: string,
+  ranges: [number, number][]
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  const data = await invoke<ArrayBuffer>('read_font_file', { path, ranges }).catch(() => null)
+  return data ? new Uint8Array(data) : null
 }
 
-/** A listed face's handle and its place in its file. */
-interface SystemFace {
-  handle: FaceHandle
-  index: number
+/** Reads a listed file over IPC, its first 64 KiB in one read (`headReader`). */
+function fileReader(file: FontFile): FontFileReader {
+  return headReader({
+    size: file.size,
+    async read(position, length) {
+      const bytes = await readRanges(file.path, [[position, length]])
+      return bytes?.byteLength === length ? bytes : null
+    }
+  })
 }
 
-interface ListedFamily {
-  faces: InstalledFace<SystemFace>[]
-  unsupported: boolean
-}
-
-/** The faces read so far per family and listing, until the installed fonts change. */
-const listings = new Map<string, Promise<ListedFamily>>()
-
-async function readListing(family: string, elsewhere: boolean): Promise<ListedFamily> {
-  const listed = await invoke<FamilyFaces>('family_faces', { family, elsewhere })
-  const faces = await Promise.all(
-    listed.faces.map(async ({ handle, index, drawable }) => {
-      const tables = await invoke<ArrayBuffer>('face_description', { handle }).catch(() => null)
-      const traits = tables && describeInstalledFace(tables)
-      return traits && { ...traits, drawable, handle: { handle, index } }
-    })
-  )
-  return { faces: compact(faces), unsupported: listed.unsupported }
-}
-
-function listing(family: string, elsewhere: boolean): Promise<ListedFamily> {
-  const key = `${elsewhere ? 'elsewhere' : 'listed'}|${family}`
-  let read = listings.get(key)
+function facesOf(file: FontFile): Promise<SystemFace[]> {
+  const key = `${file.path}|${file.size}`
+  let read = fileFaces.get(key)
   if (!read) {
-    read = readListing(family, elsewhere)
-    // A failed read is asked again next time rather than kept.
-    void read.catch(() => listings.delete(key))
-    listings.set(key, read)
+    read = readInstalledFaces(fileReader(file), (face) => ({ file, face }))
+    fileFaces.set(key, read)
   }
   return read
 }
 
-async function familyListing(family: string, elsewhere: boolean): Promise<ListedFamily> {
-  const read = await Promise.all(
-    uniq([family, normalizeFontFamily(family)]).map((name) => listing(name, elsewhere))
-  )
-  return {
-    faces: read.flatMap((listed) => listed.faces),
-    unsupported: read.some((listed) => listed.unsupported)
-  }
+async function filesFaces(files: readonly FontFile[]): Promise<SystemFace[]> {
+  return (await Promise.all(files.map(facesOf))).flat()
 }
 
-async function readFace({ handle, index }: SystemFace) {
-  const data = await invoke<ArrayBuffer>('load_face', { handle }).catch(() => null)
-  return data && data.byteLength > 0 ? { data: new Uint8Array(data), index } : null
+function allFaces(): Promise<SystemFace[]> {
+  if (!everyFace) {
+    const read = invoke<FontFile[]>('font_files').then(filesFaces)
+    // A failed listing is asked again next time rather than kept.
+    void read.catch(() => {
+      if (everyFace === read) everyFace = null
+    })
+    everyFace = read
+  }
+  return everyFace
+}
+
+async function familyFaces(family: string): Promise<SystemFace[]> {
+  const listed = await Promise.all(
+    uniq([family, normalizeFontFamily(family)]).map((name) =>
+      invoke<FontFile[]>('family_font_files', { family: name })
+    )
+  )
+  return filesFaces(listed.flat())
+}
+
+async function readFace({ file, face }: SystemFace['handle']) {
+  const data = await readRanges(file.path, [[0, file.size]])
+  return data?.byteLength === file.size ? { data, index: face.index } : null
 }
 
 /** Forgets the faces read, as after fonts were installed or removed. */
 export function forgetSystemFaces(): void {
-  listings.clear()
+  fileFaces = new Map()
+  everyFace = null
+}
+
+/** The installed families for the font picker, read from every file the platform lists. */
+export async function listSystemFonts(): Promise<HostFontFamily[]> {
+  return installedFamilies(await allFaces())
 }
 
 /**
  * The data of an installed face, as every host picks one (`loadInstalledFace`): among the faces
- * the platform lists under the family first, and, only when none is it, also among those listed
- * under another family whose font names it, which waits for the scan of every face's names.
+ * of the files the platform lists under the family first, and, only when none is it, among
+ * every listed file's, where a face listed under another family whose font names it is found.
  */
 export async function loadSystemFont(
   family: string,
   style = 'Regular'
 ): Promise<ArrayBuffer | null> {
-  let unsupported = false
-  for (const elsewhere of [false, true]) {
-    const listed = await familyListing(family, elsewhere)
-    unsupported ||= listed.unsupported
-    const data = await loadInstalledFace(listed.faces, family, style, readFace)
-    if (data) return data
-  }
-  if (unsupported) throw new UnsupportedFontFormatError(family, style)
-  return null
+  const listed = await loadInstalledFace(await familyFaces(family), family, style, readFace)
+  return listed ?? loadInstalledFace(await allFaces(), family, style, readFace)
 }

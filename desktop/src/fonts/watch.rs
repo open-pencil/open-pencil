@@ -52,8 +52,6 @@ pub fn start(app: &AppHandle, window: &WebviewWindow) {
             #[cfg(windows)]
             win32::check_for_updates();
             catalog::rescan();
-            // Listed here, off the frontend's request, so the picker reloads a ready list.
-            let _ = catalog::families();
             let _ = app.emit(FONTS_CHANGED_EVENT, ());
         }
     });

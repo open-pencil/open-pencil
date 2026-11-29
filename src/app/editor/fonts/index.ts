@@ -1,4 +1,3 @@
-import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { createEventHook, useEventListener, useLocalStorage } from '@vueuse/core'
 import { watch } from 'vue'
@@ -21,7 +20,7 @@ import {
   createTauriDownloadedFontCache,
   downloadedFontCacheSummary as tauriDownloadedFontCacheSummary
 } from '@/app/editor/fonts/cache'
-import { forgetSystemFaces, loadSystemFont } from '@/app/editor/fonts/system'
+import { forgetSystemFaces, listSystemFonts, loadSystemFont } from '@/app/editor/fonts/system'
 import { isTauri } from '@/app/tauri/env'
 import { tauriFetch } from '@/app/tauri/http'
 import { IS_BROWSER, IS_TAURI } from '@/constants'
@@ -76,7 +75,7 @@ let tauriFontsPromise: Promise<HostFontFamily[]> | null = null
 async function getTauriFonts(): Promise<HostFontFamily[]> {
   if (tauriFontsCache) return tauriFontsCache
   if (!tauriFontsPromise) {
-    const request: Promise<HostFontFamily[]> = invoke<HostFontFamily[]>('list_system_fonts')
+    const request: Promise<HostFontFamily[]> = listSystemFonts()
       .then((fonts) => {
         // A list asked for before the fonts changed again may answer after the newer one.
         if (tauriFontsPromise !== request) return tauriFontsCache ?? fonts
