@@ -1,10 +1,6 @@
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
-import {
-  computeConstrainedResizeChanges,
-  createResizeSnapshot,
-  type ResizeSnapshot
-} from '../resize'
+import { collectResizeDescendants, computeConstrainedResizeChanges } from '../resize'
 import {
   detachOwnedSlotContent,
   restoreOwnedSlotContent,
@@ -89,34 +85,24 @@ export function createInstance(
 
 /**
  * Places a new instance's copies as its own size asks, from the size the component gave them.
- * Cloning writes them in the component's coordinates, so an instance created straight at another
- * size would otherwise keep every layer at the component's size and place, while resizing it to
- * the same size scales them; Figma scales a copy's `scale` layers however it reaches that size.
+ * Cloning writes them at the component's size, in the instance's coordinates, so an instance
+ * created straight at another size would otherwise keep every layer at the component's size and
+ * place, while resizing it to the same size scales them; Figma scales a copy's `scale` layers
+ * however it reaches that size.
  */
 function placeCopiedChildrenForSize(
   graph: SceneGraph,
   component: SceneNode,
   instance: SceneNode
 ): void {
-  if (component.width === instance.width && component.height === instance.height) return
-  if (component.width <= 0 || component.height <= 0) return
-  const originals = new Map<string, ResizeSnapshot>()
-  const collect = (parentId: string): void => {
-    for (const childId of graph.nodes.get(parentId)?.childIds ?? []) {
-      const child = graph.nodes.get(childId)
-      if (!child) continue
-      originals.set(childId, createResizeSnapshot(child))
-      collect(childId)
-    }
-  }
-  collect(instance.id)
-  const changes = computeConstrainedResizeChanges(
-    graph,
-    instance.id,
-    { width: component.width, height: component.height },
-    { width: instance.width, height: instance.height },
-    originals
-  )
+  if (instance.childIds.length === 0) return
+  // The component's size in the copies' coordinates, which a scaled instance holds apart.
+  const from = sourceInTargetCoordinates(component, instance.componentScale)
+  if (from.width === instance.width && from.height === instance.height) return
+  if (from.width <= 0 || from.height <= 0) return
+  const originals = collectResizeDescendants(graph, instance.id)
+  if (!originals) return
+  const changes = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
   for (const [id, change] of changes) graph.updateNode(id, change)
 }
 

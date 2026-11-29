@@ -1,7 +1,5 @@
-// #2349: an instance created at a size other than its component's kept every layer at the
-// component's size and place, while resizing the same instance to that size scaled them. These
-// cases create the instance as the viewport and the MCP server do, then read the copy's box and
-// its path, which the issue's case B saw disagree.
+// An instance created at a size other than its component's places its copies by their
+// constraints, as resizing it to that size does: a copy's box and its path agree.
 
 import { expect, test } from 'bun:test'
 
@@ -56,7 +54,7 @@ function onlyChild(graph: SceneGraph, parent: SceneNode): SceneNode {
 function createAt(
   graph: SceneGraph,
   component: SceneNode,
-  size: { width: number; height: number }
+  size: Pick<SceneNode, 'width' | 'height'> & Partial<Pick<SceneNode, 'componentScale'>>
 ): SceneNode {
   const instance = graph.createInstance(component.id, graph.getPages()[0].id, size)
   if (!instance) throw new Error('no instance')
@@ -77,20 +75,6 @@ test('shrinking at creation scales the copy down too', () => {
   const copy = onlyChild(graph, createAt(graph, component, { width: 50, height: 25 }))
 
   expect(geometryBlobBounds(copy.fillGeometry)).toEqual({ x: 0, y: 0, width: 50, height: 25 })
-})
-
-test("a copy's path reaches the size the instance was created at", () => {
-  const { graph, component } = xbox()
-  const instance = createAt(graph, component, { width: 300, height: 150 })
-  const copy = onlyChild(graph, instance)
-
-  // Before the fix the path still spanned the component's 0–100 while the instance was 300×150.
-  expect(geometryBlobBounds(copy.fillGeometry)).toEqual({
-    x: 0,
-    y: 0,
-    width: instance.width,
-    height: instance.height
-  })
 })
 
 test('a copy placed by its constraints carries no overrides', () => {
@@ -128,4 +112,39 @@ test('an instance created at the component size keeps its copy as cloning wrote 
   expect(copy.width).toBe(100)
   expect(copy.height).toBe(100)
   expect(geometryBlobBounds(copy.fillGeometry)).toEqual({ x: 0, y: 0, width: 100, height: 100 })
+})
+
+test('an instance in scaled coordinates at its component size keeps its copy as cloning wrote it', () => {
+  const { graph, component } = xbox()
+  // Twice the component's coordinates make the 100×100 component 200×200 here.
+  const copy = onlyChild(
+    graph,
+    createAt(graph, component, { width: 200, height: 200, componentScale: 2 })
+  )
+
+  expect(copy.width).toBe(200)
+  expect(copy.height).toBe(200)
+  expect(geometryBlobBounds(copy.fillGeometry)).toEqual({ x: 0, y: 0, width: 200, height: 200 })
+})
+
+test('an instance in scaled coordinates scales its copy from the component size there', () => {
+  const { graph, component } = xbox()
+  const copy = onlyChild(
+    graph,
+    createAt(graph, component, { width: 400, height: 300, componentScale: 2 })
+  )
+
+  expect(copy.width).toBe(400)
+  expect(copy.height).toBe(300)
+  expect(geometryBlobBounds(copy.fillGeometry)).toEqual({ x: 0, y: 0, width: 400, height: 300 })
+})
+
+test('an instance of a component without layers is created at another size', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, { name: 'Empty', width: 100, height: 100 })
+  const instance = createAt(graph, component, { width: 300, height: 150 })
+
+  expect(instance.width).toBe(300)
+  expect(graph.getChildren(instance.id)).toEqual([])
 })
