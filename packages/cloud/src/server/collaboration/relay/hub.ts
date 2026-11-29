@@ -121,17 +121,18 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
   /** Clears the room's load mark once the relay handled a message or a save on it (`loads.ts`). */
   function loadHeld(room: Room) {
     const content = room.content
-    if (content?.loadMark !== 'unheld' || !options.loads) return
+    const loads = options.loads
+    if (content?.loadMark !== 'unheld' || !loads) return
     content.loadMark = 'clearing'
-    options.loads.held(room.id).then(
-      () => {
+    void (async () => {
+      try {
+        await loads.held(room.id)
         content.loadMark = null
-      },
-      (error: unknown) => {
+      } catch (error) {
         content.loadMark = 'unheld'
         report('Recording a collaboration room load failed', error, room.identity)
       }
-    )
+    })()
   }
 
   /** The room's document and log, loaded from the store the first time something needs them. */

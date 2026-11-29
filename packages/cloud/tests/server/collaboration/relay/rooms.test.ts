@@ -394,15 +394,16 @@ describe('collaboration relay rooms', () => {
       refusals-- > 0 ? Promise.reject(new Error('storage unavailable')) : held(roomId)
     const { relay: hub } = startTestRelay({ loads: record, onError: () => undefined })
     const alice = await join(hub)
-    for (const text of ['first', 'second']) {
+    const send = (text: string) =>
       alice.send({
         type: 'message',
         namespace: COLLAB_ACTIONS.yjsUpdate,
         target: null,
         payload: textUpdate(text)
       })
-      await until(() => refusals <= 0)
-    }
+    send('first')
+    await until(() => refusals <= 0)
+    send('second')
     await until(() => marks.size === 0)
   })
 })
