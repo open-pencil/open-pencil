@@ -310,11 +310,16 @@ export function layerTextStyleChanges(
 }
 
 /**
- * The style a text layer shows as its own: its first character's, which a range may set; the
- * panel shows it, as it shows the first selected character's while text is edited.
+ * The style a text layer shows as its own: its first character's, with the text and fill styles it
+ * uses, which a range may set; the panel shows it, as it shows the first selected character's while
+ * text is edited.
  */
 export function shownTextStyle(node: SceneNode): Partial<SceneNode> | null {
   if (node.type !== 'TEXT' || node.styleRuns.length === 0 || node.text.length === 0) return null
   const [style] = characterStyles(node, 0, 1)
-  return pick(style, TEXT_STYLE_KEYS)
+  return {
+    ...pick(style, TEXT_STYLE_KEYS),
+    textStyleId: style.textStyleId,
+    fillStyleId: style.fillStyleId
+  }
 }

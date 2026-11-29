@@ -4,6 +4,7 @@ import { editingWorldFixture } from '#core-tests/editor/text/helpers'
 
 import type { Fill } from '@open-pencil/scene-graph'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
+import { sharedStylePatch } from '@open-pencil/scene-graph/shared-styles'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 const BLACK: Fill = { type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
@@ -243,4 +244,46 @@ describe('styles applied while text is edited', () => {
       { start: 6, length: 5, style: { fillStyleId: 'style:brand', fills: [red] } }
     ])
   })
+
+  test("a text style applied to the selection keeps the layer's own bindings", async () => {
+    const { editor, graph, collection, id, node } = await editingWorld()
+    const size = graph.createVariable('Size', 'FLOAT', collection.id, 20)
+    graph.updateNode(id, { boundVariables: { fontSize: size.id } })
+    const heading = headingStyle(editor)
+
+    editor.updateNodeWithUndo(
+      id,
+      sharedStylePatch('text', node(), 'style:heading', heading),
+      'Apply style'
+    )
+
+    expect(node().boundVariables).toEqual({ fontSize: size.id })
+    expect(node().styleRuns[0]).toMatchObject({ start: 6, length: 5, style: { fontSize: 32 } })
+  })
+
+  test("a text not being edited shows its first character's styles", async () => {
+    const { editor, id, node, state } = await editingWorld()
+    headingStyle(editor)
+    state.selectionAnchor = 0
+    state.cursor = 5
+
+    editor.updateNodeWithUndo(id, { textStyleId: 'style:heading' }, 'Apply style')
+    editor.commitTextEdit()
+
+    expect(editor.getTextSelectionStyle(node())).toMatchObject({
+      fontSize: 32,
+      textStyleId: 'style:heading',
+      fillStyleId: null
+    })
+  })
 })
+
+function headingStyle(editor: Awaited<ReturnType<typeof editingText>>['editor']) {
+  return editor.graph.createNodeWithId('style:heading', 'TEXT', editor.state.currentPageId, {
+    name: 'Heading',
+    sharedStyleType: 'TEXT',
+    internalOnly: true,
+    fontSize: 32,
+    source: { ...createDefaultSourceMetadata(), id: 'style:heading' }
+  })
+}

@@ -132,8 +132,11 @@ export function createTextSelectionStyle(
     const styleId = (kind === 'text' ? changes.textStyleId : changes.fillStyleId) ?? ''
     const patch = rangeSharedStylePatch(ctx.graph, node, kind, styleId)
     if (!patch) return null
+    // The style's values and the bindings it lets go are the characters', so the layer keeps its own.
     const applied: (keyof SceneNode)[] =
-      kind === 'text' ? ['textStyleId', ...styleKeys(changes)] : ['fillStyleId', 'fills']
+      kind === 'text'
+        ? ['textStyleId', 'boundVariables', 'variableBindingScales', ...styleKeys(changes)]
+        : ['fillStyleId', 'fills']
     return { ...omit(changes, applied), styleRuns: styleRunsWithPatch(node, ...range, patch) }
   }
 
