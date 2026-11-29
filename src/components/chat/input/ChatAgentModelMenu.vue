@@ -29,6 +29,7 @@ import {
 import AppDropdownMenuRoot from '@/components/ui/menu/AppDropdownMenuRoot.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import MenuScrollArea from '@/components/ui/menu/MenuScrollArea.vue'
+import Tip from '@/components/ui/overlay/Tip.vue'
 
 import { chatAgentTheme, chatProfileTheme } from '../ui'
 import { useDesignProfiles } from './useDesignProfiles'
@@ -88,17 +89,19 @@ function chooseProfile(value: AcceptableValue): void {
 <template>
   <AppDropdownMenuRoot :modal="false">
     <DropdownMenuTrigger as-child>
-      <button
-        type="button"
-        :class="ui.modelControl()"
-        :aria-label="triggerLabel"
-        data-test-id="chat-agent-model"
-      >
-        <icon-lucide-bot :class="ui.modelIcon({ levelless: !shownLevel })" aria-hidden="true" />
-        <span :class="ui.model({ levelless: !shownLevel })">{{ profileName }}</span>
-        <span v-if="shownLevel" :class="ui.level()">{{ shownLevel }}</span>
-        <icon-lucide-chevron-down :class="ui.chevron()" aria-hidden="true" />
-      </button>
+      <Tip as-child :label="triggerLabel">
+        <button
+          type="button"
+          :class="ui.modelControl()"
+          :aria-label="triggerLabel"
+          data-test-id="chat-agent-model"
+        >
+          <icon-lucide-bot :class="ui.modelIcon({ levelless: !shownLevel })" aria-hidden="true" />
+          <span :class="ui.model()">{{ profileName }}</span>
+          <span v-if="shownLevel" :class="ui.level()">{{ shownLevel }}</span>
+          <icon-lucide-chevron-down :class="ui.chevron()" aria-hidden="true" />
+        </button>
+      </Tip>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent :class="menuCls.content" align="end" side="top" :side-offset="6">

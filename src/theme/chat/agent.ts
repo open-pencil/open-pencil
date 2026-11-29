@@ -4,7 +4,8 @@ import { focusStyles } from '@open-pencil/theme'
  * A coding agent's controls in the composer: its model with the thinking level, and widened access;
  * its mode is an icon button beside the composer's others. Every control in the row looks the same,
  * muted text with a hover fill, and colour is kept for widened access. Composers narrower than
- * 16rem fold the model control to its thinking level and access to its warning icon.
+ * 16rem fold the model control to its thinking level, or to its icon when it has none, with the
+ * name in its tooltip, and access to its warning icon.
  */
 export default {
   slots: {
@@ -20,7 +21,7 @@ export default {
     chevron: 'size-2.5 shrink-0',
     icon: 'size-3 shrink-0',
     /** The agent's icon beside its name; a narrow composer shows the thinking level alone. */
-    modelIcon: 'hidden size-3 shrink-0 @[16rem]:block',
+    modelIcon: 'hidden size-4 shrink-0 @[16rem]:block',
     /** The profile's name, which narrow composers leave to the menu. */
     model: 'hidden min-w-0 truncate @[16rem]:inline',
     /** The thinking level after the name, set apart by a dot when the name shows. */
@@ -34,9 +35,9 @@ export default {
     menuIndicator: 'flex size-3.5 shrink-0 items-center justify-center text-primary'
   },
   variants: {
-    /** Without a level to show the name stays at every width, as the model control's only word; the icon still waits for room. */
+    /** Without a level to show, a narrow composer keeps the icon alone. */
     levelless: {
-      true: { model: 'inline' }
+      true: { modelIcon: 'block' }
     }
   }
 } as const
