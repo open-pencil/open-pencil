@@ -582,6 +582,9 @@ describe('range paints bound to colour variables', () => {
     size.setValueForMode(collection.defaultModeId, 40)
     expect(text.getRangeFontSize(0, 5)).toBe(40)
     expect(text.getRangeFontSize(6, 11)).toBe(40)
+    const [paint] = text.getRangeFills(6, 11) as SolidPaint[]
+    expect(paint?.boundVariables?.color).toEqual({ type: 'VARIABLE_ALIAS', id: brand.id })
+    expect(paint?.color).toEqual({ r: 1, g: 0, b: 0 })
   })
 
   test('drop the variable of a range paint replaced by an unbound one', () => {
