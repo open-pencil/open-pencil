@@ -7,7 +7,7 @@
   "openPage": "Pozwolić, aby {agent} otworzył tę stronę?",
   "useTool": "Pozwolić, aby {agent} użył {tool}?",
   "modeTitle": "Uruchamiać narzędzia bez pytania?",
-  "modeRequest": "{agent} prosi o przełączenie na {mode}. W tym trybie uruchamia polecenia i zmienia pliki, nie pytając cię wcześniej.",
+  "modeRequest": "W trybie {mode} {agent} uruchamia polecenia i zmienia pliki, nie pytając cię wcześniej.",
   "modeAllow": "Przełącz tryb",
   "modeKeep": "Nadal pytaj",
   "moreWaiting": "Oczekujące: jeszcze {count}",

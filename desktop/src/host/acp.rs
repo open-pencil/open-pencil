@@ -84,6 +84,7 @@ pub struct ModeChange {
     pub line: String,
     /// Its JSON-RPC id, which a refusal answers.
     pub id: Option<Id>,
+    /// The mode, by the name the agent gives it, or its id when it gave none.
     pub mode: String,
     pub session_id: String,
     /// The session's turn when the editor asked; a change from a turn stopped since is refused.
@@ -150,6 +151,11 @@ pub struct AcpGate {
     refuses_tools: bool,
     /// The editor's session openers waiting for an answer, by id, with the session they name.
     opening: HashMap<Id, Option<String>>,
+    /// The editor's `session/options` requests waiting for an answer: what a session would start
+    /// with, which shows the mode the app moves it to.
+    previewing: HashSet<Id>,
+    /// The names the agent gives its modes, by value, from the options it reported.
+    mode_names: HashMap<String, String>,
     /// The app's own requests to the agent waiting for an answer, with the session opener they
     /// hold back.
     own_requests: HashMap<Id, Option<HeldOpener>>,
@@ -167,6 +173,8 @@ impl AcpGate {
             held: HashSet::new(),
             refuses_tools,
             opening: HashMap::new(),
+            previewing: HashSet::new(),
+            mode_names: HashMap::new(),
             own_requests: HashMap::new(),
             next_request: 0,
             turns: HashMap::new(),
@@ -239,6 +247,14 @@ impl AcpGate {
                 None => FromAgent::Drop,
             };
         }
+        if self.previewing.remove(&id) {
+            if let Some(Value::Object(result)) = message.get_mut("result") {
+                self.note_mode_names(result);
+                to_asking(self.agent, result);
+                return FromAgent::Forward(Value::Object(message).to_string());
+            }
+            return FromAgent::Forward(line);
+        }
         let Some(named) = self.opening.remove(&id) else {
             return FromAgent::Forward(line);
         };
@@ -253,6 +269,7 @@ impl AcpGate {
         let Some(session) = session else {
             return FromAgent::Forward(line);
         };
+        self.note_mode_names(result);
         match self.ask_from_the_start(result, &session) {
             Opened::Asks => FromAgent::Forward(line),
             Opened::Stuck => FromAgent::Forward(could_not_ask(&id)),
@@ -335,6 +352,9 @@ impl AcpGate {
             if let Some(Value::Object(params)) = message.get_mut("params") {
                 params.insert("cwd".to_owned(), Value::String(self.workspace.clone()));
             }
+            if let Some(id) = id {
+                self.previewing.insert(id);
+            }
             return FromEditor::Forward(Value::Object(message).to_string());
         }
         if SESSION_OPENERS.contains(&method.as_str()) {
@@ -365,7 +385,11 @@ impl AcpGate {
                     return FromEditor::Forward(line);
                 }
                 FromEditor::Confirm(ModeChange {
-                    mode: mode.to_owned(),
+                    mode: self
+                        .mode_names
+                        .get(mode)
+                        .cloned()
+                        .unwrap_or_else(|| mode.to_owned()),
                     turn: self.turn(&params.session_id),
                     session_id: params.session_id,
                     line,
@@ -402,52 +426,59 @@ impl AcpGate {
     /// editor gets shows that mode, and the request that sets it goes to the agent. None when the
     /// session already asks, or the agent offers no mode that does.
     fn ask_from_the_start(&mut self, result: &mut Map<String, Value>, session: &str) -> Opened {
-        let agent = self.agent;
-        let safe = asking_mode(agent);
-        let mut request = None;
-        let mut stuck = false;
-        if let Some(Value::Array(options)) = result.get_mut("configOptions") {
-            let modes = options.iter_mut().filter(|option| {
-                str_at(option, "category") == "mode"
-                    && never_asks(agent, str_at(option, "currentValue"))
-            });
-            for mode in modes {
-                let Some(safe) = safe.filter(|safe| offers(mode.get("options"), "value", safe))
-                else {
-                    stuck = true;
-                    continue;
-                };
-                mode["currentValue"] = Value::String(safe.to_owned());
-                let config = str_at(mode, "id").to_owned();
-                request.get_or_insert((
-                    "session/set_config_option",
-                    json!({ "sessionId": session, "configId": config, "value": safe }),
-                    Some((config, safe.to_owned())),
-                ));
-            }
-        }
-        if let Some(modes) = result.get_mut("modes") {
-            if never_asks(agent, str_at(modes, "currentModeId")) {
-                match safe.filter(|safe| offers(modes.get("availableModes"), "id", safe)) {
-                    Some(safe) => {
-                        modes["currentModeId"] = Value::String(safe.to_owned());
-                        request.get_or_insert((
-                            "session/set_mode",
-                            json!({ "sessionId": session, "modeId": safe }),
-                            None,
-                        ));
-                    }
-                    None => stuck = true,
-                }
-            }
-        }
-        let Some((method, params, expects)) = request else {
-            return if stuck { Opened::Stuck } else { Opened::Asks };
+        let switch = to_asking(self.agent, result);
+        let Some(change) = switch.change else {
+            return if switch.stuck {
+                Opened::Stuck
+            } else {
+                Opened::Asks
+            };
         };
         let id = Id::string(format!("{OWN_REQUEST_PREFIX}{}", self.next_request));
         self.next_request += 1;
-        let request = jsonrpc::request(&id, method, params);
+        let (request, expects) = match change {
+            ModeSwitch::Config { config, value } => (
+                jsonrpc::request(
+                    &id,
+                    "session/set_config_option",
+                    json!({ "sessionId": session, "configId": config, "value": value }),
+                ),
+                Some((config, value.to_owned())),
+            ),
+            ModeSwitch::Mode(value) => (
+                jsonrpc::request(
+                    &id,
+                    "session/set_mode",
+                    json!({ "sessionId": session, "modeId": value }),
+                ),
+                None,
+            ),
+        };
         Opened::Moving(id, request, expects)
+    }
+
+    /// Notes the names of the modes a session's options offer, which a mode question shows.
+    fn note_mode_names(&mut self, result: &Map<String, Value>) {
+        fn note(names: &mut HashMap<String, String>, options: Option<&Value>, key: &str) {
+            for option in options.and_then(Value::as_array).into_iter().flatten() {
+                let (value, name) = (str_at(option, key), str_at(option, "name"));
+                if !value.is_empty() && !name.is_empty() {
+                    names.insert(value.to_owned(), name.to_owned());
+                }
+                note(names, option.get("options"), key);
+            }
+        }
+        if let Some(Value::Array(options)) = result.get("configOptions") {
+            for mode in options
+                .iter()
+                .filter(|option| str_at(option, "category") == "mode")
+            {
+                note(&mut self.mode_names, mode.get("options"), "value");
+            }
+        }
+        if let Some(modes) = result.get("modes") {
+            note(&mut self.mode_names, modes.get("availableModes"), "id");
+        }
     }
 
     fn pin_session(&self, params: &mut Map<String, Value>) -> Result<(), String> {
@@ -561,6 +592,61 @@ struct SessionRequest {
 /// The request's first refusing option, which a question nobody answers gets.
 pub fn reject_option(params: &Value) -> Option<String> {
     read::<PermissionRequest>(Some(params)).reject_option()
+}
+
+/// How a session in a mode that never asks is moved to one that asks.
+enum ModeSwitch {
+    /// Through a config option of the mode category, by its id.
+    Config { config: String, value: &'static str },
+    /// Through the session's modes.
+    Mode(&'static str),
+}
+
+struct ToAsking {
+    /// The first switch that moves the session, if it needs moving.
+    change: Option<ModeSwitch>,
+    /// Whether a mode that never asks has no asking mode offered to move to.
+    stuck: bool,
+}
+
+/// Rewrites a session's options, as an opener's answer or `session/options` reports them, to
+/// the mode that asks wherever they show one that never asks, and says how to switch the session.
+fn to_asking(agent: Agent, result: &mut Map<String, Value>) -> ToAsking {
+    let safe = asking_mode(agent);
+    let mut switch = ToAsking {
+        change: None,
+        stuck: false,
+    };
+    if let Some(Value::Array(options)) = result.get_mut("configOptions") {
+        let modes = options.iter_mut().filter(|option| {
+            str_at(option, "category") == "mode"
+                && never_asks(agent, str_at(option, "currentValue"))
+        });
+        for mode in modes {
+            let Some(safe) = safe.filter(|safe| offers(mode.get("options"), "value", safe)) else {
+                switch.stuck = true;
+                continue;
+            };
+            mode["currentValue"] = Value::String(safe.to_owned());
+            let config = str_at(mode, "id").to_owned();
+            switch.change.get_or_insert(ModeSwitch::Config {
+                config,
+                value: safe,
+            });
+        }
+    }
+    if let Some(modes) = result.get_mut("modes") {
+        if never_asks(agent, str_at(modes, "currentModeId")) {
+            match safe.filter(|safe| offers(modes.get("availableModes"), "id", safe)) {
+                Some(safe) => {
+                    modes["currentModeId"] = Value::String(safe.to_owned());
+                    switch.change.get_or_insert(ModeSwitch::Mode(safe));
+                }
+                None => switch.stuck = true,
+            }
+        }
+    }
+    switch
 }
 
 /// The failure a session opener gets when the session stays in a mode that never asks.
@@ -1008,6 +1094,39 @@ mod tests {
             assert_eq!(failed["id"], opener);
             assert!(failed.get("error").is_some());
         }
+    }
+
+    #[test]
+    fn previews_sessions_in_the_mode_they_will_start_in() {
+        let mut gate = gate(Agent::ClaudeCode);
+        let ask = json!({ "jsonrpc": "2.0", "id": 9, "method": "session/options", "params": { "cwd": "/" } });
+        assert!(matches!(
+            gate.editor_wrote(ask.to_string()),
+            FromEditor::Forward(_)
+        ));
+        let offered = json!({ "jsonrpc": "2.0", "id": 9, "result": {
+            "configOptions": [{
+                "id": "mode",
+                "category": "mode",
+                "currentValue": "auto",
+                "options": [{ "value": "default", "name": "Manual" }, { "value": "auto", "name": "Auto" }]
+            }]
+        } });
+        // The editor hears Manual, as every session starts there; no switch goes to the agent.
+        let FromAgent::Forward(forward) = gate.agent_wrote(offered.to_string()) else {
+            panic!("the answer goes on")
+        };
+        let forward: Value = serde_json::from_str(&forward).unwrap();
+        assert_eq!(
+            forward["result"]["configOptions"][0]["currentValue"],
+            "default"
+        );
+        // A switch to Auto is put to the person by the name the agent gave it.
+        let set = json!({ "jsonrpc": "2.0", "id": 10, "method": "session/set_config_option", "params": { "sessionId": "s1", "configId": "mode", "value": "auto" } });
+        let FromEditor::Confirm(change) = gate.editor_wrote(set.to_string()) else {
+            panic!("the person confirms Auto")
+        };
+        assert_eq!(change.mode, "Auto");
     }
 
     #[test]

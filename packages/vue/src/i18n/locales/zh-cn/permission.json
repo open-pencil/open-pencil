@@ -7,7 +7,7 @@
   "openPage": "允许 {agent} 打开此页面？",
   "useTool": "允许 {agent} 使用 {tool}？",
   "modeTitle": "无需询问即可运行工具？",
-  "modeRequest": "{agent} 请求切换到 {mode}。在该模式下，它会直接运行命令和修改文件，不会先询问你。",
+  "modeRequest": "在 {mode} 模式下，{agent} 会直接运行命令和修改文件，不会先询问你。",
   "modeAllow": "切换模式",
   "modeKeep": "继续询问",
   "moreWaiting": "还有 {count} 个等待中",

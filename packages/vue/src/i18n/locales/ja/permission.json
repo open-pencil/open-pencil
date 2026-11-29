@@ -7,7 +7,7 @@
   "openPage": "{agent} にこのページを開くことを許可しますか？",
   "useTool": "{agent} に {tool} の使用を許可しますか？",
   "modeTitle": "確認せずにツールを実行しますか？",
-  "modeRequest": "{agent}が{mode}への切り替えを求めています。このモードでは、事前に確認せずにコマンドを実行し、ファイルを変更します。",
+  "modeRequest": "{mode}モードでは、{agent}は事前に確認せずにコマンドを実行し、ファイルを変更します。",
   "modeAllow": "モードを切り替え",
   "modeKeep": "引き続き確認する",
   "moreWaiting": "ほかに{count}件待機中",

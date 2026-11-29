@@ -7,7 +7,7 @@
   "openPage": "Autoriser {agent} à ouvrir cette page ?",
   "useTool": "Autoriser {agent} à utiliser {tool} ?",
   "modeTitle": "Exécuter les outils sans demander ?",
-  "modeRequest": "{agent} demande à passer en mode {mode}. Dans ce mode, il exécute des commandes et modifie des fichiers sans vous demander d’abord.",
+  "modeRequest": "En mode {mode}, {agent} exécute des commandes et modifie des fichiers sans vous demander d’abord.",
   "modeAllow": "Changer de mode",
   "modeKeep": "Continuer à demander",
   "moreWaiting": "{count} autres en attente",

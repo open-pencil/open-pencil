@@ -11,7 +11,7 @@ export const permissionMessageDefaults = {
   useTool: params('Let {agent} use {tool}?'),
   modeTitle: 'Run tools without asking?',
   modeRequest: params(
-    '{agent} asks to switch to {mode}. In that mode it runs commands and changes files without asking you first.'
+    'In {mode}, {agent} runs commands and changes files without asking you first.'
   ),
   modeAllow: 'Switch mode',
   modeKeep: 'Keep asking',

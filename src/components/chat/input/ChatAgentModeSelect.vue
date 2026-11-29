@@ -8,13 +8,15 @@ import {
   chatAgentOptions,
   chooseAgentOption
 } from '@/app/ai/chat/thinking'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import { chatAgentTheme, chatProfileTheme } from '../ui'
 
 /**
- * How the Design agent works on the next message, such as Claude Code's Plan, by the agent's own
- * names. It reads as a word at every width: it is the choice that decides what a message does.
+ * How the Design agent works on the next message, such as Claude Code's Plan: an icon beside the
+ * composer's other buttons, with the mode's name in its tooltip and the agent's own names and
+ * descriptions in its menu. Agents name their modes differently, so the icon is one for all.
  */
 const { category } = defineProps<{ category: AgentChoiceCategory }>()
 
@@ -36,7 +38,8 @@ const selected = computed({
 const selectedLabel = computed(
   () => options.value.find((option) => option.value === selected.value)?.label ?? selected.value
 )
-/** A mode other than the agent's own reads brighter, so a Plan left on is hard to miss. */
+const label = computed(() => `${offered.value?.name ?? ''}: ${selectedLabel.value}`)
+/** A mode other than the agent's own shows the icon active, so a Plan left on is hard to miss. */
 const changed = computed(() => {
   const own = chatAgentDefaults.value[category]
   return own !== undefined && selected.value !== own
@@ -50,16 +53,21 @@ function descriptionOf(value: string): string {
   <AppSelect
     v-if="options.length > 0"
     v-model="selected"
-    :label="`${offered?.name ?? ''}: ${selectedLabel}`"
+    :label="label"
     :options="options"
     :ui="{ content: ui.modeContent(), item: profile.item() }"
     data-test-id="chat-agent-mode"
   >
     <template #trigger>
-      <button type="button" :class="ui.control({ changed })" :data-changed="changed || undefined">
-        <span :class="ui.value()">{{ selectedLabel }}</span>
-        <icon-lucide-chevron-down :class="ui.chevron()" aria-hidden="true" />
-      </button>
+      <IconButton
+        :label="label"
+        menu
+        size="sm"
+        :active="changed"
+        :data-changed="changed || undefined"
+      >
+        <icon-lucide-shield class="size-4" />
+      </IconButton>
     </template>
     <template #option="{ option }">
       <span :class="profile.text()">

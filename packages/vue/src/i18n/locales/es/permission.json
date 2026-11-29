@@ -7,7 +7,7 @@
   "openPage": "¿Permitir que {agent} abra esta página?",
   "useTool": "¿Permitir que {agent} use {tool}?",
   "modeTitle": "¿Ejecutar herramientas sin preguntar?",
-  "modeRequest": "{agent} pide cambiar a {mode}. En ese modo ejecuta comandos y modifica archivos sin preguntarte antes.",
+  "modeRequest": "En el modo {mode}, {agent} ejecuta comandos y modifica archivos sin preguntarte antes.",
   "modeAllow": "Cambiar de modo",
   "modeKeep": "Seguir preguntando",
   "moreWaiting": "{count} más en espera",

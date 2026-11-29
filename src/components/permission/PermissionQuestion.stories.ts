@@ -90,7 +90,8 @@ const plan: Question = {
   }
 }
 
-const mode: Question = { id: 3, kind: 'mode', agent: 'Codex', mode: 'agent-full-access' }
+/** A switch to a mode that never asks, by the name the agent gives it. */
+const mode: Question = { id: 3, kind: 'mode', agent: 'Codex', mode: 'Full access' }
 
 const file: Question = {
   id: 4,

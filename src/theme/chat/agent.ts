@@ -1,9 +1,9 @@
 import { focusStyles } from '@open-pencil/theme'
 
 /**
- * A coding agent's controls in the composer: its mode, its model with the thinking level, and
- * widened access. Every control in the row looks the same, muted text with a hover fill; state
- * shows as brightness and a word, and colour is kept for widened access. Composers narrower than
+ * A coding agent's controls in the composer: its model with the thinking level, and widened access;
+ * its mode is an icon button beside the composer's others. Every control in the row looks the same,
+ * muted text with a hover fill, and colour is kept for widened access. Composers narrower than
  * 16rem fold the model control to its thinking level and access to its warning icon.
  */
 export default {
@@ -17,8 +17,6 @@ export default {
       'flex h-6 min-w-0 shrink items-center gap-1 overflow-hidden rounded border-none bg-transparent px-1.5 text-3xs text-muted hover:bg-hover hover:text-surface data-[state=open]:bg-hover',
       focusStyles.ring
     ],
-    /** The mode's name, cut short before it crowds the model control. */
-    value: 'max-w-24 truncate',
     chevron: 'size-2.5 shrink-0',
     icon: 'size-3 shrink-0',
     /** The agent's icon beside its name; a narrow composer shows the thinking level alone. */
@@ -36,9 +34,6 @@ export default {
     menuIndicator: 'flex size-3.5 shrink-0 items-center justify-center text-primary'
   },
   variants: {
-    changed: {
-      true: { control: 'text-surface' }
-    },
     /** Without a level to show the name stays at every width, as the model control's only word; the icon still waits for room. */
     levelless: {
       true: { model: 'inline' }
