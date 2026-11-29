@@ -448,6 +448,40 @@ describe('bound effects on a layer', () => {
     })
   })
 
+  describe('a variable × number binding on effects assigned together', () => {
+    function cards() {
+      const graph = new SceneGraph()
+      const api = new FigmaAPI(graph)
+      const collection = api.variables.createVariableCollection('Elevation')
+      const first = api.variables.createVariable('first', collection, 'FLOAT')
+      first.setValueForMode(collection.defaultModeId, 8)
+      const second = api.variables.createVariable('second', collection, 'FLOAT')
+      second.setValueForMode(collection.defaultModeId, 5)
+      const rect = api.createRectangle()
+      rect.effects = [
+        api.variables.setBoundVariableForEffect({ ...DROP, radius: 8, spread: 0 }, 'radius', first),
+        api.variables.setBoundVariableForEffect({ ...DROP, radius: 5, spread: 0 }, 'radius', second)
+      ]
+      graph.updateNode(rect.id, {
+        variableBindingScales: { 'effects/0/radius': 2, 'effects/1/radius': 3 }
+      })
+      reconcileVariableBindings(graph)
+      const radii = () =>
+        rect.effects.map((effect) => effect.type === 'DROP_SHADOW' && effect.radius)
+      return { collection, first, rect, radii }
+    }
+
+    test('can be cleared while a bound radius resolves below zero', () => {
+      const { collection, first, rect, radii } = cards()
+      first.setValueForMode(collection.defaultModeId, -4)
+      expect(radii()).toEqual([-8, 15])
+
+      rect.effects = []
+
+      expect(rect.effects).toEqual([])
+    })
+  })
+
   test('scale with an instance, whenever bound, and not with a plain layer', () => {
     const { api, collection, dark, radius } = elevation()
     const shadow = api.variables.setBoundVariableForEffect(DROP, 'radius', radius)
