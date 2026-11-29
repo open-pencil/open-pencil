@@ -1,7 +1,7 @@
 //! One occurrence's fields, its layers applied in order (`occurrence/create.ts` and
 //! `occurrence/claims.ts` in `packages/fig/src/instance-overrides/`).
 
-use super::{Named, Properties, cleared, maps, records};
+use super::{Named, Properties, cleared, maps, records, styles};
 use crate::expand::{Bound, INHERITED, Layer, MODES, SCALED, SIZE, Source};
 use crate::index::NONE;
 use crate::kiwi::Span;
@@ -107,7 +107,8 @@ impl Replay {
         if own {
             self.name_before = self.props.name.clone();
         }
-        let mut patch = properties.layer_fields(span, &layer)?;
+        let mut gone = styles::Cleared::new();
+        let mut patch = properties.layer_fields(span, &layer, &mut gone)?;
         // An outer owner's assignment supersedes an inner owner's explicit value.
         if let Some(bound) = self.bound.filter(|_| claim) {
             let superseded = |rank: Option<u32>| rank.is_some_and(|rank| rank < layer.rank);
@@ -117,9 +118,6 @@ impl Replay {
             if superseded(bound.text.map(|(_, rank)| rank)) {
                 patch.text_data = None;
             }
-        }
-        if !matches!(source, Source::Derived(_)) {
-            records::normalize(&mut patch);
         }
         if let (true, Source::Record(record)) = (own, source)
             && let Some(definitions) = patch.component_prop_defs.as_mut()
@@ -143,11 +141,15 @@ impl Replay {
             self.own_text = patch.text_data.as_deref().cloned();
         }
         if claim {
-            if patch.is_empty() {
+            styles::yield_to_text_style(&mut self.props, &mut patch, &mut gone, &|reference| {
+                properties.style(reference)
+            });
+            if patch.is_empty() && gone.is_empty() {
                 return Ok(());
             }
+            // Completed from the record the claim lands on, as the reader prepares it.
             if cleared::clears_a_style(&patch) {
-                let source = properties.record(layer.record)?;
+                let source = properties.prepared(layer.record)?.unwrap_or_default();
                 cleared::complete(&mut patch, &mut self.props, &source);
             }
         }
@@ -159,10 +161,13 @@ impl Replay {
             .then(|| maps::merge_modes(&self.props, &patch))
             .flatten();
         if claim {
-            invalidate_text(&mut self.props, &patch);
+            invalidate_text(&mut self.props, &patch, &gone);
             self.has_own_name |= patch.name.is_some();
         }
         self.props.overlay(patch);
+        for field in gone {
+            self.props.clear(field);
+        }
         if let Some(map) = consumption {
             self.props.parameter_consumption_map = Some(Box::new(map));
         }
@@ -184,7 +189,7 @@ fn bound_text(properties: &Properties<'_>, own: Option<TextData>, text: Span) ->
 
 /// Drops saved glyphs when a claim changes the text or how it is shaped and brings no glyphs of
 /// its own (`invalidateInheritedTextData` in `text-provenance.ts`).
-fn invalidate_text(props: &mut NodeChange, patch: &NodeChange) {
+fn invalidate_text(props: &mut NodeChange, patch: &NodeChange, cleared: &[NodeField]) {
     if patch.derived_text_data.is_some() {
         return;
     }
@@ -195,9 +200,11 @@ fn invalidate_text(props: &mut NodeChange, patch: &NodeChange) {
         changed.overlay(text.clone());
         changed != current
     });
-    let changed_shape = SHAPING_FIELDS
-        .iter()
-        .any(|&field| patch.has(field) && !props.same(patch, field));
+    // A field the claim clears changes the layer's where the layer has it.
+    let changed_shape = SHAPING_FIELDS.iter().any(|&field| {
+        (patch.has(field) && !props.same(patch, field))
+            || (cleared.contains(&field) && props.has(field))
+    });
     if changed_text || changed_shape {
         props.derived_text_data = None;
     }

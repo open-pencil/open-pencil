@@ -22,7 +22,9 @@ inputs:
     default: 'false'
 
   cache-save:
-    description: Save the dependency cache; set false for other jobs sharing the same cache key.
+    description: >-
+      Save the dependency cache on master, the ref every other run reads caches from; set false
+      for other jobs sharing the same cache key. Other refs only restore it.
     required: false
     default: 'true'
   cache-scope:
@@ -75,7 +77,7 @@ runs:
       run: bun install $INSTALL_ARGS
 
     - name: Save dependency cache
-      if: inputs.cache-save == 'true' && steps.dependencies.outputs.cache-hit != 'true'
+      if: inputs.cache-save == 'true' && github.ref == 'refs/heads/master' && steps.dependencies.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.bun/install/cache

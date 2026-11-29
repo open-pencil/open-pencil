@@ -1,5 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { layoutSizing } from '@open-pencil/scene-graph/layout'
+import { isEmptyBoolean, layoutSizing } from '@open-pencil/scene-graph/layout'
 import { resolveNodeLayoutDirection } from '@open-pencil/scene-graph/text/direction'
 import type { LayoutNode } from '@open-pencil/taffy'
 
@@ -32,7 +32,7 @@ function configureAsGrid(
 
 export function createGridChildNode(graph: SceneGraph, child: SceneNode): LayoutNode {
   const item = createLayoutNode()
-  if (!child.visible) {
+  if (!child.visible || isEmptyBoolean(child)) {
     item.style.display = 'none'
   } else {
     const pos = child.gridPosition

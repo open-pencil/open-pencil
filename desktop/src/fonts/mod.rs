@@ -46,6 +46,7 @@ pub struct FontLoadError {
 #[serde(rename_all = "kebab-case")]
 enum FontLoadErrorCode {
     NotFound,
+    #[cfg(target_os = "macos")]
     UnsupportedFormat,
     Failed,
 }
