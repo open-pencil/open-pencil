@@ -29,7 +29,7 @@ export type SiteFile = {
 /** Reads the built site's file at a URL path, or null when there is none. */
 export type SiteFiles = (path: string, request: Request) => Promise<SiteFile | null>
 
-const PORTAL_PAGE = '/cloud.html'
+const PORTAL_PAGE = '/pages/cloud.html'
 const EDITOR_PAGE = '/index.html'
 
 /**
@@ -115,13 +115,18 @@ export type CloudServerOptions = {
   embedding?: { allowedOrigins: readonly string[] }
 }
 
+/** The editor's service worker, whose file browsers compare to learn of a new editor. */
+const SERVICE_WORKER_PATH = '/sw.js'
+
 function cacheControl(path: string): string {
   if (path.startsWith('/assets/')) return 'public, max-age=31536000, immutable'
+  // A cached worker would keep serving the editor it already has, even after a deploy.
+  if (path === SERVICE_WORKER_PATH) return 'no-cache'
   return 'public, max-age=3600'
 }
 
 /**
- * A Cloud server as every runtime serves it: the portal's `cloud.html` at portal pages, the API
+ * A Cloud server as every runtime serves it: the portal's `pages/cloud.html` at portal pages, the API
  * everywhere else, and, where the API has nothing, the site's files, or the editor's
  * `index.html` for any other page, whose router knows the editor's own addresses.
  */

@@ -36,9 +36,9 @@ import {
 } from './spacing'
 import {
   addTextBox,
+  addTextCase,
   addTextLines,
   insideRightToLeftFrame,
-  textCaseToCSS,
   textColor,
   textElementContent,
   uniformLetterSpacing
@@ -377,8 +377,7 @@ function styleFromTextNode(
     style['text-decoration-line'] =
       node.textDecoration === 'UNDERLINE' ? 'underline' : 'line-through'
   }
-  const textTransform = textCaseToCSS(node.textCase)
-  if (textTransform) style['text-transform'] = textTransform
+  addTextCase(style, node)
   addTextLines(style, node)
   return style
 }

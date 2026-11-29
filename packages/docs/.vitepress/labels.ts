@@ -14,7 +14,6 @@ export interface SidebarLabels {
   icons: string
   photos: string
   layers: string
-  contextMenu: string
   exporting: string
   autoLayout: string
   components: string
@@ -24,12 +23,18 @@ export interface SidebarLabels {
   componentLibraries: string
   cloudStorage: string
   gettingStarted: string
+  responsiveCard: string
+  comingFromFigma: string
+  comingFromPenDev: string
   features: string
   architecture: string
   techStack: string
   comparison: string
   privacy: string
   figmaMatrix: string
+  codingAgents: string
+  modelsAndProviders: string
+  keyboardShortcuts: string
 }
 
 export interface ProgrammableLabels {
@@ -52,6 +57,19 @@ export interface ProgrammableLabels {
   /** Heads the collapsed list of how parts of the editor work inside. */
   internals: string
   urlScheme: string
+}
+
+/** The theme's own words around a page: its outline, footer, and menus. */
+export interface PageLabels {
+  outline: string
+  previous: string
+  next: string
+  editPage: string
+  lastUpdated: string
+  returnToTop: string
+  menu: string
+  language: string
+  theme: string
 }
 
 export interface NavLabels {
@@ -213,7 +231,6 @@ export const EN: SidebarLabels = {
   pen: 'Pen Tool',
   vectorEditing: 'Vector Editing',
   layers: 'Layers & Pages',
-  contextMenu: 'Context Menu',
   exporting: 'Exporting',
   autoLayout: 'Auto Layout',
   components: 'Components',
@@ -225,12 +242,18 @@ export const EN: SidebarLabels = {
   icons: 'Icons',
   photos: 'Photos',
   gettingStarted: 'Getting Started',
+  responsiveCard: 'Build a Responsive Card',
+  comingFromFigma: 'Coming from Figma',
+  comingFromPenDev: 'Coming from pen.dev',
   features: 'Features',
   architecture: 'Architecture',
   techStack: 'Tech Stack',
   comparison: 'Comparison',
   privacy: 'Privacy',
-  figmaMatrix: 'Figma Feature Matrix'
+  figmaMatrix: 'Figma Feature Matrix',
+  codingAgents: 'Coding Agents',
+  modelsAndProviders: 'Models and Providers',
+  keyboardShortcuts: 'Keyboard Shortcuts'
 }
 export const DE: SidebarLabels = {
   getStarted: 'Loslegen',
@@ -246,7 +269,6 @@ export const DE: SidebarLabels = {
   pen: 'Stiftwerkzeug',
   vectorEditing: 'Vektorbearbeitung',
   layers: 'Ebenen & Seiten',
-  contextMenu: 'Kontextmenü',
   exporting: 'Exportieren',
   autoLayout: 'Auto-Layout',
   components: 'Komponenten',
@@ -258,12 +280,18 @@ export const DE: SidebarLabels = {
   icons: 'Symbole',
   photos: 'Fotos',
   gettingStarted: 'Erste Schritte',
+  responsiveCard: 'Eine responsive Karte bauen',
+  comingFromFigma: 'Umstieg von Figma',
+  comingFromPenDev: 'Umstieg von pen.dev',
   features: 'Funktionen',
   architecture: 'Architektur',
   techStack: 'Tech-Stack',
   comparison: 'Vergleich',
   privacy: 'Datenschutz',
-  figmaMatrix: 'Figma-Funktionsmatrix'
+  figmaMatrix: 'Figma-Funktionsmatrix',
+  codingAgents: 'Coding-Agents',
+  modelsAndProviders: 'Modelle und Anbieter',
+  keyboardShortcuts: 'Tastenkürzel'
 }
 export const IT: SidebarLabels = {
   getStarted: 'Primi passi',
@@ -279,7 +307,6 @@ export const IT: SidebarLabels = {
   pen: 'Strumento penna',
   vectorEditing: 'Modifica vettoriale',
   layers: 'Livelli e pagine',
-  contextMenu: 'Menu contestuale',
   exporting: 'Esportazione',
   autoLayout: 'Auto-layout',
   components: 'Componenti',
@@ -291,12 +318,18 @@ export const IT: SidebarLabels = {
   icons: 'Icone',
   photos: 'Foto',
   gettingStarted: 'Per iniziare',
+  responsiveCard: 'Creare una scheda adattiva',
+  comingFromFigma: 'Arrivare da Figma',
+  comingFromPenDev: 'Arrivare da pen.dev',
   features: 'Funzionalità',
   architecture: 'Architettura',
   techStack: 'Stack tecnologico',
   comparison: 'Confronto',
   privacy: 'Privacy',
-  figmaMatrix: 'Matrice funzionalità Figma'
+  figmaMatrix: 'Matrice funzionalità Figma',
+  codingAgents: 'Agenti di programmazione',
+  modelsAndProviders: 'Modelli e provider',
+  keyboardShortcuts: 'Scorciatoie da tastiera'
 }
 export const FR: SidebarLabels = {
   getStarted: 'Bien démarrer',
@@ -312,7 +345,6 @@ export const FR: SidebarLabels = {
   pen: 'Outil plume',
   vectorEditing: 'Édition vectorielle',
   layers: 'Calques et pages',
-  contextMenu: 'Menu contextuel',
   exporting: 'Exportation',
   autoLayout: 'Mise en page auto',
   components: 'Composants',
@@ -324,12 +356,18 @@ export const FR: SidebarLabels = {
   icons: 'Icônes',
   photos: 'Photos',
   gettingStarted: 'Premiers pas',
+  responsiveCard: 'Créer une carte adaptative',
+  comingFromFigma: 'Venir de Figma',
+  comingFromPenDev: 'Venir de pen.dev',
   features: 'Fonctionnalités',
   architecture: 'Architecture',
   techStack: 'Stack technique',
   comparison: 'Comparaison',
   privacy: 'Confidentialité',
-  figmaMatrix: 'Matrice des fonctionnalités Figma'
+  figmaMatrix: 'Matrice des fonctionnalités Figma',
+  codingAgents: 'Agents de code',
+  modelsAndProviders: 'Modèles et fournisseurs',
+  keyboardShortcuts: 'Raccourcis clavier'
 }
 export const ES: SidebarLabels = {
   getStarted: 'Primeros pasos',
@@ -345,7 +383,6 @@ export const ES: SidebarLabels = {
   pen: 'Herramienta pluma',
   vectorEditing: 'Edición vectorial',
   layers: 'Capas y páginas',
-  contextMenu: 'Menú contextual',
   exporting: 'Exportar',
   autoLayout: 'Auto-layout',
   components: 'Componentes',
@@ -357,12 +394,18 @@ export const ES: SidebarLabels = {
   icons: 'Iconos',
   photos: 'Fotos',
   gettingStarted: 'Primeros pasos',
+  responsiveCard: 'Crear una tarjeta adaptable',
+  comingFromFigma: 'Si vienes de Figma',
+  comingFromPenDev: 'Si vienes de pen.dev',
   features: 'Características',
   architecture: 'Arquitectura',
   techStack: 'Stack tecnológico',
   comparison: 'Comparación',
   privacy: 'Privacidad',
-  figmaMatrix: 'Matriz de funcionalidades Figma'
+  figmaMatrix: 'Matriz de funcionalidades Figma',
+  codingAgents: 'Agentes de programación',
+  modelsAndProviders: 'Modelos y proveedores',
+  keyboardShortcuts: 'Atajos de teclado'
 }
 export const PL: SidebarLabels = {
   getStarted: 'Pierwsze kroki',
@@ -378,7 +421,6 @@ export const PL: SidebarLabels = {
   pen: 'Narzędzie pióro',
   vectorEditing: 'Edycja wektorów',
   layers: 'Warstwy i strony',
-  contextMenu: 'Menu kontekstowe',
   exporting: 'Eksportowanie',
   autoLayout: 'Auto-layout',
   components: 'Komponenty',
@@ -390,12 +432,18 @@ export const PL: SidebarLabels = {
   icons: 'Ikony',
   photos: 'Zdjęcia',
   gettingStarted: 'Rozpoczęcie pracy',
+  responsiveCard: 'Tworzenie responsywnej karty',
+  comingFromFigma: 'Przejście z Figmy',
+  comingFromPenDev: 'Przejście z pen.dev',
   features: 'Funkcje',
   architecture: 'Architektura',
   techStack: 'Stack technologiczny',
   comparison: 'Porównanie',
   privacy: 'Prywatność',
-  figmaMatrix: 'Matryca funkcji Figma'
+  figmaMatrix: 'Matryca funkcji Figma',
+  codingAgents: 'Agenci programistyczni',
+  modelsAndProviders: 'Modele i dostawcy',
+  keyboardShortcuts: 'Skróty klawiszowe'
 }
 export const RU: SidebarLabels = {
   getStarted: 'Начало работы',
@@ -411,7 +459,6 @@ export const RU: SidebarLabels = {
   pen: 'Инструмент «Перо»',
   vectorEditing: 'Редактирование векторов',
   layers: 'Слои и страницы',
-  contextMenu: 'Контекстное меню',
   exporting: 'Экспорт',
   autoLayout: 'Авто-раскладка',
   components: 'Компоненты',
@@ -423,10 +470,88 @@ export const RU: SidebarLabels = {
   icons: 'Иконки',
   photos: 'Фото',
   gettingStarted: 'Начало работы',
+  responsiveCard: 'Адаптивная карточка',
+  comingFromFigma: 'Переход с Figma',
+  comingFromPenDev: 'Переход с pen.dev',
   features: 'Возможности',
   architecture: 'Архитектура',
   techStack: 'Технологии',
   comparison: 'Сравнение',
   privacy: 'Конфиденциальность',
-  figmaMatrix: 'Матрица функций Figma'
+  figmaMatrix: 'Матрица функций Figma',
+  codingAgents: 'Агенты для программирования',
+  modelsAndProviders: 'Модели и провайдеры',
+  keyboardShortcuts: 'Горячие клавиши'
+}
+
+export const DE_PAGE: PageLabels = {
+  outline: 'Auf dieser Seite',
+  previous: 'Vorherige Seite',
+  next: 'Nächste Seite',
+  editPage: 'Diese Seite bearbeiten',
+  lastUpdated: 'Zuletzt aktualisiert',
+  returnToTop: 'Nach oben',
+  menu: 'Menü',
+  language: 'Sprache',
+  theme: 'Design wechseln'
+}
+
+export const IT_PAGE: PageLabels = {
+  outline: 'In questa pagina',
+  previous: 'Pagina precedente',
+  next: 'Pagina successiva',
+  editPage: 'Modifica questa pagina',
+  lastUpdated: 'Ultimo aggiornamento',
+  returnToTop: 'Torna su',
+  menu: 'Menu',
+  language: 'Lingua',
+  theme: 'Cambia tema'
+}
+
+export const FR_PAGE: PageLabels = {
+  outline: 'Sur cette page',
+  previous: 'Page précédente',
+  next: 'Page suivante',
+  editPage: 'Modifier cette page',
+  lastUpdated: 'Dernière mise à jour',
+  returnToTop: 'Retour en haut',
+  menu: 'Menu',
+  language: 'Langue',
+  theme: 'Changer de thème'
+}
+
+export const ES_PAGE: PageLabels = {
+  outline: 'En esta página',
+  previous: 'Página anterior',
+  next: 'Página siguiente',
+  editPage: 'Editar esta página',
+  lastUpdated: 'Última actualización',
+  returnToTop: 'Volver arriba',
+  menu: 'Menú',
+  language: 'Idioma',
+  theme: 'Cambiar tema'
+}
+
+export const PL_PAGE: PageLabels = {
+  outline: 'Na tej stronie',
+  previous: 'Poprzednia strona',
+  next: 'Następna strona',
+  editPage: 'Edytuj tę stronę',
+  lastUpdated: 'Ostatnia aktualizacja',
+  returnToTop: 'Do góry',
+  menu: 'Menu',
+  language: 'Język',
+  theme: 'Zmień motyw'
+}
+
+export const RU_PAGE: PageLabels = {
+  outline: 'На этой странице',
+  previous: 'Предыдущая страница',
+  next: 'Следующая страница',
+  editPage: 'Редактировать страницу',
+  lastUpdated: 'Обновлено',
+  returnToTop: 'Наверх',
+  menu: 'Меню',
+  language: 'Язык',
+  theme: 'Сменить тему'
 }
