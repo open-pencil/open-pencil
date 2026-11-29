@@ -6,7 +6,7 @@ import { Scanner } from '@tailwindcss/oxide'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 
 import { MODE_PREFIX, PAGE_PREFIX, type KitAbout, type KitDefinition, type KitSources } from './kit'
@@ -119,9 +119,21 @@ function showModes(graph: SceneGraph, collectionName: string): void {
   reconcileVariableBindings(graph, { subtrees: shown })
 }
 
+/** Whether a layer draws nothing: a frame with no paint of its own, holding only such frames. */
+function drawsNothing(graph: SceneGraph, node: SceneNode): boolean {
+  return (
+    node.type === 'FRAME' &&
+    node.fills.length === 0 &&
+    node.strokes.length === 0 &&
+    node.effects.length === 0 &&
+    graph.getChildren(node.id).every((child) => drawsNothing(graph, child))
+  )
+}
+
 /**
  * Moves each layer the page marked as a page of its own onto a page of that name, in the order
- * the page drew them, and removes the page they were imported on once nothing else is left.
+ * the page drew them, and removes the page they were imported on once what is left of it draws
+ * nothing, as the frames that held them; a page with anything else on it stays.
  */
 function splitPages(graph: SceneGraph): void {
   const [imported] = graph.getPages()
@@ -134,7 +146,9 @@ function splitPages(graph: SceneGraph): void {
     graph.reparentNode(node.id, page.id)
     graph.updateNode(node.id, { x: 0, y: 0, name: page.name })
   }
-  if (marked.length > 0) graph.deleteNode(imported.id)
+  const left = graph.getChildren(imported.id)
+  if (marked.length > 0 && left.every((node) => drawsNothing(graph, node)))
+    graph.deleteNode(imported.id)
 }
 
 /** The kit as a `.fig` file, as the gallery publishes it. */
