@@ -1,1 +1,1 @@
-- A page that frames the web app can open a document in it and get the edited file back through window messages, after naming its origin with `?embedder=`.
+- A page that frames the web app can open a document in it, hear when it is edited, and keep the file each time it is saved, after naming its origin with `?embedder=`; Cloud embeds say when their document shows through the same messages, and `@open-pencil/embed` connects a page to either.

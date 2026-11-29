@@ -6,6 +6,7 @@ import { whenever } from '@vueuse/core'
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { readEmbedderOrigin } from '@open-pencil/embed'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -23,7 +24,7 @@ import { useJoinRoom } from '@/app/collab/join'
 import { bindDesktopRoomLinks } from '@/app/collab/room/links'
 import { COLLAB_KEY, useCollab } from '@/app/collab/use'
 import { openDemoDocument } from '@/app/demo/document'
-import { parseEmbedderOrigin, startEmbedderBridge } from '@/app/document/io/embedder'
+import { startEmbedderBridge } from '@/app/document/io/embedder'
 import type { PendingOpenFile } from '@/app/document/io/pending-open'
 import { openPendingFiles } from '@/app/document/io/pending-open'
 import { openWebLinkFromLocation, withoutWebLinkParams } from '@/app/document/io/web-link'
@@ -43,6 +44,7 @@ import {
   createDocumentTab,
   createTab,
   getActiveStore,
+  getTabForStore,
   getTabsSnapshot,
   openFileInNewTab,
   tabCount,
@@ -294,9 +296,12 @@ onMounted(async () => {
     } catch (error) {
       console.error('[Web link]', error)
     }
-    const embedder = parseEmbedderOrigin(window.location.search)
+    const embedder = readEmbedderOrigin(window.location.search)
     if (embedder && window.parent !== window && !unmounted) {
-      stopEmbedderBridge = startEmbedderBridge(embedder, window, { open: openFileInNewTab })
+      stopEmbedderBridge = startEmbedderBridge(embedder, window, {
+        open: openFileInNewTab,
+        isOpen: (store) => getTabForStore(store) !== undefined
+      })
     }
   }
 })
