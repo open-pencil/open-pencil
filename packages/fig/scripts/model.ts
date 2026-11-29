@@ -280,18 +280,41 @@ function nodeChange(
   const sparse = all.filter((entry) => !entry.inline)
   const methods = new Map<string, string>()
   for (const entry of all)
-    for (const method of [entry.plain, `${entry.plain}_mut`, `set_${entry.plain}`, `take_${entry.plain}`]) {
+    for (const method of [
+      entry.plain,
+      `${entry.plain}_mut`,
+      `set_${entry.plain}`,
+      `take_${entry.plain}`
+    ]) {
       const owner = methods.get(method)
-      if (owner) throw new Error(`${ROOT} accessor ${method} names both ${owner} and ${entry.field.name}`)
+      if (owner)
+        throw new Error(`${ROOT} accessor ${method} names both ${owner} and ${entry.field.name}`)
       methods.set(method, entry.field.name)
     }
-  for (const reserved of ['has', 'clear', 'take', 'copy_from', 'same', 'is_empty', 'retain', 'overlay', 'find', 'put', 'remove', 'sparse', 'values', 'values_mut'])
+  for (const reserved of [
+    'has',
+    'clear',
+    'take',
+    'copy_from',
+    'same',
+    'is_empty',
+    'retain',
+    'overlay',
+    'find',
+    'put',
+    'remove',
+    'sparse',
+    'values',
+    'values_mut'
+  ])
     if (methods.has(reserved)) throw new Error(`${ROOT} accessor ${reserved} is a method name`)
   const lines: string[] = [
     `/// A value of a \`${ROOT}\` field kept outside its inline fields.`,
     '#[derive(Debug, Clone, PartialEq)]',
     'pub enum NodeValue {',
-    ...sparse.map(({ variant, type, boxed }) => `    ${variant}(${boxed ? `Box<${type}>` : type}),`),
+    ...sparse.map(
+      ({ variant, type, boxed }) => `    ${variant}(${boxed ? `Box<${type}>` : type}),`
+    ),
     '}',
     '',
     'impl NodeValue {',
@@ -335,12 +358,13 @@ function nodeChange(
     '    }',
     '',
     '    /// The values the record sets outside its inline fields, by field.',
-    '    pub fn values(&self) -> core::slice::Iter<\'_, NodeValue> {',
+    "    pub fn values(&self) -> core::slice::Iter<'_, NodeValue> {",
     '        self.sparse.iter()',
     '    }',
     '',
-    '    /// `values`, to change in place.',
-    '    pub fn values_mut(&mut self) -> core::slice::IterMut<\'_, NodeValue> {',
+    "    /// `values`, to change in place; crate-only, since replacing a value with another field's",
+    '    /// would leave the list with two values for one field.',
+    "    pub(crate) fn values_mut(&mut self) -> core::slice::IterMut<'_, NodeValue> {",
     '        self.sparse.iter_mut()',
     '    }',
     ''
@@ -350,7 +374,8 @@ function nodeChange(
     const message = type.startsWith('Box<')
     const value = message ? type.slice(4, -1) : type
     const stored = message || boxed
-    const copied = !field.isArray && (field.type ?? '') in PRIMITIVE_BYTES && field.type !== 'string'
+    const copied =
+      !field.isArray && (field.type ?? '') in PRIMITIVE_BYTES && field.type !== 'string'
     const shown = stored ? '.map(|value| &**value)' : ''
     const shownMut = stored ? '.map(|value| &mut **value)' : ''
     const read = copied ? `Option<${value}>` : `Option<&${value}>`
@@ -390,7 +415,9 @@ function nodeChange(
   lines.push(
     "    /// Sets every field `other` sets to `other`'s value.",
     '    pub fn overlay(&mut self, other: Self) {',
-    ...inline.map(({ member }) => `        if other.${member}.is_some() { self.${member} = other.${member}; }`),
+    ...inline.map(
+      ({ member }) => `        if other.${member}.is_some() { self.${member} = other.${member}; }`
+    ),
     '        for value in other.sparse {',
     '            self.put(value.field(), Some(value));',
     '        }',
@@ -404,7 +431,9 @@ function nodeChange(
     '    /// Whether the record sets a field.',
     '    pub fn has(&self, field: NodeField) -> bool {',
     '        match field {',
-    ...inline.map(({ variant, member }) => `            NodeField::${variant} => self.${member}.is_some(),`),
+    ...inline.map(
+      ({ variant, member }) => `            NodeField::${variant} => self.${member}.is_some(),`
+    ),
     '            _ => self.find(field).is_ok(),',
     '        }',
     '    }',
@@ -412,7 +441,9 @@ function nodeChange(
     '    /// Leaves a field out.',
     '    pub fn clear(&mut self, field: NodeField) {',
     '        match field {',
-    ...inline.map(({ variant, member }) => `            NodeField::${variant} => self.${member} = None,`),
+    ...inline.map(
+      ({ variant, member }) => `            NodeField::${variant} => self.${member} = None,`
+    ),
     '            _ => {',
     '                self.remove(field);',
     '            }',
@@ -438,7 +469,8 @@ function nodeChange(
     '    pub fn copy_from(&mut self, other: &Self, field: NodeField) {',
     '        match field {',
     ...inline.map(
-      ({ variant, member }) => `            NodeField::${variant} => self.${member} = other.${member}.clone(),`
+      ({ variant, member }) =>
+        `            NodeField::${variant} => self.${member} = other.${member}.clone(),`
     ),
     '            _ => self.put(field, other.sparse(field).cloned()),',
     '        }',
@@ -448,7 +480,8 @@ function nodeChange(
     '    pub fn same(&self, other: &Self, field: NodeField) -> bool {',
     '        match field {',
     ...inline.map(
-      ({ variant, member }) => `            NodeField::${variant} => self.${member} == other.${member},`
+      ({ variant, member }) =>
+        `            NodeField::${variant} => self.${member} == other.${member},`
     ),
     '            _ => self.sparse(field) == other.sparse(field),',
     '        }',
@@ -479,7 +512,8 @@ function nodeChange(
     '        for value in &self.sparse {',
     '            match value {',
     ...sparse.map(
-      ({ variant, field }) => `                NodeValue::${variant}(value) => map.serialize_entry("${field.name}", value)?,`
+      ({ variant, field }) =>
+        `                NodeValue::${variant}(value) => map.serialize_entry("${field.name}", value)?,`
     ),
     '            }',
     '        }',
@@ -499,10 +533,11 @@ function nodeChange(
     `                let mut node = ${ROOT}::default();`,
     "                while let Some(key) = map.next_key::<Name<'a>>()? {",
     '                    match key.0.as_ref() {',
-    ...all.map(({ member, variant, field, inline: isInline, boxed }) =>
+    // An explicit null reads as the field left out, as a derived `Option` field reads it.
+    ...all.map(({ member, variant, field, type, inline: isInline, boxed }) =>
       isInline
-        ? `                        "${field.name}" => node.${member} = Some(map.next_value()?),`
-        : `                        "${field.name}" => node.sparse.push(NodeValue::${variant}(${boxed ? 'Box::new(map.next_value()?)' : 'map.next_value()?'})),`
+        ? `                        "${field.name}" => node.${member} = map.next_value()?,`
+        : `                        "${field.name}" => if let Some(value) = map.next_value::<Option<${type}>>()? { node.sparse.push(NodeValue::${variant}(${boxed ? 'Box::new(value)' : 'value'})) },`
     ),
     '                        _ => {',
     '                            map.next_value::<serde::de::IgnoredAny>()?;',

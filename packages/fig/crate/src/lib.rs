@@ -150,4 +150,24 @@ mod tests {
         assert!(values.of(count - 1).is_ok());
         assert_eq!(values.of(count).err(), Some(Error::NoOccurrence));
     }
+
+    #[test]
+    fn reads_an_explicit_null_as_a_field_left_out() {
+        let node: model::NodeChange =
+            serde_json::from_str(r#"{"name":null,"fontSize":null,"opacity":0.5}"#).unwrap();
+        assert_eq!(node.name(), None);
+        assert_eq!(node.font_size(), None);
+        assert_eq!(node.opacity(), Some(0.5));
+    }
+
+    #[test]
+    fn keeps_inline_and_listed_fields_through_json() {
+        let json = r#"{"name":"Card","visible":true,"fontSize":12.0,"cornerRadius":4.0}"#;
+        let node: model::NodeChange = serde_json::from_str(json).unwrap();
+        assert_eq!(node.values().count(), 2);
+        let again: model::NodeChange =
+            serde_json::from_str(&serde_json::to_string(&node).unwrap()).unwrap();
+        assert_eq!(again, node);
+        assert_eq!(again.corner_radius(), Some(4.0));
+    }
 }

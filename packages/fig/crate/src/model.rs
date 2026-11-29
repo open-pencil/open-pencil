@@ -22913,8 +22913,9 @@ impl NodeChange {
         self.sparse.iter()
     }
 
-    /// `values`, to change in place.
-    pub fn values_mut(&mut self) -> core::slice::IterMut<'_, NodeValue> {
+    /// `values`, to change in place; crate-only, since replacing a value with another field's
+    /// would leave the list with two values for one field.
+    pub(crate) fn values_mut(&mut self) -> core::slice::IterMut<'_, NodeValue> {
         self.sparse.iter_mut()
     }
 
@@ -43944,1725 +43945,3388 @@ impl<'a> Deserialize<'a> for NodeChange {
                 let mut node = NodeChange::default();
                 while let Some(key) = map.next_key::<Name<'a>>()? {
                     match key.0.as_ref() {
-                        "guid" => node.guid = Some(map.next_value()?),
-                        "guidTag" => node.guid_tag = Some(map.next_value()?),
-                        "phase" => node.phase = Some(map.next_value()?),
-                        "phaseTag" => node.sparse.push(NodeValue::PhaseTag(map.next_value()?)),
-                        "parentIndex" => node.parent_index = Some(map.next_value()?),
-                        "parentIndexTag" => node
-                            .sparse
-                            .push(NodeValue::ParentIndexTag(map.next_value()?)),
-                        "type" => node.r#type = Some(map.next_value()?),
-                        "typeTag" => node.sparse.push(NodeValue::TypeTag(map.next_value()?)),
-                        "name" => node.name = Some(map.next_value()?),
-                        "nameTag" => node.sparse.push(NodeValue::NameTag(map.next_value()?)),
-                        "webCompatibleRendering" => node
-                            .sparse
-                            .push(NodeValue::WebCompatibleRendering(map.next_value()?)),
-                        "isPublishable" => node
-                            .sparse
-                            .push(NodeValue::IsPublishable(map.next_value()?)),
+                        "guid" => node.guid = map.next_value()?,
+                        "guidTag" => node.guid_tag = map.next_value()?,
+                        "phase" => node.phase = map.next_value()?,
+                        "phaseTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::PhaseTag(value))
+                            }
+                        }
+                        "parentIndex" => node.parent_index = map.next_value()?,
+                        "parentIndexTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::ParentIndexTag(value))
+                            }
+                        }
+                        "type" => node.r#type = map.next_value()?,
+                        "typeTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::TypeTag(value))
+                            }
+                        }
+                        "name" => node.name = map.next_value()?,
+                        "nameTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::NameTag(value))
+                            }
+                        }
+                        "webCompatibleRendering" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::WebCompatibleRendering(value))
+                            }
+                        }
+                        "isPublishable" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsPublishable(value))
+                            }
+                        }
                         "description" => {
-                            node.sparse.push(NodeValue::Description(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::Description(value))
+                            }
                         }
-                        "libraryMoveInfo" => node
-                            .sparse
-                            .push(NodeValue::LibraryMoveInfo(map.next_value()?)),
-                        "libraryMoveHistory" => node
-                            .sparse
-                            .push(NodeValue::LibraryMoveHistory(map.next_value()?)),
-                        "key" => node.sparse.push(NodeValue::Key(map.next_value()?)),
+                        "libraryMoveInfo" => {
+                            if let Some(value) = map.next_value::<Option<Box<LibraryMoveInfo>>>()? {
+                                node.sparse.push(NodeValue::LibraryMoveInfo(value))
+                            }
+                        }
+                        "libraryMoveHistory" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<LibraryMoveHistoryItem>>>()?
+                            {
+                                node.sparse.push(NodeValue::LibraryMoveHistory(value))
+                            }
+                        }
+                        "key" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::Key(value))
+                            }
+                        }
                         "fileAssetIds" => {
-                            node.sparse.push(NodeValue::FileAssetIds(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Box<AssetIdMap>>>()? {
+                                node.sparse.push(NodeValue::FileAssetIds(value))
+                            }
                         }
-                        "styleID" => node.sparse.push(NodeValue::StyleId(map.next_value()?)),
-                        "styleIDTag" => node.sparse.push(NodeValue::StyleIdTag(map.next_value()?)),
+                        "styleID" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StyleId(value))
+                            }
+                        }
+                        "styleIDTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StyleIdTag(value))
+                            }
+                        }
                         "isFillStyle" => {
-                            node.sparse.push(NodeValue::IsFillStyle(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsFillStyle(value))
+                            }
                         }
-                        "isStrokeStyle" => node
-                            .sparse
-                            .push(NodeValue::IsStrokeStyle(map.next_value()?)),
-                        "isOverrideOverTextStyle" => node
-                            .sparse
-                            .push(NodeValue::IsOverrideOverTextStyle(map.next_value()?)),
-                        "styleType" => node.sparse.push(NodeValue::StyleType(map.next_value()?)),
-                        "styleDescription" => node
-                            .sparse
-                            .push(NodeValue::StyleDescription(map.next_value()?)),
-                        "version" => node.sparse.push(NodeValue::Version(map.next_value()?)),
-                        "userFacingVersion" => node
-                            .sparse
-                            .push(NodeValue::UserFacingVersion(map.next_value()?)),
+                        "isStrokeStyle" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsStrokeStyle(value))
+                            }
+                        }
+                        "isOverrideOverTextStyle" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsOverrideOverTextStyle(value))
+                            }
+                        }
+                        "styleType" => {
+                            if let Some(value) = map.next_value::<Option<StyleType>>()? {
+                                node.sparse.push(NodeValue::StyleType(value))
+                            }
+                        }
+                        "styleDescription" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::StyleDescription(value))
+                            }
+                        }
+                        "version" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::Version(value))
+                            }
+                        }
+                        "userFacingVersion" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::UserFacingVersion(value))
+                            }
+                        }
                         "sortPosition" => {
-                            node.sparse.push(NodeValue::SortPosition(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SortPosition(value))
+                            }
                         }
-                        "ojansSuperSecretNodeField" => node
-                            .sparse
-                            .push(NodeValue::OjansSuperSecretNodeField(map.next_value()?)),
-                        "sevMoonlitLilyData" => node
-                            .sparse
-                            .push(NodeValue::SevMoonlitLilyData(map.next_value()?)),
-                        "isSoftDeletedStyle" => node
-                            .sparse
-                            .push(NodeValue::IsSoftDeletedStyle(map.next_value()?)),
-                        "isNonUpdateable" => node
-                            .sparse
-                            .push(NodeValue::IsNonUpdateable(map.next_value()?)),
-                        "sharedStyleMasterData" => node
-                            .sparse
-                            .push(NodeValue::SharedStyleMasterData(map.next_value()?)),
-                        "sharedStyleReference" => node
-                            .sparse
-                            .push(NodeValue::SharedStyleReference(map.next_value()?)),
-                        "inheritFillStyleID" => node
-                            .sparse
-                            .push(NodeValue::InheritFillStyleId(map.next_value()?)),
-                        "inheritStrokeStyleID" => node
-                            .sparse
-                            .push(NodeValue::InheritStrokeStyleId(map.next_value()?)),
-                        "inheritTextStyleID" => node
-                            .sparse
-                            .push(NodeValue::InheritTextStyleId(map.next_value()?)),
-                        "inheritExportStyleID" => node
-                            .sparse
-                            .push(NodeValue::InheritExportStyleId(map.next_value()?)),
-                        "inheritEffectStyleID" => node
-                            .sparse
-                            .push(NodeValue::InheritEffectStyleId(map.next_value()?)),
-                        "inheritGridStyleID" => node
-                            .sparse
-                            .push(NodeValue::InheritGridStyleId(map.next_value()?)),
-                        "inheritFillStyleIDForStroke" => node
-                            .sparse
-                            .push(NodeValue::InheritFillStyleIdForStroke(map.next_value()?)),
-                        "styleIdForFill" => node
-                            .sparse
-                            .push(NodeValue::StyleIdForFill(map.next_value()?)),
-                        "styleIdForStrokeFill" => node
-                            .sparse
-                            .push(NodeValue::StyleIdForStrokeFill(map.next_value()?)),
-                        "styleIdForText" => node
-                            .sparse
-                            .push(NodeValue::StyleIdForText(map.next_value()?)),
-                        "styleIdForEffect" => node
-                            .sparse
-                            .push(NodeValue::StyleIdForEffect(map.next_value()?)),
-                        "styleIdForGrid" => node
-                            .sparse
-                            .push(NodeValue::StyleIdForGrid(map.next_value()?)),
-                        "styleAnimations" => node
-                            .sparse
-                            .push(NodeValue::StyleAnimations(map.next_value()?)),
-                        "backgroundPaints" => node
-                            .sparse
-                            .push(NodeValue::BackgroundPaints(map.next_value()?)),
-                        "inheritFillStyleIDForBackground" => node.sparse.push(
-                            NodeValue::InheritFillStyleIdForBackground(map.next_value()?),
-                        ),
+                        "ojansSuperSecretNodeField" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<SharedStyleMasterData>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::OjansSuperSecretNodeField(value))
+                            }
+                        }
+                        "sevMoonlitLilyData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<SharedStyleMasterData>>>()?
+                            {
+                                node.sparse.push(NodeValue::SevMoonlitLilyData(value))
+                            }
+                        }
+                        "isSoftDeletedStyle" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsSoftDeletedStyle(value))
+                            }
+                        }
+                        "isNonUpdateable" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsNonUpdateable(value))
+                            }
+                        }
+                        "sharedStyleMasterData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<SharedStyleMasterData>>>()?
+                            {
+                                node.sparse.push(NodeValue::SharedStyleMasterData(value))
+                            }
+                        }
+                        "sharedStyleReference" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<SharedStyleReference>>>()?
+                            {
+                                node.sparse.push(NodeValue::SharedStyleReference(value))
+                            }
+                        }
+                        "inheritFillStyleID" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::InheritFillStyleId(value))
+                            }
+                        }
+                        "inheritStrokeStyleID" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::InheritStrokeStyleId(value))
+                            }
+                        }
+                        "inheritTextStyleID" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::InheritTextStyleId(value))
+                            }
+                        }
+                        "inheritExportStyleID" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::InheritExportStyleId(value))
+                            }
+                        }
+                        "inheritEffectStyleID" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::InheritEffectStyleId(value))
+                            }
+                        }
+                        "inheritGridStyleID" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::InheritGridStyleId(value))
+                            }
+                        }
+                        "inheritFillStyleIDForStroke" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse
+                                    .push(NodeValue::InheritFillStyleIdForStroke(value))
+                            }
+                        }
+                        "styleIdForFill" => {
+                            if let Some(value) = map.next_value::<Option<Box<StyleId>>>()? {
+                                node.sparse.push(NodeValue::StyleIdForFill(value))
+                            }
+                        }
+                        "styleIdForStrokeFill" => {
+                            if let Some(value) = map.next_value::<Option<Box<StyleId>>>()? {
+                                node.sparse.push(NodeValue::StyleIdForStrokeFill(value))
+                            }
+                        }
+                        "styleIdForText" => {
+                            if let Some(value) = map.next_value::<Option<Box<StyleId>>>()? {
+                                node.sparse.push(NodeValue::StyleIdForText(value))
+                            }
+                        }
+                        "styleIdForEffect" => {
+                            if let Some(value) = map.next_value::<Option<Box<StyleId>>>()? {
+                                node.sparse.push(NodeValue::StyleIdForEffect(value))
+                            }
+                        }
+                        "styleIdForGrid" => {
+                            if let Some(value) = map.next_value::<Option<Box<StyleId>>>()? {
+                                node.sparse.push(NodeValue::StyleIdForGrid(value))
+                            }
+                        }
+                        "styleAnimations" => {
+                            if let Some(value) = map.next_value::<Option<Vec<StyleAnimation>>>()? {
+                                node.sparse.push(NodeValue::StyleAnimations(value))
+                            }
+                        }
+                        "backgroundPaints" => {
+                            if let Some(value) = map.next_value::<Option<Vec<Paint>>>()? {
+                                node.sparse.push(NodeValue::BackgroundPaints(value))
+                            }
+                        }
+                        "inheritFillStyleIDForBackground" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse
+                                    .push(NodeValue::InheritFillStyleIdForBackground(value))
+                            }
+                        }
                         "isStateGroup" => {
-                            node.sparse.push(NodeValue::IsStateGroup(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsStateGroup(value))
+                            }
                         }
-                        "stateGroupPropertyValueOrders" => node
-                            .sparse
-                            .push(NodeValue::StateGroupPropertyValueOrders(map.next_value()?)),
-                        "partialPasteAnnotation" => node
-                            .sparse
-                            .push(NodeValue::PartialPasteAnnotation(map.next_value()?)),
-                        "sharedSymbolReference" => node
-                            .sparse
-                            .push(NodeValue::SharedSymbolReference(map.next_value()?)),
-                        "isSymbolPublishable" => node
-                            .sparse
-                            .push(NodeValue::IsSymbolPublishable(map.next_value()?)),
-                        "sharedSymbolMappings" => node
-                            .sparse
-                            .push(NodeValue::SharedSymbolMappings(map.next_value()?)),
-                        "sharedSymbolVersion" => node
-                            .sparse
-                            .push(NodeValue::SharedSymbolVersion(map.next_value()?)),
-                        "sharedComponentMasterData" => node
-                            .sparse
-                            .push(NodeValue::SharedComponentMasterData(map.next_value()?)),
-                        "symbolDescription" => node
-                            .sparse
-                            .push(NodeValue::SymbolDescription(map.next_value()?)),
-                        "unflatteningMappings" => node
-                            .sparse
-                            .push(NodeValue::UnflatteningMappings(map.next_value()?)),
-                        "forceUnflatteningMappings" => node
-                            .sparse
-                            .push(NodeValue::ForceUnflatteningMappings(map.next_value()?)),
+                        "stateGroupPropertyValueOrders" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<StateGroupPropertyValueOrder>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::StateGroupPropertyValueOrders(value))
+                            }
+                        }
+                        "partialPasteAnnotation" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<PartialPasteAnnotation>>>()?
+                            {
+                                node.sparse.push(NodeValue::PartialPasteAnnotation(value))
+                            }
+                        }
+                        "sharedSymbolReference" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<SharedSymbolReference>>>()?
+                            {
+                                node.sparse.push(NodeValue::SharedSymbolReference(value))
+                            }
+                        }
+                        "isSymbolPublishable" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsSymbolPublishable(value))
+                            }
+                        }
+                        "sharedSymbolMappings" => {
+                            if let Some(value) = map.next_value::<Option<Vec<GUIDPathMapping>>>()? {
+                                node.sparse.push(NodeValue::SharedSymbolMappings(value))
+                            }
+                        }
+                        "sharedSymbolVersion" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SharedSymbolVersion(value))
+                            }
+                        }
+                        "sharedComponentMasterData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<SharedComponentMasterData>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::SharedComponentMasterData(value))
+                            }
+                        }
+                        "symbolDescription" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SymbolDescription(value))
+                            }
+                        }
+                        "unflatteningMappings" => {
+                            if let Some(value) = map.next_value::<Option<Vec<GUIDPathMapping>>>()? {
+                                node.sparse.push(NodeValue::UnflatteningMappings(value))
+                            }
+                        }
+                        "forceUnflatteningMappings" => {
+                            if let Some(value) = map.next_value::<Option<Vec<GUIDPathMapping>>>()? {
+                                node.sparse
+                                    .push(NodeValue::ForceUnflatteningMappings(value))
+                            }
+                        }
                         "publishFile" => {
-                            node.sparse.push(NodeValue::PublishFile(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::PublishFile(value))
+                            }
                         }
-                        "sourceLibraryKey" => node
-                            .sparse
-                            .push(NodeValue::SourceLibraryKey(map.next_value()?)),
-                        "publishID" => node.sparse.push(NodeValue::PublishId(map.next_value()?)),
+                        "sourceLibraryKey" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SourceLibraryKey(value))
+                            }
+                        }
+                        "publishID" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::PublishId(value))
+                            }
+                        }
                         "componentKey" => {
-                            node.sparse.push(NodeValue::ComponentKey(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::ComponentKey(value))
+                            }
                         }
-                        "isC2" => node.sparse.push(NodeValue::IsC2(map.next_value()?)),
-                        "publishedVersion" => node
-                            .sparse
-                            .push(NodeValue::PublishedVersion(map.next_value()?)),
-                        "originComponentKey" => node
-                            .sparse
-                            .push(NodeValue::OriginComponentKey(map.next_value()?)),
-                        "componentPropDefs" => node
-                            .sparse
-                            .push(NodeValue::ComponentPropDefs(map.next_value()?)),
-                        "componentPropRefs" => node
-                            .sparse
-                            .push(NodeValue::ComponentPropRefs(map.next_value()?)),
-                        "variantPropSpecs" => node
-                            .sparse
-                            .push(NodeValue::VariantPropSpecs(map.next_value()?)),
-                        "symbolData" => node.sparse.push(NodeValue::SymbolData(map.next_value()?)),
-                        "symbolDataTag" => node
-                            .sparse
-                            .push(NodeValue::SymbolDataTag(map.next_value()?)),
-                        "derivedSymbolData" => node
-                            .sparse
-                            .push(NodeValue::DerivedSymbolData(map.next_value()?)),
-                        "nestedInstanceResizeEnabled" => node
-                            .sparse
-                            .push(NodeValue::NestedInstanceResizeEnabled(map.next_value()?)),
-                        "overriddenSymbolID" => node
-                            .sparse
-                            .push(NodeValue::OverriddenSymbolId(map.next_value()?)),
-                        "componentPropAssignments" => node
-                            .sparse
-                            .push(NodeValue::ComponentPropAssignments(map.next_value()?)),
-                        "propsAreBubbled" => node
-                            .sparse
-                            .push(NodeValue::PropsAreBubbled(map.next_value()?)),
-                        "overrideStash" => node
-                            .sparse
-                            .push(NodeValue::OverrideStash(map.next_value()?)),
-                        "overrideStashV2" => node
-                            .sparse
-                            .push(NodeValue::OverrideStashV2(map.next_value()?)),
-                        "guidPath" => node.sparse.push(NodeValue::GuidPath(map.next_value()?)),
+                        "isC2" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsC2(value))
+                            }
+                        }
+                        "publishedVersion" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::PublishedVersion(value))
+                            }
+                        }
+                        "originComponentKey" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::OriginComponentKey(value))
+                            }
+                        }
+                        "componentPropDefs" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<ComponentPropDef>>>()?
+                            {
+                                node.sparse.push(NodeValue::ComponentPropDefs(value))
+                            }
+                        }
+                        "componentPropRefs" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<ComponentPropRef>>>()?
+                            {
+                                node.sparse.push(NodeValue::ComponentPropRefs(value))
+                            }
+                        }
+                        "variantPropSpecs" => {
+                            if let Some(value) = map.next_value::<Option<Vec<VariantPropSpec>>>()? {
+                                node.sparse.push(NodeValue::VariantPropSpecs(value))
+                            }
+                        }
+                        "symbolData" => {
+                            if let Some(value) = map.next_value::<Option<Box<SymbolData>>>()? {
+                                node.sparse.push(NodeValue::SymbolData(value))
+                            }
+                        }
+                        "symbolDataTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::SymbolDataTag(value))
+                            }
+                        }
+                        "derivedSymbolData" => {
+                            if let Some(value) = map.next_value::<Option<Vec<NodeChange>>>()? {
+                                node.sparse.push(NodeValue::DerivedSymbolData(value))
+                            }
+                        }
+                        "nestedInstanceResizeEnabled" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::NestedInstanceResizeEnabled(value))
+                            }
+                        }
+                        "overriddenSymbolID" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::OverriddenSymbolId(value))
+                            }
+                        }
+                        "componentPropAssignments" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<ComponentPropAssignment>>>()?
+                            {
+                                node.sparse.push(NodeValue::ComponentPropAssignments(value))
+                            }
+                        }
+                        "propsAreBubbled" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::PropsAreBubbled(value))
+                            }
+                        }
+                        "overrideStash" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<InstanceOverrideStash>>>()?
+                            {
+                                node.sparse.push(NodeValue::OverrideStash(value))
+                            }
+                        }
+                        "overrideStashV2" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<InstanceOverrideStashV2>>>()?
+                            {
+                                node.sparse.push(NodeValue::OverrideStashV2(value))
+                            }
+                        }
+                        "guidPath" => {
+                            if let Some(value) = map.next_value::<Option<Box<GUIDPath>>>()? {
+                                node.sparse.push(NodeValue::GuidPath(value))
+                            }
+                        }
                         "guidPathTag" => {
-                            node.sparse.push(NodeValue::GuidPathTag(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::GuidPathTag(value))
+                            }
                         }
-                        "overrideLevel" => node
-                            .sparse
-                            .push(NodeValue::OverrideLevel(map.next_value()?)),
-                        "moduleType" => node.sparse.push(NodeValue::ModuleType(map.next_value()?)),
-                        "isSlot" => node.sparse.push(NodeValue::IsSlot(map.next_value()?)),
-                        "isSlotContent" => node
-                            .sparse
-                            .push(NodeValue::IsSlotContent(map.next_value()?)),
-                        "fontSize" => node.sparse.push(NodeValue::FontSize(map.next_value()?)),
+                        "overrideLevel" => {
+                            if let Some(value) = map.next_value::<Option<i32>>()? {
+                                node.sparse.push(NodeValue::OverrideLevel(value))
+                            }
+                        }
+                        "moduleType" => {
+                            if let Some(value) = map.next_value::<Option<ModuleType>>()? {
+                                node.sparse.push(NodeValue::ModuleType(value))
+                            }
+                        }
+                        "isSlot" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsSlot(value))
+                            }
+                        }
+                        "isSlotContent" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsSlotContent(value))
+                            }
+                        }
+                        "fontSize" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::FontSize(value))
+                            }
+                        }
                         "fontSizeTag" => {
-                            node.sparse.push(NodeValue::FontSizeTag(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::FontSizeTag(value))
+                            }
                         }
-                        "paragraphIndent" => node
-                            .sparse
-                            .push(NodeValue::ParagraphIndent(map.next_value()?)),
-                        "paragraphIndentTag" => node
-                            .sparse
-                            .push(NodeValue::ParagraphIndentTag(map.next_value()?)),
-                        "paragraphSpacing" => node
-                            .sparse
-                            .push(NodeValue::ParagraphSpacing(map.next_value()?)),
-                        "paragraphSpacingTag" => node
-                            .sparse
-                            .push(NodeValue::ParagraphSpacingTag(map.next_value()?)),
-                        "textAlignHorizontal" => node
-                            .sparse
-                            .push(NodeValue::TextAlignHorizontal(map.next_value()?)),
-                        "textAlignHorizontalTag" => node
-                            .sparse
-                            .push(NodeValue::TextAlignHorizontalTag(map.next_value()?)),
-                        "textAlignVertical" => node
-                            .sparse
-                            .push(NodeValue::TextAlignVertical(map.next_value()?)),
-                        "textAlignVerticalTag" => node
-                            .sparse
-                            .push(NodeValue::TextAlignVerticalTag(map.next_value()?)),
-                        "textCase" => node.sparse.push(NodeValue::TextCase(map.next_value()?)),
+                        "paragraphIndent" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::ParagraphIndent(value))
+                            }
+                        }
+                        "paragraphIndentTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::ParagraphIndentTag(value))
+                            }
+                        }
+                        "paragraphSpacing" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::ParagraphSpacing(value))
+                            }
+                        }
+                        "paragraphSpacingTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::ParagraphSpacingTag(value))
+                            }
+                        }
+                        "textAlignHorizontal" => {
+                            if let Some(value) = map.next_value::<Option<TextAlignHorizontal>>()? {
+                                node.sparse.push(NodeValue::TextAlignHorizontal(value))
+                            }
+                        }
+                        "textAlignHorizontalTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::TextAlignHorizontalTag(value))
+                            }
+                        }
+                        "textAlignVertical" => {
+                            if let Some(value) = map.next_value::<Option<TextAlignVertical>>()? {
+                                node.sparse.push(NodeValue::TextAlignVertical(value))
+                            }
+                        }
+                        "textAlignVerticalTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::TextAlignVerticalTag(value))
+                            }
+                        }
+                        "textCase" => {
+                            if let Some(value) = map.next_value::<Option<TextCase>>()? {
+                                node.sparse.push(NodeValue::TextCase(value))
+                            }
+                        }
                         "textCaseTag" => {
-                            node.sparse.push(NodeValue::TextCaseTag(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::TextCaseTag(value))
+                            }
                         }
-                        "textDecoration" => node
-                            .sparse
-                            .push(NodeValue::TextDecoration(map.next_value()?)),
-                        "textDecorationTag" => node
-                            .sparse
-                            .push(NodeValue::TextDecorationTag(map.next_value()?)),
-                        "lineHeight" => node.sparse.push(NodeValue::LineHeight(map.next_value()?)),
-                        "lineHeightTag" => node
-                            .sparse
-                            .push(NodeValue::LineHeightTag(map.next_value()?)),
-                        "fontName" => node
-                            .sparse
-                            .push(NodeValue::FontName(Box::new(map.next_value()?))),
+                        "textDecoration" => {
+                            if let Some(value) = map.next_value::<Option<TextDecoration>>()? {
+                                node.sparse.push(NodeValue::TextDecoration(value))
+                            }
+                        }
+                        "textDecorationTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::TextDecorationTag(value))
+                            }
+                        }
+                        "lineHeight" => {
+                            if let Some(value) = map.next_value::<Option<Number>>()? {
+                                node.sparse.push(NodeValue::LineHeight(value))
+                            }
+                        }
+                        "lineHeightTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::LineHeightTag(value))
+                            }
+                        }
+                        "fontName" => {
+                            if let Some(value) = map.next_value::<Option<FontName>>()? {
+                                node.sparse.push(NodeValue::FontName(Box::new(value)))
+                            }
+                        }
                         "fontNameTag" => {
-                            node.sparse.push(NodeValue::FontNameTag(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::FontNameTag(value))
+                            }
                         }
-                        "textData" => node.sparse.push(NodeValue::TextData(map.next_value()?)),
+                        "textData" => {
+                            if let Some(value) = map.next_value::<Option<Box<TextData>>>()? {
+                                node.sparse.push(NodeValue::TextData(value))
+                            }
+                        }
                         "textDataTag" => {
-                            node.sparse.push(NodeValue::TextDataTag(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::TextDataTag(value))
+                            }
                         }
-                        "derivedTextData" => node
-                            .sparse
-                            .push(NodeValue::DerivedTextData(map.next_value()?)),
-                        "fontVariantCommonLigatures" => node
-                            .sparse
-                            .push(NodeValue::FontVariantCommonLigatures(map.next_value()?)),
-                        "fontVariantContextualLigatures" => node
-                            .sparse
-                            .push(NodeValue::FontVariantContextualLigatures(map.next_value()?)),
+                        "derivedTextData" => {
+                            if let Some(value) = map.next_value::<Option<Box<DerivedTextData>>>()? {
+                                node.sparse.push(NodeValue::DerivedTextData(value))
+                            }
+                        }
+                        "fontVariantCommonLigatures" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::FontVariantCommonLigatures(value))
+                            }
+                        }
+                        "fontVariantContextualLigatures" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::FontVariantContextualLigatures(value))
+                            }
+                        }
                         "fontVariantDiscretionaryLigatures" => {
-                            node.sparse
-                                .push(NodeValue::FontVariantDiscretionaryLigatures(
-                                    map.next_value()?,
-                                ))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::FontVariantDiscretionaryLigatures(value))
+                            }
                         }
-                        "fontVariantHistoricalLigatures" => node
-                            .sparse
-                            .push(NodeValue::FontVariantHistoricalLigatures(map.next_value()?)),
-                        "fontVariantOrdinal" => node
-                            .sparse
-                            .push(NodeValue::FontVariantOrdinal(map.next_value()?)),
-                        "fontVariantSlashedZero" => node
-                            .sparse
-                            .push(NodeValue::FontVariantSlashedZero(map.next_value()?)),
-                        "fontVariantNumericFigure" => node
-                            .sparse
-                            .push(NodeValue::FontVariantNumericFigure(map.next_value()?)),
-                        "fontVariantNumericSpacing" => node
-                            .sparse
-                            .push(NodeValue::FontVariantNumericSpacing(map.next_value()?)),
-                        "fontVariantNumericFraction" => node
-                            .sparse
-                            .push(NodeValue::FontVariantNumericFraction(map.next_value()?)),
-                        "fontVariantCaps" => node
-                            .sparse
-                            .push(NodeValue::FontVariantCaps(map.next_value()?)),
-                        "fontVariantPosition" => node
-                            .sparse
-                            .push(NodeValue::FontVariantPosition(map.next_value()?)),
+                        "fontVariantHistoricalLigatures" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::FontVariantHistoricalLigatures(value))
+                            }
+                        }
+                        "fontVariantOrdinal" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::FontVariantOrdinal(value))
+                            }
+                        }
+                        "fontVariantSlashedZero" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::FontVariantSlashedZero(value))
+                            }
+                        }
+                        "fontVariantNumericFigure" => {
+                            if let Some(value) =
+                                map.next_value::<Option<FontVariantNumericFigure>>()?
+                            {
+                                node.sparse.push(NodeValue::FontVariantNumericFigure(value))
+                            }
+                        }
+                        "fontVariantNumericSpacing" => {
+                            if let Some(value) =
+                                map.next_value::<Option<FontVariantNumericSpacing>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::FontVariantNumericSpacing(value))
+                            }
+                        }
+                        "fontVariantNumericFraction" => {
+                            if let Some(value) =
+                                map.next_value::<Option<FontVariantNumericFraction>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::FontVariantNumericFraction(value))
+                            }
+                        }
+                        "fontVariantCaps" => {
+                            if let Some(value) = map.next_value::<Option<FontVariantCaps>>()? {
+                                node.sparse.push(NodeValue::FontVariantCaps(value))
+                            }
+                        }
+                        "fontVariantPosition" => {
+                            if let Some(value) = map.next_value::<Option<FontVariantPosition>>()? {
+                                node.sparse.push(NodeValue::FontVariantPosition(value))
+                            }
+                        }
                         "textLanguage" => {
-                            node.sparse.push(NodeValue::TextLanguage(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::TextLanguage(value))
+                            }
                         }
-                        "letterSpacing" => node
-                            .sparse
-                            .push(NodeValue::LetterSpacing(map.next_value()?)),
+                        "letterSpacing" => {
+                            if let Some(value) = map.next_value::<Option<Number>>()? {
+                                node.sparse.push(NodeValue::LetterSpacing(value))
+                            }
+                        }
                         "fontVersion" => {
-                            node.sparse.push(NodeValue::FontVersion(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::FontVersion(value))
+                            }
                         }
                         "leadingTrim" => {
-                            node.sparse.push(NodeValue::LeadingTrim(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<LeadingTrim>>()? {
+                                node.sparse.push(NodeValue::LeadingTrim(value))
+                            }
                         }
-                        "hangingPunctuation" => node
-                            .sparse
-                            .push(NodeValue::HangingPunctuation(map.next_value()?)),
+                        "hangingPunctuation" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::HangingPunctuation(value))
+                            }
+                        }
                         "hangingList" => {
-                            node.sparse.push(NodeValue::HangingList(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::HangingList(value))
+                            }
                         }
-                        "fallbackGlyphs" => node
-                            .sparse
-                            .push(NodeValue::FallbackGlyphs(map.next_value()?)),
-                        "maxLines" => node.sparse.push(NodeValue::MaxLines(map.next_value()?)),
-                        "responsiveTextStyleVariants" => node
-                            .sparse
-                            .push(NodeValue::ResponsiveTextStyleVariants(map.next_value()?)),
-                        "sectionStatus" => node
-                            .sparse
-                            .push(NodeValue::SectionStatus(map.next_value()?)),
-                        "sectionStatusInfo" => node
-                            .sparse
-                            .push(NodeValue::SectionStatusInfo(map.next_value()?)),
-                        "textUserLayoutVersion" => node
-                            .sparse
-                            .push(NodeValue::TextUserLayoutVersion(map.next_value()?)),
-                        "textExplicitLayoutVersion" => node
-                            .sparse
-                            .push(NodeValue::TextExplicitLayoutVersion(map.next_value()?)),
-                        "toggledOnOTFeatures" => node
-                            .sparse
-                            .push(NodeValue::ToggledOnOtFeatures(map.next_value()?)),
-                        "toggledOffOTFeatures" => node
-                            .sparse
-                            .push(NodeValue::ToggledOffOtFeatures(map.next_value()?)),
-                        "hyperlink" => node.sparse.push(NodeValue::Hyperlink(map.next_value()?)),
-                        "mention" => node.sparse.push(NodeValue::Mention(map.next_value()?)),
-                        "fontVariations" => node
-                            .sparse
-                            .push(NodeValue::FontVariations(map.next_value()?)),
-                        "textBidiVersion" => node
-                            .sparse
-                            .push(NodeValue::TextBidiVersion(map.next_value()?)),
-                        "textTruncation" => node
-                            .sparse
-                            .push(NodeValue::TextTruncation(map.next_value()?)),
-                        "textWrapStyle" => node
-                            .sparse
-                            .push(NodeValue::TextWrapStyle(map.next_value()?)),
-                        "hasHadRTLText" => node
-                            .sparse
-                            .push(NodeValue::HasHadRtlText(map.next_value()?)),
-                        "emojiImageSet" => node
-                            .sparse
-                            .push(NodeValue::EmojiImageSet(map.next_value()?)),
-                        "slideThumbnailHash" => node
-                            .sparse
-                            .push(NodeValue::SlideThumbnailHash(map.next_value()?)),
-                        "visible" => node.visible = Some(map.next_value()?),
-                        "visibleTag" => node.sparse.push(NodeValue::VisibleTag(map.next_value()?)),
-                        "locked" => node.sparse.push(NodeValue::Locked(map.next_value()?)),
-                        "lockedTag" => node.sparse.push(NodeValue::LockedTag(map.next_value()?)),
-                        "lockMode" => node.sparse.push(NodeValue::LockMode(map.next_value()?)),
-                        "opacity" => node.opacity = Some(map.next_value()?),
-                        "opacityTag" => node.sparse.push(NodeValue::OpacityTag(map.next_value()?)),
-                        "blendMode" => node.sparse.push(NodeValue::BlendMode(map.next_value()?)),
+                        "fallbackGlyphs" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::FallbackGlyphs(value))
+                            }
+                        }
+                        "maxLines" => {
+                            if let Some(value) = map.next_value::<Option<i32>>()? {
+                                node.sparse.push(NodeValue::MaxLines(value))
+                            }
+                        }
+                        "responsiveTextStyleVariants" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<ResponsiveTextStyleVariant>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::ResponsiveTextStyleVariants(value))
+                            }
+                        }
+                        "sectionStatus" => {
+                            if let Some(value) = map.next_value::<Option<SectionStatus>>()? {
+                                node.sparse.push(NodeValue::SectionStatus(value))
+                            }
+                        }
+                        "sectionStatusInfo" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<SectionStatusInfo>>>()?
+                            {
+                                node.sparse.push(NodeValue::SectionStatusInfo(value))
+                            }
+                        }
+                        "textUserLayoutVersion" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::TextUserLayoutVersion(value))
+                            }
+                        }
+                        "textExplicitLayoutVersion" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse
+                                    .push(NodeValue::TextExplicitLayoutVersion(value))
+                            }
+                        }
+                        "toggledOnOTFeatures" => {
+                            if let Some(value) = map.next_value::<Option<Vec<OpenTypeFeature>>>()? {
+                                node.sparse.push(NodeValue::ToggledOnOtFeatures(value))
+                            }
+                        }
+                        "toggledOffOTFeatures" => {
+                            if let Some(value) = map.next_value::<Option<Vec<OpenTypeFeature>>>()? {
+                                node.sparse.push(NodeValue::ToggledOffOtFeatures(value))
+                            }
+                        }
+                        "hyperlink" => {
+                            if let Some(value) = map.next_value::<Option<Box<Hyperlink>>>()? {
+                                node.sparse.push(NodeValue::Hyperlink(value))
+                            }
+                        }
+                        "mention" => {
+                            if let Some(value) = map.next_value::<Option<Box<Mention>>>()? {
+                                node.sparse.push(NodeValue::Mention(value))
+                            }
+                        }
+                        "fontVariations" => {
+                            if let Some(value) = map.next_value::<Option<Vec<FontVariation>>>()? {
+                                node.sparse.push(NodeValue::FontVariations(value))
+                            }
+                        }
+                        "textBidiVersion" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::TextBidiVersion(value))
+                            }
+                        }
+                        "textTruncation" => {
+                            if let Some(value) = map.next_value::<Option<TextTruncation>>()? {
+                                node.sparse.push(NodeValue::TextTruncation(value))
+                            }
+                        }
+                        "textWrapStyle" => {
+                            if let Some(value) = map.next_value::<Option<TextWrapStyle>>()? {
+                                node.sparse.push(NodeValue::TextWrapStyle(value))
+                            }
+                        }
+                        "hasHadRTLText" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::HasHadRtlText(value))
+                            }
+                        }
+                        "emojiImageSet" => {
+                            if let Some(value) = map.next_value::<Option<EmojiImageSet>>()? {
+                                node.sparse.push(NodeValue::EmojiImageSet(value))
+                            }
+                        }
+                        "slideThumbnailHash" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SlideThumbnailHash(value))
+                            }
+                        }
+                        "visible" => node.visible = map.next_value()?,
+                        "visibleTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::VisibleTag(value))
+                            }
+                        }
+                        "locked" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::Locked(value))
+                            }
+                        }
+                        "lockedTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::LockedTag(value))
+                            }
+                        }
+                        "lockMode" => {
+                            if let Some(value) = map.next_value::<Option<LockMode>>()? {
+                                node.sparse.push(NodeValue::LockMode(value))
+                            }
+                        }
+                        "opacity" => node.opacity = map.next_value()?,
+                        "opacityTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::OpacityTag(value))
+                            }
+                        }
+                        "blendMode" => {
+                            if let Some(value) = map.next_value::<Option<BlendMode>>()? {
+                                node.sparse.push(NodeValue::BlendMode(value))
+                            }
+                        }
                         "blendModeTag" => {
-                            node.sparse.push(NodeValue::BlendModeTag(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::BlendModeTag(value))
+                            }
                         }
-                        "size" => node.size = Some(map.next_value()?),
-                        "sizeTag" => node.sparse.push(NodeValue::SizeTag(map.next_value()?)),
-                        "width" => node.sparse.push(NodeValue::Width(map.next_value()?)),
-                        "height" => node.sparse.push(NodeValue::Height(map.next_value()?)),
-                        "derivedLayoutData" => node
-                            .sparse
-                            .push(NodeValue::DerivedLayoutData(map.next_value()?)),
-                        "transform" => node.transform = Some(map.next_value()?),
+                        "size" => node.size = map.next_value()?,
+                        "sizeTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::SizeTag(value))
+                            }
+                        }
+                        "width" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::Width(value))
+                            }
+                        }
+                        "height" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::Height(value))
+                            }
+                        }
+                        "derivedLayoutData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<DerivedLayoutData>>>()?
+                            {
+                                node.sparse.push(NodeValue::DerivedLayoutData(value))
+                            }
+                        }
+                        "transform" => node.transform = map.next_value()?,
                         "transformTag" => {
-                            node.sparse.push(NodeValue::TransformTag(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::TransformTag(value))
+                            }
                         }
                         "dashPattern" => {
-                            node.sparse.push(NodeValue::DashPattern(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Vec<f64>>>()? {
+                                node.sparse.push(NodeValue::DashPattern(value))
+                            }
                         }
-                        "dashPatternTag" => node
-                            .sparse
-                            .push(NodeValue::DashPatternTag(map.next_value()?)),
-                        "mask" => node.sparse.push(NodeValue::Mask(map.next_value()?)),
-                        "maskTag" => node.sparse.push(NodeValue::MaskTag(map.next_value()?)),
-                        "rotationOrigin" => node
-                            .sparse
-                            .push(NodeValue::RotationOrigin(map.next_value()?)),
-                        "maskIsOutline" => node
-                            .sparse
-                            .push(NodeValue::MaskIsOutline(map.next_value()?)),
-                        "maskIsOutlineTag" => node
-                            .sparse
-                            .push(NodeValue::MaskIsOutlineTag(map.next_value()?)),
-                        "maskType" => node.sparse.push(NodeValue::MaskType(map.next_value()?)),
-                        "backgroundOpacity" => node
-                            .sparse
-                            .push(NodeValue::BackgroundOpacity(map.next_value()?)),
-                        "backgroundOpacityTag" => node
-                            .sparse
-                            .push(NodeValue::BackgroundOpacityTag(map.next_value()?)),
+                        "dashPatternTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::DashPatternTag(value))
+                            }
+                        }
+                        "mask" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::Mask(value))
+                            }
+                        }
+                        "maskTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::MaskTag(value))
+                            }
+                        }
+                        "rotationOrigin" => {
+                            if let Some(value) = map.next_value::<Option<Vector>>()? {
+                                node.sparse.push(NodeValue::RotationOrigin(value))
+                            }
+                        }
+                        "maskIsOutline" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::MaskIsOutline(value))
+                            }
+                        }
+                        "maskIsOutlineTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::MaskIsOutlineTag(value))
+                            }
+                        }
+                        "maskType" => {
+                            if let Some(value) = map.next_value::<Option<MaskType>>()? {
+                                node.sparse.push(NodeValue::MaskType(value))
+                            }
+                        }
+                        "backgroundOpacity" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::BackgroundOpacity(value))
+                            }
+                        }
+                        "backgroundOpacityTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::BackgroundOpacityTag(value))
+                            }
+                        }
                         "cornerRadius" => {
-                            node.sparse.push(NodeValue::CornerRadius(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::CornerRadius(value))
+                            }
                         }
-                        "cornerRadiusTag" => node
-                            .sparse
-                            .push(NodeValue::CornerRadiusTag(map.next_value()?)),
-                        "strokeWeight" => node.stroke_weight = Some(map.next_value()?),
-                        "strokeWeightTag" => node
-                            .sparse
-                            .push(NodeValue::StrokeWeightTag(map.next_value()?)),
-                        "strokeAlign" => node.stroke_align = Some(map.next_value()?),
-                        "strokeAlignTag" => node
-                            .sparse
-                            .push(NodeValue::StrokeAlignTag(map.next_value()?)),
-                        "strokeCap" => node.sparse.push(NodeValue::StrokeCap(map.next_value()?)),
+                        "cornerRadiusTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::CornerRadiusTag(value))
+                            }
+                        }
+                        "strokeWeight" => node.stroke_weight = map.next_value()?,
+                        "strokeWeightTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StrokeWeightTag(value))
+                            }
+                        }
+                        "strokeAlign" => node.stroke_align = map.next_value()?,
+                        "strokeAlignTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StrokeAlignTag(value))
+                            }
+                        }
+                        "strokeCap" => {
+                            if let Some(value) = map.next_value::<Option<StrokeCap>>()? {
+                                node.sparse.push(NodeValue::StrokeCap(value))
+                            }
+                        }
                         "strokeCapTag" => {
-                            node.sparse.push(NodeValue::StrokeCapTag(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StrokeCapTag(value))
+                            }
                         }
-                        "strokeCapSize" => node
-                            .sparse
-                            .push(NodeValue::StrokeCapSize(map.next_value()?)),
-                        "strokeJoin" => node.stroke_join = Some(map.next_value()?),
-                        "strokeJoinTag" => node
-                            .sparse
-                            .push(NodeValue::StrokeJoinTag(map.next_value()?)),
-                        "fillPaints" => node.sparse.push(NodeValue::FillPaints(map.next_value()?)),
-                        "fillPaintsTag" => node
-                            .sparse
-                            .push(NodeValue::FillPaintsTag(map.next_value()?)),
+                        "strokeCapSize" => {
+                            if let Some(value) = map.next_value::<Option<Number>>()? {
+                                node.sparse.push(NodeValue::StrokeCapSize(value))
+                            }
+                        }
+                        "strokeJoin" => node.stroke_join = map.next_value()?,
+                        "strokeJoinTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StrokeJoinTag(value))
+                            }
+                        }
+                        "fillPaints" => {
+                            if let Some(value) = map.next_value::<Option<Vec<Paint>>>()? {
+                                node.sparse.push(NodeValue::FillPaints(value))
+                            }
+                        }
+                        "fillPaintsTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::FillPaintsTag(value))
+                            }
+                        }
                         "strokePaints" => {
-                            node.sparse.push(NodeValue::StrokePaints(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Vec<Paint>>>()? {
+                                node.sparse.push(NodeValue::StrokePaints(value))
+                            }
                         }
-                        "strokePaintsTag" => node
-                            .sparse
-                            .push(NodeValue::StrokePaintsTag(map.next_value()?)),
-                        "geoBundleGeometry" => node
-                            .sparse
-                            .push(NodeValue::GeoBundleGeometry(map.next_value()?)),
-                        "geoBundlePaints" => node
-                            .sparse
-                            .push(NodeValue::GeoBundlePaints(map.next_value()?)),
-                        "geoBundleParamBindings" => node
-                            .sparse
-                            .push(NodeValue::GeoBundleParamBindings(map.next_value()?)),
-                        "effects" => node.sparse.push(NodeValue::Effects(map.next_value()?)),
-                        "effectsTag" => node.sparse.push(NodeValue::EffectsTag(map.next_value()?)),
-                        "audioFills" => node.sparse.push(NodeValue::AudioFills(map.next_value()?)),
+                        "strokePaintsTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StrokePaintsTag(value))
+                            }
+                        }
+                        "geoBundleGeometry" => {
+                            if let Some(value) = map.next_value::<Option<Box<GeoBundle>>>()? {
+                                node.sparse.push(NodeValue::GeoBundleGeometry(value))
+                            }
+                        }
+                        "geoBundlePaints" => {
+                            if let Some(value) = map.next_value::<Option<Vec<Paint>>>()? {
+                                node.sparse.push(NodeValue::GeoBundlePaints(value))
+                            }
+                        }
+                        "geoBundleParamBindings" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<GeoBundleParamBinding>>>()?
+                            {
+                                node.sparse.push(NodeValue::GeoBundleParamBindings(value))
+                            }
+                        }
+                        "effects" => {
+                            if let Some(value) = map.next_value::<Option<Vec<Effect>>>()? {
+                                node.sparse.push(NodeValue::Effects(value))
+                            }
+                        }
+                        "effectsTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::EffectsTag(value))
+                            }
+                        }
+                        "audioFills" => {
+                            if let Some(value) = map.next_value::<Option<Vec<AudioFill>>>()? {
+                                node.sparse.push(NodeValue::AudioFills(value))
+                            }
+                        }
                         "audioTracks" => {
-                            node.sparse.push(NodeValue::AudioTracks(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Vec<AudioTrack>>>()? {
+                                node.sparse.push(NodeValue::AudioTracks(value))
+                            }
                         }
-                        "audioBeatAnalyses" => node
-                            .sparse
-                            .push(NodeValue::AudioBeatAnalyses(map.next_value()?)),
-                        "backgroundColor" => node
-                            .sparse
-                            .push(NodeValue::BackgroundColor(Box::new(map.next_value()?))),
-                        "backgroundColorTag" => node
-                            .sparse
-                            .push(NodeValue::BackgroundColorTag(map.next_value()?)),
-                        "cmykIccProfile" => node
-                            .sparse
-                            .push(NodeValue::CmykIccProfile(map.next_value()?)),
+                        "audioBeatAnalyses" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<AudioBeatAnalysis>>>()?
+                            {
+                                node.sparse.push(NodeValue::AudioBeatAnalyses(value))
+                            }
+                        }
+                        "backgroundColor" => {
+                            if let Some(value) = map.next_value::<Option<Color>>()? {
+                                node.sparse
+                                    .push(NodeValue::BackgroundColor(Box::new(value)))
+                            }
+                        }
+                        "backgroundColorTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::BackgroundColorTag(value))
+                            }
+                        }
+                        "cmykIccProfile" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::CmykIccProfile(value))
+                            }
+                        }
                         "fillGeometry" => {
-                            node.sparse.push(NodeValue::FillGeometry(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Vec<Path>>>()? {
+                                node.sparse.push(NodeValue::FillGeometry(value))
+                            }
                         }
-                        "fillGeometryTag" => node
-                            .sparse
-                            .push(NodeValue::FillGeometryTag(map.next_value()?)),
-                        "strokeGeometry" => node
-                            .sparse
-                            .push(NodeValue::StrokeGeometry(map.next_value()?)),
-                        "strokeGeometryTag" => node
-                            .sparse
-                            .push(NodeValue::StrokeGeometryTag(map.next_value()?)),
-                        "offsetFillMaskGeometry" => node
-                            .sparse
-                            .push(NodeValue::OffsetFillMaskGeometry(map.next_value()?)),
-                        "textDecorationFillPaints" => node
-                            .sparse
-                            .push(NodeValue::TextDecorationFillPaints(map.next_value()?)),
-                        "textDecorationSkipInk" => node
-                            .sparse
-                            .push(NodeValue::TextDecorationSkipInk(map.next_value()?)),
-                        "textUnderlineOffset" => node
-                            .sparse
-                            .push(NodeValue::TextUnderlineOffset(map.next_value()?)),
-                        "textDecorationThickness" => node
-                            .sparse
-                            .push(NodeValue::TextDecorationThickness(map.next_value()?)),
-                        "textDecorationStyle" => node
-                            .sparse
-                            .push(NodeValue::TextDecorationStyle(map.next_value()?)),
-                        "transformModifiers" => node
-                            .sparse
-                            .push(NodeValue::TransformModifiers(map.next_value()?)),
+                        "fillGeometryTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::FillGeometryTag(value))
+                            }
+                        }
+                        "strokeGeometry" => {
+                            if let Some(value) = map.next_value::<Option<Vec<Path>>>()? {
+                                node.sparse.push(NodeValue::StrokeGeometry(value))
+                            }
+                        }
+                        "strokeGeometryTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StrokeGeometryTag(value))
+                            }
+                        }
+                        "offsetFillMaskGeometry" => {
+                            if let Some(value) = map.next_value::<Option<Vec<Path>>>()? {
+                                node.sparse.push(NodeValue::OffsetFillMaskGeometry(value))
+                            }
+                        }
+                        "textDecorationFillPaints" => {
+                            if let Some(value) = map.next_value::<Option<Vec<Paint>>>()? {
+                                node.sparse.push(NodeValue::TextDecorationFillPaints(value))
+                            }
+                        }
+                        "textDecorationSkipInk" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::TextDecorationSkipInk(value))
+                            }
+                        }
+                        "textUnderlineOffset" => {
+                            if let Some(value) = map.next_value::<Option<Number>>()? {
+                                node.sparse.push(NodeValue::TextUnderlineOffset(value))
+                            }
+                        }
+                        "textDecorationThickness" => {
+                            if let Some(value) = map.next_value::<Option<Number>>()? {
+                                node.sparse.push(NodeValue::TextDecorationThickness(value))
+                            }
+                        }
+                        "textDecorationStyle" => {
+                            if let Some(value) = map.next_value::<Option<TextDecorationStyle>>()? {
+                                node.sparse.push(NodeValue::TextDecorationStyle(value))
+                            }
+                        }
+                        "transformModifiers" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<TransformModifier>>>()?
+                            {
+                                node.sparse.push(NodeValue::TransformModifiers(value))
+                            }
+                        }
                         "transform3d" => {
-                            node.sparse.push(NodeValue::Transform3d(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Box<Transform3d>>>()? {
+                                node.sparse.push(NodeValue::Transform3d(value))
+                            }
                         }
-                        "strokeData" => node.sparse.push(NodeValue::StrokeData(map.next_value()?)),
-                        "scene3d" => node.sparse.push(NodeValue::Scene3d(map.next_value()?)),
-                        "transformOrigin" => node
-                            .sparse
-                            .push(NodeValue::TransformOrigin(map.next_value()?)),
-                        "rectangleTopLeftCornerRadius" => node
-                            .sparse
-                            .push(NodeValue::RectangleTopLeftCornerRadius(map.next_value()?)),
-                        "rectangleTopRightCornerRadius" => node
-                            .sparse
-                            .push(NodeValue::RectangleTopRightCornerRadius(map.next_value()?)),
-                        "rectangleBottomLeftCornerRadius" => node.sparse.push(
-                            NodeValue::RectangleBottomLeftCornerRadius(map.next_value()?),
-                        ),
+                        "strokeData" => {
+                            if let Some(value) = map.next_value::<Option<Box<StrokeData>>>()? {
+                                node.sparse.push(NodeValue::StrokeData(value))
+                            }
+                        }
+                        "scene3d" => {
+                            if let Some(value) = map.next_value::<Option<Box<Scene3d>>>()? {
+                                node.sparse.push(NodeValue::Scene3d(value))
+                            }
+                        }
+                        "transformOrigin" => {
+                            if let Some(value) = map.next_value::<Option<Box<TransformOrigin>>>()? {
+                                node.sparse.push(NodeValue::TransformOrigin(value))
+                            }
+                        }
+                        "rectangleTopLeftCornerRadius" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse
+                                    .push(NodeValue::RectangleTopLeftCornerRadius(value))
+                            }
+                        }
+                        "rectangleTopRightCornerRadius" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse
+                                    .push(NodeValue::RectangleTopRightCornerRadius(value))
+                            }
+                        }
+                        "rectangleBottomLeftCornerRadius" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse
+                                    .push(NodeValue::RectangleBottomLeftCornerRadius(value))
+                            }
+                        }
                         "rectangleBottomRightCornerRadius" => {
-                            node.sparse
-                                .push(NodeValue::RectangleBottomRightCornerRadius(
-                                    map.next_value()?,
-                                ))
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse
+                                    .push(NodeValue::RectangleBottomRightCornerRadius(value))
+                            }
                         }
-                        "rectangleCornerRadiiIndependent" => node.sparse.push(
-                            NodeValue::RectangleCornerRadiiIndependent(map.next_value()?),
-                        ),
-                        "rectangleCornerToolIndependent" => node
-                            .sparse
-                            .push(NodeValue::RectangleCornerToolIndependent(map.next_value()?)),
-                        "proportionsConstrained" => node
-                            .sparse
-                            .push(NodeValue::ProportionsConstrained(map.next_value()?)),
-                        "targetAspectRatio" => node
-                            .sparse
-                            .push(NodeValue::TargetAspectRatio(map.next_value()?)),
-                        "useAbsoluteBounds" => node
-                            .sparse
-                            .push(NodeValue::UseAbsoluteBounds(map.next_value()?)),
-                        "borderTopHidden" => node
-                            .sparse
-                            .push(NodeValue::BorderTopHidden(map.next_value()?)),
-                        "borderBottomHidden" => node
-                            .sparse
-                            .push(NodeValue::BorderBottomHidden(map.next_value()?)),
-                        "borderLeftHidden" => node
-                            .sparse
-                            .push(NodeValue::BorderLeftHidden(map.next_value()?)),
-                        "borderRightHidden" => node
-                            .sparse
-                            .push(NodeValue::BorderRightHidden(map.next_value()?)),
-                        "bordersTakeSpace" => node
-                            .sparse
-                            .push(NodeValue::BordersTakeSpace(map.next_value()?)),
-                        "borderTopWeight" => node
-                            .sparse
-                            .push(NodeValue::BorderTopWeight(map.next_value()?)),
-                        "borderBottomWeight" => node
-                            .sparse
-                            .push(NodeValue::BorderBottomWeight(map.next_value()?)),
-                        "borderLeftWeight" => node
-                            .sparse
-                            .push(NodeValue::BorderLeftWeight(map.next_value()?)),
-                        "borderRightWeight" => node
-                            .sparse
-                            .push(NodeValue::BorderRightWeight(map.next_value()?)),
-                        "borderStrokeWeightsIndependent" => node
-                            .sparse
-                            .push(NodeValue::BorderStrokeWeightsIndependent(map.next_value()?)),
-                        "horizontalConstraint" => node
-                            .sparse
-                            .push(NodeValue::HorizontalConstraint(map.next_value()?)),
-                        "horizontalConstraintTag" => node
-                            .sparse
-                            .push(NodeValue::HorizontalConstraintTag(map.next_value()?)),
-                        "stackMode" => node.sparse.push(NodeValue::StackMode(map.next_value()?)),
+                        "rectangleCornerRadiiIndependent" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::RectangleCornerRadiiIndependent(value))
+                            }
+                        }
+                        "rectangleCornerToolIndependent" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::RectangleCornerToolIndependent(value))
+                            }
+                        }
+                        "proportionsConstrained" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::ProportionsConstrained(value))
+                            }
+                        }
+                        "targetAspectRatio" => {
+                            if let Some(value) = map.next_value::<Option<Box<OptionalVector>>>()? {
+                                node.sparse.push(NodeValue::TargetAspectRatio(value))
+                            }
+                        }
+                        "useAbsoluteBounds" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::UseAbsoluteBounds(value))
+                            }
+                        }
+                        "borderTopHidden" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::BorderTopHidden(value))
+                            }
+                        }
+                        "borderBottomHidden" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::BorderBottomHidden(value))
+                            }
+                        }
+                        "borderLeftHidden" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::BorderLeftHidden(value))
+                            }
+                        }
+                        "borderRightHidden" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::BorderRightHidden(value))
+                            }
+                        }
+                        "bordersTakeSpace" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::BordersTakeSpace(value))
+                            }
+                        }
+                        "borderTopWeight" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::BorderTopWeight(value))
+                            }
+                        }
+                        "borderBottomWeight" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::BorderBottomWeight(value))
+                            }
+                        }
+                        "borderLeftWeight" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::BorderLeftWeight(value))
+                            }
+                        }
+                        "borderRightWeight" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::BorderRightWeight(value))
+                            }
+                        }
+                        "borderStrokeWeightsIndependent" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::BorderStrokeWeightsIndependent(value))
+                            }
+                        }
+                        "horizontalConstraint" => {
+                            if let Some(value) = map.next_value::<Option<ConstraintType>>()? {
+                                node.sparse.push(NodeValue::HorizontalConstraint(value))
+                            }
+                        }
+                        "horizontalConstraintTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::HorizontalConstraintTag(value))
+                            }
+                        }
+                        "stackMode" => {
+                            if let Some(value) = map.next_value::<Option<StackMode>>()? {
+                                node.sparse.push(NodeValue::StackMode(value))
+                            }
+                        }
                         "stackModeTag" => {
-                            node.sparse.push(NodeValue::StackModeTag(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StackModeTag(value))
+                            }
                         }
                         "stackSpacing" => {
-                            node.sparse.push(NodeValue::StackSpacing(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackSpacing(value))
+                            }
                         }
-                        "stackSpacingTag" => node
-                            .sparse
-                            .push(NodeValue::StackSpacingTag(map.next_value()?)),
+                        "stackSpacingTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StackSpacingTag(value))
+                            }
+                        }
                         "stackPadding" => {
-                            node.sparse.push(NodeValue::StackPadding(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackPadding(value))
+                            }
                         }
-                        "stackPaddingTag" => node
-                            .sparse
-                            .push(NodeValue::StackPaddingTag(map.next_value()?)),
-                        "stackCounterAlign" => node
-                            .sparse
-                            .push(NodeValue::StackCounterAlign(map.next_value()?)),
+                        "stackPaddingTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StackPaddingTag(value))
+                            }
+                        }
+                        "stackCounterAlign" => {
+                            if let Some(value) = map.next_value::<Option<StackCounterAlign>>()? {
+                                node.sparse.push(NodeValue::StackCounterAlign(value))
+                            }
+                        }
                         "stackJustify" => {
-                            node.sparse.push(NodeValue::StackJustify(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<StackJustify>>()? {
+                                node.sparse.push(NodeValue::StackJustify(value))
+                            }
                         }
-                        "stackAlign" => node.sparse.push(NodeValue::StackAlign(map.next_value()?)),
-                        "stackHorizontalPadding" => node
-                            .sparse
-                            .push(NodeValue::StackHorizontalPadding(map.next_value()?)),
-                        "stackVerticalPadding" => node
-                            .sparse
-                            .push(NodeValue::StackVerticalPadding(map.next_value()?)),
-                        "stackWidth" => node.sparse.push(NodeValue::StackWidth(map.next_value()?)),
+                        "stackAlign" => {
+                            if let Some(value) = map.next_value::<Option<StackAlign>>()? {
+                                node.sparse.push(NodeValue::StackAlign(value))
+                            }
+                        }
+                        "stackHorizontalPadding" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackHorizontalPadding(value))
+                            }
+                        }
+                        "stackVerticalPadding" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackVerticalPadding(value))
+                            }
+                        }
+                        "stackWidth" => {
+                            if let Some(value) = map.next_value::<Option<StackSize>>()? {
+                                node.sparse.push(NodeValue::StackWidth(value))
+                            }
+                        }
                         "stackHeight" => {
-                            node.sparse.push(NodeValue::StackHeight(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<StackSize>>()? {
+                                node.sparse.push(NodeValue::StackHeight(value))
+                            }
                         }
-                        "stackPrimarySizing" => node
-                            .sparse
-                            .push(NodeValue::StackPrimarySizing(map.next_value()?)),
-                        "stackPrimaryAlignItems" => node
-                            .sparse
-                            .push(NodeValue::StackPrimaryAlignItems(map.next_value()?)),
-                        "stackCounterAlignItems" => node
-                            .sparse
-                            .push(NodeValue::StackCounterAlignItems(map.next_value()?)),
-                        "stackChildPrimaryGrow" => node
-                            .sparse
-                            .push(NodeValue::StackChildPrimaryGrow(map.next_value()?)),
-                        "stackPaddingRight" => node
-                            .sparse
-                            .push(NodeValue::StackPaddingRight(map.next_value()?)),
-                        "stackPaddingBottom" => node
-                            .sparse
-                            .push(NodeValue::StackPaddingBottom(map.next_value()?)),
-                        "stackChildAlignSelf" => node
-                            .sparse
-                            .push(NodeValue::StackChildAlignSelf(map.next_value()?)),
-                        "stackPositioning" => node
-                            .sparse
-                            .push(NodeValue::StackPositioning(map.next_value()?)),
-                        "stackReverseZIndex" => node
-                            .sparse
-                            .push(NodeValue::StackReverseZIndex(map.next_value()?)),
-                        "stackWrap" => node.sparse.push(NodeValue::StackWrap(map.next_value()?)),
-                        "stackCounterSpacing" => node
-                            .sparse
-                            .push(NodeValue::StackCounterSpacing(map.next_value()?)),
-                        "minSize" => node.sparse.push(NodeValue::MinSize(map.next_value()?)),
-                        "maxSize" => node.sparse.push(NodeValue::MaxSize(map.next_value()?)),
-                        "stackCounterAlignContent" => node
-                            .sparse
-                            .push(NodeValue::StackCounterAlignContent(map.next_value()?)),
-                        "sortedMovingChildIndices" => node
-                            .sparse
-                            .push(NodeValue::SortedMovingChildIndices(map.next_value()?)),
-                        "stackLayoutVersion" => node
-                            .sparse
-                            .push(NodeValue::StackLayoutVersion(map.next_value()?)),
-                        "stackChildMarginTop" => node
-                            .sparse
-                            .push(NodeValue::StackChildMarginTop(map.next_value()?)),
-                        "stackChildMarginRight" => node
-                            .sparse
-                            .push(NodeValue::StackChildMarginRight(map.next_value()?)),
-                        "stackChildMarginBottom" => node
-                            .sparse
-                            .push(NodeValue::StackChildMarginBottom(map.next_value()?)),
-                        "stackChildMarginLeft" => node
-                            .sparse
-                            .push(NodeValue::StackChildMarginLeft(map.next_value()?)),
-                        "gridRows" => node.sparse.push(NodeValue::GridRows(map.next_value()?)),
+                        "stackPrimarySizing" => {
+                            if let Some(value) = map.next_value::<Option<StackSize>>()? {
+                                node.sparse.push(NodeValue::StackPrimarySizing(value))
+                            }
+                        }
+                        "stackPrimaryAlignItems" => {
+                            if let Some(value) = map.next_value::<Option<StackJustify>>()? {
+                                node.sparse.push(NodeValue::StackPrimaryAlignItems(value))
+                            }
+                        }
+                        "stackCounterAlignItems" => {
+                            if let Some(value) = map.next_value::<Option<StackAlign>>()? {
+                                node.sparse.push(NodeValue::StackCounterAlignItems(value))
+                            }
+                        }
+                        "stackChildPrimaryGrow" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackChildPrimaryGrow(value))
+                            }
+                        }
+                        "stackPaddingRight" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackPaddingRight(value))
+                            }
+                        }
+                        "stackPaddingBottom" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackPaddingBottom(value))
+                            }
+                        }
+                        "stackChildAlignSelf" => {
+                            if let Some(value) = map.next_value::<Option<StackCounterAlign>>()? {
+                                node.sparse.push(NodeValue::StackChildAlignSelf(value))
+                            }
+                        }
+                        "stackPositioning" => {
+                            if let Some(value) = map.next_value::<Option<StackPositioning>>()? {
+                                node.sparse.push(NodeValue::StackPositioning(value))
+                            }
+                        }
+                        "stackReverseZIndex" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::StackReverseZIndex(value))
+                            }
+                        }
+                        "stackWrap" => {
+                            if let Some(value) = map.next_value::<Option<StackWrap>>()? {
+                                node.sparse.push(NodeValue::StackWrap(value))
+                            }
+                        }
+                        "stackCounterSpacing" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackCounterSpacing(value))
+                            }
+                        }
+                        "minSize" => {
+                            if let Some(value) = map.next_value::<Option<Box<OptionalVector>>>()? {
+                                node.sparse.push(NodeValue::MinSize(value))
+                            }
+                        }
+                        "maxSize" => {
+                            if let Some(value) = map.next_value::<Option<Box<OptionalVector>>>()? {
+                                node.sparse.push(NodeValue::MaxSize(value))
+                            }
+                        }
+                        "stackCounterAlignContent" => {
+                            if let Some(value) =
+                                map.next_value::<Option<StackCounterAlignContent>>()?
+                            {
+                                node.sparse.push(NodeValue::StackCounterAlignContent(value))
+                            }
+                        }
+                        "sortedMovingChildIndices" => {
+                            if let Some(value) = map.next_value::<Option<Vec<i32>>>()? {
+                                node.sparse.push(NodeValue::SortedMovingChildIndices(value))
+                            }
+                        }
+                        "stackLayoutVersion" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StackLayoutVersion(value))
+                            }
+                        }
+                        "stackChildMarginTop" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackChildMarginTop(value))
+                            }
+                        }
+                        "stackChildMarginRight" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackChildMarginRight(value))
+                            }
+                        }
+                        "stackChildMarginBottom" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackChildMarginBottom(value))
+                            }
+                        }
+                        "stackChildMarginLeft" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StackChildMarginLeft(value))
+                            }
+                        }
+                        "gridRows" => {
+                            if let Some(value) = map.next_value::<Option<Box<GUIDPositionMap>>>()? {
+                                node.sparse.push(NodeValue::GridRows(value))
+                            }
+                        }
                         "gridColumns" => {
-                            node.sparse.push(NodeValue::GridColumns(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Box<GUIDPositionMap>>>()? {
+                                node.sparse.push(NodeValue::GridColumns(value))
+                            }
                         }
-                        "gridRowGap" => node.sparse.push(NodeValue::GridRowGap(map.next_value()?)),
-                        "gridColumnGap" => node
-                            .sparse
-                            .push(NodeValue::GridColumnGap(map.next_value()?)),
-                        "gridRowAnchor" => node
-                            .sparse
-                            .push(NodeValue::GridRowAnchor(map.next_value()?)),
-                        "gridColumnAnchor" => node
-                            .sparse
-                            .push(NodeValue::GridColumnAnchor(map.next_value()?)),
+                        "gridRowGap" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::GridRowGap(value))
+                            }
+                        }
+                        "gridColumnGap" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::GridColumnGap(value))
+                            }
+                        }
+                        "gridRowAnchor" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::GridRowAnchor(value))
+                            }
+                        }
+                        "gridColumnAnchor" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::GridColumnAnchor(value))
+                            }
+                        }
                         "gridRowSpan" => {
-                            node.sparse.push(NodeValue::GridRowSpan(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::GridRowSpan(value))
+                            }
                         }
-                        "gridColumnSpan" => node
-                            .sparse
-                            .push(NodeValue::GridColumnSpan(map.next_value()?)),
-                        "gridColumnsSizing" => node
-                            .sparse
-                            .push(NodeValue::GridColumnsSizing(map.next_value()?)),
-                        "gridRowsSizing" => node
-                            .sparse
-                            .push(NodeValue::GridRowsSizing(map.next_value()?)),
-                        "gridChildVerticalAlign" => node
-                            .sparse
-                            .push(NodeValue::GridChildVerticalAlign(map.next_value()?)),
-                        "gridChildHorizontalAlign" => node
-                            .sparse
-                            .push(NodeValue::GridChildHorizontalAlign(map.next_value()?)),
-                        "gridAutoTracks" => node
-                            .sparse
-                            .push(NodeValue::GridAutoTracks(map.next_value()?)),
-                        "gridReflowEnabled" => node
-                            .sparse
-                            .push(NodeValue::GridReflowEnabled(map.next_value()?)),
-                        "isSnakeGameBoard" => node
-                            .sparse
-                            .push(NodeValue::IsSnakeGameBoard(map.next_value()?)),
-                        "transitionNodeID" => node
-                            .sparse
-                            .push(NodeValue::TransitionNodeId(map.next_value()?)),
-                        "prototypeStartNodeID" => node
-                            .sparse
-                            .push(NodeValue::PrototypeStartNodeId(map.next_value()?)),
+                        "gridColumnSpan" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::GridColumnSpan(value))
+                            }
+                        }
+                        "gridColumnsSizing" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<GUIDGridTrackSizeMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::GridColumnsSizing(value))
+                            }
+                        }
+                        "gridRowsSizing" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<GUIDGridTrackSizeMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::GridRowsSizing(value))
+                            }
+                        }
+                        "gridChildVerticalAlign" => {
+                            if let Some(value) = map.next_value::<Option<GridChildAlign>>()? {
+                                node.sparse.push(NodeValue::GridChildVerticalAlign(value))
+                            }
+                        }
+                        "gridChildHorizontalAlign" => {
+                            if let Some(value) = map.next_value::<Option<GridChildAlign>>()? {
+                                node.sparse.push(NodeValue::GridChildHorizontalAlign(value))
+                            }
+                        }
+                        "gridAutoTracks" => {
+                            if let Some(value) = map.next_value::<Option<GridAutoTracks>>()? {
+                                node.sparse.push(NodeValue::GridAutoTracks(value))
+                            }
+                        }
+                        "gridReflowEnabled" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::GridReflowEnabled(value))
+                            }
+                        }
+                        "isSnakeGameBoard" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsSnakeGameBoard(value))
+                            }
+                        }
+                        "transitionNodeID" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::TransitionNodeId(value))
+                            }
+                        }
+                        "prototypeStartNodeID" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::PrototypeStartNodeId(value))
+                            }
+                        }
                         "prototypeBackgroundColor" => {
-                            node.sparse
-                                .push(NodeValue::PrototypeBackgroundColor(Box::new(
-                                    map.next_value()?,
-                                )))
+                            if let Some(value) = map.next_value::<Option<Color>>()? {
+                                node.sparse
+                                    .push(NodeValue::PrototypeBackgroundColor(Box::new(value)))
+                            }
                         }
-                        "transitionInfo" => node
-                            .sparse
-                            .push(NodeValue::TransitionInfo(map.next_value()?)),
-                        "transitionType" => node
-                            .sparse
-                            .push(NodeValue::TransitionType(map.next_value()?)),
-                        "transitionDuration" => node
-                            .sparse
-                            .push(NodeValue::TransitionDuration(map.next_value()?)),
-                        "easingType" => node.sparse.push(NodeValue::EasingType(map.next_value()?)),
-                        "transitionPreserveScroll" => node
-                            .sparse
-                            .push(NodeValue::TransitionPreserveScroll(map.next_value()?)),
-                        "connectionType" => node
-                            .sparse
-                            .push(NodeValue::ConnectionType(map.next_value()?)),
-                        "connectionURL" => node
-                            .sparse
-                            .push(NodeValue::ConnectionUrl(map.next_value()?)),
-                        "prototypeDevice" => node
-                            .sparse
-                            .push(NodeValue::PrototypeDevice(map.next_value()?)),
-                        "interactionType" => node
-                            .sparse
-                            .push(NodeValue::InteractionType(map.next_value()?)),
-                        "transitionTimeout" => node
-                            .sparse
-                            .push(NodeValue::TransitionTimeout(map.next_value()?)),
-                        "interactionMaintained" => node
-                            .sparse
-                            .push(NodeValue::InteractionMaintained(map.next_value()?)),
-                        "interactionDuration" => node
-                            .sparse
-                            .push(NodeValue::InteractionDuration(map.next_value()?)),
-                        "destinationIsOverlay" => node
-                            .sparse
-                            .push(NodeValue::DestinationIsOverlay(map.next_value()?)),
-                        "transitionShouldSmartAnimate" => node
-                            .sparse
-                            .push(NodeValue::TransitionShouldSmartAnimate(map.next_value()?)),
-                        "prototypeInteractions" => node
-                            .sparse
-                            .push(NodeValue::PrototypeInteractions(map.next_value()?)),
-                        "objectAnimations" => node
-                            .sparse
-                            .push(NodeValue::ObjectAnimations(map.next_value()?)),
-                        "prototypeStartingPoint" => node
-                            .sparse
-                            .push(NodeValue::PrototypeStartingPoint(map.next_value()?)),
-                        "pluginData" => node.sparse.push(NodeValue::PluginData(map.next_value()?)),
-                        "pluginRelaunchData" => node
-                            .sparse
-                            .push(NodeValue::PluginRelaunchData(map.next_value()?)),
-                        "connectorStart" => node
-                            .sparse
-                            .push(NodeValue::ConnectorStart(map.next_value()?)),
+                        "transitionInfo" => {
+                            if let Some(value) = map.next_value::<Option<Box<TransitionInfo>>>()? {
+                                node.sparse.push(NodeValue::TransitionInfo(value))
+                            }
+                        }
+                        "transitionType" => {
+                            if let Some(value) = map.next_value::<Option<TransitionType>>()? {
+                                node.sparse.push(NodeValue::TransitionType(value))
+                            }
+                        }
+                        "transitionDuration" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::TransitionDuration(value))
+                            }
+                        }
+                        "easingType" => {
+                            if let Some(value) = map.next_value::<Option<EasingType>>()? {
+                                node.sparse.push(NodeValue::EasingType(value))
+                            }
+                        }
+                        "transitionPreserveScroll" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::TransitionPreserveScroll(value))
+                            }
+                        }
+                        "connectionType" => {
+                            if let Some(value) = map.next_value::<Option<ConnectionType>>()? {
+                                node.sparse.push(NodeValue::ConnectionType(value))
+                            }
+                        }
+                        "connectionURL" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::ConnectionUrl(value))
+                            }
+                        }
+                        "prototypeDevice" => {
+                            if let Some(value) = map.next_value::<Option<Box<PrototypeDevice>>>()? {
+                                node.sparse.push(NodeValue::PrototypeDevice(value))
+                            }
+                        }
+                        "interactionType" => {
+                            if let Some(value) = map.next_value::<Option<InteractionType>>()? {
+                                node.sparse.push(NodeValue::InteractionType(value))
+                            }
+                        }
+                        "transitionTimeout" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::TransitionTimeout(value))
+                            }
+                        }
+                        "interactionMaintained" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::InteractionMaintained(value))
+                            }
+                        }
+                        "interactionDuration" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::InteractionDuration(value))
+                            }
+                        }
+                        "destinationIsOverlay" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::DestinationIsOverlay(value))
+                            }
+                        }
+                        "transitionShouldSmartAnimate" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::TransitionShouldSmartAnimate(value))
+                            }
+                        }
+                        "prototypeInteractions" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<PrototypeInteraction>>>()?
+                            {
+                                node.sparse.push(NodeValue::PrototypeInteractions(value))
+                            }
+                        }
+                        "objectAnimations" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<PrototypeInteraction>>>()?
+                            {
+                                node.sparse.push(NodeValue::ObjectAnimations(value))
+                            }
+                        }
+                        "prototypeStartingPoint" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<PrototypeStartingPoint>>>()?
+                            {
+                                node.sparse.push(NodeValue::PrototypeStartingPoint(value))
+                            }
+                        }
+                        "pluginData" => {
+                            if let Some(value) = map.next_value::<Option<Vec<PluginData>>>()? {
+                                node.sparse.push(NodeValue::PluginData(value))
+                            }
+                        }
+                        "pluginRelaunchData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<PluginRelaunchData>>>()?
+                            {
+                                node.sparse.push(NodeValue::PluginRelaunchData(value))
+                            }
+                        }
+                        "connectorStart" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<ConnectorEndpoint>>>()?
+                            {
+                                node.sparse.push(NodeValue::ConnectorStart(value))
+                            }
+                        }
                         "connectorEnd" => {
-                            node.sparse.push(NodeValue::ConnectorEnd(map.next_value()?))
+                            if let Some(value) =
+                                map.next_value::<Option<Box<ConnectorEndpoint>>>()?
+                            {
+                                node.sparse.push(NodeValue::ConnectorEnd(value))
+                            }
                         }
-                        "connectorLineStyle" => node
-                            .sparse
-                            .push(NodeValue::ConnectorLineStyle(map.next_value()?)),
-                        "connectorStartCap" => node
-                            .sparse
-                            .push(NodeValue::ConnectorStartCap(map.next_value()?)),
-                        "connectorEndCap" => node
-                            .sparse
-                            .push(NodeValue::ConnectorEndCap(map.next_value()?)),
-                        "connectorControlPoints" => node
-                            .sparse
-                            .push(NodeValue::ConnectorControlPoints(map.next_value()?)),
-                        "connectorBezierControlPoints" => node
-                            .sparse
-                            .push(NodeValue::ConnectorBezierControlPoints(map.next_value()?)),
-                        "connectorTextMidpoint" => node
-                            .sparse
-                            .push(NodeValue::ConnectorTextMidpoint(map.next_value()?)),
-                        "connectorType" => node
-                            .sparse
-                            .push(NodeValue::ConnectorType(map.next_value()?)),
-                        "connectorVersion" => node
-                            .sparse
-                            .push(NodeValue::ConnectorVersion(map.next_value()?)),
+                        "connectorLineStyle" => {
+                            if let Some(value) = map.next_value::<Option<ConnectorLineStyle>>()? {
+                                node.sparse.push(NodeValue::ConnectorLineStyle(value))
+                            }
+                        }
+                        "connectorStartCap" => {
+                            if let Some(value) = map.next_value::<Option<StrokeCap>>()? {
+                                node.sparse.push(NodeValue::ConnectorStartCap(value))
+                            }
+                        }
+                        "connectorEndCap" => {
+                            if let Some(value) = map.next_value::<Option<StrokeCap>>()? {
+                                node.sparse.push(NodeValue::ConnectorEndCap(value))
+                            }
+                        }
+                        "connectorControlPoints" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<ConnectorControlPoint>>>()?
+                            {
+                                node.sparse.push(NodeValue::ConnectorControlPoints(value))
+                            }
+                        }
+                        "connectorBezierControlPoints" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<ConnectorControlPoint>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::ConnectorBezierControlPoints(value))
+                            }
+                        }
+                        "connectorTextMidpoint" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<ConnectorTextMidpoint>>>()?
+                            {
+                                node.sparse.push(NodeValue::ConnectorTextMidpoint(value))
+                            }
+                        }
+                        "connectorType" => {
+                            if let Some(value) = map.next_value::<Option<ConnectorType>>()? {
+                                node.sparse.push(NodeValue::ConnectorType(value))
+                            }
+                        }
+                        "connectorVersion" => {
+                            if let Some(value) = map.next_value::<Option<i32>>()? {
+                                node.sparse.push(NodeValue::ConnectorVersion(value))
+                            }
+                        }
                         "annotations" => {
-                            node.sparse.push(NodeValue::Annotations(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Vec<Annotation>>>()? {
+                                node.sparse.push(NodeValue::Annotations(value))
+                            }
                         }
                         "measurements" => {
-                            node.sparse.push(NodeValue::Measurements(map.next_value()?))
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<AnnotationMeasurement>>>()?
+                            {
+                                node.sparse.push(NodeValue::Measurements(value))
+                            }
                         }
-                        "annotationCategories" => node
-                            .sparse
-                            .push(NodeValue::AnnotationCategories(map.next_value()?)),
-                        "shapeWithTextType" => node
-                            .sparse
-                            .push(NodeValue::ShapeWithTextType(map.next_value()?)),
-                        "shapeUserHeight" => node
-                            .sparse
-                            .push(NodeValue::ShapeUserHeight(map.next_value()?)),
-                        "isStrokePaintDerived" => node
-                            .sparse
-                            .push(NodeValue::IsStrokePaintDerived(map.next_value()?)),
-                        "derivedImmutableFrameData" => node
-                            .sparse
-                            .push(NodeValue::DerivedImmutableFrameData(map.next_value()?)),
+                        "annotationCategories" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<AnnotationCategories>>>()?
+                            {
+                                node.sparse.push(NodeValue::AnnotationCategories(value))
+                            }
+                        }
+                        "shapeWithTextType" => {
+                            if let Some(value) = map.next_value::<Option<ShapeWithTextType>>()? {
+                                node.sparse.push(NodeValue::ShapeWithTextType(value))
+                            }
+                        }
+                        "shapeUserHeight" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::ShapeUserHeight(value))
+                            }
+                        }
+                        "isStrokePaintDerived" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsStrokePaintDerived(value))
+                            }
+                        }
+                        "derivedImmutableFrameData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<DerivedImmutableFrameData>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::DerivedImmutableFrameData(value))
+                            }
+                        }
                         "derivedImmutableFrameDataVersion" => {
-                            node.sparse
-                                .push(NodeValue::DerivedImmutableFrameDataVersion(
-                                    map.next_value()?,
-                                ))
+                            if let Some(value) =
+                                map.next_value::<Option<Box<MultiplayerFieldVersion>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::DerivedImmutableFrameDataVersion(value))
+                            }
                         }
-                        "nodeGenerationData" => node
-                            .sparse
-                            .push(NodeValue::NodeGenerationData(map.next_value()?)),
-                        "jsxData" => node.sparse.push(NodeValue::JsxData(map.next_value()?)),
-                        "derivedJsxData" => node
-                            .sparse
-                            .push(NodeValue::DerivedJsxData(map.next_value()?)),
-                        "stableKey" => node.sparse.push(NodeValue::StableKey(map.next_value()?)),
-                        "codeBlockLanguage" => node
-                            .sparse
-                            .push(NodeValue::CodeBlockLanguage(map.next_value()?)),
-                        "codeBlockTheme" => node
-                            .sparse
-                            .push(NodeValue::CodeBlockTheme(map.next_value()?)),
-                        "linkPreviewData" => node
-                            .sparse
-                            .push(NodeValue::LinkPreviewData(map.next_value()?)),
-                        "shapeTruncates" => node
-                            .sparse
-                            .push(NodeValue::ShapeTruncates(map.next_value()?)),
-                        "sectionContentsHidden" => node
-                            .sparse
-                            .push(NodeValue::SectionContentsHidden(map.next_value()?)),
-                        "videoPlayback" => node
-                            .sparse
-                            .push(NodeValue::VideoPlayback(map.next_value()?)),
-                        "stampData" => node.sparse.push(NodeValue::StampData(map.next_value()?)),
-                        "sectionPresetInfo" => node
-                            .sparse
-                            .push(NodeValue::SectionPresetInfo(map.next_value()?)),
-                        "platformShapeDefinition" => node
-                            .sparse
-                            .push(NodeValue::PlatformShapeDefinition(map.next_value()?)),
-                        "widgetSyncedState" => node
-                            .sparse
-                            .push(NodeValue::WidgetSyncedState(map.next_value()?)),
-                        "widgetSyncCursor" => node
-                            .sparse
-                            .push(NodeValue::WidgetSyncCursor(map.next_value()?)),
-                        "widgetDerivedSubtreeCursor" => node
-                            .sparse
-                            .push(NodeValue::WidgetDerivedSubtreeCursor(map.next_value()?)),
-                        "widgetCachedAncestor" => node
-                            .sparse
-                            .push(NodeValue::WidgetCachedAncestor(map.next_value()?)),
-                        "widgetInputBehavior" => node
-                            .sparse
-                            .push(NodeValue::WidgetInputBehavior(map.next_value()?)),
-                        "widgetTooltip" => node
-                            .sparse
-                            .push(NodeValue::WidgetTooltip(map.next_value()?)),
-                        "widgetHoverStyle" => node
-                            .sparse
-                            .push(NodeValue::WidgetHoverStyle(map.next_value()?)),
-                        "isWidgetStickable" => node
-                            .sparse
-                            .push(NodeValue::IsWidgetStickable(map.next_value()?)),
-                        "shouldHideCursorsOnWidgetHover" => node
-                            .sparse
-                            .push(NodeValue::ShouldHideCursorsOnWidgetHover(map.next_value()?)),
-                        "widgetMetadata" => node
-                            .sparse
-                            .push(NodeValue::WidgetMetadata(map.next_value()?)),
+                        "nodeGenerationData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<NodeGenerationData>>>()?
+                            {
+                                node.sparse.push(NodeValue::NodeGenerationData(value))
+                            }
+                        }
+                        "jsxData" => {
+                            if let Some(value) = map.next_value::<Option<Box<JsxData>>>()? {
+                                node.sparse.push(NodeValue::JsxData(value))
+                            }
+                        }
+                        "derivedJsxData" => {
+                            if let Some(value) = map.next_value::<Option<Box<DerivedJsxData>>>()? {
+                                node.sparse.push(NodeValue::DerivedJsxData(value))
+                            }
+                        }
+                        "stableKey" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::StableKey(value))
+                            }
+                        }
+                        "codeBlockLanguage" => {
+                            if let Some(value) = map.next_value::<Option<CodeBlockLanguage>>()? {
+                                node.sparse.push(NodeValue::CodeBlockLanguage(value))
+                            }
+                        }
+                        "codeBlockTheme" => {
+                            if let Some(value) = map.next_value::<Option<CodeBlockTheme>>()? {
+                                node.sparse.push(NodeValue::CodeBlockTheme(value))
+                            }
+                        }
+                        "linkPreviewData" => {
+                            if let Some(value) = map.next_value::<Option<Box<LinkPreviewData>>>()? {
+                                node.sparse.push(NodeValue::LinkPreviewData(value))
+                            }
+                        }
+                        "shapeTruncates" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::ShapeTruncates(value))
+                            }
+                        }
+                        "sectionContentsHidden" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::SectionContentsHidden(value))
+                            }
+                        }
+                        "videoPlayback" => {
+                            if let Some(value) = map.next_value::<Option<Box<VideoPlayback>>>()? {
+                                node.sparse.push(NodeValue::VideoPlayback(value))
+                            }
+                        }
+                        "stampData" => {
+                            if let Some(value) = map.next_value::<Option<Box<StampData>>>()? {
+                                node.sparse.push(NodeValue::StampData(value))
+                            }
+                        }
+                        "sectionPresetInfo" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<SectionPresetInfo>>>()?
+                            {
+                                node.sparse.push(NodeValue::SectionPresetInfo(value))
+                            }
+                        }
+                        "platformShapeDefinition" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<PlatformShapeDefinition>>>()?
+                            {
+                                node.sparse.push(NodeValue::PlatformShapeDefinition(value))
+                            }
+                        }
+                        "widgetSyncedState" => {
+                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                                node.sparse.push(NodeValue::WidgetSyncedState(value))
+                            }
+                        }
+                        "widgetSyncCursor" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::WidgetSyncCursor(value))
+                            }
+                        }
+                        "widgetDerivedSubtreeCursor" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<WidgetDerivedSubtreeCursor>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::WidgetDerivedSubtreeCursor(value))
+                            }
+                        }
+                        "widgetCachedAncestor" => {
+                            if let Some(value) = map.next_value::<Option<Box<WidgetPointer>>>()? {
+                                node.sparse.push(NodeValue::WidgetCachedAncestor(value))
+                            }
+                        }
+                        "widgetInputBehavior" => {
+                            if let Some(value) = map.next_value::<Option<WidgetInputBehavior>>()? {
+                                node.sparse.push(NodeValue::WidgetInputBehavior(value))
+                            }
+                        }
+                        "widgetTooltip" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::WidgetTooltip(value))
+                            }
+                        }
+                        "widgetHoverStyle" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<WidgetHoverStyle>>>()?
+                            {
+                                node.sparse.push(NodeValue::WidgetHoverStyle(value))
+                            }
+                        }
+                        "isWidgetStickable" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsWidgetStickable(value))
+                            }
+                        }
+                        "shouldHideCursorsOnWidgetHover" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::ShouldHideCursorsOnWidgetHover(value))
+                            }
+                        }
+                        "widgetMetadata" => {
+                            if let Some(value) = map.next_value::<Option<Box<WidgetMetadata>>>()? {
+                                node.sparse.push(NodeValue::WidgetMetadata(value))
+                            }
+                        }
                         "widgetEvents" => {
-                            node.sparse.push(NodeValue::WidgetEvents(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Vec<WidgetEvent>>>()? {
+                                node.sparse.push(NodeValue::WidgetEvents(value))
+                            }
                         }
-                        "widgetPropertyMenuItems" => node
-                            .sparse
-                            .push(NodeValue::WidgetPropertyMenuItems(map.next_value()?)),
-                        "widgetInputTextNodeType" => node
-                            .sparse
-                            .push(NodeValue::WidgetInputTextNodeType(map.next_value()?)),
-                        "jsxProps" => node.sparse.push(NodeValue::JsxProps(map.next_value()?)),
-                        "tableRowPositions" => node
-                            .sparse
-                            .push(NodeValue::TableRowPositions(map.next_value()?)),
-                        "tableColumnPositions" => node
-                            .sparse
-                            .push(NodeValue::TableColumnPositions(map.next_value()?)),
-                        "tableRowHeights" => node
-                            .sparse
-                            .push(NodeValue::TableRowHeights(map.next_value()?)),
-                        "tableColumnWidths" => node
-                            .sparse
-                            .push(NodeValue::TableColumnWidths(map.next_value()?)),
-                        "tableMergedCells" => node
-                            .sparse
-                            .push(NodeValue::TableMergedCells(map.next_value()?)),
-                        "interactiveSlideConfigData" => node
-                            .sparse
-                            .push(NodeValue::InteractiveSlideConfigData(map.next_value()?)),
-                        "interactiveSlideParticipantData" => node.sparse.push(
-                            NodeValue::InteractiveSlideParticipantData(map.next_value()?),
-                        ),
-                        "flappType" => node.sparse.push(NodeValue::FlappType(map.next_value()?)),
-                        "isEmbeddedPrototype" => node
-                            .sparse
-                            .push(NodeValue::IsEmbeddedPrototype(map.next_value()?)),
-                        "slideSpeakerNotes" => node
-                            .sparse
-                            .push(NodeValue::SlideSpeakerNotes(map.next_value()?)),
-                        "isSkippedSlide" => node
-                            .sparse
-                            .push(NodeValue::IsSkippedSlide(map.next_value()?)),
-                        "presentationOutlines" => node
-                            .sparse
-                            .push(NodeValue::PresentationOutlines(map.next_value()?)),
-                        "themeID" => node.sparse.push(NodeValue::ThemeId(map.next_value()?)),
-                        "slideThemeData" => node
-                            .sparse
-                            .push(NodeValue::SlideThemeData(map.next_value()?)),
-                        "slideThemeMap" => node
-                            .sparse
-                            .push(NodeValue::SlideThemeMap(map.next_value()?)),
-                        "slideTemplateFileKey" => node
-                            .sparse
-                            .push(NodeValue::SlideTemplateFileKey(map.next_value()?)),
+                        "widgetPropertyMenuItems" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<WidgetPropertyMenuItem>>>()?
+                            {
+                                node.sparse.push(NodeValue::WidgetPropertyMenuItems(value))
+                            }
+                        }
+                        "widgetInputTextNodeType" => {
+                            if let Some(value) =
+                                map.next_value::<Option<WidgetInputTextNodeType>>()?
+                            {
+                                node.sparse.push(NodeValue::WidgetInputTextNodeType(value))
+                            }
+                        }
+                        "jsxProps" => {
+                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                                node.sparse.push(NodeValue::JsxProps(value))
+                            }
+                        }
+                        "tableRowPositions" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<TableRowColumnPositionMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::TableRowPositions(value))
+                            }
+                        }
+                        "tableColumnPositions" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<TableRowColumnPositionMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::TableColumnPositions(value))
+                            }
+                        }
+                        "tableRowHeights" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::TableRowHeights(value))
+                            }
+                        }
+                        "tableColumnWidths" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::TableColumnWidths(value))
+                            }
+                        }
+                        "tableMergedCells" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<TableMergedCellMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::TableMergedCells(value))
+                            }
+                        }
+                        "interactiveSlideConfigData" => {
+                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                                node.sparse
+                                    .push(NodeValue::InteractiveSlideConfigData(value))
+                            }
+                        }
+                        "interactiveSlideParticipantData" => {
+                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                                node.sparse
+                                    .push(NodeValue::InteractiveSlideParticipantData(value))
+                            }
+                        }
+                        "flappType" => {
+                            if let Some(value) = map.next_value::<Option<FlappType>>()? {
+                                node.sparse.push(NodeValue::FlappType(value))
+                            }
+                        }
+                        "isEmbeddedPrototype" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsEmbeddedPrototype(value))
+                            }
+                        }
+                        "slideSpeakerNotes" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SlideSpeakerNotes(value))
+                            }
+                        }
+                        "isSkippedSlide" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsSkippedSlide(value))
+                            }
+                        }
+                        "presentationOutlines" => {
+                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                                node.sparse.push(NodeValue::PresentationOutlines(value))
+                            }
+                        }
+                        "themeID" => {
+                            if let Some(value) = map.next_value::<Option<Box<ThemeID>>>()? {
+                                node.sparse.push(NodeValue::ThemeId(value))
+                            }
+                        }
+                        "slideThemeData" => {
+                            if let Some(value) = map.next_value::<Option<Box<SlideThemeData>>>()? {
+                                node.sparse.push(NodeValue::SlideThemeData(value))
+                            }
+                        }
+                        "slideThemeMap" => {
+                            if let Some(value) = map.next_value::<Option<Box<SlideThemeMap>>>()? {
+                                node.sparse.push(NodeValue::SlideThemeMap(value))
+                            }
+                        }
+                        "slideTemplateFileKey" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SlideTemplateFileKey(value))
+                            }
+                        }
                         "slideNumber" => {
-                            node.sparse.push(NodeValue::SlideNumber(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<SlideNumber>>()? {
+                                node.sparse.push(NodeValue::SlideNumber(value))
+                            }
                         }
-                        "slideNumberSeparator" => node
-                            .sparse
-                            .push(NodeValue::SlideNumberSeparator(map.next_value()?)),
-                        "diagramParentId" => node
-                            .sparse
-                            .push(NodeValue::DiagramParentId(map.next_value()?)),
-                        "layoutRoot" => node.sparse.push(NodeValue::LayoutRoot(map.next_value()?)),
-                        "layoutPosition" => node
-                            .sparse
-                            .push(NodeValue::LayoutPosition(map.next_value()?)),
-                        "diagramLayoutRuleType" => node
-                            .sparse
-                            .push(NodeValue::DiagramLayoutRuleType(map.next_value()?)),
-                        "diagramParentIndex" => node
-                            .sparse
-                            .push(NodeValue::DiagramParentIndex(Box::new(map.next_value()?))),
-                        "diagramLayoutPaused" => node
-                            .sparse
-                            .push(NodeValue::DiagramLayoutPaused(map.next_value()?)),
-                        "isPageDivider" => node
-                            .sparse
-                            .push(NodeValue::IsPageDivider(map.next_value()?)),
-                        "internalEnumForTest" => node
-                            .sparse
-                            .push(NodeValue::InternalEnumForTest(map.next_value()?)),
-                        "internalDataForTest" => node
-                            .sparse
-                            .push(NodeValue::InternalDataForTest(map.next_value()?)),
-                        "autoRename" => node.sparse.push(NodeValue::AutoRename(map.next_value()?)),
-                        "autoRenameTag" => node
-                            .sparse
-                            .push(NodeValue::AutoRenameTag(map.next_value()?)),
-                        "backgroundEnabled" => node
-                            .sparse
-                            .push(NodeValue::BackgroundEnabled(map.next_value()?)),
-                        "backgroundEnabledTag" => node
-                            .sparse
-                            .push(NodeValue::BackgroundEnabledTag(map.next_value()?)),
-                        "exportContentsOnly" => node
-                            .sparse
-                            .push(NodeValue::ExportContentsOnly(map.next_value()?)),
-                        "exportContentsOnlyTag" => node
-                            .sparse
-                            .push(NodeValue::ExportContentsOnlyTag(map.next_value()?)),
-                        "miterLimit" => node.sparse.push(NodeValue::MiterLimit(map.next_value()?)),
-                        "miterLimitTag" => node
-                            .sparse
-                            .push(NodeValue::MiterLimitTag(map.next_value()?)),
+                        "slideNumberSeparator" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SlideNumberSeparator(value))
+                            }
+                        }
+                        "diagramParentId" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::DiagramParentId(value))
+                            }
+                        }
+                        "layoutRoot" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::LayoutRoot(value))
+                            }
+                        }
+                        "layoutPosition" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::LayoutPosition(value))
+                            }
+                        }
+                        "diagramLayoutRuleType" => {
+                            if let Some(value) =
+                                map.next_value::<Option<DiagramLayoutRuleType>>()?
+                            {
+                                node.sparse.push(NodeValue::DiagramLayoutRuleType(value))
+                            }
+                        }
+                        "diagramParentIndex" => {
+                            if let Some(value) = map.next_value::<Option<DiagramParentIndex>>()? {
+                                node.sparse
+                                    .push(NodeValue::DiagramParentIndex(Box::new(value)))
+                            }
+                        }
+                        "diagramLayoutPaused" => {
+                            if let Some(value) = map.next_value::<Option<DiagramLayoutPaused>>()? {
+                                node.sparse.push(NodeValue::DiagramLayoutPaused(value))
+                            }
+                        }
+                        "isPageDivider" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsPageDivider(value))
+                            }
+                        }
+                        "internalEnumForTest" => {
+                            if let Some(value) = map.next_value::<Option<InternalEnumForTest>>()? {
+                                node.sparse.push(NodeValue::InternalEnumForTest(value))
+                            }
+                        }
+                        "internalDataForTest" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<InternalDataForTest>>>()?
+                            {
+                                node.sparse.push(NodeValue::InternalDataForTest(value))
+                            }
+                        }
+                        "autoRename" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::AutoRename(value))
+                            }
+                        }
+                        "autoRenameTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::AutoRenameTag(value))
+                            }
+                        }
+                        "backgroundEnabled" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::BackgroundEnabled(value))
+                            }
+                        }
+                        "backgroundEnabledTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::BackgroundEnabledTag(value))
+                            }
+                        }
+                        "exportContentsOnly" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::ExportContentsOnly(value))
+                            }
+                        }
+                        "exportContentsOnlyTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::ExportContentsOnlyTag(value))
+                            }
+                        }
+                        "miterLimit" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::MiterLimit(value))
+                            }
+                        }
+                        "miterLimitTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::MiterLimitTag(value))
+                            }
+                        }
                         "textTracking" => {
-                            node.sparse.push(NodeValue::TextTracking(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::TextTracking(value))
+                            }
                         }
-                        "textTrackingTag" => node
-                            .sparse
-                            .push(NodeValue::TextTrackingTag(map.next_value()?)),
-                        "verticalConstraint" => node
-                            .sparse
-                            .push(NodeValue::VerticalConstraint(map.next_value()?)),
-                        "verticalConstraintTag" => node
-                            .sparse
-                            .push(NodeValue::VerticalConstraintTag(map.next_value()?)),
-                        "exportSettings" => node
-                            .sparse
-                            .push(NodeValue::ExportSettings(map.next_value()?)),
-                        "exportSettingsTag" => node
-                            .sparse
-                            .push(NodeValue::ExportSettingsTag(map.next_value()?)),
-                        "textAutoResize" => node
-                            .sparse
-                            .push(NodeValue::TextAutoResize(map.next_value()?)),
-                        "textAutoResizeTag" => node
-                            .sparse
-                            .push(NodeValue::TextAutoResizeTag(map.next_value()?)),
+                        "textTrackingTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::TextTrackingTag(value))
+                            }
+                        }
+                        "verticalConstraint" => {
+                            if let Some(value) = map.next_value::<Option<ConstraintType>>()? {
+                                node.sparse.push(NodeValue::VerticalConstraint(value))
+                            }
+                        }
+                        "verticalConstraintTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::VerticalConstraintTag(value))
+                            }
+                        }
+                        "exportSettings" => {
+                            if let Some(value) = map.next_value::<Option<Vec<ExportSettings>>>()? {
+                                node.sparse.push(NodeValue::ExportSettings(value))
+                            }
+                        }
+                        "exportSettingsTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::ExportSettingsTag(value))
+                            }
+                        }
+                        "textAutoResize" => {
+                            if let Some(value) = map.next_value::<Option<TextAutoResize>>()? {
+                                node.sparse.push(NodeValue::TextAutoResize(value))
+                            }
+                        }
+                        "textAutoResizeTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::TextAutoResizeTag(value))
+                            }
+                        }
                         "layoutGrids" => {
-                            node.sparse.push(NodeValue::LayoutGrids(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Vec<LayoutGrid>>>()? {
+                                node.sparse.push(NodeValue::LayoutGrids(value))
+                            }
                         }
-                        "layoutGridsTag" => node
-                            .sparse
-                            .push(NodeValue::LayoutGridsTag(map.next_value()?)),
-                        "frameMaskDisabled" => node
-                            .sparse
-                            .push(NodeValue::FrameMaskDisabled(map.next_value()?)),
-                        "frameMaskDisabledTag" => node
-                            .sparse
-                            .push(NodeValue::FrameMaskDisabledTag(map.next_value()?)),
+                        "layoutGridsTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::LayoutGridsTag(value))
+                            }
+                        }
+                        "frameMaskDisabled" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::FrameMaskDisabled(value))
+                            }
+                        }
+                        "frameMaskDisabledTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::FrameMaskDisabledTag(value))
+                            }
+                        }
                         "resizeToFit" => {
-                            node.sparse.push(NodeValue::ResizeToFit(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::ResizeToFit(value))
+                            }
                         }
-                        "resizeToFitTag" => node
-                            .sparse
-                            .push(NodeValue::ResizeToFitTag(map.next_value()?)),
-                        "frameUnits" => node.sparse.push(NodeValue::FrameUnits(map.next_value()?)),
-                        "forPrint" => node.sparse.push(NodeValue::ForPrint(map.next_value()?)),
-                        "booleanOperation" => node
-                            .sparse
-                            .push(NodeValue::BooleanOperation(map.next_value()?)),
-                        "booleanOperationTag" => node
-                            .sparse
-                            .push(NodeValue::BooleanOperationTag(map.next_value()?)),
-                        "handleMirroring" => node
-                            .sparse
-                            .push(NodeValue::HandleMirroring(map.next_value()?)),
-                        "handleMirroringTag" => node
-                            .sparse
-                            .push(NodeValue::HandleMirroringTag(map.next_value()?)),
-                        "count" => node.sparse.push(NodeValue::Count(map.next_value()?)),
-                        "countTag" => node.sparse.push(NodeValue::CountTag(map.next_value()?)),
-                        "starInnerScale" => node
-                            .sparse
-                            .push(NodeValue::StarInnerScale(map.next_value()?)),
-                        "starInnerScaleTag" => node
-                            .sparse
-                            .push(NodeValue::StarInnerScaleTag(map.next_value()?)),
-                        "arcData" => node.sparse.push(NodeValue::ArcData(map.next_value()?)),
-                        "vectorData" => node.sparse.push(NodeValue::VectorData(map.next_value()?)),
-                        "vectorDataTag" => node
-                            .sparse
-                            .push(NodeValue::VectorDataTag(map.next_value()?)),
-                        "vectorOperationVersion" => node
-                            .sparse
-                            .push(NodeValue::VectorOperationVersion(map.next_value()?)),
-                        "textPathStart" => node
-                            .sparse
-                            .push(NodeValue::TextPathStart(map.next_value()?)),
-                        "exportBackgroundDisabled" => node
-                            .sparse
-                            .push(NodeValue::ExportBackgroundDisabled(map.next_value()?)),
-                        "guides" => node.sparse.push(NodeValue::Guides(map.next_value()?)),
+                        "resizeToFitTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::ResizeToFitTag(value))
+                            }
+                        }
+                        "frameUnits" => {
+                            if let Some(value) = map.next_value::<Option<FrameUnits>>()? {
+                                node.sparse.push(NodeValue::FrameUnits(value))
+                            }
+                        }
+                        "forPrint" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::ForPrint(value))
+                            }
+                        }
+                        "booleanOperation" => {
+                            if let Some(value) = map.next_value::<Option<BooleanOperation>>()? {
+                                node.sparse.push(NodeValue::BooleanOperation(value))
+                            }
+                        }
+                        "booleanOperationTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::BooleanOperationTag(value))
+                            }
+                        }
+                        "handleMirroring" => {
+                            if let Some(value) = map.next_value::<Option<VectorMirror>>()? {
+                                node.sparse.push(NodeValue::HandleMirroring(value))
+                            }
+                        }
+                        "handleMirroringTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::HandleMirroringTag(value))
+                            }
+                        }
+                        "count" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::Count(value))
+                            }
+                        }
+                        "countTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::CountTag(value))
+                            }
+                        }
+                        "starInnerScale" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StarInnerScale(value))
+                            }
+                        }
+                        "starInnerScaleTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::StarInnerScaleTag(value))
+                            }
+                        }
+                        "arcData" => {
+                            if let Some(value) = map.next_value::<Option<Box<ArcData>>>()? {
+                                node.sparse.push(NodeValue::ArcData(value))
+                            }
+                        }
+                        "vectorData" => {
+                            if let Some(value) = map.next_value::<Option<Box<VectorData>>>()? {
+                                node.sparse.push(NodeValue::VectorData(value))
+                            }
+                        }
+                        "vectorDataTag" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::VectorDataTag(value))
+                            }
+                        }
+                        "vectorOperationVersion" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::VectorOperationVersion(value))
+                            }
+                        }
+                        "textPathStart" => {
+                            if let Some(value) = map.next_value::<Option<Box<TextPathStart>>>()? {
+                                node.sparse.push(NodeValue::TextPathStart(value))
+                            }
+                        }
+                        "exportBackgroundDisabled" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::ExportBackgroundDisabled(value))
+                            }
+                        }
+                        "guides" => {
+                            if let Some(value) = map.next_value::<Option<Vec<Guide>>>()? {
+                                node.sparse.push(NodeValue::Guides(value))
+                            }
+                        }
                         "internalOnly" => {
-                            node.sparse.push(NodeValue::InternalOnly(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::InternalOnly(value))
+                            }
                         }
-                        "scrollDirection" => node
-                            .sparse
-                            .push(NodeValue::ScrollDirection(map.next_value()?)),
-                        "cornerSmoothing" => node
-                            .sparse
-                            .push(NodeValue::CornerSmoothing(map.next_value()?)),
+                        "scrollDirection" => {
+                            if let Some(value) = map.next_value::<Option<ScrollDirection>>()? {
+                                node.sparse.push(NodeValue::ScrollDirection(value))
+                            }
+                        }
+                        "cornerSmoothing" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::CornerSmoothing(value))
+                            }
+                        }
                         "scrollOffset" => {
-                            node.sparse.push(NodeValue::ScrollOffset(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Vector>>()? {
+                                node.sparse.push(NodeValue::ScrollOffset(value))
+                            }
                         }
-                        "exportTextAsSVGText" => node
-                            .sparse
-                            .push(NodeValue::ExportTextAsSvgText(map.next_value()?)),
-                        "scrollContractedState" => node
-                            .sparse
-                            .push(NodeValue::ScrollContractedState(map.next_value()?)),
-                        "contractedSize" => node
-                            .sparse
-                            .push(NodeValue::ContractedSize(map.next_value()?)),
-                        "fixedChildrenDivider" => node
-                            .sparse
-                            .push(NodeValue::FixedChildrenDivider(map.next_value()?)),
-                        "scrollBehavior" => node
-                            .sparse
-                            .push(NodeValue::ScrollBehavior(map.next_value()?)),
-                        "derivedSymbolDataLayoutVersion" => node
-                            .sparse
-                            .push(NodeValue::DerivedSymbolDataLayoutVersion(map.next_value()?)),
-                        "navigationType" => node
-                            .sparse
-                            .push(NodeValue::NavigationType(map.next_value()?)),
-                        "overlayPositionType" => node
-                            .sparse
-                            .push(NodeValue::OverlayPositionType(map.next_value()?)),
-                        "overlayRelativePosition" => node
-                            .sparse
-                            .push(NodeValue::OverlayRelativePosition(map.next_value()?)),
-                        "overlayBackgroundInteraction" => node
-                            .sparse
-                            .push(NodeValue::OverlayBackgroundInteraction(map.next_value()?)),
-                        "overlayBackgroundAppearance" => node
-                            .sparse
-                            .push(NodeValue::OverlayBackgroundAppearance(map.next_value()?)),
+                        "exportTextAsSVGText" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::ExportTextAsSvgText(value))
+                            }
+                        }
+                        "scrollContractedState" => {
+                            if let Some(value) =
+                                map.next_value::<Option<ScrollContractedState>>()?
+                            {
+                                node.sparse.push(NodeValue::ScrollContractedState(value))
+                            }
+                        }
+                        "contractedSize" => {
+                            if let Some(value) = map.next_value::<Option<Vector>>()? {
+                                node.sparse.push(NodeValue::ContractedSize(value))
+                            }
+                        }
+                        "fixedChildrenDivider" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::FixedChildrenDivider(value))
+                            }
+                        }
+                        "scrollBehavior" => {
+                            if let Some(value) = map.next_value::<Option<ScrollBehavior>>()? {
+                                node.sparse.push(NodeValue::ScrollBehavior(value))
+                            }
+                        }
+                        "derivedSymbolDataLayoutVersion" => {
+                            if let Some(value) = map.next_value::<Option<i32>>()? {
+                                node.sparse
+                                    .push(NodeValue::DerivedSymbolDataLayoutVersion(value))
+                            }
+                        }
+                        "navigationType" => {
+                            if let Some(value) = map.next_value::<Option<NavigationType>>()? {
+                                node.sparse.push(NodeValue::NavigationType(value))
+                            }
+                        }
+                        "overlayPositionType" => {
+                            if let Some(value) = map.next_value::<Option<OverlayPositionType>>()? {
+                                node.sparse.push(NodeValue::OverlayPositionType(value))
+                            }
+                        }
+                        "overlayRelativePosition" => {
+                            if let Some(value) = map.next_value::<Option<Vector>>()? {
+                                node.sparse.push(NodeValue::OverlayRelativePosition(value))
+                            }
+                        }
+                        "overlayBackgroundInteraction" => {
+                            if let Some(value) =
+                                map.next_value::<Option<OverlayBackgroundInteraction>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::OverlayBackgroundInteraction(value))
+                            }
+                        }
+                        "overlayBackgroundAppearance" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<OverlayBackgroundAppearance>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::OverlayBackgroundAppearance(value))
+                            }
+                        }
                         "overrideKey" => {
-                            node.sparse.push(NodeValue::OverrideKey(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::OverrideKey(value))
+                            }
                         }
                         "containerSupportsFillStrokeAndCorners" => {
-                            node.sparse
-                                .push(NodeValue::ContainerSupportsFillStrokeAndCorners(
-                                    map.next_value()?,
-                                ))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::ContainerSupportsFillStrokeAndCorners(value))
+                            }
                         }
-                        "stackCounterSizing" => node
-                            .sparse
-                            .push(NodeValue::StackCounterSizing(map.next_value()?)),
+                        "stackCounterSizing" => {
+                            if let Some(value) = map.next_value::<Option<StackSize>>()? {
+                                node.sparse.push(NodeValue::StackCounterSizing(value))
+                            }
+                        }
                         "containersSupportFillStrokeAndCorners" => {
-                            node.sparse
-                                .push(NodeValue::ContainersSupportFillStrokeAndCorners(
-                                    map.next_value()?,
-                                ))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::ContainersSupportFillStrokeAndCorners(value))
+                            }
                         }
-                        "keyTrigger" => node.sparse.push(NodeValue::KeyTrigger(map.next_value()?)),
-                        "voiceEventPhrase" => node
-                            .sparse
-                            .push(NodeValue::VoiceEventPhrase(map.next_value()?)),
-                        "ancestorPathBeforeDeletion" => node
-                            .sparse
-                            .push(NodeValue::AncestorPathBeforeDeletion(map.next_value()?)),
+                        "keyTrigger" => {
+                            if let Some(value) = map.next_value::<Option<Box<KeyTrigger>>>()? {
+                                node.sparse.push(NodeValue::KeyTrigger(value))
+                            }
+                        }
+                        "voiceEventPhrase" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::VoiceEventPhrase(value))
+                            }
+                        }
+                        "ancestorPathBeforeDeletion" => {
+                            if let Some(value) = map.next_value::<Option<Vec<GUID>>>()? {
+                                node.sparse
+                                    .push(NodeValue::AncestorPathBeforeDeletion(value))
+                            }
+                        }
                         "symbolLinks" => {
-                            node.sparse.push(NodeValue::SymbolLinks(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Vec<SymbolLink>>>()? {
+                                node.sparse.push(NodeValue::SymbolLinks(value))
+                            }
                         }
                         "textListData" => {
-                            node.sparse.push(NodeValue::TextListData(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Box<TextListData>>>()? {
+                                node.sparse.push(NodeValue::TextListData(value))
+                            }
                         }
-                        "detachOpticalSizeFromFontSize" => node
-                            .sparse
-                            .push(NodeValue::DetachOpticalSizeFromFontSize(map.next_value()?)),
+                        "detachOpticalSizeFromFontSize" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::DetachOpticalSizeFromFontSize(value))
+                            }
+                        }
                         "listSpacing" => {
-                            node.sparse.push(NodeValue::ListSpacing(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::ListSpacing(value))
+                            }
                         }
-                        "embedData" => node.sparse.push(NodeValue::EmbedData(map.next_value()?)),
-                        "richMediaData" => node
-                            .sparse
-                            .push(NodeValue::RichMediaData(map.next_value()?)),
-                        "renderedSyncedState" => node
-                            .sparse
-                            .push(NodeValue::RenderedSyncedState(map.next_value()?)),
-                        "simplifyInstancePanels" => node
-                            .sparse
-                            .push(NodeValue::SimplifyInstancePanels(map.next_value()?)),
-                        "accessibleHTMLTag" => node
-                            .sparse
-                            .push(NodeValue::AccessibleHtmlTag(map.next_value()?)),
-                        "ariaRole" => node.sparse.push(NodeValue::AriaRole(map.next_value()?)),
-                        "ariaAttributes" => node
-                            .sparse
-                            .push(NodeValue::AriaAttributes(map.next_value()?)),
-                        "accessibleLabel" => node
-                            .sparse
-                            .push(NodeValue::AccessibleLabel(map.next_value()?)),
-                        "isDecorativeImage" => node
-                            .sparse
-                            .push(NodeValue::IsDecorativeImage(map.next_value()?)),
+                        "embedData" => {
+                            if let Some(value) = map.next_value::<Option<Box<EmbedData>>>()? {
+                                node.sparse.push(NodeValue::EmbedData(value))
+                            }
+                        }
+                        "richMediaData" => {
+                            if let Some(value) = map.next_value::<Option<Box<RichMediaData>>>()? {
+                                node.sparse.push(NodeValue::RichMediaData(value))
+                            }
+                        }
+                        "renderedSyncedState" => {
+                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                                node.sparse.push(NodeValue::RenderedSyncedState(value))
+                            }
+                        }
+                        "simplifyInstancePanels" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::SimplifyInstancePanels(value))
+                            }
+                        }
+                        "accessibleHTMLTag" => {
+                            if let Some(value) = map.next_value::<Option<HTMLTag>>()? {
+                                node.sparse.push(NodeValue::AccessibleHtmlTag(value))
+                            }
+                        }
+                        "ariaRole" => {
+                            if let Some(value) = map.next_value::<Option<ARIARole>>()? {
+                                node.sparse.push(NodeValue::AriaRole(value))
+                            }
+                        }
+                        "ariaAttributes" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<ARIAAttributesMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::AriaAttributes(value))
+                            }
+                        }
+                        "accessibleLabel" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::AccessibleLabel(value))
+                            }
+                        }
+                        "isDecorativeImage" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsDecorativeImage(value))
+                            }
+                        }
                         "variableData" => {
-                            node.sparse.push(NodeValue::VariableData(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Box<VariableData>>>()? {
+                                node.sparse.push(NodeValue::VariableData(value))
+                            }
                         }
-                        "variableConsumptionMap" => node
-                            .sparse
-                            .push(NodeValue::VariableConsumptionMap(map.next_value()?)),
-                        "variableModeBySetMap" => node
-                            .sparse
-                            .push(NodeValue::VariableModeBySetMap(map.next_value()?)),
-                        "variableSetModes" => node
-                            .sparse
-                            .push(NodeValue::VariableSetModes(map.next_value()?)),
-                        "variableSetID" => node
-                            .sparse
-                            .push(NodeValue::VariableSetId(map.next_value()?)),
-                        "variableResolvedType" => node
-                            .sparse
-                            .push(NodeValue::VariableResolvedType(map.next_value()?)),
-                        "variableDataValues" => node
-                            .sparse
-                            .push(NodeValue::VariableDataValues(map.next_value()?)),
-                        "variableTokenName" => node
-                            .sparse
-                            .push(NodeValue::VariableTokenName(map.next_value()?)),
-                        "timingDisplayUnit" => node
-                            .sparse
-                            .push(NodeValue::TimingDisplayUnit(map.next_value()?)),
-                        "variableScopes" => node
-                            .sparse
-                            .push(NodeValue::VariableScopes(map.next_value()?)),
-                        "parameterConsumptionMap" => node
-                            .sparse
-                            .push(NodeValue::ParameterConsumptionMap(map.next_value()?)),
-                        "codeSyntax" => node.sparse.push(NodeValue::CodeSyntax(map.next_value()?)),
+                        "variableConsumptionMap" => {
+                            if let Some(value) = map.next_value::<Option<Box<VariableDataMap>>>()? {
+                                node.sparse.push(NodeValue::VariableConsumptionMap(value))
+                            }
+                        }
+                        "variableModeBySetMap" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<VariableModeBySetMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::VariableModeBySetMap(value))
+                            }
+                        }
+                        "variableSetModes" => {
+                            if let Some(value) = map.next_value::<Option<Vec<VariableSetMode>>>()? {
+                                node.sparse.push(NodeValue::VariableSetModes(value))
+                            }
+                        }
+                        "variableSetID" => {
+                            if let Some(value) = map.next_value::<Option<Box<VariableSetID>>>()? {
+                                node.sparse.push(NodeValue::VariableSetId(value))
+                            }
+                        }
+                        "variableResolvedType" => {
+                            if let Some(value) =
+                                map.next_value::<Option<VariableResolvedDataType>>()?
+                            {
+                                node.sparse.push(NodeValue::VariableResolvedType(value))
+                            }
+                        }
+                        "variableDataValues" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<VariableDataValues>>>()?
+                            {
+                                node.sparse.push(NodeValue::VariableDataValues(value))
+                            }
+                        }
+                        "variableTokenName" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::VariableTokenName(value))
+                            }
+                        }
+                        "timingDisplayUnit" => {
+                            if let Some(value) =
+                                map.next_value::<Option<VariableTimingDisplayUnit>>()?
+                            {
+                                node.sparse.push(NodeValue::TimingDisplayUnit(value))
+                            }
+                        }
+                        "variableScopes" => {
+                            if let Some(value) = map.next_value::<Option<Vec<VariableScope>>>()? {
+                                node.sparse.push(NodeValue::VariableScopes(value))
+                            }
+                        }
+                        "parameterConsumptionMap" => {
+                            if let Some(value) = map.next_value::<Option<Box<VariableDataMap>>>()? {
+                                node.sparse.push(NodeValue::ParameterConsumptionMap(value))
+                            }
+                        }
+                        "codeSyntax" => {
+                            if let Some(value) = map.next_value::<Option<Box<CodeSyntaxMap>>>()? {
+                                node.sparse.push(NodeValue::CodeSyntax(value))
+                            }
+                        }
                         "pasteSource" => {
-                            node.sparse.push(NodeValue::PasteSource(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Box<PasteSource>>>()? {
+                                node.sparse.push(NodeValue::PasteSource(value))
+                            }
                         }
-                        "pageType" => node.sparse.push(NodeValue::PageType(map.next_value()?)),
-                        "strokeBrushGuid" => node
-                            .sparse
-                            .push(NodeValue::StrokeBrushGuid(map.next_value()?)),
-                        "strokeSeed" => node.sparse.push(NodeValue::StrokeSeed(map.next_value()?)),
-                        "variableWidthPoints" => node
-                            .sparse
-                            .push(NodeValue::VariableWidthPoints(map.next_value()?)),
-                        "dynamicStrokeSettings" => node
-                            .sparse
-                            .push(NodeValue::DynamicStrokeSettings(map.next_value()?)),
-                        "scatterStrokeSettings" => node
-                            .sparse
-                            .push(NodeValue::ScatterStrokeSettings(map.next_value()?)),
-                        "stretchStrokeSettings" => node
-                            .sparse
-                            .push(NodeValue::StretchStrokeSettings(map.next_value()?)),
-                        "scatterBrushTransforms" => node
-                            .sparse
-                            .push(NodeValue::ScatterBrushTransforms(map.next_value()?)),
-                        "brushType" => node.sparse.push(NodeValue::BrushType(map.next_value()?)),
-                        "pathTrim" => node.sparse.push(NodeValue::PathTrim(map.next_value()?)),
+                        "pageType" => {
+                            if let Some(value) = map.next_value::<Option<EditorType>>()? {
+                                node.sparse.push(NodeValue::PageType(value))
+                            }
+                        }
+                        "strokeBrushGuid" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::StrokeBrushGuid(value))
+                            }
+                        }
+                        "strokeSeed" => {
+                            if let Some(value) = map.next_value::<Option<u64>>()? {
+                                node.sparse.push(NodeValue::StrokeSeed(value))
+                            }
+                        }
+                        "variableWidthPoints" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<VariableWidthPoint>>>()?
+                            {
+                                node.sparse.push(NodeValue::VariableWidthPoints(value))
+                            }
+                        }
+                        "dynamicStrokeSettings" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<DynamicStrokeSettings>>>()?
+                            {
+                                node.sparse.push(NodeValue::DynamicStrokeSettings(value))
+                            }
+                        }
+                        "scatterStrokeSettings" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<ScatterStrokeSettings>>>()?
+                            {
+                                node.sparse.push(NodeValue::ScatterStrokeSettings(value))
+                            }
+                        }
+                        "stretchStrokeSettings" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<StretchStrokeSettings>>>()?
+                            {
+                                node.sparse.push(NodeValue::StretchStrokeSettings(value))
+                            }
+                        }
+                        "scatterBrushTransforms" => {
+                            if let Some(value) = map.next_value::<Option<Vec<Matrix>>>()? {
+                                node.sparse.push(NodeValue::ScatterBrushTransforms(value))
+                            }
+                        }
+                        "brushType" => {
+                            if let Some(value) = map.next_value::<Option<BrushType>>()? {
+                                node.sparse.push(NodeValue::BrushType(value))
+                            }
+                        }
+                        "pathTrim" => {
+                            if let Some(value) = map.next_value::<Option<Box<OptionalVector>>>()? {
+                                node.sparse.push(NodeValue::PathTrim(value))
+                            }
+                        }
                         "strokeOffset" => {
-                            node.sparse.push(NodeValue::StrokeOffset(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::StrokeOffset(value))
+                            }
                         }
-                        "backingVariableSetId" => node
-                            .sparse
-                            .push(NodeValue::BackingVariableSetId(map.next_value()?)),
-                        "overriddenVariableId" => node
-                            .sparse
-                            .push(NodeValue::OverriddenVariableId(map.next_value()?)),
-                        "backingVariableId" => node
-                            .sparse
-                            .push(NodeValue::BackingVariableId(map.next_value()?)),
-                        "isCollectionExtendable" => node
-                            .sparse
-                            .push(NodeValue::IsCollectionExtendable(map.next_value()?)),
-                        "rootVariableKey" => node
-                            .sparse
-                            .push(NodeValue::RootVariableKey(map.next_value()?)),
-                        "inheritedVariableIds" => node
-                            .sparse
-                            .push(NodeValue::InheritedVariableIds(map.next_value()?)),
-                        "handoffStatusMap" => node
-                            .sparse
-                            .push(NodeValue::HandoffStatusMap(map.next_value()?)),
-                        "agendaPositionMap" => node
-                            .sparse
-                            .push(NodeValue::AgendaPositionMap(map.next_value()?)),
-                        "agendaMetadataMap" => node
-                            .sparse
-                            .push(NodeValue::AgendaMetadataMap(map.next_value()?)),
-                        "migrationStatus" => node
-                            .sparse
-                            .push(NodeValue::MigrationStatus(map.next_value()?)),
-                        "isSoftDeleted" => node
-                            .sparse
-                            .push(NodeValue::IsSoftDeleted(map.next_value()?)),
-                        "editInfo" => node.sparse.push(NodeValue::EditInfo(map.next_value()?)),
+                        "backingVariableSetId" => {
+                            if let Some(value) = map.next_value::<Option<Box<VariableSetID>>>()? {
+                                node.sparse.push(NodeValue::BackingVariableSetId(value))
+                            }
+                        }
+                        "overriddenVariableId" => {
+                            if let Some(value) = map.next_value::<Option<Box<VariableID>>>()? {
+                                node.sparse.push(NodeValue::OverriddenVariableId(value))
+                            }
+                        }
+                        "backingVariableId" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<VariableIdOrVariableOverrideId>>>()?
+                            {
+                                node.sparse.push(NodeValue::BackingVariableId(value))
+                            }
+                        }
+                        "isCollectionExtendable" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsCollectionExtendable(value))
+                            }
+                        }
+                        "rootVariableKey" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::RootVariableKey(value))
+                            }
+                        }
+                        "inheritedVariableIds" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<InheritedVariablesData>>>()?
+                            {
+                                node.sparse.push(NodeValue::InheritedVariableIds(value))
+                            }
+                        }
+                        "handoffStatusMap" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<HandoffStatusMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::HandoffStatusMap(value))
+                            }
+                        }
+                        "agendaPositionMap" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<AgendaPositionMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::AgendaPositionMap(value))
+                            }
+                        }
+                        "agendaMetadataMap" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<AgendaMetadataMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::AgendaMetadataMap(value))
+                            }
+                        }
+                        "migrationStatus" => {
+                            if let Some(value) = map.next_value::<Option<Box<MigrationStatus>>>()? {
+                                node.sparse.push(NodeValue::MigrationStatus(value))
+                            }
+                        }
+                        "isSoftDeleted" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsSoftDeleted(value))
+                            }
+                        }
+                        "editInfo" => {
+                            if let Some(value) = map.next_value::<Option<Box<EditInfo>>>()? {
+                                node.sparse.push(NodeValue::EditInfo(value))
+                            }
+                        }
                         "colorProfile" => {
-                            node.sparse.push(NodeValue::ColorProfile(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<ColorProfile>>()? {
+                                node.sparse.push(NodeValue::ColorProfile(value))
+                            }
                         }
-                        "detachedSymbolId" => node
-                            .sparse
-                            .push(NodeValue::DetachedSymbolId(map.next_value()?)),
-                        "childReadingDirection" => node
-                            .sparse
-                            .push(NodeValue::ChildReadingDirection(map.next_value()?)),
+                        "detachedSymbolId" => {
+                            if let Some(value) = map.next_value::<Option<Box<SymbolId>>>()? {
+                                node.sparse.push(NodeValue::DetachedSymbolId(value))
+                            }
+                        }
+                        "childReadingDirection" => {
+                            if let Some(value) =
+                                map.next_value::<Option<ChildReadingDirection>>()?
+                            {
+                                node.sparse.push(NodeValue::ChildReadingDirection(value))
+                            }
+                        }
                         "readingIndex" => {
-                            node.sparse.push(NodeValue::ReadingIndex(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::ReadingIndex(value))
+                            }
                         }
-                        "documentColorProfile" => node
-                            .sparse
-                            .push(NodeValue::DocumentColorProfile(map.next_value()?)),
-                        "developerRelatedLinks" => node
-                            .sparse
-                            .push(NodeValue::DeveloperRelatedLinks(map.next_value()?)),
-                        "slideActiveThemeLibKey" => node
-                            .sparse
-                            .push(NodeValue::SlideActiveThemeLibKey(map.next_value()?)),
-                        "editScopeInfo" => node
-                            .sparse
-                            .push(NodeValue::EditScopeInfo(map.next_value()?)),
-                        "semanticWeight" => node
-                            .sparse
-                            .push(NodeValue::SemanticWeight(map.next_value()?)),
-                        "semanticItalic" => node
-                            .sparse
-                            .push(NodeValue::SemanticItalic(map.next_value()?)),
-                        "areSlidesManuallyIndented" => node
-                            .sparse
-                            .push(NodeValue::AreSlidesManuallyIndented(map.next_value()?)),
+                        "documentColorProfile" => {
+                            if let Some(value) = map.next_value::<Option<DocumentColorProfile>>()? {
+                                node.sparse.push(NodeValue::DocumentColorProfile(value))
+                            }
+                        }
+                        "developerRelatedLinks" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<DeveloperRelatedLink>>>()?
+                            {
+                                node.sparse.push(NodeValue::DeveloperRelatedLinks(value))
+                            }
+                        }
+                        "slideActiveThemeLibKey" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SlideActiveThemeLibKey(value))
+                            }
+                        }
+                        "editScopeInfo" => {
+                            if let Some(value) = map.next_value::<Option<Box<EditScopeInfo>>>()? {
+                                node.sparse.push(NodeValue::EditScopeInfo(value))
+                            }
+                        }
+                        "semanticWeight" => {
+                            if let Some(value) = map.next_value::<Option<SemanticWeight>>()? {
+                                node.sparse.push(NodeValue::SemanticWeight(value))
+                            }
+                        }
+                        "semanticItalic" => {
+                            if let Some(value) = map.next_value::<Option<SemanticItalic>>()? {
+                                node.sparse.push(NodeValue::SemanticItalic(value))
+                            }
+                        }
+                        "areSlidesManuallyIndented" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::AreSlidesManuallyIndented(value))
+                            }
+                        }
                         "isAuthoredAnimationPlaybackEnabled" => {
-                            node.sparse
-                                .push(NodeValue::IsAuthoredAnimationPlaybackEnabled(
-                                    map.next_value()?,
-                                ))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::IsAuthoredAnimationPlaybackEnabled(value))
+                            }
                         }
-                        "isResponsiveSet" => node
-                            .sparse
-                            .push(NodeValue::IsResponsiveSet(map.next_value()?)),
-                        "derivedBreakpointData" => node
-                            .sparse
-                            .push(NodeValue::DerivedBreakpointData(map.next_value()?)),
-                        "defaultResponsiveSetId" => node
-                            .sparse
-                            .push(NodeValue::DefaultResponsiveSetId(map.next_value()?)),
-                        "isPrimaryBreakpoint" => node
-                            .sparse
-                            .push(NodeValue::IsPrimaryBreakpoint(map.next_value()?)),
-                        "primaryResponsiveNodeId" => node
-                            .sparse
-                            .push(NodeValue::PrimaryResponsiveNodeId(map.next_value()?)),
-                        "multiEditGlueId" => node
-                            .sparse
-                            .push(NodeValue::MultiEditGlueId(map.next_value()?)),
-                        "breakpointMinWidth" => node
-                            .sparse
-                            .push(NodeValue::BreakpointMinWidth(map.next_value()?)),
-                        "isBreakpointInFocus" => node
-                            .sparse
-                            .push(NodeValue::IsBreakpointInFocus(map.next_value()?)),
-                        "responsiveSetSettings" => node
-                            .sparse
-                            .push(NodeValue::ResponsiveSetSettings(map.next_value()?)),
-                        "behaviors" => node.sparse.push(NodeValue::Behaviors(map.next_value()?)),
-                        "sourceCode" => node.sparse.push(NodeValue::SourceCode(map.next_value()?)),
+                        "isResponsiveSet" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsResponsiveSet(value))
+                            }
+                        }
+                        "derivedBreakpointData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<DerivedBreakpointData>>>()?
+                            {
+                                node.sparse.push(NodeValue::DerivedBreakpointData(value))
+                            }
+                        }
+                        "defaultResponsiveSetId" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::DefaultResponsiveSetId(value))
+                            }
+                        }
+                        "isPrimaryBreakpoint" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsPrimaryBreakpoint(value))
+                            }
+                        }
+                        "primaryResponsiveNodeId" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::PrimaryResponsiveNodeId(value))
+                            }
+                        }
+                        "multiEditGlueId" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::MultiEditGlueId(value))
+                            }
+                        }
+                        "breakpointMinWidth" => {
+                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                                node.sparse.push(NodeValue::BreakpointMinWidth(value))
+                            }
+                        }
+                        "isBreakpointInFocus" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsBreakpointInFocus(value))
+                            }
+                        }
+                        "responsiveSetSettings" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<ResponsiveSetSettings>>>()?
+                            {
+                                node.sparse.push(NodeValue::ResponsiveSetSettings(value))
+                            }
+                        }
+                        "behaviors" => {
+                            if let Some(value) = map.next_value::<Option<Box<NodeBehaviors>>>()? {
+                                node.sparse.push(NodeValue::Behaviors(value))
+                            }
+                        }
+                        "sourceCode" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SourceCode(value))
+                            }
+                        }
                         "sourceCodeCollaborativeTextVersion" => {
-                            node.sparse
-                                .push(NodeValue::SourceCodeCollaborativeTextVersion(
-                                    map.next_value()?,
-                                ))
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<CollaborativeTextOpID>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::SourceCodeCollaborativeTextVersion(value))
+                            }
                         }
-                        "collaborativeSourceCode" => node
-                            .sparse
-                            .push(NodeValue::CollaborativeSourceCode(map.next_value()?)),
-                        "belongsToCodeLibraryId" => node
-                            .sparse
-                            .push(NodeValue::BelongsToCodeLibraryId(map.next_value()?)),
-                        "importedCodeFiles" => node
-                            .sparse
-                            .push(NodeValue::ImportedCodeFiles(map.next_value()?)),
-                        "codeFileCanvasNodeId" => node
-                            .sparse
-                            .push(NodeValue::CodeFileCanvasNodeId(map.next_value()?)),
-                        "isEntrypointCodeFile" => node
-                            .sparse
-                            .push(NodeValue::IsEntrypointCodeFile(map.next_value()?)),
-                        "componentOrStateGroupKey" => node
-                            .sparse
-                            .push(NodeValue::ComponentOrStateGroupKey(map.next_value()?)),
-                        "componentOrStateGroupVersion" => node
-                            .sparse
-                            .push(NodeValue::ComponentOrStateGroupVersion(map.next_value()?)),
-                        "sourceCodeLibraryKey" => node
-                            .sparse
-                            .push(NodeValue::SourceCodeLibraryKey(map.next_value()?)),
-                        "sourceCodeLibraryKeys" => node
-                            .sparse
-                            .push(NodeValue::SourceCodeLibraryKeys(map.next_value()?)),
-                        "usedMakeLibraries" => node
-                            .sparse
-                            .push(NodeValue::UsedMakeLibraries(map.next_value()?)),
-                        "attachedCodeSources" => node
-                            .sparse
-                            .push(NodeValue::AttachedCodeSources(map.next_value()?)),
-                        "makeLibraryComponentId" => node
-                            .sparse
-                            .push(NodeValue::MakeLibraryComponentId(map.next_value()?)),
+                        "collaborativeSourceCode" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<CollaborativePlainText>>>()?
+                            {
+                                node.sparse.push(NodeValue::CollaborativeSourceCode(value))
+                            }
+                        }
+                        "belongsToCodeLibraryId" => {
+                            if let Some(value) = map.next_value::<Option<Box<CodeLibraryId>>>()? {
+                                node.sparse.push(NodeValue::BelongsToCodeLibraryId(value))
+                            }
+                        }
+                        "importedCodeFiles" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<ImportedCodeFiles>>>()?
+                            {
+                                node.sparse.push(NodeValue::ImportedCodeFiles(value))
+                            }
+                        }
+                        "codeFileCanvasNodeId" => {
+                            if let Some(value) = map.next_value::<Option<Box<CanvasNodeId>>>()? {
+                                node.sparse.push(NodeValue::CodeFileCanvasNodeId(value))
+                            }
+                        }
+                        "isEntrypointCodeFile" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsEntrypointCodeFile(value))
+                            }
+                        }
+                        "componentOrStateGroupKey" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::ComponentOrStateGroupKey(value))
+                            }
+                        }
+                        "componentOrStateGroupVersion" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse
+                                    .push(NodeValue::ComponentOrStateGroupVersion(value))
+                            }
+                        }
+                        "sourceCodeLibraryKey" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SourceCodeLibraryKey(value))
+                            }
+                        }
+                        "sourceCodeLibraryKeys" => {
+                            if let Some(value) = map.next_value::<Option<Vec<String>>>()? {
+                                node.sparse.push(NodeValue::SourceCodeLibraryKeys(value))
+                            }
+                        }
+                        "usedMakeLibraries" => {
+                            if let Some(value) = map.next_value::<Option<Vec<UsedMakeLibrary>>>()? {
+                                node.sparse.push(NodeValue::UsedMakeLibraries(value))
+                            }
+                        }
+                        "attachedCodeSources" => {
+                            if let Some(value) = map.next_value::<Option<Vec<CodeSource>>>()? {
+                                node.sparse.push(NodeValue::AttachedCodeSources(value))
+                            }
+                        }
+                        "makeLibraryComponentId" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::MakeLibraryComponentId(value))
+                            }
+                        }
                         "shouldHidePreviewForMakeKitCreation" => {
-                            node.sparse
-                                .push(NodeValue::ShouldHidePreviewForMakeKitCreation(
-                                    map.next_value()?,
-                                ))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::ShouldHidePreviewForMakeKitCreation(value))
+                            }
                         }
-                        "isMakeKit" => node.sparse.push(NodeValue::IsMakeKit(map.next_value()?)),
-                        "codePreviewSettings" => node
-                            .sparse
-                            .push(NodeValue::CodePreviewSettings(map.next_value()?)),
-                        "codePreviewState" => node
-                            .sparse
-                            .push(NodeValue::CodePreviewState(map.next_value()?)),
+                        "isMakeKit" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsMakeKit(value))
+                            }
+                        }
+                        "codePreviewSettings" => {
+                            if let Some(value) = map.next_value::<Option<Box<PrototypeDevice>>>()? {
+                                node.sparse.push(NodeValue::CodePreviewSettings(value))
+                            }
+                        }
+                        "codePreviewState" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<CodePreviewState>>>()?
+                            {
+                                node.sparse.push(NodeValue::CodePreviewState(value))
+                            }
+                        }
                         "codeExamples" => {
-                            node.sparse.push(NodeValue::CodeExamples(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Vec<CodeExample>>>()? {
+                                node.sparse.push(NodeValue::CodeExamples(value))
+                            }
                         }
-                        "exportedFromCodeFileId" => node
-                            .sparse
-                            .push(NodeValue::ExportedFromCodeFileId(map.next_value()?)),
-                        "codeExportName" => node
-                            .sparse
-                            .push(NodeValue::CodeExportName(map.next_value()?)),
-                        "codeExportPath" => node
-                            .sparse
-                            .push(NodeValue::CodeExportPath(map.next_value()?)),
-                        "codeComponentDescription" => node
-                            .sparse
-                            .push(NodeValue::CodeComponentDescription(map.next_value()?)),
-                        "backingCodeComponentId" => node
-                            .sparse
-                            .push(NodeValue::BackingCodeComponentId(map.next_value()?)),
-                        "isMainCodeComponent" => node
-                            .sparse
-                            .push(NodeValue::IsMainCodeComponent(map.next_value()?)),
-                        "codeSnapshotState" => node
-                            .sparse
-                            .push(NodeValue::CodeSnapshotState(map.next_value()?)),
+                        "exportedFromCodeFileId" => {
+                            if let Some(value) = map.next_value::<Option<Box<CodeFileId>>>()? {
+                                node.sparse.push(NodeValue::ExportedFromCodeFileId(value))
+                            }
+                        }
+                        "codeExportName" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::CodeExportName(value))
+                            }
+                        }
+                        "codeExportPath" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::CodeExportPath(value))
+                            }
+                        }
+                        "codeComponentDescription" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::CodeComponentDescription(value))
+                            }
+                        }
+                        "backingCodeComponentId" => {
+                            if let Some(value) = map.next_value::<Option<Box<CodeComponentId>>>()? {
+                                node.sparse.push(NodeValue::BackingCodeComponentId(value))
+                            }
+                        }
+                        "isMainCodeComponent" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsMainCodeComponent(value))
+                            }
+                        }
+                        "codeSnapshotState" => {
+                            if let Some(value) = map.next_value::<Option<CodeSnapshotState>>()? {
+                                node.sparse.push(NodeValue::CodeSnapshotState(value))
+                            }
+                        }
                         "chatMessages" => {
-                            node.sparse.push(NodeValue::ChatMessages(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Vec<NodeChatMessage>>>()? {
+                                node.sparse.push(NodeValue::ChatMessages(value))
+                            }
                         }
-                        "chatCompressionState" => node
-                            .sparse
-                            .push(NodeValue::ChatCompressionState(map.next_value()?)),
+                        "chatCompressionState" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<NodeChatCompressionState>>>()?
+                            {
+                                node.sparse.push(NodeValue::ChatCompressionState(value))
+                            }
+                        }
                         "aiChatThread" => {
-                            node.sparse.push(NodeValue::AiChatThread(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Box<AIChatThread>>>()? {
+                                node.sparse.push(NodeValue::AiChatThread(value))
+                            }
                         }
-                        "codeChatMessagesKey" => node
-                            .sparse
-                            .push(NodeValue::CodeChatMessagesKey(map.next_value()?)),
+                        "codeChatMessagesKey" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::CodeChatMessagesKey(value))
+                            }
+                        }
                         "codeSnapshot" => {
-                            node.sparse.push(NodeValue::CodeSnapshot(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Box<CodeSnapshot>>>()? {
+                                node.sparse.push(NodeValue::CodeSnapshot(value))
+                            }
                         }
-                        "codeSnapshotLayers" => node
-                            .sparse
-                            .push(NodeValue::CodeSnapshotLayers(map.next_value()?)),
-                        "nativeCodeSlotId" => node
-                            .sparse
-                            .push(NodeValue::NativeCodeSlotId(map.next_value()?)),
-                        "codeSnapshotInvalidatedAt" => node
-                            .sparse
-                            .push(NodeValue::CodeSnapshotInvalidatedAt(map.next_value()?)),
-                        "isCodeBehavior" => node
-                            .sparse
-                            .push(NodeValue::IsCodeBehavior(map.next_value()?)),
+                        "codeSnapshotLayers" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<CodeSnapshotLayers>>>()?
+                            {
+                                node.sparse.push(NodeValue::CodeSnapshotLayers(value))
+                            }
+                        }
+                        "nativeCodeSlotId" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::NativeCodeSlotId(value))
+                            }
+                        }
+                        "codeSnapshotInvalidatedAt" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse
+                                    .push(NodeValue::CodeSnapshotInvalidatedAt(value))
+                            }
+                        }
+                        "isCodeBehavior" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsCodeBehavior(value))
+                            }
+                        }
                         "autoForkCode" => {
-                            node.sparse.push(NodeValue::AutoForkCode(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::AutoForkCode(value))
+                            }
                         }
-                        "hasBeenManuallyRenamed" => node
-                            .sparse
-                            .push(NodeValue::HasBeenManuallyRenamed(map.next_value()?)),
-                        "codeCreatedFromDesign" => node
-                            .sparse
-                            .push(NodeValue::CodeCreatedFromDesign(map.next_value()?)),
-                        "codeCreatedFromDesignNodeId" => node
-                            .sparse
-                            .push(NodeValue::CodeCreatedFromDesignNodeId(map.next_value()?)),
+                        "hasBeenManuallyRenamed" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::HasBeenManuallyRenamed(value))
+                            }
+                        }
+                        "codeCreatedFromDesign" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::CodeCreatedFromDesign(value))
+                            }
+                        }
+                        "codeCreatedFromDesignNodeId" => {
+                            if let Some(value) = map.next_value::<Option<Box<CanvasNodeId>>>()? {
+                                node.sparse
+                                    .push(NodeValue::CodeCreatedFromDesignNodeId(value))
+                            }
+                        }
                         "imageImports" => {
-                            node.sparse.push(NodeValue::ImageImports(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Box<ImageImportMap>>>()? {
+                                node.sparse.push(NodeValue::ImageImports(value))
+                            }
                         }
-                        "codeObjectType" => node
-                            .sparse
-                            .push(NodeValue::CodeObjectType(map.next_value()?)),
+                        "codeObjectType" => {
+                            if let Some(value) = map.next_value::<Option<CodeObjectType>>()? {
+                                node.sparse.push(NodeValue::CodeObjectType(value))
+                            }
+                        }
                         "codeFilePath" => {
-                            node.sparse.push(NodeValue::CodeFilePath(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::CodeFilePath(value))
+                            }
                         }
-                        "codeBehaviorData" => node
-                            .sparse
-                            .push(NodeValue::CodeBehaviorData(map.next_value()?)),
-                        "codeLibraryFormat" => node
-                            .sparse
-                            .push(NodeValue::CodeLibraryFormat(map.next_value()?)),
-                        "isCodePreviewPlayingOnCanvas" => node
-                            .sparse
-                            .push(NodeValue::IsCodePreviewPlayingOnCanvas(map.next_value()?)),
-                        "codeEmbedInfo" => node
-                            .sparse
-                            .push(NodeValue::CodeEmbedInfo(map.next_value()?)),
-                        "isEmbedCodeLayer" => node
-                            .sparse
-                            .push(NodeValue::IsEmbedCodeLayer(map.next_value()?)),
-                        "codeSourceInfo" => node
-                            .sparse
-                            .push(NodeValue::CodeSourceInfo(map.next_value()?)),
-                        "mimeType" => node.sparse.push(NodeValue::MimeType(map.next_value()?)),
-                        "blobRef" => node.sparse.push(NodeValue::BlobRef(map.next_value()?)),
+                        "codeBehaviorData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<CodeBehaviorData>>>()?
+                            {
+                                node.sparse.push(NodeValue::CodeBehaviorData(value))
+                            }
+                        }
+                        "codeLibraryFormat" => {
+                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                                node.sparse.push(NodeValue::CodeLibraryFormat(value))
+                            }
+                        }
+                        "isCodePreviewPlayingOnCanvas" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::IsCodePreviewPlayingOnCanvas(value))
+                            }
+                        }
+                        "codeEmbedInfo" => {
+                            if let Some(value) = map.next_value::<Option<Box<CodeEmbedInfo>>>()? {
+                                node.sparse.push(NodeValue::CodeEmbedInfo(value))
+                            }
+                        }
+                        "isEmbedCodeLayer" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsEmbedCodeLayer(value))
+                            }
+                        }
+                        "codeSourceInfo" => {
+                            if let Some(value) = map.next_value::<Option<Box<CodeSourceInfo>>>()? {
+                                node.sparse.push(NodeValue::CodeSourceInfo(value))
+                            }
+                        }
+                        "mimeType" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::MimeType(value))
+                            }
+                        }
+                        "blobRef" => {
+                            if let Some(value) = map.next_value::<Option<serde_bytes::ByteBuf>>()? {
+                                node.sparse.push(NodeValue::BlobRef(value))
+                            }
+                        }
                         "cmsSelector" => {
-                            node.sparse.push(NodeValue::CmsSelector(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<Box<CMSSelector>>>()? {
+                                node.sparse.push(NodeValue::CmsSelector(value))
+                            }
                         }
-                        "cmsConsumptionMap" => node
-                            .sparse
-                            .push(NodeValue::CmsConsumptionMap(map.next_value()?)),
-                        "cmsRichTextStyleMap" => node
-                            .sparse
-                            .push(NodeValue::CmsRichTextStyleMap(map.next_value()?)),
-                        "repeaterSymbolId" => node
-                            .sparse
-                            .push(NodeValue::RepeaterSymbolId(map.next_value()?)),
-                        "repeaterCmsOverrideData" => node
-                            .sparse
-                            .push(NodeValue::RepeaterCmsOverrideData(map.next_value()?)),
-                        "repeaterSymbolOverrideData" => node
-                            .sparse
-                            .push(NodeValue::RepeaterSymbolOverrideData(map.next_value()?)),
-                        "repeaterOverrideData" => node
-                            .sparse
-                            .push(NodeValue::RepeaterOverrideData(map.next_value()?)),
-                        "aiEditedNodeChangeFieldNumbers" => node
-                            .sparse
-                            .push(NodeValue::AiEditedNodeChangeFieldNumbers(map.next_value()?)),
-                        "aiEditScopeLabel" => node
-                            .sparse
-                            .push(NodeValue::AiEditScopeLabel(map.next_value()?)),
-                        "firstDraftData" => node
-                            .sparse
-                            .push(NodeValue::FirstDraftData(map.next_value()?)),
-                        "firstDraftKitElementData" => node
-                            .sparse
-                            .push(NodeValue::FirstDraftKitElementData(map.next_value()?)),
-                        "cooperRevertData" => node
-                            .sparse
-                            .push(NodeValue::CooperRevertData(map.next_value()?)),
-                        "cooperTemplateData" => node
-                            .sparse
-                            .push(NodeValue::CooperTemplateData(map.next_value()?)),
-                        "buzzApprovalRequests" => node
-                            .sparse
-                            .push(NodeValue::BuzzApprovalRequests(map.next_value()?)),
-                        "buzzApprovalNodeStatusInfo" => node
-                            .sparse
-                            .push(NodeValue::BuzzApprovalNodeStatusInfo(map.next_value()?)),
-                        "hubFileAttribution" => node
-                            .sparse
-                            .push(NodeValue::HubFileAttribution(map.next_value()?)),
-                        "managedStringData" => node
-                            .sparse
-                            .push(NodeValue::ManagedStringData(map.next_value()?)),
-                        "thumbnailInfo" => node
-                            .sparse
-                            .push(NodeValue::ThumbnailInfo(map.next_value()?)),
-                        "aiCanvasPrompt" => node
-                            .sparse
-                            .push(NodeValue::AiCanvasPrompt(map.next_value()?)),
-                        "backingNodeId" => node
-                            .sparse
-                            .push(NodeValue::BackingNodeId(map.next_value()?)),
-                        "pageStatus" => node.sparse.push(NodeValue::PageStatus(map.next_value()?)),
-                        "motionTransform" => node
-                            .sparse
-                            .push(NodeValue::MotionTransform(map.next_value()?)),
-                        "linkMotionScaleAspectRatio" => node
-                            .sparse
-                            .push(NodeValue::LinkMotionScaleAspectRatio(map.next_value()?)),
-                        "textElementDelayBehaviour" => node
-                            .sparse
-                            .push(NodeValue::TextElementDelayBehaviour(map.next_value()?)),
-                        "timelinePosition" => node
-                            .sparse
-                            .push(NodeValue::TimelinePosition(map.next_value()?)),
-                        "keyframeValue" => node
-                            .sparse
-                            .push(NodeValue::KeyframeValue(map.next_value()?)),
-                        "keyframeValueRef" => node
-                            .sparse
-                            .push(NodeValue::KeyframeValueRef(map.next_value()?)),
-                        "interpolationType" => node
-                            .sparse
-                            .push(NodeValue::InterpolationType(map.next_value()?)),
-                        "bezierHandles" => node
-                            .sparse
-                            .push(NodeValue::BezierHandles(map.next_value()?)),
-                        "easingData" => node.sparse.push(NodeValue::EasingData(map.next_value()?)),
-                        "motionPathBezierHandles" => node
-                            .sparse
-                            .push(NodeValue::MotionPathBezierHandles(map.next_value()?)),
-                        "interpolationColorSpace" => node
-                            .sparse
-                            .push(NodeValue::InterpolationColorSpace(map.next_value()?)),
-                        "interpolationHueMethod" => node
-                            .sparse
-                            .push(NodeValue::InterpolationHueMethod(map.next_value()?)),
-                        "keyframeOperation" => node
-                            .sparse
-                            .push(NodeValue::KeyframeOperation(map.next_value()?)),
-                        "timelinePositionType" => node
-                            .sparse
-                            .push(NodeValue::TimelinePositionType(map.next_value()?)),
-                        "trackLoopMode" => node
-                            .sparse
-                            .push(NodeValue::TrackLoopMode(map.next_value()?)),
-                        "isClip" => node.sparse.push(NodeValue::IsClip(map.next_value()?)),
-                        "clipId" => node.sparse.push(NodeValue::ClipId(map.next_value()?)),
-                        "timelineDuration" => node
-                            .sparse
-                            .push(NodeValue::TimelineDuration(map.next_value()?)),
-                        "timelineKeyframeSnappingFps" => node
-                            .sparse
-                            .push(NodeValue::TimelineKeyframeSnappingFps(map.next_value()?)),
-                        "quantizeTimelinePlayback" => node
-                            .sparse
-                            .push(NodeValue::QuantizeTimelinePlayback(map.next_value()?)),
-                        "timelineOffset" => node
-                            .sparse
-                            .push(NodeValue::TimelineOffset(map.next_value()?)),
-                        "timelineDisabled" => node
-                            .sparse
-                            .push(NodeValue::TimelineDisabled(map.next_value()?)),
-                        "playbackStyle" => node
-                            .sparse
-                            .push(NodeValue::PlaybackStyle(map.next_value()?)),
-                        "timelineDefinitions" => node
-                            .sparse
-                            .push(NodeValue::TimelineDefinitions(map.next_value()?)),
-                        "timelineAssignments" => node
-                            .sparse
-                            .push(NodeValue::TimelineAssignments(map.next_value()?)),
-                        "animationPresets" => node
-                            .sparse
-                            .push(NodeValue::AnimationPresets(map.next_value()?)),
-                        "styleIdsForAnimation" => node
-                            .sparse
-                            .push(NodeValue::StyleIdsForAnimation(map.next_value()?)),
-                        "backingAnimationPresetId" => node
-                            .sparse
-                            .push(NodeValue::BackingAnimationPresetId(map.next_value()?)),
-                        "tools" => node.sparse.push(NodeValue::Tools(map.next_value()?)),
-                        "customEffects" => node
-                            .sparse
-                            .push(NodeValue::CustomEffects(map.next_value()?)),
-                        "transitionOverrides" => node
-                            .sparse
-                            .push(NodeValue::TransitionOverrides(map.next_value()?)),
-                        "useLegacySmartAnimate" => node
-                            .sparse
-                            .push(NodeValue::UseLegacySmartAnimate(map.next_value()?)),
-                        "sourceControlConfig" => node
-                            .sparse
-                            .push(NodeValue::SourceControlConfig(map.next_value()?)),
-                        "makeContentState" => node
-                            .sparse
-                            .push(NodeValue::MakeContentState(map.next_value()?)),
-                        "specBlockType" => node
-                            .sparse
-                            .push(NodeValue::SpecBlockType(map.next_value()?)),
-                        "specBlockContent" => node
-                            .sparse
-                            .push(NodeValue::SpecBlockContent(map.next_value()?)),
-                        "specCodeBlockLanguage" => node
-                            .sparse
-                            .push(NodeValue::SpecCodeBlockLanguage(map.next_value()?)),
-                        "specBlockTableAlignment" => node
-                            .sparse
-                            .push(NodeValue::SpecBlockTableAlignment(map.next_value()?)),
-                        "specBlockTableCellRowSpan" => node
-                            .sparse
-                            .push(NodeValue::SpecBlockTableCellRowSpan(map.next_value()?)),
-                        "specBlockTableCellColumnSpan" => node
-                            .sparse
-                            .push(NodeValue::SpecBlockTableCellColumnSpan(map.next_value()?)),
-                        "specBlockIndentLevel" => node
-                            .sparse
-                            .push(NodeValue::SpecBlockIndentLevel(map.next_value()?)),
-                        "specImageHash" => node
-                            .sparse
-                            .push(NodeValue::SpecImageHash(map.next_value()?)),
-                        "specWidth" => node.sparse.push(NodeValue::SpecWidth(map.next_value()?)),
-                        "specHeight" => node.sparse.push(NodeValue::SpecHeight(map.next_value()?)),
-                        "specBlockTableRowHeights" => node
-                            .sparse
-                            .push(NodeValue::SpecBlockTableRowHeights(map.next_value()?)),
-                        "specBlockTableColumnWidths" => node
-                            .sparse
-                            .push(NodeValue::SpecBlockTableColumnWidths(map.next_value()?)),
+                        "cmsConsumptionMap" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<CMSConsumptionMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::CmsConsumptionMap(value))
+                            }
+                        }
+                        "cmsRichTextStyleMap" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<CMSRichTextStyleMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::CmsRichTextStyleMap(value))
+                            }
+                        }
+                        "repeaterSymbolId" => {
+                            if let Some(value) = map.next_value::<Option<Box<SymbolId>>>()? {
+                                node.sparse.push(NodeValue::RepeaterSymbolId(value))
+                            }
+                        }
+                        "repeaterCmsOverrideData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<RepeaterCmsOverrideData>>>()?
+                            {
+                                node.sparse.push(NodeValue::RepeaterCmsOverrideData(value))
+                            }
+                        }
+                        "repeaterSymbolOverrideData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<RepeaterSymbolOverrideData>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::RepeaterSymbolOverrideData(value))
+                            }
+                        }
+                        "repeaterOverrideData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<RepeaterOverrideData>>>()?
+                            {
+                                node.sparse.push(NodeValue::RepeaterOverrideData(value))
+                            }
+                        }
+                        "aiEditedNodeChangeFieldNumbers" => {
+                            if let Some(value) = map.next_value::<Option<Vec<u32>>>()? {
+                                node.sparse
+                                    .push(NodeValue::AiEditedNodeChangeFieldNumbers(value))
+                            }
+                        }
+                        "aiEditScopeLabel" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::AiEditScopeLabel(value))
+                            }
+                        }
+                        "firstDraftData" => {
+                            if let Some(value) = map.next_value::<Option<Box<FirstDraftData>>>()? {
+                                node.sparse.push(NodeValue::FirstDraftData(value))
+                            }
+                        }
+                        "firstDraftKitElementData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<FirstDraftKitElementData>>>()?
+                            {
+                                node.sparse.push(NodeValue::FirstDraftKitElementData(value))
+                            }
+                        }
+                        "cooperRevertData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<CooperRevertData>>>()?
+                            {
+                                node.sparse.push(NodeValue::CooperRevertData(value))
+                            }
+                        }
+                        "cooperTemplateData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<CooperTemplateData>>>()?
+                            {
+                                node.sparse.push(NodeValue::CooperTemplateData(value))
+                            }
+                        }
+                        "buzzApprovalRequests" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<BuzzApprovalRequests>>>()?
+                            {
+                                node.sparse.push(NodeValue::BuzzApprovalRequests(value))
+                            }
+                        }
+                        "buzzApprovalNodeStatusInfo" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<BuzzApprovalNodeStatusInfo>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::BuzzApprovalNodeStatusInfo(value))
+                            }
+                        }
+                        "hubFileAttribution" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<HubFileAttribution>>>()?
+                            {
+                                node.sparse.push(NodeValue::HubFileAttribution(value))
+                            }
+                        }
+                        "managedStringData" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<ManagedStringData>>>()?
+                            {
+                                node.sparse.push(NodeValue::ManagedStringData(value))
+                            }
+                        }
+                        "thumbnailInfo" => {
+                            if let Some(value) = map.next_value::<Option<Box<ThumbnailInfo>>>()? {
+                                node.sparse.push(NodeValue::ThumbnailInfo(value))
+                            }
+                        }
+                        "aiCanvasPrompt" => {
+                            if let Some(value) = map.next_value::<Option<Box<AiCanvasPrompt>>>()? {
+                                node.sparse.push(NodeValue::AiCanvasPrompt(value))
+                            }
+                        }
+                        "backingNodeId" => {
+                            if let Some(value) = map.next_value::<Option<Box<CanvasNodeId>>>()? {
+                                node.sparse.push(NodeValue::BackingNodeId(value))
+                            }
+                        }
+                        "pageStatus" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::PageStatus(value))
+                            }
+                        }
+                        "motionTransform" => {
+                            if let Some(value) = map.next_value::<Option<Box<TRSSTransform2D>>>()? {
+                                node.sparse.push(NodeValue::MotionTransform(value))
+                            }
+                        }
+                        "linkMotionScaleAspectRatio" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse
+                                    .push(NodeValue::LinkMotionScaleAspectRatio(value))
+                            }
+                        }
+                        "textElementDelayBehaviour" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<TextElementDelayBehaviour>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::TextElementDelayBehaviour(value))
+                            }
+                        }
+                        "timelinePosition" => {
+                            if let Some(value) = map.next_value::<Option<i64>>()? {
+                                node.sparse.push(NodeValue::TimelinePosition(value))
+                            }
+                        }
+                        "keyframeValue" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<KeyframeValueData>>>()?
+                            {
+                                node.sparse.push(NodeValue::KeyframeValue(value))
+                            }
+                        }
+                        "keyframeValueRef" => {
+                            if let Some(value) = map.next_value::<Option<Box<VariableData>>>()? {
+                                node.sparse.push(NodeValue::KeyframeValueRef(value))
+                            }
+                        }
+                        "interpolationType" => {
+                            if let Some(value) = map.next_value::<Option<InterpolationType>>()? {
+                                node.sparse.push(NodeValue::InterpolationType(value))
+                            }
+                        }
+                        "bezierHandles" => {
+                            if let Some(value) = map.next_value::<Option<Box<BezierHandles>>>()? {
+                                node.sparse.push(NodeValue::BezierHandles(value))
+                            }
+                        }
+                        "easingData" => {
+                            if let Some(value) = map.next_value::<Option<Box<EasingData>>>()? {
+                                node.sparse.push(NodeValue::EasingData(value))
+                            }
+                        }
+                        "motionPathBezierHandles" => {
+                            if let Some(value) = map.next_value::<Option<Box<BezierHandles>>>()? {
+                                node.sparse.push(NodeValue::MotionPathBezierHandles(value))
+                            }
+                        }
+                        "interpolationColorSpace" => {
+                            if let Some(value) =
+                                map.next_value::<Option<InterpolationColorSpace>>()?
+                            {
+                                node.sparse.push(NodeValue::InterpolationColorSpace(value))
+                            }
+                        }
+                        "interpolationHueMethod" => {
+                            if let Some(value) =
+                                map.next_value::<Option<InterpolationHueMethod>>()?
+                            {
+                                node.sparse.push(NodeValue::InterpolationHueMethod(value))
+                            }
+                        }
+                        "keyframeOperation" => {
+                            if let Some(value) = map.next_value::<Option<KeyframeOperation>>()? {
+                                node.sparse.push(NodeValue::KeyframeOperation(value))
+                            }
+                        }
+                        "timelinePositionType" => {
+                            if let Some(value) = map.next_value::<Option<TimelinePositionType>>()? {
+                                node.sparse.push(NodeValue::TimelinePositionType(value))
+                            }
+                        }
+                        "trackLoopMode" => {
+                            if let Some(value) = map.next_value::<Option<TrackLoopMode>>()? {
+                                node.sparse.push(NodeValue::TrackLoopMode(value))
+                            }
+                        }
+                        "isClip" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::IsClip(value))
+                            }
+                        }
+                        "clipId" => {
+                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                                node.sparse.push(NodeValue::ClipId(value))
+                            }
+                        }
+                        "timelineDuration" => {
+                            if let Some(value) = map.next_value::<Option<u64>>()? {
+                                node.sparse.push(NodeValue::TimelineDuration(value))
+                            }
+                        }
+                        "timelineKeyframeSnappingFps" => {
+                            if let Some(value) = map.next_value::<Option<Box<FrameRate>>>()? {
+                                node.sparse
+                                    .push(NodeValue::TimelineKeyframeSnappingFps(value))
+                            }
+                        }
+                        "quantizeTimelinePlayback" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::QuantizeTimelinePlayback(value))
+                            }
+                        }
+                        "timelineOffset" => {
+                            if let Some(value) = map.next_value::<Option<i64>>()? {
+                                node.sparse.push(NodeValue::TimelineOffset(value))
+                            }
+                        }
+                        "timelineDisabled" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::TimelineDisabled(value))
+                            }
+                        }
+                        "playbackStyle" => {
+                            if let Some(value) = map.next_value::<Option<PlaybackStyle>>()? {
+                                node.sparse.push(NodeValue::PlaybackStyle(value))
+                            }
+                        }
+                        "timelineDefinitions" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<TimelineDefinitionsMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::TimelineDefinitions(value))
+                            }
+                        }
+                        "timelineAssignments" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<TimelineAssignmentsMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::TimelineAssignments(value))
+                            }
+                        }
+                        "animationPresets" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<AnimationPresets>>>()?
+                            {
+                                node.sparse.push(NodeValue::AnimationPresets(value))
+                            }
+                        }
+                        "styleIdsForAnimation" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<StyleIdForAnimation>>>()?
+                            {
+                                node.sparse.push(NodeValue::StyleIdsForAnimation(value))
+                            }
+                        }
+                        "backingAnimationPresetId" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<AnimationPresetId>>>()?
+                            {
+                                node.sparse.push(NodeValue::BackingAnimationPresetId(value))
+                            }
+                        }
+                        "tools" => {
+                            if let Some(value) = map.next_value::<Option<Box<Tools>>>()? {
+                                node.sparse.push(NodeValue::Tools(value))
+                            }
+                        }
+                        "customEffects" => {
+                            if let Some(value) = map.next_value::<Option<Box<CustomEffects>>>()? {
+                                node.sparse.push(NodeValue::CustomEffects(value))
+                            }
+                        }
+                        "transitionOverrides" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<TransitionOverrideData>>>()?
+                            {
+                                node.sparse.push(NodeValue::TransitionOverrides(value))
+                            }
+                        }
+                        "useLegacySmartAnimate" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::UseLegacySmartAnimate(value))
+                            }
+                        }
+                        "sourceControlConfig" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<SourceControlConfig>>>()?
+                            {
+                                node.sparse.push(NodeValue::SourceControlConfig(value))
+                            }
+                        }
+                        "makeContentState" => {
+                            if let Some(value) = map.next_value::<Option<MakeContentState>>()? {
+                                node.sparse.push(NodeValue::MakeContentState(value))
+                            }
+                        }
+                        "specBlockType" => {
+                            if let Some(value) = map.next_value::<Option<SpecBlockType>>()? {
+                                node.sparse.push(NodeValue::SpecBlockType(value))
+                            }
+                        }
+                        "specBlockContent" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<CollaborativePlainText>>>()?
+                            {
+                                node.sparse.push(NodeValue::SpecBlockContent(value))
+                            }
+                        }
+                        "specCodeBlockLanguage" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SpecCodeBlockLanguage(value))
+                            }
+                        }
+                        "specBlockTableAlignment" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SpecBlockTableAlignment(value))
+                            }
+                        }
+                        "specBlockTableCellRowSpan" => {
+                            if let Some(value) = map.next_value::<Option<i32>>()? {
+                                node.sparse
+                                    .push(NodeValue::SpecBlockTableCellRowSpan(value))
+                            }
+                        }
+                        "specBlockTableCellColumnSpan" => {
+                            if let Some(value) = map.next_value::<Option<i32>>()? {
+                                node.sparse
+                                    .push(NodeValue::SpecBlockTableCellColumnSpan(value))
+                            }
+                        }
+                        "specBlockIndentLevel" => {
+                            if let Some(value) = map.next_value::<Option<i32>>()? {
+                                node.sparse.push(NodeValue::SpecBlockIndentLevel(value))
+                            }
+                        }
+                        "specImageHash" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SpecImageHash(value))
+                            }
+                        }
+                        "specWidth" => {
+                            if let Some(value) = map.next_value::<Option<i32>>()? {
+                                node.sparse.push(NodeValue::SpecWidth(value))
+                            }
+                        }
+                        "specHeight" => {
+                            if let Some(value) = map.next_value::<Option<i32>>()? {
+                                node.sparse.push(NodeValue::SpecHeight(value))
+                            }
+                        }
+                        "specBlockTableRowHeights" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
+                            {
+                                node.sparse.push(NodeValue::SpecBlockTableRowHeights(value))
+                            }
+                        }
+                        "specBlockTableColumnWidths" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
+                            {
+                                node.sparse
+                                    .push(NodeValue::SpecBlockTableColumnWidths(value))
+                            }
+                        }
                         "specEmbedUrl" => {
-                            node.sparse.push(NodeValue::SpecEmbedUrl(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::SpecEmbedUrl(value))
+                            }
                         }
-                        "specCanvasScrollEnabled" => node
-                            .sparse
-                            .push(NodeValue::SpecCanvasScrollEnabled(map.next_value()?)),
-                        "previewRasterSnapshot" => node
-                            .sparse
-                            .push(NodeValue::PreviewRasterSnapshot(map.next_value()?)),
+                        "specCanvasScrollEnabled" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::SpecCanvasScrollEnabled(value))
+                            }
+                        }
+                        "previewRasterSnapshot" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<PreviewRasterSnapshot>>>()?
+                            {
+                                node.sparse.push(NodeValue::PreviewRasterSnapshot(value))
+                            }
+                        }
                         "placeholder" => {
-                            node.sparse.push(NodeValue::Placeholder(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::Placeholder(value))
+                            }
                         }
-                        "placeholderClientLifecycleId" => node
-                            .sparse
-                            .push(NodeValue::PlaceholderClientLifecycleId(map.next_value()?)),
-                        "placeholderInvalidateAt" => node
-                            .sparse
-                            .push(NodeValue::PlaceholderInvalidateAt(map.next_value()?)),
-                        "behaviorAttachments" => node
-                            .sparse
-                            .push(NodeValue::BehaviorAttachments(map.next_value()?)),
-                        "disableJitDst" => node
-                            .sparse
-                            .push(NodeValue::DisableJitDst(map.next_value()?)),
-                        "customToolArtifactRef" => node
-                            .sparse
-                            .push(NodeValue::CustomToolArtifactRef(map.next_value()?)),
-                        "weaveConnection" => node
-                            .sparse
-                            .push(NodeValue::WeaveConnection(map.next_value()?)),
-                        "weaveLayerConnections" => node
-                            .sparse
-                            .push(NodeValue::WeaveLayerConnections(map.next_value()?)),
+                        "placeholderClientLifecycleId" => {
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse
+                                    .push(NodeValue::PlaceholderClientLifecycleId(value))
+                            }
+                        }
+                        "placeholderInvalidateAt" => {
+                            if let Some(value) = map.next_value::<Option<i32>>()? {
+                                node.sparse.push(NodeValue::PlaceholderInvalidateAt(value))
+                            }
+                        }
+                        "behaviorAttachments" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<BehaviorAttachment>>>()?
+                            {
+                                node.sparse.push(NodeValue::BehaviorAttachments(value))
+                            }
+                        }
+                        "disableJitDst" => {
+                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                                node.sparse.push(NodeValue::DisableJitDst(value))
+                            }
+                        }
+                        "customToolArtifactRef" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Box<CustomToolArtifactRef>>>()?
+                            {
+                                node.sparse.push(NodeValue::CustomToolArtifactRef(value))
+                            }
+                        }
+                        "weaveConnection" => {
+                            if let Some(value) = map.next_value::<Option<Box<WeaveConnection>>>()? {
+                                node.sparse.push(NodeValue::WeaveConnection(value))
+                            }
+                        }
+                        "weaveLayerConnections" => {
+                            if let Some(value) =
+                                map.next_value::<Option<Vec<WeaveLayerConnection>>>()?
+                            {
+                                node.sparse.push(NodeValue::WeaveLayerConnections(value))
+                            }
+                        }
                         "weaveLayerId" => {
-                            node.sparse.push(NodeValue::WeaveLayerId(map.next_value()?))
+                            if let Some(value) = map.next_value::<Option<String>>()? {
+                                node.sparse.push(NodeValue::WeaveLayerId(value))
+                            }
                         }
                         _ => {
                             map.next_value::<serde::de::IgnoredAny>()?;
