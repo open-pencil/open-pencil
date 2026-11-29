@@ -124,26 +124,27 @@ for (const horizontal of CONSTRAINTS) {
       const changes = layerInResizedInstance({ horizontal, instance, saved: { size: instance } })
       expect(placedLayer(changes)).toEqual({ x: 0, y: 0, width: instance.x, height: instance.y })
     })
-
-    test(`a saved size without a transform keeps a turned bottom line on the bottom edge (${horizontal}, ${instance.x})`, () => {
-      const changes = layerInResizedInstance({
-        horizontal,
-        vertical: 'MAX',
-        instance,
-        saved: { size: { x: 1, y: instance.x } },
-        layer: { size: { x: 1, y: SYMBOL_SIZE.x }, transform: lineTurnedAlongXAt(0, SYMBOL_SIZE.y) }
-      })
-      expect(turnedLayer(changes)).toEqual({
-        origin: { x: 0, y: instance.y },
-        rotation: -90,
-        width: 1,
-        height: instance.x
-      })
-    })
   }
 }
 
-test('a saved size without a transform keeps a bottom pinned layer on the bottom edge', () => {
+test('a saved size without a transform keeps a turned line where the symbol put it', () => {
+  const instance = { x: 2560, y: 1440 }
+  const changes = layerInResizedInstance({
+    horizontal: 'STRETCH',
+    vertical: 'MAX',
+    instance,
+    saved: { size: { x: 1, y: instance.x } },
+    layer: { size: { x: 1, y: SYMBOL_SIZE.x }, transform: lineTurnedAlongXAt(0, SYMBOL_SIZE.y) }
+  })
+  expect(turnedLayer(changes)).toEqual({
+    origin: { x: 0, y: SYMBOL_SIZE.y },
+    rotation: -90,
+    width: 1,
+    height: instance.x
+  })
+})
+
+test('a saved size without a transform keeps a bottom pinned layer where the symbol put it', () => {
   const instance = { x: 2560, y: 1000 }
   const changes = layerInResizedInstance({
     horizontal: 'STRETCH',
@@ -152,20 +153,20 @@ test('a saved size without a transform keeps a bottom pinned layer on the bottom
     saved: { size: { x: 2560, y: 1 } },
     layer: { size: { x: 1920, y: 1 }, transform: at(0, 1079) }
   })
-  expect(placedLayer(changes)).toEqual({ x: 0, y: 999, width: 2560, height: 1 })
+  expect(placedLayer(changes)).toEqual({ x: 0, y: 1079, width: 2560, height: 1 })
 })
 
-test('a saved size without a transform keeps a centered layer centered at that size', () => {
+test('a saved size without a transform keeps a centered layer where the symbol put it', () => {
   const changes = layerInResizedInstance({
     horizontal: 'CENTER',
     instance: { x: 2560, y: 1440 },
     saved: { size: { x: 600, y: 1440 } },
     layer: { size: { x: 400, y: 1080 }, transform: at(760, 0) }
   })
-  expect(placedLayer(changes)).toEqual({ x: 980, y: 0, width: 600, height: 1440 })
+  expect(placedLayer(changes)).toEqual({ x: 760, y: 0, width: 600, height: 1440 })
 })
 
-test('a saved size without a transform reruns the constraint under a frame only its saved size grew', () => {
+test('a saved size without a transform keeps the position under a frame only its saved size grew', () => {
   const instance = { x: 2560, y: 1440 }
   const changes = layerInResizedInstance({
     horizontal: 'CENTER',
@@ -174,22 +175,7 @@ test('a saved size without a transform reruns the constraint under a frame only 
     layer: { size: { x: 400, y: 1080 }, transform: at(760, 0) },
     frame: { horizontalConstraint: 'MIN', verticalConstraint: 'MIN' }
   })
-  expect(placedLayer(changes)).toEqual({ x: 980, y: 0, width: 600, height: 1440 })
-})
-
-test('a saved size without a transform keeps the position under a frame that kept its size', () => {
-  const changes = layerInResizedInstance({
-    horizontal: 'CENTER',
-    instance: { x: 2560, y: 1440 },
-    saved: null,
-    layer: { size: { x: 400, y: 1080 }, transform: at(760, 0) },
-    frame: { horizontalConstraint: 'MIN', verticalConstraint: 'MIN' }
-  })
-  const instanceRecord = changes[changes.length - 1]
-  instanceRecord.derivedSymbolData = [
-    { guidPath: { guids: [guid(3), guid(4)] }, size: { x: 600, y: 1080 } }
-  ]
-  expect(placedLayer(changes)).toEqual({ x: 760, y: 0, width: 600, height: 1080 })
+  expect(placedLayer(changes)).toEqual({ x: 760, y: 0, width: 600, height: 1440 })
 })
 
 test('a saved size without a transform keeps an auto layout child where the symbol put it', () => {
@@ -256,6 +242,7 @@ test('without saved bounds the constraint places the layer', () => {
   })
   expect(placedLayer(changes)).toEqual({ x: 320, y: 0, width: 1920, height: 1440 })
 })
+
 test('a saved size without a transform keeps the position through nested resized instances', () => {
   const inner = { x: 2560, y: 1440 }
   const outer = { x: 3840, y: 2160 }

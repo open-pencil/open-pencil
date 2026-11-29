@@ -7,7 +7,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { declareVariableBindingUnits } from '../bindings/variables'
 import { applyDerivedEntry } from '../derived-symbol-data'
 import type { PropertyLayer } from '../layers'
-import { parentResized, transformForSavedSize, type PlacementsBeforeResize } from '../resize'
+import type { PreConstraintTransforms } from '../resize'
 import {
   parentIdOf,
   recordMatches,
@@ -215,7 +215,7 @@ export function applyDerivedBounds(
   context: ClaimContext,
   owner: InstanceOccurrence,
   source: NodeChange,
-  placements: PlacementsBeforeResize
+  preConstraint: PreConstraintTransforms
 ): void {
   if (!context.options.derivedBounds) {
     return
@@ -240,11 +240,11 @@ export function applyDerivedBounds(
       sizedWithoutTransform.add(target)
     }
   }
-  // Figma often saves a resized layer's size without its transform even when the resize moved it.
+  // Figma omits a derived record's transform when the layer did not move from the level below.
   for (const target of sizedWithoutTransform) {
-    const placement = placements.get(target)
-    if (placement && !savedTransform.has(target) && parentResized(placement)) {
-      target.properties.transform = transformForSavedSize(target, placement)
+    const transform = preConstraint.get(target)
+    if (transform && !savedTransform.has(target)) {
+      target.properties.transform = structuredClone(transform)
     }
   }
 }
