@@ -119,7 +119,6 @@
     {
       "identifier": "fs:allow-exists",
       "allow": [
-        { "path": "**" },
         { "path": "$HOME/.pi/agent/auth.json" },
         { "path": "$HOME/Library/Application Support/OpenPencil/mcp.json" },
         { "path": "$LOCALDATA/OpenPencil/mcp.json" },

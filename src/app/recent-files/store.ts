@@ -1,6 +1,5 @@
-import { exists } from '@tauri-apps/plugin-fs'
+import { invoke } from '@tauri-apps/api/core'
 import { useLocalStorage } from '@vueuse/core'
-import { compact } from 'es-toolkit'
 import { basename } from 'pathe'
 import * as v from 'valibot'
 import { computed } from 'vue'
@@ -186,21 +185,34 @@ export function forgetRecentStorageProfile(providerId: StorageProviderID, profil
   )
 }
 
-/** Forgets files on this device that no longer exist; a path that cannot be checked is kept. */
+/** An entry as it was when checked: one opened or saved again since then is a new version. */
+function entryVersion(document: RecentDocument): string {
+  return `${document.id}\0${document.updatedAt}`
+}
+
+/**
+ * Forgets files on this device that the system says are gone. A path it cannot look up for another
+ * reason is kept, and so is an entry opened or saved again while the check ran.
+ */
 export async function forgetMissingRecentFiles(): Promise<void> {
   if (!isTauri()) return
-  const local = recentDocuments.value.filter((document) => document.kind === 'local')
-  const missing = new Set(
-    compact(
-      await Promise.all(
-        local.map(async (document) =>
-          (await exists(document.path).catch(() => true)) ? null : document.id
-        )
-      )
-    )
+  const checked = recentDocuments.value.filter((document) => document.kind === 'local')
+  if (checked.length === 0) return
+  let missingPaths: string[]
+  try {
+    missingPaths = await invoke<string[]>('missing_recent_files', {
+      paths: checked.map((document) => document.path)
+    })
+  } catch (error) {
+    console.warn('[Recent files] Could not check for missing files', error)
+    return
+  }
+  const missing = new Set(missingPaths)
+  const gone = new Set(checked.filter((document) => missing.has(document.path)).map(entryVersion))
+  if (gone.size === 0) return
+  recentDocuments.value = recentDocuments.value.filter(
+    (document) => !gone.has(entryVersion(document))
   )
-  if (missing.size === 0) return
-  recentDocuments.value = recentDocuments.value.filter((document) => !missing.has(document.id))
 }
 
 export async function clearRecentFiles(): Promise<void> {

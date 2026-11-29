@@ -119,9 +119,8 @@ describe('recent documents', () => {
     expect(legacy.map(recentDocumentKind)).toEqual(['board', 'design', 'design'])
   })
 
-  test('forgets files that no longer exist and keeps ones it cannot check', async () => {
+  test('forgets files the system reports missing', async () => {
     rememberRecentFile('/tmp/deleted.fig', 'design')
-    rememberRecentFile('/tmp/unreadable.fig', 'design')
     rememberRecentFile('/tmp/kept.fig', 'design')
     rememberRecentStorageDocument(
       { providerId: 's3-compatible', documentId: 'remote-1' },
@@ -129,18 +128,41 @@ describe('recent documents', () => {
       'design'
     )
     await mockTauriIPC((cmd, args) => {
-      expect(cmd).toBe('plugin:fs|exists')
-      const { path } = args as { path: string }
-      if (path === '/tmp/unreadable.fig') throw new Error('forbidden path')
-      return path !== '/tmp/deleted.fig'
+      expect(cmd).toBe('missing_recent_files')
+      expect(args).toEqual({ paths: ['/tmp/kept.fig', '/tmp/deleted.fig'] })
+      return ['/tmp/deleted.fig']
     })
 
     await forgetMissingRecentFiles()
 
     expect(recentFiles.value.map((document) => document.name)).toEqual([
       'Remote design',
-      'kept.fig',
-      'unreadable.fig'
+      'kept.fig'
     ])
+  })
+
+  test('keeps a file opened again while it was checked', async () => {
+    rememberRecentFile('/tmp/restored.fig', 'design')
+    const checked = recentDocuments.value[0]
+    await mockTauriIPC(() => {
+      // Saved again under the same path while the check ran.
+      recentDocuments.value = [{ ...checked, updatedAt: '2099-01-01T00:00:00.000Z' }]
+      return ['/tmp/restored.fig']
+    })
+
+    await forgetMissingRecentFiles()
+
+    expect(recentFiles.value.map((document) => document.name)).toEqual(['restored.fig'])
+  })
+
+  test('keeps every file when the check fails', async () => {
+    rememberRecentFile('/tmp/kept.fig', 'design')
+    await mockTauriIPC(() => {
+      throw new Error('check failed')
+    })
+
+    await forgetMissingRecentFiles()
+
+    expect(recentFiles.value.map((document) => document.name)).toEqual(['kept.fig'])
   })
 })
