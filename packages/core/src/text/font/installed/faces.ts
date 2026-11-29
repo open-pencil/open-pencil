@@ -34,6 +34,7 @@ const NORMAL_WIDTH = 5
 const SELECTION_ITALIC = 1
 const SELECTION_OBLIQUE = 1 << 9
 const HEAD_MAC_STYLE = 44
+const MAC_STYLE_BOLD = 1
 const MAC_STYLE_ITALIC = 1 << 1
 
 /** A named instance of a variable font: its name, and its `wght` value or the face's weight. */
@@ -85,7 +86,9 @@ export function describeInstalledFace(data: ArrayBuffer): InstalledFaceTraits | 
   const selection = uint16At(os2, OS2_SELECTION, 0)
   const macStyle = uint16At(fontTableView(data, 'head'), HEAD_MAC_STYLE, 0)
   const weightAxis = fontAxes(data)?.find((axis) => axis.tag === 'wght')
-  const weight = uint16At(os2, OS2_WEIGHT, 400)
+  // A font without an `OS/2` table, as old Mac fonts such as Courier are, gives its weight only
+  // by `head`'s bold bit, which is how the platform's font lists read it.
+  const weight = uint16At(os2, OS2_WEIGHT, (macStyle & MAC_STYLE_BOLD) !== 0 ? 700 : 400)
   return {
     family: names.family,
     style: names.style,

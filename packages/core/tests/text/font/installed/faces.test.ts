@@ -12,6 +12,8 @@ import {
   isInstalledFaceStyle,
   type InstalledFace
 } from '#core/text/font/installed/faces'
+import { memoryFontReader, readSfntFaces, readTableSubset } from '#core/text/font/installed/sfnt'
+import { fontTableView } from '#core/text/font/variation'
 
 type TestFace = InstalledFace<string>
 
@@ -105,6 +107,17 @@ describe('describeInstalledFace', () => {
   async function describe_(path: string) {
     return describeInstalledFace((await readFile(path)).buffer)
   }
+
+  test("takes the weight of a font without an OS/2 table from head's bold bit", async () => {
+    const reader = memoryFontReader(new Uint8Array(await readFile(FONT_FIXTURES.interSemiBold)))
+    const [face] = await readSfntFaces(reader)
+    const font = await readTableSubset(reader, face, ['name', 'head'])
+    const head = font && fontTableView(font, 'head')
+    if (!font || !head) throw new Error('the fixture has name and head tables')
+    expect(describeInstalledFace(font)?.weight).toBe(400)
+    head.setUint16(44, head.getUint16(44) | 1)
+    expect(describeInstalledFace(font)?.weight).toBe(700)
+  })
 
   test("reads a face's names, weight, and variation axis from its font", async () => {
     const variable = await describe_(FONT_FIXTURES.interVariable)
