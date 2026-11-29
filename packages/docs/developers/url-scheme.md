@@ -31,30 +31,27 @@ On macOS the scheme belongs to the installed app bundle, so links reach an insta
 
 ## Embedding the web app
 
-A page that frames the web app can open a document in it and keep the file itself, through the messages of [`@open-pencil/embed`](https://github.com/open-pencil/open-pencil/tree/master/packages/embed). OpenPencil Cloud's editor pages refuse framing, so this works with a build of the web app you serve yourself, such as the `dist/` of `bun run build`. The page attaches the frame, connects, and only then gives the frame an address naming the page's own origin, so it listens before the frame loads:
+A page that frames the web app can open a document in it and keep the file itself, through [`@open-pencil/embed`](https://github.com/open-pencil/open-pencil/tree/master/packages/embed). OpenPencil Cloud's editor pages refuse framing, so this works with a build of the web app you serve yourself, such as the `dist/` of `bun run build`. `embedOpenPencil` puts the frame in place of an element, names the page's origin in the frame's address as `embedder`, and resolves once the frame answers:
 
 ```ts
-import { connectOpenPencilFrame } from '@open-pencil/embed'
+import { embedOpenPencil } from '@open-pencil/embed'
 
-const iframe = document.createElement('iframe')
-document.body.append(iframe)
-const frame = connectOpenPencilFrame(iframe, {
-  origin: 'https://design.example.com',
+const editor = await embedOpenPencil('#editor', 'https://design.example.com/', {
   save: async ({ file }) => {
     const response = await fetch('/designs/42', { method: 'PUT', body: file })
     if (!response.ok) throw new Error(`The design was not stored (${response.status})`)
     return {}
   }
 })
-iframe.src = `https://design.example.com/?embedder=${encodeURIComponent(location.origin)}`
 
-await frame.ready
-await frame.open(file, { save: true })
-frame.on('edited', ({ edited }) => showUnsavedBadge(edited))
+await editor.open(file, { save: true })
+editor.on('edited', ({ edited }) => showUnsavedBadge(edited))
 ```
+
+A page with a frame of its own connects with `connectOpenPencil(iframe, { save })` instead, with `?embedder=<its origin>` in the frame's address.
 
 `embedder` must be an `http:` or `https:` origin with nothing after it; anything else, including `*`, is ignored. The app then reads messages only from its parent frame and only from that origin, and posts only to that origin.
 
 `open(file, { save: true })` opens the file in a tab and makes the page its home: saving it, from the menu, the keyboard, autosave, or before the tab closes, calls the page's `save` with a `.fig` file, and the document counts as saved only once `save` returns. A `save` that throws leaves the document unsaved, and the person is told the save failed. Without `save: true` the document saves as a file opened in the browser does. `export()` answers the open document as a `.fig` file and counts it saved, as a download does. The app says `edited` each time the document's edits become, or stop being, unsaved.
 
-A Cloud embed (`/embed/share/<id>` and `/embed/community/<id>`) with `?embedder=` speaks the same protocol: it says `ready` and `opened`, and refuses `open` and `export`, since it only shows the document.
+A Cloud embed (`/embed/share/<id>` and `/embed/community/<id>`) with `?embedder=` speaks the same protocol: `connectOpenPencil` connects to it, it says `opened` once its document shows, and it refuses `open` and `export`, since it only shows the document.

@@ -1,6 +1,6 @@
 # Embed
 
-The messages between an OpenPencil frame and the page around it. The self-hosted web app (`src/app/document/io/embedder.ts`) and Cloud embeds (`src/views/embed/EmbedView.vue`) speak the same protocol through this package, and host pages connect with `connectOpenPencilFrame`.
+The messages between an OpenPencil frame and the page around it. The self-hosted web app (`src/app/document/io/embedder.ts`) and Cloud embeds (`src/views/embed/EmbedView.vue`) speak the same protocol through this package, and host pages connect with `embedOpenPencil` or `connectOpenPencil`.
 
 - The package depends on `@open-pencil/std` and Valibot only, never Vue or app code, so a host page installs nothing else (`packages/embed/package.json`).
 - Every method and event is declared once in `src/protocol.ts`, with Valibot schemas both sides check: a request's arguments where it is answered, its answer where it was asked, and an event where it is heard. A new message goes there, never into one side (`packages/embed/tests/port.test.ts`).

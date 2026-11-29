@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { ref } from 'vue'
 
-import { connectOpenPencilFrame } from '@open-pencil/embed'
+import { connectOpenPencil } from '@open-pencil/embed'
 import { createDeferred } from '@open-pencil/std/async'
 import { FakeWindow, pair, settle } from '@open-pencil/test-support/embed/windows'
 
@@ -12,7 +12,7 @@ import type { DocumentKeeper } from '@/app/document/io/types'
 const PAGE = 'https://host.example'
 const APP = 'https://design.example'
 
-function harness({
+async function harness({
   tabOpen = true,
   opening = Promise.resolve(),
   onOpening = () => undefined
@@ -21,10 +21,9 @@ function harness({
   const appWindow = new FakeWindow(APP)
   const { toPage, toFrame } = pair(pageWindow, appWindow)
   const kept: File[] = []
-  const page = connectOpenPencilFrame(
-    { contentWindow: toFrame },
+  const connecting = connectOpenPencil(
+    { contentWindow: toFrame, src: `${APP}/?embedder=${PAGE}` },
     {
-      origin: APP,
       listener: pageWindow,
       save: ({ file }) => {
         kept.push(file)
@@ -56,17 +55,17 @@ function harness({
     },
     isOpen: () => tabOpen
   })
+  const page = await connecting
   return { page, edited, opened, kept, keeper: () => keeper, stop, appWindow }
 }
 
 describe('startEmbedderBridge', () => {
   test('opens the page’s file and saves it back through the page', async () => {
-    const { page, edited, opened, kept, keeper } = harness()
+    const { page, edited, opened, kept, keeper } = await harness()
     const names: string[] = []
     const edits: boolean[] = []
     page.on('opened', ({ name }) => names.push(name))
     page.on('edited', (event) => edits.push(event.edited))
-    await page.ready
 
     await page.open(new File(['abcd'], 'design.fig'), { save: true })
     expect(opened).toEqual(['design.fig:4'])
@@ -81,15 +80,13 @@ describe('startEmbedderBridge', () => {
   })
 
   test('leaves saving to the document when the page keeps nothing', async () => {
-    const { page, keeper } = harness()
-    await page.ready
+    const { page, keeper } = await harness()
     await page.open(new File(['abcd'], 'design.fig'))
     expect(keeper()).toBeNull()
   })
 
   test('exports the open document as a .fig file', async () => {
-    const { page, edited } = harness()
-    await page.ready
+    const { page, edited } = await harness()
     await page.open(new File(['abcd'], 'design.fig'))
     edited.value = true
     const file = await page.export()
@@ -98,12 +95,10 @@ describe('startEmbedderBridge', () => {
   })
 
   test('refuses an export before an open, or after its tab closed', async () => {
-    const first = harness()
-    await first.page.ready
+    const first = await harness()
     await expect(first.page.export()).rejects.toThrow('No document is open')
 
-    const closed = harness({ tabOpen: false })
-    await closed.page.ready
+    const closed = await harness({ tabOpen: false })
     await closed.page.open(new File(['abcd'], 'design.fig'))
     await expect(closed.page.export()).rejects.toThrow('No document is open')
   })
@@ -111,14 +106,13 @@ describe('startEmbedderBridge', () => {
   test('stays quiet about a file that finishes opening after it stopped', async () => {
     const opening = createDeferred<undefined>()
     const entered = createDeferred<undefined>()
-    const { page, edited, opened, stop, appWindow } = harness({
+    const { page, edited, opened, stop, appWindow } = await harness({
       opening: opening.promise,
       onOpening: () => entered.resolve(undefined)
     })
     const heard: string[] = []
     page.on('opened', () => heard.push('opened'))
     page.on('edited', () => heard.push('edited'))
-    await page.ready
     void page.open(new File(['abcd'], 'design.fig')).catch(() => undefined)
     await entered.promise
     stop()

@@ -1,14 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { connectWith } from '#embed-tests/connect'
+import { connectWith, FRAME, PAGE, windows } from '#embed-tests/connect'
 import { readEmbedderOrigin, serveEmbedder } from '#embed/frame'
-import { connectOpenPencilFrame } from '#embed/page'
+import { connectOpenPencil } from '#embed/page'
 
 import { createDeferred } from '@open-pencil/std/async'
 import { FakeWindow, pair, settle } from '@open-pencil/test-support/embed/windows'
-
-const PAGE = 'https://host.example'
-const FRAME = 'https://design.example'
 
 describe('readEmbedderOrigin', () => {
   test('reads an origin, with or without the trailing slash', () => {
@@ -35,8 +32,7 @@ describe('readEmbedderOrigin', () => {
 
 describe('a frame and its page', () => {
   test('open a document, hear it edited, and keep the file the frame saves', async () => {
-    const { page, frame, kept } = connectWith({ save: true })
-    await page.ready
+    const { page, frame, kept } = await connectWith({ save: true })
     const edits: boolean[] = []
     page.on('edited', ({ edited }) => edits.push(edited))
 
@@ -54,21 +50,19 @@ describe('a frame and its page', () => {
   })
 
   test('refuses a request the other side has no handler for', async () => {
-    const { page, frame } = connectWith({ save: false })
-    await page.ready
+    const { frame } = await connectWith({ save: false })
     await expect(
       frame.connection.request('save', { file: new File(['x'], 'design.fig') })
     ).rejects.toThrow('save is not available')
   })
 
   test('passes on the reason a request failed', async () => {
-    const { page } = connectWith({ save: false, failOpen: 'Not a document' })
-    await page.ready
+    const { page } = await connectWith({ save: false, failOpen: 'Not a document' })
     await expect(page.open(new File(['x'], 'notes.txt'))).rejects.toThrow('Not a document')
   })
 
   test('refuses arguments of the wrong shape', async () => {
-    const { pageWindow, frameWindow, toFrame } = connectWith({ save: false })
+    const { pageWindow, frameWindow, toFrame } = await connectWith({ save: false })
     const replies: unknown[] = []
     frameWindow.posted.length = 0
     pageWindow.addEventListener('message', (event) => replies.push(event.data))
@@ -81,8 +75,7 @@ describe('a frame and its page', () => {
   })
 
   test('hears only its peer, from its origin, and posts only to that origin', async () => {
-    const { page, frame, pageWindow, frameWindow, toPage } = connectWith({ save: false })
-    await page.ready
+    const { frame, pageWindow, frameWindow, toPage } = await connectWith({ save: false })
     const open = {
       openpencil: 1,
       id: 'x',
@@ -135,15 +128,18 @@ describe('a frame and its page', () => {
       }
     })
     const connect = () =>
-      connectOpenPencilFrame({ contentWindow: toFrame }, { origin: FRAME, listener: pageWindow })
+      connectOpenPencil(
+        { contentWindow: toFrame, src: `${FRAME}/?embedder=${PAGE}` },
+        { listener: pageWindow }
+      )
 
-    const first = connect()
+    const first = await connect()
     const firstRequest = first.open(new File(['a'], 'first.fig'))
     void firstRequest.catch(() => undefined)
     await settle()
     first.close()
 
-    const second = connect()
+    const second = await connect()
     const secondRequest = second.open(new File(['b'], 'second.fig'))
     // The first open fails while the second still waits, so its late reply arrives first.
     firstOpen.resolve(undefined)
@@ -170,5 +166,30 @@ describe('a frame and its page', () => {
       connection.request('save', { file: new File(['x'], 'design.fig') })
     ).rejects.toThrow('could not be cloned')
     connection.close()
+  })
+
+  test('connects whether the frame started listening before or after the page asked', async () => {
+    const early = windows()
+    serveEmbedder({ origin: PAGE, listener: early.frameWindow, page: early.toPage, handlers: {} })
+    await settle()
+    await connectOpenPencil(early.element, { listener: early.pageWindow })
+
+    const late = windows()
+    const connecting = connectOpenPencil(late.element, { listener: late.pageWindow })
+    await settle()
+    serveEmbedder({ origin: PAGE, listener: late.frameWindow, page: late.toPage, handlers: {} })
+    await connecting
+  })
+
+  test('stops waiting for a frame that never answers once its signal aborts', async () => {
+    const { pageWindow, element } = windows()
+    const controller = new AbortController()
+    const connecting = connectOpenPencil(element, {
+      listener: pageWindow,
+      signal: controller.signal
+    })
+    controller.abort(new Error('Gave up'))
+    await expect(connecting).rejects.toThrow('Gave up')
+    expect(pageWindow.listening).toBe(0)
   })
 })

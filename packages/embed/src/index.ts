@@ -21,4 +21,10 @@ export {
   type EmbedderConnection,
   type ServeEmbedderOptions
 } from './frame'
-export { connectOpenPencilFrame, type ConnectFrameOptions, type OpenPencilFrame } from './page'
+export {
+  connectOpenPencil,
+  embedOpenPencil,
+  type ConnectOptions,
+  type OpenPencilEditor,
+  type OpenPencilFrameElement
+} from './page'

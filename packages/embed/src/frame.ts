@@ -22,13 +22,17 @@ export type ServeEmbedderOptions = {
   listener: EmbedListener
   /** The page around the frame: the frame's `parent`. */
   page: EmbedPeer
-  /** What this frame can do; whatever it leaves out, the page is told is not available. */
-  handlers: EmbedHandlers<FrameMethods>
+  /**
+   * What this frame can do besides `connect`, which it always answers; whatever it leaves out,
+   * the page is told is not available.
+   */
+  handlers: Omit<EmbedHandlers<FrameMethods>, 'connect'>
 }
 
 /**
  * The frame's side: answers the page's requests, asks the page to keep a file, and tells it
- * what happens. It says `ready` as soon as it listens.
+ * what happens. It says `ready` as soon as it listens, so a page that connected before the frame
+ * loaded connects again.
  */
 export function serveEmbedder({ origin, listener, page, handlers }: ServeEmbedderOptions) {
   const port = createEmbedPort({
@@ -39,7 +43,7 @@ export function serveEmbedder({ origin, listener, page, handlers }: ServeEmbedde
     remote: pageMethods,
     heard: {},
     told: frameEvents,
-    handlers
+    handlers: { ...handlers, connect: () => ({}) }
   })
   port.tell('ready', {})
   return port

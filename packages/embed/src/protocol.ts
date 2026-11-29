@@ -18,6 +18,11 @@ export type EventSpecs = Record<string, v.GenericSchema<unknown, object>>
 /** What the page asks of the frame. */
 export const frameMethods = {
   /**
+   * Answers once the frame listens, which is how the page knows it does. Every frame answers it,
+   * whatever else it can do.
+   */
+  connect: { params: noParamsSchema, result: noResultSchema },
+  /**
    * Opens `file` in the frame. With `save`, the document is the page's: saving it, from the
    * menu, the keyboard, autosave, or before closing, asks the page's `save` to keep the file.
    */
@@ -37,7 +42,10 @@ export const pageMethods = {
 
 /** What the frame tells the page. */
 export const frameEvents = {
-  /** The frame listens; the page's requests before this go unanswered. */
+  /**
+   * The frame has started listening, said once in case the page connected before it loaded: the
+   * page then asks `connect` again.
+   */
   ready: v.object({}),
   /** The frame shows a document, by its name. */
   opened: v.object({ name: v.string() }),
