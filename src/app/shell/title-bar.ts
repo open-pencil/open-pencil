@@ -16,7 +16,7 @@ export const OVERLAY_TITLE_BAR = IS_TAURI && platform() === 'macos'
  * height is the row `desktop/src/lib.rs` centres them in.
  */
 const TRAFFIC_LIGHTS_INSET_PX = 88
-const TRAFFIC_LIGHTS_ROW_PX = 36
+const TRAFFIC_LIGHTS_ROW_PX = 38
 
 /** Whether the traffic lights sit over the tab bar; a fullscreen window hides them. */
 const trafficLightsVisible = shallowRef(OVERLAY_TITLE_BAR)

@@ -18,7 +18,7 @@ const files = useMessages('files')
 
 const { tabs, activeTabId, switchTab, closeTab } = useTabsStore()
 const tabBarStyles = tv(tabBarTheme)
-const baseStyles = tabBarStyles()
+const baseStyles = tabBarStyles({ titleBar: OVERLAY_TITLE_BAR })
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
 const { overflowing, overflowStart, overflowEnd, scrollTowardHidden } = useScrollOverflow(
