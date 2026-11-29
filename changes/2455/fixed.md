@@ -1,0 +1,1 @@
+- Boolean operations keep operands that have an image fill (#2455).
