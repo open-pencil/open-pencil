@@ -68,7 +68,7 @@ impl core::fmt::Display for Error {
             Self::NoCanvas => f.write_str("the archive holds no canvas"),
             Self::Truncated => f.write_str("the canvas ends early"),
             Self::Decompress => f.write_str("a canvas chunk does not decompress"),
-            Self::TooLarge => f.write_str("a canvas chunk decompresses past its limit"),
+            Self::TooLarge => f.write_str("the canvas is larger than the reader accepts"),
             Self::Schema(name) => write!(f, "the schema lacks {name}"),
             Self::Message => f.write_str("the message does not match its schema"),
             Self::ParentCycle => f.write_str("a layer is its own ancestor"),
