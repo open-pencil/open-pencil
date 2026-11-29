@@ -17,7 +17,7 @@ import {
   BLEND_MODES,
   fillsGainingGlass,
   parseFigmaEffects,
-  tryParseFigmaEffects,
+  toSceneEffect,
   toFigmaEffect,
   firstTextureOnly,
   type FigmaEffect
@@ -165,7 +165,7 @@ export function installVisualNodeProxyAccessors(
         const node = raw(this, internals)
         const effects = parseFigmaEffects(value)
         const replaced = {
-          effects: tryParseFigmaEffects(figmaEffects(node)) ?? node.effects,
+          effects: figmaEffects(node).map(toSceneEffect),
           boundVariables: node.boundVariables,
           variableBindingScales: node.variableBindingScales
         }

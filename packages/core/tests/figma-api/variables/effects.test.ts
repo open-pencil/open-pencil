@@ -302,6 +302,38 @@ describe('bound effects on a layer', () => {
     expect(rect.effects[0]).toMatchObject({ radius: 10 })
   })
 
+  test('keep a multiple behind a second saved texture, which the plugin api leaves out', () => {
+    const graph = new SceneGraph()
+    const api = new FigmaAPI(graph)
+    const collection = api.variables.createVariableCollection('Elevation')
+    const radius = api.variables.createVariable('shadowRadius', collection, 'FLOAT')
+    radius.setValueForMode(collection.defaultModeId, 8)
+    const rect = api.createRectangle()
+    rect.effects = [api.variables.setBoundVariableForEffect(DROP, 'radius', radius)]
+    const [shadow] = graph.getNode(rect.id)?.effects ?? []
+    const texture = {
+      type: 'TEXTURE' as const,
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      offset: { x: 0, y: 0 },
+      radius: 4,
+      spread: 0,
+      visible: true,
+      texture: { noiseSize: { x: 2, y: 2 }, clipToShape: true }
+    }
+    graph.updateNode(rect.id, {
+      effects: [texture, texture, shadow],
+      boundVariables: { 'effects/2/radius': radius.id },
+      variableBindingScales: { 'effects/2/radius': 2 }
+    })
+    reconcileVariableBindings(graph)
+    const shadowRadius = () => rect.effects.find((effect) => effect.type === 'DROP_SHADOW')
+    expect(shadowRadius()).toMatchObject({ radius: 16 })
+
+    rect.effects = [rect.effects[0], rect.effects[2]]
+
+    expect(shadowRadius()).toMatchObject({ radius: 16 })
+  })
+
   describe('written back over a variable × number binding', () => {
     function doubled() {
       const graph = new SceneGraph()
@@ -468,7 +500,7 @@ describe('bound effects on a layer', () => {
       reconcileVariableBindings(graph)
       const radii = () =>
         rect.effects.map((effect) => effect.type === 'DROP_SHADOW' && effect.radius)
-      return { api, collection, first, second, rect, radii }
+      return { api, collection, first, second, rect, radii, graph }
     }
 
     test('keeps the multiple of an effect that is reordered and edited elsewhere', () => {
@@ -490,6 +522,34 @@ describe('bound effects on a layer', () => {
       rect.effects = []
 
       expect(rect.effects).toEqual([])
+    })
+
+    test('keeps a .fig blur’s multiple when a shadow resolving below zero is removed', () => {
+      const { api, collection, first, second, rect, graph } = cards()
+      const blur = {
+        type: 'LAYER_BLUR' as const,
+        radius: 5,
+        visible: true,
+        blurType: 'NORMAL' as const
+      }
+      rect.effects = [
+        rect.effects[0],
+        api.variables.setBoundVariableForEffect(blur, 'radius', second)
+      ]
+      const [shadow, layerBlur] = graph.getNode(rect.id)?.effects ?? []
+      graph.updateNode(rect.id, {
+        effects: [shadow, { ...layerBlur, type: 'FOREGROUND_BLUR' }],
+        variableBindingScales: { 'effects/0/radius': 2, 'effects/1/radius': 3 }
+      })
+      first.setValueForMode(collection.defaultModeId, -4)
+      reconcileVariableBindings(graph)
+      const blurRadius = () =>
+        rect.effects.map((effect) => effect.type === 'LAYER_BLUR' && effect.radius)
+      expect(blurRadius()).toEqual([false, 15])
+
+      rect.effects = [rect.effects[1]]
+
+      expect(blurRadius()).toEqual([15])
     })
   })
 
