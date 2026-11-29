@@ -158,6 +158,9 @@ mod tests {
         assert_eq!(node.name(), None);
         assert_eq!(node.font_size(), None);
         assert_eq!(node.opacity(), Some(0.5));
+        let cleared: model::NodeChange =
+            serde_json::from_str(r#"{"cornerRadius":4.0,"cornerRadius":null}"#).unwrap();
+        assert_eq!(cleared.corner_radius(), None);
     }
 
     #[test]

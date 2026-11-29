@@ -87,7 +87,8 @@ function checkAccessorNames(all: readonly Entry[]): void {
     'remove',
     'sparse',
     'values',
-    'values_mut'
+    'values_mut',
+    'unlist'
   ])
     if (methods.has(reserved)) throw new Error(`${ROOT} accessor ${reserved} is a method name`)
 }
@@ -214,6 +215,11 @@ export function nodeChange(
     '',
     '    fn remove(&mut self, field: NodeField) -> Option<NodeValue> {',
     '        self.find(field).ok().map(|at| self.sparse.remove(at))',
+    '    }',
+    '',
+    '    /// Drops every listed value for a field, sorted or not, as a later null does.',
+    '    fn unlist(&mut self, field: NodeField) {',
+    '        self.sparse.retain(|value| value.field() != field);',
     '    }',
     '',
     '    fn sparse(&self, field: NodeField) -> Option<&NodeValue> {',
@@ -358,7 +364,7 @@ export function nodeChange(
     ...all.map(({ member, variant, field, type, inline: isInline, boxed }) =>
       isInline
         ? `                        "${field.name}" => node.${member} = map.next_value()?,`
-        : `                        "${field.name}" => if let Some(value) = map.next_value::<Option<${type}>>()? { node.sparse.push(NodeValue::${variant}(${boxed ? 'Box::new(value)' : 'value'})) },`
+        : `                        "${field.name}" => match map.next_value::<Option<${type}>>()? { Some(value) => node.sparse.push(NodeValue::${variant}(${boxed ? 'Box::new(value)' : 'value'})), None => node.unlist(NodeField::${variant}) },`
     ),
     '                        _ => {',
     '                            map.next_value::<serde::de::IgnoredAny>()?;',

@@ -22904,6 +22904,11 @@ impl NodeChange {
         self.find(field).ok().map(|at| self.sparse.remove(at))
     }
 
+    /// Drops every listed value for a field, sorted or not, as a later null does.
+    fn unlist(&mut self, field: NodeField) {
+        self.sparse.retain(|value| value.field() != field);
+    }
+
     fn sparse(&self, field: NodeField) -> Option<&NodeValue> {
         self.find(field).ok().map(|at| &self.sparse[at])
     }
@@ -43948,3386 +43953,3176 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "guid" => node.guid = map.next_value()?,
                         "guidTag" => node.guid_tag = map.next_value()?,
                         "phase" => node.phase = map.next_value()?,
-                        "phaseTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::PhaseTag(value))
-                            }
-                        }
+                        "phaseTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PhaseTag(value)),
+                            None => node.unlist(NodeField::PhaseTag),
+                        },
                         "parentIndex" => node.parent_index = map.next_value()?,
-                        "parentIndexTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::ParentIndexTag(value))
-                            }
-                        }
+                        "parentIndexTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ParentIndexTag(value)),
+                            None => node.unlist(NodeField::ParentIndexTag),
+                        },
                         "type" => node.r#type = map.next_value()?,
-                        "typeTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::TypeTag(value))
-                            }
-                        }
+                        "typeTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TypeTag(value)),
+                            None => node.unlist(NodeField::TypeTag),
+                        },
                         "name" => node.name = map.next_value()?,
-                        "nameTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::NameTag(value))
-                            }
-                        }
-                        "webCompatibleRendering" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "nameTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::NameTag(value)),
+                            None => node.unlist(NodeField::NameTag),
+                        },
+                        "webCompatibleRendering" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::WebCompatibleRendering(value))
                             }
-                        }
-                        "isPublishable" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsPublishable(value))
-                            }
-                        }
-                        "description" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::Description(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::WebCompatibleRendering),
+                        },
+                        "isPublishable" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsPublishable(value)),
+                            None => node.unlist(NodeField::IsPublishable),
+                        },
+                        "description" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Description(value)),
+                            None => node.unlist(NodeField::Description),
+                        },
                         "libraryMoveInfo" => {
-                            if let Some(value) = map.next_value::<Option<Box<LibraryMoveInfo>>>()? {
-                                node.sparse.push(NodeValue::LibraryMoveInfo(value))
+                            match map.next_value::<Option<Box<LibraryMoveInfo>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::LibraryMoveInfo(value)),
+                                None => node.unlist(NodeField::LibraryMoveInfo),
                             }
                         }
-                        "libraryMoveHistory" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<LibraryMoveHistoryItem>>>()?
-                            {
-                                node.sparse.push(NodeValue::LibraryMoveHistory(value))
-                            }
-                        }
-                        "key" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::Key(value))
-                            }
-                        }
-                        "fileAssetIds" => {
-                            if let Some(value) = map.next_value::<Option<Box<AssetIdMap>>>()? {
-                                node.sparse.push(NodeValue::FileAssetIds(value))
-                            }
-                        }
-                        "styleID" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StyleId(value))
-                            }
-                        }
-                        "styleIDTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StyleIdTag(value))
-                            }
-                        }
-                        "isFillStyle" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsFillStyle(value))
-                            }
-                        }
-                        "isStrokeStyle" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsStrokeStyle(value))
-                            }
-                        }
-                        "isOverrideOverTextStyle" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "libraryMoveHistory" => match map
+                            .next_value::<Option<Vec<LibraryMoveHistoryItem>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::LibraryMoveHistory(value)),
+                            None => node.unlist(NodeField::LibraryMoveHistory),
+                        },
+                        "key" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Key(value)),
+                            None => node.unlist(NodeField::Key),
+                        },
+                        "fileAssetIds" => match map.next_value::<Option<Box<AssetIdMap>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FileAssetIds(value)),
+                            None => node.unlist(NodeField::FileAssetIds),
+                        },
+                        "styleID" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StyleId(value)),
+                            None => node.unlist(NodeField::StyleId),
+                        },
+                        "styleIDTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StyleIdTag(value)),
+                            None => node.unlist(NodeField::StyleIdTag),
+                        },
+                        "isFillStyle" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsFillStyle(value)),
+                            None => node.unlist(NodeField::IsFillStyle),
+                        },
+                        "isStrokeStyle" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsStrokeStyle(value)),
+                            None => node.unlist(NodeField::IsStrokeStyle),
+                        },
+                        "isOverrideOverTextStyle" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::IsOverrideOverTextStyle(value))
                             }
-                        }
-                        "styleType" => {
-                            if let Some(value) = map.next_value::<Option<StyleType>>()? {
-                                node.sparse.push(NodeValue::StyleType(value))
-                            }
-                        }
-                        "styleDescription" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::StyleDescription(value))
-                            }
-                        }
-                        "version" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::Version(value))
-                            }
-                        }
-                        "userFacingVersion" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::UserFacingVersion(value))
-                            }
-                        }
-                        "sortPosition" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SortPosition(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::IsOverrideOverTextStyle),
+                        },
+                        "styleType" => match map.next_value::<Option<StyleType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StyleType(value)),
+                            None => node.unlist(NodeField::StyleType),
+                        },
+                        "styleDescription" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StyleDescription(value)),
+                            None => node.unlist(NodeField::StyleDescription),
+                        },
+                        "version" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Version(value)),
+                            None => node.unlist(NodeField::Version),
+                        },
+                        "userFacingVersion" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::UserFacingVersion(value)),
+                            None => node.unlist(NodeField::UserFacingVersion),
+                        },
+                        "sortPosition" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SortPosition(value)),
+                            None => node.unlist(NodeField::SortPosition),
+                        },
                         "ojansSuperSecretNodeField" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<SharedStyleMasterData>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::OjansSuperSecretNodeField(value))
+                            match map.next_value::<Option<Box<SharedStyleMasterData>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::OjansSuperSecretNodeField(value)),
+                                None => node.unlist(NodeField::OjansSuperSecretNodeField),
                             }
                         }
-                        "sevMoonlitLilyData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<SharedStyleMasterData>>>()?
-                            {
-                                node.sparse.push(NodeValue::SevMoonlitLilyData(value))
-                            }
-                        }
-                        "isSoftDeletedStyle" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsSoftDeletedStyle(value))
-                            }
-                        }
-                        "isNonUpdateable" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsNonUpdateable(value))
-                            }
-                        }
+                        "sevMoonlitLilyData" => match map
+                            .next_value::<Option<Box<SharedStyleMasterData>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::SevMoonlitLilyData(value)),
+                            None => node.unlist(NodeField::SevMoonlitLilyData),
+                        },
+                        "isSoftDeletedStyle" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsSoftDeletedStyle(value)),
+                            None => node.unlist(NodeField::IsSoftDeletedStyle),
+                        },
+                        "isNonUpdateable" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsNonUpdateable(value)),
+                            None => node.unlist(NodeField::IsNonUpdateable),
+                        },
                         "sharedStyleMasterData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<SharedStyleMasterData>>>()?
-                            {
-                                node.sparse.push(NodeValue::SharedStyleMasterData(value))
+                            match map.next_value::<Option<Box<SharedStyleMasterData>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::SharedStyleMasterData(value))
+                                }
+                                None => node.unlist(NodeField::SharedStyleMasterData),
                             }
                         }
-                        "sharedStyleReference" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<SharedStyleReference>>>()?
-                            {
-                                node.sparse.push(NodeValue::SharedStyleReference(value))
-                            }
-                        }
-                        "inheritFillStyleID" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::InheritFillStyleId(value))
-                            }
-                        }
-                        "inheritStrokeStyleID" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::InheritStrokeStyleId(value))
-                            }
-                        }
-                        "inheritTextStyleID" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::InheritTextStyleId(value))
-                            }
-                        }
-                        "inheritExportStyleID" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::InheritExportStyleId(value))
-                            }
-                        }
-                        "inheritEffectStyleID" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::InheritEffectStyleId(value))
-                            }
-                        }
-                        "inheritGridStyleID" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::InheritGridStyleId(value))
-                            }
-                        }
-                        "inheritFillStyleIDForStroke" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse
-                                    .push(NodeValue::InheritFillStyleIdForStroke(value))
-                            }
-                        }
-                        "styleIdForFill" => {
-                            if let Some(value) = map.next_value::<Option<Box<StyleId>>>()? {
-                                node.sparse.push(NodeValue::StyleIdForFill(value))
-                            }
-                        }
-                        "styleIdForStrokeFill" => {
-                            if let Some(value) = map.next_value::<Option<Box<StyleId>>>()? {
-                                node.sparse.push(NodeValue::StyleIdForStrokeFill(value))
-                            }
-                        }
-                        "styleIdForText" => {
-                            if let Some(value) = map.next_value::<Option<Box<StyleId>>>()? {
-                                node.sparse.push(NodeValue::StyleIdForText(value))
-                            }
-                        }
-                        "styleIdForEffect" => {
-                            if let Some(value) = map.next_value::<Option<Box<StyleId>>>()? {
-                                node.sparse.push(NodeValue::StyleIdForEffect(value))
-                            }
-                        }
-                        "styleIdForGrid" => {
-                            if let Some(value) = map.next_value::<Option<Box<StyleId>>>()? {
-                                node.sparse.push(NodeValue::StyleIdForGrid(value))
-                            }
-                        }
+                        "sharedStyleReference" => match map
+                            .next_value::<Option<Box<SharedStyleReference>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::SharedStyleReference(value)),
+                            None => node.unlist(NodeField::SharedStyleReference),
+                        },
+                        "inheritFillStyleID" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::InheritFillStyleId(value)),
+                            None => node.unlist(NodeField::InheritFillStyleId),
+                        },
+                        "inheritStrokeStyleID" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::InheritStrokeStyleId(value)),
+                            None => node.unlist(NodeField::InheritStrokeStyleId),
+                        },
+                        "inheritTextStyleID" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::InheritTextStyleId(value)),
+                            None => node.unlist(NodeField::InheritTextStyleId),
+                        },
+                        "inheritExportStyleID" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::InheritExportStyleId(value)),
+                            None => node.unlist(NodeField::InheritExportStyleId),
+                        },
+                        "inheritEffectStyleID" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::InheritEffectStyleId(value)),
+                            None => node.unlist(NodeField::InheritEffectStyleId),
+                        },
+                        "inheritGridStyleID" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::InheritGridStyleId(value)),
+                            None => node.unlist(NodeField::InheritGridStyleId),
+                        },
+                        "inheritFillStyleIDForStroke" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::InheritFillStyleIdForStroke(value)),
+                            None => node.unlist(NodeField::InheritFillStyleIdForStroke),
+                        },
+                        "styleIdForFill" => match map.next_value::<Option<Box<StyleId>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StyleIdForFill(value)),
+                            None => node.unlist(NodeField::StyleIdForFill),
+                        },
+                        "styleIdForStrokeFill" => match map.next_value::<Option<Box<StyleId>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StyleIdForStrokeFill(value)),
+                            None => node.unlist(NodeField::StyleIdForStrokeFill),
+                        },
+                        "styleIdForText" => match map.next_value::<Option<Box<StyleId>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StyleIdForText(value)),
+                            None => node.unlist(NodeField::StyleIdForText),
+                        },
+                        "styleIdForEffect" => match map.next_value::<Option<Box<StyleId>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StyleIdForEffect(value)),
+                            None => node.unlist(NodeField::StyleIdForEffect),
+                        },
+                        "styleIdForGrid" => match map.next_value::<Option<Box<StyleId>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StyleIdForGrid(value)),
+                            None => node.unlist(NodeField::StyleIdForGrid),
+                        },
                         "styleAnimations" => {
-                            if let Some(value) = map.next_value::<Option<Vec<StyleAnimation>>>()? {
-                                node.sparse.push(NodeValue::StyleAnimations(value))
+                            match map.next_value::<Option<Vec<StyleAnimation>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::StyleAnimations(value)),
+                                None => node.unlist(NodeField::StyleAnimations),
                             }
                         }
-                        "backgroundPaints" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Paint>>>()? {
-                                node.sparse.push(NodeValue::BackgroundPaints(value))
-                            }
-                        }
+                        "backgroundPaints" => match map.next_value::<Option<Vec<Paint>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BackgroundPaints(value)),
+                            None => node.unlist(NodeField::BackgroundPaints),
+                        },
                         "inheritFillStyleIDForBackground" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse
-                                    .push(NodeValue::InheritFillStyleIdForBackground(value))
+                            match map.next_value::<Option<GUID>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::InheritFillStyleIdForBackground(value)),
+                                None => node.unlist(NodeField::InheritFillStyleIdForBackground),
                             }
                         }
-                        "isStateGroup" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsStateGroup(value))
-                            }
-                        }
+                        "isStateGroup" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsStateGroup(value)),
+                            None => node.unlist(NodeField::IsStateGroup),
+                        },
                         "stateGroupPropertyValueOrders" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<StateGroupPropertyValueOrder>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::StateGroupPropertyValueOrders(value))
+                            match map.next_value::<Option<Vec<StateGroupPropertyValueOrder>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::StateGroupPropertyValueOrders(value)),
+                                None => node.unlist(NodeField::StateGroupPropertyValueOrders),
                             }
                         }
                         "partialPasteAnnotation" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<PartialPasteAnnotation>>>()?
-                            {
-                                node.sparse.push(NodeValue::PartialPasteAnnotation(value))
+                            match map.next_value::<Option<Box<PartialPasteAnnotation>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::PartialPasteAnnotation(value))
+                                }
+                                None => node.unlist(NodeField::PartialPasteAnnotation),
                             }
                         }
                         "sharedSymbolReference" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<SharedSymbolReference>>>()?
-                            {
-                                node.sparse.push(NodeValue::SharedSymbolReference(value))
+                            match map.next_value::<Option<Box<SharedSymbolReference>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::SharedSymbolReference(value))
+                                }
+                                None => node.unlist(NodeField::SharedSymbolReference),
                             }
                         }
-                        "isSymbolPublishable" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsSymbolPublishable(value))
-                            }
-                        }
-                        "sharedSymbolMappings" => {
-                            if let Some(value) = map.next_value::<Option<Vec<GUIDPathMapping>>>()? {
-                                node.sparse.push(NodeValue::SharedSymbolMappings(value))
-                            }
-                        }
-                        "sharedSymbolVersion" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SharedSymbolVersion(value))
-                            }
-                        }
+                        "isSymbolPublishable" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsSymbolPublishable(value)),
+                            None => node.unlist(NodeField::IsSymbolPublishable),
+                        },
+                        "sharedSymbolMappings" => match map
+                            .next_value::<Option<Vec<GUIDPathMapping>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::SharedSymbolMappings(value)),
+                            None => node.unlist(NodeField::SharedSymbolMappings),
+                        },
+                        "sharedSymbolVersion" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SharedSymbolVersion(value)),
+                            None => node.unlist(NodeField::SharedSymbolVersion),
+                        },
                         "sharedComponentMasterData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<SharedComponentMasterData>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::SharedComponentMasterData(value))
+                            match map.next_value::<Option<Box<SharedComponentMasterData>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::SharedComponentMasterData(value)),
+                                None => node.unlist(NodeField::SharedComponentMasterData),
                             }
                         }
-                        "symbolDescription" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SymbolDescription(value))
-                            }
-                        }
-                        "unflatteningMappings" => {
-                            if let Some(value) = map.next_value::<Option<Vec<GUIDPathMapping>>>()? {
-                                node.sparse.push(NodeValue::UnflatteningMappings(value))
-                            }
-                        }
+                        "symbolDescription" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SymbolDescription(value)),
+                            None => node.unlist(NodeField::SymbolDescription),
+                        },
+                        "unflatteningMappings" => match map
+                            .next_value::<Option<Vec<GUIDPathMapping>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::UnflatteningMappings(value)),
+                            None => node.unlist(NodeField::UnflatteningMappings),
+                        },
                         "forceUnflatteningMappings" => {
-                            if let Some(value) = map.next_value::<Option<Vec<GUIDPathMapping>>>()? {
-                                node.sparse
-                                    .push(NodeValue::ForceUnflatteningMappings(value))
+                            match map.next_value::<Option<Vec<GUIDPathMapping>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::ForceUnflatteningMappings(value)),
+                                None => node.unlist(NodeField::ForceUnflatteningMappings),
                             }
                         }
-                        "publishFile" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::PublishFile(value))
-                            }
-                        }
-                        "sourceLibraryKey" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SourceLibraryKey(value))
-                            }
-                        }
-                        "publishID" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::PublishId(value))
-                            }
-                        }
-                        "componentKey" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::ComponentKey(value))
-                            }
-                        }
-                        "isC2" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsC2(value))
-                            }
-                        }
-                        "publishedVersion" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::PublishedVersion(value))
-                            }
-                        }
-                        "originComponentKey" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::OriginComponentKey(value))
-                            }
-                        }
-                        "componentPropDefs" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<ComponentPropDef>>>()?
-                            {
-                                node.sparse.push(NodeValue::ComponentPropDefs(value))
-                            }
-                        }
-                        "componentPropRefs" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<ComponentPropRef>>>()?
-                            {
-                                node.sparse.push(NodeValue::ComponentPropRefs(value))
-                            }
-                        }
+                        "publishFile" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PublishFile(value)),
+                            None => node.unlist(NodeField::PublishFile),
+                        },
+                        "sourceLibraryKey" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SourceLibraryKey(value)),
+                            None => node.unlist(NodeField::SourceLibraryKey),
+                        },
+                        "publishID" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PublishId(value)),
+                            None => node.unlist(NodeField::PublishId),
+                        },
+                        "componentKey" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ComponentKey(value)),
+                            None => node.unlist(NodeField::ComponentKey),
+                        },
+                        "isC2" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsC2(value)),
+                            None => node.unlist(NodeField::IsC2),
+                        },
+                        "publishedVersion" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PublishedVersion(value)),
+                            None => node.unlist(NodeField::PublishedVersion),
+                        },
+                        "originComponentKey" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::OriginComponentKey(value)),
+                            None => node.unlist(NodeField::OriginComponentKey),
+                        },
+                        "componentPropDefs" => match map
+                            .next_value::<Option<Vec<ComponentPropDef>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::ComponentPropDefs(value)),
+                            None => node.unlist(NodeField::ComponentPropDefs),
+                        },
+                        "componentPropRefs" => match map
+                            .next_value::<Option<Vec<ComponentPropRef>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::ComponentPropRefs(value)),
+                            None => node.unlist(NodeField::ComponentPropRefs),
+                        },
                         "variantPropSpecs" => {
-                            if let Some(value) = map.next_value::<Option<Vec<VariantPropSpec>>>()? {
-                                node.sparse.push(NodeValue::VariantPropSpecs(value))
+                            match map.next_value::<Option<Vec<VariantPropSpec>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::VariantPropSpecs(value)),
+                                None => node.unlist(NodeField::VariantPropSpecs),
                             }
                         }
-                        "symbolData" => {
-                            if let Some(value) = map.next_value::<Option<Box<SymbolData>>>()? {
-                                node.sparse.push(NodeValue::SymbolData(value))
-                            }
-                        }
-                        "symbolDataTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::SymbolDataTag(value))
-                            }
-                        }
-                        "derivedSymbolData" => {
-                            if let Some(value) = map.next_value::<Option<Vec<NodeChange>>>()? {
-                                node.sparse.push(NodeValue::DerivedSymbolData(value))
-                            }
-                        }
-                        "nestedInstanceResizeEnabled" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::NestedInstanceResizeEnabled(value))
-                            }
-                        }
-                        "overriddenSymbolID" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::OverriddenSymbolId(value))
-                            }
-                        }
+                        "symbolData" => match map.next_value::<Option<Box<SymbolData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SymbolData(value)),
+                            None => node.unlist(NodeField::SymbolData),
+                        },
+                        "symbolDataTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SymbolDataTag(value)),
+                            None => node.unlist(NodeField::SymbolDataTag),
+                        },
+                        "derivedSymbolData" => match map.next_value::<Option<Vec<NodeChange>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::DerivedSymbolData(value)),
+                            None => node.unlist(NodeField::DerivedSymbolData),
+                        },
+                        "nestedInstanceResizeEnabled" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::NestedInstanceResizeEnabled(value)),
+                            None => node.unlist(NodeField::NestedInstanceResizeEnabled),
+                        },
+                        "overriddenSymbolID" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::OverriddenSymbolId(value)),
+                            None => node.unlist(NodeField::OverriddenSymbolId),
+                        },
                         "componentPropAssignments" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<ComponentPropAssignment>>>()?
-                            {
-                                node.sparse.push(NodeValue::ComponentPropAssignments(value))
+                            match map.next_value::<Option<Vec<ComponentPropAssignment>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ComponentPropAssignments(value))
+                                }
+                                None => node.unlist(NodeField::ComponentPropAssignments),
                             }
                         }
-                        "propsAreBubbled" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::PropsAreBubbled(value))
-                            }
-                        }
+                        "propsAreBubbled" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PropsAreBubbled(value)),
+                            None => node.unlist(NodeField::PropsAreBubbled),
+                        },
                         "overrideStash" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<InstanceOverrideStash>>>()?
-                            {
-                                node.sparse.push(NodeValue::OverrideStash(value))
+                            match map.next_value::<Option<Vec<InstanceOverrideStash>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::OverrideStash(value)),
+                                None => node.unlist(NodeField::OverrideStash),
                             }
                         }
                         "overrideStashV2" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<InstanceOverrideStashV2>>>()?
-                            {
-                                node.sparse.push(NodeValue::OverrideStashV2(value))
+                            match map.next_value::<Option<Vec<InstanceOverrideStashV2>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::OverrideStashV2(value)),
+                                None => node.unlist(NodeField::OverrideStashV2),
                             }
                         }
-                        "guidPath" => {
-                            if let Some(value) = map.next_value::<Option<Box<GUIDPath>>>()? {
-                                node.sparse.push(NodeValue::GuidPath(value))
-                            }
-                        }
-                        "guidPathTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::GuidPathTag(value))
-                            }
-                        }
-                        "overrideLevel" => {
-                            if let Some(value) = map.next_value::<Option<i32>>()? {
-                                node.sparse.push(NodeValue::OverrideLevel(value))
-                            }
-                        }
-                        "moduleType" => {
-                            if let Some(value) = map.next_value::<Option<ModuleType>>()? {
-                                node.sparse.push(NodeValue::ModuleType(value))
-                            }
-                        }
-                        "isSlot" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsSlot(value))
-                            }
-                        }
-                        "isSlotContent" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsSlotContent(value))
-                            }
-                        }
-                        "fontSize" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::FontSize(value))
-                            }
-                        }
-                        "fontSizeTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::FontSizeTag(value))
-                            }
-                        }
-                        "paragraphIndent" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::ParagraphIndent(value))
-                            }
-                        }
-                        "paragraphIndentTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::ParagraphIndentTag(value))
-                            }
-                        }
-                        "paragraphSpacing" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::ParagraphSpacing(value))
-                            }
-                        }
-                        "paragraphSpacingTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::ParagraphSpacingTag(value))
-                            }
-                        }
-                        "textAlignHorizontal" => {
-                            if let Some(value) = map.next_value::<Option<TextAlignHorizontal>>()? {
-                                node.sparse.push(NodeValue::TextAlignHorizontal(value))
-                            }
-                        }
-                        "textAlignHorizontalTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                        "guidPath" => match map.next_value::<Option<Box<GUIDPath>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GuidPath(value)),
+                            None => node.unlist(NodeField::GuidPath),
+                        },
+                        "guidPathTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GuidPathTag(value)),
+                            None => node.unlist(NodeField::GuidPathTag),
+                        },
+                        "overrideLevel" => match map.next_value::<Option<i32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::OverrideLevel(value)),
+                            None => node.unlist(NodeField::OverrideLevel),
+                        },
+                        "moduleType" => match map.next_value::<Option<ModuleType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ModuleType(value)),
+                            None => node.unlist(NodeField::ModuleType),
+                        },
+                        "isSlot" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsSlot(value)),
+                            None => node.unlist(NodeField::IsSlot),
+                        },
+                        "isSlotContent" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsSlotContent(value)),
+                            None => node.unlist(NodeField::IsSlotContent),
+                        },
+                        "fontSize" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FontSize(value)),
+                            None => node.unlist(NodeField::FontSize),
+                        },
+                        "fontSizeTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FontSizeTag(value)),
+                            None => node.unlist(NodeField::FontSizeTag),
+                        },
+                        "paragraphIndent" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ParagraphIndent(value)),
+                            None => node.unlist(NodeField::ParagraphIndent),
+                        },
+                        "paragraphIndentTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ParagraphIndentTag(value)),
+                            None => node.unlist(NodeField::ParagraphIndentTag),
+                        },
+                        "paragraphSpacing" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ParagraphSpacing(value)),
+                            None => node.unlist(NodeField::ParagraphSpacing),
+                        },
+                        "paragraphSpacingTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ParagraphSpacingTag(value)),
+                            None => node.unlist(NodeField::ParagraphSpacingTag),
+                        },
+                        "textAlignHorizontal" => match map
+                            .next_value::<Option<TextAlignHorizontal>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TextAlignHorizontal(value)),
+                            None => node.unlist(NodeField::TextAlignHorizontal),
+                        },
+                        "textAlignHorizontalTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::TextAlignHorizontalTag(value))
                             }
-                        }
-                        "textAlignVertical" => {
-                            if let Some(value) = map.next_value::<Option<TextAlignVertical>>()? {
-                                node.sparse.push(NodeValue::TextAlignVertical(value))
-                            }
-                        }
-                        "textAlignVerticalTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::TextAlignVerticalTag(value))
-                            }
-                        }
-                        "textCase" => {
-                            if let Some(value) = map.next_value::<Option<TextCase>>()? {
-                                node.sparse.push(NodeValue::TextCase(value))
-                            }
-                        }
-                        "textCaseTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::TextCaseTag(value))
-                            }
-                        }
-                        "textDecoration" => {
-                            if let Some(value) = map.next_value::<Option<TextDecoration>>()? {
-                                node.sparse.push(NodeValue::TextDecoration(value))
-                            }
-                        }
-                        "textDecorationTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::TextDecorationTag(value))
-                            }
-                        }
-                        "lineHeight" => {
-                            if let Some(value) = map.next_value::<Option<Number>>()? {
-                                node.sparse.push(NodeValue::LineHeight(value))
-                            }
-                        }
-                        "lineHeightTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::LineHeightTag(value))
-                            }
-                        }
-                        "fontName" => {
-                            if let Some(value) = map.next_value::<Option<FontName>>()? {
-                                node.sparse.push(NodeValue::FontName(Box::new(value)))
-                            }
-                        }
-                        "fontNameTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::FontNameTag(value))
-                            }
-                        }
-                        "textData" => {
-                            if let Some(value) = map.next_value::<Option<Box<TextData>>>()? {
-                                node.sparse.push(NodeValue::TextData(value))
-                            }
-                        }
-                        "textDataTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::TextDataTag(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::TextAlignHorizontalTag),
+                        },
+                        "textAlignVertical" => match map
+                            .next_value::<Option<TextAlignVertical>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TextAlignVertical(value)),
+                            None => node.unlist(NodeField::TextAlignVertical),
+                        },
+                        "textAlignVerticalTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextAlignVerticalTag(value)),
+                            None => node.unlist(NodeField::TextAlignVerticalTag),
+                        },
+                        "textCase" => match map.next_value::<Option<TextCase>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextCase(value)),
+                            None => node.unlist(NodeField::TextCase),
+                        },
+                        "textCaseTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextCaseTag(value)),
+                            None => node.unlist(NodeField::TextCaseTag),
+                        },
+                        "textDecoration" => match map.next_value::<Option<TextDecoration>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextDecoration(value)),
+                            None => node.unlist(NodeField::TextDecoration),
+                        },
+                        "textDecorationTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextDecorationTag(value)),
+                            None => node.unlist(NodeField::TextDecorationTag),
+                        },
+                        "lineHeight" => match map.next_value::<Option<Number>>()? {
+                            Some(value) => node.sparse.push(NodeValue::LineHeight(value)),
+                            None => node.unlist(NodeField::LineHeight),
+                        },
+                        "lineHeightTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::LineHeightTag(value)),
+                            None => node.unlist(NodeField::LineHeightTag),
+                        },
+                        "fontName" => match map.next_value::<Option<FontName>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FontName(Box::new(value))),
+                            None => node.unlist(NodeField::FontName),
+                        },
+                        "fontNameTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FontNameTag(value)),
+                            None => node.unlist(NodeField::FontNameTag),
+                        },
+                        "textData" => match map.next_value::<Option<Box<TextData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextData(value)),
+                            None => node.unlist(NodeField::TextData),
+                        },
+                        "textDataTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextDataTag(value)),
+                            None => node.unlist(NodeField::TextDataTag),
+                        },
                         "derivedTextData" => {
-                            if let Some(value) = map.next_value::<Option<Box<DerivedTextData>>>()? {
-                                node.sparse.push(NodeValue::DerivedTextData(value))
+                            match map.next_value::<Option<Box<DerivedTextData>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::DerivedTextData(value)),
+                                None => node.unlist(NodeField::DerivedTextData),
                             }
                         }
-                        "fontVariantCommonLigatures" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::FontVariantCommonLigatures(value))
-                            }
-                        }
+                        "fontVariantCommonLigatures" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::FontVariantCommonLigatures(value)),
+                            None => node.unlist(NodeField::FontVariantCommonLigatures),
+                        },
                         "fontVariantContextualLigatures" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::FontVariantContextualLigatures(value))
+                            match map.next_value::<Option<bool>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::FontVariantContextualLigatures(value)),
+                                None => node.unlist(NodeField::FontVariantContextualLigatures),
                             }
                         }
                         "fontVariantDiscretionaryLigatures" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::FontVariantDiscretionaryLigatures(value))
+                            match map.next_value::<Option<bool>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::FontVariantDiscretionaryLigatures(value)),
+                                None => node.unlist(NodeField::FontVariantDiscretionaryLigatures),
                             }
                         }
                         "fontVariantHistoricalLigatures" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::FontVariantHistoricalLigatures(value))
+                            match map.next_value::<Option<bool>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::FontVariantHistoricalLigatures(value)),
+                                None => node.unlist(NodeField::FontVariantHistoricalLigatures),
                             }
                         }
-                        "fontVariantOrdinal" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::FontVariantOrdinal(value))
-                            }
-                        }
-                        "fontVariantSlashedZero" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "fontVariantOrdinal" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FontVariantOrdinal(value)),
+                            None => node.unlist(NodeField::FontVariantOrdinal),
+                        },
+                        "fontVariantSlashedZero" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::FontVariantSlashedZero(value))
                             }
-                        }
+                            None => node.unlist(NodeField::FontVariantSlashedZero),
+                        },
                         "fontVariantNumericFigure" => {
-                            if let Some(value) =
-                                map.next_value::<Option<FontVariantNumericFigure>>()?
-                            {
-                                node.sparse.push(NodeValue::FontVariantNumericFigure(value))
+                            match map.next_value::<Option<FontVariantNumericFigure>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::FontVariantNumericFigure(value))
+                                }
+                                None => node.unlist(NodeField::FontVariantNumericFigure),
                             }
                         }
                         "fontVariantNumericSpacing" => {
-                            if let Some(value) =
-                                map.next_value::<Option<FontVariantNumericSpacing>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::FontVariantNumericSpacing(value))
+                            match map.next_value::<Option<FontVariantNumericSpacing>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::FontVariantNumericSpacing(value)),
+                                None => node.unlist(NodeField::FontVariantNumericSpacing),
                             }
                         }
                         "fontVariantNumericFraction" => {
-                            if let Some(value) =
-                                map.next_value::<Option<FontVariantNumericFraction>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::FontVariantNumericFraction(value))
+                            match map.next_value::<Option<FontVariantNumericFraction>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::FontVariantNumericFraction(value)),
+                                None => node.unlist(NodeField::FontVariantNumericFraction),
                             }
                         }
-                        "fontVariantCaps" => {
-                            if let Some(value) = map.next_value::<Option<FontVariantCaps>>()? {
-                                node.sparse.push(NodeValue::FontVariantCaps(value))
-                            }
-                        }
-                        "fontVariantPosition" => {
-                            if let Some(value) = map.next_value::<Option<FontVariantPosition>>()? {
-                                node.sparse.push(NodeValue::FontVariantPosition(value))
-                            }
-                        }
-                        "textLanguage" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::TextLanguage(value))
-                            }
-                        }
-                        "letterSpacing" => {
-                            if let Some(value) = map.next_value::<Option<Number>>()? {
-                                node.sparse.push(NodeValue::LetterSpacing(value))
-                            }
-                        }
-                        "fontVersion" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::FontVersion(value))
-                            }
-                        }
-                        "leadingTrim" => {
-                            if let Some(value) = map.next_value::<Option<LeadingTrim>>()? {
-                                node.sparse.push(NodeValue::LeadingTrim(value))
-                            }
-                        }
-                        "hangingPunctuation" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::HangingPunctuation(value))
-                            }
-                        }
-                        "hangingList" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::HangingList(value))
-                            }
-                        }
-                        "fallbackGlyphs" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::FallbackGlyphs(value))
-                            }
-                        }
-                        "maxLines" => {
-                            if let Some(value) = map.next_value::<Option<i32>>()? {
-                                node.sparse.push(NodeValue::MaxLines(value))
-                            }
-                        }
+                        "fontVariantCaps" => match map.next_value::<Option<FontVariantCaps>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FontVariantCaps(value)),
+                            None => node.unlist(NodeField::FontVariantCaps),
+                        },
+                        "fontVariantPosition" => match map
+                            .next_value::<Option<FontVariantPosition>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::FontVariantPosition(value)),
+                            None => node.unlist(NodeField::FontVariantPosition),
+                        },
+                        "textLanguage" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextLanguage(value)),
+                            None => node.unlist(NodeField::TextLanguage),
+                        },
+                        "letterSpacing" => match map.next_value::<Option<Number>>()? {
+                            Some(value) => node.sparse.push(NodeValue::LetterSpacing(value)),
+                            None => node.unlist(NodeField::LetterSpacing),
+                        },
+                        "fontVersion" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FontVersion(value)),
+                            None => node.unlist(NodeField::FontVersion),
+                        },
+                        "leadingTrim" => match map.next_value::<Option<LeadingTrim>>()? {
+                            Some(value) => node.sparse.push(NodeValue::LeadingTrim(value)),
+                            None => node.unlist(NodeField::LeadingTrim),
+                        },
+                        "hangingPunctuation" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::HangingPunctuation(value)),
+                            None => node.unlist(NodeField::HangingPunctuation),
+                        },
+                        "hangingList" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::HangingList(value)),
+                            None => node.unlist(NodeField::HangingList),
+                        },
+                        "fallbackGlyphs" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FallbackGlyphs(value)),
+                            None => node.unlist(NodeField::FallbackGlyphs),
+                        },
+                        "maxLines" => match map.next_value::<Option<i32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MaxLines(value)),
+                            None => node.unlist(NodeField::MaxLines),
+                        },
                         "responsiveTextStyleVariants" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<ResponsiveTextStyleVariant>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::ResponsiveTextStyleVariants(value))
+                            match map.next_value::<Option<Vec<ResponsiveTextStyleVariant>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::ResponsiveTextStyleVariants(value)),
+                                None => node.unlist(NodeField::ResponsiveTextStyleVariants),
                             }
                         }
-                        "sectionStatus" => {
-                            if let Some(value) = map.next_value::<Option<SectionStatus>>()? {
-                                node.sparse.push(NodeValue::SectionStatus(value))
-                            }
-                        }
-                        "sectionStatusInfo" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<SectionStatusInfo>>>()?
-                            {
-                                node.sparse.push(NodeValue::SectionStatusInfo(value))
-                            }
-                        }
-                        "textUserLayoutVersion" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                        "sectionStatus" => match map.next_value::<Option<SectionStatus>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SectionStatus(value)),
+                            None => node.unlist(NodeField::SectionStatus),
+                        },
+                        "sectionStatusInfo" => match map
+                            .next_value::<Option<Box<SectionStatusInfo>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::SectionStatusInfo(value)),
+                            None => node.unlist(NodeField::SectionStatusInfo),
+                        },
+                        "textUserLayoutVersion" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::TextUserLayoutVersion(value))
                             }
-                        }
-                        "textExplicitLayoutVersion" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse
-                                    .push(NodeValue::TextExplicitLayoutVersion(value))
-                            }
-                        }
-                        "toggledOnOTFeatures" => {
-                            if let Some(value) = map.next_value::<Option<Vec<OpenTypeFeature>>>()? {
-                                node.sparse.push(NodeValue::ToggledOnOtFeatures(value))
-                            }
-                        }
-                        "toggledOffOTFeatures" => {
-                            if let Some(value) = map.next_value::<Option<Vec<OpenTypeFeature>>>()? {
-                                node.sparse.push(NodeValue::ToggledOffOtFeatures(value))
-                            }
-                        }
-                        "hyperlink" => {
-                            if let Some(value) = map.next_value::<Option<Box<Hyperlink>>>()? {
-                                node.sparse.push(NodeValue::Hyperlink(value))
-                            }
-                        }
-                        "mention" => {
-                            if let Some(value) = map.next_value::<Option<Box<Mention>>>()? {
-                                node.sparse.push(NodeValue::Mention(value))
-                            }
-                        }
-                        "fontVariations" => {
-                            if let Some(value) = map.next_value::<Option<Vec<FontVariation>>>()? {
-                                node.sparse.push(NodeValue::FontVariations(value))
-                            }
-                        }
-                        "textBidiVersion" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::TextBidiVersion(value))
-                            }
-                        }
-                        "textTruncation" => {
-                            if let Some(value) = map.next_value::<Option<TextTruncation>>()? {
-                                node.sparse.push(NodeValue::TextTruncation(value))
-                            }
-                        }
-                        "textWrapStyle" => {
-                            if let Some(value) = map.next_value::<Option<TextWrapStyle>>()? {
-                                node.sparse.push(NodeValue::TextWrapStyle(value))
-                            }
-                        }
-                        "hasHadRTLText" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::HasHadRtlText(value))
-                            }
-                        }
-                        "emojiImageSet" => {
-                            if let Some(value) = map.next_value::<Option<EmojiImageSet>>()? {
-                                node.sparse.push(NodeValue::EmojiImageSet(value))
-                            }
-                        }
-                        "slideThumbnailHash" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SlideThumbnailHash(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::TextUserLayoutVersion),
+                        },
+                        "textExplicitLayoutVersion" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::TextExplicitLayoutVersion(value)),
+                            None => node.unlist(NodeField::TextExplicitLayoutVersion),
+                        },
+                        "toggledOnOTFeatures" => match map
+                            .next_value::<Option<Vec<OpenTypeFeature>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::ToggledOnOtFeatures(value)),
+                            None => node.unlist(NodeField::ToggledOnOtFeatures),
+                        },
+                        "toggledOffOTFeatures" => match map
+                            .next_value::<Option<Vec<OpenTypeFeature>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::ToggledOffOtFeatures(value)),
+                            None => node.unlist(NodeField::ToggledOffOtFeatures),
+                        },
+                        "hyperlink" => match map.next_value::<Option<Box<Hyperlink>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Hyperlink(value)),
+                            None => node.unlist(NodeField::Hyperlink),
+                        },
+                        "mention" => match map.next_value::<Option<Box<Mention>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Mention(value)),
+                            None => node.unlist(NodeField::Mention),
+                        },
+                        "fontVariations" => match map.next_value::<Option<Vec<FontVariation>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FontVariations(value)),
+                            None => node.unlist(NodeField::FontVariations),
+                        },
+                        "textBidiVersion" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextBidiVersion(value)),
+                            None => node.unlist(NodeField::TextBidiVersion),
+                        },
+                        "textTruncation" => match map.next_value::<Option<TextTruncation>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextTruncation(value)),
+                            None => node.unlist(NodeField::TextTruncation),
+                        },
+                        "textWrapStyle" => match map.next_value::<Option<TextWrapStyle>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextWrapStyle(value)),
+                            None => node.unlist(NodeField::TextWrapStyle),
+                        },
+                        "hasHadRTLText" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::HasHadRtlText(value)),
+                            None => node.unlist(NodeField::HasHadRtlText),
+                        },
+                        "emojiImageSet" => match map.next_value::<Option<EmojiImageSet>>()? {
+                            Some(value) => node.sparse.push(NodeValue::EmojiImageSet(value)),
+                            None => node.unlist(NodeField::EmojiImageSet),
+                        },
+                        "slideThumbnailHash" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SlideThumbnailHash(value)),
+                            None => node.unlist(NodeField::SlideThumbnailHash),
+                        },
                         "visible" => node.visible = map.next_value()?,
-                        "visibleTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::VisibleTag(value))
-                            }
-                        }
-                        "locked" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::Locked(value))
-                            }
-                        }
-                        "lockedTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::LockedTag(value))
-                            }
-                        }
-                        "lockMode" => {
-                            if let Some(value) = map.next_value::<Option<LockMode>>()? {
-                                node.sparse.push(NodeValue::LockMode(value))
-                            }
-                        }
+                        "visibleTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::VisibleTag(value)),
+                            None => node.unlist(NodeField::VisibleTag),
+                        },
+                        "locked" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Locked(value)),
+                            None => node.unlist(NodeField::Locked),
+                        },
+                        "lockedTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::LockedTag(value)),
+                            None => node.unlist(NodeField::LockedTag),
+                        },
+                        "lockMode" => match map.next_value::<Option<LockMode>>()? {
+                            Some(value) => node.sparse.push(NodeValue::LockMode(value)),
+                            None => node.unlist(NodeField::LockMode),
+                        },
                         "opacity" => node.opacity = map.next_value()?,
-                        "opacityTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::OpacityTag(value))
-                            }
-                        }
-                        "blendMode" => {
-                            if let Some(value) = map.next_value::<Option<BlendMode>>()? {
-                                node.sparse.push(NodeValue::BlendMode(value))
-                            }
-                        }
-                        "blendModeTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::BlendModeTag(value))
-                            }
-                        }
+                        "opacityTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::OpacityTag(value)),
+                            None => node.unlist(NodeField::OpacityTag),
+                        },
+                        "blendMode" => match map.next_value::<Option<BlendMode>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BlendMode(value)),
+                            None => node.unlist(NodeField::BlendMode),
+                        },
+                        "blendModeTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BlendModeTag(value)),
+                            None => node.unlist(NodeField::BlendModeTag),
+                        },
                         "size" => node.size = map.next_value()?,
-                        "sizeTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::SizeTag(value))
-                            }
-                        }
-                        "width" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::Width(value))
-                            }
-                        }
-                        "height" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::Height(value))
-                            }
-                        }
-                        "derivedLayoutData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<DerivedLayoutData>>>()?
-                            {
-                                node.sparse.push(NodeValue::DerivedLayoutData(value))
-                            }
-                        }
+                        "sizeTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SizeTag(value)),
+                            None => node.unlist(NodeField::SizeTag),
+                        },
+                        "width" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Width(value)),
+                            None => node.unlist(NodeField::Width),
+                        },
+                        "height" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Height(value)),
+                            None => node.unlist(NodeField::Height),
+                        },
+                        "derivedLayoutData" => match map
+                            .next_value::<Option<Box<DerivedLayoutData>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::DerivedLayoutData(value)),
+                            None => node.unlist(NodeField::DerivedLayoutData),
+                        },
                         "transform" => node.transform = map.next_value()?,
-                        "transformTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::TransformTag(value))
-                            }
-                        }
-                        "dashPattern" => {
-                            if let Some(value) = map.next_value::<Option<Vec<f64>>>()? {
-                                node.sparse.push(NodeValue::DashPattern(value))
-                            }
-                        }
-                        "dashPatternTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::DashPatternTag(value))
-                            }
-                        }
-                        "mask" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::Mask(value))
-                            }
-                        }
-                        "maskTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::MaskTag(value))
-                            }
-                        }
-                        "rotationOrigin" => {
-                            if let Some(value) = map.next_value::<Option<Vector>>()? {
-                                node.sparse.push(NodeValue::RotationOrigin(value))
-                            }
-                        }
-                        "maskIsOutline" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::MaskIsOutline(value))
-                            }
-                        }
-                        "maskIsOutlineTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::MaskIsOutlineTag(value))
-                            }
-                        }
-                        "maskType" => {
-                            if let Some(value) = map.next_value::<Option<MaskType>>()? {
-                                node.sparse.push(NodeValue::MaskType(value))
-                            }
-                        }
-                        "backgroundOpacity" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::BackgroundOpacity(value))
-                            }
-                        }
-                        "backgroundOpacityTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::BackgroundOpacityTag(value))
-                            }
-                        }
-                        "cornerRadius" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::CornerRadius(value))
-                            }
-                        }
-                        "cornerRadiusTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::CornerRadiusTag(value))
-                            }
-                        }
+                        "transformTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TransformTag(value)),
+                            None => node.unlist(NodeField::TransformTag),
+                        },
+                        "dashPattern" => match map.next_value::<Option<Vec<f64>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::DashPattern(value)),
+                            None => node.unlist(NodeField::DashPattern),
+                        },
+                        "dashPatternTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::DashPatternTag(value)),
+                            None => node.unlist(NodeField::DashPatternTag),
+                        },
+                        "mask" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Mask(value)),
+                            None => node.unlist(NodeField::Mask),
+                        },
+                        "maskTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MaskTag(value)),
+                            None => node.unlist(NodeField::MaskTag),
+                        },
+                        "rotationOrigin" => match map.next_value::<Option<Vector>>()? {
+                            Some(value) => node.sparse.push(NodeValue::RotationOrigin(value)),
+                            None => node.unlist(NodeField::RotationOrigin),
+                        },
+                        "maskIsOutline" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MaskIsOutline(value)),
+                            None => node.unlist(NodeField::MaskIsOutline),
+                        },
+                        "maskIsOutlineTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MaskIsOutlineTag(value)),
+                            None => node.unlist(NodeField::MaskIsOutlineTag),
+                        },
+                        "maskType" => match map.next_value::<Option<MaskType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MaskType(value)),
+                            None => node.unlist(NodeField::MaskType),
+                        },
+                        "backgroundOpacity" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BackgroundOpacity(value)),
+                            None => node.unlist(NodeField::BackgroundOpacity),
+                        },
+                        "backgroundOpacityTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BackgroundOpacityTag(value)),
+                            None => node.unlist(NodeField::BackgroundOpacityTag),
+                        },
+                        "cornerRadius" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CornerRadius(value)),
+                            None => node.unlist(NodeField::CornerRadius),
+                        },
+                        "cornerRadiusTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CornerRadiusTag(value)),
+                            None => node.unlist(NodeField::CornerRadiusTag),
+                        },
                         "strokeWeight" => node.stroke_weight = map.next_value()?,
-                        "strokeWeightTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StrokeWeightTag(value))
-                            }
-                        }
+                        "strokeWeightTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeWeightTag(value)),
+                            None => node.unlist(NodeField::StrokeWeightTag),
+                        },
                         "strokeAlign" => node.stroke_align = map.next_value()?,
-                        "strokeAlignTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StrokeAlignTag(value))
-                            }
-                        }
-                        "strokeCap" => {
-                            if let Some(value) = map.next_value::<Option<StrokeCap>>()? {
-                                node.sparse.push(NodeValue::StrokeCap(value))
-                            }
-                        }
-                        "strokeCapTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StrokeCapTag(value))
-                            }
-                        }
-                        "strokeCapSize" => {
-                            if let Some(value) = map.next_value::<Option<Number>>()? {
-                                node.sparse.push(NodeValue::StrokeCapSize(value))
-                            }
-                        }
+                        "strokeAlignTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeAlignTag(value)),
+                            None => node.unlist(NodeField::StrokeAlignTag),
+                        },
+                        "strokeCap" => match map.next_value::<Option<StrokeCap>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeCap(value)),
+                            None => node.unlist(NodeField::StrokeCap),
+                        },
+                        "strokeCapTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeCapTag(value)),
+                            None => node.unlist(NodeField::StrokeCapTag),
+                        },
+                        "strokeCapSize" => match map.next_value::<Option<Number>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeCapSize(value)),
+                            None => node.unlist(NodeField::StrokeCapSize),
+                        },
                         "strokeJoin" => node.stroke_join = map.next_value()?,
-                        "strokeJoinTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StrokeJoinTag(value))
-                            }
-                        }
-                        "fillPaints" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Paint>>>()? {
-                                node.sparse.push(NodeValue::FillPaints(value))
-                            }
-                        }
-                        "fillPaintsTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::FillPaintsTag(value))
-                            }
-                        }
-                        "strokePaints" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Paint>>>()? {
-                                node.sparse.push(NodeValue::StrokePaints(value))
-                            }
-                        }
-                        "strokePaintsTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StrokePaintsTag(value))
-                            }
-                        }
-                        "geoBundleGeometry" => {
-                            if let Some(value) = map.next_value::<Option<Box<GeoBundle>>>()? {
-                                node.sparse.push(NodeValue::GeoBundleGeometry(value))
-                            }
-                        }
-                        "geoBundlePaints" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Paint>>>()? {
-                                node.sparse.push(NodeValue::GeoBundlePaints(value))
-                            }
-                        }
+                        "strokeJoinTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeJoinTag(value)),
+                            None => node.unlist(NodeField::StrokeJoinTag),
+                        },
+                        "fillPaints" => match map.next_value::<Option<Vec<Paint>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FillPaints(value)),
+                            None => node.unlist(NodeField::FillPaints),
+                        },
+                        "fillPaintsTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FillPaintsTag(value)),
+                            None => node.unlist(NodeField::FillPaintsTag),
+                        },
+                        "strokePaints" => match map.next_value::<Option<Vec<Paint>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokePaints(value)),
+                            None => node.unlist(NodeField::StrokePaints),
+                        },
+                        "strokePaintsTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokePaintsTag(value)),
+                            None => node.unlist(NodeField::StrokePaintsTag),
+                        },
+                        "geoBundleGeometry" => match map.next_value::<Option<Box<GeoBundle>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GeoBundleGeometry(value)),
+                            None => node.unlist(NodeField::GeoBundleGeometry),
+                        },
+                        "geoBundlePaints" => match map.next_value::<Option<Vec<Paint>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GeoBundlePaints(value)),
+                            None => node.unlist(NodeField::GeoBundlePaints),
+                        },
                         "geoBundleParamBindings" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<GeoBundleParamBinding>>>()?
-                            {
-                                node.sparse.push(NodeValue::GeoBundleParamBindings(value))
+                            match map.next_value::<Option<Vec<GeoBundleParamBinding>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::GeoBundleParamBindings(value))
+                                }
+                                None => node.unlist(NodeField::GeoBundleParamBindings),
                             }
                         }
-                        "effects" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Effect>>>()? {
-                                node.sparse.push(NodeValue::Effects(value))
-                            }
-                        }
-                        "effectsTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::EffectsTag(value))
-                            }
-                        }
-                        "audioFills" => {
-                            if let Some(value) = map.next_value::<Option<Vec<AudioFill>>>()? {
-                                node.sparse.push(NodeValue::AudioFills(value))
-                            }
-                        }
-                        "audioTracks" => {
-                            if let Some(value) = map.next_value::<Option<Vec<AudioTrack>>>()? {
-                                node.sparse.push(NodeValue::AudioTracks(value))
-                            }
-                        }
-                        "audioBeatAnalyses" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<AudioBeatAnalysis>>>()?
-                            {
-                                node.sparse.push(NodeValue::AudioBeatAnalyses(value))
-                            }
-                        }
-                        "backgroundColor" => {
-                            if let Some(value) = map.next_value::<Option<Color>>()? {
-                                node.sparse
-                                    .push(NodeValue::BackgroundColor(Box::new(value)))
-                            }
-                        }
-                        "backgroundColorTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::BackgroundColorTag(value))
-                            }
-                        }
-                        "cmykIccProfile" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::CmykIccProfile(value))
-                            }
-                        }
-                        "fillGeometry" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Path>>>()? {
-                                node.sparse.push(NodeValue::FillGeometry(value))
-                            }
-                        }
-                        "fillGeometryTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::FillGeometryTag(value))
-                            }
-                        }
-                        "strokeGeometry" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Path>>>()? {
-                                node.sparse.push(NodeValue::StrokeGeometry(value))
-                            }
-                        }
-                        "strokeGeometryTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StrokeGeometryTag(value))
-                            }
-                        }
-                        "offsetFillMaskGeometry" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Path>>>()? {
+                        "effects" => match map.next_value::<Option<Vec<Effect>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Effects(value)),
+                            None => node.unlist(NodeField::Effects),
+                        },
+                        "effectsTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::EffectsTag(value)),
+                            None => node.unlist(NodeField::EffectsTag),
+                        },
+                        "audioFills" => match map.next_value::<Option<Vec<AudioFill>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::AudioFills(value)),
+                            None => node.unlist(NodeField::AudioFills),
+                        },
+                        "audioTracks" => match map.next_value::<Option<Vec<AudioTrack>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::AudioTracks(value)),
+                            None => node.unlist(NodeField::AudioTracks),
+                        },
+                        "audioBeatAnalyses" => match map
+                            .next_value::<Option<Vec<AudioBeatAnalysis>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::AudioBeatAnalyses(value)),
+                            None => node.unlist(NodeField::AudioBeatAnalyses),
+                        },
+                        "backgroundColor" => match map.next_value::<Option<Color>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::BackgroundColor(Box::new(value))),
+                            None => node.unlist(NodeField::BackgroundColor),
+                        },
+                        "backgroundColorTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BackgroundColorTag(value)),
+                            None => node.unlist(NodeField::BackgroundColorTag),
+                        },
+                        "cmykIccProfile" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CmykIccProfile(value)),
+                            None => node.unlist(NodeField::CmykIccProfile),
+                        },
+                        "fillGeometry" => match map.next_value::<Option<Vec<Path>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FillGeometry(value)),
+                            None => node.unlist(NodeField::FillGeometry),
+                        },
+                        "fillGeometryTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FillGeometryTag(value)),
+                            None => node.unlist(NodeField::FillGeometryTag),
+                        },
+                        "strokeGeometry" => match map.next_value::<Option<Vec<Path>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeGeometry(value)),
+                            None => node.unlist(NodeField::StrokeGeometry),
+                        },
+                        "strokeGeometryTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeGeometryTag(value)),
+                            None => node.unlist(NodeField::StrokeGeometryTag),
+                        },
+                        "offsetFillMaskGeometry" => match map.next_value::<Option<Vec<Path>>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::OffsetFillMaskGeometry(value))
                             }
-                        }
+                            None => node.unlist(NodeField::OffsetFillMaskGeometry),
+                        },
                         "textDecorationFillPaints" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Paint>>>()? {
-                                node.sparse.push(NodeValue::TextDecorationFillPaints(value))
+                            match map.next_value::<Option<Vec<Paint>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::TextDecorationFillPaints(value))
+                                }
+                                None => node.unlist(NodeField::TextDecorationFillPaints),
                             }
                         }
-                        "textDecorationSkipInk" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "textDecorationSkipInk" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::TextDecorationSkipInk(value))
                             }
-                        }
-                        "textUnderlineOffset" => {
-                            if let Some(value) = map.next_value::<Option<Number>>()? {
-                                node.sparse.push(NodeValue::TextUnderlineOffset(value))
-                            }
-                        }
-                        "textDecorationThickness" => {
-                            if let Some(value) = map.next_value::<Option<Number>>()? {
+                            None => node.unlist(NodeField::TextDecorationSkipInk),
+                        },
+                        "textUnderlineOffset" => match map.next_value::<Option<Number>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextUnderlineOffset(value)),
+                            None => node.unlist(NodeField::TextUnderlineOffset),
+                        },
+                        "textDecorationThickness" => match map.next_value::<Option<Number>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::TextDecorationThickness(value))
                             }
-                        }
-                        "textDecorationStyle" => {
-                            if let Some(value) = map.next_value::<Option<TextDecorationStyle>>()? {
-                                node.sparse.push(NodeValue::TextDecorationStyle(value))
-                            }
-                        }
-                        "transformModifiers" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<TransformModifier>>>()?
-                            {
-                                node.sparse.push(NodeValue::TransformModifiers(value))
-                            }
-                        }
-                        "transform3d" => {
-                            if let Some(value) = map.next_value::<Option<Box<Transform3d>>>()? {
-                                node.sparse.push(NodeValue::Transform3d(value))
-                            }
-                        }
-                        "strokeData" => {
-                            if let Some(value) = map.next_value::<Option<Box<StrokeData>>>()? {
-                                node.sparse.push(NodeValue::StrokeData(value))
-                            }
-                        }
-                        "scene3d" => {
-                            if let Some(value) = map.next_value::<Option<Box<Scene3d>>>()? {
-                                node.sparse.push(NodeValue::Scene3d(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::TextDecorationThickness),
+                        },
+                        "textDecorationStyle" => match map
+                            .next_value::<Option<TextDecorationStyle>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TextDecorationStyle(value)),
+                            None => node.unlist(NodeField::TextDecorationStyle),
+                        },
+                        "transformModifiers" => match map
+                            .next_value::<Option<Vec<TransformModifier>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TransformModifiers(value)),
+                            None => node.unlist(NodeField::TransformModifiers),
+                        },
+                        "transform3d" => match map.next_value::<Option<Box<Transform3d>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Transform3d(value)),
+                            None => node.unlist(NodeField::Transform3d),
+                        },
+                        "strokeData" => match map.next_value::<Option<Box<StrokeData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeData(value)),
+                            None => node.unlist(NodeField::StrokeData),
+                        },
+                        "scene3d" => match map.next_value::<Option<Box<Scene3d>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Scene3d(value)),
+                            None => node.unlist(NodeField::Scene3d),
+                        },
                         "transformOrigin" => {
-                            if let Some(value) = map.next_value::<Option<Box<TransformOrigin>>>()? {
-                                node.sparse.push(NodeValue::TransformOrigin(value))
+                            match map.next_value::<Option<Box<TransformOrigin>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::TransformOrigin(value)),
+                                None => node.unlist(NodeField::TransformOrigin),
                             }
                         }
-                        "rectangleTopLeftCornerRadius" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse
-                                    .push(NodeValue::RectangleTopLeftCornerRadius(value))
-                            }
-                        }
-                        "rectangleTopRightCornerRadius" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse
-                                    .push(NodeValue::RectangleTopRightCornerRadius(value))
-                            }
-                        }
+                        "rectangleTopLeftCornerRadius" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::RectangleTopLeftCornerRadius(value)),
+                            None => node.unlist(NodeField::RectangleTopLeftCornerRadius),
+                        },
+                        "rectangleTopRightCornerRadius" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::RectangleTopRightCornerRadius(value)),
+                            None => node.unlist(NodeField::RectangleTopRightCornerRadius),
+                        },
                         "rectangleBottomLeftCornerRadius" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse
-                                    .push(NodeValue::RectangleBottomLeftCornerRadius(value))
+                            match map.next_value::<Option<f64>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::RectangleBottomLeftCornerRadius(value)),
+                                None => node.unlist(NodeField::RectangleBottomLeftCornerRadius),
                             }
                         }
                         "rectangleBottomRightCornerRadius" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse
-                                    .push(NodeValue::RectangleBottomRightCornerRadius(value))
+                            match map.next_value::<Option<f64>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::RectangleBottomRightCornerRadius(value)),
+                                None => node.unlist(NodeField::RectangleBottomRightCornerRadius),
                             }
                         }
                         "rectangleCornerRadiiIndependent" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::RectangleCornerRadiiIndependent(value))
+                            match map.next_value::<Option<bool>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::RectangleCornerRadiiIndependent(value)),
+                                None => node.unlist(NodeField::RectangleCornerRadiiIndependent),
                             }
                         }
                         "rectangleCornerToolIndependent" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::RectangleCornerToolIndependent(value))
+                            match map.next_value::<Option<bool>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::RectangleCornerToolIndependent(value)),
+                                None => node.unlist(NodeField::RectangleCornerToolIndependent),
                             }
                         }
-                        "proportionsConstrained" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "proportionsConstrained" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::ProportionsConstrained(value))
                             }
-                        }
-                        "targetAspectRatio" => {
-                            if let Some(value) = map.next_value::<Option<Box<OptionalVector>>>()? {
-                                node.sparse.push(NodeValue::TargetAspectRatio(value))
-                            }
-                        }
-                        "useAbsoluteBounds" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::UseAbsoluteBounds(value))
-                            }
-                        }
-                        "borderTopHidden" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::BorderTopHidden(value))
-                            }
-                        }
-                        "borderBottomHidden" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::BorderBottomHidden(value))
-                            }
-                        }
-                        "borderLeftHidden" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::BorderLeftHidden(value))
-                            }
-                        }
-                        "borderRightHidden" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::BorderRightHidden(value))
-                            }
-                        }
-                        "bordersTakeSpace" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::BordersTakeSpace(value))
-                            }
-                        }
-                        "borderTopWeight" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::BorderTopWeight(value))
-                            }
-                        }
-                        "borderBottomWeight" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::BorderBottomWeight(value))
-                            }
-                        }
-                        "borderLeftWeight" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::BorderLeftWeight(value))
-                            }
-                        }
-                        "borderRightWeight" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::BorderRightWeight(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::ProportionsConstrained),
+                        },
+                        "targetAspectRatio" => match map
+                            .next_value::<Option<Box<OptionalVector>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TargetAspectRatio(value)),
+                            None => node.unlist(NodeField::TargetAspectRatio),
+                        },
+                        "useAbsoluteBounds" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::UseAbsoluteBounds(value)),
+                            None => node.unlist(NodeField::UseAbsoluteBounds),
+                        },
+                        "borderTopHidden" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BorderTopHidden(value)),
+                            None => node.unlist(NodeField::BorderTopHidden),
+                        },
+                        "borderBottomHidden" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BorderBottomHidden(value)),
+                            None => node.unlist(NodeField::BorderBottomHidden),
+                        },
+                        "borderLeftHidden" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BorderLeftHidden(value)),
+                            None => node.unlist(NodeField::BorderLeftHidden),
+                        },
+                        "borderRightHidden" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BorderRightHidden(value)),
+                            None => node.unlist(NodeField::BorderRightHidden),
+                        },
+                        "bordersTakeSpace" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BordersTakeSpace(value)),
+                            None => node.unlist(NodeField::BordersTakeSpace),
+                        },
+                        "borderTopWeight" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BorderTopWeight(value)),
+                            None => node.unlist(NodeField::BorderTopWeight),
+                        },
+                        "borderBottomWeight" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BorderBottomWeight(value)),
+                            None => node.unlist(NodeField::BorderBottomWeight),
+                        },
+                        "borderLeftWeight" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BorderLeftWeight(value)),
+                            None => node.unlist(NodeField::BorderLeftWeight),
+                        },
+                        "borderRightWeight" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BorderRightWeight(value)),
+                            None => node.unlist(NodeField::BorderRightWeight),
+                        },
                         "borderStrokeWeightsIndependent" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::BorderStrokeWeightsIndependent(value))
+                            match map.next_value::<Option<bool>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::BorderStrokeWeightsIndependent(value)),
+                                None => node.unlist(NodeField::BorderStrokeWeightsIndependent),
                             }
                         }
-                        "horizontalConstraint" => {
-                            if let Some(value) = map.next_value::<Option<ConstraintType>>()? {
-                                node.sparse.push(NodeValue::HorizontalConstraint(value))
-                            }
-                        }
-                        "horizontalConstraintTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                        "horizontalConstraint" => match map
+                            .next_value::<Option<ConstraintType>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::HorizontalConstraint(value)),
+                            None => node.unlist(NodeField::HorizontalConstraint),
+                        },
+                        "horizontalConstraintTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::HorizontalConstraintTag(value))
                             }
-                        }
-                        "stackMode" => {
-                            if let Some(value) = map.next_value::<Option<StackMode>>()? {
-                                node.sparse.push(NodeValue::StackMode(value))
-                            }
-                        }
-                        "stackModeTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StackModeTag(value))
-                            }
-                        }
-                        "stackSpacing" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::StackSpacing(value))
-                            }
-                        }
-                        "stackSpacingTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StackSpacingTag(value))
-                            }
-                        }
-                        "stackPadding" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::StackPadding(value))
-                            }
-                        }
-                        "stackPaddingTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StackPaddingTag(value))
-                            }
-                        }
-                        "stackCounterAlign" => {
-                            if let Some(value) = map.next_value::<Option<StackCounterAlign>>()? {
-                                node.sparse.push(NodeValue::StackCounterAlign(value))
-                            }
-                        }
-                        "stackJustify" => {
-                            if let Some(value) = map.next_value::<Option<StackJustify>>()? {
-                                node.sparse.push(NodeValue::StackJustify(value))
-                            }
-                        }
-                        "stackAlign" => {
-                            if let Some(value) = map.next_value::<Option<StackAlign>>()? {
-                                node.sparse.push(NodeValue::StackAlign(value))
-                            }
-                        }
-                        "stackHorizontalPadding" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                            None => node.unlist(NodeField::HorizontalConstraintTag),
+                        },
+                        "stackMode" => match map.next_value::<Option<StackMode>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackMode(value)),
+                            None => node.unlist(NodeField::StackMode),
+                        },
+                        "stackModeTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackModeTag(value)),
+                            None => node.unlist(NodeField::StackModeTag),
+                        },
+                        "stackSpacing" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackSpacing(value)),
+                            None => node.unlist(NodeField::StackSpacing),
+                        },
+                        "stackSpacingTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackSpacingTag(value)),
+                            None => node.unlist(NodeField::StackSpacingTag),
+                        },
+                        "stackPadding" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackPadding(value)),
+                            None => node.unlist(NodeField::StackPadding),
+                        },
+                        "stackPaddingTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackPaddingTag(value)),
+                            None => node.unlist(NodeField::StackPaddingTag),
+                        },
+                        "stackCounterAlign" => match map
+                            .next_value::<Option<StackCounterAlign>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::StackCounterAlign(value)),
+                            None => node.unlist(NodeField::StackCounterAlign),
+                        },
+                        "stackJustify" => match map.next_value::<Option<StackJustify>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackJustify(value)),
+                            None => node.unlist(NodeField::StackJustify),
+                        },
+                        "stackAlign" => match map.next_value::<Option<StackAlign>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackAlign(value)),
+                            None => node.unlist(NodeField::StackAlign),
+                        },
+                        "stackHorizontalPadding" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::StackHorizontalPadding(value))
                             }
-                        }
-                        "stackVerticalPadding" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::StackVerticalPadding(value))
-                            }
-                        }
-                        "stackWidth" => {
-                            if let Some(value) = map.next_value::<Option<StackSize>>()? {
-                                node.sparse.push(NodeValue::StackWidth(value))
-                            }
-                        }
-                        "stackHeight" => {
-                            if let Some(value) = map.next_value::<Option<StackSize>>()? {
-                                node.sparse.push(NodeValue::StackHeight(value))
-                            }
-                        }
-                        "stackPrimarySizing" => {
-                            if let Some(value) = map.next_value::<Option<StackSize>>()? {
-                                node.sparse.push(NodeValue::StackPrimarySizing(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::StackHorizontalPadding),
+                        },
+                        "stackVerticalPadding" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackVerticalPadding(value)),
+                            None => node.unlist(NodeField::StackVerticalPadding),
+                        },
+                        "stackWidth" => match map.next_value::<Option<StackSize>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackWidth(value)),
+                            None => node.unlist(NodeField::StackWidth),
+                        },
+                        "stackHeight" => match map.next_value::<Option<StackSize>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackHeight(value)),
+                            None => node.unlist(NodeField::StackHeight),
+                        },
+                        "stackPrimarySizing" => match map.next_value::<Option<StackSize>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackPrimarySizing(value)),
+                            None => node.unlist(NodeField::StackPrimarySizing),
+                        },
                         "stackPrimaryAlignItems" => {
-                            if let Some(value) = map.next_value::<Option<StackJustify>>()? {
-                                node.sparse.push(NodeValue::StackPrimaryAlignItems(value))
+                            match map.next_value::<Option<StackJustify>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::StackPrimaryAlignItems(value))
+                                }
+                                None => node.unlist(NodeField::StackPrimaryAlignItems),
                             }
                         }
-                        "stackCounterAlignItems" => {
-                            if let Some(value) = map.next_value::<Option<StackAlign>>()? {
+                        "stackCounterAlignItems" => match map.next_value::<Option<StackAlign>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::StackCounterAlignItems(value))
                             }
-                        }
-                        "stackChildPrimaryGrow" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                            None => node.unlist(NodeField::StackCounterAlignItems),
+                        },
+                        "stackChildPrimaryGrow" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::StackChildPrimaryGrow(value))
                             }
-                        }
-                        "stackPaddingRight" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::StackPaddingRight(value))
-                            }
-                        }
-                        "stackPaddingBottom" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::StackPaddingBottom(value))
-                            }
-                        }
-                        "stackChildAlignSelf" => {
-                            if let Some(value) = map.next_value::<Option<StackCounterAlign>>()? {
-                                node.sparse.push(NodeValue::StackChildAlignSelf(value))
-                            }
-                        }
-                        "stackPositioning" => {
-                            if let Some(value) = map.next_value::<Option<StackPositioning>>()? {
-                                node.sparse.push(NodeValue::StackPositioning(value))
-                            }
-                        }
-                        "stackReverseZIndex" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::StackReverseZIndex(value))
-                            }
-                        }
-                        "stackWrap" => {
-                            if let Some(value) = map.next_value::<Option<StackWrap>>()? {
-                                node.sparse.push(NodeValue::StackWrap(value))
-                            }
-                        }
-                        "stackCounterSpacing" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::StackCounterSpacing(value))
-                            }
-                        }
-                        "minSize" => {
-                            if let Some(value) = map.next_value::<Option<Box<OptionalVector>>>()? {
-                                node.sparse.push(NodeValue::MinSize(value))
-                            }
-                        }
-                        "maxSize" => {
-                            if let Some(value) = map.next_value::<Option<Box<OptionalVector>>>()? {
-                                node.sparse.push(NodeValue::MaxSize(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::StackChildPrimaryGrow),
+                        },
+                        "stackPaddingRight" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackPaddingRight(value)),
+                            None => node.unlist(NodeField::StackPaddingRight),
+                        },
+                        "stackPaddingBottom" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackPaddingBottom(value)),
+                            None => node.unlist(NodeField::StackPaddingBottom),
+                        },
+                        "stackChildAlignSelf" => match map
+                            .next_value::<Option<StackCounterAlign>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::StackChildAlignSelf(value)),
+                            None => node.unlist(NodeField::StackChildAlignSelf),
+                        },
+                        "stackPositioning" => match map.next_value::<Option<StackPositioning>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackPositioning(value)),
+                            None => node.unlist(NodeField::StackPositioning),
+                        },
+                        "stackReverseZIndex" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackReverseZIndex(value)),
+                            None => node.unlist(NodeField::StackReverseZIndex),
+                        },
+                        "stackWrap" => match map.next_value::<Option<StackWrap>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackWrap(value)),
+                            None => node.unlist(NodeField::StackWrap),
+                        },
+                        "stackCounterSpacing" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackCounterSpacing(value)),
+                            None => node.unlist(NodeField::StackCounterSpacing),
+                        },
+                        "minSize" => match map.next_value::<Option<Box<OptionalVector>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MinSize(value)),
+                            None => node.unlist(NodeField::MinSize),
+                        },
+                        "maxSize" => match map.next_value::<Option<Box<OptionalVector>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MaxSize(value)),
+                            None => node.unlist(NodeField::MaxSize),
+                        },
                         "stackCounterAlignContent" => {
-                            if let Some(value) =
-                                map.next_value::<Option<StackCounterAlignContent>>()?
-                            {
-                                node.sparse.push(NodeValue::StackCounterAlignContent(value))
+                            match map.next_value::<Option<StackCounterAlignContent>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::StackCounterAlignContent(value))
+                                }
+                                None => node.unlist(NodeField::StackCounterAlignContent),
                             }
                         }
-                        "sortedMovingChildIndices" => {
-                            if let Some(value) = map.next_value::<Option<Vec<i32>>>()? {
+                        "sortedMovingChildIndices" => match map.next_value::<Option<Vec<i32>>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::SortedMovingChildIndices(value))
                             }
-                        }
-                        "stackLayoutVersion" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StackLayoutVersion(value))
-                            }
-                        }
-                        "stackChildMarginTop" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::StackChildMarginTop(value))
-                            }
-                        }
-                        "stackChildMarginRight" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                            None => node.unlist(NodeField::SortedMovingChildIndices),
+                        },
+                        "stackLayoutVersion" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackLayoutVersion(value)),
+                            None => node.unlist(NodeField::StackLayoutVersion),
+                        },
+                        "stackChildMarginTop" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackChildMarginTop(value)),
+                            None => node.unlist(NodeField::StackChildMarginTop),
+                        },
+                        "stackChildMarginRight" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::StackChildMarginRight(value))
                             }
-                        }
-                        "stackChildMarginBottom" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
+                            None => node.unlist(NodeField::StackChildMarginRight),
+                        },
+                        "stackChildMarginBottom" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::StackChildMarginBottom(value))
                             }
-                        }
-                        "stackChildMarginLeft" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::StackChildMarginLeft(value))
-                            }
-                        }
-                        "gridRows" => {
-                            if let Some(value) = map.next_value::<Option<Box<GUIDPositionMap>>>()? {
-                                node.sparse.push(NodeValue::GridRows(value))
-                            }
-                        }
-                        "gridColumns" => {
-                            if let Some(value) = map.next_value::<Option<Box<GUIDPositionMap>>>()? {
-                                node.sparse.push(NodeValue::GridColumns(value))
-                            }
-                        }
-                        "gridRowGap" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::GridRowGap(value))
-                            }
-                        }
-                        "gridColumnGap" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::GridColumnGap(value))
-                            }
-                        }
-                        "gridRowAnchor" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::GridRowAnchor(value))
-                            }
-                        }
-                        "gridColumnAnchor" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::GridColumnAnchor(value))
-                            }
-                        }
-                        "gridRowSpan" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::GridRowSpan(value))
-                            }
-                        }
-                        "gridColumnSpan" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::GridColumnSpan(value))
-                            }
-                        }
-                        "gridColumnsSizing" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<GUIDGridTrackSizeMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::GridColumnsSizing(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::StackChildMarginBottom),
+                        },
+                        "stackChildMarginLeft" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackChildMarginLeft(value)),
+                            None => node.unlist(NodeField::StackChildMarginLeft),
+                        },
+                        "gridRows" => match map.next_value::<Option<Box<GUIDPositionMap>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GridRows(value)),
+                            None => node.unlist(NodeField::GridRows),
+                        },
+                        "gridColumns" => match map.next_value::<Option<Box<GUIDPositionMap>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GridColumns(value)),
+                            None => node.unlist(NodeField::GridColumns),
+                        },
+                        "gridRowGap" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GridRowGap(value)),
+                            None => node.unlist(NodeField::GridRowGap),
+                        },
+                        "gridColumnGap" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GridColumnGap(value)),
+                            None => node.unlist(NodeField::GridColumnGap),
+                        },
+                        "gridRowAnchor" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GridRowAnchor(value)),
+                            None => node.unlist(NodeField::GridRowAnchor),
+                        },
+                        "gridColumnAnchor" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GridColumnAnchor(value)),
+                            None => node.unlist(NodeField::GridColumnAnchor),
+                        },
+                        "gridRowSpan" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GridRowSpan(value)),
+                            None => node.unlist(NodeField::GridRowSpan),
+                        },
+                        "gridColumnSpan" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GridColumnSpan(value)),
+                            None => node.unlist(NodeField::GridColumnSpan),
+                        },
+                        "gridColumnsSizing" => match map
+                            .next_value::<Option<Box<GUIDGridTrackSizeMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::GridColumnsSizing(value)),
+                            None => node.unlist(NodeField::GridColumnsSizing),
+                        },
                         "gridRowsSizing" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<GUIDGridTrackSizeMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::GridRowsSizing(value))
+                            match map.next_value::<Option<Box<GUIDGridTrackSizeMap>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::GridRowsSizing(value)),
+                                None => node.unlist(NodeField::GridRowsSizing),
                             }
                         }
                         "gridChildVerticalAlign" => {
-                            if let Some(value) = map.next_value::<Option<GridChildAlign>>()? {
-                                node.sparse.push(NodeValue::GridChildVerticalAlign(value))
+                            match map.next_value::<Option<GridChildAlign>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::GridChildVerticalAlign(value))
+                                }
+                                None => node.unlist(NodeField::GridChildVerticalAlign),
                             }
                         }
                         "gridChildHorizontalAlign" => {
-                            if let Some(value) = map.next_value::<Option<GridChildAlign>>()? {
-                                node.sparse.push(NodeValue::GridChildHorizontalAlign(value))
+                            match map.next_value::<Option<GridChildAlign>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::GridChildHorizontalAlign(value))
+                                }
+                                None => node.unlist(NodeField::GridChildHorizontalAlign),
                             }
                         }
-                        "gridAutoTracks" => {
-                            if let Some(value) = map.next_value::<Option<GridAutoTracks>>()? {
-                                node.sparse.push(NodeValue::GridAutoTracks(value))
-                            }
-                        }
-                        "gridReflowEnabled" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::GridReflowEnabled(value))
-                            }
-                        }
-                        "isSnakeGameBoard" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsSnakeGameBoard(value))
-                            }
-                        }
-                        "transitionNodeID" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::TransitionNodeId(value))
-                            }
-                        }
-                        "prototypeStartNodeID" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::PrototypeStartNodeId(value))
-                            }
-                        }
-                        "prototypeBackgroundColor" => {
-                            if let Some(value) = map.next_value::<Option<Color>>()? {
-                                node.sparse
-                                    .push(NodeValue::PrototypeBackgroundColor(Box::new(value)))
-                            }
-                        }
+                        "gridAutoTracks" => match map.next_value::<Option<GridAutoTracks>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GridAutoTracks(value)),
+                            None => node.unlist(NodeField::GridAutoTracks),
+                        },
+                        "gridReflowEnabled" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::GridReflowEnabled(value)),
+                            None => node.unlist(NodeField::GridReflowEnabled),
+                        },
+                        "isSnakeGameBoard" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsSnakeGameBoard(value)),
+                            None => node.unlist(NodeField::IsSnakeGameBoard),
+                        },
+                        "transitionNodeID" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TransitionNodeId(value)),
+                            None => node.unlist(NodeField::TransitionNodeId),
+                        },
+                        "prototypeStartNodeID" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PrototypeStartNodeId(value)),
+                            None => node.unlist(NodeField::PrototypeStartNodeId),
+                        },
+                        "prototypeBackgroundColor" => match map.next_value::<Option<Color>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::PrototypeBackgroundColor(Box::new(value))),
+                            None => node.unlist(NodeField::PrototypeBackgroundColor),
+                        },
                         "transitionInfo" => {
-                            if let Some(value) = map.next_value::<Option<Box<TransitionInfo>>>()? {
-                                node.sparse.push(NodeValue::TransitionInfo(value))
+                            match map.next_value::<Option<Box<TransitionInfo>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::TransitionInfo(value)),
+                                None => node.unlist(NodeField::TransitionInfo),
                             }
                         }
-                        "transitionType" => {
-                            if let Some(value) = map.next_value::<Option<TransitionType>>()? {
-                                node.sparse.push(NodeValue::TransitionType(value))
-                            }
-                        }
-                        "transitionDuration" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::TransitionDuration(value))
-                            }
-                        }
-                        "easingType" => {
-                            if let Some(value) = map.next_value::<Option<EasingType>>()? {
-                                node.sparse.push(NodeValue::EasingType(value))
-                            }
-                        }
-                        "transitionPreserveScroll" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "transitionType" => match map.next_value::<Option<TransitionType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TransitionType(value)),
+                            None => node.unlist(NodeField::TransitionType),
+                        },
+                        "transitionDuration" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TransitionDuration(value)),
+                            None => node.unlist(NodeField::TransitionDuration),
+                        },
+                        "easingType" => match map.next_value::<Option<EasingType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::EasingType(value)),
+                            None => node.unlist(NodeField::EasingType),
+                        },
+                        "transitionPreserveScroll" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::TransitionPreserveScroll(value))
                             }
-                        }
-                        "connectionType" => {
-                            if let Some(value) = map.next_value::<Option<ConnectionType>>()? {
-                                node.sparse.push(NodeValue::ConnectionType(value))
-                            }
-                        }
-                        "connectionURL" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::ConnectionUrl(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::TransitionPreserveScroll),
+                        },
+                        "connectionType" => match map.next_value::<Option<ConnectionType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ConnectionType(value)),
+                            None => node.unlist(NodeField::ConnectionType),
+                        },
+                        "connectionURL" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ConnectionUrl(value)),
+                            None => node.unlist(NodeField::ConnectionUrl),
+                        },
                         "prototypeDevice" => {
-                            if let Some(value) = map.next_value::<Option<Box<PrototypeDevice>>>()? {
-                                node.sparse.push(NodeValue::PrototypeDevice(value))
+                            match map.next_value::<Option<Box<PrototypeDevice>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::PrototypeDevice(value)),
+                                None => node.unlist(NodeField::PrototypeDevice),
                             }
                         }
-                        "interactionType" => {
-                            if let Some(value) = map.next_value::<Option<InteractionType>>()? {
-                                node.sparse.push(NodeValue::InteractionType(value))
-                            }
-                        }
-                        "transitionTimeout" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::TransitionTimeout(value))
-                            }
-                        }
-                        "interactionMaintained" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "interactionType" => match map.next_value::<Option<InteractionType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::InteractionType(value)),
+                            None => node.unlist(NodeField::InteractionType),
+                        },
+                        "transitionTimeout" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TransitionTimeout(value)),
+                            None => node.unlist(NodeField::TransitionTimeout),
+                        },
+                        "interactionMaintained" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::InteractionMaintained(value))
                             }
-                        }
-                        "interactionDuration" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::InteractionDuration(value))
-                            }
-                        }
-                        "destinationIsOverlay" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::DestinationIsOverlay(value))
-                            }
-                        }
-                        "transitionShouldSmartAnimate" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::TransitionShouldSmartAnimate(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::InteractionMaintained),
+                        },
+                        "interactionDuration" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::InteractionDuration(value)),
+                            None => node.unlist(NodeField::InteractionDuration),
+                        },
+                        "destinationIsOverlay" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::DestinationIsOverlay(value)),
+                            None => node.unlist(NodeField::DestinationIsOverlay),
+                        },
+                        "transitionShouldSmartAnimate" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::TransitionShouldSmartAnimate(value)),
+                            None => node.unlist(NodeField::TransitionShouldSmartAnimate),
+                        },
                         "prototypeInteractions" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<PrototypeInteraction>>>()?
-                            {
-                                node.sparse.push(NodeValue::PrototypeInteractions(value))
+                            match map.next_value::<Option<Vec<PrototypeInteraction>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::PrototypeInteractions(value))
+                                }
+                                None => node.unlist(NodeField::PrototypeInteractions),
                             }
                         }
                         "objectAnimations" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<PrototypeInteraction>>>()?
-                            {
-                                node.sparse.push(NodeValue::ObjectAnimations(value))
+                            match map.next_value::<Option<Vec<PrototypeInteraction>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::ObjectAnimations(value)),
+                                None => node.unlist(NodeField::ObjectAnimations),
                             }
                         }
                         "prototypeStartingPoint" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<PrototypeStartingPoint>>>()?
-                            {
-                                node.sparse.push(NodeValue::PrototypeStartingPoint(value))
+                            match map.next_value::<Option<Box<PrototypeStartingPoint>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::PrototypeStartingPoint(value))
+                                }
+                                None => node.unlist(NodeField::PrototypeStartingPoint),
                             }
                         }
-                        "pluginData" => {
-                            if let Some(value) = map.next_value::<Option<Vec<PluginData>>>()? {
-                                node.sparse.push(NodeValue::PluginData(value))
-                            }
-                        }
-                        "pluginRelaunchData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<PluginRelaunchData>>>()?
-                            {
-                                node.sparse.push(NodeValue::PluginRelaunchData(value))
-                            }
-                        }
+                        "pluginData" => match map.next_value::<Option<Vec<PluginData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PluginData(value)),
+                            None => node.unlist(NodeField::PluginData),
+                        },
+                        "pluginRelaunchData" => match map
+                            .next_value::<Option<Vec<PluginRelaunchData>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::PluginRelaunchData(value)),
+                            None => node.unlist(NodeField::PluginRelaunchData),
+                        },
                         "connectorStart" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<ConnectorEndpoint>>>()?
-                            {
-                                node.sparse.push(NodeValue::ConnectorStart(value))
+                            match map.next_value::<Option<Box<ConnectorEndpoint>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::ConnectorStart(value)),
+                                None => node.unlist(NodeField::ConnectorStart),
                             }
                         }
                         "connectorEnd" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<ConnectorEndpoint>>>()?
-                            {
-                                node.sparse.push(NodeValue::ConnectorEnd(value))
+                            match map.next_value::<Option<Box<ConnectorEndpoint>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::ConnectorEnd(value)),
+                                None => node.unlist(NodeField::ConnectorEnd),
                             }
                         }
-                        "connectorLineStyle" => {
-                            if let Some(value) = map.next_value::<Option<ConnectorLineStyle>>()? {
-                                node.sparse.push(NodeValue::ConnectorLineStyle(value))
-                            }
-                        }
-                        "connectorStartCap" => {
-                            if let Some(value) = map.next_value::<Option<StrokeCap>>()? {
-                                node.sparse.push(NodeValue::ConnectorStartCap(value))
-                            }
-                        }
-                        "connectorEndCap" => {
-                            if let Some(value) = map.next_value::<Option<StrokeCap>>()? {
-                                node.sparse.push(NodeValue::ConnectorEndCap(value))
-                            }
-                        }
+                        "connectorLineStyle" => match map
+                            .next_value::<Option<ConnectorLineStyle>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::ConnectorLineStyle(value)),
+                            None => node.unlist(NodeField::ConnectorLineStyle),
+                        },
+                        "connectorStartCap" => match map.next_value::<Option<StrokeCap>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ConnectorStartCap(value)),
+                            None => node.unlist(NodeField::ConnectorStartCap),
+                        },
+                        "connectorEndCap" => match map.next_value::<Option<StrokeCap>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ConnectorEndCap(value)),
+                            None => node.unlist(NodeField::ConnectorEndCap),
+                        },
                         "connectorControlPoints" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<ConnectorControlPoint>>>()?
-                            {
-                                node.sparse.push(NodeValue::ConnectorControlPoints(value))
+                            match map.next_value::<Option<Vec<ConnectorControlPoint>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ConnectorControlPoints(value))
+                                }
+                                None => node.unlist(NodeField::ConnectorControlPoints),
                             }
                         }
                         "connectorBezierControlPoints" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<ConnectorControlPoint>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::ConnectorBezierControlPoints(value))
+                            match map.next_value::<Option<Vec<ConnectorControlPoint>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::ConnectorBezierControlPoints(value)),
+                                None => node.unlist(NodeField::ConnectorBezierControlPoints),
                             }
                         }
                         "connectorTextMidpoint" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<ConnectorTextMidpoint>>>()?
-                            {
-                                node.sparse.push(NodeValue::ConnectorTextMidpoint(value))
+                            match map.next_value::<Option<Box<ConnectorTextMidpoint>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ConnectorTextMidpoint(value))
+                                }
+                                None => node.unlist(NodeField::ConnectorTextMidpoint),
                             }
                         }
-                        "connectorType" => {
-                            if let Some(value) = map.next_value::<Option<ConnectorType>>()? {
-                                node.sparse.push(NodeValue::ConnectorType(value))
-                            }
-                        }
-                        "connectorVersion" => {
-                            if let Some(value) = map.next_value::<Option<i32>>()? {
-                                node.sparse.push(NodeValue::ConnectorVersion(value))
-                            }
-                        }
-                        "annotations" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Annotation>>>()? {
-                                node.sparse.push(NodeValue::Annotations(value))
-                            }
-                        }
+                        "connectorType" => match map.next_value::<Option<ConnectorType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ConnectorType(value)),
+                            None => node.unlist(NodeField::ConnectorType),
+                        },
+                        "connectorVersion" => match map.next_value::<Option<i32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ConnectorVersion(value)),
+                            None => node.unlist(NodeField::ConnectorVersion),
+                        },
+                        "annotations" => match map.next_value::<Option<Vec<Annotation>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Annotations(value)),
+                            None => node.unlist(NodeField::Annotations),
+                        },
                         "measurements" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<AnnotationMeasurement>>>()?
-                            {
-                                node.sparse.push(NodeValue::Measurements(value))
+                            match map.next_value::<Option<Vec<AnnotationMeasurement>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::Measurements(value)),
+                                None => node.unlist(NodeField::Measurements),
                             }
                         }
-                        "annotationCategories" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<AnnotationCategories>>>()?
-                            {
-                                node.sparse.push(NodeValue::AnnotationCategories(value))
-                            }
-                        }
-                        "shapeWithTextType" => {
-                            if let Some(value) = map.next_value::<Option<ShapeWithTextType>>()? {
-                                node.sparse.push(NodeValue::ShapeWithTextType(value))
-                            }
-                        }
-                        "shapeUserHeight" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::ShapeUserHeight(value))
-                            }
-                        }
-                        "isStrokePaintDerived" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsStrokePaintDerived(value))
-                            }
-                        }
+                        "annotationCategories" => match map
+                            .next_value::<Option<Box<AnnotationCategories>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::AnnotationCategories(value)),
+                            None => node.unlist(NodeField::AnnotationCategories),
+                        },
+                        "shapeWithTextType" => match map
+                            .next_value::<Option<ShapeWithTextType>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::ShapeWithTextType(value)),
+                            None => node.unlist(NodeField::ShapeWithTextType),
+                        },
+                        "shapeUserHeight" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ShapeUserHeight(value)),
+                            None => node.unlist(NodeField::ShapeUserHeight),
+                        },
+                        "isStrokePaintDerived" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsStrokePaintDerived(value)),
+                            None => node.unlist(NodeField::IsStrokePaintDerived),
+                        },
                         "derivedImmutableFrameData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<DerivedImmutableFrameData>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::DerivedImmutableFrameData(value))
+                            match map.next_value::<Option<Box<DerivedImmutableFrameData>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::DerivedImmutableFrameData(value)),
+                                None => node.unlist(NodeField::DerivedImmutableFrameData),
                             }
                         }
                         "derivedImmutableFrameDataVersion" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<MultiplayerFieldVersion>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::DerivedImmutableFrameDataVersion(value))
+                            match map.next_value::<Option<Box<MultiplayerFieldVersion>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::DerivedImmutableFrameDataVersion(value)),
+                                None => node.unlist(NodeField::DerivedImmutableFrameDataVersion),
                             }
                         }
-                        "nodeGenerationData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<NodeGenerationData>>>()?
-                            {
-                                node.sparse.push(NodeValue::NodeGenerationData(value))
-                            }
-                        }
-                        "jsxData" => {
-                            if let Some(value) = map.next_value::<Option<Box<JsxData>>>()? {
-                                node.sparse.push(NodeValue::JsxData(value))
-                            }
-                        }
+                        "nodeGenerationData" => match map
+                            .next_value::<Option<Box<NodeGenerationData>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::NodeGenerationData(value)),
+                            None => node.unlist(NodeField::NodeGenerationData),
+                        },
+                        "jsxData" => match map.next_value::<Option<Box<JsxData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::JsxData(value)),
+                            None => node.unlist(NodeField::JsxData),
+                        },
                         "derivedJsxData" => {
-                            if let Some(value) = map.next_value::<Option<Box<DerivedJsxData>>>()? {
-                                node.sparse.push(NodeValue::DerivedJsxData(value))
+                            match map.next_value::<Option<Box<DerivedJsxData>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::DerivedJsxData(value)),
+                                None => node.unlist(NodeField::DerivedJsxData),
                             }
                         }
-                        "stableKey" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::StableKey(value))
-                            }
-                        }
-                        "codeBlockLanguage" => {
-                            if let Some(value) = map.next_value::<Option<CodeBlockLanguage>>()? {
-                                node.sparse.push(NodeValue::CodeBlockLanguage(value))
-                            }
-                        }
-                        "codeBlockTheme" => {
-                            if let Some(value) = map.next_value::<Option<CodeBlockTheme>>()? {
-                                node.sparse.push(NodeValue::CodeBlockTheme(value))
-                            }
-                        }
+                        "stableKey" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StableKey(value)),
+                            None => node.unlist(NodeField::StableKey),
+                        },
+                        "codeBlockLanguage" => match map
+                            .next_value::<Option<CodeBlockLanguage>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::CodeBlockLanguage(value)),
+                            None => node.unlist(NodeField::CodeBlockLanguage),
+                        },
+                        "codeBlockTheme" => match map.next_value::<Option<CodeBlockTheme>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CodeBlockTheme(value)),
+                            None => node.unlist(NodeField::CodeBlockTheme),
+                        },
                         "linkPreviewData" => {
-                            if let Some(value) = map.next_value::<Option<Box<LinkPreviewData>>>()? {
-                                node.sparse.push(NodeValue::LinkPreviewData(value))
+                            match map.next_value::<Option<Box<LinkPreviewData>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::LinkPreviewData(value)),
+                                None => node.unlist(NodeField::LinkPreviewData),
                             }
                         }
-                        "shapeTruncates" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::ShapeTruncates(value))
-                            }
-                        }
-                        "sectionContentsHidden" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "shapeTruncates" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ShapeTruncates(value)),
+                            None => node.unlist(NodeField::ShapeTruncates),
+                        },
+                        "sectionContentsHidden" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::SectionContentsHidden(value))
                             }
-                        }
-                        "videoPlayback" => {
-                            if let Some(value) = map.next_value::<Option<Box<VideoPlayback>>>()? {
-                                node.sparse.push(NodeValue::VideoPlayback(value))
-                            }
-                        }
-                        "stampData" => {
-                            if let Some(value) = map.next_value::<Option<Box<StampData>>>()? {
-                                node.sparse.push(NodeValue::StampData(value))
-                            }
-                        }
-                        "sectionPresetInfo" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<SectionPresetInfo>>>()?
-                            {
-                                node.sparse.push(NodeValue::SectionPresetInfo(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::SectionContentsHidden),
+                        },
+                        "videoPlayback" => match map.next_value::<Option<Box<VideoPlayback>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::VideoPlayback(value)),
+                            None => node.unlist(NodeField::VideoPlayback),
+                        },
+                        "stampData" => match map.next_value::<Option<Box<StampData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StampData(value)),
+                            None => node.unlist(NodeField::StampData),
+                        },
+                        "sectionPresetInfo" => match map
+                            .next_value::<Option<Box<SectionPresetInfo>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::SectionPresetInfo(value)),
+                            None => node.unlist(NodeField::SectionPresetInfo),
+                        },
                         "platformShapeDefinition" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<PlatformShapeDefinition>>>()?
-                            {
-                                node.sparse.push(NodeValue::PlatformShapeDefinition(value))
+                            match map.next_value::<Option<Box<PlatformShapeDefinition>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::PlatformShapeDefinition(value))
+                                }
+                                None => node.unlist(NodeField::PlatformShapeDefinition),
                             }
                         }
-                        "widgetSyncedState" => {
-                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
-                                node.sparse.push(NodeValue::WidgetSyncedState(value))
-                            }
-                        }
-                        "widgetSyncCursor" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::WidgetSyncCursor(value))
-                            }
-                        }
+                        "widgetSyncedState" => match map
+                            .next_value::<Option<Box<MultiplayerMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::WidgetSyncedState(value)),
+                            None => node.unlist(NodeField::WidgetSyncedState),
+                        },
+                        "widgetSyncCursor" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::WidgetSyncCursor(value)),
+                            None => node.unlist(NodeField::WidgetSyncCursor),
+                        },
                         "widgetDerivedSubtreeCursor" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<WidgetDerivedSubtreeCursor>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::WidgetDerivedSubtreeCursor(value))
+                            match map.next_value::<Option<Box<WidgetDerivedSubtreeCursor>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::WidgetDerivedSubtreeCursor(value)),
+                                None => node.unlist(NodeField::WidgetDerivedSubtreeCursor),
                             }
                         }
-                        "widgetCachedAncestor" => {
-                            if let Some(value) = map.next_value::<Option<Box<WidgetPointer>>>()? {
-                                node.sparse.push(NodeValue::WidgetCachedAncestor(value))
-                            }
-                        }
-                        "widgetInputBehavior" => {
-                            if let Some(value) = map.next_value::<Option<WidgetInputBehavior>>()? {
-                                node.sparse.push(NodeValue::WidgetInputBehavior(value))
-                            }
-                        }
-                        "widgetTooltip" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::WidgetTooltip(value))
-                            }
-                        }
+                        "widgetCachedAncestor" => match map
+                            .next_value::<Option<Box<WidgetPointer>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::WidgetCachedAncestor(value)),
+                            None => node.unlist(NodeField::WidgetCachedAncestor),
+                        },
+                        "widgetInputBehavior" => match map
+                            .next_value::<Option<WidgetInputBehavior>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::WidgetInputBehavior(value)),
+                            None => node.unlist(NodeField::WidgetInputBehavior),
+                        },
+                        "widgetTooltip" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::WidgetTooltip(value)),
+                            None => node.unlist(NodeField::WidgetTooltip),
+                        },
                         "widgetHoverStyle" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<WidgetHoverStyle>>>()?
-                            {
-                                node.sparse.push(NodeValue::WidgetHoverStyle(value))
+                            match map.next_value::<Option<Box<WidgetHoverStyle>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::WidgetHoverStyle(value)),
+                                None => node.unlist(NodeField::WidgetHoverStyle),
                             }
                         }
-                        "isWidgetStickable" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsWidgetStickable(value))
-                            }
-                        }
+                        "isWidgetStickable" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsWidgetStickable(value)),
+                            None => node.unlist(NodeField::IsWidgetStickable),
+                        },
                         "shouldHideCursorsOnWidgetHover" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::ShouldHideCursorsOnWidgetHover(value))
+                            match map.next_value::<Option<bool>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::ShouldHideCursorsOnWidgetHover(value)),
+                                None => node.unlist(NodeField::ShouldHideCursorsOnWidgetHover),
                             }
                         }
                         "widgetMetadata" => {
-                            if let Some(value) = map.next_value::<Option<Box<WidgetMetadata>>>()? {
-                                node.sparse.push(NodeValue::WidgetMetadata(value))
+                            match map.next_value::<Option<Box<WidgetMetadata>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::WidgetMetadata(value)),
+                                None => node.unlist(NodeField::WidgetMetadata),
                             }
                         }
-                        "widgetEvents" => {
-                            if let Some(value) = map.next_value::<Option<Vec<WidgetEvent>>>()? {
-                                node.sparse.push(NodeValue::WidgetEvents(value))
-                            }
-                        }
+                        "widgetEvents" => match map.next_value::<Option<Vec<WidgetEvent>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::WidgetEvents(value)),
+                            None => node.unlist(NodeField::WidgetEvents),
+                        },
                         "widgetPropertyMenuItems" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<WidgetPropertyMenuItem>>>()?
-                            {
-                                node.sparse.push(NodeValue::WidgetPropertyMenuItems(value))
+                            match map.next_value::<Option<Vec<WidgetPropertyMenuItem>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::WidgetPropertyMenuItems(value))
+                                }
+                                None => node.unlist(NodeField::WidgetPropertyMenuItems),
                             }
                         }
                         "widgetInputTextNodeType" => {
-                            if let Some(value) =
-                                map.next_value::<Option<WidgetInputTextNodeType>>()?
-                            {
-                                node.sparse.push(NodeValue::WidgetInputTextNodeType(value))
+                            match map.next_value::<Option<WidgetInputTextNodeType>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::WidgetInputTextNodeType(value))
+                                }
+                                None => node.unlist(NodeField::WidgetInputTextNodeType),
                             }
                         }
-                        "jsxProps" => {
-                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
-                                node.sparse.push(NodeValue::JsxProps(value))
-                            }
-                        }
-                        "tableRowPositions" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<TableRowColumnPositionMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::TableRowPositions(value))
-                            }
-                        }
-                        "tableColumnPositions" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<TableRowColumnPositionMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::TableColumnPositions(value))
-                            }
-                        }
+                        "jsxProps" => match map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::JsxProps(value)),
+                            None => node.unlist(NodeField::JsxProps),
+                        },
+                        "tableRowPositions" => match map
+                            .next_value::<Option<Box<TableRowColumnPositionMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TableRowPositions(value)),
+                            None => node.unlist(NodeField::TableRowPositions),
+                        },
+                        "tableColumnPositions" => match map
+                            .next_value::<Option<Box<TableRowColumnPositionMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TableColumnPositions(value)),
+                            None => node.unlist(NodeField::TableColumnPositions),
+                        },
                         "tableRowHeights" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::TableRowHeights(value))
+                            match map.next_value::<Option<Box<TableRowColumnSizeMap>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::TableRowHeights(value)),
+                                None => node.unlist(NodeField::TableRowHeights),
                             }
                         }
-                        "tableColumnWidths" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::TableColumnWidths(value))
-                            }
-                        }
+                        "tableColumnWidths" => match map
+                            .next_value::<Option<Box<TableRowColumnSizeMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TableColumnWidths(value)),
+                            None => node.unlist(NodeField::TableColumnWidths),
+                        },
                         "tableMergedCells" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<TableMergedCellMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::TableMergedCells(value))
+                            match map.next_value::<Option<Box<TableMergedCellMap>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::TableMergedCells(value)),
+                                None => node.unlist(NodeField::TableMergedCells),
                             }
                         }
                         "interactiveSlideConfigData" => {
-                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
-                                node.sparse
-                                    .push(NodeValue::InteractiveSlideConfigData(value))
+                            match map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::InteractiveSlideConfigData(value)),
+                                None => node.unlist(NodeField::InteractiveSlideConfigData),
                             }
                         }
                         "interactiveSlideParticipantData" => {
-                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
-                                node.sparse
-                                    .push(NodeValue::InteractiveSlideParticipantData(value))
+                            match map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::InteractiveSlideParticipantData(value)),
+                                None => node.unlist(NodeField::InteractiveSlideParticipantData),
                             }
                         }
-                        "flappType" => {
-                            if let Some(value) = map.next_value::<Option<FlappType>>()? {
-                                node.sparse.push(NodeValue::FlappType(value))
-                            }
-                        }
-                        "isEmbeddedPrototype" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsEmbeddedPrototype(value))
-                            }
-                        }
-                        "slideSpeakerNotes" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SlideSpeakerNotes(value))
-                            }
-                        }
-                        "isSkippedSlide" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsSkippedSlide(value))
-                            }
-                        }
-                        "presentationOutlines" => {
-                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
-                                node.sparse.push(NodeValue::PresentationOutlines(value))
-                            }
-                        }
-                        "themeID" => {
-                            if let Some(value) = map.next_value::<Option<Box<ThemeID>>>()? {
-                                node.sparse.push(NodeValue::ThemeId(value))
-                            }
-                        }
+                        "flappType" => match map.next_value::<Option<FlappType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FlappType(value)),
+                            None => node.unlist(NodeField::FlappType),
+                        },
+                        "isEmbeddedPrototype" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsEmbeddedPrototype(value)),
+                            None => node.unlist(NodeField::IsEmbeddedPrototype),
+                        },
+                        "slideSpeakerNotes" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SlideSpeakerNotes(value)),
+                            None => node.unlist(NodeField::SlideSpeakerNotes),
+                        },
+                        "isSkippedSlide" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsSkippedSlide(value)),
+                            None => node.unlist(NodeField::IsSkippedSlide),
+                        },
+                        "presentationOutlines" => match map
+                            .next_value::<Option<Box<MultiplayerMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::PresentationOutlines(value)),
+                            None => node.unlist(NodeField::PresentationOutlines),
+                        },
+                        "themeID" => match map.next_value::<Option<Box<ThemeID>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ThemeId(value)),
+                            None => node.unlist(NodeField::ThemeId),
+                        },
                         "slideThemeData" => {
-                            if let Some(value) = map.next_value::<Option<Box<SlideThemeData>>>()? {
-                                node.sparse.push(NodeValue::SlideThemeData(value))
+                            match map.next_value::<Option<Box<SlideThemeData>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::SlideThemeData(value)),
+                                None => node.unlist(NodeField::SlideThemeData),
                             }
                         }
-                        "slideThemeMap" => {
-                            if let Some(value) = map.next_value::<Option<Box<SlideThemeMap>>>()? {
-                                node.sparse.push(NodeValue::SlideThemeMap(value))
-                            }
-                        }
-                        "slideTemplateFileKey" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SlideTemplateFileKey(value))
-                            }
-                        }
-                        "slideNumber" => {
-                            if let Some(value) = map.next_value::<Option<SlideNumber>>()? {
-                                node.sparse.push(NodeValue::SlideNumber(value))
-                            }
-                        }
-                        "slideNumberSeparator" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SlideNumberSeparator(value))
-                            }
-                        }
-                        "diagramParentId" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::DiagramParentId(value))
-                            }
-                        }
-                        "layoutRoot" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::LayoutRoot(value))
-                            }
-                        }
-                        "layoutPosition" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::LayoutPosition(value))
-                            }
-                        }
+                        "slideThemeMap" => match map.next_value::<Option<Box<SlideThemeMap>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SlideThemeMap(value)),
+                            None => node.unlist(NodeField::SlideThemeMap),
+                        },
+                        "slideTemplateFileKey" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SlideTemplateFileKey(value)),
+                            None => node.unlist(NodeField::SlideTemplateFileKey),
+                        },
+                        "slideNumber" => match map.next_value::<Option<SlideNumber>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SlideNumber(value)),
+                            None => node.unlist(NodeField::SlideNumber),
+                        },
+                        "slideNumberSeparator" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SlideNumberSeparator(value)),
+                            None => node.unlist(NodeField::SlideNumberSeparator),
+                        },
+                        "diagramParentId" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::DiagramParentId(value)),
+                            None => node.unlist(NodeField::DiagramParentId),
+                        },
+                        "layoutRoot" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::LayoutRoot(value)),
+                            None => node.unlist(NodeField::LayoutRoot),
+                        },
+                        "layoutPosition" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::LayoutPosition(value)),
+                            None => node.unlist(NodeField::LayoutPosition),
+                        },
                         "diagramLayoutRuleType" => {
-                            if let Some(value) =
-                                map.next_value::<Option<DiagramLayoutRuleType>>()?
-                            {
-                                node.sparse.push(NodeValue::DiagramLayoutRuleType(value))
+                            match map.next_value::<Option<DiagramLayoutRuleType>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::DiagramLayoutRuleType(value))
+                                }
+                                None => node.unlist(NodeField::DiagramLayoutRuleType),
                             }
                         }
                         "diagramParentIndex" => {
-                            if let Some(value) = map.next_value::<Option<DiagramParentIndex>>()? {
-                                node.sparse
-                                    .push(NodeValue::DiagramParentIndex(Box::new(value)))
+                            match map.next_value::<Option<DiagramParentIndex>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::DiagramParentIndex(Box::new(value))),
+                                None => node.unlist(NodeField::DiagramParentIndex),
                             }
                         }
-                        "diagramLayoutPaused" => {
-                            if let Some(value) = map.next_value::<Option<DiagramLayoutPaused>>()? {
-                                node.sparse.push(NodeValue::DiagramLayoutPaused(value))
-                            }
-                        }
-                        "isPageDivider" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsPageDivider(value))
-                            }
-                        }
-                        "internalEnumForTest" => {
-                            if let Some(value) = map.next_value::<Option<InternalEnumForTest>>()? {
-                                node.sparse.push(NodeValue::InternalEnumForTest(value))
-                            }
-                        }
-                        "internalDataForTest" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<InternalDataForTest>>>()?
-                            {
-                                node.sparse.push(NodeValue::InternalDataForTest(value))
-                            }
-                        }
-                        "autoRename" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::AutoRename(value))
-                            }
-                        }
-                        "autoRenameTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::AutoRenameTag(value))
-                            }
-                        }
-                        "backgroundEnabled" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::BackgroundEnabled(value))
-                            }
-                        }
-                        "backgroundEnabledTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::BackgroundEnabledTag(value))
-                            }
-                        }
-                        "exportContentsOnly" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::ExportContentsOnly(value))
-                            }
-                        }
-                        "exportContentsOnlyTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                        "diagramLayoutPaused" => match map
+                            .next_value::<Option<DiagramLayoutPaused>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::DiagramLayoutPaused(value)),
+                            None => node.unlist(NodeField::DiagramLayoutPaused),
+                        },
+                        "isPageDivider" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsPageDivider(value)),
+                            None => node.unlist(NodeField::IsPageDivider),
+                        },
+                        "internalEnumForTest" => match map
+                            .next_value::<Option<InternalEnumForTest>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::InternalEnumForTest(value)),
+                            None => node.unlist(NodeField::InternalEnumForTest),
+                        },
+                        "internalDataForTest" => match map
+                            .next_value::<Option<Box<InternalDataForTest>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::InternalDataForTest(value)),
+                            None => node.unlist(NodeField::InternalDataForTest),
+                        },
+                        "autoRename" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::AutoRename(value)),
+                            None => node.unlist(NodeField::AutoRename),
+                        },
+                        "autoRenameTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::AutoRenameTag(value)),
+                            None => node.unlist(NodeField::AutoRenameTag),
+                        },
+                        "backgroundEnabled" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BackgroundEnabled(value)),
+                            None => node.unlist(NodeField::BackgroundEnabled),
+                        },
+                        "backgroundEnabledTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BackgroundEnabledTag(value)),
+                            None => node.unlist(NodeField::BackgroundEnabledTag),
+                        },
+                        "exportContentsOnly" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ExportContentsOnly(value)),
+                            None => node.unlist(NodeField::ExportContentsOnly),
+                        },
+                        "exportContentsOnlyTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::ExportContentsOnlyTag(value))
                             }
-                        }
-                        "miterLimit" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::MiterLimit(value))
-                            }
-                        }
-                        "miterLimitTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::MiterLimitTag(value))
-                            }
-                        }
-                        "textTracking" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::TextTracking(value))
-                            }
-                        }
-                        "textTrackingTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::TextTrackingTag(value))
-                            }
-                        }
-                        "verticalConstraint" => {
-                            if let Some(value) = map.next_value::<Option<ConstraintType>>()? {
-                                node.sparse.push(NodeValue::VerticalConstraint(value))
-                            }
-                        }
-                        "verticalConstraintTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                            None => node.unlist(NodeField::ExportContentsOnlyTag),
+                        },
+                        "miterLimit" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MiterLimit(value)),
+                            None => node.unlist(NodeField::MiterLimit),
+                        },
+                        "miterLimitTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MiterLimitTag(value)),
+                            None => node.unlist(NodeField::MiterLimitTag),
+                        },
+                        "textTracking" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextTracking(value)),
+                            None => node.unlist(NodeField::TextTracking),
+                        },
+                        "textTrackingTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextTrackingTag(value)),
+                            None => node.unlist(NodeField::TextTrackingTag),
+                        },
+                        "verticalConstraint" => match map.next_value::<Option<ConstraintType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::VerticalConstraint(value)),
+                            None => node.unlist(NodeField::VerticalConstraint),
+                        },
+                        "verticalConstraintTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::VerticalConstraintTag(value))
                             }
-                        }
+                            None => node.unlist(NodeField::VerticalConstraintTag),
+                        },
                         "exportSettings" => {
-                            if let Some(value) = map.next_value::<Option<Vec<ExportSettings>>>()? {
-                                node.sparse.push(NodeValue::ExportSettings(value))
+                            match map.next_value::<Option<Vec<ExportSettings>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::ExportSettings(value)),
+                                None => node.unlist(NodeField::ExportSettings),
                             }
                         }
-                        "exportSettingsTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::ExportSettingsTag(value))
-                            }
-                        }
-                        "textAutoResize" => {
-                            if let Some(value) = map.next_value::<Option<TextAutoResize>>()? {
-                                node.sparse.push(NodeValue::TextAutoResize(value))
-                            }
-                        }
-                        "textAutoResizeTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::TextAutoResizeTag(value))
-                            }
-                        }
-                        "layoutGrids" => {
-                            if let Some(value) = map.next_value::<Option<Vec<LayoutGrid>>>()? {
-                                node.sparse.push(NodeValue::LayoutGrids(value))
-                            }
-                        }
-                        "layoutGridsTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::LayoutGridsTag(value))
-                            }
-                        }
-                        "frameMaskDisabled" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::FrameMaskDisabled(value))
-                            }
-                        }
-                        "frameMaskDisabledTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::FrameMaskDisabledTag(value))
-                            }
-                        }
-                        "resizeToFit" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::ResizeToFit(value))
-                            }
-                        }
-                        "resizeToFitTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::ResizeToFitTag(value))
-                            }
-                        }
-                        "frameUnits" => {
-                            if let Some(value) = map.next_value::<Option<FrameUnits>>()? {
-                                node.sparse.push(NodeValue::FrameUnits(value))
-                            }
-                        }
-                        "forPrint" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::ForPrint(value))
-                            }
-                        }
-                        "booleanOperation" => {
-                            if let Some(value) = map.next_value::<Option<BooleanOperation>>()? {
-                                node.sparse.push(NodeValue::BooleanOperation(value))
-                            }
-                        }
-                        "booleanOperationTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::BooleanOperationTag(value))
-                            }
-                        }
-                        "handleMirroring" => {
-                            if let Some(value) = map.next_value::<Option<VectorMirror>>()? {
-                                node.sparse.push(NodeValue::HandleMirroring(value))
-                            }
-                        }
-                        "handleMirroringTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::HandleMirroringTag(value))
-                            }
-                        }
-                        "count" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::Count(value))
-                            }
-                        }
-                        "countTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::CountTag(value))
-                            }
-                        }
-                        "starInnerScale" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::StarInnerScale(value))
-                            }
-                        }
-                        "starInnerScaleTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::StarInnerScaleTag(value))
-                            }
-                        }
-                        "arcData" => {
-                            if let Some(value) = map.next_value::<Option<Box<ArcData>>>()? {
-                                node.sparse.push(NodeValue::ArcData(value))
-                            }
-                        }
-                        "vectorData" => {
-                            if let Some(value) = map.next_value::<Option<Box<VectorData>>>()? {
-                                node.sparse.push(NodeValue::VectorData(value))
-                            }
-                        }
-                        "vectorDataTag" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::VectorDataTag(value))
-                            }
-                        }
-                        "vectorOperationVersion" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
+                        "exportSettingsTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ExportSettingsTag(value)),
+                            None => node.unlist(NodeField::ExportSettingsTag),
+                        },
+                        "textAutoResize" => match map.next_value::<Option<TextAutoResize>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextAutoResize(value)),
+                            None => node.unlist(NodeField::TextAutoResize),
+                        },
+                        "textAutoResizeTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextAutoResizeTag(value)),
+                            None => node.unlist(NodeField::TextAutoResizeTag),
+                        },
+                        "layoutGrids" => match map.next_value::<Option<Vec<LayoutGrid>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::LayoutGrids(value)),
+                            None => node.unlist(NodeField::LayoutGrids),
+                        },
+                        "layoutGridsTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::LayoutGridsTag(value)),
+                            None => node.unlist(NodeField::LayoutGridsTag),
+                        },
+                        "frameMaskDisabled" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FrameMaskDisabled(value)),
+                            None => node.unlist(NodeField::FrameMaskDisabled),
+                        },
+                        "frameMaskDisabledTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FrameMaskDisabledTag(value)),
+                            None => node.unlist(NodeField::FrameMaskDisabledTag),
+                        },
+                        "resizeToFit" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ResizeToFit(value)),
+                            None => node.unlist(NodeField::ResizeToFit),
+                        },
+                        "resizeToFitTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ResizeToFitTag(value)),
+                            None => node.unlist(NodeField::ResizeToFitTag),
+                        },
+                        "frameUnits" => match map.next_value::<Option<FrameUnits>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FrameUnits(value)),
+                            None => node.unlist(NodeField::FrameUnits),
+                        },
+                        "forPrint" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ForPrint(value)),
+                            None => node.unlist(NodeField::ForPrint),
+                        },
+                        "booleanOperation" => match map.next_value::<Option<BooleanOperation>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BooleanOperation(value)),
+                            None => node.unlist(NodeField::BooleanOperation),
+                        },
+                        "booleanOperationTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BooleanOperationTag(value)),
+                            None => node.unlist(NodeField::BooleanOperationTag),
+                        },
+                        "handleMirroring" => match map.next_value::<Option<VectorMirror>>()? {
+                            Some(value) => node.sparse.push(NodeValue::HandleMirroring(value)),
+                            None => node.unlist(NodeField::HandleMirroring),
+                        },
+                        "handleMirroringTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::HandleMirroringTag(value)),
+                            None => node.unlist(NodeField::HandleMirroringTag),
+                        },
+                        "count" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Count(value)),
+                            None => node.unlist(NodeField::Count),
+                        },
+                        "countTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CountTag(value)),
+                            None => node.unlist(NodeField::CountTag),
+                        },
+                        "starInnerScale" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StarInnerScale(value)),
+                            None => node.unlist(NodeField::StarInnerScale),
+                        },
+                        "starInnerScaleTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StarInnerScaleTag(value)),
+                            None => node.unlist(NodeField::StarInnerScaleTag),
+                        },
+                        "arcData" => match map.next_value::<Option<Box<ArcData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ArcData(value)),
+                            None => node.unlist(NodeField::ArcData),
+                        },
+                        "vectorData" => match map.next_value::<Option<Box<VectorData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::VectorData(value)),
+                            None => node.unlist(NodeField::VectorData),
+                        },
+                        "vectorDataTag" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::VectorDataTag(value)),
+                            None => node.unlist(NodeField::VectorDataTag),
+                        },
+                        "vectorOperationVersion" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::VectorOperationVersion(value))
                             }
-                        }
-                        "textPathStart" => {
-                            if let Some(value) = map.next_value::<Option<Box<TextPathStart>>>()? {
-                                node.sparse.push(NodeValue::TextPathStart(value))
-                            }
-                        }
-                        "exportBackgroundDisabled" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                            None => node.unlist(NodeField::VectorOperationVersion),
+                        },
+                        "textPathStart" => match map.next_value::<Option<Box<TextPathStart>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextPathStart(value)),
+                            None => node.unlist(NodeField::TextPathStart),
+                        },
+                        "exportBackgroundDisabled" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::ExportBackgroundDisabled(value))
                             }
-                        }
-                        "guides" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Guide>>>()? {
-                                node.sparse.push(NodeValue::Guides(value))
-                            }
-                        }
-                        "internalOnly" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::InternalOnly(value))
-                            }
-                        }
-                        "scrollDirection" => {
-                            if let Some(value) = map.next_value::<Option<ScrollDirection>>()? {
-                                node.sparse.push(NodeValue::ScrollDirection(value))
-                            }
-                        }
-                        "cornerSmoothing" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::CornerSmoothing(value))
-                            }
-                        }
-                        "scrollOffset" => {
-                            if let Some(value) = map.next_value::<Option<Vector>>()? {
-                                node.sparse.push(NodeValue::ScrollOffset(value))
-                            }
-                        }
-                        "exportTextAsSVGText" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::ExportTextAsSvgText(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::ExportBackgroundDisabled),
+                        },
+                        "guides" => match map.next_value::<Option<Vec<Guide>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Guides(value)),
+                            None => node.unlist(NodeField::Guides),
+                        },
+                        "internalOnly" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::InternalOnly(value)),
+                            None => node.unlist(NodeField::InternalOnly),
+                        },
+                        "scrollDirection" => match map.next_value::<Option<ScrollDirection>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ScrollDirection(value)),
+                            None => node.unlist(NodeField::ScrollDirection),
+                        },
+                        "cornerSmoothing" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CornerSmoothing(value)),
+                            None => node.unlist(NodeField::CornerSmoothing),
+                        },
+                        "scrollOffset" => match map.next_value::<Option<Vector>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ScrollOffset(value)),
+                            None => node.unlist(NodeField::ScrollOffset),
+                        },
+                        "exportTextAsSVGText" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ExportTextAsSvgText(value)),
+                            None => node.unlist(NodeField::ExportTextAsSvgText),
+                        },
                         "scrollContractedState" => {
-                            if let Some(value) =
-                                map.next_value::<Option<ScrollContractedState>>()?
-                            {
-                                node.sparse.push(NodeValue::ScrollContractedState(value))
+                            match map.next_value::<Option<ScrollContractedState>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ScrollContractedState(value))
+                                }
+                                None => node.unlist(NodeField::ScrollContractedState),
                             }
                         }
-                        "contractedSize" => {
-                            if let Some(value) = map.next_value::<Option<Vector>>()? {
-                                node.sparse.push(NodeValue::ContractedSize(value))
-                            }
-                        }
-                        "fixedChildrenDivider" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::FixedChildrenDivider(value))
-                            }
-                        }
-                        "scrollBehavior" => {
-                            if let Some(value) = map.next_value::<Option<ScrollBehavior>>()? {
-                                node.sparse.push(NodeValue::ScrollBehavior(value))
-                            }
-                        }
+                        "contractedSize" => match map.next_value::<Option<Vector>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ContractedSize(value)),
+                            None => node.unlist(NodeField::ContractedSize),
+                        },
+                        "fixedChildrenDivider" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::FixedChildrenDivider(value)),
+                            None => node.unlist(NodeField::FixedChildrenDivider),
+                        },
+                        "scrollBehavior" => match map.next_value::<Option<ScrollBehavior>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ScrollBehavior(value)),
+                            None => node.unlist(NodeField::ScrollBehavior),
+                        },
                         "derivedSymbolDataLayoutVersion" => {
-                            if let Some(value) = map.next_value::<Option<i32>>()? {
-                                node.sparse
-                                    .push(NodeValue::DerivedSymbolDataLayoutVersion(value))
+                            match map.next_value::<Option<i32>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::DerivedSymbolDataLayoutVersion(value)),
+                                None => node.unlist(NodeField::DerivedSymbolDataLayoutVersion),
                             }
                         }
-                        "navigationType" => {
-                            if let Some(value) = map.next_value::<Option<NavigationType>>()? {
-                                node.sparse.push(NodeValue::NavigationType(value))
-                            }
-                        }
-                        "overlayPositionType" => {
-                            if let Some(value) = map.next_value::<Option<OverlayPositionType>>()? {
-                                node.sparse.push(NodeValue::OverlayPositionType(value))
-                            }
-                        }
-                        "overlayRelativePosition" => {
-                            if let Some(value) = map.next_value::<Option<Vector>>()? {
+                        "navigationType" => match map.next_value::<Option<NavigationType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::NavigationType(value)),
+                            None => node.unlist(NodeField::NavigationType),
+                        },
+                        "overlayPositionType" => match map
+                            .next_value::<Option<OverlayPositionType>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::OverlayPositionType(value)),
+                            None => node.unlist(NodeField::OverlayPositionType),
+                        },
+                        "overlayRelativePosition" => match map.next_value::<Option<Vector>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::OverlayRelativePosition(value))
                             }
-                        }
+                            None => node.unlist(NodeField::OverlayRelativePosition),
+                        },
                         "overlayBackgroundInteraction" => {
-                            if let Some(value) =
-                                map.next_value::<Option<OverlayBackgroundInteraction>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::OverlayBackgroundInteraction(value))
+                            match map.next_value::<Option<OverlayBackgroundInteraction>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::OverlayBackgroundInteraction(value)),
+                                None => node.unlist(NodeField::OverlayBackgroundInteraction),
                             }
                         }
                         "overlayBackgroundAppearance" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<OverlayBackgroundAppearance>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::OverlayBackgroundAppearance(value))
+                            match map.next_value::<Option<Box<OverlayBackgroundAppearance>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::OverlayBackgroundAppearance(value)),
+                                None => node.unlist(NodeField::OverlayBackgroundAppearance),
                             }
                         }
-                        "overrideKey" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::OverrideKey(value))
-                            }
-                        }
-                        "containerSupportsFillStrokeAndCorners" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::ContainerSupportsFillStrokeAndCorners(value))
-                            }
-                        }
-                        "stackCounterSizing" => {
-                            if let Some(value) = map.next_value::<Option<StackSize>>()? {
-                                node.sparse.push(NodeValue::StackCounterSizing(value))
-                            }
-                        }
-                        "containersSupportFillStrokeAndCorners" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::ContainersSupportFillStrokeAndCorners(value))
-                            }
-                        }
-                        "keyTrigger" => {
-                            if let Some(value) = map.next_value::<Option<Box<KeyTrigger>>>()? {
-                                node.sparse.push(NodeValue::KeyTrigger(value))
-                            }
-                        }
-                        "voiceEventPhrase" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::VoiceEventPhrase(value))
-                            }
-                        }
+                        "overrideKey" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::OverrideKey(value)),
+                            None => node.unlist(NodeField::OverrideKey),
+                        },
+                        "containerSupportsFillStrokeAndCorners" => match map
+                            .next_value::<Option<bool>>()?
+                        {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::ContainerSupportsFillStrokeAndCorners(value)),
+                            None => node.unlist(NodeField::ContainerSupportsFillStrokeAndCorners),
+                        },
+                        "stackCounterSizing" => match map.next_value::<Option<StackSize>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StackCounterSizing(value)),
+                            None => node.unlist(NodeField::StackCounterSizing),
+                        },
+                        "containersSupportFillStrokeAndCorners" => match map
+                            .next_value::<Option<bool>>()?
+                        {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::ContainersSupportFillStrokeAndCorners(value)),
+                            None => node.unlist(NodeField::ContainersSupportFillStrokeAndCorners),
+                        },
+                        "keyTrigger" => match map.next_value::<Option<Box<KeyTrigger>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::KeyTrigger(value)),
+                            None => node.unlist(NodeField::KeyTrigger),
+                        },
+                        "voiceEventPhrase" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::VoiceEventPhrase(value)),
+                            None => node.unlist(NodeField::VoiceEventPhrase),
+                        },
                         "ancestorPathBeforeDeletion" => {
-                            if let Some(value) = map.next_value::<Option<Vec<GUID>>>()? {
-                                node.sparse
-                                    .push(NodeValue::AncestorPathBeforeDeletion(value))
+                            match map.next_value::<Option<Vec<GUID>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::AncestorPathBeforeDeletion(value)),
+                                None => node.unlist(NodeField::AncestorPathBeforeDeletion),
                             }
                         }
-                        "symbolLinks" => {
-                            if let Some(value) = map.next_value::<Option<Vec<SymbolLink>>>()? {
-                                node.sparse.push(NodeValue::SymbolLinks(value))
-                            }
-                        }
-                        "textListData" => {
-                            if let Some(value) = map.next_value::<Option<Box<TextListData>>>()? {
-                                node.sparse.push(NodeValue::TextListData(value))
-                            }
-                        }
+                        "symbolLinks" => match map.next_value::<Option<Vec<SymbolLink>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SymbolLinks(value)),
+                            None => node.unlist(NodeField::SymbolLinks),
+                        },
+                        "textListData" => match map.next_value::<Option<Box<TextListData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TextListData(value)),
+                            None => node.unlist(NodeField::TextListData),
+                        },
                         "detachOpticalSizeFromFontSize" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::DetachOpticalSizeFromFontSize(value))
+                            match map.next_value::<Option<bool>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::DetachOpticalSizeFromFontSize(value)),
+                                None => node.unlist(NodeField::DetachOpticalSizeFromFontSize),
                             }
                         }
-                        "listSpacing" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::ListSpacing(value))
-                            }
-                        }
-                        "embedData" => {
-                            if let Some(value) = map.next_value::<Option<Box<EmbedData>>>()? {
-                                node.sparse.push(NodeValue::EmbedData(value))
-                            }
-                        }
-                        "richMediaData" => {
-                            if let Some(value) = map.next_value::<Option<Box<RichMediaData>>>()? {
-                                node.sparse.push(NodeValue::RichMediaData(value))
-                            }
-                        }
-                        "renderedSyncedState" => {
-                            if let Some(value) = map.next_value::<Option<Box<MultiplayerMap>>>()? {
-                                node.sparse.push(NodeValue::RenderedSyncedState(value))
-                            }
-                        }
-                        "simplifyInstancePanels" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "listSpacing" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ListSpacing(value)),
+                            None => node.unlist(NodeField::ListSpacing),
+                        },
+                        "embedData" => match map.next_value::<Option<Box<EmbedData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::EmbedData(value)),
+                            None => node.unlist(NodeField::EmbedData),
+                        },
+                        "richMediaData" => match map.next_value::<Option<Box<RichMediaData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::RichMediaData(value)),
+                            None => node.unlist(NodeField::RichMediaData),
+                        },
+                        "renderedSyncedState" => match map
+                            .next_value::<Option<Box<MultiplayerMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::RenderedSyncedState(value)),
+                            None => node.unlist(NodeField::RenderedSyncedState),
+                        },
+                        "simplifyInstancePanels" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::SimplifyInstancePanels(value))
                             }
-                        }
-                        "accessibleHTMLTag" => {
-                            if let Some(value) = map.next_value::<Option<HTMLTag>>()? {
-                                node.sparse.push(NodeValue::AccessibleHtmlTag(value))
-                            }
-                        }
-                        "ariaRole" => {
-                            if let Some(value) = map.next_value::<Option<ARIARole>>()? {
-                                node.sparse.push(NodeValue::AriaRole(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::SimplifyInstancePanels),
+                        },
+                        "accessibleHTMLTag" => match map.next_value::<Option<HTMLTag>>()? {
+                            Some(value) => node.sparse.push(NodeValue::AccessibleHtmlTag(value)),
+                            None => node.unlist(NodeField::AccessibleHtmlTag),
+                        },
+                        "ariaRole" => match map.next_value::<Option<ARIARole>>()? {
+                            Some(value) => node.sparse.push(NodeValue::AriaRole(value)),
+                            None => node.unlist(NodeField::AriaRole),
+                        },
                         "ariaAttributes" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<ARIAAttributesMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::AriaAttributes(value))
+                            match map.next_value::<Option<Box<ARIAAttributesMap>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::AriaAttributes(value)),
+                                None => node.unlist(NodeField::AriaAttributes),
                             }
                         }
-                        "accessibleLabel" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::AccessibleLabel(value))
-                            }
-                        }
-                        "isDecorativeImage" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsDecorativeImage(value))
-                            }
-                        }
-                        "variableData" => {
-                            if let Some(value) = map.next_value::<Option<Box<VariableData>>>()? {
-                                node.sparse.push(NodeValue::VariableData(value))
-                            }
-                        }
+                        "accessibleLabel" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::AccessibleLabel(value)),
+                            None => node.unlist(NodeField::AccessibleLabel),
+                        },
+                        "isDecorativeImage" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsDecorativeImage(value)),
+                            None => node.unlist(NodeField::IsDecorativeImage),
+                        },
+                        "variableData" => match map.next_value::<Option<Box<VariableData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::VariableData(value)),
+                            None => node.unlist(NodeField::VariableData),
+                        },
                         "variableConsumptionMap" => {
-                            if let Some(value) = map.next_value::<Option<Box<VariableDataMap>>>()? {
-                                node.sparse.push(NodeValue::VariableConsumptionMap(value))
+                            match map.next_value::<Option<Box<VariableDataMap>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::VariableConsumptionMap(value))
+                                }
+                                None => node.unlist(NodeField::VariableConsumptionMap),
                             }
                         }
-                        "variableModeBySetMap" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<VariableModeBySetMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::VariableModeBySetMap(value))
-                            }
-                        }
+                        "variableModeBySetMap" => match map
+                            .next_value::<Option<Box<VariableModeBySetMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::VariableModeBySetMap(value)),
+                            None => node.unlist(NodeField::VariableModeBySetMap),
+                        },
                         "variableSetModes" => {
-                            if let Some(value) = map.next_value::<Option<Vec<VariableSetMode>>>()? {
-                                node.sparse.push(NodeValue::VariableSetModes(value))
+                            match map.next_value::<Option<Vec<VariableSetMode>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::VariableSetModes(value)),
+                                None => node.unlist(NodeField::VariableSetModes),
                             }
                         }
-                        "variableSetID" => {
-                            if let Some(value) = map.next_value::<Option<Box<VariableSetID>>>()? {
-                                node.sparse.push(NodeValue::VariableSetId(value))
-                            }
-                        }
-                        "variableResolvedType" => {
-                            if let Some(value) =
-                                map.next_value::<Option<VariableResolvedDataType>>()?
-                            {
-                                node.sparse.push(NodeValue::VariableResolvedType(value))
-                            }
-                        }
-                        "variableDataValues" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<VariableDataValues>>>()?
-                            {
-                                node.sparse.push(NodeValue::VariableDataValues(value))
-                            }
-                        }
-                        "variableTokenName" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::VariableTokenName(value))
-                            }
-                        }
-                        "timingDisplayUnit" => {
-                            if let Some(value) =
-                                map.next_value::<Option<VariableTimingDisplayUnit>>()?
-                            {
-                                node.sparse.push(NodeValue::TimingDisplayUnit(value))
-                            }
-                        }
-                        "variableScopes" => {
-                            if let Some(value) = map.next_value::<Option<Vec<VariableScope>>>()? {
-                                node.sparse.push(NodeValue::VariableScopes(value))
-                            }
-                        }
+                        "variableSetID" => match map.next_value::<Option<Box<VariableSetID>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::VariableSetId(value)),
+                            None => node.unlist(NodeField::VariableSetId),
+                        },
+                        "variableResolvedType" => match map
+                            .next_value::<Option<VariableResolvedDataType>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::VariableResolvedType(value)),
+                            None => node.unlist(NodeField::VariableResolvedType),
+                        },
+                        "variableDataValues" => match map
+                            .next_value::<Option<Box<VariableDataValues>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::VariableDataValues(value)),
+                            None => node.unlist(NodeField::VariableDataValues),
+                        },
+                        "variableTokenName" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::VariableTokenName(value)),
+                            None => node.unlist(NodeField::VariableTokenName),
+                        },
+                        "timingDisplayUnit" => match map
+                            .next_value::<Option<VariableTimingDisplayUnit>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TimingDisplayUnit(value)),
+                            None => node.unlist(NodeField::TimingDisplayUnit),
+                        },
+                        "variableScopes" => match map.next_value::<Option<Vec<VariableScope>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::VariableScopes(value)),
+                            None => node.unlist(NodeField::VariableScopes),
+                        },
                         "parameterConsumptionMap" => {
-                            if let Some(value) = map.next_value::<Option<Box<VariableDataMap>>>()? {
-                                node.sparse.push(NodeValue::ParameterConsumptionMap(value))
+                            match map.next_value::<Option<Box<VariableDataMap>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ParameterConsumptionMap(value))
+                                }
+                                None => node.unlist(NodeField::ParameterConsumptionMap),
                             }
                         }
-                        "codeSyntax" => {
-                            if let Some(value) = map.next_value::<Option<Box<CodeSyntaxMap>>>()? {
-                                node.sparse.push(NodeValue::CodeSyntax(value))
-                            }
-                        }
-                        "pasteSource" => {
-                            if let Some(value) = map.next_value::<Option<Box<PasteSource>>>()? {
-                                node.sparse.push(NodeValue::PasteSource(value))
-                            }
-                        }
-                        "pageType" => {
-                            if let Some(value) = map.next_value::<Option<EditorType>>()? {
-                                node.sparse.push(NodeValue::PageType(value))
-                            }
-                        }
-                        "strokeBrushGuid" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::StrokeBrushGuid(value))
-                            }
-                        }
-                        "strokeSeed" => {
-                            if let Some(value) = map.next_value::<Option<u64>>()? {
-                                node.sparse.push(NodeValue::StrokeSeed(value))
-                            }
-                        }
-                        "variableWidthPoints" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<VariableWidthPoint>>>()?
-                            {
-                                node.sparse.push(NodeValue::VariableWidthPoints(value))
-                            }
-                        }
+                        "codeSyntax" => match map.next_value::<Option<Box<CodeSyntaxMap>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CodeSyntax(value)),
+                            None => node.unlist(NodeField::CodeSyntax),
+                        },
+                        "pasteSource" => match map.next_value::<Option<Box<PasteSource>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PasteSource(value)),
+                            None => node.unlist(NodeField::PasteSource),
+                        },
+                        "pageType" => match map.next_value::<Option<EditorType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PageType(value)),
+                            None => node.unlist(NodeField::PageType),
+                        },
+                        "strokeBrushGuid" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeBrushGuid(value)),
+                            None => node.unlist(NodeField::StrokeBrushGuid),
+                        },
+                        "strokeSeed" => match map.next_value::<Option<u64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeSeed(value)),
+                            None => node.unlist(NodeField::StrokeSeed),
+                        },
+                        "variableWidthPoints" => match map
+                            .next_value::<Option<Vec<VariableWidthPoint>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::VariableWidthPoints(value)),
+                            None => node.unlist(NodeField::VariableWidthPoints),
+                        },
                         "dynamicStrokeSettings" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<DynamicStrokeSettings>>>()?
-                            {
-                                node.sparse.push(NodeValue::DynamicStrokeSettings(value))
+                            match map.next_value::<Option<Box<DynamicStrokeSettings>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::DynamicStrokeSettings(value))
+                                }
+                                None => node.unlist(NodeField::DynamicStrokeSettings),
                             }
                         }
                         "scatterStrokeSettings" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<ScatterStrokeSettings>>>()?
-                            {
-                                node.sparse.push(NodeValue::ScatterStrokeSettings(value))
+                            match map.next_value::<Option<Box<ScatterStrokeSettings>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ScatterStrokeSettings(value))
+                                }
+                                None => node.unlist(NodeField::ScatterStrokeSettings),
                             }
                         }
                         "stretchStrokeSettings" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<StretchStrokeSettings>>>()?
-                            {
-                                node.sparse.push(NodeValue::StretchStrokeSettings(value))
+                            match map.next_value::<Option<Box<StretchStrokeSettings>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::StretchStrokeSettings(value))
+                                }
+                                None => node.unlist(NodeField::StretchStrokeSettings),
                             }
                         }
                         "scatterBrushTransforms" => {
-                            if let Some(value) = map.next_value::<Option<Vec<Matrix>>>()? {
-                                node.sparse.push(NodeValue::ScatterBrushTransforms(value))
+                            match map.next_value::<Option<Vec<Matrix>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ScatterBrushTransforms(value))
+                                }
+                                None => node.unlist(NodeField::ScatterBrushTransforms),
                             }
                         }
-                        "brushType" => {
-                            if let Some(value) = map.next_value::<Option<BrushType>>()? {
-                                node.sparse.push(NodeValue::BrushType(value))
-                            }
-                        }
-                        "pathTrim" => {
-                            if let Some(value) = map.next_value::<Option<Box<OptionalVector>>>()? {
-                                node.sparse.push(NodeValue::PathTrim(value))
-                            }
-                        }
-                        "strokeOffset" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::StrokeOffset(value))
-                            }
-                        }
-                        "backingVariableSetId" => {
-                            if let Some(value) = map.next_value::<Option<Box<VariableSetID>>>()? {
-                                node.sparse.push(NodeValue::BackingVariableSetId(value))
-                            }
-                        }
-                        "overriddenVariableId" => {
-                            if let Some(value) = map.next_value::<Option<Box<VariableID>>>()? {
-                                node.sparse.push(NodeValue::OverriddenVariableId(value))
-                            }
-                        }
-                        "backingVariableId" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<VariableIdOrVariableOverrideId>>>()?
-                            {
-                                node.sparse.push(NodeValue::BackingVariableId(value))
-                            }
-                        }
-                        "isCollectionExtendable" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "brushType" => match map.next_value::<Option<BrushType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BrushType(value)),
+                            None => node.unlist(NodeField::BrushType),
+                        },
+                        "pathTrim" => match map.next_value::<Option<Box<OptionalVector>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PathTrim(value)),
+                            None => node.unlist(NodeField::PathTrim),
+                        },
+                        "strokeOffset" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::StrokeOffset(value)),
+                            None => node.unlist(NodeField::StrokeOffset),
+                        },
+                        "backingVariableSetId" => match map
+                            .next_value::<Option<Box<VariableSetID>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::BackingVariableSetId(value)),
+                            None => node.unlist(NodeField::BackingVariableSetId),
+                        },
+                        "overriddenVariableId" => match map
+                            .next_value::<Option<Box<VariableID>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::OverriddenVariableId(value)),
+                            None => node.unlist(NodeField::OverriddenVariableId),
+                        },
+                        "backingVariableId" => match map
+                            .next_value::<Option<Box<VariableIdOrVariableOverrideId>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::BackingVariableId(value)),
+                            None => node.unlist(NodeField::BackingVariableId),
+                        },
+                        "isCollectionExtendable" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::IsCollectionExtendable(value))
                             }
-                        }
-                        "rootVariableKey" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::RootVariableKey(value))
-                            }
-                        }
-                        "inheritedVariableIds" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<InheritedVariablesData>>>()?
-                            {
-                                node.sparse.push(NodeValue::InheritedVariableIds(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::IsCollectionExtendable),
+                        },
+                        "rootVariableKey" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::RootVariableKey(value)),
+                            None => node.unlist(NodeField::RootVariableKey),
+                        },
+                        "inheritedVariableIds" => match map
+                            .next_value::<Option<Box<InheritedVariablesData>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::InheritedVariableIds(value)),
+                            None => node.unlist(NodeField::InheritedVariableIds),
+                        },
                         "handoffStatusMap" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<HandoffStatusMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::HandoffStatusMap(value))
+                            match map.next_value::<Option<Box<HandoffStatusMap>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::HandoffStatusMap(value)),
+                                None => node.unlist(NodeField::HandoffStatusMap),
                             }
                         }
-                        "agendaPositionMap" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<AgendaPositionMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::AgendaPositionMap(value))
-                            }
-                        }
-                        "agendaMetadataMap" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<AgendaMetadataMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::AgendaMetadataMap(value))
-                            }
-                        }
+                        "agendaPositionMap" => match map
+                            .next_value::<Option<Box<AgendaPositionMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::AgendaPositionMap(value)),
+                            None => node.unlist(NodeField::AgendaPositionMap),
+                        },
+                        "agendaMetadataMap" => match map
+                            .next_value::<Option<Box<AgendaMetadataMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::AgendaMetadataMap(value)),
+                            None => node.unlist(NodeField::AgendaMetadataMap),
+                        },
                         "migrationStatus" => {
-                            if let Some(value) = map.next_value::<Option<Box<MigrationStatus>>>()? {
-                                node.sparse.push(NodeValue::MigrationStatus(value))
+                            match map.next_value::<Option<Box<MigrationStatus>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::MigrationStatus(value)),
+                                None => node.unlist(NodeField::MigrationStatus),
                             }
                         }
-                        "isSoftDeleted" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsSoftDeleted(value))
-                            }
-                        }
-                        "editInfo" => {
-                            if let Some(value) = map.next_value::<Option<Box<EditInfo>>>()? {
-                                node.sparse.push(NodeValue::EditInfo(value))
-                            }
-                        }
-                        "colorProfile" => {
-                            if let Some(value) = map.next_value::<Option<ColorProfile>>()? {
-                                node.sparse.push(NodeValue::ColorProfile(value))
-                            }
-                        }
-                        "detachedSymbolId" => {
-                            if let Some(value) = map.next_value::<Option<Box<SymbolId>>>()? {
-                                node.sparse.push(NodeValue::DetachedSymbolId(value))
-                            }
-                        }
+                        "isSoftDeleted" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsSoftDeleted(value)),
+                            None => node.unlist(NodeField::IsSoftDeleted),
+                        },
+                        "editInfo" => match map.next_value::<Option<Box<EditInfo>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::EditInfo(value)),
+                            None => node.unlist(NodeField::EditInfo),
+                        },
+                        "colorProfile" => match map.next_value::<Option<ColorProfile>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ColorProfile(value)),
+                            None => node.unlist(NodeField::ColorProfile),
+                        },
+                        "detachedSymbolId" => match map.next_value::<Option<Box<SymbolId>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::DetachedSymbolId(value)),
+                            None => node.unlist(NodeField::DetachedSymbolId),
+                        },
                         "childReadingDirection" => {
-                            if let Some(value) =
-                                map.next_value::<Option<ChildReadingDirection>>()?
-                            {
-                                node.sparse.push(NodeValue::ChildReadingDirection(value))
+                            match map.next_value::<Option<ChildReadingDirection>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ChildReadingDirection(value))
+                                }
+                                None => node.unlist(NodeField::ChildReadingDirection),
                             }
                         }
-                        "readingIndex" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::ReadingIndex(value))
-                            }
-                        }
-                        "documentColorProfile" => {
-                            if let Some(value) = map.next_value::<Option<DocumentColorProfile>>()? {
-                                node.sparse.push(NodeValue::DocumentColorProfile(value))
-                            }
-                        }
+                        "readingIndex" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ReadingIndex(value)),
+                            None => node.unlist(NodeField::ReadingIndex),
+                        },
+                        "documentColorProfile" => match map
+                            .next_value::<Option<DocumentColorProfile>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::DocumentColorProfile(value)),
+                            None => node.unlist(NodeField::DocumentColorProfile),
+                        },
                         "developerRelatedLinks" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<DeveloperRelatedLink>>>()?
-                            {
-                                node.sparse.push(NodeValue::DeveloperRelatedLinks(value))
+                            match map.next_value::<Option<Vec<DeveloperRelatedLink>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::DeveloperRelatedLinks(value))
+                                }
+                                None => node.unlist(NodeField::DeveloperRelatedLinks),
                             }
                         }
-                        "slideActiveThemeLibKey" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
+                        "slideActiveThemeLibKey" => match map.next_value::<Option<String>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::SlideActiveThemeLibKey(value))
                             }
-                        }
-                        "editScopeInfo" => {
-                            if let Some(value) = map.next_value::<Option<Box<EditScopeInfo>>>()? {
-                                node.sparse.push(NodeValue::EditScopeInfo(value))
-                            }
-                        }
-                        "semanticWeight" => {
-                            if let Some(value) = map.next_value::<Option<SemanticWeight>>()? {
-                                node.sparse.push(NodeValue::SemanticWeight(value))
-                            }
-                        }
-                        "semanticItalic" => {
-                            if let Some(value) = map.next_value::<Option<SemanticItalic>>()? {
-                                node.sparse.push(NodeValue::SemanticItalic(value))
-                            }
-                        }
-                        "areSlidesManuallyIndented" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::AreSlidesManuallyIndented(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::SlideActiveThemeLibKey),
+                        },
+                        "editScopeInfo" => match map.next_value::<Option<Box<EditScopeInfo>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::EditScopeInfo(value)),
+                            None => node.unlist(NodeField::EditScopeInfo),
+                        },
+                        "semanticWeight" => match map.next_value::<Option<SemanticWeight>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SemanticWeight(value)),
+                            None => node.unlist(NodeField::SemanticWeight),
+                        },
+                        "semanticItalic" => match map.next_value::<Option<SemanticItalic>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SemanticItalic(value)),
+                            None => node.unlist(NodeField::SemanticItalic),
+                        },
+                        "areSlidesManuallyIndented" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::AreSlidesManuallyIndented(value)),
+                            None => node.unlist(NodeField::AreSlidesManuallyIndented),
+                        },
                         "isAuthoredAnimationPlaybackEnabled" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::IsAuthoredAnimationPlaybackEnabled(value))
+                            match map.next_value::<Option<bool>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::IsAuthoredAnimationPlaybackEnabled(value)),
+                                None => node.unlist(NodeField::IsAuthoredAnimationPlaybackEnabled),
                             }
                         }
-                        "isResponsiveSet" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsResponsiveSet(value))
-                            }
-                        }
+                        "isResponsiveSet" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsResponsiveSet(value)),
+                            None => node.unlist(NodeField::IsResponsiveSet),
+                        },
                         "derivedBreakpointData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<DerivedBreakpointData>>>()?
-                            {
-                                node.sparse.push(NodeValue::DerivedBreakpointData(value))
+                            match map.next_value::<Option<Box<DerivedBreakpointData>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::DerivedBreakpointData(value))
+                                }
+                                None => node.unlist(NodeField::DerivedBreakpointData),
                             }
                         }
-                        "defaultResponsiveSetId" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                        "defaultResponsiveSetId" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::DefaultResponsiveSetId(value))
                             }
-                        }
-                        "isPrimaryBreakpoint" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsPrimaryBreakpoint(value))
-                            }
-                        }
-                        "primaryResponsiveNodeId" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
+                            None => node.unlist(NodeField::DefaultResponsiveSetId),
+                        },
+                        "isPrimaryBreakpoint" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsPrimaryBreakpoint(value)),
+                            None => node.unlist(NodeField::IsPrimaryBreakpoint),
+                        },
+                        "primaryResponsiveNodeId" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::PrimaryResponsiveNodeId(value))
                             }
-                        }
-                        "multiEditGlueId" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::MultiEditGlueId(value))
-                            }
-                        }
-                        "breakpointMinWidth" => {
-                            if let Some(value) = map.next_value::<Option<f64>>()? {
-                                node.sparse.push(NodeValue::BreakpointMinWidth(value))
-                            }
-                        }
-                        "isBreakpointInFocus" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsBreakpointInFocus(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::PrimaryResponsiveNodeId),
+                        },
+                        "multiEditGlueId" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MultiEditGlueId(value)),
+                            None => node.unlist(NodeField::MultiEditGlueId),
+                        },
+                        "breakpointMinWidth" => match map.next_value::<Option<f64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BreakpointMinWidth(value)),
+                            None => node.unlist(NodeField::BreakpointMinWidth),
+                        },
+                        "isBreakpointInFocus" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsBreakpointInFocus(value)),
+                            None => node.unlist(NodeField::IsBreakpointInFocus),
+                        },
                         "responsiveSetSettings" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<ResponsiveSetSettings>>>()?
-                            {
-                                node.sparse.push(NodeValue::ResponsiveSetSettings(value))
+                            match map.next_value::<Option<Box<ResponsiveSetSettings>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ResponsiveSetSettings(value))
+                                }
+                                None => node.unlist(NodeField::ResponsiveSetSettings),
                             }
                         }
-                        "behaviors" => {
-                            if let Some(value) = map.next_value::<Option<Box<NodeBehaviors>>>()? {
-                                node.sparse.push(NodeValue::Behaviors(value))
-                            }
-                        }
-                        "sourceCode" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SourceCode(value))
-                            }
-                        }
+                        "behaviors" => match map.next_value::<Option<Box<NodeBehaviors>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Behaviors(value)),
+                            None => node.unlist(NodeField::Behaviors),
+                        },
+                        "sourceCode" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SourceCode(value)),
+                            None => node.unlist(NodeField::SourceCode),
+                        },
                         "sourceCodeCollaborativeTextVersion" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<CollaborativeTextOpID>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::SourceCodeCollaborativeTextVersion(value))
+                            match map.next_value::<Option<Vec<CollaborativeTextOpID>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::SourceCodeCollaborativeTextVersion(value)),
+                                None => node.unlist(NodeField::SourceCodeCollaborativeTextVersion),
                             }
                         }
                         "collaborativeSourceCode" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<CollaborativePlainText>>>()?
-                            {
-                                node.sparse.push(NodeValue::CollaborativeSourceCode(value))
+                            match map.next_value::<Option<Box<CollaborativePlainText>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::CollaborativeSourceCode(value))
+                                }
+                                None => node.unlist(NodeField::CollaborativeSourceCode),
                             }
                         }
                         "belongsToCodeLibraryId" => {
-                            if let Some(value) = map.next_value::<Option<Box<CodeLibraryId>>>()? {
-                                node.sparse.push(NodeValue::BelongsToCodeLibraryId(value))
+                            match map.next_value::<Option<Box<CodeLibraryId>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::BelongsToCodeLibraryId(value))
+                                }
+                                None => node.unlist(NodeField::BelongsToCodeLibraryId),
                             }
                         }
-                        "importedCodeFiles" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<ImportedCodeFiles>>>()?
-                            {
-                                node.sparse.push(NodeValue::ImportedCodeFiles(value))
-                            }
-                        }
-                        "codeFileCanvasNodeId" => {
-                            if let Some(value) = map.next_value::<Option<Box<CanvasNodeId>>>()? {
-                                node.sparse.push(NodeValue::CodeFileCanvasNodeId(value))
-                            }
-                        }
-                        "isEntrypointCodeFile" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsEntrypointCodeFile(value))
-                            }
-                        }
-                        "componentOrStateGroupKey" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
+                        "importedCodeFiles" => match map
+                            .next_value::<Option<Box<ImportedCodeFiles>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::ImportedCodeFiles(value)),
+                            None => node.unlist(NodeField::ImportedCodeFiles),
+                        },
+                        "codeFileCanvasNodeId" => match map
+                            .next_value::<Option<Box<CanvasNodeId>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::CodeFileCanvasNodeId(value)),
+                            None => node.unlist(NodeField::CodeFileCanvasNodeId),
+                        },
+                        "isEntrypointCodeFile" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsEntrypointCodeFile(value)),
+                            None => node.unlist(NodeField::IsEntrypointCodeFile),
+                        },
+                        "componentOrStateGroupKey" => match map.next_value::<Option<String>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::ComponentOrStateGroupKey(value))
                             }
-                        }
-                        "componentOrStateGroupVersion" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse
-                                    .push(NodeValue::ComponentOrStateGroupVersion(value))
-                            }
-                        }
-                        "sourceCodeLibraryKey" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SourceCodeLibraryKey(value))
-                            }
-                        }
-                        "sourceCodeLibraryKeys" => {
-                            if let Some(value) = map.next_value::<Option<Vec<String>>>()? {
+                            None => node.unlist(NodeField::ComponentOrStateGroupKey),
+                        },
+                        "componentOrStateGroupVersion" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::ComponentOrStateGroupVersion(value)),
+                            None => node.unlist(NodeField::ComponentOrStateGroupVersion),
+                        },
+                        "sourceCodeLibraryKey" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SourceCodeLibraryKey(value)),
+                            None => node.unlist(NodeField::SourceCodeLibraryKey),
+                        },
+                        "sourceCodeLibraryKeys" => match map.next_value::<Option<Vec<String>>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::SourceCodeLibraryKeys(value))
                             }
-                        }
-                        "usedMakeLibraries" => {
-                            if let Some(value) = map.next_value::<Option<Vec<UsedMakeLibrary>>>()? {
-                                node.sparse.push(NodeValue::UsedMakeLibraries(value))
-                            }
-                        }
-                        "attachedCodeSources" => {
-                            if let Some(value) = map.next_value::<Option<Vec<CodeSource>>>()? {
-                                node.sparse.push(NodeValue::AttachedCodeSources(value))
-                            }
-                        }
-                        "makeLibraryComponentId" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
+                            None => node.unlist(NodeField::SourceCodeLibraryKeys),
+                        },
+                        "usedMakeLibraries" => match map
+                            .next_value::<Option<Vec<UsedMakeLibrary>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::UsedMakeLibraries(value)),
+                            None => node.unlist(NodeField::UsedMakeLibraries),
+                        },
+                        "attachedCodeSources" => match map
+                            .next_value::<Option<Vec<CodeSource>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::AttachedCodeSources(value)),
+                            None => node.unlist(NodeField::AttachedCodeSources),
+                        },
+                        "makeLibraryComponentId" => match map.next_value::<Option<String>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::MakeLibraryComponentId(value))
                             }
-                        }
+                            None => node.unlist(NodeField::MakeLibraryComponentId),
+                        },
                         "shouldHidePreviewForMakeKitCreation" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::ShouldHidePreviewForMakeKitCreation(value))
+                            match map.next_value::<Option<bool>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::ShouldHidePreviewForMakeKitCreation(value)),
+                                None => node.unlist(NodeField::ShouldHidePreviewForMakeKitCreation),
                             }
                         }
-                        "isMakeKit" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsMakeKit(value))
-                            }
-                        }
-                        "codePreviewSettings" => {
-                            if let Some(value) = map.next_value::<Option<Box<PrototypeDevice>>>()? {
-                                node.sparse.push(NodeValue::CodePreviewSettings(value))
-                            }
-                        }
+                        "isMakeKit" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsMakeKit(value)),
+                            None => node.unlist(NodeField::IsMakeKit),
+                        },
+                        "codePreviewSettings" => match map
+                            .next_value::<Option<Box<PrototypeDevice>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::CodePreviewSettings(value)),
+                            None => node.unlist(NodeField::CodePreviewSettings),
+                        },
                         "codePreviewState" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<CodePreviewState>>>()?
-                            {
-                                node.sparse.push(NodeValue::CodePreviewState(value))
+                            match map.next_value::<Option<Box<CodePreviewState>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::CodePreviewState(value)),
+                                None => node.unlist(NodeField::CodePreviewState),
                             }
                         }
-                        "codeExamples" => {
-                            if let Some(value) = map.next_value::<Option<Vec<CodeExample>>>()? {
-                                node.sparse.push(NodeValue::CodeExamples(value))
-                            }
-                        }
+                        "codeExamples" => match map.next_value::<Option<Vec<CodeExample>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CodeExamples(value)),
+                            None => node.unlist(NodeField::CodeExamples),
+                        },
                         "exportedFromCodeFileId" => {
-                            if let Some(value) = map.next_value::<Option<Box<CodeFileId>>>()? {
-                                node.sparse.push(NodeValue::ExportedFromCodeFileId(value))
+                            match map.next_value::<Option<Box<CodeFileId>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ExportedFromCodeFileId(value))
+                                }
+                                None => node.unlist(NodeField::ExportedFromCodeFileId),
                             }
                         }
-                        "codeExportName" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::CodeExportName(value))
-                            }
-                        }
-                        "codeExportPath" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::CodeExportPath(value))
-                            }
-                        }
-                        "codeComponentDescription" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
+                        "codeExportName" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CodeExportName(value)),
+                            None => node.unlist(NodeField::CodeExportName),
+                        },
+                        "codeExportPath" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CodeExportPath(value)),
+                            None => node.unlist(NodeField::CodeExportPath),
+                        },
+                        "codeComponentDescription" => match map.next_value::<Option<String>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::CodeComponentDescription(value))
                             }
-                        }
+                            None => node.unlist(NodeField::CodeComponentDescription),
+                        },
                         "backingCodeComponentId" => {
-                            if let Some(value) = map.next_value::<Option<Box<CodeComponentId>>>()? {
-                                node.sparse.push(NodeValue::BackingCodeComponentId(value))
+                            match map.next_value::<Option<Box<CodeComponentId>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::BackingCodeComponentId(value))
+                                }
+                                None => node.unlist(NodeField::BackingCodeComponentId),
                             }
                         }
-                        "isMainCodeComponent" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsMainCodeComponent(value))
-                            }
-                        }
-                        "codeSnapshotState" => {
-                            if let Some(value) = map.next_value::<Option<CodeSnapshotState>>()? {
-                                node.sparse.push(NodeValue::CodeSnapshotState(value))
-                            }
-                        }
-                        "chatMessages" => {
-                            if let Some(value) = map.next_value::<Option<Vec<NodeChatMessage>>>()? {
-                                node.sparse.push(NodeValue::ChatMessages(value))
-                            }
-                        }
-                        "chatCompressionState" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<NodeChatCompressionState>>>()?
-                            {
-                                node.sparse.push(NodeValue::ChatCompressionState(value))
-                            }
-                        }
-                        "aiChatThread" => {
-                            if let Some(value) = map.next_value::<Option<Box<AIChatThread>>>()? {
-                                node.sparse.push(NodeValue::AiChatThread(value))
-                            }
-                        }
-                        "codeChatMessagesKey" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::CodeChatMessagesKey(value))
-                            }
-                        }
-                        "codeSnapshot" => {
-                            if let Some(value) = map.next_value::<Option<Box<CodeSnapshot>>>()? {
-                                node.sparse.push(NodeValue::CodeSnapshot(value))
-                            }
-                        }
-                        "codeSnapshotLayers" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<CodeSnapshotLayers>>>()?
-                            {
-                                node.sparse.push(NodeValue::CodeSnapshotLayers(value))
-                            }
-                        }
-                        "nativeCodeSlotId" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::NativeCodeSlotId(value))
-                            }
-                        }
-                        "codeSnapshotInvalidatedAt" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse
-                                    .push(NodeValue::CodeSnapshotInvalidatedAt(value))
-                            }
-                        }
-                        "isCodeBehavior" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsCodeBehavior(value))
-                            }
-                        }
-                        "autoForkCode" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::AutoForkCode(value))
-                            }
-                        }
-                        "hasBeenManuallyRenamed" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "isMainCodeComponent" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsMainCodeComponent(value)),
+                            None => node.unlist(NodeField::IsMainCodeComponent),
+                        },
+                        "codeSnapshotState" => match map
+                            .next_value::<Option<CodeSnapshotState>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::CodeSnapshotState(value)),
+                            None => node.unlist(NodeField::CodeSnapshotState),
+                        },
+                        "chatMessages" => match map.next_value::<Option<Vec<NodeChatMessage>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ChatMessages(value)),
+                            None => node.unlist(NodeField::ChatMessages),
+                        },
+                        "chatCompressionState" => match map
+                            .next_value::<Option<Box<NodeChatCompressionState>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::ChatCompressionState(value)),
+                            None => node.unlist(NodeField::ChatCompressionState),
+                        },
+                        "aiChatThread" => match map.next_value::<Option<Box<AIChatThread>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::AiChatThread(value)),
+                            None => node.unlist(NodeField::AiChatThread),
+                        },
+                        "codeChatMessagesKey" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CodeChatMessagesKey(value)),
+                            None => node.unlist(NodeField::CodeChatMessagesKey),
+                        },
+                        "codeSnapshot" => match map.next_value::<Option<Box<CodeSnapshot>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CodeSnapshot(value)),
+                            None => node.unlist(NodeField::CodeSnapshot),
+                        },
+                        "codeSnapshotLayers" => match map
+                            .next_value::<Option<Box<CodeSnapshotLayers>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::CodeSnapshotLayers(value)),
+                            None => node.unlist(NodeField::CodeSnapshotLayers),
+                        },
+                        "nativeCodeSlotId" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::NativeCodeSlotId(value)),
+                            None => node.unlist(NodeField::NativeCodeSlotId),
+                        },
+                        "codeSnapshotInvalidatedAt" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::CodeSnapshotInvalidatedAt(value)),
+                            None => node.unlist(NodeField::CodeSnapshotInvalidatedAt),
+                        },
+                        "isCodeBehavior" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsCodeBehavior(value)),
+                            None => node.unlist(NodeField::IsCodeBehavior),
+                        },
+                        "autoForkCode" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::AutoForkCode(value)),
+                            None => node.unlist(NodeField::AutoForkCode),
+                        },
+                        "hasBeenManuallyRenamed" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::HasBeenManuallyRenamed(value))
                             }
-                        }
-                        "codeCreatedFromDesign" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                            None => node.unlist(NodeField::HasBeenManuallyRenamed),
+                        },
+                        "codeCreatedFromDesign" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::CodeCreatedFromDesign(value))
                             }
-                        }
+                            None => node.unlist(NodeField::CodeCreatedFromDesign),
+                        },
                         "codeCreatedFromDesignNodeId" => {
-                            if let Some(value) = map.next_value::<Option<Box<CanvasNodeId>>>()? {
-                                node.sparse
-                                    .push(NodeValue::CodeCreatedFromDesignNodeId(value))
+                            match map.next_value::<Option<Box<CanvasNodeId>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::CodeCreatedFromDesignNodeId(value)),
+                                None => node.unlist(NodeField::CodeCreatedFromDesignNodeId),
                             }
                         }
-                        "imageImports" => {
-                            if let Some(value) = map.next_value::<Option<Box<ImageImportMap>>>()? {
-                                node.sparse.push(NodeValue::ImageImports(value))
-                            }
-                        }
-                        "codeObjectType" => {
-                            if let Some(value) = map.next_value::<Option<CodeObjectType>>()? {
-                                node.sparse.push(NodeValue::CodeObjectType(value))
-                            }
-                        }
-                        "codeFilePath" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::CodeFilePath(value))
-                            }
-                        }
+                        "imageImports" => match map.next_value::<Option<Box<ImageImportMap>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ImageImports(value)),
+                            None => node.unlist(NodeField::ImageImports),
+                        },
+                        "codeObjectType" => match map.next_value::<Option<CodeObjectType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CodeObjectType(value)),
+                            None => node.unlist(NodeField::CodeObjectType),
+                        },
+                        "codeFilePath" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CodeFilePath(value)),
+                            None => node.unlist(NodeField::CodeFilePath),
+                        },
                         "codeBehaviorData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<CodeBehaviorData>>>()?
-                            {
-                                node.sparse.push(NodeValue::CodeBehaviorData(value))
+                            match map.next_value::<Option<Box<CodeBehaviorData>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::CodeBehaviorData(value)),
+                                None => node.unlist(NodeField::CodeBehaviorData),
                             }
                         }
-                        "codeLibraryFormat" => {
-                            if let Some(value) = map.next_value::<Option<u32>>()? {
-                                node.sparse.push(NodeValue::CodeLibraryFormat(value))
-                            }
-                        }
-                        "isCodePreviewPlayingOnCanvas" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::IsCodePreviewPlayingOnCanvas(value))
-                            }
-                        }
-                        "codeEmbedInfo" => {
-                            if let Some(value) = map.next_value::<Option<Box<CodeEmbedInfo>>>()? {
-                                node.sparse.push(NodeValue::CodeEmbedInfo(value))
-                            }
-                        }
-                        "isEmbedCodeLayer" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsEmbedCodeLayer(value))
-                            }
-                        }
+                        "codeLibraryFormat" => match map.next_value::<Option<u32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CodeLibraryFormat(value)),
+                            None => node.unlist(NodeField::CodeLibraryFormat),
+                        },
+                        "isCodePreviewPlayingOnCanvas" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::IsCodePreviewPlayingOnCanvas(value)),
+                            None => node.unlist(NodeField::IsCodePreviewPlayingOnCanvas),
+                        },
+                        "codeEmbedInfo" => match map.next_value::<Option<Box<CodeEmbedInfo>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CodeEmbedInfo(value)),
+                            None => node.unlist(NodeField::CodeEmbedInfo),
+                        },
+                        "isEmbedCodeLayer" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsEmbedCodeLayer(value)),
+                            None => node.unlist(NodeField::IsEmbedCodeLayer),
+                        },
                         "codeSourceInfo" => {
-                            if let Some(value) = map.next_value::<Option<Box<CodeSourceInfo>>>()? {
-                                node.sparse.push(NodeValue::CodeSourceInfo(value))
+                            match map.next_value::<Option<Box<CodeSourceInfo>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::CodeSourceInfo(value)),
+                                None => node.unlist(NodeField::CodeSourceInfo),
                             }
                         }
-                        "mimeType" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::MimeType(value))
-                            }
-                        }
-                        "blobRef" => {
-                            if let Some(value) = map.next_value::<Option<serde_bytes::ByteBuf>>()? {
-                                node.sparse.push(NodeValue::BlobRef(value))
-                            }
-                        }
-                        "cmsSelector" => {
-                            if let Some(value) = map.next_value::<Option<Box<CMSSelector>>>()? {
-                                node.sparse.push(NodeValue::CmsSelector(value))
-                            }
-                        }
-                        "cmsConsumptionMap" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<CMSConsumptionMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::CmsConsumptionMap(value))
-                            }
-                        }
-                        "cmsRichTextStyleMap" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<CMSRichTextStyleMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::CmsRichTextStyleMap(value))
-                            }
-                        }
-                        "repeaterSymbolId" => {
-                            if let Some(value) = map.next_value::<Option<Box<SymbolId>>>()? {
-                                node.sparse.push(NodeValue::RepeaterSymbolId(value))
-                            }
-                        }
+                        "mimeType" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MimeType(value)),
+                            None => node.unlist(NodeField::MimeType),
+                        },
+                        "blobRef" => match map.next_value::<Option<serde_bytes::ByteBuf>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BlobRef(value)),
+                            None => node.unlist(NodeField::BlobRef),
+                        },
+                        "cmsSelector" => match map.next_value::<Option<Box<CMSSelector>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CmsSelector(value)),
+                            None => node.unlist(NodeField::CmsSelector),
+                        },
+                        "cmsConsumptionMap" => match map
+                            .next_value::<Option<Box<CMSConsumptionMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::CmsConsumptionMap(value)),
+                            None => node.unlist(NodeField::CmsConsumptionMap),
+                        },
+                        "cmsRichTextStyleMap" => match map
+                            .next_value::<Option<Box<CMSRichTextStyleMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::CmsRichTextStyleMap(value)),
+                            None => node.unlist(NodeField::CmsRichTextStyleMap),
+                        },
+                        "repeaterSymbolId" => match map.next_value::<Option<Box<SymbolId>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::RepeaterSymbolId(value)),
+                            None => node.unlist(NodeField::RepeaterSymbolId),
+                        },
                         "repeaterCmsOverrideData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<RepeaterCmsOverrideData>>>()?
-                            {
-                                node.sparse.push(NodeValue::RepeaterCmsOverrideData(value))
+                            match map.next_value::<Option<Box<RepeaterCmsOverrideData>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::RepeaterCmsOverrideData(value))
+                                }
+                                None => node.unlist(NodeField::RepeaterCmsOverrideData),
                             }
                         }
                         "repeaterSymbolOverrideData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<RepeaterSymbolOverrideData>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::RepeaterSymbolOverrideData(value))
+                            match map.next_value::<Option<Box<RepeaterSymbolOverrideData>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::RepeaterSymbolOverrideData(value)),
+                                None => node.unlist(NodeField::RepeaterSymbolOverrideData),
                             }
                         }
-                        "repeaterOverrideData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<RepeaterOverrideData>>>()?
-                            {
-                                node.sparse.push(NodeValue::RepeaterOverrideData(value))
-                            }
-                        }
+                        "repeaterOverrideData" => match map
+                            .next_value::<Option<Box<RepeaterOverrideData>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::RepeaterOverrideData(value)),
+                            None => node.unlist(NodeField::RepeaterOverrideData),
+                        },
                         "aiEditedNodeChangeFieldNumbers" => {
-                            if let Some(value) = map.next_value::<Option<Vec<u32>>>()? {
-                                node.sparse
-                                    .push(NodeValue::AiEditedNodeChangeFieldNumbers(value))
+                            match map.next_value::<Option<Vec<u32>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::AiEditedNodeChangeFieldNumbers(value)),
+                                None => node.unlist(NodeField::AiEditedNodeChangeFieldNumbers),
                             }
                         }
-                        "aiEditScopeLabel" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::AiEditScopeLabel(value))
-                            }
-                        }
+                        "aiEditScopeLabel" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::AiEditScopeLabel(value)),
+                            None => node.unlist(NodeField::AiEditScopeLabel),
+                        },
                         "firstDraftData" => {
-                            if let Some(value) = map.next_value::<Option<Box<FirstDraftData>>>()? {
-                                node.sparse.push(NodeValue::FirstDraftData(value))
+                            match map.next_value::<Option<Box<FirstDraftData>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::FirstDraftData(value)),
+                                None => node.unlist(NodeField::FirstDraftData),
                             }
                         }
                         "firstDraftKitElementData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<FirstDraftKitElementData>>>()?
-                            {
-                                node.sparse.push(NodeValue::FirstDraftKitElementData(value))
+                            match map.next_value::<Option<Box<FirstDraftKitElementData>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::FirstDraftKitElementData(value))
+                                }
+                                None => node.unlist(NodeField::FirstDraftKitElementData),
                             }
                         }
                         "cooperRevertData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<CooperRevertData>>>()?
-                            {
-                                node.sparse.push(NodeValue::CooperRevertData(value))
+                            match map.next_value::<Option<Box<CooperRevertData>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::CooperRevertData(value)),
+                                None => node.unlist(NodeField::CooperRevertData),
                             }
                         }
-                        "cooperTemplateData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<CooperTemplateData>>>()?
-                            {
-                                node.sparse.push(NodeValue::CooperTemplateData(value))
-                            }
-                        }
-                        "buzzApprovalRequests" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<BuzzApprovalRequests>>>()?
-                            {
-                                node.sparse.push(NodeValue::BuzzApprovalRequests(value))
-                            }
-                        }
+                        "cooperTemplateData" => match map
+                            .next_value::<Option<Box<CooperTemplateData>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::CooperTemplateData(value)),
+                            None => node.unlist(NodeField::CooperTemplateData),
+                        },
+                        "buzzApprovalRequests" => match map
+                            .next_value::<Option<Box<BuzzApprovalRequests>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::BuzzApprovalRequests(value)),
+                            None => node.unlist(NodeField::BuzzApprovalRequests),
+                        },
                         "buzzApprovalNodeStatusInfo" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<BuzzApprovalNodeStatusInfo>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::BuzzApprovalNodeStatusInfo(value))
+                            match map.next_value::<Option<Box<BuzzApprovalNodeStatusInfo>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::BuzzApprovalNodeStatusInfo(value)),
+                                None => node.unlist(NodeField::BuzzApprovalNodeStatusInfo),
                             }
                         }
-                        "hubFileAttribution" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<HubFileAttribution>>>()?
-                            {
-                                node.sparse.push(NodeValue::HubFileAttribution(value))
-                            }
-                        }
-                        "managedStringData" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<ManagedStringData>>>()?
-                            {
-                                node.sparse.push(NodeValue::ManagedStringData(value))
-                            }
-                        }
-                        "thumbnailInfo" => {
-                            if let Some(value) = map.next_value::<Option<Box<ThumbnailInfo>>>()? {
-                                node.sparse.push(NodeValue::ThumbnailInfo(value))
-                            }
-                        }
+                        "hubFileAttribution" => match map
+                            .next_value::<Option<Box<HubFileAttribution>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::HubFileAttribution(value)),
+                            None => node.unlist(NodeField::HubFileAttribution),
+                        },
+                        "managedStringData" => match map
+                            .next_value::<Option<Box<ManagedStringData>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::ManagedStringData(value)),
+                            None => node.unlist(NodeField::ManagedStringData),
+                        },
+                        "thumbnailInfo" => match map.next_value::<Option<Box<ThumbnailInfo>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ThumbnailInfo(value)),
+                            None => node.unlist(NodeField::ThumbnailInfo),
+                        },
                         "aiCanvasPrompt" => {
-                            if let Some(value) = map.next_value::<Option<Box<AiCanvasPrompt>>>()? {
-                                node.sparse.push(NodeValue::AiCanvasPrompt(value))
+                            match map.next_value::<Option<Box<AiCanvasPrompt>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::AiCanvasPrompt(value)),
+                                None => node.unlist(NodeField::AiCanvasPrompt),
                             }
                         }
-                        "backingNodeId" => {
-                            if let Some(value) = map.next_value::<Option<Box<CanvasNodeId>>>()? {
-                                node.sparse.push(NodeValue::BackingNodeId(value))
-                            }
-                        }
-                        "pageStatus" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::PageStatus(value))
-                            }
-                        }
+                        "backingNodeId" => match map.next_value::<Option<Box<CanvasNodeId>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BackingNodeId(value)),
+                            None => node.unlist(NodeField::BackingNodeId),
+                        },
+                        "pageStatus" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PageStatus(value)),
+                            None => node.unlist(NodeField::PageStatus),
+                        },
                         "motionTransform" => {
-                            if let Some(value) = map.next_value::<Option<Box<TRSSTransform2D>>>()? {
-                                node.sparse.push(NodeValue::MotionTransform(value))
+                            match map.next_value::<Option<Box<TRSSTransform2D>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::MotionTransform(value)),
+                                None => node.unlist(NodeField::MotionTransform),
                             }
                         }
-                        "linkMotionScaleAspectRatio" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse
-                                    .push(NodeValue::LinkMotionScaleAspectRatio(value))
-                            }
-                        }
+                        "linkMotionScaleAspectRatio" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::LinkMotionScaleAspectRatio(value)),
+                            None => node.unlist(NodeField::LinkMotionScaleAspectRatio),
+                        },
                         "textElementDelayBehaviour" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<TextElementDelayBehaviour>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::TextElementDelayBehaviour(value))
+                            match map.next_value::<Option<Box<TextElementDelayBehaviour>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::TextElementDelayBehaviour(value)),
+                                None => node.unlist(NodeField::TextElementDelayBehaviour),
                             }
                         }
-                        "timelinePosition" => {
-                            if let Some(value) = map.next_value::<Option<i64>>()? {
-                                node.sparse.push(NodeValue::TimelinePosition(value))
-                            }
-                        }
+                        "timelinePosition" => match map.next_value::<Option<i64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TimelinePosition(value)),
+                            None => node.unlist(NodeField::TimelinePosition),
+                        },
                         "keyframeValue" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<KeyframeValueData>>>()?
-                            {
-                                node.sparse.push(NodeValue::KeyframeValue(value))
+                            match map.next_value::<Option<Box<KeyframeValueData>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::KeyframeValue(value)),
+                                None => node.unlist(NodeField::KeyframeValue),
                             }
                         }
                         "keyframeValueRef" => {
-                            if let Some(value) = map.next_value::<Option<Box<VariableData>>>()? {
-                                node.sparse.push(NodeValue::KeyframeValueRef(value))
+                            match map.next_value::<Option<Box<VariableData>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::KeyframeValueRef(value)),
+                                None => node.unlist(NodeField::KeyframeValueRef),
                             }
                         }
-                        "interpolationType" => {
-                            if let Some(value) = map.next_value::<Option<InterpolationType>>()? {
-                                node.sparse.push(NodeValue::InterpolationType(value))
-                            }
-                        }
-                        "bezierHandles" => {
-                            if let Some(value) = map.next_value::<Option<Box<BezierHandles>>>()? {
-                                node.sparse.push(NodeValue::BezierHandles(value))
-                            }
-                        }
-                        "easingData" => {
-                            if let Some(value) = map.next_value::<Option<Box<EasingData>>>()? {
-                                node.sparse.push(NodeValue::EasingData(value))
-                            }
-                        }
+                        "interpolationType" => match map
+                            .next_value::<Option<InterpolationType>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::InterpolationType(value)),
+                            None => node.unlist(NodeField::InterpolationType),
+                        },
+                        "bezierHandles" => match map.next_value::<Option<Box<BezierHandles>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::BezierHandles(value)),
+                            None => node.unlist(NodeField::BezierHandles),
+                        },
+                        "easingData" => match map.next_value::<Option<Box<EasingData>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::EasingData(value)),
+                            None => node.unlist(NodeField::EasingData),
+                        },
                         "motionPathBezierHandles" => {
-                            if let Some(value) = map.next_value::<Option<Box<BezierHandles>>>()? {
-                                node.sparse.push(NodeValue::MotionPathBezierHandles(value))
+                            match map.next_value::<Option<Box<BezierHandles>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::MotionPathBezierHandles(value))
+                                }
+                                None => node.unlist(NodeField::MotionPathBezierHandles),
                             }
                         }
                         "interpolationColorSpace" => {
-                            if let Some(value) =
-                                map.next_value::<Option<InterpolationColorSpace>>()?
-                            {
-                                node.sparse.push(NodeValue::InterpolationColorSpace(value))
+                            match map.next_value::<Option<InterpolationColorSpace>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::InterpolationColorSpace(value))
+                                }
+                                None => node.unlist(NodeField::InterpolationColorSpace),
                             }
                         }
                         "interpolationHueMethod" => {
-                            if let Some(value) =
-                                map.next_value::<Option<InterpolationHueMethod>>()?
-                            {
-                                node.sparse.push(NodeValue::InterpolationHueMethod(value))
+                            match map.next_value::<Option<InterpolationHueMethod>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::InterpolationHueMethod(value))
+                                }
+                                None => node.unlist(NodeField::InterpolationHueMethod),
                             }
                         }
-                        "keyframeOperation" => {
-                            if let Some(value) = map.next_value::<Option<KeyframeOperation>>()? {
-                                node.sparse.push(NodeValue::KeyframeOperation(value))
-                            }
-                        }
-                        "timelinePositionType" => {
-                            if let Some(value) = map.next_value::<Option<TimelinePositionType>>()? {
-                                node.sparse.push(NodeValue::TimelinePositionType(value))
-                            }
-                        }
-                        "trackLoopMode" => {
-                            if let Some(value) = map.next_value::<Option<TrackLoopMode>>()? {
-                                node.sparse.push(NodeValue::TrackLoopMode(value))
-                            }
-                        }
-                        "isClip" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::IsClip(value))
-                            }
-                        }
-                        "clipId" => {
-                            if let Some(value) = map.next_value::<Option<GUID>>()? {
-                                node.sparse.push(NodeValue::ClipId(value))
-                            }
-                        }
-                        "timelineDuration" => {
-                            if let Some(value) = map.next_value::<Option<u64>>()? {
-                                node.sparse.push(NodeValue::TimelineDuration(value))
-                            }
-                        }
+                        "keyframeOperation" => match map
+                            .next_value::<Option<KeyframeOperation>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::KeyframeOperation(value)),
+                            None => node.unlist(NodeField::KeyframeOperation),
+                        },
+                        "timelinePositionType" => match map
+                            .next_value::<Option<TimelinePositionType>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TimelinePositionType(value)),
+                            None => node.unlist(NodeField::TimelinePositionType),
+                        },
+                        "trackLoopMode" => match map.next_value::<Option<TrackLoopMode>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TrackLoopMode(value)),
+                            None => node.unlist(NodeField::TrackLoopMode),
+                        },
+                        "isClip" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::IsClip(value)),
+                            None => node.unlist(NodeField::IsClip),
+                        },
+                        "clipId" => match map.next_value::<Option<GUID>>()? {
+                            Some(value) => node.sparse.push(NodeValue::ClipId(value)),
+                            None => node.unlist(NodeField::ClipId),
+                        },
+                        "timelineDuration" => match map.next_value::<Option<u64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TimelineDuration(value)),
+                            None => node.unlist(NodeField::TimelineDuration),
+                        },
                         "timelineKeyframeSnappingFps" => {
-                            if let Some(value) = map.next_value::<Option<Box<FrameRate>>>()? {
-                                node.sparse
-                                    .push(NodeValue::TimelineKeyframeSnappingFps(value))
+                            match map.next_value::<Option<Box<FrameRate>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::TimelineKeyframeSnappingFps(value)),
+                                None => node.unlist(NodeField::TimelineKeyframeSnappingFps),
                             }
                         }
-                        "quantizeTimelinePlayback" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "quantizeTimelinePlayback" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::QuantizeTimelinePlayback(value))
                             }
-                        }
-                        "timelineOffset" => {
-                            if let Some(value) = map.next_value::<Option<i64>>()? {
-                                node.sparse.push(NodeValue::TimelineOffset(value))
-                            }
-                        }
-                        "timelineDisabled" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::TimelineDisabled(value))
-                            }
-                        }
-                        "playbackStyle" => {
-                            if let Some(value) = map.next_value::<Option<PlaybackStyle>>()? {
-                                node.sparse.push(NodeValue::PlaybackStyle(value))
-                            }
-                        }
-                        "timelineDefinitions" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<TimelineDefinitionsMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::TimelineDefinitions(value))
-                            }
-                        }
-                        "timelineAssignments" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<TimelineAssignmentsMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::TimelineAssignments(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::QuantizeTimelinePlayback),
+                        },
+                        "timelineOffset" => match map.next_value::<Option<i64>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TimelineOffset(value)),
+                            None => node.unlist(NodeField::TimelineOffset),
+                        },
+                        "timelineDisabled" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::TimelineDisabled(value)),
+                            None => node.unlist(NodeField::TimelineDisabled),
+                        },
+                        "playbackStyle" => match map.next_value::<Option<PlaybackStyle>>()? {
+                            Some(value) => node.sparse.push(NodeValue::PlaybackStyle(value)),
+                            None => node.unlist(NodeField::PlaybackStyle),
+                        },
+                        "timelineDefinitions" => match map
+                            .next_value::<Option<Box<TimelineDefinitionsMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TimelineDefinitions(value)),
+                            None => node.unlist(NodeField::TimelineDefinitions),
+                        },
+                        "timelineAssignments" => match map
+                            .next_value::<Option<Box<TimelineAssignmentsMap>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TimelineAssignments(value)),
+                            None => node.unlist(NodeField::TimelineAssignments),
+                        },
                         "animationPresets" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<AnimationPresets>>>()?
-                            {
-                                node.sparse.push(NodeValue::AnimationPresets(value))
+                            match map.next_value::<Option<Box<AnimationPresets>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::AnimationPresets(value)),
+                                None => node.unlist(NodeField::AnimationPresets),
                             }
                         }
-                        "styleIdsForAnimation" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<StyleIdForAnimation>>>()?
-                            {
-                                node.sparse.push(NodeValue::StyleIdsForAnimation(value))
-                            }
-                        }
+                        "styleIdsForAnimation" => match map
+                            .next_value::<Option<Vec<StyleIdForAnimation>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::StyleIdsForAnimation(value)),
+                            None => node.unlist(NodeField::StyleIdsForAnimation),
+                        },
                         "backingAnimationPresetId" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<AnimationPresetId>>>()?
-                            {
-                                node.sparse.push(NodeValue::BackingAnimationPresetId(value))
+                            match map.next_value::<Option<Box<AnimationPresetId>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::BackingAnimationPresetId(value))
+                                }
+                                None => node.unlist(NodeField::BackingAnimationPresetId),
                             }
                         }
-                        "tools" => {
-                            if let Some(value) = map.next_value::<Option<Box<Tools>>>()? {
-                                node.sparse.push(NodeValue::Tools(value))
-                            }
-                        }
-                        "customEffects" => {
-                            if let Some(value) = map.next_value::<Option<Box<CustomEffects>>>()? {
-                                node.sparse.push(NodeValue::CustomEffects(value))
-                            }
-                        }
-                        "transitionOverrides" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<TransitionOverrideData>>>()?
-                            {
-                                node.sparse.push(NodeValue::TransitionOverrides(value))
-                            }
-                        }
-                        "useLegacySmartAnimate" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "tools" => match map.next_value::<Option<Box<Tools>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Tools(value)),
+                            None => node.unlist(NodeField::Tools),
+                        },
+                        "customEffects" => match map.next_value::<Option<Box<CustomEffects>>>()? {
+                            Some(value) => node.sparse.push(NodeValue::CustomEffects(value)),
+                            None => node.unlist(NodeField::CustomEffects),
+                        },
+                        "transitionOverrides" => match map
+                            .next_value::<Option<Box<TransitionOverrideData>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::TransitionOverrides(value)),
+                            None => node.unlist(NodeField::TransitionOverrides),
+                        },
+                        "useLegacySmartAnimate" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::UseLegacySmartAnimate(value))
                             }
-                        }
-                        "sourceControlConfig" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<SourceControlConfig>>>()?
-                            {
-                                node.sparse.push(NodeValue::SourceControlConfig(value))
-                            }
-                        }
-                        "makeContentState" => {
-                            if let Some(value) = map.next_value::<Option<MakeContentState>>()? {
-                                node.sparse.push(NodeValue::MakeContentState(value))
-                            }
-                        }
-                        "specBlockType" => {
-                            if let Some(value) = map.next_value::<Option<SpecBlockType>>()? {
-                                node.sparse.push(NodeValue::SpecBlockType(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::UseLegacySmartAnimate),
+                        },
+                        "sourceControlConfig" => match map
+                            .next_value::<Option<Box<SourceControlConfig>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::SourceControlConfig(value)),
+                            None => node.unlist(NodeField::SourceControlConfig),
+                        },
+                        "makeContentState" => match map.next_value::<Option<MakeContentState>>()? {
+                            Some(value) => node.sparse.push(NodeValue::MakeContentState(value)),
+                            None => node.unlist(NodeField::MakeContentState),
+                        },
+                        "specBlockType" => match map.next_value::<Option<SpecBlockType>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SpecBlockType(value)),
+                            None => node.unlist(NodeField::SpecBlockType),
+                        },
                         "specBlockContent" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<CollaborativePlainText>>>()?
-                            {
-                                node.sparse.push(NodeValue::SpecBlockContent(value))
+                            match map.next_value::<Option<Box<CollaborativePlainText>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::SpecBlockContent(value)),
+                                None => node.unlist(NodeField::SpecBlockContent),
                             }
                         }
-                        "specCodeBlockLanguage" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
+                        "specCodeBlockLanguage" => match map.next_value::<Option<String>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::SpecCodeBlockLanguage(value))
                             }
-                        }
-                        "specBlockTableAlignment" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
+                            None => node.unlist(NodeField::SpecCodeBlockLanguage),
+                        },
+                        "specBlockTableAlignment" => match map.next_value::<Option<String>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::SpecBlockTableAlignment(value))
                             }
-                        }
-                        "specBlockTableCellRowSpan" => {
-                            if let Some(value) = map.next_value::<Option<i32>>()? {
-                                node.sparse
-                                    .push(NodeValue::SpecBlockTableCellRowSpan(value))
-                            }
-                        }
-                        "specBlockTableCellColumnSpan" => {
-                            if let Some(value) = map.next_value::<Option<i32>>()? {
-                                node.sparse
-                                    .push(NodeValue::SpecBlockTableCellColumnSpan(value))
-                            }
-                        }
-                        "specBlockIndentLevel" => {
-                            if let Some(value) = map.next_value::<Option<i32>>()? {
-                                node.sparse.push(NodeValue::SpecBlockIndentLevel(value))
-                            }
-                        }
-                        "specImageHash" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SpecImageHash(value))
-                            }
-                        }
-                        "specWidth" => {
-                            if let Some(value) = map.next_value::<Option<i32>>()? {
-                                node.sparse.push(NodeValue::SpecWidth(value))
-                            }
-                        }
-                        "specHeight" => {
-                            if let Some(value) = map.next_value::<Option<i32>>()? {
-                                node.sparse.push(NodeValue::SpecHeight(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::SpecBlockTableAlignment),
+                        },
+                        "specBlockTableCellRowSpan" => match map.next_value::<Option<i32>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::SpecBlockTableCellRowSpan(value)),
+                            None => node.unlist(NodeField::SpecBlockTableCellRowSpan),
+                        },
+                        "specBlockTableCellColumnSpan" => match map.next_value::<Option<i32>>()? {
+                            Some(value) => node
+                                .sparse
+                                .push(NodeValue::SpecBlockTableCellColumnSpan(value)),
+                            None => node.unlist(NodeField::SpecBlockTableCellColumnSpan),
+                        },
+                        "specBlockIndentLevel" => match map.next_value::<Option<i32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SpecBlockIndentLevel(value)),
+                            None => node.unlist(NodeField::SpecBlockIndentLevel),
+                        },
+                        "specImageHash" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SpecImageHash(value)),
+                            None => node.unlist(NodeField::SpecImageHash),
+                        },
+                        "specWidth" => match map.next_value::<Option<i32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SpecWidth(value)),
+                            None => node.unlist(NodeField::SpecWidth),
+                        },
+                        "specHeight" => match map.next_value::<Option<i32>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SpecHeight(value)),
+                            None => node.unlist(NodeField::SpecHeight),
+                        },
                         "specBlockTableRowHeights" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
-                            {
-                                node.sparse.push(NodeValue::SpecBlockTableRowHeights(value))
+                            match map.next_value::<Option<Box<TableRowColumnSizeMap>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::SpecBlockTableRowHeights(value))
+                                }
+                                None => node.unlist(NodeField::SpecBlockTableRowHeights),
                             }
                         }
                         "specBlockTableColumnWidths" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
-                            {
-                                node.sparse
-                                    .push(NodeValue::SpecBlockTableColumnWidths(value))
+                            match map.next_value::<Option<Box<TableRowColumnSizeMap>>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::SpecBlockTableColumnWidths(value)),
+                                None => node.unlist(NodeField::SpecBlockTableColumnWidths),
                             }
                         }
-                        "specEmbedUrl" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::SpecEmbedUrl(value))
-                            }
-                        }
-                        "specCanvasScrollEnabled" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
+                        "specEmbedUrl" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::SpecEmbedUrl(value)),
+                            None => node.unlist(NodeField::SpecEmbedUrl),
+                        },
+                        "specCanvasScrollEnabled" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::SpecCanvasScrollEnabled(value))
                             }
-                        }
+                            None => node.unlist(NodeField::SpecCanvasScrollEnabled),
+                        },
                         "previewRasterSnapshot" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<PreviewRasterSnapshot>>>()?
-                            {
-                                node.sparse.push(NodeValue::PreviewRasterSnapshot(value))
+                            match map.next_value::<Option<Box<PreviewRasterSnapshot>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::PreviewRasterSnapshot(value))
+                                }
+                                None => node.unlist(NodeField::PreviewRasterSnapshot),
                             }
                         }
-                        "placeholder" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::Placeholder(value))
-                            }
-                        }
+                        "placeholder" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::Placeholder(value)),
+                            None => node.unlist(NodeField::Placeholder),
+                        },
                         "placeholderClientLifecycleId" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse
-                                    .push(NodeValue::PlaceholderClientLifecycleId(value))
+                            match map.next_value::<Option<String>>()? {
+                                Some(value) => node
+                                    .sparse
+                                    .push(NodeValue::PlaceholderClientLifecycleId(value)),
+                                None => node.unlist(NodeField::PlaceholderClientLifecycleId),
                             }
                         }
-                        "placeholderInvalidateAt" => {
-                            if let Some(value) = map.next_value::<Option<i32>>()? {
+                        "placeholderInvalidateAt" => match map.next_value::<Option<i32>>()? {
+                            Some(value) => {
                                 node.sparse.push(NodeValue::PlaceholderInvalidateAt(value))
                             }
-                        }
-                        "behaviorAttachments" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<BehaviorAttachment>>>()?
-                            {
-                                node.sparse.push(NodeValue::BehaviorAttachments(value))
-                            }
-                        }
-                        "disableJitDst" => {
-                            if let Some(value) = map.next_value::<Option<bool>>()? {
-                                node.sparse.push(NodeValue::DisableJitDst(value))
-                            }
-                        }
+                            None => node.unlist(NodeField::PlaceholderInvalidateAt),
+                        },
+                        "behaviorAttachments" => match map
+                            .next_value::<Option<Vec<BehaviorAttachment>>>()?
+                        {
+                            Some(value) => node.sparse.push(NodeValue::BehaviorAttachments(value)),
+                            None => node.unlist(NodeField::BehaviorAttachments),
+                        },
+                        "disableJitDst" => match map.next_value::<Option<bool>>()? {
+                            Some(value) => node.sparse.push(NodeValue::DisableJitDst(value)),
+                            None => node.unlist(NodeField::DisableJitDst),
+                        },
                         "customToolArtifactRef" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Box<CustomToolArtifactRef>>>()?
-                            {
-                                node.sparse.push(NodeValue::CustomToolArtifactRef(value))
+                            match map.next_value::<Option<Box<CustomToolArtifactRef>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::CustomToolArtifactRef(value))
+                                }
+                                None => node.unlist(NodeField::CustomToolArtifactRef),
                             }
                         }
                         "weaveConnection" => {
-                            if let Some(value) = map.next_value::<Option<Box<WeaveConnection>>>()? {
-                                node.sparse.push(NodeValue::WeaveConnection(value))
+                            match map.next_value::<Option<Box<WeaveConnection>>>()? {
+                                Some(value) => node.sparse.push(NodeValue::WeaveConnection(value)),
+                                None => node.unlist(NodeField::WeaveConnection),
                             }
                         }
                         "weaveLayerConnections" => {
-                            if let Some(value) =
-                                map.next_value::<Option<Vec<WeaveLayerConnection>>>()?
-                            {
-                                node.sparse.push(NodeValue::WeaveLayerConnections(value))
+                            match map.next_value::<Option<Vec<WeaveLayerConnection>>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::WeaveLayerConnections(value))
+                                }
+                                None => node.unlist(NodeField::WeaveLayerConnections),
                             }
                         }
-                        "weaveLayerId" => {
-                            if let Some(value) = map.next_value::<Option<String>>()? {
-                                node.sparse.push(NodeValue::WeaveLayerId(value))
-                            }
-                        }
+                        "weaveLayerId" => match map.next_value::<Option<String>>()? {
+                            Some(value) => node.sparse.push(NodeValue::WeaveLayerId(value)),
+                            None => node.unlist(NodeField::WeaveLayerId),
+                        },
                         _ => {
                             map.next_value::<serde::de::IgnoredAny>()?;
                         }
