@@ -5,10 +5,7 @@ import {
   type FontFamilyStyle
 } from '@open-pencil/scene-graph/font-style'
 
-interface TableRange {
-  offset: number
-  length: number
-}
+import { tableRecords, type TableRecord } from '#core/text/font/installed/sfnt'
 
 const UNICODE_PLATFORM = 0
 const MAC_PLATFORM = 1
@@ -24,20 +21,10 @@ const NAME_RECORD_SIZE = 12
 const FVAR_HEADER_SIZE = 16
 const AXIS_RECORD_SIZE = 20
 
-function sfntTable(view: DataView, tag: string): TableRange | null {
-  if (view.byteLength < 12) return null
-  const numTables = view.getUint16(4)
-  for (let i = 0; i < numTables; i++) {
-    const record = 12 + i * 16
-    if (record + 16 > view.byteLength) return null
-    let recordTag = ''
-    for (let c = 0; c < 4; c++) recordTag += String.fromCharCode(view.getUint8(record + c))
-    if (recordTag !== tag) continue
-    const offset = view.getUint32(record + 8)
-    const length = view.getUint32(record + 12)
-    return offset + length <= view.byteLength ? { offset, length } : null
-  }
-  return null
+/** Where the font's `tag` table lies, or `null` when it has none or it runs past the data. */
+function sfntTable(view: DataView, tag: string): TableRecord | null {
+  const table = tableRecords(view)?.find((record) => record.tag === tag)
+  return table && table.offset + table.length <= view.byteLength ? table : null
 }
 
 /** One of the font's tables, or `null` when it has none. */
@@ -78,7 +65,7 @@ function namePriority(platform: number, language: number): number {
  * The string the name table holds for `nameId`, by `namePriority`, skipping a record that is
  * blank or that no decoder reads, as the desktop app reads names (`desktop/src/fonts/names.rs`).
  */
-function fontName(view: DataView, name: TableRange, nameId: number): string | null {
+function fontName(view: DataView, name: TableRecord, nameId: number): string | null {
   const end = name.offset + name.length
   if (name.length < NAME_HEADER_SIZE) return null
   const count = view.getUint16(name.offset + 2)
@@ -151,7 +138,7 @@ interface VariationTable {
   axes: FontAxis[]
   /** Where each named instance's record starts. */
   instances: number[]
-  name: TableRange | null
+  name: TableRecord | null
 }
 
 function variationTable(data: ArrayBuffer): VariationTable | null {
@@ -280,7 +267,7 @@ function statAxisValue(
   offset: number,
   end: number,
   tags: readonly string[],
-  name: TableRange
+  name: TableRecord
 ): StatAxisValue | null {
   if (offset + 2 > end) return null
   const format = view.getUint16(offset)

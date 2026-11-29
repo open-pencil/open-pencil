@@ -47,6 +47,24 @@ async function readView(reader: FontFileReader, position: number, length: number
 }
 
 /**
+ * The table records of the directory at the start of `view`, or `null` when the view ends
+ * before them. Callers decide what a record pointing past the file means for them.
+ */
+export function tableRecords(view: DataView): TableRecord[] | null {
+  if (view.byteLength < OFFSET_TABLE_SIZE) return null
+  const count = view.getUint16(4)
+  if (OFFSET_TABLE_SIZE + count * TABLE_RECORD_SIZE > view.byteLength) return null
+  return Array.from({ length: count }, (_, i) => {
+    const record = OFFSET_TABLE_SIZE + i * TABLE_RECORD_SIZE
+    return {
+      tag: tagAt(view, record),
+      offset: view.getUint32(record + 8),
+      length: view.getUint32(record + 12)
+    }
+  })
+}
+
+/**
  * The tables a face's directory lists, or `null` when it is not a font's directory, names a
  * table twice, or names one beyond the end of the file, so no read later sizes a buffer by a
  * length the file lacks or reads one table many times.
@@ -57,17 +75,10 @@ async function readTableDirectory(
 ): Promise<TableRecord[] | null> {
   const header = await readView(reader, offset, OFFSET_TABLE_SIZE)
   if (!header || !SFNT_VERSIONS.has(header.getUint32(0))) return null
-  const count = header.getUint16(4)
-  const records = await readView(reader, offset + OFFSET_TABLE_SIZE, count * TABLE_RECORD_SIZE)
-  if (!records) return null
-  const tables = Array.from({ length: count }, (_, i) => {
-    const record = i * TABLE_RECORD_SIZE
-    return {
-      tag: tagAt(records, record),
-      offset: records.getUint32(record + 8),
-      length: records.getUint32(record + 12)
-    }
-  })
+  const size = OFFSET_TABLE_SIZE + header.getUint16(4) * TABLE_RECORD_SIZE
+  const directory = await readView(reader, offset, size)
+  const tables = directory && tableRecords(directory)
+  if (!tables) return null
   if (new Set(tables.map((table) => table.tag)).size !== tables.length) return null
   return tables.every((table) => table.offset + table.length <= reader.size) ? tables : null
 }
