@@ -12,6 +12,7 @@ import {
   computeContentBounds,
   worldNodeVisualBounds
 } from '#core/canvas/renderer/visual-bounds'
+import { isFiniteVisualBounds } from '#core/geometry/render-bounds'
 
 export type RenderChunkKind = 'self' | 'subtree'
 
@@ -89,6 +90,35 @@ export function nodeRequiresAtomicChunk(graph: SceneGraph, node: SceneNode): boo
   return isolated || hasMasks
 }
 
+/**
+ * Whether a change to `node`, inside the subtree chunk rooted at `rootId`, draws only where the
+ * layer itself draws. A mask clips the layers above it, hidden or not, as the change may be what
+ * hid it; a boolean operation draws its result from its operands; a container's shadows and blurs are cast from what its children draw. Under none
+ * of them, the rest of the chunk draws as before, so only the layer's own bounds change.
+ */
+export function changeStaysWithinLayer(
+  graph: SceneGraph,
+  node: SceneNode,
+  rootId: string
+): boolean {
+  if (node.id === rootId || node.isMask) return false
+  const seen = new Set<string>()
+  let parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  while (parent && !seen.has(parent.id)) {
+    seen.add(parent.id)
+    if (
+      parent.type === 'BOOLEAN_OPERATION' ||
+      parent.effects.some((effect) => effect.visible) ||
+      parent.childIds.some((childId) => graph.getNode(childId)?.isMask === true)
+    ) {
+      return false
+    }
+    if (parent.id === rootId) return true
+    parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
+  }
+  return false
+}
+
 export function shouldSplit(graph: SceneGraph, node: SceneNode, descendantCount: number): boolean {
   return (
     node.childIds.length > 0 &&
@@ -104,6 +134,18 @@ export function estimateCost(nodeCount: number, node: SceneNode): number {
 
 export function subtreeBounds(graph: SceneGraph, nodeId: string) {
   return computeContentBounds(graph, [nodeId])
+}
+
+export function indexableChunkBounds(
+  graph: SceneGraph,
+  node: SceneNode,
+  kind: RenderChunkKind
+): VisualBounds | null {
+  if (kind === 'subtree') {
+    return subtreeBounds(graph, node.id)
+  }
+  const bounds = worldNodeVisualBounds(graph, node)
+  return isFiniteVisualBounds(bounds) ? bounds : null
 }
 
 /** One walk from the root composes the parent's transform and gathers the clips on the way. */
@@ -191,7 +233,7 @@ export function buildChunks(
     const descendantCount = counts.get(nodeId) ?? 1
     const split = shouldSplit(graph, node, descendantCount)
     const kind: RenderChunkKind = split ? 'self' : 'subtree'
-    const bounds = split ? worldNodeVisualBounds(graph, node) : subtreeBounds(graph, nodeId)
+    const bounds = indexableChunkBounds(graph, node, kind)
     if (bounds) {
       const nodeCount = split ? 1 : descendantCount
       chunks.push({

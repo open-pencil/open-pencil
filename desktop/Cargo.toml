@@ -72,12 +72,6 @@ webkit2gtk-sys = "2"
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 
-# A panic must unwind: `access_state` in `credentials.rs` recovers the lock a panic poisons, so no `panic = "abort"`.
-[profile.release]
-codegen-units = 1
-lto = true
-strip = true
-
 # The `WM_FONTCHANGE` broadcast and DirectWrite's font check (`fonts/watch.rs`), in the version Tauri uses.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_DirectWrite", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
