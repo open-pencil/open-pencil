@@ -26,13 +26,14 @@ const BROWSER_OWNED = new Set([
  */
 export function installBrowserGlobals(): void {
   const window = new Window({ url: 'http://localhost/' })
+  // Before the globals take the window's, so `new Image()` loads as `new window.Image()` does.
+  Object.defineProperty(window, 'Image', { value: loadingImage(window), configurable: true })
   for (const name of Object.getOwnPropertyNames(window)) {
     if (name in globalThis && !BROWSER_OWNED.has(name)) continue
     const value = name === 'window' || name === 'self' ? window : Reflect.get(window, name)
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
   }
   Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, writable: true })
-  Object.defineProperty(window, 'Image', { value: loadingImage(window), configurable: true })
 }
 
 /** The image loads a page started and has not seen end, which its markup waits for. */
@@ -76,11 +77,12 @@ function loadingImage(window: Window): typeof window.Image {
     }
 
     async #load(url: string): Promise<void> {
-      const bytes = await fetch(url).then(
-        async (response) => (response.ok ? new Uint8Array(await response.arrayBuffer()) : null),
-        () => null
-      )
-      this.#size = bytes ? rasterImageSize(bytes) : null
+      // A fetch that fails, even while it reads the body, is an image that fails to load.
+      this.#size = await fetch(url)
+        .then(async (response) =>
+          response.ok ? rasterImageSize(new Uint8Array(await response.arrayBuffer())) : null
+        )
+        .catch(() => null)
       this.#complete = true
       this.dispatchEvent(new window.Event(this.#size ? 'load' : 'error'))
     }
