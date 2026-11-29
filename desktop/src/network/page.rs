@@ -146,10 +146,16 @@ fn build_render_window(app: &AppHandle) -> tauri::Result<RenderWindow> {
     let reporting = Arc::clone(&loaded);
     let label = format!("web-page-{}", NEXT_RENDER.fetch_add(1, Ordering::Relaxed));
     let blank = Url::parse(BLANK_PAGE).map_err(tauri::Error::InvalidUrl)?;
-    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(blank))
-        .visible(false)
-        .focused(false)
-        .skip_taskbar(true)
+    // `focused`/`skip_taskbar` are desktop window APIs; Tauri does not expose them on mobile,
+    // where this hidden render window has neither a taskbar nor focus stealing to manage.
+    #[allow(unused_mut)]
+    let mut builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(blank))
+        .visible(false);
+    #[cfg(desktop)]
+    {
+        builder = builder.focused(false).skip_taskbar(true);
+    }
+    let window = builder
         .incognito(true)
         // Web pages, and the blank page between them.
         .on_navigation(|url| is_web(url) || is_blank(url))

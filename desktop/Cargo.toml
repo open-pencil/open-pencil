@@ -73,6 +73,10 @@ webkit2gtk-sys = "2"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# Desktop-only: forks a login shell to rebuild $PATH (no /bin/sh on Android).
+fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs", branch = "dev" }
+# Desktop-only: self-update has no meaning on mobile and reads updater config at init.
+tauri-plugin-updater = "2"
 
 # The `WM_FONTCHANGE` broadcast and DirectWrite's font check (`fonts/watch.rs`), in the version Tauri uses.
 [target.'cfg(windows)'.dependencies]

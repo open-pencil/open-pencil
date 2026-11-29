@@ -28,6 +28,7 @@ import {
   settingsDialogSection,
   type SettingsSection
 } from '@/app/settings/dialog'
+import { MCP_SETTINGS_ENABLED } from '@/app/settings/mcp/feature'
 import { provideSettingsNavigation } from '@/app/settings/navigation/use'
 import CampaignNoteHost from '@/components/campaigns/CampaignNoteHost.vue'
 import { CloudSettingsSection } from '@/components/cloud/integration'
@@ -99,7 +100,9 @@ const groups = computed<{ label: string; sections: SectionItem[] }[]>(() => [
       { value: 'skills', label: settings.value.skills, icon: IconBookOpen },
       { value: 'prompts', label: settings.value.prompts, icon: IconMessageSquareText },
       { value: 'services', label: settings.value.integrations, icon: IconBlocks },
-      { value: 'mcp', label: settings.value.mcp, icon: IconPlug },
+      ...(MCP_SETTINGS_ENABLED
+        ? [{ value: 'mcp' as const, label: settings.value.mcp, icon: IconPlug }]
+        : []),
       { value: 'usage', label: settings.value.usage, icon: IconChartNoAxesCombined }
     ]
   },
@@ -233,7 +236,7 @@ function onOpenChange(open: boolean): void {
           <template #campaign><CampaignNoteHost placement="settings-integrations" /></template>
         </MediaSettingsPanel>
       </AppTabsContent>
-      <AppTabsContent value="mcp" as-child>
+      <AppTabsContent v-if="MCP_SETTINGS_ENABLED" value="mcp" as-child>
         <MCPWorkspacePanel />
       </AppTabsContent>
       <AppTabsContent value="usage" as-child>
