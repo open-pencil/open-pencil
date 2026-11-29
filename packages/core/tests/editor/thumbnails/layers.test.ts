@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { fontManager } from '@open-pencil/core/text'
@@ -16,6 +16,7 @@ import {
 
 const ck = await getCanvasKit()
 const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
+afterAll(() => renderer.destroy())
 
 let editor: Editor
 let thumbnails: LayerThumbnails
@@ -25,14 +26,28 @@ afterEach(() => {
   editor.dispose()
 })
 
-/** Delays and frames that run only when the test says, so drawing happens where it looks. */
+/** A clock, delays, and frames that move only when the test says, so drawing happens where it looks. */
 function manualScheduler() {
-  const delays = new Set<{ run: () => void; delayMs: number }>()
+  let time = 0
+  const delays = new Set<{ run: () => void; delayMs: number; due: number }>()
   const frames = new Set<() => void>()
+
+  /** Runs the delays that have passed and the frames waiting, once each; whether any ran. */
+  function runDue(): boolean {
+    const dueDelays = Array.from(delays).filter((task) => task.due <= time)
+    for (const task of dueDelays) delays.delete(task)
+    const dueFrames = Array.from(frames)
+    frames.clear()
+    for (const task of dueDelays) task.run()
+    for (const run of dueFrames) run()
+    return dueDelays.length + dueFrames.length > 0
+  }
+
   return {
     delays,
+    now: () => time,
     delay(run: () => void, delayMs: number) {
-      const task = { run, delayMs }
+      const task = { run, delayMs, due: time + delayMs }
       delays.add(task)
       return () => delays.delete(task)
     },
@@ -40,15 +55,10 @@ function manualScheduler() {
       frames.add(run)
       return () => frames.delete(run)
     },
-    /** Runs what is waiting: the delays that have passed, then the frames. */
-    advance() {
-      // What these schedule waits for the next advance.
-      const dueDelays = Array.from(delays)
-      delays.clear()
-      for (const task of dueDelays) task.run()
-      const dueFrames = Array.from(frames)
-      frames.clear()
-      for (const run of dueFrames) run()
+    /** Moves the clock on by `ms` and runs what has come due, and what that schedules meanwhile. */
+    advance(ms = 1000) {
+      time += ms
+      for (let round = 0; round < 100 && runDue(); round++);
     }
   }
 }
@@ -56,26 +66,25 @@ function manualScheduler() {
 function setUp() {
   editor = createEditor()
   const scheduler = manualScheduler()
-  thumbnails = new LayerThumbnails(
-    {
-      get graph() {
-        return editor.graph
-      },
-      renderer,
-      isInteractiveEditing: () => editor.isInteractiveEditing(),
-      onEditorEvent: editor.onEditorEvent
+  const host = {
+    get graph() {
+      return editor.graph
     },
-    {
-      budgetMs: Infinity,
-      delay: scheduler.delay,
-      frame: scheduler.frame
-    }
-  )
+    renderer: renderer as SkiaRenderer | null,
+    isInteractiveEditing: () => editor.isInteractiveEditing(),
+    onEditorEvent: editor.onEditorEvent
+  }
+  thumbnails = new LayerThumbnails(host, {
+    budgetMs: Infinity,
+    delay: scheduler.delay,
+    frame: scheduler.frame,
+    now: scheduler.now
+  })
   const pageId = editor.state.currentPageId
   const frame = editor.graph.createNode('FRAME', pageId, { width: 200, height: 100 })
   const inner = editor.graph.createNode('RECTANGLE', frame.id, { width: 20, height: 20 })
   const other = editor.graph.createNode('FRAME', pageId, { x: 400, width: 50, height: 50 })
-  return { scheduler, frame, inner, other }
+  return { scheduler, host, frame, inner, other }
 }
 
 /** Records each thumbnail a watch hears. */
@@ -128,6 +137,33 @@ describe('layer thumbnails', () => {
     expect([...scheduler.delays].map((task) => task.delayMs)).toEqual([150])
     scheduler.advance()
     expect(drawn).toHaveLength(2)
+  })
+
+  test('keep an edited layer waiting for edits to pause while a new layer is drawn', () => {
+    const { scheduler, frame, inner, other } = setUp()
+    const edited = heard(frame)
+    scheduler.advance()
+
+    editor.graph.updateNode(inner.id, { x: 40 })
+    const added = heard(other)
+    scheduler.advance(10)
+    expect([edited.drawn.length, added.drawn.length]).toEqual([1, 1])
+
+    scheduler.advance(200)
+    expect(edited.drawn).toHaveLength(2)
+  })
+
+  test('flushing before there is a renderer keeps the thumbnails waiting for one', () => {
+    const { scheduler, host, frame } = setUp()
+    host.renderer = null
+    const { drawn } = heard(frame)
+
+    thumbnails.flush()
+    expect(drawn).toHaveLength(0)
+
+    host.renderer = renderer
+    scheduler.advance()
+    expect(drawn).toHaveLength(1)
   })
 
   test('wait out an interactive edit', () => {

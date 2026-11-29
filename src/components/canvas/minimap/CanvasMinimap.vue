@@ -4,9 +4,9 @@ import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
 import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { EditorState } from '@open-pencil/core'
-import { computeContentBounds } from '@open-pencil/core/io/formats/raster'
 import { colorToProfileCSS, readableForeground } from '@open-pencil/scene-graph/color'
 import { BLACK } from '@open-pencil/scene-graph/constants'
+import { getAxisAlignedWorldBounds } from '@open-pencil/scene-graph/coordinate'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -44,14 +44,20 @@ const menu = useMenuUI({ content: 'min-w-40' })
 const { width: areaWidth, height: areaHeight } = useElementSize(() => area)
 const { pixelRatio } = useDevicePixelRatio()
 
-/** The page's top-level layers, bottom to top, each with the region it draws. */
+/**
+ * The page's visible top-level layers, bottom to top, each with its box on the page. Boxes cost
+ * a layer each, where what a layer draws would mean walking all of it after every edit; the
+ * thumbnails bring their own drawn regions.
+ */
 const layers = computed(() => {
   void store.state.sceneVersion
   const graph = store.graph
   const page = graph.getNode(view.currentPageId)
   return (page?.childIds ?? []).flatMap((id) => {
-    const bounds = computeContentBounds(graph, [id])
-    return bounds ? [{ id, bounds }] : []
+    const node = graph.getNode(id)
+    if (!node?.visible) return []
+    const { x, y, width, height } = getAxisAlignedWorldBounds(node, graph)
+    return [{ id, bounds: { minX: x, minY: y, maxX: x + width, maxY: y + height } }]
   })
 })
 
@@ -78,11 +84,14 @@ watch(viewport, () => {
 
 const dragging = ref(false)
 const world = shallowRef<VisualBounds | null>(null)
+// The map takes the content's shape, not the view's, so it keeps its shape while the view moves.
+const size = shallowRef(minimapSize(null))
 watch(
-  [content, viewport, settled],
+  [content, viewport, settled, dragging],
   () => {
-    // A drag keeps the map still under the pointer.
+    // A drag keeps the map, its size and scale included, still under the pointer.
     if (dragging.value && world.value) return
+    size.value = minimapSize(content.value)
     // Until the canvas is measured there is no view to show, only the content.
     if (areaWidth.value === 0 || areaHeight.value === 0) {
       world.value = content.value
@@ -92,8 +101,6 @@ watch(
   },
   { immediate: true }
 )
-// The map takes the content's shape, not the view's, so it keeps its shape while the view moves.
-const size = computed(() => minimapSize(content.value))
 const transform = computed(() => (world.value ? fitMinimap(world.value, size.value) : null))
 
 // Thumbnails are sized for the content fitted alone, the largest the map ever shows it, so moving

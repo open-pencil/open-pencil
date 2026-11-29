@@ -1,4 +1,6 @@
+import type { ViewportTransform } from '@open-pencil/core/geometry'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 
 /** The most room the minimap takes, in CSS pixels; it shrinks to the page's shape inside it. */
 export const MINIMAP_MAX_WIDTH = 160
@@ -12,13 +14,6 @@ export const MINIMAP_INSET = 8
 const MIN_THUMBNAIL_SIZE = 8
 const MAX_THUMBNAIL_SIZE = 1024
 
-/** A pan and zoom: a world point lands at `world * zoom + pan` on the canvas. */
-export interface MinimapView {
-  panX: number
-  panY: number
-  zoom: number
-}
-
 /** How the minimap places the world: a world point lands at `world * scale + offset`. */
 export interface MinimapTransform {
   scale: number
@@ -27,7 +22,11 @@ export interface MinimapTransform {
 }
 
 /** The part of the page a canvas `width` by `height` CSS pixels shows. */
-export function viewportBounds(view: MinimapView, width: number, height: number): VisualBounds {
+export function viewportBounds(
+  view: ViewportTransform,
+  width: number,
+  height: number
+): VisualBounds {
   return {
     minX: -view.panX / view.zoom,
     minY: -view.panY / view.zoom,
@@ -59,12 +58,6 @@ export function minimapWorld(
   return settled || !previous ? fitted : (unionVisualBounds(previous, fitted) ?? fitted)
 }
 
-/** The minimap's size in CSS pixels. */
-export interface MinimapSize {
-  width: number
-  height: number
-}
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
@@ -73,7 +66,7 @@ function clamp(value: number, min: number, max: number): number {
  * The minimap's size for a page whose content covers `content`: the content's shape, as large as
  * fits the most room the minimap takes, and never thinner than its shortest side.
  */
-export function minimapSize(content: VisualBounds | null): MinimapSize {
+export function minimapSize(content: VisualBounds | null): Size {
   if (!content) return { width: MINIMAP_MAX_WIDTH, height: MINIMAP_MAX_HEIGHT }
   const width = Math.max(content.maxX - content.minX, 1)
   const height = Math.max(content.maxY - content.minY, 1)
@@ -96,7 +89,7 @@ export function minimapSize(content: VisualBounds | null): MinimapSize {
 }
 
 /** Fits `world` inside a minimap of `size`, centred, keeping its proportions. */
-export function fitMinimap(world: VisualBounds, size: MinimapSize): MinimapTransform {
+export function fitMinimap(world: VisualBounds, size: Size): MinimapTransform {
   const worldWidth = Math.max(world.maxX - world.minX, 1)
   const worldHeight = Math.max(world.maxY - world.minY, 1)
   const scale = Math.min(
@@ -132,7 +125,7 @@ export function boundsOnMinimap(transform: MinimapTransform, bounds: VisualBound
  * pixels, at the view's zoom.
  */
 export function panToCenter(
-  view: MinimapView,
+  view: ViewportTransform,
   x: number,
   y: number,
   width: number,
