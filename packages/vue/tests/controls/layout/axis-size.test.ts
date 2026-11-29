@@ -280,4 +280,32 @@ describe('a typed width or height on a vector', () => {
       editor.dispose()
     }
   })
+
+  test('a text layer with saved outlines stops filling, so layout keeps the typed width', () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const row = editor.graph.createNode('FRAME', page, {
+      width: 300,
+      height: 50,
+      layoutMode: 'HORIZONTAL'
+    })
+    const label = editor.graph.createNode('TEXT', row.id, {
+      width: 300,
+      height: 20,
+      characters: 'Label',
+      layoutGrow: 1,
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: new Uint8Array([1, 0, 0, 0, 0]) }]
+    })
+    const { actions, scope } = panelActions(editor, label.id)
+    try {
+      actions.updateAxisSize('width', 120)
+      actions.commitAxisSize('width', 120, 300)
+      editor.runLayoutForNode(row.id)
+      expect(label.layoutGrow).toBe(0)
+      expect(label.width).toBe(120)
+    } finally {
+      scope.stop()
+      editor.dispose()
+    }
+  })
 })

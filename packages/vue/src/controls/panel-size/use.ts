@@ -16,13 +16,14 @@ import type { DragResize } from '#vue/shared/input/types'
 
 type Size = Pick<Rect, 'width' | 'height'>
 
-/** Whether a resize scales the layer's own geometry: a path, a saved outline, or text on a path. */
+/**
+ * Whether a resize scales the layer's own geometry: a path or a saved outline. Text is left out:
+ * its fields also stop it hugging or filling, which a handle drag leaves to its auto-resize.
+ */
 function scalesOwnGeometry(node: SceneNode): boolean {
+  if (node.type === 'TEXT') return false
   return (
-    node.vectorNetwork !== null ||
-    node.fillGeometry.length > 0 ||
-    node.strokeGeometry.length > 0 ||
-    node.textPathData !== null
+    node.vectorNetwork !== null || node.fillGeometry.length > 0 || node.strokeGeometry.length > 0
   )
 }
 
