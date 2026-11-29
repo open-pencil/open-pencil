@@ -3,8 +3,6 @@
 //! length-prefixed chunks: the Kiwi schema, deflated, then the message, Zstandard or deflated.
 //! Follows `parseFigBuffer` in `packages/fig/src/archive/index.ts`.
 
-use std::io::Read;
-
 use crate::Error;
 
 /// What a canvas is for, by its header.
@@ -76,33 +74,21 @@ const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
 
 /// The most a chunk may decompress to: the index addresses the message with 32-bit offsets, and
 /// a damaged or hostile chunk must not grow its output until allocation fails.
-const MAX_DECOMPRESSED: u64 = u32::MAX as u64;
+const MAX_DECOMPRESSED: usize = u32::MAX as usize;
 
 fn decompress(chunk: &[u8]) -> Result<Vec<u8>, Error> {
     if !chunk.starts_with(&ZSTD_MAGIC) {
         return inflate(chunk);
     }
-    // A chunk may hold several frames; each decoder reads one and leaves the slice after it.
-    let mut rest = chunk;
-    let mut message = Vec::new();
-    while !rest.is_empty() {
-        let decoder =
-            ruzstd::decoding::StreamingDecoder::new(&mut rest).map_err(|_| Error::Decompress)?;
-        let budget = MAX_DECOMPRESSED - message.len() as u64;
-        decoder
-            .take(budget + 1)
-            .read_to_end(&mut message)
-            .map_err(|_| Error::Decompress)?;
-        if message.len() as u64 > MAX_DECOMPRESSED {
-            return Err(Error::TooLarge);
-        }
-    }
-    Ok(message)
+    zrip::decompress_with_limit(chunk, MAX_DECOMPRESSED).map_err(|error| match error {
+        zrip::DecompressError::OutputTooSmall => Error::TooLarge,
+        _ => Error::Decompress,
+    })
 }
 
 /// Raw deflate, without a zlib header.
 fn inflate(chunk: &[u8]) -> Result<Vec<u8>, Error> {
-    inflate_within(chunk, u32::MAX as usize)
+    inflate_within(chunk, MAX_DECOMPRESSED)
 }
 
 fn inflate_within(chunk: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
