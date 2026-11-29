@@ -14,6 +14,7 @@ export type TextRunReferenceContext = Pick<
 
 function applyRunReferences(
   context: TextRunReferenceContext,
+  node: SceneNode,
   override: NodeChange,
   style: CharacterStyleOverride
 ): void {
@@ -33,6 +34,7 @@ function applyRunReferences(
       : { guid: { ...UNSET_GUID } }
   }
   const entries = textRunVariableEntries(
+    node,
     style.boundVariables ?? {},
     context.graph,
     context.varIdToGuid
@@ -55,6 +57,6 @@ export function applyTextRunReferences(
   const styles = new Map(textStyleOverrides(node).map(({ id, style }) => [id, style]))
   for (const override of table) {
     const style = styles.get(override.styleID as number)
-    if (style) applyRunReferences(context, override, style)
+    if (style) applyRunReferences(context, node, override, style)
   }
 }
