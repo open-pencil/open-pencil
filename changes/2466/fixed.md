@@ -1,0 +1,1 @@
+- Cloud no longer reconnects an editor every few seconds to a shared document too large for its live room; the editor leaves the room and keeps saving the file (#2466).
