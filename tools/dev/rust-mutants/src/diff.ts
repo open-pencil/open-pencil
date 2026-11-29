@@ -18,6 +18,8 @@ function git(cwd: string, args: string[], allowed: number[] = [0]): string {
  * mutated too; `git diff` alone leaves it out.
  */
 export function changesSince({ cwd, base, path }: DiffOptions): string {
+  // Outside a repository, or one git distrusts, `git diff` falls back to comparing files.
+  git(cwd, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`])
   const tracked = git(cwd, ['diff', base, '--', path])
   const untracked = git(cwd, ['ls-files', '--others', '--exclude-standard', '-z', '--', path])
     .split('\0')

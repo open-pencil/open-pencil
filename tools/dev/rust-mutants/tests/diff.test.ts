@@ -47,4 +47,8 @@ describe('changesSince', () => {
 
     expect(changesSince({ cwd: repo, base: 'HEAD', path: 'crate' })).toBe('')
   })
+
+  test('fails on a base that is not a commit', () => {
+    expect(() => changesSince({ cwd: repo, base: 'HEAD^1', path: 'crate' })).toThrow('rev-parse')
+  })
 })
