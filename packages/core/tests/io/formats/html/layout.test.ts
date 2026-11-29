@@ -238,6 +238,22 @@ describe('alignment the HTML engine computes', () => {
   })
 })
 
+describe('lists', () => {
+  test('hang the markers of a list in the padding it keeps, unless they sit inside its lines', async () => {
+    const list = (position: string) =>
+      `<ul style="width:200px;list-style-position:${position}"><li>One</li><li>Two</li></ul>`
+    const { graph } = await readHTMLDocument(list('outside') + list('inside'))
+    const [outside, inside] = graph
+      .getChildren(graph.getPages()[0].id)
+      .map((frame) => graph.getChildren(frame.id)[0])
+    expect(outside.textParagraphs.map(({ listType }) => listType)).toEqual([
+      'UNORDERED',
+      'UNORDERED'
+    ])
+    expect([outside.hangingList, inside.hangingList]).toEqual([true, false])
+  })
+})
+
 describe('fonts of HTML styled in a browser', () => {
   test('sets text in the first family of its list there is a font for', async () => {
     const family = 'OpenPencil Stack Test'
