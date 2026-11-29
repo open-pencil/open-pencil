@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
   clearRecentFiles,
+  forgetMissingRecentFiles,
   forgetRecentFile,
   recentDocumentKind,
   recentDocuments,
@@ -12,7 +13,13 @@ import {
   type RecentDocument
 } from '@/app/recent-files'
 
-afterEach(() => clearRecentFiles())
+import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
+
+afterEach(async () => {
+  await clearTauriMocks()
+  Reflect.deleteProperty(globalThis, 'window')
+  await clearRecentFiles()
+})
 
 describe('recent documents', () => {
   test('keeps the latest local file first without duplicates', () => {
@@ -110,5 +117,30 @@ describe('recent documents', () => {
       }
     ]
     expect(legacy.map(recentDocumentKind)).toEqual(['board', 'design', 'design'])
+  })
+
+  test('forgets files that no longer exist and keeps ones it cannot check', async () => {
+    rememberRecentFile('/tmp/deleted.fig', 'design')
+    rememberRecentFile('/tmp/unreadable.fig', 'design')
+    rememberRecentFile('/tmp/kept.fig', 'design')
+    rememberRecentStorageDocument(
+      { providerId: 's3-compatible', documentId: 'remote-1' },
+      'Remote design',
+      'design'
+    )
+    await mockTauriIPC((cmd, args) => {
+      expect(cmd).toBe('plugin:fs|exists')
+      const { path } = args as { path: string }
+      if (path === '/tmp/unreadable.fig') throw new Error('forbidden path')
+      return path !== '/tmp/deleted.fig'
+    })
+
+    await forgetMissingRecentFiles()
+
+    expect(recentFiles.value.map((document) => document.name)).toEqual([
+      'Remote design',
+      'kept.fig',
+      'unreadable.fig'
+    ])
   })
 })

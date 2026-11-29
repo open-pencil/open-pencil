@@ -1,4 +1,6 @@
+import { exists } from '@tauri-apps/plugin-fs'
 import { useLocalStorage } from '@vueuse/core'
+import { compact } from 'es-toolkit'
 import { basename } from 'pathe'
 import * as v from 'valibot'
 import { computed } from 'vue'
@@ -13,6 +15,7 @@ import {
   type StorageDocumentBinding,
   type StorageProviderID
 } from '@/app/integrations/storage'
+import { isTauri } from '@/app/tauri/env'
 
 import { recentFilesLimit } from './preferences'
 import { recentDocumentViewSchema } from './schema'
@@ -181,6 +184,23 @@ export function forgetRecentStorageProfile(providerId: StorageProviderID, profil
       document.providerId !== providerId ||
       storageProfileId(document) !== profileId
   )
+}
+
+/** Forgets files on this device that no longer exist; a path that cannot be checked is kept. */
+export async function forgetMissingRecentFiles(): Promise<void> {
+  if (!isTauri()) return
+  const local = recentDocuments.value.filter((document) => document.kind === 'local')
+  const missing = new Set(
+    compact(
+      await Promise.all(
+        local.map(async (document) =>
+          (await exists(document.path).catch(() => true)) ? null : document.id
+        )
+      )
+    )
+  )
+  if (missing.size === 0) return
+  recentDocuments.value = recentDocuments.value.filter((document) => !missing.has(document.id))
 }
 
 export async function clearRecentFiles(): Promise<void> {
