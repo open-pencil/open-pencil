@@ -12,8 +12,12 @@ import {
   type RelayTicketOptions
 } from '#cloud-tests/helpers/relay'
 import { RELAY_CLOSE } from '#cloud/contract'
-import { createCollaborationRelay, type CollaborationRelay } from '#cloud/server'
-import { RoomTooLargeError } from '#cloud/server/collaboration/relay/persistence'
+import {
+  createCollaborationRelay,
+  type CollaborationRelay,
+  type RoomLoadRecord
+} from '#cloud/server'
+import { RoomLoadRefusedError } from '#cloud/server/collaboration/relay/loads'
 import * as Y from 'yjs'
 
 import { COLLAB_ACTIONS, RELAY_SERVER_PEER } from '@open-pencil/collab'
@@ -93,19 +97,6 @@ describe('collaboration relay rooms', () => {
     expect(reports).toEqual([
       { message: 'Checking a collaboration ticket failed', ids: { documentId, userId } }
     ])
-  })
-
-  test('turns a peer away for good when the saved room is larger than the relay holds', async () => {
-    const errors: unknown[] = []
-    const { relay: hub, store } = startTestRelay({
-      maximumRoomBytes: 1_000,
-      onError: (_message, error) => errors.push(error)
-    })
-    await store.append({ documentId, roomEpoch: 0 }, 1, new Uint8Array(2_000))
-    const peer = await join(hub)
-    // A final close: the peer does not reconnect to load the room again.
-    expect(peer.closed?.code).toBe(RELAY_CLOSE.protocol)
-    expect(errors).toEqual([expect.any(RoomTooLargeError)])
   })
 
   test('turns away a peer whose room was still opening when the document was restored', async () => {
@@ -310,5 +301,57 @@ describe('collaboration relay rooms', () => {
     expect(
       textOfSyncReply(bob.messages(COLLAB_ACTIONS.syncReply)[0]?.payload ?? new Uint8Array())
     ).toBe('kept')
+  })
+
+  /** A load record in memory: each room's count of loads begun and not yet held. */
+  function memoryLoads(begun: number | null = null) {
+    const marks = new Map<string, number>()
+    const record: RoomLoadRecord = {
+      async begin(roomId) {
+        const earlier = marks.get(roomId) ?? begun ?? 0
+        marks.set(roomId, earlier + 1)
+        return earlier
+      },
+      async held(roomId) {
+        marks.delete(roomId)
+        begun = null
+      }
+    }
+    return { record, marks }
+  }
+
+  test('refuses for good a room whose last loads ended the relay before they held', async () => {
+    const errors: unknown[] = []
+    const { record } = memoryLoads(2)
+    const { relay: hub, store } = startTestRelay({
+      loads: record,
+      onError: (_message, error) => errors.push(error)
+    })
+    let loads = 0
+    const load = store.load
+    store.load = (room) => {
+      loads += 1
+      return load(room)
+    }
+    const peer = await join(hub)
+    // A final close, so the peer does not come back to load the room again.
+    expect(peer.closed?.code).toBe(RELAY_CLOSE.protocol)
+    expect(errors).toEqual([expect.any(RoomLoadRefusedError)])
+    expect(loads).toBe(0)
+  })
+
+  test('clears a load’s mark once the loaded room handled a message', async () => {
+    const { record, marks } = memoryLoads(1)
+    const { relay: hub } = startTestRelay({ loads: record })
+    const alice = await join(hub)
+    expect([...marks.values()]).toEqual([2])
+    alice.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.yjsUpdate,
+      target: null,
+      payload: textUpdate('held')
+    })
+    await until(() => marks.size === 0)
+    expect(alice.closed).toBeNull()
   })
 })

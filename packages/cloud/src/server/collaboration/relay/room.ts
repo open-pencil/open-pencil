@@ -18,6 +18,8 @@ export type AskedReply = { kind: 'join' } | { kind: 'copy'; deletions: number }
  */
 export type RoomContent = {
   state: RoomState
+  /** Set while the runtime's record marks this load as begun and not yet held (`loads.ts`). */
+  unheld: boolean
   log: RoomLog
   /** The room's size when it was loaded or last compacted, which its growth is measured from. */
   compactedBytes: number

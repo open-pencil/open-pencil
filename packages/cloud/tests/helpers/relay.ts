@@ -19,8 +19,6 @@ import {
   type RelayPeerState,
   type RelaySocket
 } from '#cloud/server'
-import { RoomTooLargeError } from '#cloud/server/collaboration/relay/persistence'
-import { sumBy } from 'es-toolkit'
 import { SignJWT } from 'jose'
 import * as Y from 'yjs'
 
@@ -149,17 +147,11 @@ export function memoryStateStore() {
     return entry
   }
   const store: CollaborationStateStore = {
-    async load(room, { maximumBytes } = {}) {
+    async load(room) {
       const entry = states.get(key(room))
       if (!entry) return { snapshot: null, updates: [], sequence: 0 }
       const sequences = [...entry.updates.keys()].filter((sequence) => sequence > entry.through)
       sequences.sort((a, b) => a - b)
-      const bytes =
-        (entry.snapshot?.byteLength ?? 0) +
-        sumBy(sequences, (sequence) => entry.updates.get(sequence)?.byteLength ?? 0)
-      if (maximumBytes !== undefined && bytes > maximumBytes) {
-        throw new RoomTooLargeError(room, bytes, maximumBytes)
-      }
       return {
         snapshot: entry.snapshot,
         updates: sequences.flatMap((sequence) => entry.updates.get(sequence) ?? []),
