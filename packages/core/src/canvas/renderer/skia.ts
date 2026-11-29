@@ -8,6 +8,7 @@ import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import { createImageFilterCache, createMaskFilterCache } from '#core/canvas/effects'
+import { PatternTargets } from '#core/canvas/fills/pattern-targets'
 import { createGlassMapCache } from '#core/canvas/glass/map'
 import { createRendererImages } from '#core/canvas/images/state'
 import { LabelCache } from '#core/canvas/labels/cache'
@@ -210,6 +211,7 @@ export class SkiaRenderer {
   readonly nodePictures = new Map<string, NodePictureEntry>()
   /** What each node and its subtree put on screen, which the layers it opens are bounded by. */
   readonly renderedBounds = new RenderedBoundsCache()
+  readonly patternTargets = new PatternTargets()
   /** The one picture of the whole page a single-canvas consumer draws from. */
   readonly wholeScene = createWholeScenePicture()
   readonly tiledScene = new TiledSceneController()

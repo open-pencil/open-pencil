@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'bun:test'
 
+import { PatternTargets } from '#core/canvas/fills/pattern-targets'
 import { invalidateAllPictures, invalidateNodePicture } from '#core/canvas/renderer/state'
 import { TextPreparationCache } from '#core/canvas/text/preparation/cache'
 
@@ -20,6 +21,7 @@ test('full picture invalidation resets tiled font-dependent resources', () => {
     wholeScene: { picture: scenePicture, version: 1, fontGeneration: 1 },
     nodePictures: new Map([['node', { picture: nodePicture, fontGeneration: 1 }]]),
     tiledScene: { invalidateStructure: mock() },
+    patternTargets: new PatternTargets(),
     renderedBounds: { clear: mock() }
   })
 
@@ -44,6 +46,7 @@ test('node picture invalidation removes the changed node picture and keeps its p
       ['parent', { picture: parentPicture, fontGeneration: 1 }],
       ['child', { picture: childPicture, fontGeneration: 1 }]
     ]),
+    patternTargets: new PatternTargets(),
     renderedBounds: { forget: mock() }
   })
 
@@ -65,4 +68,28 @@ test('node picture invalidation removes the changed node picture and keeps its p
   expect(textPreparationCache.deleteNode).toHaveBeenLastCalledWith('child', {
     keepShaping: false
   })
+})
+
+test('node picture invalidation redraws the layers that drew a pattern from the node', () => {
+  const textPreparationCache = new TextPreparationCache()
+  textPreparationCache.deleteNode = mock()
+  const patternTargets = new PatternTargets()
+  patternTargets.add('source', 'filled')
+  patternTargets.add('source', 'stroked')
+  patternTargets.add('other source', 'elsewhere')
+  const redrawNode = mock()
+  const renderer = asRenderer({
+    textPreparationCache,
+    textFonts: { readiness: new Map() },
+    nodePictures: new Map(),
+    patternTargets,
+    renderedBounds: { forget: mock() },
+    redrawNode
+  })
+
+  invalidateNodePicture(renderer, 'source')
+
+  expect(redrawNode.mock.calls).toEqual([['filled'], ['stroked']])
+  expect(patternTargets.take('source')).toEqual([])
+  expect(patternTargets.take('other source')).toEqual(['elsewhere'])
 })

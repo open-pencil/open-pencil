@@ -224,10 +224,12 @@ export function applyPatternFill(
 ): boolean {
   const sourceId = fill.sourceNodeId
   if (!sourceId || sourceId === node.id || sourceId === node.source.id) return false
+  r.patternTargets.add(sourceId, node.id)
   const source = resolvePatternSource(graph, sourceId)
   if (!source || source.width <= 0 || source.height <= 0) return false
   if (patternStack.has(source.id)) return false
 
+  r.patternTargets.add(source.id, node.id)
   patternStack.add(source.id)
   const layout = patternTileLayout(source, fill)
   let picture

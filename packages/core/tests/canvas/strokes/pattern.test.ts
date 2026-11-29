@@ -12,6 +12,7 @@ const TARGET = { x: 20, y: 20, width: 40, height: 40 }
 const WEIGHT = 4
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 }
+const RED = { r: 1, g: 0, b: 0, a: 1 }
 const BLACK = { r: 0, g: 0, b: 0, a: 1 }
 const GREY = { r: 0.25, g: 0.25, b: 0.25, a: 1 }
 
@@ -36,9 +37,13 @@ function patternStroke(sourceNodeId: string, align: Stroke['align']): Stroke {
 }
 
 type AddLayers = (graph: SceneGraph, pageId: string, sourceId: string) => void
+type SourceEdit = (graph: SceneGraph, renderer: SkiaRenderer, sourceId: string) => void
 
-/** A page holding a white pattern source off the surface and `addLayers`; returns its pixels. */
-function renderWithPatternSource(addLayers: AddLayers) {
+/**
+ * A page holding a white pattern source off the surface and `addLayers`; returns its pixels. Each
+ * of `edits` runs after a frame, telling the renderer what changed as graph events do.
+ */
+function renderWithPatternSource(addLayers: AddLayers, edits: SourceEdit[] = []) {
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0], 'page')
   const source = graph.createNode('RECTANGLE', page.id, {
@@ -55,6 +60,11 @@ function renderWithPatternSource(addLayers: AddLayers) {
     renderer.pageId = page.id
     renderer.renderSceneToCanvas(surface.getCanvas(), graph, page.id)
     surface.flush()
+    for (const edit of edits) {
+      edit(graph, renderer, source.id)
+      renderer.renderSceneToCanvas(surface.getCanvas(), graph, page.id)
+      surface.flush()
+    }
     const image = surface.makeImageSnapshot()
     const pixels = image.readPixels(0, 0, {
       width: SIZE,
@@ -94,6 +104,53 @@ function strokedSquare(align: Stroke['align'], then?: Stroke): AddLayers {
   }
 }
 
+const squareDrawnThroughNodePicture: AddLayers = (graph, pageId, sourceId) => {
+  graph.createNode('RECTANGLE', pageId, {
+    ...TARGET,
+    fills: [solid(GREY)],
+    strokeWeight: WEIGHT,
+    strokes: [patternStroke(sourceId, 'INSIDE')],
+    effects: [
+      {
+        type: 'DROP_SHADOW',
+        radius: 0,
+        spread: 0,
+        offset: { x: 200, y: 200 },
+        color: BLACK,
+        visible: true,
+        blendMode: 'NORMAL',
+        showShadowBehindNode: false
+      }
+    ]
+  })
+}
+
+function recolourSource(color: Color): SourceEdit {
+  return (graph, renderer, sourceId) => {
+    graph.updateNode(sourceId, { fills: [solid(color)] })
+    renderer.invalidateNodePicture(sourceId)
+  }
+}
+
+const deleteSource: SourceEdit = (graph, renderer, sourceId) => {
+  graph.deleteNode(sourceId)
+  renderer.forgetNode(sourceId)
+}
+
+function restoreSource(color: Color): SourceEdit {
+  return (graph, renderer, sourceId) => {
+    const page = expectDefined(graph.getPages()[0], 'page')
+    graph.createNodeWithId(sourceId, 'RECTANGLE', page.id, {
+      x: 300,
+      y: 300,
+      width: 10,
+      height: 10,
+      fills: [solid(color)]
+    })
+    renderer.invalidateNodePicture(sourceId)
+  }
+}
+
 describe('pattern strokes', () => {
   test('draws an inside stroke in the source layer, not in the paint colour', () => {
     const at = renderWithPatternSource(strokedSquare('INSIDE'))
@@ -114,6 +171,19 @@ describe('pattern strokes', () => {
     const at = renderWithPatternSource(strokedSquare('INSIDE', red))
 
     expect(at(70, 5)).toEqual([255, 0, 0, 255])
+  })
+
+  test('redraws a stroke kept in a node picture when its source layer changes', () => {
+    const at = renderWithPatternSource(squareDrawnThroughNodePicture, [recolourSource(RED)])
+    expect(at(21, 40)).toEqual([255, 0, 0, 255])
+  })
+
+  test('redraws the stroke when a deleted source layer comes back', () => {
+    const at = renderWithPatternSource(squareDrawnThroughNodePicture, [
+      deleteSource,
+      restoreSource(RED)
+    ])
+    expect(at(21, 40)).toEqual([255, 0, 0, 255])
   })
 
   test('draws the arrowhead of a line in the source layer', () => {

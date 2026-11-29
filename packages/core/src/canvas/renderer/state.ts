@@ -63,6 +63,7 @@ export function invalidateAllPictures(r: SkiaRenderer): void {
   invalidateScenePicture(r)
   r.tiledScene.invalidateStructure()
   clearNodePictures(r)
+  r.patternTargets.clear()
   r.renderedBounds.clear()
 }
 
@@ -80,6 +81,9 @@ export function invalidateNodePicture(
   if (cached) {
     cached.picture.delete()
     r.nodePictures.delete(nodeId)
+  }
+  for (const targetId of r.patternTargets.take(nodeId)) {
+    r.redrawNode(targetId)
   }
 }
 
