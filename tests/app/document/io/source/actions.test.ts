@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test, vi } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { createDeferred } from '@open-pencil/std/async'
+import { asDouble } from '@open-pencil/test-support/doubles'
 
+import * as saveTargets from '@/app/document/io/save/targets'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import * as storageSync from '@/app/storage/sync/persist'
 
 const CLOUD = { providerId: 'cloud', containerId: 'workspace', documentId: 'document' }
 
@@ -84,5 +87,50 @@ describe('a document a keeper keeps', () => {
     keptDocument(() => Promise.resolve())
     store.setDocumentSource('other.fig', 'fig')
     expect(store.hasWritableSource()).toBe(false)
+  })
+})
+
+describe('a save to storage that fails', () => {
+  test('leaves the file a Save As chose meanwhile as the document’s target', async () => {
+    const kept: File[] = []
+    store = createEditorStore(new SceneGraph())
+    store.setDocumentSource('design.fig', 'fig')
+    store.setKeptDocumentSource({
+      keep: async (file) => {
+        kept.push(file)
+      }
+    })
+    store.markDocumentChanged()
+
+    const reached = createDeferred<undefined>()
+    const upload = createDeferred<never>()
+    const persist = vi.spyOn(storageSync, 'persistStorageCanvasLocally').mockImplementation(() => {
+      reached.resolve(undefined)
+      return upload.promise
+    })
+    const written: Uint8Array[] = []
+    const chosen = asDouble<FileSystemFileHandle>({
+      kind: 'file',
+      name: 'copy.fig',
+      getFile: async () => asDouble<File>({ lastModified: 0 }),
+      createWritable: async () =>
+        new WritableStream<Uint8Array>({ write: (chunk) => void written.push(chunk) })
+    })
+    const pick = vi.spyOn(saveTargets, 'chooseBrowserFigSaveHandle').mockResolvedValue(chosen)
+    try {
+      const toStorage = store.saveFigFileToStorage({ providerId: 'cloud', containerId: 'team' })
+      await reached.promise
+      const savingAs = store.saveFigFileAs()
+      upload.reject(new Error('The upload failed'))
+      await expect(toStorage).rejects.toThrow('The upload failed')
+      expect(await savingAs).toBe(true)
+    } finally {
+      persist.mockRestore()
+      pick.mockRestore()
+    }
+    expect(store.getDocumentFileHandle()).toBe(chosen)
+    expect(store.getStorageBinding()).toBeNull()
+    expect(written.length).toBeGreaterThan(0)
+    expect(kept).toEqual([])
   })
 })

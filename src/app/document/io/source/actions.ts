@@ -257,22 +257,38 @@ export function createDocumentSourceActions({
 
   let retargeting = false
 
-  /**
-   * Save to a new target; when the write fails, the document keeps the source it had. A second
-   * retarget while one is in flight is refused, so a failure never restores another save's target.
-   */
-  async function saveToNewTarget(planTarget: () => void): Promise<boolean> {
-    if (retargeting) return false
-    retargeting = true
-    const previous = {
+  /** Where the document saves now, compared by identity to see whether anything moved it. */
+  function currentTarget() {
+    return {
       filePath: getFilePath(),
       fileHandle: getFileHandle(),
       storageBinding: getStorageBinding(),
       keeper: getDocumentKeeper(),
-      downloadName: getDownloadName(),
-      documentName: state.documentName
+      downloadName: getDownloadName()
     }
+  }
+
+  /**
+   * Save to a new target; when the write fails, the document keeps the source it had. A second
+   * retarget while one is in flight is refused, and a failure restores nothing once the document
+   * has moved on from the planned target, such as to a file Save As chose meanwhile, so a failure
+   * never restores over another save's target.
+   */
+  async function saveToNewTarget(planTarget: () => void): Promise<boolean> {
+    if (retargeting) return false
+    retargeting = true
+    const previous = { ...currentTarget(), documentName: state.documentName }
+    planTarget()
+    const planned = currentTarget()
     const restore = () => {
+      const now = currentTarget()
+      const moved =
+        now.filePath !== planned.filePath ||
+        now.fileHandle !== planned.fileHandle ||
+        now.storageBinding !== planned.storageBinding ||
+        now.keeper !== planned.keeper ||
+        now.downloadName !== planned.downloadName
+      if (moved) return
       setStorageBinding(previous.storageBinding)
       setDocumentKeeper(previous.keeper)
       setFileHandle(previous.fileHandle)
@@ -281,7 +297,6 @@ export function createDocumentSourceActions({
       state.documentName = previous.documentName
       if (previous.filePath || previous.fileHandle) void startWatchingFile()
     }
-    planTarget()
     try {
       const saved = await saveAndTrack(saveFigFile)
       if (!saved) restore()
