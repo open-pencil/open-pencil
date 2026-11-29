@@ -12,8 +12,7 @@ import { kitComponent, type KitComponentProps, type KitModules } from '../kit'
 interface Block {
   name: string
   draw: (
-    component: (module: string, name: string) => ComponentType<KitComponentProps>,
-    modules: KitModules
+    component: (module: string, name: string) => ComponentType<KitComponentProps>
   ) => ReactElement
 }
 
