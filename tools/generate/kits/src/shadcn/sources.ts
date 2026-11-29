@@ -111,7 +111,14 @@ export async function shadcnSources(): Promise<KitSources> {
         [exampleModule(name), join(src, 'components', `${exampleModule(name)}.tsx`)]
       ])
     ),
-    aliases: { '@': src },
+    // The examples are written for Next.js, whose link and image are plain elements here, and
+    // toast with Sonner, which the registry does not install with them.
+    aliases: {
+      '@': src,
+      'next/link': join(import.meta.dir, 'stand-ins/next-link.ts'),
+      'next/image': join(import.meta.dir, 'stand-ins/next-image.ts'),
+      sonner: join(import.meta.dir, 'stand-ins/sonner.ts')
+    },
     installer: SHADCN_CLI,
     docs
   }
