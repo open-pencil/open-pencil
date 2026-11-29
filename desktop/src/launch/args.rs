@@ -58,3 +58,30 @@ pub fn startup_open_paths() -> Vec<PathBuf> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     open_paths_from_args(std::env::args().skip(1).collect(), &cwd)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::launch::temp_tree::TempTree;
+
+    #[test]
+    fn opens_documents_named_by_relative_absolute_and_file_url_arguments() {
+        let tree = TempTree::new("args");
+        let design = tree.file("designs/a.fig");
+        let notes = tree.file("notes.txt");
+        let url = tauri::Url::from_file_path(&design).expect("a file URL");
+        let args = vec![
+            "--flag".to_string(),
+            "designs/a.fig".to_string(),
+            notes.to_string_lossy().into_owned(),
+            "missing.fig".to_string(),
+            url.to_string(),
+        ];
+
+        let design = design.canonicalize().expect("the design exists");
+        assert_eq!(
+            open_paths_from_args(args, &tree.0),
+            vec![design.clone(), design]
+        );
+    }
+}

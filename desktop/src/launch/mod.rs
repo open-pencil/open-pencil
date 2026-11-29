@@ -4,6 +4,8 @@
 pub mod args;
 pub mod links;
 pub mod paths;
+#[cfg(test)]
+mod temp_tree;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
