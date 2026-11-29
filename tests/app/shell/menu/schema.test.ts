@@ -52,6 +52,7 @@ describe('APP_MENU_SCHEMA', () => {
 
     expect(shellEntries.map((entry) => ('type' in entry ? '' : entry.id))).toEqual([
       'settings',
+      'view-minimap',
       'view-design-issues',
       'theme-light',
       'theme-dark',

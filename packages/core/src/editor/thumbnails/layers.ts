@@ -1,4 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import { ResourceCache } from '#core/cache/resource'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -22,8 +23,14 @@ export interface LayerThumbnailRequest {
   size: number
 }
 
+/** A drawn thumbnail: its pixels, and the page region they cover, as the layer's export does. */
+export interface LayerThumbnail {
+  pixels: RasterPixels
+  bounds: VisualBounds
+}
+
 /** Hears a thumbnail each time it is drawn; null when the layer draws nothing or is gone. */
-export type LayerThumbnailListener = (pixels: RasterPixels | null) => void
+export type LayerThumbnailListener = (thumbnail: LayerThumbnail | null) => void
 
 export interface LayerThumbnailOptions {
   /** How long edits pause before thumbnails are drawn again. */
@@ -36,6 +43,8 @@ export interface LayerThumbnailOptions {
   delay?: (callback: () => void, delayMs: number) => () => void
   /** Runs `callback` before the next frame; returns what cancels it. */
   frame?: (callback: () => void) => () => void
+  /** The time in milliseconds, which `delay` keeps to. `performance.now` by default. */
+  now?: () => number
 }
 
 const DEFAULT_SETTLE_MS = 150
@@ -51,7 +60,7 @@ interface WatchedThumbnail {
   request: LayerThumbnailRequest
   listeners: Set<LayerThumbnailListener>
   /** Undefined until first drawn. */
-  pixels: RasterPixels | null | undefined
+  thumbnail: LayerThumbnail | null | undefined
   stale: boolean
 }
 
@@ -67,16 +76,22 @@ function thumbnailKey({ nodeId, size }: LayerThumbnailRequest): string {
  */
 export class LayerThumbnails {
   private readonly watched = new Map<string, WatchedThumbnail>()
-  private readonly idle: ResourceCache<string, RasterPixels | null>
+  private readonly idle: ResourceCache<string, LayerThumbnail | null>
   /** Thumbnail keys by the layer they show, watched or idle. */
   private readonly keysByNode = new Map<string, Set<string>>()
-  private readonly pending = new Set<string>()
+  /** Thumbnails that may be drawn as soon as there is time, in the order they were asked for. */
+  private readonly due = new Set<string>()
+  /** Edited thumbnails waiting for edits to pause, each with the earliest time it may be drawn. */
+  private readonly waiting = new Map<string, number>()
   private readonly settleMs: number
   private readonly budgetMs: number
   private readonly delay: NonNullable<LayerThumbnailOptions['delay']>
   private readonly frame: NonNullable<LayerThumbnailOptions['frame']>
+  private readonly now: () => number
   private readonly stops: Array<() => void>
   private cancelDelay: (() => void) | null = null
+  /** When the delay set runs. */
+  private delayedUntil = Infinity
   private cancelFrame: (() => void) | null = null
 
   constructor(
@@ -87,11 +102,12 @@ export class LayerThumbnails {
     this.budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS
     this.delay = options.delay ?? delayWithTimeout
     this.frame = options.frame ?? nextFrame
+    this.now = options.now ?? (() => performance.now())
     this.idle = new ResourceCache({
       maxWeight: options.maxIdleBytes ?? DEFAULT_MAX_IDLE_BYTES,
-      weight: (pixels) => pixels?.data.byteLength ?? 0,
+      weight: (thumbnail) => thumbnail?.pixels.data.byteLength ?? 0,
       maxEntries: 1024,
-      dispose: (_pixels, key, reason) => {
+      dispose: (_thumbnail, key, reason) => {
         if (reason !== 'replace' && !this.watched.has(key)) this.unindex(key)
       }
     })
@@ -130,21 +146,30 @@ export class LayerThumbnails {
       const kept = this.idle.peek(key)
       const hasKept = kept !== undefined
       if (hasKept) this.idle.delete(key)
-      entry = { request, listeners: new Set(), pixels: kept, stale: !hasKept }
+      entry = { request, listeners: new Set(), thumbnail: kept, stale: !hasKept }
       this.watched.set(key, entry)
       this.index(key, request.nodeId)
       if (entry.stale) this.queue(key, 0)
     }
     entry.listeners.add(listener)
-    if (entry.pixels !== undefined) listener(entry.pixels)
+    if (entry.thumbnail !== undefined) listener(entry.thumbnail)
 
     return () => this.unwatch(key, listener)
   }
 
-  /** Draws every thumbnail waiting to be drawn now, without waiting for edits to pause. */
+  /**
+   * Draws every thumbnail waiting to be drawn now, without waiting for edits to pause; with no
+   * renderer yet they keep waiting for one.
+   */
   flush(): void {
     this.cancelScheduled()
-    while (this.pending.size > 0) this.drawNext()
+    if (!this.host.renderer) {
+      if (this.due.size + this.waiting.size > 0) this.drawAfter(this.settleMs)
+      return
+    }
+    for (const key of this.waiting.keys()) this.due.add(key)
+    this.waiting.clear()
+    for (const key of this.due) this.drawKey(key)
   }
 
   dispose(): void {
@@ -153,16 +178,18 @@ export class LayerThumbnails {
     this.watched.clear()
     this.idle.clear()
     this.keysByNode.clear()
-    this.pending.clear()
+    this.due.clear()
+    this.waiting.clear()
   }
 
   private unwatch(key: string, listener: LayerThumbnailListener): void {
     const entry = this.watched.get(key)
     if (!entry?.listeners.delete(listener) || entry.listeners.size > 0) return
     this.watched.delete(key)
-    this.pending.delete(key)
+    this.due.delete(key)
+    this.waiting.delete(key)
     // A current thumbnail is kept to show again; a stale one would be drawn again anyway.
-    if (entry.pixels === undefined || entry.stale || !this.idle.set(key, entry.pixels)) {
+    if (entry.thumbnail === undefined || entry.stale || !this.idle.set(key, entry.thumbnail)) {
       this.unindex(key)
     }
   }
@@ -207,47 +234,86 @@ export class LayerThumbnails {
     this.queue(key, this.settleMs)
   }
 
+  /** Asks for a thumbnail in `delayMs`, at once or once edits pause; constant time, however many wait. */
   private queue(key: string, delayMs: number): void {
-    this.pending.add(key)
-    // Drawing between frames already continues until nothing is left.
+    const now = this.now()
+    let readyAt = now
+    // An edit waits for edits to pause, and another pushes it back; a new watch never brings an
+    // edited thumbnail forward.
+    if (delayMs > 0 || this.waiting.has(key)) {
+      readyAt = Math.max(this.waiting.get(key) ?? now, now + delayMs)
+      this.due.delete(key)
+      this.waiting.set(key, readyAt)
+    } else {
+      this.due.add(key)
+    }
+    // Drawing between frames already continues until nothing is due.
     if (this.cancelFrame) return
-    this.drawAfter(delayMs)
+    this.wakeAt(readyAt)
+  }
+
+  /** Makes sure a slice runs by `time`, keeping a delay already set to run no later. */
+  private wakeAt(time: number): void {
+    if (this.cancelDelay && this.delayedUntil <= time) return
+    this.drawAfter(Math.max(0, time - this.now()))
+  }
+
+  /** Moves the edited thumbnails whose pause is over to those due. */
+  private promoteWaiting(): void {
+    const now = this.now()
+    for (const [key, readyAt] of this.waiting) {
+      if (readyAt > now) continue
+      this.waiting.delete(key)
+      this.due.add(key)
+    }
+  }
+
+  /** Waits for the earliest edited thumbnail, once nothing else is due. */
+  private wakeForWaiting(): void {
+    let earliest = Infinity
+    for (const readyAt of this.waiting.values()) earliest = Math.min(earliest, readyAt)
+    if (earliest !== Infinity) this.wakeAt(earliest)
   }
 
   private drawAfter(delayMs: number): void {
     this.cancelDelay?.()
+    this.delayedUntil = this.now() + delayMs
     this.cancelDelay = this.delay(() => {
       this.cancelDelay = null
+      this.delayedUntil = Infinity
       this.drawSlice()
     }, delayMs)
   }
 
   private drawSlice(): void {
     this.cancelFrame = null
-    if (this.pending.size === 0) return
+    if (this.due.size + this.waiting.size === 0) return
     // An edit in progress, or a canvas not yet up, is waited out.
     if (this.host.isInteractiveEditing() || !this.host.renderer) {
       this.drawAfter(this.settleMs)
       return
     }
-    const start = performance.now()
-    do this.drawNext()
-    while (this.pending.size > 0 && performance.now() - start < this.budgetMs)
-    if (this.pending.size > 0) this.cancelFrame = this.frame(() => this.drawSlice())
+    this.promoteWaiting()
+    const start = this.now()
+    for (const key of this.due) {
+      this.drawKey(key)
+      if (this.now() - start >= this.budgetMs) break
+    }
+    if (this.due.size > 0) this.cancelFrame = this.frame(() => this.drawSlice())
+    else this.wakeForWaiting()
   }
 
-  private drawNext(): void {
-    const key = this.pending.values().next().value
-    if (key === undefined) return
-    this.pending.delete(key)
+  private drawKey(key: string): void {
+    this.due.delete(key)
+    this.waiting.delete(key)
     const entry = this.watched.get(key)
     if (!entry) return
-    entry.pixels = this.draw(entry.request)
+    entry.thumbnail = this.draw(entry.request)
     entry.stale = false
-    for (const listener of entry.listeners) listener(entry.pixels)
+    for (const listener of entry.listeners) listener(entry.thumbnail)
   }
 
-  private draw({ nodeId, size }: LayerThumbnailRequest): RasterPixels | null {
+  private draw({ nodeId, size }: LayerThumbnailRequest): LayerThumbnail | null {
     const { graph, renderer } = this.host
     const pageId = graph.getNode(nodeId) ? findPageId(graph, nodeId) : null
     const bounds = pageId ? exportBounds(graph, [nodeId]) : null
@@ -255,9 +321,10 @@ export class LayerThumbnails {
     const longest = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY)
     if (!(longest > 0)) return null
     try {
-      return renderNodesToPixels(renderer.ck, renderer, graph, pageId, [nodeId], {
+      const pixels = renderNodesToPixels(renderer.ck, renderer, graph, pageId, [nodeId], {
         scale: size / longest
       })
+      return pixels ? { pixels, bounds } : null
     } catch (error) {
       console.warn('[Thumbnails] Could not draw a layer', nodeId, error)
       return null
@@ -267,6 +334,7 @@ export class LayerThumbnails {
   private cancelScheduled(): void {
     this.cancelDelay?.()
     this.cancelDelay = null
+    this.delayedUntil = Infinity
     this.cancelFrame?.()
     this.cancelFrame = null
   }

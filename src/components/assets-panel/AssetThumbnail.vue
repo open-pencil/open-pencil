@@ -2,9 +2,10 @@
 import { useElementVisibility, useObjectUrl } from '@vueuse/core'
 import { computed, useTemplateRef, watch } from 'vue'
 
+import { paintThumbnail } from '@/app/editor/thumbnails/paint'
 import { ASSET_GRID_THUMBNAIL_SIZE, ASSET_THUMBNAIL_RENDER_SCALE } from '@/constants'
 
-import { paintThumbnail, useLayerThumbnail } from './useLayerThumbnail'
+import { useLayerThumbnail } from './useLayerThumbnail'
 
 // A library asset arrives drawn: its revision carries a PNG, as no layer here draws it.
 const { nodeId, png, alt, size } = defineProps<{
@@ -22,16 +23,16 @@ const pngBlob = computed(() =>
 )
 const pngURL = useObjectUrl(pngBlob)
 
-const pixels = useLayerThumbnail(
+const drawn = useLayerThumbnail(
   () => (png ? undefined : nodeId),
   () => size * ASSET_THUMBNAIL_RENDER_SCALE,
   isVisible
 )
 const preview = useTemplateRef<HTMLCanvasElement>('preview')
 watch(
-  [preview, pixels],
-  ([canvas, drawn]) => {
-    if (canvas && drawn) paintThumbnail(canvas, drawn)
+  [preview, drawn],
+  ([canvas, layer]) => {
+    if (canvas && layer) paintThumbnail(canvas, layer.pixels)
   },
   { flush: 'post' }
 )
@@ -55,9 +56,9 @@ watch(
     />
     <!-- A canvas keeps the color space of its first drawing, so another one takes a new canvas. -->
     <canvas
-      v-else-if="pixels"
+      v-else-if="drawn"
       ref="preview"
-      :key="pixels.colorSpace"
+      :key="drawn.pixels.colorSpace"
       role="img"
       :aria-label="alt"
       class="max-h-full max-w-full"
