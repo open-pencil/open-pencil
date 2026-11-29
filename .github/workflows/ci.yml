@@ -335,6 +335,10 @@ jobs:
         working-directory: packages/html-engine
         run: bun run build:wasm
 
+      # The UI kits are drawn with the HTML engine, which this job builds.
+      - name: Test drawing UI kits from their components
+        run: bun run test:kits
+
       - name: Build the .fig reader's WebAssembly module
         working-directory: packages/fig
         run: bun run build:wasm
