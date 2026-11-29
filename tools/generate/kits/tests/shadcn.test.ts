@@ -38,7 +38,9 @@ describe('the shadcn/ui kit', () => {
     ['Checkbox', 'checkbox'],
     ['Toggle', 'toggle'],
     ['Slider', 'slider'],
-    ['Progress', 'progress']
+    ['Progress', 'progress'],
+    ['Radio Group', 'radioGroup'],
+    ['Toggle Group', 'toggleGroup']
   ] as const)('makes %s behave as a %s, with nothing left to bind', (name, kind) => {
     const owner = set(name)
     const behaviour = readBehaviour(owner)
@@ -54,7 +56,7 @@ describe('the shadcn/ui kit', () => {
   test('puts each component on a page of its own, after a cover', () => {
     const pages = graph.getPages().map(({ name }) => name)
     expect(pages.slice(0, 4)).toEqual(['Cover', 'Foundations', 'Button', 'Badge'])
-    expect(pages).toHaveLength(18)
+    expect(pages).toHaveLength(20)
     const switchPage = graph.getPages().find(({ name }) => name === 'Switch')
     const texts = switchPage
       ? graph

@@ -13,3 +13,6 @@ publish = ["crates-io"]
 
 [dependencies]
 open-pencil-fig = { version = "0.1.0", path = "../../packages/fig/crate" }
+
+[lints]
+workspace = true

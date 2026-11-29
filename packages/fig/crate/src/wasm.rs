@@ -1,11 +1,11 @@
 //! Raw exports for WebAssembly hosts, with no binding generator: the host copies a file into
-//! memory from `alloc`, opens it, and reads results as typed arrays over the module's memory.
-//! One document and one expansion are held at a time.
+//! memory from `alloc`, opens it, and reads results as typed arrays or JSON over the module's
+//! memory. One document and the last result of each kind are held at a time.
 
 use std::cell::RefCell;
 
 use crate::Document;
-use crate::expand::Unresolved;
+use crate::expand::{Expansion, Step, Unresolved};
 use crate::index::NONE;
 
 #[derive(Default)]
@@ -15,7 +15,9 @@ struct State {
     /// Per occurrence of the last expanded page: GUID session, GUID local, parent, flags.
     occurrences: Vec<u32>,
     unresolved: Unresolved,
-    placements: u32,
+    layers: u32,
+    /// The last `properties` call's values, one JSON object per line.
+    json: String,
 }
 
 thread_local! {
@@ -92,14 +94,42 @@ pub extern "C" fn page_guid(page: u32, part: u32) -> u32 {
     })
 }
 
+/// What an expansion starts from: a page by its position, or a component or an instance by
+/// its GUID.
+#[derive(Clone, Copy)]
+enum Root {
+    Page(u32),
+    Record(u64),
+}
+
+impl Root {
+    fn expand(self, document: &Document) -> Option<Expansion<'_>> {
+        match self {
+            Root::Page(page) => document.expand_page(page as usize),
+            Root::Record(guid) => document.expand_record(guid),
+        }
+    }
+}
+
 /// Expands a page. Returns its occurrence count, or -1 for a page that does not exist.
 #[unsafe(no_mangle)]
 pub extern "C" fn expand_page(page: u32) -> i32 {
+    expand(Root::Page(page))
+}
+
+/// Expands a component or an instance on its own, by its GUID's session and local id. Returns
+/// its occurrence count, or -1 for a record that does not exist.
+#[unsafe(no_mangle)]
+pub extern "C" fn expand_record(session: u32, local: u32) -> i32 {
+    expand(Root::Record(u64::from(session) << 32 | u64::from(local)))
+}
+
+fn expand(root: Root) -> i32 {
     STATE.with_borrow_mut(|state| {
         let Some(document) = &state.document else {
             return -1;
         };
-        let Some(expansion) = document.expand_page(page as usize) else {
+        let Some(expansion) = root.expand(document) else {
             return -1;
         };
         let records = &document.index.records;
@@ -115,23 +145,27 @@ pub extern "C" fn expand_page(page: u32) -> i32 {
         }
         let count = expansion.occurrences.len() as i32;
         state.unresolved = expansion.unresolved;
-        state.placements = expansion.placements.len() as u32;
+        state.layers = expansion
+            .steps
+            .iter()
+            .filter(|step| matches!(step, Step::Layer(_)))
+            .count() as u32;
         state.occurrences = rows;
         count
     })
 }
 
-/// The last expanded page's occurrences, four `u32`s each: the GUID's session and local id of
-/// the record placed, the parent occurrence (`u32::MAX` at the page), and the flags.
+/// The last expansion's occurrences, four `u32`s each: the GUID's session and local id of the
+/// record placed, the parent occurrence (`u32::MAX` at the root), and the flags.
 #[unsafe(no_mangle)]
 pub extern "C" fn occurrences() -> *const u32 {
     STATE.with_borrow(|state| state.occurrences.as_ptr())
 }
 
-/// How many property layers and derived entries the last expansion placed.
+/// How many layers the last expansion applied to its occurrences.
 #[unsafe(no_mangle)]
-pub extern "C" fn placements() -> u32 {
-    STATE.with_borrow(|state| state.placements)
+pub extern "C" fn layers() -> u32 {
+    STATE.with_borrow(|state| state.layers)
 }
 
 /// What the last expansion could not resolve, by `which`: unresolved property layers, derived
@@ -150,4 +184,81 @@ pub extern "C" fn unresolved(which: u32) -> u32 {
             _ => NONE,
         }
     })
+}
+
+/// Writes the field values of `count` occurrences of a page from `first` on as JSON, one object
+/// per line, for `json` to read, bytes as arrays of numbers. Returns
+/// how many it wrote, or -1 with `error` saying why.
+#[unsafe(no_mangle)]
+pub extern "C" fn properties(page: u32, first: u32, count: u32) -> i32 {
+    write_properties(Root::Page(page), first, count)
+}
+
+/// `properties` for a component or an instance expanded on its own, by its GUID.
+#[unsafe(no_mangle)]
+pub extern "C" fn record_properties(session: u32, local: u32, first: u32, count: u32) -> i32 {
+    write_properties(
+        Root::Record(u64::from(session) << 32 | u64::from(local)),
+        first,
+        count,
+    )
+}
+
+fn write_properties(root: Root, first: u32, count: u32) -> i32 {
+    STATE.with_borrow_mut(|state| {
+        let State {
+            document,
+            json,
+            error,
+            ..
+        } = state;
+        json.clear();
+        let Some(document) = document else {
+            *error = String::from("no document is open");
+            return -1;
+        };
+        let Some(expansion) = root.expand(document) else {
+            *error = match root {
+                Root::Page(page) => format!("the document has no page {page}"),
+                Root::Record(guid) => {
+                    format!("the document has no record {}:{}", guid >> 32, guid as u32)
+                }
+            };
+            return -1;
+        };
+        let values = match document.properties(&expansion) {
+            Ok(values) => values,
+            Err(cause) => {
+                *error = cause.to_string();
+                return -1;
+            }
+        };
+        let end = (first as usize)
+            .saturating_add(count as usize)
+            .min(expansion.occurrences.len());
+        for occurrence in first as usize..end {
+            match values.of(occurrence as u32) {
+                Ok(value) => {
+                    // A record holds only floats JSON can write, so this cannot fail.
+                    json.push_str(&serde_json::to_string(&value).unwrap_or_default());
+                    json.push('\n');
+                }
+                Err(cause) => {
+                    *error = cause.to_string();
+                    return -1;
+                }
+            }
+        }
+        end.saturating_sub(first as usize) as i32
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn json() -> *const u8 {
+    STATE.with_borrow(|state| state.json.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn json_length() -> usize {
+    STATE.with_borrow(|state| state.json.len())
 }

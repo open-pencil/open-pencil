@@ -81,11 +81,12 @@ jobs:
           packages: 'true'
 
       # The Worker serves the editor and the portal as static assets. The editor names this
-      # deployment as the official server and, like app.openpencil.dev, sends the daily ping.
+      # deployment as the official server and, in production only, sends the daily ping like
+      # app.openpencil.dev: staging's pings would count as real installs.
       - name: Build the Cloud site
         env:
           VITE_OPENPENCIL_OFFICIAL_CLOUD_URL: ${{ vars.CLOUD_URL }}
-          VITE_OPENPENCIL_FEEDBACK: "on"
+          VITE_OPENPENCIL_FEEDBACK: ${{ inputs.target == 'production' && 'on' || 'off' }}
         run: bun run build:cloud
 
       # wrangler builds the Worker without deploying it, so the bundle whose source map PostHog gets

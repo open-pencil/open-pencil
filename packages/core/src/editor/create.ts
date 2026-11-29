@@ -1,4 +1,4 @@
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type HyperlinkTarget, type SceneNode } from '@open-pencil/scene-graph'
 import { UndoManager } from '@open-pencil/scene-graph/undo'
 
 import { prefetchFigmaSchema } from '#core/clipboard'
@@ -348,8 +348,9 @@ export function createEditor(options?: EditorOptions) {
     stopFontLoadEvents()
     stopUnblockEvents()
     unsubscribeFromGraph()
-    // A presentation's frames and timer would otherwise go on asking to draw.
+    // A presentation's frames and timer, and a build preview's frames, would go on asking to draw.
     presenting.stopPresenting()
+    presenting.stopBuildPreview()
   }
 
   /** Releases what a document opened from a `.fig` holds: the editor's own, or one it replaced. */
@@ -444,6 +445,41 @@ export function createEditor(options?: EditorOptions) {
       ),
     getTextSelectionStyle: textSelectionStyle.selectionStyle,
     layerChanges: textSelectionStyle.layerChanges,
+    // A variable bound while text is edited binds its selected characters, as a style does.
+    bindVariable: (id: string, path: string, variableId: string) => {
+      const update = (target: string, next: Partial<SceneNode>) =>
+        nodes.updateNodeWithUndo(target, next, 'Bind variable')
+      if (!textSelectionStyle.bindSelection(id, path, variableId, update)) {
+        nodes.bindVariable(id, path, variableId)
+      }
+    },
+    unbindVariable: (id: string, path: string) => {
+      const update = (target: string, next: Partial<SceneNode>) =>
+        nodes.updateNodeWithUndo(target, next, 'Unbind variable')
+      if (!textSelectionStyle.bindSelection(id, path, null, update)) {
+        nodes.unbindVariable(id, path)
+      }
+    },
+    /** Each variable a field is bound to as the panel shows it, so differing characters are mixed. */
+    getBoundVariableIds: (id: string, path: string): (string | undefined)[] => {
+      const node = ctx.graph.getNode(id)
+      return node ? textSelectionStyle.boundVariableIds(node, path) : [undefined]
+    },
+    /** The variable a field is bound to, as the panel shows it: a text selection's, if any. */
+    getBoundVariable: (id: string, path: string): string | undefined => {
+      const node = ctx.graph.getNode(id)
+      return node && textSelectionStyle.boundVariable(node, path)
+    },
+    /** Links the selected characters of a text, or all of it, or removes their link with `null`. */
+    setTextLink: (id: string, link: HyperlinkTarget | null) =>
+      textSelectionStyle.linkSelection(id, link, (target, next) =>
+        nodes.updateNodeWithUndo(target, next, link ? 'Add link' : 'Remove link')
+      ),
+    /** The link of a text's selected characters, or of its first character. */
+    getTextLink: (id: string): HyperlinkTarget | null => {
+      const node = ctx.graph.getNode(id)
+      return node ? textSelectionStyle.selectionLink(node) : null
+    },
 
     // Alignment (align, flip, rotate)
     ...alignment,

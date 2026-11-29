@@ -115,8 +115,13 @@ export type CloudServerOptions = {
   embedding?: { allowedOrigins: readonly string[] }
 }
 
+/** The editor's service worker, whose file browsers compare to learn of a new editor. */
+const SERVICE_WORKER_PATH = '/sw.js'
+
 function cacheControl(path: string): string {
   if (path.startsWith('/assets/')) return 'public, max-age=31536000, immutable'
+  // A cached worker would keep serving the editor it already has, even after a deploy.
+  if (path === SERVICE_WORKER_PATH) return 'no-cache'
   return 'public, max-age=3600'
 }
 
