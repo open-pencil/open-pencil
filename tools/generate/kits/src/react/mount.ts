@@ -7,7 +7,10 @@ import { rasterImageSize } from '@open-pencil/html-engine'
 import { REVEALED, VARIANT_FROM, variantName, type KitVariantValue } from '../kit'
 import type { InstanceAttributes } from './instance'
 
-/** Globals Node has that a page must see as the browser's own. */
+/**
+ * Globals Node has that a page must see as the browser's own: events among them, which the
+ * window's elements dispatch only when they are its own, as an OTP input's are.
+ */
 const BROWSER_OWNED = new Set([
   'window',
   'document',
@@ -15,7 +18,10 @@ const BROWSER_OWNED = new Set([
   'location',
   'self',
   'top',
-  'parent'
+  'parent',
+  'Event',
+  'CustomEvent',
+  'EventTarget'
 ])
 
 /**
