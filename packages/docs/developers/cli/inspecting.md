@@ -195,5 +195,5 @@ Use `--json` for machine-readable output; each message carries its `fix` and `su
 All commands support `--json` for machine-readable output — pipe into `jq`, feed to CI scripts, or process with other tools:
 
 ```sh
-openpencil tree design.fig --json | jq '.[] | .name'
+openpencil tree design.fig --json | jq '.children[] | .name'
 ```
