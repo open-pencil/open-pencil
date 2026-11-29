@@ -67,9 +67,6 @@ struct Pending {
 #[derive(Default)]
 struct Queue {
     pending: Vec<Pending>,
-    /// Whether the app is closing the window because nothing waited, so its closing refuses
-    /// nothing: a question asked meanwhile goes to the next window.
-    emptied: bool,
     /// The programs that ended, whose questions are cancelled however late they come in.
     /// Program ids are never reused.
     ended: HashSet<u32>,
@@ -134,18 +131,13 @@ impl Permissions {
         reply: Reply,
         matches: impl Fn(&Pending) -> bool,
     ) {
-        let window = app.get_webview_window(WINDOW);
-        let (settled, empty) = {
+        let settled: Vec<Pending> = {
             let mut queue = self.queue.lock();
-            let (settled, kept): (Vec<Pending>, Vec<Pending>) = std::mem::take(&mut queue.pending)
+            let (settled, kept) = std::mem::take(&mut queue.pending)
                 .into_iter()
                 .partition(matches);
             queue.pending = kept;
-            let empty = queue.pending.is_empty();
-            if empty && window.is_some() && !settled.is_empty() {
-                queue.emptied = true;
-            }
-            (settled, empty)
+            settled
         };
         if settled.is_empty() {
             return;
@@ -153,36 +145,21 @@ impl Permissions {
         for pending in settled {
             let _ = pending.reply.send(reply.clone());
         }
-        match window {
-            Some(window) if empty => {
-                if window.destroy().is_err() {
-                    self.queue.lock().emptied = false;
-                }
-            }
-            _ => {
-                let _ = app.emit_to(WINDOW, CHANGED_EVENT, ());
+        // The window hears of the change, and hides once nothing waits: it stays loaded, so the
+        // next question shows at once.
+        let _ = app.emit_to(WINDOW, CHANGED_EVENT, ());
+        if self.queue.lock().pending.is_empty() {
+            if let Some(window) = app.get_webview_window(WINDOW) {
+                let _ = window.hide();
             }
         }
     }
 
-    /// The window closed: if the person closed it, what it asked is refused. A question asked
-    /// while the app closed it opens the window again.
-    fn closed<R: Runtime>(&self, app: &AppHandle<R>) {
-        let (refused, waiting) = {
-            let mut queue = self.queue.lock();
-            let refused = if std::mem::take(&mut queue.emptied) {
-                Vec::new()
-            } else {
-                std::mem::take(&mut queue.pending)
-            };
-            (refused, !queue.pending.is_empty())
-        };
+    /// The person closed the window: what it asked is refused. The app only ever hides it.
+    fn closed(&self) {
+        let refused = std::mem::take(&mut self.queue.lock().pending);
         for pending in refused {
             let _ = pending.reply.send(Reply::Refused);
-        }
-        if waiting {
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move { show(&app) });
         }
     }
 
@@ -196,17 +173,16 @@ impl Permissions {
     }
 }
 
-/// Opens the window, or brings it forward and tells it the questions changed.
+/// Tells the window the questions changed, opening it first if it is not there. The page shows
+/// the window itself once it has drawn the question and fitted the window to it
+/// (`usePermissionWindow` in `src/app/shell/permission/window.ts`), so the person never sees it
+/// empty or at the wrong size.
 fn show<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(window) = app.get_webview_window(WINDOW) {
+    if app.get_webview_window(WINDOW).is_some() {
         let _ = app.emit_to(WINDOW, CHANGED_EVENT, ());
-        let _ = window.unminimize();
-        let _ = window.set_focus();
         return;
     }
-    // The window opens at about a question's height and then fits the one it shows
-    // (`useFitWindowHeight` in `src/app/shell/permission/fit.ts`); at its smallest the answers stay
-    // in view and the rest scrolls.
+    // At its smallest the answers stay in view and the rest scrolls.
     let built =
         WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("pages/permission.html".into()))
             .title("OpenPencil")
@@ -214,14 +190,14 @@ fn show<R: Runtime>(app: &AppHandle<R>) {
             .min_inner_size(380.0, 160.0)
             .always_on_top(true)
             .center()
-            .focused(true)
+            .visible(false)
             .build();
     match built {
         Ok(window) => {
             let app = app.clone();
             window.on_window_event(move |event| {
                 if matches!(event, tauri::WindowEvent::Destroyed) {
-                    app.state::<Permissions>().closed(&app);
+                    app.state::<Permissions>().closed();
                 }
             });
         }

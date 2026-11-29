@@ -5,8 +5,8 @@ import { computed, useTemplateRef } from 'vue'
 import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { animationsEnabled } from '@/app/shell/motion'
-import { useFitWindowHeight } from '@/app/shell/permission/fit'
 import { usePermissionQuestions } from '@/app/shell/permission/questions'
+import { usePermissionWindow } from '@/app/shell/permission/window'
 import { useAppTheme } from '@/app/shell/theme'
 import PermissionQuestion from '@/components/permission/PermissionQuestion.vue'
 
@@ -26,7 +26,10 @@ const { questions, answer } = usePermissionQuestions()
 const current = computed(() => questions.value[0] ?? null)
 
 const shown = useTemplateRef<InstanceType<typeof PermissionQuestion>>('shown')
-useFitWindowHeight(() => shown.value?.$el)
+usePermissionWindow(
+  () => shown.value?.$el,
+  () => current.value?.id ?? null
+)
 
 function answerCurrent(option: string | null) {
   if (current.value) void answer(current.value.id, option)
