@@ -177,3 +177,36 @@ test('an axis the component has no size on still lets the other one scale', () =
   expect(line.width).toBe(0)
   expect(line.height).toBe(200)
 })
+
+test('layers nested in auto layout frames out of their flow follow every frame around them', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, { name: 'Card', width: 100, height: 100 })
+  const outer = graph.createNode('FRAME', component.id, {
+    name: 'Outer',
+    width: 100,
+    height: 100,
+    layoutMode: 'VERTICAL',
+    ...SCALES
+  })
+  const inner = graph.createNode('FRAME', outer.id, {
+    name: 'Inner',
+    width: 100,
+    height: 100,
+    layoutMode: 'VERTICAL',
+    layoutPositioning: 'ABSOLUTE',
+    ...SCALES
+  })
+  graph.createNode('RECTANGLE', inner.id, {
+    name: 'Backdrop',
+    width: 100,
+    height: 100,
+    layoutPositioning: 'ABSOLUTE',
+    ...SCALES
+  })
+  const outerCopy = onlyChild(graph, createAt(graph, component, { width: 200, height: 200 }))
+  const innerCopy = onlyChild(graph, outerCopy)
+  const backdrop = onlyChild(graph, innerCopy)
+
+  expect([outerCopy.width, innerCopy.width, backdrop.width]).toEqual([200, 200, 200])
+})

@@ -101,13 +101,22 @@ function placeCopiedChildrenForSize(
   if (from.width === instance.width && from.height === instance.height) return
   const originals = collectResizeDescendants(graph, instance.id)
   if (!originals) return
-  const changes = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
-  for (const [id, change] of changes) graph.updateNode(id, change)
-  // An auto layout frame places its own constrained layers for the size it has, which the first
-  // pass only now gave it; the plan starts from the snapshots again, so the rest stays put.
-  if (![...changes.keys()].some((id) => graph.nodes.get(id)?.layoutMode !== 'NONE')) return
-  const final = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
-  for (const [id, change] of final) graph.updateNode(id, change)
+  // An auto layout frame places its own constrained layers for the size it has, which a pass
+  // only gives it as it writes; each pass starts from the snapshots, so the placement repeats
+  // until no such frame changes size, one level deeper each time.
+  for (let pass = 0; pass <= originals.size; pass++) {
+    const changes = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
+    const resizesLayout = [...changes].some(([id, change]) => resizesLayoutFrame(graph, id, change))
+    for (const [id, change] of changes) graph.updateNode(id, change)
+    if (!resizesLayout) return
+  }
+}
+
+function resizesLayoutFrame(graph: SceneGraph, id: string, change: Partial<SceneNode>): boolean {
+  const node = graph.nodes.get(id)
+  if (!node || node.layoutMode === 'NONE') return false
+  const { width = node.width, height = node.height } = change
+  return width !== node.width || height !== node.height
 }
 
 export function populateInstanceChildren(
