@@ -867,7 +867,8 @@ const GENERATED_IDS: u64 = 1 << 40;
 /// The text a text field shows: its value, or, while it is empty, its placeholder. Blitz lays
 /// neither out as a node of the document, so the field holds a block of its own for it: a
 /// `::placeholder` styled by the rules that target it, or a `::value` in the field's text style.
-/// The block has the field's content box, one line high in a textarea, and no lines.
+/// The block has the width of the field's content box and one line's height: centered in an
+/// input, at the top of a textarea. It holds no lines.
 fn capture_field_text(
     doc: &BaseDocument,
     context: &Context,
@@ -915,10 +916,11 @@ fn capture_field_text(
     let content_height =
         layout.size.height - border.top - border.bottom - padding.top - padding.bottom;
     // One line centered in an input, and lines from the top of a textarea, which wrap there.
-    let height = if multiline {
-        line_height(&style).min(content_height)
+    let height = line_height(&style).min(content_height);
+    let top = if multiline {
+        0.0
     } else {
-        content_height
+        (content_height - height) / 2.0
     };
     let mut entry = Map::new();
     entry.insert("id".into(), id.into());
@@ -928,7 +930,7 @@ fn capture_field_text(
         "box".into(),
         rect(
             at.x + border.left + padding.left,
-            at.y + border.top + padding.top,
+            at.y + border.top + padding.top + top,
             layout.size.width - border.left - border.right - padding.left - padding.right,
             height,
         ),
