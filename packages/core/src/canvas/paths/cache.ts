@@ -1,5 +1,4 @@
 import type { Path } from '@open-pencil/canvaskit'
-
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { ResourceCache } from '#core/cache/resource'
@@ -63,6 +62,7 @@ export class NodePathCaches {
   private readonly caches: readonly NodePathCache[]
   private uncached: Path[][] = []
   private graph: SceneGraph | null = null
+  private aliases = new WeakSet<SceneGraph>()
 
   constructor(limits: PathCacheLimits = {}) {
     this.vector = createPathCache(limits)
@@ -91,9 +91,16 @@ export class NodePathCaches {
 
   /** Node IDs are scoped to a graph; paths from another graph with reused IDs are not reusable. */
   useGraph(graph: SceneGraph): void {
-    if (this.graph === graph) return
+    if (this.graph === graph || this.aliases.has(graph)) return
     this.clear()
+    this.aliases = new WeakSet()
     this.graph = graph
+  }
+
+  /** Lets an extracted copy (`derived`) draw with paths cached for `source` without dropping them. */
+  shareGraphPaths(source: SceneGraph, derived: SceneGraph): void {
+    this.useGraph(source)
+    this.aliases.add(derived)
   }
 
   /** Deletes every path built for a node. */

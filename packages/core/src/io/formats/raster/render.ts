@@ -12,7 +12,6 @@ import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import type { SkiaRenderer } from '#core/canvas'
 import type { SupersampledOutput } from '#core/canvas/images/state'
 import { documentImageInfo } from '#core/canvas/renderer/colors'
-import { renderSceneToCanvas } from '#core/canvas/renderer/pipeline'
 import { absoluteRenderBounds } from '#core/geometry/render-bounds'
 import { extractExportGraph, findPageId } from '#core/io/subgraph'
 
@@ -218,7 +217,7 @@ export function renderToSurface(
     setup(canvas)
     renderer.images.supersampledOutput =
       renderScale > 1 ? supersampledOutput(canvas, renderScale) : null
-    renderSceneToCanvas(renderer, canvas, graph, pageId)
+    renderer.renderSceneToCanvas(canvas, graph, pageId)
     surface.flush()
 
     const highResImage = surface.makeImageSnapshot()
@@ -424,7 +423,7 @@ function drawNodesToImage(
 
   const quality = options.quality ?? (options.format === 'PNG' ? 100 : 90)
   // The copy shares its layers' geometry with `graph`, so it draws with what `graph` cached.
-  renderer.nodePaths.useGraph(graph)
+  renderer.nodePaths.shareGraphPaths(graph, extracted.graph)
   return renderToSurface(ck, renderer, {
     graph: extracted.graph,
     pageId: extracted.pageId,

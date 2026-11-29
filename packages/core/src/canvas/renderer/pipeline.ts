@@ -62,7 +62,7 @@ export function renderSceneToCanvas(
 ): void {
   r.nodePaths.releaseUncached()
   // Pictures are keyed by node ID, so a foreign export gets a separate picture cache.
-  const foreignGraph = r.images.memoryGraph !== graph
+  const foreignGraph = r.images.memoryGraph !== null && r.images.memoryGraph !== graph
   const prevViewport = r.worldViewport
   const previewMode = r.viewportImageRendering
   const colorSpace = r.documentColorSpace
