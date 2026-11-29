@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
-import { SceneGraph, type Fill, type Stroke } from '@open-pencil/scene-graph'
+import { SceneGraph, type Fill, type SceneNode, type Stroke } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -132,22 +132,30 @@ function recolourSource(color: Color): SourceEdit {
   }
 }
 
-const deleteSource: SourceEdit = (graph, renderer, sourceId) => {
-  graph.deleteNode(sourceId)
-  renderer.forgetNode(sourceId)
+function deleteAndRestoreSource(color: Color): SourceEdit[] {
+  let deleted: SceneNode | undefined
+  return [
+    (graph, renderer, sourceId) => {
+      deleted = structuredClone(expectDefined(graph.getNode(sourceId), 'source'))
+      graph.deleteNode(sourceId)
+      renderer.forgetNode(sourceId)
+    },
+    (graph, renderer, sourceId) => {
+      const snapshot = expectDefined(deleted, 'deleted source')
+      graph.createNodeWithId(sourceId, snapshot.type, snapshot.parentId, {
+        ...snapshot,
+        fills: [solid(color)]
+      })
+      renderer.invalidateNodePicture(sourceId)
+    }
+  ]
 }
 
-function restoreSource(color: Color): SourceEdit {
-  return (graph, renderer, sourceId) => {
-    const page = expectDefined(graph.getPages()[0], 'page')
-    graph.createNodeWithId(sourceId, 'RECTANGLE', page.id, {
-      x: 300,
-      y: 300,
-      width: 10,
-      height: 10,
-      fills: [solid(color)]
-    })
-    renderer.invalidateNodePicture(sourceId)
+function withSourceAsLibraryCopy(addLayers: AddLayers): AddLayers {
+  return (graph, pageId, sourceId) => {
+    const source = expectDefined(graph.getNode(sourceId), 'source')
+    graph.updateNode(sourceId, { source: { ...source.source, id: 'library:dot' } })
+    addLayers(graph, pageId, 'library:dot')
   }
 }
 
@@ -179,10 +187,15 @@ describe('pattern strokes', () => {
   })
 
   test('redraws the stroke when a deleted source layer comes back', () => {
-    const at = renderWithPatternSource(squareDrawnThroughNodePicture, [
-      deleteSource,
-      restoreSource(RED)
-    ])
+    const at = renderWithPatternSource(squareDrawnThroughNodePicture, deleteAndRestoreSource(RED))
+    expect(at(21, 40)).toEqual([255, 0, 0, 255])
+  })
+
+  test('redraws the stroke when a deleted copy of the source layer comes back', () => {
+    const at = renderWithPatternSource(
+      withSourceAsLibraryCopy(squareDrawnThroughNodePicture),
+      deleteAndRestoreSource(RED)
+    )
     expect(at(21, 40)).toEqual([255, 0, 0, 255])
   })
 
