@@ -182,7 +182,12 @@ describe('installedFaceRank', () => {
 
   test('picks the upright face for a weight even when an italic file names it first', () => {
     const faces = [
-      installed({ family: 'Flex', style: 'Italic', italic: true, instances: [{ name: 'Bold', weight: 700 }] }),
+      installed({
+        family: 'Flex',
+        style: 'Italic',
+        italic: true,
+        instances: [{ name: 'Bold', weight: 700 }]
+      }),
       installed({ family: 'Flex', style: 'Bold', weight: 700 })
     ]
     expect(chooseInstalledFace(faces, 'Flex', 'Bold')?.italic).toBe(false)
