@@ -258,11 +258,10 @@ export function createDocumentSourceActions({
   let retargeting = false
 
   /**
-   * Runs a save that may move the document to a new target; when it fails or is cancelled, the
-   * document keeps the target it had. A second retarget while one is in flight is refused, so a
-   * failure never restores another save's target.
+   * Save to a new target; when the write fails, the document keeps the source it had. A second
+   * retarget while one is in flight is refused, so a failure never restores another save's target.
    */
-  async function retarget(save: () => Promise<boolean>): Promise<boolean> {
+  async function saveToNewTarget(planTarget: () => void): Promise<boolean> {
     if (retargeting) return false
     retargeting = true
     const previous = {
@@ -282,8 +281,9 @@ export function createDocumentSourceActions({
       state.documentName = previous.documentName
       if (previous.filePath || previous.fileHandle) void startWatchingFile()
     }
+    planTarget()
     try {
-      const saved = await save()
+      const saved = await saveAndTrack(saveFigFile)
       if (!saved) restore()
       return saved
     } catch (error) {
@@ -292,14 +292,6 @@ export function createDocumentSourceActions({
     } finally {
       retargeting = false
     }
-  }
-
-  /** Saves to the target `planTarget` sets, keeping the old one if the write fails. */
-  function saveToNewTarget(planTarget: () => void): Promise<boolean> {
-    return retarget(() => {
-      planTarget()
-      return saveAndTrack(saveFigFile)
-    })
   }
 
   async function saveFigFileToPath(path: string): Promise<boolean> {
@@ -364,7 +356,7 @@ export function createDocumentSourceActions({
     startWatchingCurrentFile,
     disposeDocumentIO,
     saveFigFile: () => saveAndTrack(saveFigFile),
-    saveFigFileAs: () => retarget(() => saveAndTrack(saveFigFileAs)),
+    saveFigFileAs: () => saveAndTrack(saveFigFileAs),
     hasUnsavedChanges: changes.hasUnsavedChanges,
     markDocumentSaved,
     markDocumentChanged: changes.markChanged,
