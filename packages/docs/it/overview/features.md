@@ -42,6 +42,7 @@ OpenPencil usa Skia tramite CanvasKit WASM, lo stesso motore grafico di Figma:
 - esclusione degli oggetti fuori dalla vista e riuso delle vernici;
 - guide di aggancio che considerano la rotazione;
 - righelli con intervallo della selezione;
+- una minimappa della pagina nell’angolo della canvas, disegnata dalle miniature dei livelli in cache;
 - evidenziazione al passaggio sulla geometria reale.
 
 ## Annulla e ripristina
