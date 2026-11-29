@@ -335,21 +335,42 @@ function boundEffects(
   }))
 }
 
+function sharesBoundValue(old: BoundEffect, next: BoundEffect): boolean {
+  if (old.effect.type !== next.effect.type) {
+    return false
+  }
+  return effectBindableProperties(next.effect.type).some(
+    (property, at) =>
+      old.variables[at] !== undefined &&
+      old.variables[at] === next.variables[at] &&
+      effectPropertyValue(old.effect, property) === effectPropertyValue(next.effect, property)
+  )
+}
+
 function effectSources(
   replaced: readonly BoundEffect[],
   effects: readonly BoundEffect[]
 ): (number | null)[] {
   const claimed = new Set<number>()
-  const twins = effects.map((effect) => {
-    const index = replaced.findIndex((old, at) => !claimed.has(at) && isEqual(old, effect))
-    if (index === -1) {
-      return null
-    }
+  const claim = (index: number) => {
     claimed.add(index)
     return index
+  }
+  const unclaimed = (matches: (old: BoundEffect) => boolean) =>
+    replaced.flatMap((old, at) => (!claimed.has(at) && matches(old) ? [at] : []))
+  const twins = effects.map((effect) => {
+    const twin = unclaimed((old) => isEqual(old, effect)).at(0)
+    return twin === undefined ? null : claim(twin)
+  })
+  const sharing = effects.map((effect, index) => {
+    if (twins[index] !== null) {
+      return twins[index]
+    }
+    const candidates = unclaimed((old) => sharesBoundValue(old, effect))
+    return candidates.length === 1 ? claim(candidates[0]) : null
   })
   const editedInPlace = (index: number) => index < replaced.length && !claimed.has(index)
-  return twins.map((source, index) => source ?? (editedInPlace(index) ? index : null))
+  return sharing.map((source, index) => source ?? (editedInPlace(index) ? claim(index) : null))
 }
 
 export type ReplacedEffects = Pick<

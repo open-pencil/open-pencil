@@ -468,8 +468,19 @@ describe('bound effects on a layer', () => {
       reconcileVariableBindings(graph)
       const radii = () =>
         rect.effects.map((effect) => effect.type === 'DROP_SHADOW' && effect.radius)
-      return { collection, first, rect, radii }
+      return { api, collection, first, second, rect, radii }
     }
+
+    test('keeps the multiple of an effect that is reordered and edited elsewhere', () => {
+      const { api, second, rect, radii } = cards()
+      const [first] = rect.effects
+      const moved = { ...DROP, radius: 15, spread: 0, offset: { x: 7, y: 7 } }
+      expect(radii()).toEqual([16, 15])
+
+      rect.effects = [api.variables.setBoundVariableForEffect(moved, 'radius', second), first]
+
+      expect(radii()).toEqual([15, 16])
+    })
 
     test('can be cleared while a bound radius resolves below zero', () => {
       const { collection, first, rect, radii } = cards()
