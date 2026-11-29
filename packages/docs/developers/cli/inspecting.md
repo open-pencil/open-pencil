@@ -148,7 +148,7 @@ List all pages in the document:
 openpencil pages design.fig
 ```
 
-Commands that work on one page — `tree`, `find`, `query`, the `analyze` commands, `export`, `eval`, `tool call`, and the `diff` commands that compare layers — take it as `--page` with its name or `--page-id` with its ID from `openpencil pages`, but not both. Without either, they work on the page a file opens on, its first, or the app's current page. Both mean the same with a file and with the running app. `tree`, `find`, `query`, `node`, `pages`, and `analyze` run the same tools as MCP, and their `--json` output is the tool's result:
+Commands that work on one page — `tree`, `find`, `query`, the `analyze` commands, `export`, `eval`, `tool call`, and the `diff` commands that compare layers — take it as `--page` with its name or `--page-id` with its ID from `openpencil pages`, but not both. Without either, they work on the page a file opens on, its first, or the app's current page; `export` takes the first page in both, so the same command exports the same page from a file and from the running app. `tree`, `find`, `query`, `node`, `pages`, and `analyze` run the same tools as MCP, and their `--json` output is the tool's result:
 
 ```sh
 openpencil tree design.fig --page "Components"
