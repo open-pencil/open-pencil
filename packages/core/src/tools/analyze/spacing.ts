@@ -1,6 +1,8 @@
 import { orderBy } from 'es-toolkit/array'
 import * as v from 'valibot'
 
+import { counterAxisSpacingOf } from '@open-pencil/scene-graph/layout'
+
 import { graphOf } from '#core/figma-api/graph'
 import { toolNumber, defineTool } from '#core/tools/schema'
 
@@ -57,7 +59,7 @@ export const analyzeSpacing = defineTool({
       if (raw.layoutMode === 'NONE') return false
       count(gapMap, raw.itemSpacing)
       // The space between wrapped lines lays out nothing in a frame that does not wrap.
-      if (raw.layoutWrap === 'WRAP') count(gapMap, raw.counterAxisSpacing)
+      if (raw.layoutWrap === 'WRAP') count(gapMap, counterAxisSpacingOf(raw))
       for (const padding of [
         raw.paddingTop,
         raw.paddingRight,

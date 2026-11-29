@@ -74,6 +74,13 @@ describe('analyze_spacing', () => {
     })
     // Padding a frame keeps after its auto layout is removed lays nothing out.
     graph.createNode('FRAME', pageId, { layoutMode: 'NONE', itemSpacing: 5, paddingLeft: 7 })
+    // A wrap gap left unset follows the item spacing.
+    graph.createNode('FRAME', pageId, {
+      layoutMode: 'HORIZONTAL',
+      layoutWrap: 'WRAP',
+      itemSpacing: 12,
+      counterAxisSpacing: null
+    })
     // A frame that does not wrap has one line, so its wrap gap lays nothing out.
     graph.createNode('FRAME', pageId, {
       layoutMode: 'VERTICAL',
@@ -84,8 +91,8 @@ describe('analyze_spacing', () => {
 
     const result = getTool('analyze_spacing').execute(figma, { grid: 8 }) as AnalyzeSpacingResult
     expect(result.gaps).toEqual([
-      { value: 8, count: 2, onGrid: true },
-      { value: 12, count: 1, onGrid: false }
+      { value: 12, count: 3, onGrid: false },
+      { value: 8, count: 2, onGrid: true }
     ])
     expect(result.paddings).toEqual([{ value: 16, count: 2, onGrid: true }])
     expect(result.offGridGaps).toEqual([12])
