@@ -1,8 +1,8 @@
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 
 /** The minimap's size in CSS pixels; the page content is fitted inside it. */
-export const MINIMAP_WIDTH = 200
-export const MINIMAP_HEIGHT = 136
+export const MINIMAP_WIDTH = 160
+export const MINIMAP_HEIGHT = 108
 /** Space kept between the fitted content and the minimap's edge, in CSS pixels. */
 export const MINIMAP_INSET = 8
 

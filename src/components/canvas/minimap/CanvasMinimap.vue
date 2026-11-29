@@ -20,7 +20,6 @@ import {
   thumbnailSize,
   viewportBounds
 } from '@/app/editor/canvas/minimap/geometry'
-import { floatingSurface } from '@/theme/overlay'
 
 import { useMinimapThumbnails } from './useMinimapThumbnails'
 
@@ -222,10 +221,7 @@ function onWheel(event: WheelEvent) {
     data-canvas-obstacle
     role="img"
     :aria-label="menuText.minimap"
-    :class="[
-      floatingSurface,
-      'absolute inset-e-3 bottom-3 z-10 cursor-pointer touch-none overflow-hidden select-none'
-    ]"
+    class="absolute inset-e-3 bottom-3 z-10 cursor-pointer touch-none overflow-hidden rounded-lg bg-panel shadow-(--floating-bar-shadow) select-none"
     :style="{ width: `${MINIMAP_WIDTH}px`, height: `${MINIMAP_HEIGHT}px` }"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
