@@ -1,16 +1,13 @@
 import { compact, differenceWith, groupBy, uniqBy } from 'es-toolkit'
 import { createNanoEvents } from 'nanoevents'
 
-import {
-  normalizeFontFamily,
-  parseFontStyle,
-  styleSpelling
-} from '@open-pencil/scene-graph/font-style'
+import { normalizeFontFamily, styleSpelling } from '@open-pencil/scene-graph/font-style'
 
 import { IS_BROWSER } from '#core/constants'
 import type { FamilyFace } from '#core/text/font/faces'
 import {
   describeInstalledFace,
+  installedFaceStyles,
   isInstalledFaceStyle,
   type InstalledFaceTraits
 } from '#core/text/font/installed/faces'
@@ -194,19 +191,10 @@ function listedInstance(data: ArrayBuffer, style: string): NamedInstance | undef
     : undefined
 }
 
-/** The faces a font file names, by its own names: a variable font's instances, else its style. */
-function ownFaces(data: ArrayBuffer, style: string): FamilyFace[] {
-  const italic = parseFontStyle(style).italic
-  const instances = namedInstances(data)
-  if (instances.length === 0) return [{ ...parseFontStyle(style), style }]
-  return instances.map((instance) => {
-    const parsed = parseFontStyle(instance.name)
-    return {
-      style: instance.name,
-      weight: instance.variations.find(({ axis }) => axis === 'wght')?.value ?? parsed.weight,
-      italic: italic || parsed.italic
-    }
-  })
+/** The faces a font file names, by its own names, as every host lists installed faces. */
+function ownFaces(data: ArrayBuffer): FamilyFace[] {
+  const traits = describeInstalledFace(data)
+  return traits ? installedFaceStyles(traits) : []
 }
 
 /**
@@ -320,7 +308,7 @@ export class OwnFaceNames {
       faces: []
     }
     const added = differenceWith(
-      ownFaces(data, own.style),
+      ownFaces(data),
       known.faces,
       (candidate, face) =>
         styleSpelling(candidate.style) === styleSpelling(face.style) &&

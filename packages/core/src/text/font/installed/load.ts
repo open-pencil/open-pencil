@@ -1,10 +1,44 @@
 import {
   chooseInstalledFace,
+  describeInstalledFace,
+  FACE_DESCRIPTION_TABLES,
   hasOnlyUndrawableFaces,
   type InstalledFace
 } from '#core/text/font/installed/faces'
-import { memoryFontReader, readSfntFaces, standaloneFace } from '#core/text/font/installed/sfnt'
+import {
+  type FontFileReader,
+  hasDrawableOutlines,
+  memoryFontReader,
+  readSfntFaces,
+  readTableSubset,
+  type SfntFace,
+  standaloneFace
+} from '#core/text/font/installed/sfnt'
 import { UnsupportedFontFormatError } from '#core/text/font/sources'
+
+/**
+ * The faces a font file draws, by their own names and traits, each with the handle `handle`
+ * makes for it; none when the file cannot be read as a font. Every host lists installed files
+ * through this, whether it reads them from disk or over IPC.
+ */
+export async function readInstalledFaces<Handle>(
+  reader: FontFileReader,
+  handle: (face: SfntFace) => Handle
+): Promise<InstalledFace<Handle>[]> {
+  try {
+    const described: InstalledFace<Handle>[] = []
+    for (const face of await readSfntFaces(reader)) {
+      const subset = await readTableSubset(reader, face, FACE_DESCRIPTION_TABLES)
+      const traits = subset && describeInstalledFace(subset)
+      if (traits)
+        described.push({ ...traits, drawable: hasDrawableOutlines(face), handle: handle(face) })
+    }
+    return described
+  } catch {
+    // A file that names itself a font but is cut short or malformed draws nothing.
+    return []
+  }
+}
 
 /**
  * The data of the installed face for a family and style, standing alone if its file is a

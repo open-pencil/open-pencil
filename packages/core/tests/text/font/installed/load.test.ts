@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises'
 import { FONT_FIXTURES, fontCollection } from '@open-pencil/test-support/fonts/files'
 
 import { describeInstalledFace, type InstalledFace } from '#core/text/font/installed/faces'
-import { loadInstalledFace } from '#core/text/font/installed/load'
+import { loadInstalledFace, readInstalledFaces } from '#core/text/font/installed/load'
+import { memoryFontReader } from '#core/text/font/installed/sfnt'
 import { UnsupportedFontFormatError } from '#core/text/font/sources'
 import { fontFaceName } from '#core/text/font/variation'
 
@@ -44,5 +45,21 @@ describe('loadInstalledFace', () => {
     await expect(
       loadInstalledFace(undrawable, 'Inter', 'SemiBold', async () => null)
     ).rejects.toBeInstanceOf(UnsupportedFontFormatError)
+  })
+})
+
+describe('readInstalledFaces', () => {
+  test('describes each face of a file with the handle made for its place', async () => {
+    const data = await fontCollection([FONT_FIXTURES.interSemiBold, FONT_FIXTURES.naskh])
+    const faces = await readInstalledFaces(memoryFontReader(data), (face) => face.index)
+    expect(faces.map(({ family, handle, drawable }) => ({ family, handle, drawable }))).toEqual([
+      { family: 'Inter', handle: 0, drawable: true },
+      { family: 'Noto Naskh Arabic', handle: 1, drawable: true }
+    ])
+  })
+
+  test('reads nothing from a file that is not a font', async () => {
+    const reader = memoryFontReader(new TextEncoder().encode('not a font at all'))
+    await expect(readInstalledFaces(reader, (face) => face.index)).resolves.toEqual([])
   })
 })

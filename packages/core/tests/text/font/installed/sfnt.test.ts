@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises'
 import { FONT_FIXTURES, fontCollection } from '@open-pencil/test-support/fonts/files'
 
 import {
+  type FontFileReader,
+  headReader,
   hasDrawableOutlines,
   memoryFontReader,
   readSfntFaces,
@@ -138,5 +140,33 @@ describe('hasDrawableOutlines', () => {
     expect(hasDrawableOutlines(face(['CFF ', 'cmap']))).toBe(true)
     expect(hasDrawableOutlines(face(['CFF2', 'cmap']))).toBe(true)
     expect(hasDrawableOutlines(face(['cmap', 'fvar', 'hvgl', 'name']))).toBe(false)
+  })
+})
+
+describe('headReader', () => {
+  test("reads a file's faces and tables from one read of its head", async () => {
+    const data = await fontCollection([FONT_FIXTURES.interSemiBold, FONT_FIXTURES.naskh])
+    const reads: [number, number][] = []
+    const counted: FontFileReader = {
+      size: data.byteLength,
+      async read(position, length) {
+        reads.push([position, length])
+        return memoryFontReader(data).read(position, length)
+      }
+    }
+    const reader = headReader(counted)
+    const faces = await readSfntFaces(reader)
+    const names = await Promise.all(
+      faces.map(async (face) => {
+        const subset = await readTableSubset(reader, face, ['name'])
+        return subset && fontFaceName(subset)?.family
+      })
+    )
+
+    expect(names).toEqual(['Inter', 'Noto Naskh Arabic'])
+    // The head, then each table beyond it.
+    expect(reads[0]).toEqual([0, Math.min(data.byteLength, 64 * 1024)])
+    expect(reads.slice(1).every(([position]) => position >= 64 * 1024)).toBe(true)
+    expect(await reader.read(data.byteLength - 4, 8)).toBeNull()
   })
 })

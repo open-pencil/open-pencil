@@ -5,15 +5,11 @@ import { delimiter, extname, join, posix, win32 } from 'node:path'
 import { chunk, compact, uniq } from 'es-toolkit'
 
 import {
-  describeInstalledFace,
-  FACE_DESCRIPTION_TABLES,
   fontManager,
-  hasDrawableOutlines,
   type FontFileReader,
   type InstalledFace,
   loadInstalledFace,
-  readSfntFaces,
-  readTableSubset,
+  readInstalledFaces as readFileFaces,
   type SfntFace
 } from '@open-pencil/core/text'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -140,17 +136,8 @@ export async function readInstalledFaces(path: string): Promise<InstalledFileFac
   if (!file) return []
   try {
     const reader = fileReader(file, (await file.stat()).size)
-    const described: InstalledFileFace[] = []
-    for (const face of await readSfntFaces(reader)) {
-      const subset = await readTableSubset(reader, face, FACE_DESCRIPTION_TABLES)
-      const traits = subset && describeInstalledFace(subset)
-      if (traits) {
-        described.push({ ...traits, drawable: hasDrawableOutlines(face), handle: { path, face } })
-      }
-    }
-    return described
+    return await readFileFaces(reader, (face) => ({ path, face }))
   } catch {
-    // A file that names itself a font but is cut short or malformed draws nothing.
     return []
   } finally {
     await file.close()
