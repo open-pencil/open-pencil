@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import { withOffscreenRenderer } from '@open-pencil/core/canvas'
@@ -12,6 +12,18 @@ import { svgDataURL } from '@open-pencil/scene-graph/images'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 export type RGB = [number, number, number]
+
+// CanvasKit and Chromium round blended and gradient channels apart by at most 1 level here.
+const CHANNEL_TOLERANCE = 2
+
+export function expectSameColor(actual: RGB, expected: RGB, label: string): void {
+  for (const [channel, value] of expected.entries()) {
+    expect(
+      Math.abs(actual[channel] - value),
+      `${label}: SVG ${actual} vs canvas ${expected}`
+    ).toBeLessThanOrEqual(CHANNEL_TOLERANCE)
+  }
+}
 
 export interface Raster {
   width: number

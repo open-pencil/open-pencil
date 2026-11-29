@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { test } from '@playwright/test'
 
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
@@ -7,6 +7,7 @@ import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import {
   browserRaster,
   canvasRaster,
+  expectSameColor,
   pixel,
   type Raster,
   type RGB
@@ -108,15 +109,6 @@ function mostCoveredTextPixel(raster: Raster): RGB {
   return deepest
 }
 
-function expectClose(actual: RGB, expected: RGB, label: string) {
-  for (const [channel, value] of expected.entries()) {
-    expect(
-      Math.abs(actual[channel] - value),
-      `${label}: SVG ${actual} vs canvas ${expected}`
-    ).toBeLessThanOrEqual(2)
-  }
-}
-
 test('gradient and image fills export at the opacity the canvas paints them', async ({ page }) => {
   const { graph, pageId, frameId } = await buildScene()
   const svg = renderNodesToSVG(graph, pageId, [frameId], { xmlDeclaration: false })
@@ -128,11 +120,11 @@ test('gradient and image fills export at the opacity the canvas paints them', as
   const centre = GAP + SIZE / 2
   for (const [index, fills] of SQUARE_FILLS.entries()) {
     const x = GAP + index * (SIZE + GAP) + SIZE / 2
-    expectClose(
+    expectSameColor(
       pixel(browser, x, centre),
       pixel(canvas, x, centre),
       fills.map((fill) => fill.type).join('+')
     )
   }
-  expectClose(mostCoveredTextPixel(browser), mostCoveredTextPixel(canvas), 'TEXT')
+  expectSameColor(mostCoveredTextPixel(browser), mostCoveredTextPixel(canvas), 'TEXT')
 })

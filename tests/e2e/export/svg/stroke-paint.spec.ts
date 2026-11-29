@@ -5,7 +5,13 @@ import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph, type Fill, type Stroke } from '@open-pencil/scene-graph'
 import { polygonBlob } from '@open-pencil/test-support/geometry'
 
-import { browserRaster, canvasRaster, pixel, type RGB } from '#tests/helpers/export/raster'
+import {
+  browserRaster,
+  canvasRaster,
+  expectSameColor,
+  pixel,
+  type RGB
+} from '#tests/helpers/export/raster'
 
 type Point = [number, number]
 
@@ -262,11 +268,6 @@ test('gradient and image strokes export as the canvas strokes them', async ({ pa
     const actual = pixel(browser, ...point)
     const drawn = expected.some((value, channel) => value !== WHITE_PIXEL[channel])
     expect(drawn, `${label} at ${point}: canvas draws the stroke there`).toBe(!blank)
-    for (const [channel, value] of expected.entries()) {
-      expect(
-        Math.abs(actual[channel] - value),
-        `${label} at ${point}: SVG ${actual} vs canvas ${expected}`
-      ).toBeLessThanOrEqual(2)
-    }
+    expectSameColor(actual, expected, `${label} at ${point}`)
   }
 })
