@@ -9,6 +9,11 @@ export type RoomLoadRecord = {
   begin(roomId: string): Promise<number>
   /** Clears the room's marks once a load held: the relay went on to handle the room. */
   held(roomId: string): Promise<void>
+  /**
+   * Takes back one load's mark when its read failed and the relay outlived it: the marks of loads
+   * that ended the relay still count.
+   */
+  failed(roomId: string): Promise<void>
 }
 
 /** How many loads in a row may end their relay before the room is refused. */

@@ -120,11 +120,18 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
 
   /** Clears the room's load mark once the relay handled a message or a save on it (`loads.ts`). */
   function loadHeld(room: Room) {
-    if (!room.content?.unheld) return
-    room.content.unheld = false
-    options.loads?.held(room.id).catch((error: unknown) => {
-      report('Recording a collaboration room load failed', error, room.identity)
-    })
+    const content = room.content
+    if (content?.loadMark !== 'unheld' || !options.loads) return
+    content.loadMark = 'clearing'
+    options.loads.held(room.id).then(
+      () => {
+        content.loadMark = null
+      },
+      (error: unknown) => {
+        content.loadMark = 'unheld'
+        report('Recording a collaboration room load failed', error, room.identity)
+      }
+    )
   }
 
   /** The room's document and log, loaded from the store the first time something needs them. */
@@ -132,13 +139,23 @@ export function createCollaborationRelay(options: CollaborationRelayOptions) {
     if (room.content) return Promise.resolve(room.content)
     const loaded = async () => {
       const marked = await beginRoomLoad(options.loads, room.id)
-      return { ...(await openRoomLog(options.store, room.identity, logLimits)), marked }
+      try {
+        return { ...(await openRoomLog(options.store, room.identity, logLimits)), marked }
+      } catch (error) {
+        // The relay outlived this load, so it does not count toward refusing the room.
+        if (marked) {
+          await options.loads?.failed(room.id).catch((failure: unknown) => {
+            report('Recording a collaboration room load failed', failure, room.identity)
+          })
+        }
+        throw error
+      }
     }
     room.loading ??= loaded().then(
       ({ state, log, marked }) => {
         const content: RoomContent = {
           state,
-          unheld: marked,
+          loadMark: marked ? 'unheld' : null,
           log,
           compactedBytes: state.bytes,
           deletions: 1,

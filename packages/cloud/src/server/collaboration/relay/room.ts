@@ -18,8 +18,12 @@ export type AskedReply = { kind: 'join' } | { kind: 'copy'; deletions: number }
  */
 export type RoomContent = {
   state: RoomState
-  /** Set while the runtime's record marks this load as begun and not yet held (`loads.ts`). */
-  unheld: boolean
+  /**
+   * The runtime's mark of this load (`loads.ts`): `unheld` until the relay handled the room, then
+   * `clearing` while the record clears it, and null once cleared. A failed clear goes back to
+   * `unheld`, so the next message or save tries again.
+   */
+  loadMark: 'unheld' | 'clearing' | null
   log: RoomLog
   /** The room's size when it was loaded or last compacted, which its growth is measured from. */
   compactedBytes: number

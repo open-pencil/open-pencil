@@ -315,6 +315,11 @@ describe('collaboration relay rooms', () => {
       async held(roomId) {
         marks.delete(roomId)
         begun = null
+      },
+      async failed(roomId) {
+        const earlier = marks.get(roomId) ?? 0
+        if (earlier > 1) marks.set(roomId, earlier - 1)
+        else marks.delete(roomId)
       }
     }
     return { record, marks }
@@ -353,5 +358,51 @@ describe('collaboration relay rooms', () => {
     })
     await until(() => marks.size === 0)
     expect(alice.closed).toBeNull()
+  })
+
+  test('takes back a load’s mark when its read failed and the relay outlived it', async () => {
+    const { record, marks } = memoryLoads(1)
+    const { relay: hub, store } = startTestRelay({ loads: record, onError: () => undefined })
+    const load = store.load
+    store.load = () => Promise.reject(new Error('store unavailable'))
+    const alice = await join(hub)
+    alice.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.yjsUpdate,
+      target: null,
+      payload: textUpdate('lost')
+    })
+    // The interrupted load before it still counts; the failed read does not.
+    await until(() => [...marks.values()][0] === 1)
+    store.load = load
+    const bob = await join(hub)
+    bob.send({
+      type: 'message',
+      namespace: COLLAB_ACTIONS.yjsUpdate,
+      target: null,
+      payload: textUpdate('held')
+    })
+    await until(() => marks.size === 0)
+    expect(bob.closed).toBeNull()
+  })
+
+  test('clears a load’s mark on a later message when clearing it failed', async () => {
+    const { record, marks } = memoryLoads(1)
+    const held = record.held
+    let refusals = 1
+    record.held = (roomId) =>
+      refusals-- > 0 ? Promise.reject(new Error('storage unavailable')) : held(roomId)
+    const { relay: hub } = startTestRelay({ loads: record, onError: () => undefined })
+    const alice = await join(hub)
+    for (const text of ['first', 'second']) {
+      alice.send({
+        type: 'message',
+        namespace: COLLAB_ACTIONS.yjsUpdate,
+        target: null,
+        payload: textUpdate(text)
+      })
+      await until(() => refusals <= 0)
+    }
+    await until(() => marks.size === 0)
   })
 })

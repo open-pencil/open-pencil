@@ -16,6 +16,11 @@ export function durableRoomLoads(storage: DurableObjectStorage): RoomLoadRecord 
     },
     async held(roomId) {
       await storage.delete(key(roomId))
+    },
+    async failed(roomId) {
+      const begun = (await storage.get<number>(key(roomId))) ?? 0
+      if (begun > 1) await storage.put(key(roomId), begun - 1)
+      else await storage.delete(key(roomId))
     }
   }
 }
