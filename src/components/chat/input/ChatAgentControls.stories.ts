@@ -111,8 +111,9 @@ const meta = {
         <div data-slot="agent-controls" class="@container flex min-w-0 items-center gap-0.5">
           <ChatAgentModeSelect category="collaboration_mode" />
           <ChatAgentAccess category="mode" />
-          <span class="flex-1" />
-          <ChatAgentModelMenu access="mode" />
+          <div class="@container/model flex min-w-0 flex-1 justify-end">
+            <ChatAgentModelMenu access="mode" />
+          </div>
         </div>
       </div>`
   })

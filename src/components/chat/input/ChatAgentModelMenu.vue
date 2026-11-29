@@ -97,7 +97,7 @@ function chooseProfile(value: AcceptableValue): void {
           data-test-id="chat-agent-model"
         >
           <icon-lucide-bot :class="ui.modelIcon({ levelless: !shownLevel })" aria-hidden="true" />
-          <span :class="ui.model()">{{ profileName }}</span>
+          <span :class="ui.model({ levelless: !shownLevel })">{{ profileName }}</span>
           <span v-if="shownLevel" :class="ui.level()">{{ shownLevel }}</span>
           <icon-lucide-chevron-down :class="ui.chevron()" aria-hidden="true" />
         </button>
