@@ -1,0 +1,72 @@
+import { describe, expect, test } from 'bun:test'
+
+import { summarizeToolCall } from '@/app/shell/permission/tool-call'
+
+describe('summarizeToolCall', () => {
+  test('shows a command with the reason the agent gave', () => {
+    expect(
+      summarizeToolCall({
+        title: 'touch probe.txt',
+        kind: 'execute',
+        content: [{ type: 'content', content: { type: 'text', text: 'Create a probe file' } }],
+        rawInput: { command: 'touch probe.txt', description: 'Create a probe file' }
+      })
+    ).toEqual({
+      subject: { kind: 'command', command: 'touch probe.txt' },
+      reason: 'Create a probe file'
+    })
+  })
+
+  test('names the files an edit changes, from its locations or its input', () => {
+    const fromLocations = summarizeToolCall({
+      kind: 'edit',
+      locations: [{ path: '/a/notes.md' }],
+      rawInput: { file_path: '/a/other.md' }
+    })
+    expect(fromLocations.subject).toEqual({
+      kind: 'files',
+      action: 'change',
+      paths: ['/a/notes.md']
+    })
+    const fromInput = summarizeToolCall({ kind: 'delete', rawInput: { path: '/a/old.md' } })
+    expect(fromInput.subject).toEqual({ kind: 'files', action: 'delete', paths: ['/a/old.md'] })
+  })
+
+  test('shows the page a fetch opens', () => {
+    expect(
+      summarizeToolCall({ kind: 'fetch', rawInput: { url: 'https://example.com' } }).subject
+    ).toEqual({ kind: 'page', url: 'https://example.com' })
+  })
+
+  test('shows a plan as itself, whatever its kind', () => {
+    expect(
+      summarizeToolCall({ kind: 'switch_mode', rawInput: { plan: '1. Draw' } }).subject
+    ).toEqual({ kind: 'plan', plan: '1. Draw' })
+  })
+
+  test('lists any other tool by its fields, leaving the description to the reason', () => {
+    expect(
+      summarizeToolCall({
+        title: 'linear.create_issue',
+        kind: 'other',
+        rawInput: { team: 'Design', labels: ['ui'], description: 'File the spacing bug' }
+      })
+    ).toEqual({
+      subject: {
+        kind: 'tool',
+        fields: [
+          { name: 'team', value: 'Design' },
+          { name: 'labels', value: '["ui"]' }
+        ]
+      },
+      reason: 'File the spacing bug'
+    })
+  })
+
+  test('falls back to the fields when a command or file kind names none', () => {
+    expect(summarizeToolCall({ kind: 'execute', rawInput: {} }).subject).toEqual({
+      kind: 'tool',
+      fields: []
+    })
+  })
+})

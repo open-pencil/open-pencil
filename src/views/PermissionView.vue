@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue'
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import { useLocale, useMessages } from '@open-pencil/vue/i18n'
 
 import { animationsEnabled } from '@/app/shell/motion'
+import { useFitWindowHeight } from '@/app/shell/permission/fit'
 import { usePermissionQuestions } from '@/app/shell/permission/questions'
 import { useAppTheme } from '@/app/shell/theme'
 import PermissionQuestion from '@/components/permission/PermissionQuestion.vue'
 
-const ai = useMessages('ai')
+const t = useMessages('permission')
 const { locale } = useLocale()
 
 useHead({
-  title: () => ai.value.permissionRequestTitle,
+  title: () => t.value.requestTitle,
   htmlAttrs: {
     lang: locale,
     'data-motion': computed(() => (animationsEnabled.value ? 'full' : 'off'))
@@ -24,6 +25,9 @@ useAppTheme()
 const { questions, answer } = usePermissionQuestions()
 const current = computed(() => questions.value[0] ?? null)
 
+const shown = useTemplateRef<InstanceType<typeof PermissionQuestion>>('shown')
+useFitWindowHeight(() => shown.value?.$el)
+
 function answerCurrent(option: string | null) {
   if (current.value) void answer(current.value.id, option)
 }
@@ -32,8 +36,8 @@ function answerCurrent(option: string | null) {
 <template>
   <PermissionQuestion
     v-if="current"
+    ref="shown"
     :key="current.id"
-    class="h-dvh"
     :question="current"
     :waiting="questions.length - 1"
     @answer="answerCurrent"

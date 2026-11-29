@@ -204,14 +204,14 @@ fn show<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.set_focus();
         return;
     }
-    // Room for a tool call's question, its input and the usual three answers stacked; at its
-    // smallest the answers stay in view and the input scrolls (`detail` in
-    // `src/theme/permission.ts`).
+    // The window opens at about a question's height and then fits the one it shows
+    // (`useFitWindowHeight` in `src/app/shell/permission/fit.ts`); at its smallest the answers stay
+    // in view and the rest scrolls.
     let built =
         WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("pages/permission.html".into()))
             .title("OpenPencil")
-            .inner_size(440.0, 420.0)
-            .min_inner_size(360.0, 260.0)
+            .inner_size(460.0, 240.0)
+            .min_inner_size(380.0, 160.0)
             .always_on_top(true)
             .center()
             .focused(true)

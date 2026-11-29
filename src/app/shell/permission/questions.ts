@@ -3,6 +3,8 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import * as v from 'valibot'
 import { onScopeDispose, shallowRef } from 'vue'
 
+import { toolCallSchema } from './schema'
+
 const optionSchema = v.object({ optionId: v.string(), name: v.string(), kind: v.string() })
 
 /**
@@ -15,13 +17,7 @@ const questionSchema = v.variant('kind', [
     id: v.number(),
     kind: v.literal('tool'),
     agent: v.string(),
-    params: v.object({
-      toolCall: v.object({
-        title: v.nullish(v.string()),
-        rawInput: v.optional(v.unknown())
-      }),
-      options: v.array(optionSchema)
-    })
+    params: v.object({ toolCall: toolCallSchema, options: v.array(optionSchema) })
   }),
   v.object({ id: v.number(), kind: v.literal('mode'), agent: v.string(), mode: v.string() }),
   v.object({

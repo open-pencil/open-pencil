@@ -5,21 +5,68 @@ import type { PermissionQuestion as Question } from '@/app/shell/permission/ques
 
 import PermissionQuestion from './PermissionQuestion.vue'
 
-/** An ordinary tool the agent asks to run, shown with its input. */
-const tool: Question = {
+const answers = [
+  { optionId: 'once', name: 'Yes', kind: 'allow_once' },
+  { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
+  { optionId: 'reject', name: 'No', kind: 'reject_once' }
+]
+
+/** A shell command, as Claude Code's adapter reports one: its title is the command. */
+const command: Question = {
   id: 1,
   kind: 'tool',
   agent: 'Claude Code',
   params: {
     toolCall: {
-      title: 'Bash',
-      rawInput: { command: 'ls ~/Designs', description: 'List the designs folder' }
+      title: 'touch op-boundary-probe.txt && ls',
+      kind: 'execute',
+      content: [
+        {
+          type: 'content',
+          content: { type: 'text', text: 'Create an empty probe file and list the directory' }
+        }
+      ],
+      rawInput: {
+        command: 'touch op-boundary-probe.txt && ls',
+        description: 'Create an empty probe file and list the directory'
+      }
     },
-    options: [
-      { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
-      { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
-      { optionId: 'reject', name: 'Reject', kind: 'reject_once' }
-    ]
+    options: answers
+  }
+}
+
+/** A file edit, named by the file it changes. */
+const edit: Question = {
+  id: 5,
+  kind: 'tool',
+  agent: 'Codex',
+  params: {
+    toolCall: {
+      title: 'Edit /Users/me/Designs/notes.md',
+      kind: 'edit',
+      locations: [{ path: '/Users/me/Designs/notes.md' }],
+      rawInput: {
+        file_path: '/Users/me/Designs/notes.md',
+        old_string: 'Draft',
+        new_string: 'Final'
+      }
+    },
+    options: answers.filter((answer) => answer.kind !== 'allow_always')
+  }
+}
+
+/** A tool of no kind the window knows, shown by its input's fields. */
+const other: Question = {
+  id: 6,
+  kind: 'tool',
+  agent: 'Gemini CLI',
+  params: {
+    toolCall: {
+      title: 'linear.create_issue',
+      kind: 'other',
+      rawInput: { team: 'Design', title: 'Card spacing', labels: ['ui', 'bug'] }
+    },
+    options: answers
   }
 }
 
@@ -65,22 +112,26 @@ const meta = {
   render: (args) => ({
     components: { PermissionQuestion },
     setup: () => ({ args }),
-    // The size the permission window opens at.
+    // The permission window's width; its height follows the question.
     template:
-      '<div class="h-105 w-110 overflow-hidden rounded-lg border border-border"><PermissionQuestion v-bind="args" /></div>'
+      '<div class="w-115 overflow-hidden rounded-lg border border-border"><PermissionQuestion v-bind="args" /></div>'
   })
 } satisfies Meta<Args>
 
 export default meta
 
-export const Tool: Story = {
-  args: { question: tool, waiting: 2 },
+export const Command: Story = {
+  args: { question: command, waiting: 2 },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Reject' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'No' }))
     await expect(args.onAnswer).toHaveBeenCalledWith('reject')
   }
 }
+
+export const Edit: Story = { args: { question: edit } }
+
+export const OtherTool: Story = { args: { question: other } }
 
 export const Plan: Story = { args: { question: plan } }
 

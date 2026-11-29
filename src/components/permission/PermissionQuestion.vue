@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { tv } from 'tailwind-variants'
-import * as v from 'valibot'
 import { computed } from 'vue'
 
 import { useMessages } from '@open-pencil/vue/i18n'
 import { acpPermissionOptionTestId, vTestId } from '@open-pencil/vue/testing'
 
 import { ALLOW_MODE, type PermissionQuestion } from '@/app/shell/permission/questions'
+import { summarizeToolCall } from '@/app/shell/permission/tool-call'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import MarkdownContent from '@/components/markdown/MarkdownContent.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -25,30 +25,41 @@ const emit = defineEmits<{
 
 const ui = tv(permissionStyles)()
 const ai = useMessages('ai')
+const t = useMessages('permission')
 
 const toolCall = computed(() => (question.kind === 'tool' ? question.params.toolCall : null))
-const toolName = computed(() => toolCall.value?.title || ai.value.unknownTool)
+const summary = computed(() => (toolCall.value ? summarizeToolCall(toolCall.value) : null))
 
-/** A plan the agent asks to carry out, as Claude Code's leaves Plan mode with, shown as Markdown. */
-const planInputSchema = v.object({ plan: v.pipe(v.string(), v.nonEmpty()) })
-const plan = computed(() => {
-  const input = v.safeParse(planInputSchema, toolCall.value?.rawInput)
-  return input.success ? input.output.plan : null
-})
-
-const toolInput = computed(() => {
-  const raw = toolCall.value?.rawInput
-  if (!raw || plan.value) return null
-  try {
-    return JSON.stringify(raw, null, 2)
-  } catch {
-    return String(raw)
+const toolHeading = computed(() => {
+  if (question.kind !== 'tool' || !summary.value) return ''
+  const agent = question.agent
+  const subject = summary.value.subject
+  switch (subject.kind) {
+    case 'command':
+      return t.value.runCommand({ agent })
+    case 'files':
+      return {
+        change: t.value.changeFile,
+        delete: t.value.deleteFile,
+        read: t.value.readFile
+      }[subject.action]({ agent })
+    case 'page':
+      return t.value.openPage({ agent })
+    default:
+      return t.value.useTool({
+        agent,
+        tool: toolCall.value?.title || ai.value.unknownTool
+      })
   }
 })
 
 const options = computed(() => (question.kind === 'tool' ? question.params.options : []))
-const allowOptions = computed(() => options.value.filter((o) => o.kind.startsWith('allow')))
+// The refusal comes first and the agent's first allowing answer last, as dialogs order Cancel and
+// the main action; its other allowing answers sit between.
 const rejectOptions = computed(() => options.value.filter((o) => o.kind.startsWith('reject')))
+const allowOptions = computed(() => options.value.filter((o) => o.kind.startsWith('allow')))
+const mainOption = computed(() => allowOptions.value[0] ?? null)
+const otherAllowOptions = computed(() => allowOptions.value.slice(1))
 </script>
 
 <template>
@@ -56,79 +67,95 @@ const rejectOptions = computed(() => options.value.filter((o) => o.kind.startsWi
     <div :class="ui.main()">
       <BrandMark variant="app-icon" decorative :class="ui.icon()" />
       <div :class="ui.content()">
-        <template v-if="question.kind === 'tool'">
-          <h1 :class="ui.title()">{{ ai.permissionRequestTitle }}</h1>
-          <p :class="ui.subtitle()">
-            {{ ai.permissionToolRequest({ agent: question.agent, tool: toolName }) }}
-          </p>
-          <div v-if="plan || toolInput" :class="ui.detail()">
-            <MarkdownContent v-if="plan" :content="plan" density="compact" :class="ui.plan()" />
-            <pre v-else :class="ui.input()">{{ toolInput }}</pre>
+        <template v-if="question.kind === 'tool' && summary">
+          <h1 :class="ui.title()">{{ toolHeading }}</h1>
+          <p v-if="summary.reason" :class="ui.subtitle()">{{ summary.reason }}</p>
+          <div v-if="summary.subject.kind === 'plan'" :class="ui.detail()">
+            <MarkdownContent :content="summary.subject.plan" density="compact" :class="ui.plan()" />
           </div>
+          <div v-else-if="summary.subject.kind === 'command'" :class="ui.detail()">
+            <code dir="ltr" :class="ui.code()">{{ summary.subject.command }}</code>
+          </div>
+          <div v-else-if="summary.subject.kind === 'files'" :class="ui.detail()">
+            <code v-for="path in summary.subject.paths" :key="path" dir="ltr" :class="ui.code()">{{
+              path
+            }}</code>
+          </div>
+          <div v-else-if="summary.subject.kind === 'page'" :class="ui.detail()">
+            <code dir="ltr" :class="ui.code()">{{ summary.subject.url }}</code>
+          </div>
+          <dl v-else-if="summary.subject.fields.length > 0" :class="ui.detail()">
+            <div v-for="field in summary.subject.fields" :key="field.name" :class="ui.field()">
+              <dt :class="ui.fieldName()">{{ field.name }}</dt>
+              <dd dir="ltr" :class="ui.fieldValue()">{{ field.value }}</dd>
+            </div>
+          </dl>
         </template>
         <template v-else-if="question.kind === 'file'">
-          <h1 :class="ui.title()">{{ ai.permissionFileTitle }}</h1>
+          <h1 :class="ui.title()">{{ t.fileTitle }}</h1>
           <p :class="ui.subtitle()">
             {{
-              (question.write ? ai.permissionFileWrite : ai.permissionFileRead)({
-                client: question.client || ai.permissionFileSomeAgent,
+              (question.write ? t.fileWrite : t.fileRead)({
+                client: question.client || t.fileSomeAgent,
                 path: question.path
               })
             }}
           </p>
         </template>
-        <template v-else>
-          <h1 :class="ui.title()">{{ ai.permissionModeTitle }}</h1>
+        <template v-else-if="question.kind === 'mode'">
+          <h1 :class="ui.title()">{{ t.modeTitle }}</h1>
           <p :class="ui.subtitle()">
-            {{ ai.permissionModeRequest({ agent: question.agent, mode: question.mode }) }}
+            {{ t.modeRequest({ agent: question.agent, mode: question.mode }) }}
           </p>
         </template>
       </div>
     </div>
 
-    <!-- The agent's first allowing answer leads; its others and the refusal stay quieter. -->
     <footer :class="ui.footer()">
-      <template v-if="question.kind === 'tool'">
-        <AppButton
-          v-for="(option, index) in allowOptions"
-          :key="option.optionId"
-          v-test-id="acpPermissionOptionTestId(option.kind)"
-          :color="index === 0 ? 'primary' : 'neutral'"
-          :variant="index === 0 ? 'solid' : 'outline'"
-          size="md"
-          class="h-auto min-h-8 w-full py-1.5 whitespace-normal text-center"
-          @click="emit('answer', option.optionId)"
-        >
-          {{ option.name }}
-        </AppButton>
-        <AppButton
-          v-for="option in rejectOptions"
-          :key="option.optionId"
-          v-test-id="acpPermissionOptionTestId(option.kind)"
-          size="md"
-          class="h-auto min-h-8 w-full py-1.5 whitespace-normal"
-          @click="emit('answer', option.optionId)"
-        >
-          {{ option.name }}
-        </AppButton>
-      </template>
-      <template v-else>
-        <AppButton
-          color="primary"
-          variant="solid"
-          size="md"
-          class="w-full"
-          @click="emit('answer', ALLOW_MODE)"
-        >
-          {{ question.kind === 'file' ? ai.permissionFileAllow : ai.permissionModeAllow }}
-        </AppButton>
-        <AppButton size="md" class="w-full" @click="emit('answer', null)">
-          {{ question.kind === 'file' ? ai.permissionFileRefuse : ai.permissionModeKeep }}
-        </AppButton>
-      </template>
       <p v-if="waiting > 0" :class="ui.waiting()">
-        {{ ai.permissionMoreWaiting({ count: String(waiting) }) }}
+        {{ t.moreWaiting({ count: String(waiting) }) }}
       </p>
+      <div :class="ui.actions()">
+        <template v-if="question.kind === 'tool'">
+          <AppButton
+            v-for="option in rejectOptions"
+            :key="option.optionId"
+            v-test-id="acpPermissionOptionTestId(option.kind)"
+            color="neutral"
+            variant="ghost"
+            @click="emit('answer', option.optionId)"
+          >
+            {{ option.name }}
+          </AppButton>
+          <AppButton
+            v-for="option in otherAllowOptions"
+            :key="option.optionId"
+            v-test-id="acpPermissionOptionTestId(option.kind)"
+            color="neutral"
+            variant="outline"
+            @click="emit('answer', option.optionId)"
+          >
+            {{ option.name }}
+          </AppButton>
+          <AppButton
+            v-if="mainOption"
+            v-test-id="acpPermissionOptionTestId(mainOption.kind)"
+            color="primary"
+            variant="solid"
+            @click="emit('answer', mainOption.optionId)"
+          >
+            {{ mainOption.name }}
+          </AppButton>
+        </template>
+        <template v-else>
+          <AppButton color="neutral" variant="ghost" @click="emit('answer', null)">
+            {{ question.kind === 'file' ? t.fileRefuse : t.modeKeep }}
+          </AppButton>
+          <AppButton color="primary" variant="solid" @click="emit('answer', ALLOW_MODE)">
+            {{ question.kind === 'file' ? t.fileAllow : t.modeAllow }}
+          </AppButton>
+        </template>
+      </div>
     </footer>
   </div>
 </template>
