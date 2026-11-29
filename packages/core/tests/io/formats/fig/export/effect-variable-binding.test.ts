@@ -2,10 +2,11 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer, patchFigArchive, readStreamBytes } from '@open-pencil/fig'
-import { initCodec, type VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
+import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { multipliedVariable } from '@open-pencil/test-support/fig/variable-expressions'
 
 const SHADOW: Effect = {
   type: 'DROP_SHADOW',
@@ -139,23 +140,6 @@ describe('Figma export of effect variable bindings', () => {
   })
 })
 
-/** A number binding as Figma writes `variable × factor`, the factor first. */
-function multiplied(alias: VariableDataEntry, factor: number): VariableDataEntry {
-  return {
-    dataType: 'EXPRESSION',
-    resolvedDataType: 'FLOAT',
-    value: {
-      expressionValue: {
-        expressionFunction: 'MULTIPLY',
-        expressionArguments: [
-          { dataType: 'FLOAT', resolvedDataType: 'FLOAT', value: { floatValue: factor } },
-          alias
-        ]
-      }
-    }
-  }
-}
-
 /** The cards of `elevation()` saved with their blur and lift written as twice the variable. */
 async function doubledElevation() {
   const exported = Uint8Array.from(await exportFigFile(elevation().graph)).buffer
@@ -166,8 +150,8 @@ async function doubledElevation() {
     ...record,
     effects: record.effects?.map((effect) => ({
       ...effect,
-      radiusVar: effect.radiusVar && multiplied(effect.radiusVar, 2),
-      yVar: effect.yVar && multiplied(effect.yVar, 2)
+      radiusVar: effect.radiusVar && multipliedVariable(effect.radiusVar, 2),
+      yVar: effect.yVar && multipliedVariable(effect.yVar, 2)
     }))
   }))
   const patched = await readStreamBytes(
@@ -240,8 +224,8 @@ describe('Figma effect bindings written as variable × number', () => {
     for (const name of ['Light card', 'Dark card']) {
       expect(effects(name)).toHaveLength(1)
       expect(effects(name)?.[0]).toMatchObject({
-        radiusVar: multiplied(alias, 2),
-        yVar: multiplied(alias, 2)
+        radiusVar: multipliedVariable(alias, 2),
+        yVar: multipliedVariable(alias, 2)
       })
       expect(effects(name)?.[0]).not.toHaveProperty('spreadVar')
     }

@@ -4,11 +4,15 @@ import { createEditor } from '@open-pencil/core'
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { materializeDocument, parseFigBuffer } from '@open-pencil/fig'
 import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
-import { initCodec, type NodeChange, type VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
+import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import {
+  floatVariableAlias,
+  multipliedVariable
+} from '@open-pencil/test-support/fig/variable-expressions'
 
 const COLLECTION = 3
 const VARIABLE = 4
@@ -19,27 +23,9 @@ const FACTOR = 2
 const NESTED_SCALE = 1.5
 const OUTER_SCALE = 2
 
-const VARIABLE_ALIAS: VariableDataEntry = {
-  dataType: 'ALIAS',
-  resolvedDataType: 'FLOAT',
-  value: { alias: { guid: guid(VARIABLE) } }
-}
+const VARIABLE_ALIAS = floatVariableAlias(VARIABLE)
 
-function timesVariable(factor: number): VariableDataEntry {
-  return {
-    dataType: 'EXPRESSION',
-    resolvedDataType: 'FLOAT',
-    value: {
-      expressionValue: {
-        expressionFunction: 'MULTIPLY',
-        expressionArguments: [
-          { dataType: 'FLOAT', resolvedDataType: 'FLOAT', value: { floatValue: factor } },
-          VARIABLE_ALIAS
-        ]
-      }
-    }
-  }
-}
+const timesVariable = (factor: number) => multipliedVariable(VARIABLE_ALIAS, factor)
 
 function shadow(factor: number) {
   return {
@@ -162,9 +148,11 @@ describe.each<NestedEffects>(['own', 'inherited', 'outer override'])(
       const expected = RAISED_VALUE * FACTOR * NESTED_SCALE * OUTER_SCALE
       const card = nestedCard(graph)
       expect(card.effects[0]).toMatchObject({ radius: expected, offset: { x: 0, y: expected } })
-      createEditor({ graph }).updateNodeWithUndo(card.id, {
+      const editor = createEditor({ graph })
+      editor.updateNodeWithUndo(card.id, {
         effects: [{ ...card.effects[0], color: { r: 1, g: 0, b: 0, a: 0.5 } }]
       })
+      editor.dispose()
 
       const saved = parseFigBuffer(Uint8Array.from(await exportFigFile(graph)).buffer)
       const outer = expectDefined(

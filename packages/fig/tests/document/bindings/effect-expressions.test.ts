@@ -6,6 +6,10 @@ import type { NodeChange, VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
+import {
+  floatVariableAlias,
+  multipliedVariable
+} from '@open-pencil/test-support/fig/variable-expressions'
 
 const COLLECTION = 3
 const VARIABLE = 4
@@ -13,29 +17,10 @@ const FLAT = 10
 const RAISED = 11
 const INSTANCE_SCALE = 1.5
 
-const VARIABLE_ALIAS: VariableDataEntry = {
-  dataType: 'ALIAS',
-  resolvedDataType: 'FLOAT',
-  value: { alias: { guid: guid(VARIABLE) } }
-}
+const VARIABLE_ALIAS = floatVariableAlias(VARIABLE)
 
 function timesVariable(factor: number): VariableDataEntry {
-  if (factor === 1) {
-    return VARIABLE_ALIAS
-  }
-  return {
-    dataType: 'EXPRESSION',
-    resolvedDataType: 'FLOAT',
-    value: {
-      expressionValue: {
-        expressionFunction: 'MULTIPLY',
-        expressionArguments: [
-          { dataType: 'FLOAT', resolvedDataType: 'FLOAT', value: { floatValue: factor } },
-          VARIABLE_ALIAS
-        ]
-      }
-    }
-  }
+  return factor === 1 ? VARIABLE_ALIAS : multipliedVariable(VARIABLE_ALIAS, factor)
 }
 
 function shadow(factor: number, length: number) {
