@@ -66,6 +66,8 @@ export function placePenPoint(
 
   const snap = resolveVertexSnap(cursor, vertices, editor)
   if (grid === null) return snap
+  // On one of the path's points: both coordinates are that point's, though only one guide shows.
+  if (vertices.some((vertex) => vertex.x === snap.point.x && vertex.y === snap.point.y)) return snap
   // An axis lined up with one of the path's points keeps that point's coordinate.
   const lined = (axis: 'x' | 'y') =>
     snap.point[axis] !== cursor[axis] || snap.guides.some((guide) => guide.axis === axis)

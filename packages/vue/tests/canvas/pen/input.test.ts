@@ -204,6 +204,16 @@ describe('where a pen point lands', () => {
     expect(placed()).toEqual([[0.3, 0.4]])
   })
 
+  test('on a point of the path, both of its coordinates kept off the grid', () => {
+    setupAtZoom()
+    editor.state.snappingPreferences = { ...editor.state.snappingPreferences, pixelGrid: false }
+    click(0.3, 0.4)
+    click(5.3, 5.4)
+    editor.state.snappingPreferences = { ...editor.state.snappingPreferences, pixelGrid: true }
+    updatePenHover(5.3, 5.4, editor)
+    expect([editor.state.penCursorX, editor.state.penCursorY]).toEqual([5.3, 5.4])
+  })
+
   test('with Shift, on the nearest 15° from the last point, one coordinate on the grid', () => {
     const cases: [number, number, number, number][] = [
       [10, 4, 10.5, 2.813],
