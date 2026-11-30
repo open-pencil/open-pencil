@@ -35,6 +35,29 @@ const command: Question = {
   }
 }
 
+/** A command Claude Code offers a rule for, whose long answer shortens to keep one row. */
+const rule: Question = {
+  id: 7,
+  kind: 'tool',
+  agent: 'Claude Code',
+  params: {
+    toolCall: {
+      title: 'python3 -c "print(6*7)"',
+      kind: 'execute',
+      rawInput: { command: 'python3 -c "print(6*7)"', description: 'Print the result of 6 times 7' }
+    },
+    options: [
+      { optionId: 'allow', name: 'Yes', kind: 'allow_once' },
+      {
+        optionId: 'allow_always',
+        name: 'Yes, and don\'t ask again for python3 -c "print(6*7)" commands',
+        kind: 'allow_always'
+      },
+      { optionId: 'reject', name: 'No', kind: 'reject_once' }
+    ]
+  }
+}
+
 /** A file edit, named by the file it changes. */
 const edit: Question = {
   id: 5,
@@ -129,6 +152,8 @@ export const Command: Story = {
     await expect(args.onAnswer).toHaveBeenCalledWith('reject')
   }
 }
+
+export const LongRule: Story = { args: { question: rule } }
 
 export const Edit: Story = { args: { question: edit } }
 

@@ -15,6 +15,9 @@ export default {
     fieldValue: 'min-w-0 font-mono break-all whitespace-pre-wrap text-surface',
     footer: 'flex min-h-14 shrink-0 items-center gap-2 border-t border-border px-5 py-3',
     waiting: 'text-2xs text-muted',
-    actions: 'ms-auto flex flex-wrap items-center justify-end gap-2'
+    /** One row: a long answer, such as a rule the agent offers to keep, shortens instead. */
+    actions: 'ms-auto flex min-w-0 items-center justify-end gap-2',
+    option: 'min-w-0 shrink',
+    optionLabel: 'min-w-0 truncate'
   }
 } as const

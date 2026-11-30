@@ -10,6 +10,7 @@ import { summarizeToolCall } from '@/app/shell/permission/tool-call'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import MarkdownContent from '@/components/markdown/MarkdownContent.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import Tip from '@/components/ui/overlay/Tip.vue'
 import permissionStyles from '@/theme/permission'
 
 const { question, waiting = 0 } = defineProps<{
@@ -133,9 +134,12 @@ const otherAllowOptions = computed(() => allowOptions.value.slice(1))
             v-test-id="acpPermissionOptionTestId(option.kind)"
             color="neutral"
             variant="outline"
+            :class="ui.option()"
             @click="emit('answer', option.optionId)"
           >
-            {{ option.name }}
+            <Tip as-child truncated :label="option.name">
+              <span :class="ui.optionLabel()">{{ option.name }}</span>
+            </Tip>
           </AppButton>
           <AppButton
             v-if="mainOption"
