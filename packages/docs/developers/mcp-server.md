@@ -54,6 +54,8 @@ This surface does **not** expose structural creation/deletion, arbitrary JavaScr
 npm install -g @open-pencil/mcp
 ```
 
+Or run it without installing: `npx -y @open-pencil/mcp` starts the stdio server. MCP clients that install servers from the [MCP Registry](https://registry.modelcontextprotocol.io) list it as `dev.openpencil/mcp`.
+
 The package is also listed in the [Glama MCP server directory](https://glama.ai/mcp/servers/open-pencil/open-pencil).
 
 ## Stdio (Claude Code, Cursor, etc.)
