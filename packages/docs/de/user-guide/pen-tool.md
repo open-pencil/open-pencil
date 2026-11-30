@@ -1,40 +1,38 @@
 ---
-title: Zeichenstift
-description: Vektorpfade und Bézierkurven mit dem Zeichenstift zeichnen.
+pageClass: guide
+title: Stiftwerkzeug
+description: Mit dem Stift Pfade aus geraden Linien und Kurven zeichnen oder mit dem Bleistift freihändig zeichnen.
 ---
 
-# Zeichenstift
+# Stiftwerkzeug
 
-Der Zeichenstift erstellt Vektorpfade auf Grundlage des mit Figma kompatiblen Vektornetzmodells.
+Der Stift zeichnet einen Pfad Punkt für Punkt: gerade Linien, Kurven oder beides. Der Bleistift zeichnet freihändig, wie auf Papier.
 
-## Aktivieren
+## Einen Pfad zeichnen
 
-Drücken Sie <kbd>P</kbd>.
+1. Drücke <Keys mac="P" other="P" />.
+2. Klicke, um einen Punkt zu setzen. Jeder Klick fügt eine gerade Linie vom letzten Punkt aus hinzu.
+3. Zieh, statt zu klicken, um eine Kurve zu erzeugen. Richtung und Länge des Ziehens bestimmen ihre Form. Halte beim Ziehen <Keys mac="Space" other="Space" /> gedrückt, um den Punkt selbst zu verschieben.
+4. Schließe den Pfad ab:
+   - Klicke auf den ersten Punkt, um ihn zu einer Form zu schließen, die eine Füllung haben kann.
+   - Drücke <Keys mac="Esc" other="Esc" /> oder <Keys mac="Enter" other="Enter" />, um ihn als Linie offen zu lassen.
 
-## Ankerpunkte setzen
+<GuidePair>
 
-- Ein Klick setzt einen Eckpunkt und erzeugt ein gerades Segment.
-- Klicken und Ziehen setzt einen Punkt mit Béziergriffen.
-- Halten Sie während des Ziehens <kbd>Space</kbd> gedrückt, um den Punkt selbst zu verschieben.
+<GuideImage name="pen-tool/drawing" alt="Ein Pfad beim Zeichnen: zwei gesetzte Punkte, eine Kurve mit ihren Griffen und eine Linie bis zum Zeiger" caption="Beim Zeichnen" />
+<GuideImage name="pen-tool/done" alt="Der fertige offene Pfad, ausgewählt" caption="Der fertige Pfad" />
 
-Jeder weitere Punkt ergänzt ein Segment. Eine Vorschau führt vom letzten Punkt zum Mauszeiger.
+</GuidePair>
 
-## Pfad schließen
+Beim Zeichnen nimmt <Keys mac="⌘ Z" other="Ctrl Z" /> den letzten Punkt zurück. Um einen Pfad später zu ändern, [bearbeite seine Punkte](./vector-edit).
 
-Klicken Sie auf den ersten Punkt. Ein geschlossener Pfad kann eine Füllung besitzen.
+## Freihändig zeichnen
 
-## Offener Pfad
+Drücke <Keys mac="⇧ P" other="Shift P" /> oder wähle im Menü des Stifts in der Werkzeugleiste **Bleistift** und zieh.
 
-<kbd>Escape</kbd> beendet den Pfad, ohne ihn zu schließen. Offene Pfade werden nur über ihre Kontur dargestellt.
-
-## Vektornetze
-
-OpenPencil speichert Vektoren als Vektornetze statt als einfache Punktlisten. Dadurch sind verzweigte Strukturen möglich und die Geometrie kann ohne Umwandlung im `.fig`-Format gespeichert werden.
-
-## Im Bearbeitungsmodus fortsetzen
-
-- Klick auf den Endpunkt eines offenen Pfads setzt das Zeichnen fort.
-- Klick auf ein Segment fügt einen Punkt ein.
-- <kbd>Option</kbd>/<kbd>Alt</kbd> + Klick entfernt einen Punkt, sofern die Struktur dies erlaubt.
-
-Weitere Informationen: [Vektoren bearbeiten](./vector-edit).
+- Jeder Strich wird zu einem eigenen Pfad, geglättet zu Kurven, die du wie jeden anderen Pfad bearbeiten kannst. Der Bleistift bleibt für den nächsten Strich aktiv.
+- Halte <Keys mac="⇧" other="Shift" /> gedrückt, um vom Ansatzpunkt aus gerade waagerecht oder senkrecht zu zeichnen.
+- Beende einen Strich dort, wo er begonnen hat, um ihn zu einer Form zu schließen.
+- Zoome hinein, um mehr Details zu behalten: Die Kurve folgt deiner Hand bis auf wenige Bildschirmpixel genau.
+- Ein Strich landet in dem Rahmen, der ihn vollständig enthält, sonst auf der Seite.
+- Die Farbe eines neuen Strichs hebt sich von dem ab, worauf er gezeichnet wird. Änderst du die Kontur des zuletzt gezeichneten Strichs, behalten die nächsten diesen Stil.

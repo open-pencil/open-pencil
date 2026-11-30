@@ -1,49 +1,102 @@
 ---
-title: Automatische Anordnung
-description: Flexbox und CSS Grid mit Richtung, Abstand, Innenabstand, Ausrichtung und Größenmodi.
+pageClass: guide
+title: Auto-Layout
+description: Rahmen bauen, die ihre Ebenen anordnen und mit dem Inhalt mitwachsen.
 ---
 
-# Automatische Anordnung
+# Auto-Layout
 
-Die automatische Anordnung verteilt untergeordnete Objekte innerhalb eines Rahmens. Verfügbar sind Flexbox mit horizontalem oder vertikalem Verlauf und Grid mit Zeilen, Spalten und einstellbaren Spuren.
+Mit Auto-Layout ordnet ein Rahmen die Ebenen in ihm selbst an. Bearbeitest du einen Text, fügst eine Zeile hinzu oder blendest eine Ebene aus, rückt alles andere passend nach. Nutze es für Buttons, Listen, Karten und ganze Screens.
 
-## Aktivieren
+<GuidePair>
 
-- Rahmen auswählen und <kbd>⇧</kbd><kbd>A</kbd> drücken.
-- Mehrere freie Objekte auswählen und denselben Kurzbefehl verwenden, um sie in einen neuen Rahmen einzuschließen.
+<GuideImage name="auto-layout/before" alt="Eine Playlist-Karte mit zwei Songs" caption="Zwei Songs" />
+<GuideImage name="auto-layout/after" alt="Eine höhere Playlist-Karte mit drei Songs" caption="Füg einen hinzu, und die Karte wächst mit" />
 
-OpenPencil sortiert die Objekte zunächst nach ihrer sichtbaren Position.
+</GuidePair>
 
-## Richtung
+## Auto-Layout hinzufügen
 
-- **Horizontal:** von links nach rechts.
-- **Vertikal:** von oben nach unten.
-- **Umbruch:** bei Platzmangel eine weitere Zeile oder Spalte.
+1. Wähle einen Rahmen aus oder die Ebenen, die du anordnen willst.
+2. Drücke <Keys mac="⇧ A" other="Shift A" />.
 
-## Abstände
+Ein Rahmen beginnt, seine Ebenen anzuordnen. Lose Ebenen werden in einen neuen Rahmen gepackt. Drückst du auf dem Rahmen noch einmal <Keys mac="⇧ A" other="Shift A" />, schaltest du Auto-Layout wieder aus.
 
-Der Abstand bestimmt den Raum zwischen benachbarten Objekten. Der Innenabstand bestimmt den Raum zwischen Rahmenrand und Inhalt und kann gemeinsam oder pro Seite eingestellt werden.
+## Den Rahmen einrichten
 
-## Ausrichtung
+Wähle den Rahmen aus und suche im Design-Panel nach **Auto-Layout**.
 
-Entlang der Hauptachse sind Anfang, Mitte, Ende und gleichmäßige Verteilung verfügbar. Auf der Querachse stehen Anfang, Mitte, Ende und Strecken zur Verfügung.
+<GuideLegend>
 
-## Größenmodi
+<GuideImage name="auto-layout/panel" alt="Die Auto-Layout-Einstellungen mit sechs nummerierten Bedienelementen" />
 
-- **Fest:** verwendet die eingestellte Breite oder Höhe.
-- **Füllen:** belegt den verfügbaren Raum.
-- **Inhalt:** richtet die Größe am Inhalt aus.
+1. **Fluss** ordnet Ebenen frei, vertikal, horizontal oder in einem Raster an.
+2. **Layout umbrechen** schiebt Ebenen in eine neue Zeile, wenn der Platz nicht reicht.
+3. **Sizing** legt fest, wie sich Breite und Höhe des Rahmens verhalten.
+4. **Ausrichtung** platziert die Ebenen im Rahmen. Klicke auf einen Punkt.
+5. **Abstand** ist der Platz zwischen den Ebenen. Wähle in seinem Menü **Automatisch**, um sie gleichmäßig zu verteilen.
+6. **Padding** ist der Innenabstand zu den Rändern des Rahmens. Mit dem Button daneben legst du jede Seite einzeln fest.
 
-Die erste tatsächliche Änderung einer Breite oder Höhe schaltet nur diese Achse auf „Fest“. Der Fokus eines Feldes allein verändert den Modus nicht.
+</GuideLegend>
 
-## CSS Grid
+## Abstände auf der Arbeitsfläche ändern
 
-Grid ordnet Objekte in Zeilen und Spalten mit festen, proportionalen oder inhaltsabhängigen Spurgrößen an. Zeilen- und Spaltenabstände können getrennt eingestellt werden. Startzeile, Startspalte und Zellenspanne lassen sich für jedes Objekt festlegen.
+Wähle den Rahmen aus und zeige auf einen Abstand oder einen Rand, um seine Größe zu sehen. Doppelklicke darauf, klicke dann auf den angezeigten Wert und gib einen neuen ein.
 
-Grid wird als JSX mit Tailwind-Klassen exportiert, zum Beispiel `grid grid-cols-3`, `gap-x-4 gap-y-2` und `col-start-2 row-span-2`.
+## Festlegen, wie Ebenen ihre Größe ändern
 
-## Hinweise
+Wähle eine Ebene aus und öffne dann das Menü in ihrem Feld **W** oder **H**.
 
-- Verschachtelte Rahmen eignen sich für komplexe anpassungsfähige Anordnungen.
-- „Füllen“ entspricht in vielen Fällen `flex-grow: 1`.
-- Grid eignet sich für Übersichten, Galerien, Formulare und andere zweidimensionale Strukturen.
+<GuideLegend>
+
+<GuideImage name="auto-layout/sizing" alt="Das geöffnete Breitenmenü mit Fest, An Inhalt anpassen und Füllen" />
+
+- **Fest** behält die Größe, die du eingestellt hast.
+- **An Inhalt anpassen** passt sich dem Inhalt an.
+- **Füllen** nimmt den verfügbaren Platz im übergeordneten Rahmen ein.
+
+</GuideLegend>
+
+Probiere für eine Listenzeile **Füllen** für die Breite und **An Inhalt anpassen** für die Höhe. Im selben Menü fügst du auch Mindest- und Höchstgrößen hinzu.
+
+## Ebenen neu anordnen
+
+Zieh eine Ebene an eine neue Stelle im Rahmen. Die blaue Linie zeigt, wo sie landet.
+
+<GuidePair>
+
+<GuideImage name="auto-layout/drag" alt="Der Zeiger zieht Low Tide, eine blaue Linie über Paper Lanterns" caption="Low Tide nach oben ziehen" />
+<GuideImage name="auto-layout/drop" alt="Low Tide zwischen Slow Morning und Paper Lanterns" caption="Loslassen, und es rückt an seinen Platz" />
+
+</GuidePair>
+
+## Ebenen umbrechen
+
+Schalte **Layout umbrechen** für Inhalte wie Tags ein, bei denen sich die Anzahl der Elemente ändert. Ein zweites Abstandsfeld legt den Platz zwischen den Zeilen fest.
+
+<GuideImage name="auto-layout/wrap" alt="Sieben Tags, die über drei Zeilen fließen" />
+
+## Ein Raster bauen
+
+<GuideLegend>
+
+<GuideImage name="auto-layout/grid-panel" alt="Spalten- und Zeileneinstellungen für ein Raster" />
+
+1. Wähle den Rahmen aus und wähle unter **Fluss** die Option **Raster**.
+2. Füge mit **+** neben **Spalten** und **Zeilen** Spuren hinzu.
+3. Wähle **Füllen (fr)** für Spuren, die sich den Platz teilen, oder **Fest (px)** für eine feste Größe.
+4. Lege unten die Abstände zwischen Spalten und Zeilen fest.
+
+</GuideLegend>
+
+<GuideImage name="auto-layout/grid" alt="Sechs Albumcover in drei Spalten und zwei Zeilen" />
+
+## Eine Ebene frei platzieren
+
+Manche Ebenen, etwa ein Badge in einer Ecke, sollen nicht mit dem Rest angeordnet werden.
+
+1. Wähle die Ebene aus.
+2. Klicke neben **Position** auf **Auto-Layout ignorieren**.
+3. Zieh sie an eine beliebige Stelle im Rahmen.
+
+Du kannst beim Ziehen auch <Keys mac="⌃" other="Ctrl" /> gedrückt halten. Die Ebene landet dann im Rahmen unter dem Zeiger.

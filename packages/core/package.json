@@ -135,6 +135,11 @@
       "import": "./dist/io/formats/html/layers.js",
       "default": "./dist/io/formats/html/layers.js"
     },
+    "./io/formats/html/naming": {
+      "types": "./dist/io/formats/html/naming.d.ts",
+      "import": "./dist/io/formats/html/naming.js",
+      "default": "./dist/io/formats/html/naming.js"
+    },
     "./io/formats/raster": {
       "types": "./dist/io/formats/raster/index.d.ts",
       "import": "./dist/io/formats/raster/index.js",
@@ -164,6 +169,11 @@
       "types": "./dist/constants.d.ts",
       "import": "./dist/constants.js",
       "default": "./dist/constants.js"
+    },
+    "./present": {
+      "types": "./dist/present/index.d.ts",
+      "import": "./dist/present/index.js",
+      "default": "./dist/present/index.js"
     },
     "./xpath": {
       "types": "./dist/xpath.d.ts",

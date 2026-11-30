@@ -5,6 +5,7 @@ import { idOf, parentIdOf, type SourceIndex } from '../instance-overrides/source
 import { isComponentSetRecord } from '../node-change/convert'
 import { componentDependencies, slotContentDependencies } from './component/dependencies'
 import { createResourceResolver } from './resource-reference'
+import { shaderDependencies } from './shaders'
 import { styleDependencies } from './style-dependencies'
 
 export interface SceneDependencyClosure {
@@ -54,6 +55,11 @@ function collectAncestors(
       parent = parentIdOf(node)
     }
   }
+}
+
+/** A style Figma deleted: it keeps the record, but no longer lists or applies the style. */
+export function isDeletedStyle(record: NodeChange): boolean {
+  return !!record.styleType && record.isSoftDeleted === true
 }
 
 /** Plan reachability without deleting records or expanding unrelated internal siblings. */
@@ -123,6 +129,8 @@ export function collectSceneDependencies(
       else missingIds.add(id)
       continue
     }
+    // Figma keeps a deleted style's record for the layers that used it, which show detached.
+    if (isDeletedStyle(node)) continue
     contentIds.add(id)
     const record = whole(node)
     const components = componentDependencies(record, resolveReference, (key) =>
@@ -139,6 +147,7 @@ export function collectSceneDependencies(
     for (const dependency of [
       setVariants(node),
       styleDependencies(record, resolveReference, availableIds),
+      shaderDependencies(record, resolveReference, availableIds),
       components,
       slotContent
     ])

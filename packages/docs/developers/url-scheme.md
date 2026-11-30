@@ -1,6 +1,6 @@
 ---
 title: URL scheme
-description: Link a published page straight to a layer, with openpencil:// for the desktop app and ?file= for the web app.
+description: Link a published page straight to a layer, with openpencil:// for the desktop app and ?file= for the web app, or embed the web app with ?embedder=.
 ---
 
 # URL scheme
@@ -28,3 +28,30 @@ Here `file` is an absolute `https:` URL ending in `.pen` or `.fig` — the web a
 The browser fetches the file cross-origin, so the host must allow it: `raw.githubusercontent.com` sends `Access-Control-Allow-Origin: *` and works. The request carries no credentials and refuses to follow redirects, which keeps an `https:` link from being bounced to a plaintext one — a `https://github.com/<owner>/<repo>/raw/...` URL redirects to `raw.githubusercontent.com` and is therefore refused, so link to the raw host directly. `file` and `node` are stripped from the address bar through the router as soon as they are read — before the fetch, and also when the link was refused — so a reload does not re-open the document, and neither a copied URL nor a later in-app navigation carries the link payload. A linked document is capped at 256 MiB: the body is counted as it streams in, not trusted from `Content-Length`, and the request is aborted the moment it goes over, with the link reporting that the file exceeds 256 MiB. A deployment that serves the app under a Content-Security-Policy must allow the linked host in `connect-src`, otherwise the fetch is blocked and the link reports that it could not open the file.
 
 On macOS the scheme belongs to the installed app bundle, so links reach an installed build and not a `tauri dev` process. On Windows and Linux the link arrives through the deep-link plugin, including when the app is not running yet: the link is queued at startup and handled once the editor is ready; on Linux the bundled desktop entry passes the link through `%U`.
+
+## Embedding the web app
+
+A page that frames the web app can open a document in it and keep the file itself, through [`@open-pencil/embed`](https://github.com/open-pencil/open-pencil/tree/master/packages/embed). OpenPencil Cloud's editor pages refuse framing, so this works with a build of the web app you serve yourself, such as the `dist/` of `bun run build`. `embedOpenPencil` puts the frame in place of an element, names the page's origin in the frame's address as `embedder`, and resolves once the frame answers:
+
+```ts
+import { embedOpenPencil } from '@open-pencil/embed'
+
+const editor = await embedOpenPencil('#editor', 'https://design.example.com/', {
+  save: async ({ file }) => {
+    const response = await fetch('/designs/42', { method: 'PUT', body: file })
+    if (!response.ok) throw new Error(`The design was not stored (${response.status})`)
+    return {}
+  }
+})
+
+await editor.open(file, { save: true })
+editor.on('edited', ({ edited }) => showUnsavedBadge(edited))
+```
+
+A page with a frame of its own connects with `connectOpenPencil(iframe, { save })` instead, with `?embedder=<its origin>` in the frame's address.
+
+`embedder` must be an `http:` or `https:` origin with nothing after it; anything else, including `*`, is ignored. The app then reads messages only from its parent frame and only from that origin, and posts only to that origin.
+
+`open(file, { save: true })` opens the file in a tab and makes the page its home: saving it, from the menu, the keyboard, autosave, or before the tab closes, calls the page's `save` with a `.fig` file, and the document counts as saved only once `save` returns. A `save` that throws leaves the document unsaved, and the person is told the save failed. Without `save: true` the document saves as a file opened in the browser does. `export()` answers the open document as a `.fig` file and counts it saved, as a download does. The app says `edited` each time the document's edits become, or stop being, unsaved.
+
+A Cloud embed (`/embed/share/<id>` and `/embed/community/<id>`) with `?embedder=` speaks the same protocol: `connectOpenPencil` connects to it, it says `opened` once its document shows, and it refuses `open` and `export`, since it only shows the document.

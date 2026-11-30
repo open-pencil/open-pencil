@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
@@ -58,13 +59,36 @@ async function filesUnder(root: string, directory: string): Promise<string[]> {
     .map((entry) => relative(root, join(entry.parentPath, entry.name)))
 }
 
+/**
+ * Files git ignores under the input folders, such as a catalog a package build writes into its
+ * `src`: a deploy fingerprints its checkout before building and again while building, and the two
+ * must agree. Outside a repository nothing is ignored.
+ */
+function ignoredFiles(root: string, directories: readonly string[]): Set<string> {
+  try {
+    const output = execFileSync(
+      'git',
+      ['ls-files', '--others', '--ignored', '--exclude-standard', '-z', '--', ...directories],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
+    )
+    return new Set(output.split('\0').filter((path) => path.length > 0))
+  } catch {
+    return new Set()
+  }
+}
+
 /** Changes whenever an input changes, so changed stages get new poster URLs. */
 export async function landingPosterFingerprint(
   root: string,
   inputs = LANDING_POSTER_INPUTS
 ): Promise<string> {
   const listed = await Promise.all(inputs.directories.map((dir) => filesUnder(root, dir)))
-  const paths = [...listed.flat(), ...inputs.files].sort()
+  const ignored = ignoredFiles(root, inputs.directories)
+  // Git lists paths with `/`; the walk gives the platform's separator, a backslash on Windows.
+  const paths = [
+    ...listed.flat().filter((path) => !ignored.has(path.replaceAll('\\', '/'))),
+    ...inputs.files
+  ].sort()
   const hash = createHash('sha256')
   for (const path of paths) {
     hash

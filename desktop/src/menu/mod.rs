@@ -34,7 +34,7 @@ struct MenuEntry {
     /// A feature the frontend turns on before the item shows (`set_native_menu_features`).
     feature: Option<String>,
     #[serde(default)]
-    sub: Vec<MenuEntry>,
+    sub: Vec<Self>,
 }
 
 /// What the schema menu is built from besides the schema: recent files, enabled features, the

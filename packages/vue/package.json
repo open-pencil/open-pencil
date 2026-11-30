@@ -59,6 +59,11 @@
       "import": "./dist/controls/appearance/index.js",
       "default": "./dist/controls/appearance/index.js"
     },
+    "./controls/motion": {
+      "types": "./dist/controls/motion/index.d.ts",
+      "import": "./dist/controls/motion/index.js",
+      "default": "./dist/controls/motion/index.js"
+    },
     "./controls/behaviour": {
       "types": "./dist/controls/behaviour/index.d.ts",
       "import": "./dist/controls/behaviour/index.js",
@@ -489,7 +494,7 @@
     "es-toolkit": "^1.52.0",
     "fuse.js": "^7.5.0",
     "nanostores": "^1.5.4",
-    "reka-ui": "^2.10.5",
+    "reka-ui": "^2.12.0",
     "shaders": "4.0.4",
     "valibot": "^1.5.0"
   },

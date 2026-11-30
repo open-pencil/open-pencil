@@ -40,6 +40,12 @@ export function copyFill<T extends Fill>(f: T): T {
   if (f.filters) copy.filters = { ...f.filters }
   if (f.patternSpacing) copy.patternSpacing = { ...f.patternSpacing }
   if (f.noiseSize) copy.noiseSize = { ...f.noiseSize }
+  if (f.customEffectAssetRef) {
+    copy.customEffectAssetRef = { ...f.customEffectAssetRef }
+  }
+  if (f.componentPropAssignments) {
+    copy.componentPropAssignments = structuredClone(f.componentPropAssignments)
+  }
   return copy
 }
 
@@ -365,6 +371,8 @@ export function cloneNodeProps(
     textPathBox: src.textPathBox ? { ...src.textPathBox } : null,
     gridPosition: src.gridPosition ? { ...src.gridPosition } : null,
     targetAspectRatio: src.targetAspectRatio ? { ...src.targetAspectRatio } : null,
+    slide: structuredClone(src.slide),
+    animation: structuredClone(src.animation),
     connectorStart: src.connectorStart ? copyConnectorEndpoint(src.connectorStart) : null,
     connectorEnd: src.connectorEnd ? copyConnectorEndpoint(src.connectorEnd) : null,
     connectorControlPoints: structuredClone(src.connectorControlPoints),
