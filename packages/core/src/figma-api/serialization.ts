@@ -69,8 +69,8 @@ export function nodeProxyToJSON(
     width: n.width,
     height: n.height
   }
-  if (n.fills.length > 0) obj.fills = figmaFills(n)
-  if (n.strokes.length > 0) obj.strokes = figmaStrokes(n)
+  if (n.fills.length > 0) obj.fills = figmaFills(n, graph)
+  if (n.strokes.length > 0) obj.strokes = figmaStrokes(n, graph)
   if (n.effects.length > 0) obj.effects = n.effects
   if (n.opacity !== 1) obj.opacity = n.opacity
   if (n.cornerRadius > 0) obj.cornerRadius = n.cornerRadius

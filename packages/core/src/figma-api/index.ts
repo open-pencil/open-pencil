@@ -375,16 +375,18 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
   }
 
   /**
-   * The shaders a script can apply: OpenPencil's own, the `shaders` library's components, as
-   * `openpencil.<Type>`. Each is ready to apply once this or `importShaderById` has loaded them.
+   * The shaders a script can apply: Figma's whose definitions the document holds, by their library
+   * key and version, and OpenPencil's own, the `shaders` library's components, as
+   * `openpencil.<Type>`. OpenPencil's are ready to apply once this or `importShaderById` has loaded
+   * them.
    */
   listAvailableShaders(): Promise<FigmaShader[]> {
-    return listAvailableShaders()
+    return listAvailableShaders(this.#graph)
   }
 
   /** The shader `id` names, loaded so a paint or effect can apply it, as Figma imports one. */
   importShaderById(id: string): Promise<FigmaShader> {
-    return importShaderById(id)
+    return importShaderById(this.#graph, id)
   }
 
   /** Loads every page's layers, one page after another, as Figma does in dynamic-page mode. */

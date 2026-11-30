@@ -61,7 +61,7 @@ describe('a shader paint', () => {
     assign(rectangle, 'fills', [
       { type: 'SHADER', id: 'openpencil.Aurora', properties: { speed: 2 }, opacity: 0.5 }
     ])
-    expect(rectangle.fills).toEqual([
+    expect(rectangle.fills).toMatchObject([
       {
         type: 'SHADER',
         id: 'openpencil.Aurora',
@@ -71,6 +71,11 @@ describe('a shader paint', () => {
         blendMode: 'NORMAL'
       }
     ])
+    // Figma reads what each of a shader's properties is beside their values.
+    expect(Reflect.get(rectangle.fills[0], 'propertyMetadata').colorA).toMatchObject({
+      type: 'COLOR',
+      defaultValue: '#a533f8'
+    })
     const [paint] = node().fills
     expect(paint.type).toBe('IMAGE')
     expect(shaderOfPaint(node(), paint)?.preset).toEqual({
@@ -149,7 +154,7 @@ describe('a shader effect', () => {
     assign(rectangle, 'effects', [
       { type: 'SHADER', id: 'openpencil.WaveDistortion', visible: true, properties: { speed: 2 } }
     ])
-    expect(rectangle.effects).toEqual([
+    expect(rectangle.effects).toMatchObject([
       { type: 'SHADER', id: 'openpencil.WaveDistortion', visible: true, properties: { speed: 2 } }
     ])
     const [effect] = node().effects

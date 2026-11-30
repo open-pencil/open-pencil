@@ -8,8 +8,7 @@ import type {
   GradientTransform,
   ImageFilters as SceneImageFilters,
   ImageScaleMode,
-  SceneGraph,
-  SceneNode
+  SceneGraph
 } from '@open-pencil/scene-graph'
 import { BLACK } from '@open-pencil/scene-graph/constants'
 import {
@@ -22,7 +21,7 @@ import { regionFills } from '@open-pencil/scene-graph/vector-network'
 import { invalid, parseFigma } from '#core/figma-api/validation'
 
 import { BLEND_MODES } from './effects'
-import { sceneShaderPaint, type FigmaShaderPaint, type ShaderWrites } from './shaders'
+import { sceneShaderPaint, type FigmaShaderPaint, type ShaderPaintTarget } from './shaders'
 import type { FigmaTransform } from './types'
 import { variableAlias, type FigmaVariableAlias } from './variables/values'
 
@@ -288,13 +287,6 @@ function figmaFilters(filters: SceneImageFilters | undefined): ImageFilters {
   return mapValues(UNADJUSTED_FILTERS, (unadjusted, slider) => filters?.[slider] ?? unadjusted)
 }
 
-/** The layer a list of paints is set on, whose shader paints the new ones may take the place of. */
-export interface ShaderPaintTarget {
-  node: SceneNode
-  paints: readonly Fill[]
-  writes: ShaderWrites
-}
-
 function sceneFill(paint: ParsedPaint, site: PaintSite, shaders?: ShaderPaintTarget): Fill {
   const base = {
     visible: paint.visible ?? true,
@@ -311,9 +303,8 @@ function sceneFill(paint: ParsedPaint, site: PaintSite, shaders?: ShaderPaintTar
     return sceneShaderPaint(
       paint,
       base,
-      { index: site.index, method: site.method, kind: 'fill' },
-      shaders,
-      shaders.writes
+      { index: site.index, method: site.method, kind: 'fill', property: site.property },
+      shaders
     )
   }
   if (paint.type === 'SOLID') {
@@ -485,6 +476,12 @@ export function toFigmaPaint(paint: Fill, variableId?: string): FigmaPaint {
   }
   if (type === 'IMAGE' || type === 'VIDEO') return figmaMediaPaint(paint, type, base)
   if (type === 'PATTERN') return figmaPatternPaint(paint, base)
+  // A text range's Figma shader reads by its id alone, as Figma reads one; the layer's own read
+  // with their properties (`figmaFills`).
+  if (type === 'CUSTOM' && paint.customEffectAssetRef) {
+    const { key, version } = paint.customEffectAssetRef
+    return { type: 'SHADER', ...base, id: version === undefined ? key : `${key}/${version}` }
+  }
   if (type === 'NOISE' || type === 'CUSTOM') return openPencilPaint(paint, type)
   return {
     type,

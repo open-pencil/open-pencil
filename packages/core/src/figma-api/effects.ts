@@ -317,8 +317,7 @@ export function parseFigmaEffects(value: unknown, shaders?: ShaderEffectTarget):
     return sceneShaderEffect(
       { id: shader.id, properties, visible: shader.visible },
       { index, method, kind: 'effect' },
-      shaders.node,
-      shaders.writes
+      shaders
     )
   })
   return firstTextureOnly(scene)

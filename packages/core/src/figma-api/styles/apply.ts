@@ -81,7 +81,7 @@ export function bindStylePaints(
   if ((kind !== 'fill' && kind !== 'stroke') || !styleId) return
   const style = graph.getSharedStyleNode(styleId, 'FILL')
   if (!style) return
-  setPaintBindings(graph, node, kind === 'fill' ? 'fills' : 'strokes', figmaFills(style))
+  setPaintBindings(graph, node, kind === 'fill' ? 'fills' : 'strokes', figmaFills(style, graph))
 }
 
 /**
@@ -97,7 +97,7 @@ export function bindStyleEffects(
   if (kind !== 'effect' || !styleId) return
   const style = graph.getSharedStyleNode(styleId, 'EFFECT')
   if (!style) return
-  setEffectBindings(graph, node, figmaEffects(style))
+  setEffectBindings(graph, node, figmaEffects(style, graph))
 }
 
 /** Binds `node` to the variables the style it now uses binds, for each kind that binds any. */

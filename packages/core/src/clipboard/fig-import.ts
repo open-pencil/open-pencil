@@ -8,7 +8,7 @@ import {
   prepareGraphTransfer
 } from '@open-pencil/scene-graph/transfer'
 
-import { heldShaderAssets, shaderAssetKey } from './shader-definitions'
+import { heldShaderAssets, shaderAssetKey } from '#core/shaders/figma'
 
 /** Interpret in isolation before any destination mutation. */
 export function prepareClipboardImport(

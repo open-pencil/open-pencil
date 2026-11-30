@@ -132,7 +132,7 @@ const RANGE_SETTERS: Record<string, RangeSetter> = {
     return style
   },
   setRangeFills: (method, node, _start, _end, value, graph) => ({
-    fills: withVideoPosters(fillsFromPaints(method, value), graph, [
+    fills: withVideoPosters(fillsFromPaints(method, value, graph), graph, [
       ...node.styleRuns.flatMap((run) => run.style.fills ?? []),
       ...node.fills
     ])

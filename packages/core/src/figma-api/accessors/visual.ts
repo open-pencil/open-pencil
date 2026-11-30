@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
 import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
 import { readShaderPaints, withShaderPaints } from '@open-pencil/scene-graph/shaders'
 import { independentCornerChanges } from '@open-pencil/scene-graph/variables'
@@ -30,12 +30,7 @@ import {
   type FigmaPaint
 } from '#core/figma-api/paints'
 import { finiteNumber } from '#core/figma-api/schema'
-import {
-  figmaShaderEffect,
-  figmaShaderPaint,
-  type FigmaShaderEffect,
-  type ShaderWrites
-} from '#core/figma-api/shaders'
+import { shaderReader, type FigmaShaderEffect, type ShaderWrites } from '#core/figma-api/shaders'
 import { getTextStyle } from '#core/figma-api/text/style'
 import {
   effectBindings,
@@ -50,18 +45,20 @@ import { textStyleChanges } from '#core/text/character/style'
  * bound paint reads as it stores its color and opacity, which its variable writes into it when it
  * binds and whenever the color it gives the layer changes, as in Figma.
  */
-export function figmaFills(node: SceneNode): FigmaPaint[] {
+export function figmaFills(node: SceneNode, graph: SceneGraph): FigmaPaint[] {
   const bound = paintBindings(node, 'fills')
+  const shaders = shaderReader(graph)
   return node.fills.map(
-    (fill, index) => figmaShaderPaint(node, fill) ?? toFigmaPaint(fill, bound.get(index))
+    (fill, index) => shaders.paint(node, fill) ?? toFigmaPaint(fill, bound.get(index))
   )
 }
 
 /** `node`'s strokes as Figma's plugin API reads them, as {@link figmaFills} reads fills. */
-export function figmaStrokes(node: SceneNode): FigmaPaint[] {
+export function figmaStrokes(node: SceneNode, graph: SceneGraph): FigmaPaint[] {
   const bound = paintBindings(node, 'strokes')
+  const shaders = shaderReader(graph)
   return node.strokes.map(
-    (stroke, index) => figmaShaderPaint(node, stroke) ?? toFigmaPaint(stroke, bound.get(index))
+    (stroke, index) => shaders.paint(node, stroke) ?? toFigmaPaint(stroke, bound.get(index))
   )
 }
 
@@ -70,12 +67,16 @@ export function figmaStrokes(node: SceneNode): FigmaPaint[] {
  * Bound values are read as the layer holds them, as bound sizes are: resolving bindings keeps them
  * current, and a layer scaled outside an instance keeps its scaled values until then, as in Figma.
  */
-export function figmaEffects(node: SceneNode): (FigmaEffect | FigmaShaderEffect)[] {
+export function figmaEffects(
+  node: SceneNode,
+  graph: SceneGraph
+): (FigmaEffect | FigmaShaderEffect)[] {
   const bound = effectBindings(node)
+  const shaders = shaderReader(graph)
   return node.effects.flatMap((effect, index): (FigmaEffect | FigmaShaderEffect)[] => {
     if (effect.type !== 'SHADER') return [toFigmaEffect(effect, bound.get(index))]
-    // A Shader effect whose preset is gone draws nothing and reads as nothing.
-    const shader = figmaShaderEffect(node, effect)
+    // A Shader effect whose preset or definition is gone draws nothing and reads as nothing.
+    const shader = shaders.effect(node, effect)
     return shader ? [shader] : []
   })
 }
@@ -102,7 +103,7 @@ function setFills(
   method: string
 ): void {
   const node = raw(target, internals)
-  const writes: ShaderWrites = { shaders: [] }
+  const writes: ShaderWrites = { graph: graphOf(target), shaders: [] }
   const fills = withVideoPosters(
     parseFigmaPaints(value, method, 'fills', { node, paints: node.fills, writes }),
     graphOf(target),
@@ -126,7 +127,7 @@ function setStrokes(
   const ownerNode = raw(owner, internals)
   const geometry = newStrokeGeometry(ownerNode)
   const { dashPattern, strokes: previous } = ownerNode
-  const writes: ShaderWrites = { shaders: [] }
+  const writes: ShaderWrites = { graph: graphOf(target), shaders: [] }
   const parsed = withVideoPosters(
     parseFigmaPaints(value, method, 'strokes', { node: ownerNode, paints: previous, writes }),
     graphOf(target),
@@ -166,7 +167,7 @@ export function installVisualNodeProxyAccessors(
         // A region without paints of its own draws the layer's.
         if (node.type === 'VECTOR' && regionFillsDiffer(node.vectorNetwork, node.fills))
           return mixed
-        if (node.type !== 'TEXT') return Object.freeze(figmaFills(node))
+        if (node.type !== 'TEXT') return Object.freeze(figmaFills(node, graphOf(this)))
         const fills = getTextStyle(node, 'fills', mixed)
         // Text styles read for scripts already give Figma's paints.
         return typeof fills === 'symbol' ? fills : Object.freeze(fills as FigmaPaint[])
@@ -178,7 +179,7 @@ export function installVisualNodeProxyAccessors(
     strokes: {
       get(this: ProxyThis): readonly FigmaPaint[] {
         const owner = raw(strokeOwner(this, internals), internals)
-        return Object.freeze(figmaStrokes(owner))
+        return Object.freeze(figmaStrokes(owner, graphOf(this)))
       },
       set(this: ProxyThis, value: readonly FigmaPaint[]) {
         setStrokes(this, internals, value, 'set_strokes')
@@ -200,11 +201,11 @@ export function installVisualNodeProxyAccessors(
     },
     effects: {
       get(this: ProxyThis): readonly (FigmaEffect | FigmaShaderEffect)[] {
-        return Object.freeze(figmaEffects(raw(this, internals)))
+        return Object.freeze(figmaEffects(raw(this, internals), graphOf(this)))
       },
       set(this: ProxyThis, value: readonly FigmaEffect[]) {
         const node = raw(this, internals)
-        const writes: ShaderWrites = { shaders: [] }
+        const writes: ShaderWrites = { graph: graphOf(this), shaders: [] }
         const effects = parseFigmaEffects(value, { node, writes })
         const fills = fillsGainingGlass(node.effects, effects, node.fills)
         const changes: Partial<SceneNode> = { effects }
