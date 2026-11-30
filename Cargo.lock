@@ -3813,6 +3813,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-pencil-scene-graph"
+version = "0.1.0"
+dependencies = [
+ "open-pencil-fig",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "open_pencil"
 version = "0.17.0"
 dependencies = [

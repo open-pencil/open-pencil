@@ -139,6 +139,18 @@ impl Document {
         Some(Expansion::record(&self.index, self.left_out(), record))
     }
 
+    /// A record whole, decoded from the message: every field the file gives it.
+    pub fn record(&self, record: index::RecordId) -> Result<model::NodeChange> {
+        let span = self.index.records[record].span;
+        kiwi::from_message(
+            &self.schema,
+            &self.message,
+            span.start as usize,
+            self.index.ids.node_change,
+        )
+        .map_err(|_| Error::Message)
+    }
+
     /// The field values of an expanded page's occurrences.
     pub fn properties<'a>(&'a self, expansion: &'a Expansion<'a>) -> Result<Properties<'a>> {
         // Records are found by position, which only this document's expansions share.
