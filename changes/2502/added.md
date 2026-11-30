@@ -1,0 +1,1 @@
+- Mesh gradient fills: colors at the points of a grid, edited in the fill picker's Mesh tab and by dragging points and handles on the canvas; pen.dev mesh gradients now import, and Figma shows a still of each mesh (#2492, #2502).
