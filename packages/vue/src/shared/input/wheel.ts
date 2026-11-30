@@ -217,7 +217,7 @@ export function setupWheelPanZoom(
   }
 
   const wheelStep = createWheelSteps(currentWheelPlatform(), zoomSpeed)
-  const { scheduleSettle } = useNavigationSettle(editor)
+  const { navigate, scheduleSettle } = useNavigationSettle(editor)
 
   function flushWheel() {
     emitNavigationTrace('wheel:flush', {
@@ -262,7 +262,7 @@ export function setupWheelPanZoom(
     })
 
     const step = wheelStep(event)
-    editor.setNavigationPhase(step.kind, performance.now())
+    navigate(step.kind, performance.now())
 
     if (step.kind === 'zoom') {
       const rect = canvas.getBoundingClientRect()

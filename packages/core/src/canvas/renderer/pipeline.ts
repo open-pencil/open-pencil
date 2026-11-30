@@ -237,13 +237,19 @@ function scenePictureMissReason(
   return 'unknown'
 }
 
-function scenePictureToReplay(r: SkiaRenderer): SkPicture | undefined {
+interface SceneReplay {
+  picture: SkPicture
+  sampledAlike: boolean
+}
+
+function scenePictureToReplay(r: SkiaRenderer): SceneReplay | undefined {
   const { pictures } = r.wholeScene
   const sampledAlike = pictures.at(r.images.detailScale)
-  if (sampledAlike || !navigating(r.navigationPhase)) {
-    return sampledAlike?.picture
+  if (sampledAlike) {
+    return { picture: sampledAlike.picture, sampledAlike: true }
   }
-  return pictures.latest?.picture
+  const latest = navigating(r.navigationPhase) ? pictures.latest : undefined
+  return latest && { picture: latest.picture, sampledAlike: false }
 }
 
 function scenePicturesRecordedFor(
@@ -484,12 +490,11 @@ function renderSceneContent(
 ): void {
   const p = r.profiler
   if (canUsePicture) {
-    const sampledAlike = r.wholeScene.pictures.at(r.images.detailScale) !== undefined
-    p.setScenePictureMode('hit', sampledAlike ? '' : 'navigating-sampling')
+    const replay = scenePictureToReplay(r)
+    p.setScenePictureMode('hit', replay?.sampledAlike === false ? 'navigating-sampling' : '')
     p.beginPhase('render:drawPicture')
-    const picture = scenePictureToReplay(r)
-    if (picture) {
-      const { duration } = measure(() => canvas.drawPicture(picture))
+    if (replay) {
+      const { duration } = measure(() => canvas.drawPicture(replay.picture))
       p.setScenePictureDrawTime(duration)
     }
     p.endPhase('render:drawPicture')

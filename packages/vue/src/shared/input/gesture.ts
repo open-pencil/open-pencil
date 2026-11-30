@@ -21,7 +21,7 @@ export function setupGestureZoom(
   const surface = computed(() => canvasRef.value?.parentElement ?? null)
   let gestureStartZoom = 1
   let pendingGesture: { scale: number; sx: number; sy: number } | null = null
-  const { scheduleSettle } = useNavigationSettle(editor)
+  const { navigate, scheduleSettle } = useNavigationSettle(editor)
 
   function flushGesture() {
     if (!pendingGesture) return
@@ -52,7 +52,7 @@ export function setupGestureZoom(
     (e: Event) => {
       e.preventDefault()
       const ge = e as GestureEvent
-      editor.setNavigationPhase('zoom', performance.now())
+      navigate('zoom', performance.now())
       const canvas = canvasRef.value
       if (!canvas) return
       const rect = canvas.getBoundingClientRect()

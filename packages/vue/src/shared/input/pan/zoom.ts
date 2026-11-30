@@ -22,7 +22,7 @@ export function setupPanZoom(
   let pinchStartZoom = 0
   let pinchMidX = 0
   let pinchMidY = 0
-  const { scheduleSettle } = useNavigationSettle(editor)
+  const { navigate, scheduleSettle } = useNavigationSettle(editor)
 
   function touchDist(a: Touch, b: Touch) {
     return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
@@ -94,7 +94,7 @@ export function setupPanZoom(
       editor.setHoveredNode(null)
       const newDist = touchDist(a, b)
       if (pinchStartDist > 0) {
-        editor.setNavigationPhase('zoom', performance.now())
+        navigate('zoom', performance.now())
         const scale = newDist / pinchStartDist
         const newZoom = pinchStartZoom * scale
         const panDx = newMidX - pinchMidX

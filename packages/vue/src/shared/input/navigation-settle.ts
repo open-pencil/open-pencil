@@ -4,29 +4,58 @@ import type { Editor } from '@open-pencil/core'
 
 const NAVIGATION_SETTLE_DELAY_MS = 120
 
+interface PendingSettle {
+  timer: ReturnType<typeof setTimeout> | null
+}
+
+const pendingSettles = new WeakMap<Editor, PendingSettle>()
+
+function pendingSettleOf(editor: Editor): PendingSettle {
+  const existing = pendingSettles.get(editor)
+  if (existing) {
+    return existing
+  }
+  const created: PendingSettle = { timer: null }
+  pendingSettles.set(editor, created)
+  return created
+}
+
 export function useNavigationSettle(editor: Editor) {
-  let settleTimer: ReturnType<typeof setTimeout> | null = null
+  const pending = pendingSettleOf(editor)
+  let gestureInProgress = false
+
+  function cancelPendingSettle() {
+    if (pending.timer !== null) {
+      clearTimeout(pending.timer)
+      pending.timer = null
+    }
+  }
 
   function becomeIdle() {
-    settleTimer = null
+    pending.timer = null
     editor.setNavigationPhase('idle')
     editor.requestRepaint()
   }
 
+  function navigate(phase: 'pan' | 'zoom', inputAt: number) {
+    cancelPendingSettle()
+    gestureInProgress = true
+    editor.setNavigationPhase(phase, inputAt)
+  }
+
   function scheduleSettle() {
-    if (settleTimer !== null) {
-      clearTimeout(settleTimer)
-    }
+    cancelPendingSettle()
+    gestureInProgress = false
     editor.setNavigationPhase('settling')
-    settleTimer = setTimeout(becomeIdle, NAVIGATION_SETTLE_DELAY_MS)
+    pending.timer = setTimeout(becomeIdle, NAVIGATION_SETTLE_DELAY_MS)
   }
 
   onScopeDispose(() => {
-    if (settleTimer !== null) {
-      clearTimeout(settleTimer)
+    if (gestureInProgress || pending.timer !== null) {
+      cancelPendingSettle()
       becomeIdle()
     }
   })
 
-  return { scheduleSettle }
+  return { navigate, scheduleSettle }
 }
