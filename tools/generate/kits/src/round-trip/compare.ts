@@ -16,6 +16,8 @@ interface Seen {
   width: number
   height: number
   color: string | null
+  /** Its opacity with its ancestors' in the variant, as it draws. */
+  opacity: number
   text: string | null
 }
 
@@ -37,8 +39,9 @@ function colorOf(node: SceneNode): string | null {
 function seenLayers(graph: SceneGraph, root: SceneNode): Seen[] {
   const origin = graph.getAbsolutePosition(root.id)
   const seen: Seen[] = []
-  const visit = (node: SceneNode) => {
+  const visit = (node: SceneNode, inherited: number) => {
     if (!node.visible) return
+    const opacity = inherited * node.opacity
     const at = graph.getAbsolutePosition(node.id)
     seen.push({
       x: at.x - origin.x,
@@ -46,11 +49,12 @@ function seenLayers(graph: SceneGraph, root: SceneNode): Seen[] {
       width: node.width,
       height: node.height,
       color: colorOf(node),
+      opacity: Math.round(opacity * 100) / 100,
       text: node.type === 'TEXT' ? node.text : null
     })
-    for (const child of graph.getChildren(node.id)) visit(child)
+    for (const child of graph.getChildren(node.id)) visit(child, opacity)
   }
-  visit(root)
+  visit(root, 1)
   return seen
 }
 
@@ -58,7 +62,7 @@ function seenLayers(graph: SceneGraph, root: SceneNode): Seen[] {
 export interface VariantDiff {
   /** Whether both have as many visible layers, which are then compared in order. */
   sameLayers: boolean
-  /** The layers out of place, in another color, or with other text. */
+  /** The layers out of place, in another color or opacity, or with other text. */
   offLayers: number
   /** What differs on the first layer that does, as a reader would check it. */
   first: string | null
@@ -73,6 +77,7 @@ function differenceOf(index: number, a: Seen, b: Seen): string | null {
     if (!near(a[key], b[key])) changes.push(`${key} ${round(a[key])} → ${round(b[key])}`)
   }
   if (a.color !== b.color) changes.push(`color ${a.color} → ${b.color}`)
+  if (a.opacity !== b.opacity) changes.push(`opacity ${a.opacity} → ${b.opacity}`)
   if (a.text !== b.text) changes.push(`text ${JSON.stringify(a.text)} → ${JSON.stringify(b.text)}`)
   return changes.length > 0 ? `layer ${index}: ${changes.join(', ')}` : null
 }

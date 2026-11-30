@@ -24,7 +24,7 @@ export interface ComponentTrip {
   variants: number
   /** Those it draws as the kit did, every layer in place. */
   matching: number
-  /** Layers drawn out of place, in another color, or with other text, over all variants. */
+  /** Layers drawn out of place, in another color or opacity, or with other text, over all variants. */
   offLayers: number
   /** Variants drawn with more or fewer layers than the kit's. */
   otherLayers: number
