@@ -7,7 +7,7 @@
     reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
 )]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
 use crate::kiwi::{Reader, Result, Schema, Span};
@@ -44,6 +44,7 @@ impl Hasher for GuidHasher {
 }
 
 pub type GuidMap<K, V> = HashMap<K, V, BuildHasherDefault<GuidHasher>>;
+pub type GuidSet = HashSet<u64, BuildHasherDefault<GuidHasher>>;
 
 /// A run of entries in one of the index's pools.
 #[derive(Debug, Clone, Copy, Default)]
@@ -289,6 +290,7 @@ pub struct Ids {
     pub instance: u32,
     pub symbol: u32,
     pub canvas: u32,
+    pub document: u32,
     variable: u32,
     variable_set: u32,
     pub field_symbol: u32,
@@ -397,6 +399,7 @@ impl Ids {
             instance: member(node_type, "INSTANCE")?,
             symbol: member(node_type, "SYMBOL")?,
             canvas: member(node_type, "CANVAS")?,
+            document: member(node_type, "DOCUMENT")?,
             variable: member(node_type, "VARIABLE")?,
             variable_set: member(node_type, "VARIABLE_SET")?,
             field_symbol: member(variable_field, "OVERRIDDEN_SYMBOL_ID")?,
