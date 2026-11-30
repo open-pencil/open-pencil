@@ -177,7 +177,16 @@ const MOVED_SECTIONS: Record<string, Record<string, string>> = {
     'operator-commands': '/cloud/self-hosting/operations#operator-commands',
     'error-tracking': '/cloud/self-hosting/operations#error-tracking',
     'backups-and-upgrades': '/cloud/self-hosting/operations#backups-and-upgrades',
-    hardening: '/cloud/self-hosting/operations#hardening'
+    hardening: '/cloud/self-hosting/operations#hardening',
+    // Settings for access and features became a page of their own.
+    'the-editor-address': '/cloud/self-hosting/features#the-editor-address',
+    'embedding-in-other-sites': '/cloud/self-hosting/features#embedding-in-other-sites',
+    'your-name-on-the-server-s-pages':
+      '/cloud/self-hosting/features#your-name-on-the-server-s-pages',
+    'editor-versions': '/cloud/self-hosting/features#editor-versions',
+    'terms-and-privacy': '/cloud/self-hosting/features#terms-and-privacy',
+    'connected-apps': '/cloud/self-hosting/features#connected-apps',
+    'community-gallery': '/cloud/self-hosting/features#community-gallery'
   }
 }
 
