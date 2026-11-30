@@ -7,7 +7,10 @@ import { fromUint8Array } from 'js-base64'
 import { createCloudAPIClient } from '@open-pencil/cloud/client'
 import { repoPath } from '@open-pencil/test-support/paths'
 
-import { StorageRevisionConflictError, StorageUnavailableError } from '@/app/integrations/storage'
+import {
+  StorageDocumentInTrashError,
+  StorageRevisionConflictError
+} from '@/app/integrations/storage'
 import { createCloudStorageAdapter } from '@/app/integrations/storage/cloud/adapter'
 
 const WORKSPACE = '0b5a4e0a-2d1c-4d6e-9f1a-6b2c3d4e5f60'
@@ -447,8 +450,7 @@ describe('Cloud storage adapter', () => {
     const id = crypto.randomUUID()
     server.moveToTrash(id)
     const save = storage.putDocument(id, new Uint8Array([1]), { name: 'Doc', updatedAt: '' })
-    await expect(save).rejects.toBeInstanceOf(StorageUnavailableError)
-    await expect(save).rejects.toThrow('Cloud Trash')
+    await expect(save).rejects.toBeInstanceOf(StorageDocumentInTrashError)
   })
 
   test('rejects bytes that do not match what the server stored', async () => {

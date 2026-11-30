@@ -12,6 +12,7 @@ import {
   activeStorageProviderID,
   openStorageAdapter,
   storageLocationOf,
+  StorageDocumentInTrashError,
   StorageRevisionConflictError,
   StorageUnavailableError
 } from '@/app/integrations/storage'
@@ -190,6 +191,24 @@ async function pumpOnce(): Promise<void> {
         })
       }
       scheduleWake(50)
+      return
+    }
+    if (error instanceof StorageDocumentInTrashError) {
+      // Saves wait for the person to restore the file and try again, which wakes parked work.
+      await getLocalCanvasStore().updateMeta(job.canvasId, {
+        syncStatus: 'trashed',
+        lastSyncError: message
+      })
+      await outbox.update({ ...job, nextAttemptAt: PARKED_ATTEMPT_AT })
+      const trashed = await getLocalCanvasStore().getMeta(job.canvasId)
+      if (trashed) {
+        emitStorageWorkspaceEvent({
+          ...storageLocationOf(trashed),
+          documentId: job.canvasId,
+          kind: 'changed'
+        })
+      }
+      setSyncUI('error', message)
       return
     }
     if (error instanceof StorageUnavailableError) {

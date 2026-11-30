@@ -14,7 +14,11 @@ import { cloudServerHost } from '@/app/cloud/servers/address'
 import { findCloudServer } from '@/app/cloud/servers/store'
 import { cloudAPIClient, recheckedCloudConnection } from '@/app/cloud/sessions/connection'
 
-import { StorageRevisionConflictError, StorageUnavailableError } from '../errors'
+import {
+  StorageDocumentInTrashError,
+  StorageRevisionConflictError,
+  StorageUnavailableError
+} from '../errors'
 import { storageFetch } from '../s3/fetch'
 import type { StorageAdapter, StorageProviderRuntime } from '../types'
 
@@ -129,9 +133,7 @@ export function createCloudStorageAdapter(
         await cloud.createDocument(workspaceId(), { id, name, kind }).catch((error: unknown) => {
           // Someone moved the file to Trash before its first save landed; saves wait for a restore.
           if (error instanceof CloudAPIError && error.code === 'document_in_trash') {
-            throw new StorageUnavailableError(
-              'This file is in Cloud Trash. Restore it to keep saving'
-            )
+            throw new StorageDocumentInTrashError('This file is in Cloud Trash')
           }
           throw error
         })

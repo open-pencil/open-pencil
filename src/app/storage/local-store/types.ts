@@ -6,7 +6,8 @@ type LocalCanvasLocation = {
   containerId?: string
 }
 
-export type LocalSyncStatus = 'synced' | 'pending' | 'error' | 'conflict'
+/** `trashed`: the provider holds the document in its Trash, and saves wait for a restore. */
+export type LocalSyncStatus = 'synced' | 'pending' | 'error' | 'conflict' | 'trashed'
 
 /** Metadata for a stored canvas cached on device (document bytes stored separately). */
 export type LocalCanvasMeta = LocalCanvasLocation & {
