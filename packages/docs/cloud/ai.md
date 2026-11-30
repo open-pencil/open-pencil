@@ -6,13 +6,13 @@ description: Use AI models through OpenPencil Cloud with your workspace plan's m
 
 # AI on Cloud
 
-When your workspace's plan includes AI and the server offers it, the [AI chat](/user-guide/ai-chat) uses models through Cloud instead of a key of your own. There's nothing to paste or set up.
+When your workspace's plan includes AI and the server offers it, the [AI chat](/user-guide/ai-chat) uses models through Cloud instead of a key of your own.
 
 ## Start Using It
 
 Sign in to the server. On a fresh install, the app picks the model the server recommends for each kind of work: designing, reviewing, quick tasks such as naming chats, and reading images when the server offers a model for it. The chat works at once.
 
-If you've already set up a model of your own, signing in leaves it in place.
+If you've already set up a model of your own, signing in leaves it in place, and the chat keeps using it. To use Cloud instead, choose an **OpenPencil Cloud** model in **Settings → Models**.
 
 ## Choose Models and Who Pays
 

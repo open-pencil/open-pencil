@@ -157,16 +157,32 @@ const MOVED_SECTIONS: Record<string, Record<string, string>> = {
     'find-documents-on-home': '/cloud/documents#find-documents-on-home',
     'restore-a-deleted-document': '/cloud/documents#restore-a-deleted-document',
     'save-a-document-to-cloud': '/cloud/documents#save-a-document-to-cloud',
-    'where-a-document-stands': '/cloud/documents#where-a-document-stands',
+    'where-a-document-stands': '/cloud/documents#when-a-document-needs-you',
     'when-a-document-changed-in-two-places':
-      '/cloud/documents#when-a-document-changed-in-two-places',
-    'version-history': '/cloud/documents#version-history',
-    'document-links': '/cloud/documents#document-links',
-    'work-in-a-team-workspace': '/cloud/sharing#work-in-a-team-workspace',
+      '/cloud/documents#choose-a-version-after-changes-in-two-places',
+    'version-history': '/cloud/documents#go-back-to-an-earlier-version',
+    'document-links': '/cloud/documents#share-a-document-s-address',
+    'work-in-a-team-workspace': '/cloud/sharing#make-a-team-workspace',
     'share-a-document': '/cloud/sharing#share-a-document',
     'open-an-invitation': '/cloud/sharing#open-an-invitation',
     'edit-together': '/cloud/sharing#edit-together',
     'ai-on-cloud': '/cloud/ai'
+  },
+  // The Cloud pages' sections were renamed by the task each one answers.
+  '/cloud/documents/': {
+    'where-a-document-stands': '/cloud/documents#when-a-document-needs-you',
+    'when-a-document-changed-in-two-places':
+      '/cloud/documents#choose-a-version-after-changes-in-two-places',
+    'version-history': '/cloud/documents#go-back-to-an-earlier-version',
+    'document-links': '/cloud/documents#share-a-document-s-address'
+  },
+  '/cloud/sharing/': {
+    'work-in-a-team-workspace': '/cloud/sharing#make-a-team-workspace'
+  },
+  '/cloud/support/': {
+    'the-hosted-service': '/cloud/support#get-help-with-the-hosted-service',
+    'problems-with-the-editor': '/cloud/support#report-a-problem-with-the-editor',
+    'a-server-your-team-runs': '/cloud/support#get-help-on-your-team-s-server'
   },
   // Was /reference/self-hosting-cloud.
   '/cloud/self-hosting/': {
