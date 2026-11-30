@@ -15,6 +15,8 @@ import type { UsageTables } from '#cloud/server/usage/tables'
 import type { Account, Session } from 'better-auth'
 import type { ColumnType, Generated, Insertable, Selectable, Updateable } from 'kysely'
 
+import type { DocumentVersionTable } from './document-version'
+
 export type TimestampColumn = ColumnType<Date, Date | string | undefined, Date | string | null>
 
 export type UploadStatus = 'pending' | 'finalizing' | 'cleaning' | 'committed' | 'abandoned'
@@ -237,25 +239,6 @@ export interface RevisionImageTable {
 }
 
 /** A revision kept in the document's history; see migration 021. */
-export interface DocumentVersionTable {
-  id: string
-  documentId: string
-  revisionId: string
-  kind: 'checkpoint' | 'named'
-  name: string | null
-  description: string | null
-  createdBy: string
-  restoredFromVersionId: string | null
-  createdAt: TimestampColumn
-  /** The library the document was published as at this version, which the file below holds. */
-  libraryId: string | null
-  libraryRevisionId: string | null
-  libraryName: string | null
-  libraryAssetCount: number | null
-  libraryPublishedAt: TimestampColumn | null
-  libraryObjectId: string | null
-}
-
 export type UploadKind = 'revision' | 'image' | 'library'
 
 export interface UploadTable {
@@ -605,3 +588,5 @@ export type StorageObject = Selectable<StorageObjectTable>
 export type NewStorageObject = Insertable<StorageObjectTable>
 export type Upload = Selectable<UploadTable>
 export type NewUpload = Insertable<UploadTable>
+
+export type { DocumentVersionTable } from './document-version'

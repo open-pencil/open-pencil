@@ -3,7 +3,7 @@ import * as v from 'valibot'
 import {
   checksumSchema,
   CLOUD_PROTOCOL_MAX_UPLOAD_BYTES,
-  completedUploadPartSchema,
+  multipartCommitSchema,
   objectDownloadSchema
 } from './documents'
 import { DOCUMENT_VERSION_NAME_MAX_LENGTH } from './versions'
@@ -74,12 +74,7 @@ export type CreateLibraryUploadInput = v.InferOutput<typeof createLibraryUploadS
 export const publishLibrarySchema = v.object({
   uploadId: v.pipe(v.string(), v.uuid()),
   checksum: checksumSchema,
-  multipart: v.optional(
-    v.object({
-      uploadId: v.pipe(v.string(), v.minLength(1)),
-      parts: v.pipe(v.array(completedUploadPartSchema), v.minLength(1), v.maxLength(10_000))
-    })
-  ),
+  multipart: v.optional(multipartCommitSchema),
   library: publishedLibrarySchema
 })
 export type PublishLibraryInput = v.InferOutput<typeof publishLibrarySchema>

@@ -272,11 +272,11 @@ export function createDocumentUploads(
     )
   }
 
-  async function commitUpload(
-    userId: string,
-    uploadId: string,
-    input: CommitUploadInput
-  ): Promise<DocumentSummary> {
+  /**
+   * An upload this person made, of a document they may still edit, which a commit names with the
+   * checksum it declared.
+   */
+  async function ownUpload(userId: string, uploadId: string, checksum: string): Promise<UploadRow> {
     const upload = await selectUploads()
       .where('upload.id', '=', uploadId)
       .where('upload.createdBy', '=', userId)
@@ -285,7 +285,16 @@ export function createDocumentUploads(
     const access = await resolveDocumentAccess(database, userId, upload.documentId)
     if (!access) throw new DocumentNotFoundError()
     if (!canEditDocument(access)) throw new DocumentForbiddenError()
-    if (input.checksum !== upload.checksum) throw new UploadInvalidError()
+    if (checksum !== upload.checksum) throw new UploadInvalidError()
+    return upload
+  }
+
+  async function commitUpload(
+    userId: string,
+    uploadId: string,
+    input: CommitUploadInput
+  ): Promise<DocumentSummary> {
+    const upload = await ownUpload(userId, uploadId, input.checksum)
     if (upload.status !== 'committed') {
       await refuseAtStorageLimit(upload.documentId)
       if (input.cover && !(await images.isCover(upload.workspaceId, input.cover))) {
@@ -430,7 +439,7 @@ export function createDocumentUploads(
     },
 
     /** What uploads of other kinds, such as a library's file, build on. */
-    objectUploads: { offerUpload, finalizeUpload, selectUploads, refuseAtStorageLimit },
+    objectUploads: { offerUpload, ownUpload, finalizeUpload, refuseAtStorageLimit },
 
     /** Uploads for the images a save of the document will name that its workspace lacks. */
     async requestImageUploads(

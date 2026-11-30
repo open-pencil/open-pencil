@@ -253,18 +253,19 @@ export const completedUploadPartSchema = v.object({
   etag: v.pipe(v.string(), v.minLength(1), v.maxLength(255))
 })
 
+/** The parts of a multipart upload, which its commit names. */
+export const multipartCommitSchema = v.object({
+  uploadId: v.pipe(v.string(), v.minLength(1)),
+  parts: v.pipe(v.array(completedUploadPartSchema), v.minLength(1), v.maxLength(10_000))
+})
+
 export const commitUploadSchema = v.object({
   checksum: checksumSchema,
   /** The document title captured with this revision; omitted by older clients. */
   name: v.optional(createDocumentSchema.entries.name),
   /** What the uploaded file is, which the document takes; omitted by older clients. */
   kind: v.optional(documentKindSchema),
-  multipart: v.optional(
-    v.object({
-      uploadId: v.pipe(v.string(), v.minLength(1)),
-      parts: v.pipe(v.array(completedUploadPartSchema), v.minLength(1), v.maxLength(10_000))
-    })
-  ),
+  multipart: v.optional(multipartCommitSchema),
   /**
    * The revision's cover, a PNG of at most `CLOUD_COVER_SIZE` stored in the workspace as its images
    * are; omitted when the save drew none.

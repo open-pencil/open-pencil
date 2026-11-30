@@ -5,10 +5,8 @@ import type {
   PublishLibraryInput
 } from '#cloud/contract'
 import type { CloudDatabase } from '#cloud/server/db'
-import { canEditDocument, resolveDocumentAccess } from '#cloud/server/documents/access'
 import {
   DocumentConflictError,
-  DocumentForbiddenError,
   DocumentNotFoundError,
   UploadInvalidError
 } from '#cloud/server/documents/errors'
@@ -277,17 +275,10 @@ export function createDocumentLibraries(
       versionId: string,
       input: PublishLibraryInput
     ): Promise<CloudLibrary> {
-      const upload = await uploads
-        .selectUploads()
-        .where('upload.id', '=', input.uploadId)
-        .where('upload.documentId', '=', documentId)
-        .where('upload.createdBy', '=', userId)
-        .executeTakeFirst()
-      if (!upload || upload.kind !== 'library') throw new DocumentNotFoundError()
-      const access = await resolveDocumentAccess(database, userId, documentId)
-      if (!access) throw new DocumentNotFoundError()
-      if (!canEditDocument(access)) throw new DocumentForbiddenError()
-      if (input.checksum !== upload.checksum) throw new UploadInvalidError()
+      const upload = await uploads.ownUpload(userId, input.uploadId, input.checksum)
+      if (upload.documentId !== documentId || upload.kind !== 'library') {
+        throw new DocumentNotFoundError()
+      }
       if (upload.status !== 'committed') {
         await uploads.refuseAtStorageLimit(documentId)
         await uploads.finalizeUpload(upload, input.multipart, (stored) =>
