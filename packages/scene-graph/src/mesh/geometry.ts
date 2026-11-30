@@ -402,3 +402,27 @@ export function withMeshCurveReset(mesh: MeshGradient, index: number): MeshGradi
 export function meshHandleEnd(mesh: MeshGradient, index: number, side: MeshSide): Vector {
   return plus(mesh.points[index].position, meshHandle(mesh, index, side))
 }
+
+/** Colours a new mesh starts with, corner to corner: warm at the bottom left, cool at the top right. */
+const DEFAULT_MESH_COLORS: Color[][] = [
+  [
+    { r: 0.98, g: 0.56, b: 0.45, a: 1 },
+    { r: 0.61, g: 0.36, b: 0.9, a: 1 },
+    { r: 0.3, g: 0.79, b: 0.94, a: 1 }
+  ],
+  [
+    { r: 0.98, g: 0.56, b: 0.45, a: 1 },
+    { r: 0.98, g: 0.56, b: 0.45, a: 1 },
+    { r: 0.61, g: 0.36, b: 0.9, a: 1 }
+  ],
+  [
+    { r: 0.98, g: 0.88, b: 0.5, a: 1 },
+    { r: 0.98, g: 0.56, b: 0.45, a: 1 },
+    { r: 0.61, g: 0.36, b: 0.9, a: 1 }
+  ]
+]
+
+/** The mesh a paint becomes when switched to a mesh gradient: 3 × 3, uniform. */
+export function defaultMeshGradient(): MeshGradient {
+  return uniformMesh(3, 3, (column, row) => DEFAULT_MESH_COLORS[row][column])
+}

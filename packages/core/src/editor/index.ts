@@ -18,6 +18,7 @@ export { figJamColoredLayers, figJamToolbarKind, type FigJamToolbarKind } from '
 export { createDefaultEditorSharedState } from './state/shared'
 export { editedGradient, editedGradientLayout } from './handles/gradient'
 export { editedMesh, editedMeshLayout } from './handles/mesh'
+export { meshPaintChanges } from './mesh/actions'
 export {
   blurRampHandleAt,
   BLUR_RAMP_HANDLE,
