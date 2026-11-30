@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { computeAllLayouts } from '@open-pencil/core/layout'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { maxOf } from '@open-pencil/scene-graph/arrays'
+import { maxOf } from '@open-pencil/std/arrays'
 import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
 import {
   childMatching,
@@ -273,10 +273,10 @@ describe('derived instance layout regressions', () => {
     const wysiwyg = previewChild(layoutGraph, layoutNodes, '_WYSIWYG-editor')
     expect(wysiwyg).toBeDefined()
     const wysiwygBounds = wysiwyg ? computeContentBounds(layoutGraph, [wysiwyg.id]) : null
-    expect(wysiwygBounds?.minX).toBeCloseTo(5, 3)
+    expect(wysiwygBounds?.minX).toBeCloseTo(4, 3)
     expect(wysiwygBounds?.minY).toBeCloseTo(577, 3)
-    expect(wysiwygBounds ? wysiwygBounds.maxX - wysiwygBounds.minX : 0).toBeCloseTo(294, 3)
-    expect(wysiwygBounds ? wysiwygBounds.maxY - wysiwygBounds.minY : 0).toBeCloseTo(93, 3)
+    expect(wysiwygBounds ? wysiwygBounds.maxX - wysiwygBounds.minX : 0).toBeCloseTo(296, 3)
+    expect(wysiwygBounds ? wysiwygBounds.maxY - wysiwygBounds.minY : 0).toBeCloseTo(94, 3)
 
     const title = previewChild(layoutGraph, layoutNodes, 'Title + Description')
     const logoGroup = childNamed(

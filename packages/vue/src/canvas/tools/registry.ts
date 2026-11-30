@@ -9,8 +9,8 @@ import { HAND_GRAB_CURSOR } from '#vue/editor/tool-cursor'
 import { attachModifiers, startConnectorDraw } from '#vue/shared/input/connector/draw'
 import { startShapeDraw, startTextDraw } from '#vue/shared/input/draw'
 import { startPanDrag } from '#vue/shared/input/pan/drag'
-import { handleScaleDown, handleSelectDown } from '#vue/shared/input/select'
-import type { HitTestFns } from '#vue/shared/input/select'
+import { handleScaleDown, handleSelectDown } from '#vue/shared/input/select/press'
+import type { HitTestFns } from '#vue/shared/input/select/press'
 import { startStickyDraw } from '#vue/shared/input/sticky/draw'
 import type { DragState } from '#vue/shared/input/types'
 
@@ -90,8 +90,8 @@ export const CANVAS_TOOLS: Readonly<Record<Tool, CanvasTool>> = {
   PEN: {
     press: ({ event, cx, cy }, { editor, setDrag, cursorOverride }) =>
       startPenInput(event, cx, cy, editor, setDrag, cursorOverride),
-    hover: ({ cx, cy }, { editor }) => {
-      updatePenHover(cx, cy, editor)
+    hover: ({ event, cx, cy }, { editor }) => {
+      updatePenHover(cx, cy, editor, event.shiftKey)
     }
   },
   PENCIL: { press: ({ cx, cy }, { editor, setDrag }) => startPencilInput(cx, cy, editor, setDrag) },

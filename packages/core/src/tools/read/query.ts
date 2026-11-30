@@ -1,8 +1,16 @@
 import * as v from 'valibot'
 
+import { errorMessage } from '@open-pencil/std/errors'
+
 import { graphOf } from '#core/figma-api/graph'
 import { toolNumber, defineTool } from '#core/tools/schema'
 import { queryByXPath } from '#core/xpath'
+
+/** `query_nodes`: the layers a selector matches, with each text layer's text. */
+export interface QueryNodesResult {
+  count: number
+  nodes: { id: string; name: string; type: string; text?: string }[]
+}
 
 export const queryNodes = defineTool({
   name: 'query_nodes',
@@ -29,7 +37,7 @@ Examples:
         page: args.page ?? figma.currentPage.name,
         limit: args.limit
       })
-      return {
+      const result: QueryNodesResult = {
         count: nodes.length,
         nodes: nodes.map((node) => ({
           id: node.id,
@@ -38,8 +46,9 @@ Examples:
           ...(node.type === 'TEXT' ? { text: node.text } : {})
         }))
       }
+      return result
     } catch (err) {
-      return { error: `XPath error: ${err instanceof Error ? err.message : String(err)}` }
+      return { error: `XPath error: ${errorMessage(err)}` }
     }
   }
 })

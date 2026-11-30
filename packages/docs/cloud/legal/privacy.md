@@ -5,13 +5,9 @@ description: What OpenPencil Cloud at cloud.openpencil.dev stores about you, whe
 
 # OpenPencil Cloud Privacy Policy
 
-::: warning Draft
-This is a draft awaiting legal review. It is not in force, and it changes before OpenPencil Cloud opens. Text in [brackets] is still to be filled in.
-:::
+Version: 2026-11-18
 
-Version: 2026-11-15
-
-This policy covers OpenPencil Cloud at `cloud.openpencil.dev` (the "Service"), run by Alena Poyarkova, a sole trader registered in Mexico, [address], the controller of your personal data. What the OpenPencil app itself sends, with or without the Service, is described in [Privacy and Usage Stats](/overview/privacy). A Cloud server someone else runs has its own operator and policy.
+This policy covers OpenPencil Cloud at `cloud.openpencil.dev` (the "Service"), run by Alena Poyarkova, a sole trader registered in Mexico (RFC POAL920708M63), the controller of your personal data. What the OpenPencil app itself sends, with or without the Service, is described in [Privacy and Usage Stats](/overview/privacy). A Cloud server someone else runs has its own operator and policy.
 
 ## Where your data is
 
@@ -26,11 +22,22 @@ The Service's database, file storage, and live collaboration run in the European
 | Workspaces, members, sharing links, invitations, and the email addresses you invite | To share documents | Until removed, or the workspace is deleted |
 | Sign-in history: time, method, IP address, and browser | To show you your sessions and warn you of new sign-ins | Until you delete your account |
 | Which version of the terms you accepted, and when | To show you agreed | Until you delete your account |
+| Apps you connect: which app, the workspace and access you gave it, and when | To let the app work with your documents and show you what you connected | Until you disconnect it or delete your account |
+| Connected apps' tokens, as digests we can't turn back into tokens | To recognize the app, and refuse it once disconnected | Until you delete your account |
+| Apps' registrations: the name and addresses an app gives for itself | To show you who asks and send you back to it | As long as we run the Service |
 | Reports about shared documents, and what administrators did about them | To handle abuse | 1 year after the report is closed |
 | Rate-limit counters, by IP address or account | To protect the Service | Up to a day |
 | Usage of services credits | To apply your monthly allowance | 12 months |
+| Billing: your Stripe customer ID, your plan and when it renews, and the credits you bought | To provide what you pay for | Until you delete your account |
+| Payment records: what you bought, when, and for how much | To meet tax and accounting law | 5 years from the filing of the tax return they belong to, as Mexican tax law requires, or longer while a tax audit or claim needs them |
 
 We don't sell your data, show ads, or use your documents to train models.
+
+## Connected apps
+
+You can connect apps, such as an AI assistant, to one of your workspaces. The app then reads, and if you allow it changes, that workspace's documents, and whoever runs the app receives what it reads, under their own terms and privacy policy. An app another member connects to a workspace you share reaches the documents that member can open there, including yours. We share nothing with any other app. Disconnecting an app in your account settings stops its access at once, though a design call already on its way to an open editor can still finish; what it already received stays with whoever runs it.
+
+You can also pair an agent with the editor in your browser without an account. Its calls and their answers pass through our servers, and we don't store them or your designs. While the agent connects we hold its connection token, encrypted with a key that comes from the one-time code your browser passes to the agent, which we keep only as a hash. We hand the token over only to the app that proves it started the connection, within one minute, and delete it once it is collected or that minute has passed.
 
 ## Deleting
 
@@ -43,7 +50,7 @@ We don't sell your data, show ads, or use your documents to train models.
 ## Logs and error reports
 
 - Cloudflare keeps request logs, including IP addresses, for up to 7 days to run and secure the Service.
-- When the server hits an error, it sends a report to PostHog's EU Cloud with the error, where it happened, and a request ID. Reports name no account and leave out IP addresses and request contents, though an error message can quote a value the failing code handled.
+- When the server hits an error, it sends a report to PostHog's EU Cloud with the error, where it happened, a request ID, your account ID if you were signed in, and the IDs of the records involved (documents, workspaces, comment threads, comments, versions, revisions, shares, and uploads), so we can find and fix what failed for you. Reports carry no names, emails, or IP addresses, and no document contents, though an error message can quote a value the failing code handled. They create no profile of you in PostHog.
 
 ## Email
 
@@ -52,6 +59,10 @@ The Service sends sign-in, security, invitation, and account emails through Clou
 ## Services
 
 When you use hosted services such as AI chat, what you send is forwarded to the model provider to produce a response, as listed under [Subprocessors](./subprocessors). The Service stores how many credits each request used, not its content.
+
+## Payments
+
+When you buy a plan or credits, Stripe processes the payment. We give Stripe your account email, for receipts and invoices; your card details and billing address go straight to Stripe and never reach us. Stripe processes them for us to take the payment, work out tax, and send receipts and invoices. For its own purposes, such as preventing fraud and meeting the law that applies to payment providers, Stripe is a controller in its own right, under its [privacy policy](https://stripe.com/privacy). We keep only what's listed above.
 
 ## Your rights
 
@@ -67,4 +78,4 @@ We'll tell you about material changes before they take effect. The version date 
 
 ## Contact
 
-[privacy@openpencil.dev](mailto:privacy@openpencil.dev) · Alena Poyarkova, [address]
+[privacy@openpencil.dev](mailto:privacy@openpencil.dev) · Alena Poyarkova (RFC POAL920708M63)

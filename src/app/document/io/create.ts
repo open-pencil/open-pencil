@@ -71,6 +71,7 @@ export function createDocumentIOActions(
   return {
     renameDocument: sourceActions.renameDocument,
     onDocumentRenamed: sourceActions.onDocumentRenamed,
+    onAutosaveFailed: sourceActions.onAutosaveFailed,
     downloadBlob,
     fitCurrentPageToViewport,
     getDocumentFilePath: sourceState.getFilePath,
@@ -84,6 +85,7 @@ export function createDocumentIOActions(
     discardRecovery: sourceActions.discardRecovery,
     setDocumentSource: sourceActions.setDocumentSource,
     setStorageDocumentSource: sourceActions.setStorageDocumentSource,
+    setKeptDocumentSource: sourceActions.setKeptDocumentSource,
     setPlannedFilePath: sourceActions.setPlannedFilePath,
     saveFigFileToPath: sourceActions.saveFigFileToPath,
     saveFigFileCopy: sourceActions.saveFigFileCopy,

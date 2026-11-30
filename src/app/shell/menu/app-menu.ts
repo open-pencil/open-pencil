@@ -19,17 +19,19 @@ import type { BuiltinIOFormatId } from '@open-pencil/core/io'
 import { formatShortcutKeys, useEditorCommands } from '@open-pencil/vue/editor/commands'
 import type { MenuEntry } from '@open-pencil/vue/editor/menu-model'
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages, useLocale } from '@open-pencil/vue/i18n'
 import type {
   CommandPaletteGroup,
   CommandPaletteItem
 } from '@open-pencil/vue/primitives/CommandPalette'
 
+import { createPlaceMenuActions } from '@/app/document/io/place'
 import { useEditorStore } from '@/app/editor/active-store'
 import { openSettingsDialog } from '@/app/settings/dialog'
 import {
   setCommentsOnCanvas,
   setDesignIssuesOnCanvas,
+  setMinimapShown,
   setSnappingPreference
 } from '@/app/settings/preferences/apply'
 import { appPreferences } from '@/app/settings/preferences/store'
@@ -90,7 +92,9 @@ export function useAppMenu() {
     otherPages,
     moveSelectionToPage
   } = useEditorCommands()
-  const { menu, locale, availableLocales, localeLabels, setLocale } = useI18n()
+  const menu = useMessages('menu')
+  const updates = useMessages('updates')
+  const { locale, availableLocales, localeLabels, setLocale } = useLocale()
   const { theme, setTheme } = useAppTheme()
   const { isMobile } = useViewportKind()
 
@@ -99,6 +103,8 @@ export function useAppMenu() {
     'new-board': 'newBoard',
     'new-tab': 'newTab',
     open: 'open',
+    'open-url': 'openURL',
+    place: 'place',
     'open-tour': 'openTour',
     diagnostics: 'diagnostics',
     'report-problem': 'reportProblem',
@@ -106,6 +112,7 @@ export function useAppMenu() {
     'help-docs': 'documentation',
     'help-shortcuts': 'keyboardShortcuts',
     'help-whats-new': 'whatsNew',
+    'check-updates': 'checkUpdates',
     'help-community': 'community',
     'help-github': 'github',
     save: 'save',
@@ -137,6 +144,7 @@ export function useAppMenu() {
     'view-pixel-grid': 'pixelGrid',
     'view-multiplayer-cursors': 'multiplayerCursors',
     'view-design-issues': 'designIssues',
+    'view-minimap': 'minimap',
     'view-comments': 'comments',
     'snap-geometry': 'snapToGeometry',
     'snap-objects': 'snapToObjects',
@@ -156,6 +164,7 @@ export function useAppMenu() {
     'text.bold': 'bold',
     'text.italic': 'italic',
     'text.underline': 'underline',
+    'text.link': 'addLink',
     'arrange.align-left': 'arrangeAlignLeft',
     'arrange.align-center': 'arrangeAlignCenter',
     'arrange.align-right': 'arrangeAlignRight',
@@ -181,10 +190,11 @@ export function useAppMenu() {
   const actions: Partial<Record<string, () => void>> = {
     ...createTabMenuActions(),
     ...createSaveMenuActions(),
+    ...createPlaceMenuActions(),
     'export-selection': () => exportSelection('png'),
     ...createSelectionMenuActions(store),
     settings: openSettingsDialog,
-    ...createHelpMenuActions(),
+    ...createHelpMenuActions(updates),
     'export-png': () => exportSelection('png'),
     'export-svg': () => exportSelection('svg'),
     'export-pptx': () => exportSelection('pptx'),
@@ -211,6 +221,8 @@ export function useAppMenu() {
         return store.state.showRemoteCursors
       case 'view-design-issues':
         return appPreferences.value.designCheck.showOnCanvas
+      case 'view-minimap':
+        return appPreferences.value.navigation.showMinimap
       case 'view-comments':
         return appPreferences.value.comments.showOnCanvas
       case 'snap-geometry':
@@ -252,6 +264,8 @@ export function useAppMenu() {
         }
       case 'view-design-issues':
         return (value: boolean) => setDesignIssuesOnCanvas(value)
+      case 'view-minimap':
+        return (value: boolean) => setMinimapShown(value)
       case 'view-comments':
         return (value: boolean) => setCommentsOnCanvas(value)
       case 'snap-geometry':

@@ -1,6 +1,12 @@
-import type { CloudAccountSession, CloudSignIn, CloudSignInMethod } from '#cloud/contract'
+import {
+  isKnownSocialProvider,
+  type CloudAccountSession,
+  type CloudSignIn,
+  type CloudSignInMethod
+} from '#cloud/contract'
 import type { CloudDatabase } from '#cloud/server/db'
 import { dateString } from '#cloud/server/sharing/contracts'
+import { recordActiveAccount } from '#cloud/server/usage/activity'
 import type { BetterAuthPlugin } from 'better-auth'
 import { createAuthMiddleware, isAPIError } from 'better-auth/api'
 import type { Kysely } from 'kysely'
@@ -47,7 +53,7 @@ export function signInMethod(
 ): CloudSignInMethod | null {
   if (isAuthEndpoint(endpoint.path, CORE_AUTH_PATHS.callbackOAuth)) {
     const provider = endpoint.params?.id
-    return provider === 'google' || provider === 'apple' ? provider : 'other'
+    return provider && isKnownSocialProvider(provider) ? provider : 'other'
   }
   return methods.find(([path]) => isAuthEndpoint(endpoint.path, path))?.[1] ?? null
 }
@@ -101,18 +107,22 @@ export function createSignInActivity(
       ])
       const id = crypto.randomUUID()
       const signedInAt = new Date()
-      await database
-        .insertInto('signIn')
-        .values({
-          id,
-          userId: session.userId,
-          sessionId: session.id,
-          method,
-          ipAddress,
-          userAgent: session.userAgent || null,
-          createdAt: signedInAt
-        })
-        .execute()
+      // Together, so a failed mark leaves no sign-in behind and the next attempt records both.
+      await database.transaction().execute(async (transaction) => {
+        await transaction
+          .insertInto('signIn')
+          .values({
+            id,
+            userId: session.userId,
+            sessionId: session.id,
+            method,
+            ipAddress,
+            userAgent: session.userAgent || null,
+            createdAt: signedInAt
+          })
+          .execute()
+        await recordActiveAccount(transaction, session.userId, signedInAt)
+      })
       if (!email || !earlier || known || !ipAddress) return
       await email.sendNewSignIn({
         email: user.email,

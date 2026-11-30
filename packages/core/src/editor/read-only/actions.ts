@@ -15,10 +15,13 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'findVariantByValues',
   // Applies component edits already made to their instances; it makes none of its own.
   'flushComponentSync',
+  'getBoundVariable',
+  'getBoundVariableIds',
   'getChildren',
   'getCollection',
   'getCollectionCount',
   'getCollections',
+  'getDocumentThumbnail',
   'getComponentPropertyAuthoring',
   'getComponentPropertyBindings',
   'getComponentSetPropertyDefs',
@@ -36,6 +39,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'getSelectedNode',
   'getSelectedNodes',
   'getShownStatus',
+  'getTextLink',
   'getTextSelectionStyle',
   'getVariable',
   'getVariableCount',
@@ -61,6 +65,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'snapshotPage',
   'statusWorkflow',
   'validateComponentSet',
+  'variantsToLoad',
 
   // Selection and hover
   'clearSelection',
@@ -118,6 +123,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'preparePage',
   'preparePageNodes',
   'loadPageNodes',
+  'loadSavedVariants',
   'pageHoldingNode',
   'revealNodes',
   'setZoomAroundPoint',
@@ -132,12 +138,27 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'zoomToPreviousFrame',
   'zoomToSelection',
 
+  // Slide view
+  'focusSlide',
+  'focusAdjacentSlide',
+
   // Preview
   'leaveCanvasView',
   'resetPlay',
   'startPlay',
   'stopPlay',
   'togglePlay',
+
+  // Presenting
+  'present',
+  'presentFrames',
+  'presentationScene',
+  'presentNext',
+  'presentPrevious',
+  'presentSlide',
+  'stopPresenting',
+  'previewBuild',
+  'stopBuildPreview',
 
   // Copying out
   'copySelectionAsJSX',
@@ -165,6 +186,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'releaseGraphResources',
   'removeCanvasRenderer',
   'reportPresented',
+  'reportProgress',
   'replaceGraph',
   'requestRefresh',
   'requestRender',

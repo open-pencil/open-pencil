@@ -1,8 +1,9 @@
+import { randomHex } from '@open-pencil/std/random'
+
 import type { SceneGraph } from '../graph'
 import { findInstanceAncestor, instanceMainComponent } from '../instances/main-component'
-import { setInstanceOverride } from '../instances/overrides'
+import { assignmentOverrideField, setInstanceOverride } from '../instances/overrides'
 import { walkInstanceSources } from '../instances/source-walk'
-import { randomHex } from '../random'
 import type {
   ComponentPropertyDefinition,
   ComponentPropertyReferenceField,
@@ -200,18 +201,6 @@ export function reapplyComponentPropertyAssignments(
     }
   }
   return applied
-}
-
-const ASSIGNMENT_OVERRIDE_PREFIX = 'componentPropertyAssignments/'
-
-export function assignmentOverrideField(propertyId: string): string {
-  return `${ASSIGNMENT_OVERRIDE_PREFIX}${propertyId}`
-}
-
-export function overriddenAssignmentId(field: string): string | undefined {
-  return field.startsWith(ASSIGNMENT_OVERRIDE_PREFIX)
-    ? field.slice(ASSIGNMENT_OVERRIDE_PREFIX.length)
-    : undefined
 }
 
 export function recordAssignmentOverride(

@@ -26,13 +26,21 @@ const SOFTWARE_APPLICATION = {
   applicationCategory: 'DesignApplication',
   operatingSystem: 'Windows, macOS, Linux, Web',
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-  url: 'https://app.openpencil.dev',
+  url: 'https://cloud.openpencil.dev',
   description:
     'Open-source design editor that opens Figma .fig files, runs locally, and is programmable by you or your AI agent.',
   softwareVersion: version,
   license: 'https://opensource.org/licenses/MIT',
   screenshot: `${BASE}/screenshot.png`,
   downloadUrl: `${BASE}/download`,
+  // Another, unrelated project is also named OpenPencil; these profiles say which one this is.
+  sameAs: [
+    'https://github.com/open-pencil/open-pencil',
+    'https://www.npmjs.com/package/@open-pencil/cli',
+    'https://x.com/openpencildev',
+    'https://alternativeto.net/software/open-pencil/about/',
+    'https://openalternative.co/openpencil'
+  ],
   featureList: [
     'Opens and saves Figma .fig files',
     'AI agents that design on the canvas with your own provider keys',

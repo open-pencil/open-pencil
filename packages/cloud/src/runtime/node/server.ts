@@ -8,6 +8,7 @@ import {
   createLoggingErrorReporter,
   loadServicesSigningKey,
   createCloudAuthenticationRuntime,
+  createAgentPairingHub,
   createCollaborationRelay,
   createCollaborationStateStore,
   cleanupPassOptions,
@@ -21,6 +22,9 @@ import {
   type CloudErrorReporter,
   type CloudServerConfig
 } from '#cloud/server'
+import { fetchClientMetadataResource } from '@better-auth/cimd/node'
+
+import { MAX_COLLAB_MESSAGE_BYTES } from '@open-pencil/collab'
 
 import { migratedNodeCloudDatabase } from './bootstrap'
 import { loadNodeCloudServerConfig } from './config'
@@ -75,6 +79,7 @@ async function startConfiguredServer(
   options: NodeCloudServerOptions,
   reportError: CloudErrorReporter | undefined
 ) {
+  console.log('[Cloud] Connecting to PostgreSQL and applying migrations')
   const { database } = await migratedNodeCloudDatabase(config)
   // Before any worker starts, so a key that cannot sign leaves nothing running.
   const servicesSigningKey = await loadServicesSigningKey(config).catch(async (error: unknown) => {
@@ -87,7 +92,11 @@ async function startConfiguredServer(
     invitationOutbox,
     transport: emailTransport
   } = createNodeTransactionalEmailRuntime(config, database)
-  const { auth, enrollment } = createCloudAuthenticationRuntime(config, database, email)
+  // The adapter that serves for as long as the server runs checks the schema once it starts.
+  const { auth, enrollment } = createCloudAuthenticationRuntime(config, database, email, {
+    validateSchema: true,
+    fetchClientMetadata: fetchClientMetadataResource
+  })
   const policy = createConfiguredCloudPolicy(config, database)
   // Cleanup sweeps may run longer than a request should, so they have a connection of their own
   // without the statement timeout.
@@ -117,13 +126,24 @@ async function startConfiguredServer(
         }
       )
     : undefined
+  // Tabs of this server's editor pair with coding agents through it, where the deployment lets them.
+  const pairing = config.agentPairing
+    ? createAgentPairingHub({
+        maximumMessageBytes: config.technicalLimits.maximumCollaborationMessageBytes,
+        maximumAnswerBytes: MAX_COLLAB_MESSAGE_BYTES
+      })
+    : undefined
   const relay = createCollaborationRelay({
     authSecret: config.authSecret,
     store: createCollaborationStateStore(database, objects),
     maximumMessageBytes: config.technicalLimits.maximumCollaborationMessageBytes,
     maximumConnectionsPerRoom: config.technicalLimits.maximumConnectionsPerRoom,
-    onError: (message, error) =>
-      void reportCloudError(reportError, message, error, { source: 'relay' }),
+    onError: (message, error, { userId, ...resources } = {}) =>
+      void reportCloudError(reportError, message, error, {
+        source: 'relay',
+        resources,
+        ...(userId && { userId })
+      }),
     ...relayDocumentLookups(database, policy, config.deployment)
   })
   const app = createCloudApp({
@@ -139,6 +159,10 @@ async function startConfiguredServer(
     onDocumentRestored: (documentId) => relay.startOver(documentId),
     onDocumentTakenDown: (documentId) => relay.closeDocument(documentId),
     onDocumentVersionsChanged: (documentId) => relay.announceVersions(documentId),
+    onDocumentCommentsChanged: (documentId, threadId) =>
+      relay.announceComments(documentId, threadId),
+    callDocumentTool: (documentId, userId, call) => relay.callTool(documentId, userId, call),
+    callPairedTool: pairing && ((pairingId, call) => pairing.call(pairingId, call)),
     reportError,
     forwardedRequestId: proxyRequestId
   })
@@ -155,6 +179,8 @@ async function startConfiguredServer(
   const cloudServer = createCloudServer(app, {
     site: siteFiles(environment),
     indexingPolicy: config.indexingPolicy,
+    publicURL: config.publicURL,
+    embedding: config.embeddingEnabled ? { allowedOrigins: config.embeddingOrigins } : undefined,
     reportError,
     forwardedRequestId: proxyRequestId
   })
@@ -166,7 +192,8 @@ async function startConfiguredServer(
   const relayListener = attachCollaborationRelay(
     server.http,
     relay,
-    config.technicalLimits.maximumCollaborationMessageBytes
+    config.technicalLimits.maximumCollaborationMessageBytes,
+    pairing
   )
   return {
     app,

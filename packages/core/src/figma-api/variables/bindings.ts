@@ -91,7 +91,7 @@ const CONTAINER_TYPES: ReadonlySet<string> = new Set([
 ])
 
 /** The variable type each field takes from `setBoundVariable`, which is stricter than the panel. */
-function fieldType(field: FigmaBindableField): VariableType {
+export function bindingVariableType(field: FigmaBindableField): VariableType {
   if (field === 'characters' || field === 'fontFamily' || field === 'fontStyle') return 'STRING'
   if (field === 'visible') return 'BOOLEAN'
   return 'FLOAT'
@@ -127,7 +127,7 @@ export function bindingVariable(
   const id = typeof variable === 'string' ? variable : variable.id
   const found = graph.variables.get(id)
   if (!found) throw new Error(`in ${method}: Variable not found`)
-  if (found.type !== fieldType(field)) {
+  if (found.type !== bindingVariableType(field)) {
     throw new Error(
       `in ${method}: variable of resolved type '${found.type}' cannot be bound to '${field}'`
     )
@@ -179,7 +179,7 @@ export function setLayerBinding(
 }
 
 /** Text style fields a text layer itself can hold a binding for. */
-const LAYER_TEXT_FIELDS: ReadonlySet<TextBindableField> = new Set([
+const LAYER_TEXT_FIELDS: ReadonlySet<string> = new Set([
   'fontFamily',
   'fontSize',
   'letterSpacing',
@@ -187,10 +187,11 @@ const LAYER_TEXT_FIELDS: ReadonlySet<TextBindableField> = new Set([
 ])
 
 /**
- * Binds a text style field of text with no characters on the layer, as Figma keeps it for the
- * characters typed later. OpenPencil keeps only some of those fields on a layer.
+ * Binds a text style field on the text layer: on text with no characters, as Figma keeps it for
+ * the characters typed later, and on text one style covers, whose style wins while attached.
+ * OpenPencil keeps only some of those fields on a layer.
  */
-export function setEmptyTextBinding(
+export function setLayerTextBinding(
   graph: SceneGraph,
   node: SceneNode,
   field: TextBindableField,
@@ -204,6 +205,11 @@ export function setEmptyTextBinding(
   if (variable) graph.bindVariable(node.id, field, variable.id)
   else graph.unbindVariable(node.id, field)
   reconcileVariableLayouts(graph, { subtrees: [node.id] })
+}
+
+/** Whether a text layer itself can hold a binding of this text style field. */
+export function isLayerTextField(field: string): boolean {
+  return LAYER_TEXT_FIELDS.has(field)
 }
 
 const FIGMA_FIELD_BY_DOCUMENT_FIELD = new Map<string, string>(
@@ -222,6 +228,19 @@ export function paintBindings(node: SceneNode, key: 'fills' | 'strokes'): Map<nu
   return bindings
 }
 
+/** The colour variable each paint's `boundVariables.color` names, by index, of those that exist. */
+export function paintColorVariables(
+  graph: SceneGraph,
+  paints: readonly FigmaPaint[]
+): Map<number, string> {
+  const bound = new Map<number, string>()
+  paints.forEach((paint, index) => {
+    const id = 'boundVariables' in paint ? paint.boundVariables?.color?.id : undefined
+    if (id && graph.variables.get(id)?.type === 'COLOR') bound.set(index, id)
+  })
+  return bound
+}
+
 /**
  * Binds each paint's colour to the variable its `boundVariables.color` names, as Figma does when
  * paints are set, and drops bindings of paints that no longer carry one.
@@ -233,11 +252,7 @@ export function setPaintBindings(
   paints: readonly FigmaPaint[]
 ): void {
   const current = paintBindings(node, key)
-  const wanted = new Map<number, string>()
-  paints.forEach((paint, index) => {
-    const id = 'boundVariables' in paint ? paint.boundVariables?.color?.id : undefined
-    if (id && graph.variables.get(id)?.type === 'COLOR') wanted.set(index, id)
-  })
+  const wanted = paintColorVariables(graph, paints)
   for (const index of current.keys()) {
     if (!wanted.has(index)) graph.unbindVariable(node.id, `${key}/${index}/color`)
   }
@@ -302,7 +317,8 @@ type FigmaBoundVariables = Record<string, FigmaVariableAlias | FigmaVariableAlia
 
 /**
  * A layer's bindings as Figma's `boundVariables` reads them: a reference per node field, a list
- * per text style field and per bound paint, and one list of every variable its effects use.
+ * per text style field and per bound paint, one list of the variables its ranges' fills use, and
+ * one list of every variable its effects use.
  */
 export function figmaBoundVariables(node: SceneNode): FigmaBoundVariables {
   const result: FigmaBoundVariables = {}
@@ -324,6 +340,13 @@ export function figmaBoundVariables(node: SceneNode): FigmaBoundVariables {
       ])
       if (ids.length > 0) result[field] = ids.map(variableAlias)
     }
+    // Figma lists the colour variables of the ranges' own fills once each, by variable.
+    const rangeFillIds = node.styleRuns.flatMap((run) =>
+      Object.entries(run.style.boundVariables ?? {})
+        .filter(([field]) => paintBindingTarget(field)?.list === 'fills')
+        .map(([, id]) => id)
+    )
+    if (rangeFillIds.length > 0) result.textRangeFills = byVariableId(rangeFillIds)
   }
   for (const key of ['fills', 'strokes'] as const) {
     const bindings = paintBindings(node, key)

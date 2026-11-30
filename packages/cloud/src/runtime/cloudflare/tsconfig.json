@@ -8,12 +8,14 @@
     "lib": ["ES2023"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "resolveJsonModule": true,
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["@cloudflare/workers-types"],
     "paths": {
-      "#cloud/*": ["../../*"]
+      "#cloud/*": ["../../*"],
+      "@open-pencil/cloud/runtime/cloudflare": ["./index.ts"]
     }
   },
   "include": ["./**/*.ts", "../../../deploy/**/*.ts"],

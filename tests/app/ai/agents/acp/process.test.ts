@@ -48,12 +48,13 @@ describe('Tauri process helpers', () => {
     await process.child.kill()
 
     expect(calls.map((call) => call.cmd)).toEqual([
+      'host_process_env',
       'plugin:shell|spawn',
       'plugin:shell|stdin_write',
       'plugin:shell|kill'
     ])
-    expect(calls[1]?.args).toEqual({ pid: 42, buffer: [4, 5] })
-    expect(calls[2]?.args).toEqual({ cmd: 'killChild', pid: 42 })
+    expect(calls[2]?.args).toEqual({ pid: 42, buffer: [4, 5] })
+    expect(calls[3]?.args).toEqual({ cmd: 'killChild', pid: 42 })
   })
 
   test('starts Windows ACP command shims through their cmd scope entry, skipping the workspace', async () => {
@@ -134,5 +135,32 @@ describe('Tauri process helpers', () => {
 
     await expect(reader.read()).rejects.toThrow('Agent process exited unexpectedly.')
     expect(onUnexpectedClose).toHaveBeenCalled()
+  })
+
+  test('delivers what the agent wrote before it exited, then the exit', async () => {
+    const spawned: { onEvent: ((event: unknown) => void) | null } = { onEvent: null }
+    await mockTauriIPC((cmd, args) => {
+      if (cmd === 'plugin:shell|spawn') {
+        spawned.onEvent = (
+          args as { onEvent: { onmessage: (event: unknown) => void } }
+        ).onEvent.onmessage
+        return 46
+      }
+      return null
+    })
+
+    const process = await spawnACPProcess({
+      command: 'agent-cli',
+      args: [],
+      logId: 'test',
+      destroying: () => false,
+      onUnexpectedClose: vi.fn()
+    })
+    spawned.onEvent?.({ event: 'Stdout', payload: [7, 8] })
+    spawned.onEvent?.({ event: 'Terminated', payload: { code: 1, signal: null } })
+
+    const reader = process.output.getReader()
+    await expect(reader.read()).resolves.toEqual({ done: false, value: new Uint8Array([7, 8]) })
+    await expect(reader.read()).rejects.toThrow('Agent process exited unexpectedly.')
   })
 })

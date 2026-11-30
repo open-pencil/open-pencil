@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 
+import { counterAxisSpacingOf } from '@open-pencil/scene-graph/layout'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { messageDefaults } from '@open-pencil/vue/i18n'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { propertyField, propertySection } from '#tests/helpers/properties'
@@ -121,12 +123,12 @@ test('wrap mode exposes cross-axis gap control', async () => {
   await canvas.waitForRender()
 
   const before = await getNodeById(page, frameId)
-  const initialSpacing = expectDefined(before, 'before').counterAxisSpacing
+  const initialSpacing = counterAxisSpacingOf(expectDefined(before, 'before'))
   await canvas.dragNumberField(page.getByTestId('layout-cross-gap-input'), 40)
 
   const after = await getNodeById(page, frameId)
   expect(expectDefined(after, 'after').layoutWrap).toBe('WRAP')
-  expect(expectDefined(after, 'after').counterAxisSpacing).toBeGreaterThan(initialSpacing + 5)
+  expect(counterAxisSpacingOf(expectDefined(after, 'after'))).toBeGreaterThan(initialSpacing + 5)
   canvas.assertNoErrors()
 })
 
@@ -154,6 +156,23 @@ test('padding controls set horizontal and vertical padding pairs', async () => {
   expect(expectDefined(frame, 'frame').paddingRight).toBe(24)
   expect(expectDefined(frame, 'frame').paddingBottom).toBe(16)
   expect(expectDefined(frame, 'frame').paddingLeft).toBe(24)
+  canvas.assertNoErrors()
+})
+
+test('padding fields are named by the padding they set', async () => {
+  await selectFrame()
+
+  const { panels } = messageDefaults
+  const layout = propertySection(page, 'Auto layout')
+  const field = (property: string) =>
+    layout.locator(`[role="spinbutton"][data-property="${property}"]`)
+  await expect(field('paddingLeft')).toHaveAccessibleName(panels.horizontalPadding)
+  await expect(field('paddingTop')).toHaveAccessibleName(panels.verticalPadding)
+  await layout.getByRole('button', { name: panels.individualPadding }).click()
+  await expect(field('paddingTop')).toHaveAccessibleName(panels.topPadding)
+  await expect(field('paddingRight')).toHaveAccessibleName(panels.rightPadding)
+  await expect(field('paddingBottom')).toHaveAccessibleName(panels.bottomPadding)
+  await expect(field('paddingLeft')).toHaveAccessibleName(panels.leftPadding)
   canvas.assertNoErrors()
 })
 

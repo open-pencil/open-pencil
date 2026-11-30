@@ -25,11 +25,11 @@ flowchart LR
 
 | Subpath                           | Contents                                                                   |
 | --------------------------------- | -------------------------------------------------------------------------- |
-| `@open-pencil/cloud/contract`     | Valibot schemas and types shared by every side of the network              |
-| `@open-pencil/cloud/client`       | Discovery, authentication, device authorization, and the typed Hono client |
+| `@open-pencil/cloud/contract`     | Valibot schemas and the API's oRPC contract, shared by every side          |
+| `@open-pencil/cloud/client`       | Discovery, authentication, device authorization, and the contract's client |
 | `@open-pencil/cloud/email`        | Vue Email rendering for transactional mail                                 |
 | `@open-pencil/cloud/errors`       | The PostHog error reporter, for services beside Cloud; only `posthog-node` |
-| `@open-pencil/cloud/server`       | Hono routes and services; every dependency is injected                     |
+| `@open-pencil/cloud/server`       | The contract's procedures, Hono routes, and services; all injected         |
 | `@open-pencil/cloud/runtime/node` | PostgreSQL, S3, SMTP, the HTTP listener, workers, and operator commands    |
 
 The Cloudflare runtime, `src/runtime/cloudflare`, isn't a subpath: Wrangler bundles it from
@@ -120,6 +120,51 @@ keeps on its own, and versions someone named (`document_version`, one per revisi
   freed file's row stays until the object store deletes it, so a failed delete is retried. With
   the `revision_history` entitlement off, a workspace keeps 30 days of versions, as on a free plan.
 
+### Comments
+
+A Cloud document's comments live on the server (`comment_thread`, `comment`), not in its file: a
+thread is a pin and whether it is resolved, and its comments are the first message and the replies,
+oldest first.
+
+- Each comment names the account that wrote it, and an agent's name when one wrote it for them; an
+  account deleted later reads as nameless. A comment brought in from a file has no account and keeps
+  the name the file gave.
+- Everyone who can read the document reads its comments, guests on a link included. Everyone signed
+  in who can read writes them, on a view link too; guests never do. Only a comment's author changes
+  what it says. Its author or anyone who can edit deletes it, for good; deleting a thread's first
+  comment deletes the thread. Anyone who comments resolves or reopens a thread, and whoever started
+  it or an editor moves its pin. These are the `comment` and `moderate` actions in
+  `src/server/auth/access-control.ts`.
+- Members reach them at `/api/documents/:id/threads`; link visitors at `/api/shares/:id/threads`,
+  with the link secret in every request's body, reads included. A document holds at most 5,000
+  threads and a thread 500 comments (`comment_limit_reached`).
+- After each change the server sends `comments`, with the thread's ID, to the document's rooms, and
+  open editors fetch that thread; peers cannot send it. Comments never enter the room's Yjs state or
+  a revision, and go with their document when it is deleted for good.
+- In the editor, a Cloud tab's document holds the server's threads, so the comment list, pins,
+  scripts, agents and Save As read them as they read a file's (`src/app/cloud/comments/`). What the
+  tab changes in them is sent as the requests that make it, under the IDs the editor chose, so a
+  retry finds what it made; a change the server refuses is taken back. Only a tombstone deletes: a
+  thread the document lacks, as a file opened in its place does, is one it has not heard of. An
+  agent's comment is the signed-in account's, naming the agent.
+- The Cloud storage provider keeps comments (`keepsComments`), so a save to it writes the file
+  without them, while Save As, a download, and the portal's Download all write them in. A document
+  this device has not uploaded yet, as one just saved to Cloud, brings its file's threads along
+  under the names the file gave (`POST /api/documents/:id/threads/import`, editors only).
+- A mention is a Markdown link to the account, `[@Ana](openpencil://person/<id>)`, as chat writes
+  its references; the composer shows `@Ana` and offers, for `@`, the people who can open the
+  document (`GET /api/documents/:id/threads/people`: names and pictures, never addresses). Each
+  request lists the accounts it names, and the server keeps those who can read the document
+  (`comment_mention`), at most 50 a comment.
+- Email (`comment-notification`) goes to the people a comment names, and, for a reply, to the
+  thread's other writers who chose every comment; an edit tells only the people it adds. Each
+  account chooses all, mentions (the default), or none at `/account/notifications`
+  (`GET`/`PUT /api/account/notifications`). One person's comments send at most 200 such emails a
+  day and one account receives at most 50 (`comment_email`); past either a mention is still kept,
+  only not emailed. The email links to `/documents/:id?comment=<thread>`, which opens the thread.
+- A thread is unread for an account while someone else wrote in it after the account last read it
+  (`comment_read`); opening it, or writing in it, reads it. Pins and the list mark unread threads.
+
 ## Authentication and authorization
 
 Better Auth owns users, sessions, social sign-in, email and password, passkeys, TOTP, and recovery
@@ -209,9 +254,26 @@ sequenceDiagram
 
 The relay joins every room as a peer named `server`. It holds the room's Yjs document, saved by
 document and collaboration epoch, so a newcomer gets the document even when nobody else is online.
+It holds the document encoded, as V2 updates it merges and diffs, never as a `Y.Doc`: a document's
+structures take about ten times its encoded size in memory, which a room of a few megabytes would
+not have on Cloudflare. Encoded updates keep the content of what the document deleted, so once a
+room that deleted something has grown by a quarter, at least 1 MiB, since it was last compacted,
+or by half the room it had left below its limit, the relay asks the editor longest in it for its
+whole copy, with the sync request every peer already answers. An editor's copy has what it deleted
+collected; the relay adds whatever it holds that the copy lacks, deletions included, and takes the
+result when it is smaller. Each ask costs a few passes over the whole room, about a second of CPU
+for a 30 MB room, so a room that only grows, as an import does, is never asked.
 A save logs what changed since the last one in PostgreSQL as a single update, a few bytes for a
-typical edit, rather than rewriting the room; once the log reaches 500 updates or 4 MiB, and when
-the room closes, a fresh snapshot replaces it. Snapshots are files in the object store beside the
+typical edit, rather than rewriting the room. Once the log reaches 500 updates, or its bytes with
+the save at hand reach both 4 MiB and a quarter of the snapshot, or a compaction shrank the room, a fresh
+snapshot replaces it, so an editor's whole document arriving in one save becomes the snapshot rather
+than a log row every load reads again; a closing room writes one only when at least a quarter of
+its snapshot changed. On Cloudflare, the relay marks each room load in its object's storage
+before reading the room and clears the mark once it handled a message or a save on the loaded
+room. An object reset mid-load, as one out of memory is, keeps the mark, and a room whose last two
+loads left theirs is refused with a final close, so a room the relay cannot open is not read again
+for every reconnect. A read that fails while the relay goes on takes its own mark back. Marks lapse an hour after the room's latest load began, so one a failing store left behind refuses a healthy room for an hour at most. Rooms are saved as V1
+updates, as they always were. Snapshots are files in the object store beside the
 documents' revisions, which a room's row names, so the database holds only the updates since the
 last one. A compaction records its file before writing it and points the room at it last, so a
 replaced or abandoned snapshot is one nothing refers to, which the object sweep removes once it is
@@ -228,8 +290,9 @@ which may not be lower. A larger frame, such as a big paste, the first editor's 
 document, or a newcomer's sync reply, travels as fragments in a row that the receiver joins again.
 The relay joins an editor's fragments up to the room's limit and holds viewers and peers not yet
 admitted to one message, so only an editor can make it buffer more. A room's document may hold at
-most 256 MiB, or 32 MiB on Cloudflare, where a Durable Object has 128 MB of memory; an editor's
-update that would grow it past that is refused, while one that only deletes always goes through. A peer the relay turns away for good, for a
+most 256 MiB encoded, or 24 MiB on Cloudflare, where a Durable Object has 128 MB of memory; an
+editor's update that would grow it past that is refused, while one that only deletes what the room
+holds always goes through, and frees the room once it is compacted. A peer the relay turns away for good, for a
 ticket, a full room, or a frame past those limits, leaves the room: the document's status says it
 is not editing live and offers to rejoin, a viewer stays read-only, and an editor saves on its own,
 since a tab that was not the room's saver had its edits counted as saved by the room.
@@ -252,6 +315,51 @@ The relay enforces what the ticket allows: a viewer's document updates and sync 
 it, and presence updates are rewritten so others see the ticket's name and a `cloud` field with the
 verified identity and permission. A peer cannot claim presence clients another peer owns. Voice is
 not carried over the relay yet; the transport reports no media.
+
+### Apps' design tools
+
+The MCP endpoint at `/mcp` serves where `[oauth]` is on. It is stateless and holds no rights of its own: it
+answers a request without a valid token with a challenge naming its own protected resource
+metadata, and turns each tool call into a request to the document API with the caller's token, so
+every scope, workspace, and rate limit applies there unchanged. Its document tools are plain API
+calls. Its design tools are Core's, listed from `server/mcp/design-tools.json`, which the
+package's build writes from Core's tools before bundling, since the server holds no Core. The
+list keeps each tool's document kinds: unlike the local server, which lists the slide tools only
+while a deck is open, a stateless endpoint cannot tell clients their list changed, so it lists every
+tool and answers `422 wrong_document_kind` before any editor sees a call on another kind.
+
+The server has no editor to run them in, so `POST /api/documents/:id/tools/{read,write}` hands each
+call to the document's relay (`callDocumentTool`). The room's `agent-tools` channel carries the
+local MCP server's own messages (`@open-pencil/collab/automation`): a signed-in editor tab registers
+to run requests each time it joins; the relay hands the newest such tab of the person whose token
+made the call a `tool` request, as a local MCP server does, waits for that tab's response alone,
+and cancels the request after 30 seconds. The tab runs it as it runs the local server's, on the
+room's own document, showing the app as an agent and making the edit the person's own; it refuses
+any other command. With nobody's tab open the call answers `409 editor_not_open`, and the
+tool gives the model the document's link to pass on. Running tools on a graph the server decodes
+itself, without an open editor, is a later step.
+
+Where `deployment.agent_pairing` is on, a tab of the server's editor can pair with a coding agent
+without an account. The tab makes an `opg_` token, connects to `/api/agent-pairing/relay` with its
+SHA-256 as `?pairing=` and presents the token in its first frame; `createAgentPairingHub` holds
+the tab's socket and nothing else, and `/mcp` turns a call with that token into the request a
+local MCP server sends the app, to the tab that registered last: a `tool` request, or one of the
+document commands in `AGENT_PAIRING_COMMANDS`. The tab runs it through the app's own request
+handler, as it runs the local server's, and refuses files, settings, and code. A call with no tab to take it
+waits up to ten seconds for one to offer, since an agent may call while the editor its sign-in
+opened is still loading, then answers that the editor is not open. On Cloudflare a pairing's tabs
+meet on the relay object named `pairing:<id>`, tagged so the object tells them from collaboration
+peers when it wakes. Pairing tokens get the design tools
+and the editor's open documents, and their calls are limited per address. A browser keeps its
+pairing in local storage, and one of its windows serves it at a time under a Web Lock.
+
+An agent that signs in reaches the same pairing at `/auth/pair`, which the sign-in page offers as
+going on without an account. Better Auth's provider has checked the app, its return address, and
+PKCE before it signs the query that page starts from, but issues codes to accounts alone, so
+`createAgentPairingGrants` issues its own `opgc_` code and answers it ahead of Better Auth's token
+endpoint. The code's row holds the browser's token for a minute, encrypted with a key derived from
+the code, and an exchange deletes the row before checking anything, so a code works once. Only apps
+without a client secret pair, since nothing here checks one, and no account is ever made.
 
 ## Enrollment and administration
 
@@ -314,7 +422,7 @@ itself.
 
 The server shows its own pages on its public address: a welcome page, sign-in and sign-up, email
 verification, password reset, two-step sign-in, desktop sign-in approval, account pages (profile,
-sign-in and security, and sessions), and the administration console. They are a separate Vite entry, `cloud.html`, in the app project, so they
+sign-in and security, and sessions), and the administration console. They are a separate Vite entry, `pages/cloud.html`, in the app project, so they
 reuse the editor's components and theme without loading the editor. `bun run build:cloud` writes
 them to `dist-cloud/` beside the editor itself, which every Cloud server serves at its root. The
 editor never embeds these pages; when it needs them, for a social provider or a second sign-in
@@ -323,7 +431,7 @@ code. A verification link started in the editor lands on `/auth/verified`, which
 back to the editor.
 
 `CLOUD_PORTAL_PAGE_ROOTS` in the contract lists the page paths, and every runtime serves
-`cloud.html` at and below them with a fixed content security policy that runs only the site's own
+`pages/cloud.html` at and below them with a fixed content security policy that runs only the site's own
 scripts and Turnstile, and with `frame-ancestors 'none'`, so the approval page cannot be framed.
 The pages carry no inline script for it to allow: a build loads the boot splash's script from its
 own file. The desktop approval page never shows the code it
@@ -375,6 +483,34 @@ under its Yjs client in the `edits` map, and the saver copies the counts its upl
 it opens the stored file, is no edit of its own. The saver saves whenever any client has more edits
 than `saved` records, so a tab that becomes the saver also saves edits an earlier saver left, and
 opening a document nobody edited uploads nothing.
+
+## Community gallery examples
+
+A deployment's community gallery is the workspace its `openpencil-cloud.toml` names with
+`[community] workspace`. The gallery's examples are ordinary documents there, published from CI as
+an account that belongs to that workspace. The **Publish gallery examples** workflow runs
+`tools/ci/cloud-examples` with the `cloud-<target>` environment's `CLOUD_URL` and
+`CLOUD_COMMUNITY_WORKSPACE` variables and its `CLOUD_COMMUNITY_TOKEN` secret, a personal access
+token of that account.
+
+The tool builds each example in its manifest (`src/examples.ts`; the tour is the editor's demo
+document) and saves it as the editor does, through `saveCloudDocument` in
+`@open-pencil/cloud/client`: the document is created the first time, gets a new revision only when
+its file changed, takes the manifest's description when it differs, and, given a version, has its
+current state named after the release once. A run with the same files, descriptions, and version
+changes nothing.
+
+A document's description says what the file is, and editors set it with `PATCH
+/api/documents/:id`; it is not a change to the file, so the document's last change stays. The
+gallery's pages show it and give it to search engines and link previews, falling back to the newest
+named version's notes, which say what changed in that release.
+
+`[community] tour` names the gallery document editors open as their tour: discovery advertises it as
+`community.tourDocumentId`, and the editor and the docs landing download it with `fetchCommunityTour`
+from `@open-pencil/cloud/client`, as the version named for their release when there is one. Set it to
+the Welcome tour's document ID once the workflow has published it. Discovery and the gallery's
+public reads answer any origin without credentials, so the docs site can fetch them; everything else
+keeps the server's trusted origins.
 
 ## Configuration
 
@@ -438,15 +574,51 @@ contract and the same credits.
 A `[billing]` table advertises a billing service by its `endpoint`, which needs the services'
 signing key and the internal API. `POST /api/billing/token` signs a short-lived token for the
 signed-in person's own account, with the services' key but the `openpencil-billing` audience, so it
-spends no credits. The billing service verifies it against the same published keys, sells the plans
-and credit packs of its catalog, sends the person to its payment provider's checkout or portal, and
-sets the account's plan through the internal API as it is paid. The contract is
-`src/contract/billing.ts`. Editors link to the server's plan page, `CLOUD_ACCOUNT_PLAN_PATH`, whenever
-it advertises billing.
+spends no credits. Cloud has no billing pages of its own: its plan page shows the account's storage
+and monthly credits, and, when the server advertises billing, posts a fresh token as the form field
+`token` to the service's `CLOUD_BILLING_PAGE_PATHS.session`. Cloud's pages send `Referrer-Policy: strict-origin`,
+so that post names Cloud's origin: under `no-referrer` or `same-origin`, browsers send
+`Origin: null` with it, which the service's check of where a form came from refuses. The service verifies it against the
+same published keys and keeps its own session from there: its pages sell the plans and credit packs
+of its catalog, send the person to its payment provider's checkout or portal, and set the account's
+plan through the internal API as it is paid. A service whose session ended sends the person to
+`CLOUD_ACCOUNT_BILLING_PATH`, the plan page, which opens billing again at once. Billing's own pages, at the
+advertised endpoint's origin, may also ask for a token themselves (`CLOUD_BILLING_TOKEN_PATH`):
+Cloud's CORS lets that one origin call that one route with the visitor's session, so someone
+already signed in to Cloud is signed in to billing as its pages open, and its pricing page knows
+their plan. The session cookie reaches it only where billing is on the same site as Cloud, as
+`billing.openpencil.dev` is to `cloud.openpencil.dev`; elsewhere billing's pages fall back to the
+plan page's handoff. A Cloud from
+before the handoff called the service's JSON account, checkout, and portal routes, which a service
+with its own pages need not keep, and this one posts to `/session`. Upgrade the service first,
+then Cloud straight after, in the same window: between the two, the old plan page cannot buy. Discovery's
+`billing.freePlan` is what an account without a plan has, from the default entitlements, so the
+service's pricing page compares its plans with it. The contract is `src/contract/billing.ts`. Editors
+link to the server's plan page, `CLOUD_ACCOUNT_PLAN_PATH`, whenever it advertises billing.
+
+`bun run cloud:dev` runs with a billing service when `OPENPENCIL_CLOUD_DEV_BILLING_URL` names one,
+such as the official service run locally: it generates the services' signing key and the internal
+API's token into `deploy/generated/`, adds the `[services]`, `[billing]`, and `[internal_api]`
+tables, keeps entitlements in the database where billing writes plans, and gives the free plan the
+official Cloud's 300 MB, which the service's pricing page shows. `OPENPENCIL_CLOUD_DEV_SERVICES_URL`
+names the services, `http://127.0.0.1:8788` by default. The billing URL must be HTTPS, with the
+service run under portless as Cloud is: a browser names no origin for a form posted from an HTTPS
+page to an HTTP one, which the service refuses. The service reaches Cloud over portless's HTTPS
+too, so both trust its certificate through `NODE_EXTRA_CA_CERTS`.
+
+A plan may be priced by the seat (`billingSeatPricingSchema`): an account's seats are the people
+who can edit, as editors or admins, across the workspaces it owns, each counted once, the owner
+too, and viewers not at all (`accountSeats` in `src/server/billing/seats.ts`). Billing reads the
+count from the internal API at `GET /api/internal/accounts/:userId/seats`. Whenever a role change, a
+removal, an invitation accepted, a workspace deleted, or ownership passing on may change it, Cloud
+posts a billing token for each owner it touched to the service's `CLOUD_BILLING_API_PATHS.seats`
+after the change commits (`createSeatNotifier`), on Workers through `waitUntil`. A notice carries
+no count and may be lost, so the service treats it as a prompt to read the count and also
+reconciles on its own.
 
 A service answers below its endpoint at the paths in `CLOUD_SERVICES_API_PATHS`: model requests
 follow the OpenAI chat completions API, so editors reach it with an OpenAI-compatible client, and the
-catalog, wallet, and usage pages are the contract's own. `CloudServicesSchema` types those routes as
+catalog, wallet, and usage pages are the contract's own. The catalog's `roleModels` names the model the service recommends for each of the editor's roles; an editor signed in to the service with only a fresh install's unset model sets itself up with them (`src/app/ai/providers/openpencil/setup.ts`), and a service without them has its `defaultModelID` take every role, except Vision, which stays unassigned when that model reads no images. A catalog from before roles whose default model calls no tools starts without `roleModels`, and editors then set nothing up. `CloudServicesSchema` types those routes as
 Hono does, so the client calls them through `hc` and still parses each answer, since a service is
 deployed apart from the editor; a service built with Hono can check its app against the same type.
 The reference service is the services server in `src/services`, run by `src/runtime/node/services`:
@@ -476,7 +648,12 @@ tool tells the model how to set search up.
 Services that decide entitlements, such as billing, write them through the internal API rather than
 the database: `setAccountEntitlements` in `src/server/internal`, which runtimes expose over HTTP at
 `PUT /api/internal/accounts/:userId/entitlements` with a bearer token (`[internal_api]`) or a
-private transport of their own. Every write carries an
+private transport of their own, and read an account's seats at
+`GET /api/internal/accounts/:userId/seats`. The operator's dashboard reads the deployment's use at
+`GET /api/internal/usage/daily?start=&end=`, with the service token or the `[usage_report]` table's
+token, which reaches nothing else: per UTC day, sign-ups, active accounts (signed in or
+saved a revision), documents created, and revisions, with today's totals, as counts only; saves and
+active accounts are counted as they happen, since cleanup deletes old revisions and sign-ins. Every write carries an
 increasing `externalVersion`, and a write older than the stored one is refused, because billing
 events arrive out of order. Cloud keeps answering from the last entitlements it received while the
 writer is down.
@@ -621,6 +798,12 @@ token is signed, so a plan change reaches the service within one token lifetime;
 every request would have made model calls depend on Cloud's database. Entitlements are pushed to
 Cloud rather than read from billing, so documents keep opening when billing is down.
 
+**2026-11 · The relay holds rooms encoded.** A relay holding each room as a `Y.Doc` ran out of a
+Durable Object's 128 MB at rooms of about 15 MB, and was reset each time an editor rejoined. It
+merges and diffs encoded updates instead, which take about the memory of their result, and leaves
+collecting what a room deleted to an editor, whose copy of the document already did. Turning large
+rooms away was ruled out: some documents' only copy was their room.
+
 **2026-10 · On Cloudflare, a Durable Object per document runs the relay.** The relay holds a room's
 Yjs document and its peers in memory, which a stateless Worker can't, and keeping every epoch of a
 document in one object lets a restore or a version change reach all its rooms in one call. Routing
@@ -669,3 +852,9 @@ same rule.
 `cloud_` prefix the rest never had; they lose it, and only a name Better Auth already uses gets a
 qualifier (`api_rate_limit` beside its `rate_limit`). Migrations that shipped before the rename
 type their queries against the names they ran with, so their SQL never changes.
+
+**2026-11 · Comments on Cloud documents belong to the server.** Kept in the file, a comment's author
+is a name anyone who can edit may type, deleting one only marks it while its text stays in every
+revision, viewers cannot comment without being able to edit, and the server cannot tell anyone they
+were mentioned. Files written from a Cloud document still carry its comments, so leaving Cloud loses
+none; local files and peer-to-peer rooms keep theirs in the document.

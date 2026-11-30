@@ -1,3 +1,10 @@
+// Tauri deserializes a command's arguments and hands it managed state by value, so a command
+// cannot borrow them; plain functions take references.
+#![expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri commands take their arguments and state by value"
+)]
+
 mod agents;
 mod capabilities;
 mod credentials;
@@ -8,7 +15,10 @@ mod icons;
 mod launch;
 mod menu;
 mod network;
+#[cfg(target_os = "linux")]
+mod pinch;
 mod system;
+mod updates;
 
 use capabilities::DesktopCapabilities;
 use credentials::{
@@ -29,6 +39,10 @@ use system::window::show_main_window;
 use tauri::{Emitter, Manager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[expect(
+    clippy::expect_used,
+    reason = "the app cannot start without its Tauri runtime"
+)]
 pub fn run() {
     // Before anything starts GTK or EGL, which read the variable once: WebKitGTK before 2.54.2
     // crashes on Wayland with NVIDIA otherwise (`explicit_sync`).
@@ -62,7 +76,7 @@ pub fn run() {
     ))]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            launch::queue_deep_links(app, args::deep_links_from_args(&args));
+            launch::queue_deep_links(app, &args::deep_links_from_args(&args));
             launch::queue_open_paths(
                 app,
                 args::open_paths_from_args(args, std::path::Path::new(&cwd)),
@@ -93,6 +107,8 @@ pub fn run() {
             network::oauth::chatgpt_oauth_listen,
             network::oauth::chatgpt_oauth_wait,
             network::oauth::chatgpt_oauth_cancel,
+            network::page::render_web_page,
+            network::page::cancel_web_page_render,
             credential_read,
             credential_access_paused,
             credential_retry_access,
@@ -107,6 +123,8 @@ pub fn run() {
             #[cfg(feature = "native-test")]
             launch::native_test_open_deep_link,
             system::opener::open_external_url,
+            #[cfg(windows)]
+            system::snap_layouts::set_maximize_button_bounds,
             #[cfg(feature = "native-test")]
             system::opener::take_native_test_opened_urls,
             launch::paths::path_matches_suffix,
@@ -116,6 +134,7 @@ pub fn run() {
             icons::sf_symbols_render,
             proxy_http_request,
             cancel_http_request,
+            files::recent::missing_recent_files,
             files::recent::set_recent_files,
             set_native_menu_features,
             set_native_menu_disabled,
@@ -125,7 +144,9 @@ pub fn run() {
             launch::take_pending_rooms,
             system::env::sharing_disabled_by_env,
             system::crash::take_last_panic,
+            updates::check_for_update,
             launch::take_pending_cloud_links,
+            system::env::host_process_env,
             system::env::webview_version
         ])
         .plugin(tauri_plugin_opener::init())
@@ -160,12 +181,30 @@ pub fn run() {
                 .first()
                 .cloned()
                 .ok_or("the main window is not configured")?;
-            tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
+            let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
                 .initialization_script(capabilities.init_script())
                 .on_new_window(system::opener::open_new_window_externally(
                     app.handle().clone(),
-                ))
-                .build()?;
+                ));
+            // On macOS the tab bar is the title bar: the page runs under it and the traffic
+            // lights sit centred in the bar's 38 px row (`src/app/shell/title-bar`). The y
+            // is not their top or centre: tao makes AppKit's title-bar container 14 + y tall and
+            // the buttons stay about 9 pt above its bottom, so their centre lands near y - 2.25.
+            #[cfg(target_os = "macos")]
+            let builder = builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(14.0, 21.0));
+            // On Windows it is too, ending in the page's own window buttons; Linux keeps the
+            // window manager's decorations until the page's setting removes them.
+            #[cfg(windows)]
+            let builder = builder.decorations(false);
+            let window = builder.build()?;
+            #[cfg(windows)]
+            app.manage(system::snap_layouts::SnapLayouts::default());
+            #[cfg(target_os = "linux")]
+            pinch::install(&window)?;
+            fonts::watch::start(app.handle(), &window);
 
             launch::queue_open_paths(app.handle(), args::startup_open_paths());
 
@@ -176,7 +215,7 @@ pub fn run() {
             // `Opened` arm further down keeps handling file URLs.
             let handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {
-                launch::queue_deep_links(&handle, event.urls());
+                launch::queue_deep_links(&handle, &event.urls());
             });
             #[cfg(any(windows, target_os = "linux"))]
             {
@@ -200,7 +239,7 @@ pub fn run() {
             // arrive between the registration above and this read — anything later goes
             // to `on_open_url` and is no longer in `current` by the time it is read.
             if let Ok(Some(urls)) = app.deep_link().get_current() {
-                launch::queue_deep_links(app.handle(), urls);
+                launch::queue_deep_links(app.handle(), &urls);
             }
 
             Ok(install_app_menu(
@@ -223,7 +262,7 @@ pub fn run() {
                 let paths = urls
                     .into_iter()
                     .filter_map(|url| url.to_file_path().ok())
-                    .filter_map(args::file_association_path)
+                    .filter_map(|path| args::file_association_path(&path))
                     .collect();
                 launch::queue_open_paths(_app, paths);
             }

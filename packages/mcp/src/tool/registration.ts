@@ -11,14 +11,21 @@ import type {
 } from '@modelcontextprotocol/server'
 import * as v from 'valibot'
 
-import { CODEGEN_PROMPT } from '@open-pencil/core/tools'
+import { CODEGEN_PROMPT, toolInputFor } from '@open-pencil/core/tools'
 
 import type { RPCJSONObject } from '#mcp/json'
 import { MAX_RESULT_BYTES, fail, ok, resultTooLargeMessage } from '#mcp/result'
+import { createDocumentKindTools } from '#mcp/tool/document-kinds'
 import { readFileInput, withFileInput } from '#mcp/tool/input'
 import { createToolDescriptors, getMCPToolDefinitions } from '#mcp/tool/manifest'
 import type { ToolDescriptor, ToolEffect, ToolPolicy } from '#mcp/tool/metadata'
-import { resolveSafePath, writeToolOutput, writesFileOutput } from '#mcp/tool/output'
+import {
+  resolveSafePath,
+  withFileOutputHint,
+  withoutOutputPath,
+  writeToolOutput,
+  writesFileOutput
+} from '#mcp/tool/output'
 import { isToolEnabled } from '#mcp/tool/policy'
 import { toolInputSchema } from '#mcp/tool/schema'
 import { SELECTION_SCOPE_FILE_OUTPUT_ERROR } from '#mcp/tool/scope'
@@ -138,12 +145,12 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
   ) => {
     const descriptor = descriptors.get(name)
     if (!descriptor) throw new Error(`Missing MCP tool descriptor for "${name}"`)
-    if (!isToolEnabled(descriptor, policy)) return
+    if (!isToolEnabled(descriptor, policy)) return undefined
     callable.set(name, {
       input: toolOptions.inputSchema,
       run: async (args, context) => handler(args, context)
     })
-    mcpServer.registerTool(
+    return mcpServer.registerTool(
       name,
       {
         description: toolOptions.description ?? descriptor.description,
@@ -161,9 +168,12 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     )
   }
 
+  const canWriteFiles = resolvedRoot !== null
+  const kindTools = createDocumentKindTools(sendRPC)
   for (const def of getMCPToolDefinitions()) {
-    const entries = resolvedRoot ? withFileInput(def.name, def.input.entries) : def.input.entries
-    register(
+    const input = toolInputFor(def, 'mcp')
+    const entries = resolvedRoot ? withFileInput(def.name, input.entries) : input.entries
+    const registered = register(
       def.name,
       {
         description: def.description,
@@ -181,7 +191,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           }
           const appArgs = resolvedRoot
             ? await readFileInput(def.name, toolArgs, resolvedRoot)
-            : toolArgs
+            : withoutOutputPath(def.name, toolArgs)
           const result = await sendRPC({
             command: 'tool',
             args: {
@@ -230,19 +240,21 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
               ]
             }
           }
-          return ok(r, def.name)
+          return ok(withFileOutputHint(def.name, r, canWriteFiles), def.name)
         } catch (e) {
           return fail(e)
         }
       }
     )
+    if (registered && def.documentKinds) kindTools.add(registered, def.documentKinds)
   }
 
   register(
     'list_documents',
     {
       description:
-        'List open OpenPencil documents/tabs with their IDs, file paths, current pages, and pages.',
+        'List open documents with their IDs, kinds (design, board, slides), paths, and pages; ' +
+        'tools for a kind, such as the slide tools for decks, are listed while one is open.',
       inputSchema: v.strictObject({})
     },
     async () => {
@@ -250,6 +262,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
         const result = await sendRPC({ command: 'list_documents', args: {} })
         const res = result as { ok?: boolean; result?: unknown; error?: string }
         if (res.ok === false) return fail(new Error(res.error))
+        kindTools.follow(res.result)
         return ok(res.result ?? {})
       } catch (e) {
         return fail(e)
@@ -261,8 +274,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     'save_document',
     {
       description: resolvedRoot
-        ? 'Save the current document to a .fig file, or a .jam file for a board. If path is provided, it must be inside the configured MCP root.'
-        : 'Save the current document to a .fig file, or a .jam file for a board. Saves to the file the document is open from, and fails when it has none.',
+        ? 'Save the current document to a .fig file, a .jam file for a board, or a .deck file for slides. If path is provided, it must be inside the configured MCP root.'
+        : 'Save the current document to a .fig file, a .jam file for a board, or a .deck file for slides. Saves to the file the document is open from, and fails when it has none.',
       inputSchema: resolvedRoot
         ? v.strictObject({
             path: v.optional(
@@ -270,7 +283,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
                 v.string(),
                 v.minLength(1),
                 v.description(
-                  'Path for the .fig file, or .jam for a board, absolute or relative to the MCP root'
+                  'Path for the .fig file, .jam for a board, or .deck for slides, absolute or relative to the MCP root'
                 )
               )
             ),
@@ -315,16 +328,17 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           ...automationTargetSchema
         })
       },
-      async (args: { path: string; document_id?: string; page_id?: string }) => {
+      async (args: { path: string; document_id?: string; page_id?: string }, context) => {
         try {
           const safe = await resolveSafePath(args.path, resolvedRoot)
           const { target } = splitAutomationTarget(args)
           const result = await sendRPC({
             command: 'open_document',
-            args: { ...target, path: safe.realPath }
+            args: { ...target, path: safe.realPath, agent: agent(context.mcpReq._meta) }
           })
           const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
           if (res.ok === false) return fail(new Error(res.error))
+          void kindTools.refresh()
           const response: { opened: true; target?: unknown } = { opened: true }
           if (res.target) response.target = res.target
           return ok(response)
@@ -368,17 +382,18 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           ...automationTargetSchema
         })
       },
-      async (args: { path?: string; document_id?: string; page_id?: string }) => {
+      async (args: { path?: string; document_id?: string; page_id?: string }, context) => {
         try {
           const safePath =
             args.path !== undefined ? await resolveSafePath(args.path, resolvedRoot) : undefined
           const { target } = splitAutomationTarget(args)
           const result = await sendRPC({
             command: 'create_document',
-            args: { ...target, path: safePath?.realPath }
+            args: { ...target, path: safePath?.realPath, agent: agent(context.mcpReq._meta) }
           })
           const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
           if (res.ok === false) return fail(new Error(res.error))
+          void kindTools.refresh()
           const response: { created: true; target?: unknown } = { created: true }
           if (res.target) response.target = res.target
           return ok(response)
@@ -455,10 +470,13 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
         page_id: automationTargetSchema.page_id
       })
     },
-    async (args: { document_id: string; page_id?: string }) => {
+    async (args: { document_id: string; page_id?: string }, context) => {
       try {
         const { target } = splitAutomationTarget(args)
-        const res = await sendCommand(sendRPC, 'activate_document', target)
+        const res = await sendCommand(sendRPC, 'activate_document', {
+          ...target,
+          agent: agent(context.mcpReq._meta)
+        })
         return ok(withTarget({ activated: true }, res))
       } catch (e) {
         return fail(e)
@@ -528,6 +546,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
   )
 
   if (agentSession?.defersTools) registerCallTool(mcpServer, callable, options.onToolSettled)
+  // A session starts with the tools for the kinds of document the app has open.
+  void kindTools.refresh()
 }
 
 /** A registered tool as `call_mcp_tool` runs it: its input, and its handler. */

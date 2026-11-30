@@ -1,0 +1,1 @@
+- Recent files on Home and in Open Recent no longer list files that were deleted or moved, instead of showing the system error when one is opened (#2446).

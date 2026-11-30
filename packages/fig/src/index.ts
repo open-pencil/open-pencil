@@ -10,6 +10,7 @@ export {
   type FigSessionResume,
   createFigDocumentSession
 } from './document/session'
+export type { SavedVariant } from './document/component/set-variants'
 export { figArchiveMetaSchema, type FigArchiveMetaJSON } from './schema'
 export {
   figArchiveKind,
@@ -41,6 +42,8 @@ export {
   patchFigArchive,
   patchFigRecords,
   type FigArchiveRecordInfo,
+  type FigSlotContent,
+  type FigUnreadVariable,
   type FigPatchedArchiveInput,
   entryPathKey,
   type FigEntryListPatch,

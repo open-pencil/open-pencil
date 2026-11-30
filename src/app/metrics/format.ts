@@ -17,6 +17,7 @@ const TIME = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC'
 })
 const COUNT = new Intl.NumberFormat('en-US')
+const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 const PERCENT = new Intl.NumberFormat('en-US', {
   style: 'percent',
   maximumFractionDigits: 0
@@ -26,6 +27,8 @@ const CHANGE = new Intl.NumberFormat('en-US', { signDisplay: 'exceptZero' })
 export const formatDay = (day: string) => DAY.format(parseDate(day).toDate(METRICS_TIME_ZONE))
 export const formatTime = (iso: string) => `${TIME.format(new Date(iso))} UTC`
 export const formatCount = (value: number) => COUNT.format(value)
+/** A count short enough for a chart axis: `950`, `1.5K`, `10K`. */
+export const formatCompact = (value: number) => COMPACT.format(value)
 export const formatPercent = (value: number) => PERCENT.format(value)
 export const formatChange = (value: number) => CHANGE.format(value)
 
@@ -65,3 +68,17 @@ const OS_NAMES: Record<string, string> = {
 
 /** The OS as people write it, from the lowercase name pings carry. */
 export const formatOS = (os: string) => OS_NAMES[os] ?? os.charAt(0).toUpperCase() + os.slice(1)
+
+const BYTE_UNITS = ['kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const
+
+/** A storage size in decimal units, as Cloud's plans state them: "1.2 GB". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1000) return `${formatCount(bytes)} B`
+  const exponent = Math.min(BYTE_UNITS.length, Math.floor(Math.log10(bytes) / 3))
+  return new Intl.NumberFormat('en-US', {
+    style: 'unit',
+    unit: BYTE_UNITS[exponent - 1],
+    unitDisplay: 'short',
+    maximumFractionDigits: 1
+  }).format(bytes / 1000 ** exponent)
+}

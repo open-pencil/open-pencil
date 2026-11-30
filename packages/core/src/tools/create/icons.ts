@@ -1,11 +1,12 @@
 import * as v from 'valibot'
 
 import { parseColor } from '@open-pencil/scene-graph/color'
+import { iconOptionsSchema } from '@open-pencil/scene-graph/icons'
 
 import { graphOf } from '#core/figma-api/graph'
 import { prepareSlotInsertion } from '#core/figma-api/slots'
 import { placeIcon } from '#core/icons'
-import { toolNumber, defineTool } from '#core/tools/schema'
+import { layoutLength, toolNumber, defineTool } from '#core/tools/schema'
 
 export const fetchIconsTool = defineTool({
   name: 'get_icons',
@@ -20,9 +21,7 @@ export const fetchIconsTool = defineTool({
       v.minLength(1),
       v.description('Icon names as prefix:name (e.g. ["lucide:heart", "lucide:home", "mdi:star"])')
     ),
-    size: v.optional(
-      toolNumber(v.pipe(v.number(), v.description('Icon size in pixels (default: 24)')))
-    )
+    size: v.optional(layoutLength('Icon size in pixels (default: 24)', 1))
   }),
   execute: async (figma, args) => {
     const size = args.size ?? 24
@@ -59,13 +58,19 @@ export const insertIcon = defineTool({
     name: v.optional(
       v.pipe(v.string(), v.description('Single icon name (shorthand for names with one icon)'))
     ),
-    size: v.optional(
-      toolNumber(v.pipe(v.number(), v.description('Icon size in pixels (default: 24)')))
-    ),
+    size: v.optional(layoutLength('Icon size in pixels (default: 24)', 1)),
     color: v.optional(
       v.pipe(v.string(), v.description('Icon color hex (replaces currentColor). Default: #000000'))
     ),
-    parent_id: v.optional(v.pipe(v.string(), v.description('Parent node ID for all icons')))
+    parent_id: v.optional(v.pipe(v.string(), v.description('Parent node ID for all icons'))),
+    options: v.optional(
+      v.pipe(
+        iconOptionsSchema,
+        v.description(
+          'How sets drawn from their own sources draw the icons; other sets ignore it. Material Symbols (material-symbols-outlined, -rounded, -sharp): wght 100–700, FILL 0 or 1, GRAD -50–200, opsz 20–48 (follows size when left out). SF Symbols (sf-symbols, macOS desktop only): weight ultralight…black, scale small|medium|large, rendering monochrome|hierarchical|palette|multicolor, variable 0–1 for symbols with variable color, and secondary and tertiary as #rrggbb for palette. E.g. {"wght":600,"FILL":1}'
+        )
+      )
+    )
   }),
   execute: async (figma, args) => {
     const names = args.names ?? (args.name ? [args.name] : [])
@@ -73,11 +78,10 @@ export const insertIcon = defineTool({
 
     const size = args.size ?? 24
     const color = args.color ?? '#000000'
-    const parsedColor = parseColor(color)
 
     let icons
     try {
-      icons = await graphOf(figma).waitOutsideEdit(figma.icons.icons(names, size))
+      icons = await graphOf(figma).waitOutsideEdit(figma.icons.icons(names, size, args.options))
     } catch (e) {
       return { error: (e as Error).message }
     }
@@ -85,6 +89,8 @@ export const insertIcon = defineTool({
     const inserted: { id: string; name: string; icon: string }[] = []
     const notFound: string[] = []
 
+    // Read after the lookup, beside the inserts, so a profile changed meanwhile is the one used.
+    const parsedColor = parseColor(color, graphOf(figma).documentColorSpace)
     const parentId = args.parent_id ?? figma.currentPage.id
     prepareSlotInsertion(graphOf(figma), parentId, 'insert_icon')
     for (const name of names) {
@@ -121,7 +127,14 @@ export const searchIconsTool = defineTool({
       v.description('Search keywords (e.g. ["heart", "arrow", "settings"])')
     ),
     limit: v.optional(
-      toolNumber(v.pipe(v.number(), v.description('Max results per query (default: 5)')))
+      toolNumber(
+        v.pipe(
+          v.number(),
+          v.minValue(1),
+          v.maxValue(100),
+          v.description('Max results per query (default: 5)')
+        )
+      )
     ),
     prefix: v.optional(
       v.pipe(v.string(), v.description('Filter by icon set prefix (e.g. "lucide", "mdi")'))

@@ -3,6 +3,7 @@ import * as Y from 'yjs'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
+import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 
 import type { CollabEditor } from './editor'
 import { decodeNodeFromYjs, DOCUMENT_NODE_FIELDS, syncEncodedNodeToYMap } from './node-codec'
@@ -148,8 +149,9 @@ export function registerYjsObservers({
     if (getSuppressYjsEvents()) return
     setSuppressGraphSync(true)
     try {
-      // A collaborator's change is never an edit in progress here, such as an agent's.
-      editor.graph.runOutsideEdits(() => applyYjsToGraph(events))
+      // A collaborator's change is never an edit in progress here, such as an agent's, and it
+      // carries what its edit derived, such as the layers instances gained from a component.
+      editor.graph.applyPeerChangesDuring(() => applyYjsToGraph(events))
       editor.requestRender()
     } catch (error) {
       logCollabSyncError('Failed to apply remote graph changes', error)
@@ -215,10 +217,14 @@ export function createYjsGraphSync({
 
     const localYimages = getYimages()
     if (!localYimages) return
-    for (const fill of node.fills) {
-      if (!fill.imageHash || localYimages.has(fill.imageHash)) continue
-      const data = graph.images.get(fill.imageHash)
-      if (data && !shareImage?.(fill.imageHash, data)) localYimages.set(fill.imageHash, data)
+    for (const imageHash of layerImageHashes(node)) {
+      if (localYimages.has(imageHash)) {
+        continue
+      }
+      const data = graph.images.get(imageHash)
+      if (data && !shareImage?.(imageHash, data)) {
+        localYimages.set(imageHash, data)
+      }
     }
   }
 

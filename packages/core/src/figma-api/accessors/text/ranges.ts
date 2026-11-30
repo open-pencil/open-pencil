@@ -28,7 +28,7 @@ import {
 } from '#core/figma-api/fonts/names'
 import { readVariationSettings } from '#core/figma-api/fonts/variations'
 import { graphOf } from '#core/figma-api/graph'
-import type { FigmaPaint } from '#core/figma-api/paints'
+import { withVideoPosters, type FigmaPaint } from '#core/figma-api/paints'
 import { fontNameSchema } from '#core/figma-api/schema'
 import {
   getRangeIndentation,
@@ -49,13 +49,15 @@ import {
   type TextSegmentField
 } from '#core/figma-api/text/style'
 import { parseFigma } from '#core/figma-api/validation'
+import { paintColorVariables } from '#core/figma-api/variables/bindings'
 import type { FigmaVariableAlias } from '#core/figma-api/variables/values'
+import { rangeFillsRuns } from '#core/text/character/bindings'
 import {
   characterStyles,
   nodeStyle,
   styleRunsWithPatch,
   type TextStylePatch
-} from '#core/text/character-style'
+} from '#core/text/character/style'
 import { textStyleName } from '#core/text/font/names'
 
 import { rangeDecorationPatch, type DecorationField } from './decoration'
@@ -129,8 +131,11 @@ const RANGE_SETTERS: Record<string, RangeSetter> = {
     assertFontLoaded(method, node, style)
     return style
   },
-  setRangeFills: (method, _node, _start, _end, value) => ({
-    fills: fillsFromPaints(method, value)
+  setRangeFills: (method, node, _start, _end, value, graph) => ({
+    fills: withVideoPosters(fillsFromPaints(method, value), graph, [
+      ...node.styleRuns.flatMap((run) => run.style.fills ?? []),
+      ...node.fills
+    ])
   }),
   // A percent stays a percent, following the size of the characters it styles, as in Figma.
   setRangeLetterSpacing: (method, _node, _start, _end, value) => ({
@@ -276,9 +281,22 @@ export function installTextRangeMethods(
       value(this: ProxyThis, start: number, end: number, value: unknown) {
         const node = raw(this, internals)
         assertTextRange(method, node, start, end)
-        const patch = setter(method, node, start, end, value, graphOf(this))
+        const graph = graphOf(this)
+        const patch = setter(method, node, start, end, value, graph)
         if (!RANGE_SETTERS_WITHOUT_FONTS.has(method)) assertTextFontsLoaded(method, node)
-        updateNode(this, internals, { styleRuns: styleRunsWithPatch(node, start, end, patch) })
+        // Paints set on a range keep the colour variables they carry, as a layer's do.
+        const fills = method === 'setRangeFills' && typeof patch !== 'function' && patch.fills
+        const styleRuns = fills
+          ? rangeFillsRuns(
+              graph,
+              node,
+              start,
+              end,
+              fills,
+              paintColorVariables(graph, value as FigmaPaint[])
+            )
+          : styleRunsWithPatch(node, start, end, patch)
+        updateNode(this, internals, { styleRuns })
       }
     }
   }

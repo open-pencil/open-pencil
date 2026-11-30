@@ -1,11 +1,11 @@
-import type { SessionUpdate } from '@agentclientprotocol/sdk'
+import type { SessionUpdate } from '@agentclientprotocol/sdk/unstable'
 import type { UIMessageChunk } from 'ai'
 import { isEmptyObject, omit } from 'es-toolkit'
 import * as v from 'valibot'
 
 import { OPEN_PENCIL_MCP_SERVER } from '@open-pencil/core/constants'
-import { appendAll } from '@open-pencil/scene-graph/arrays'
-import type { JSONObject } from '@open-pencil/scene-graph/primitives'
+import { appendAll } from '@open-pencil/std/arrays'
+import type { JSONObject } from '@open-pencil/std/json'
 
 import { createReplyStream, type ReplyToolCall } from '@/app/ai/reply/stream'
 
@@ -310,7 +310,9 @@ export function createUpdateMapper(idPrefix: string) {
   function map(update: SessionUpdate): UIMessageChunk[] {
     switch (update.sessionUpdate) {
       case 'agent_message_chunk':
-        if (update.content.type === 'text') return stream.text(update.content.text)
+        if (update.content.type === 'text') {
+          return stream.text(update.content.text, update.messageId ?? undefined)
+        }
         console.warn('[ACP] Unhandled content type:', update.content.type)
         return []
       case 'agent_thought_chunk':

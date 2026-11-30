@@ -1,11 +1,13 @@
 import type { Effect, Fill, GradientTransform, SceneNode, Stroke } from '@open-pencil/scene-graph'
-import { appendAll } from '@open-pencil/scene-graph/arrays'
-import { UNSET_GLASS } from '@open-pencil/scene-graph/constants'
+import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
 import {
   gradientTransformRows,
   isIdentityGradientTransform
 } from '@open-pencil/scene-graph/gradient'
+import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { STROKE_ALIGN, STROKE_CAP, STROKE_JOIN } from '../enums'
 import { formatColor, formatShadow } from './helpers'
@@ -165,25 +167,38 @@ function fitsStrokeShorthand(node: SceneNode, stroke: StrokeValue): boolean {
   return (stroke.cap ?? nodeCap) === nodeCap && (stroke.join ?? nodeJoin) === nodeJoin
 }
 
+function exportedStroke(stroke: Stroke): JSXValue {
+  return isFigmaShaderPaint(stroke) ? plainValue({ ...stroke }) : strokeValue(stroke)
+}
+
+function shorthandStroke(node: SceneNode): StrokeValue | undefined {
+  const [first] = node.strokes
+  if (node.strokes.length !== 1 || isFigmaShaderPaint(first)) {
+    return undefined
+  }
+  const only = strokeValue(first)
+  return fitsStrokeShorthand(node, only) ? only : undefined
+}
+
 export function collectStrokeProps(node: SceneNode, props: JSXProp[]): void {
-  const strokes = node.strokes.map(strokeValue)
-  const [only] = strokes
-  const shorthand = strokes.length === 1 && fitsStrokeShorthand(node, only)
-  if (shorthand) {
+  const only = shorthandStroke(node)
+  if (only) {
     for (const [key, value] of Object.entries(only)) {
       if (value !== undefined && key !== 'cap' && key !== 'join') {
         props.push([STROKE_SHORTHAND[key], value])
       }
     }
-  } else if (strokes.length > 0) {
-    props.push(['strokes', strokes])
+  } else if (node.strokes.length > 0) {
+    props.push(['strokes', node.strokes.map(exportedStroke)])
   }
   if (node.strokeCap !== DEFAULT_STROKE_CAP)
     props.push(['strokeCap', STROKE_CAP.print(node.strokeCap)])
   if (node.strokeJoin !== DEFAULT_STROKE_JOIN) {
     props.push(['strokeJoin', STROKE_JOIN.print(node.strokeJoin)])
   }
-  if (node.dashPattern.length > 0) props.push(['dashPattern', [...node.dashPattern]])
+  // With strokes, each stroke's own dash says it; the layer's follows the first.
+  if (node.strokes.length === 0 && node.dashPattern.length > 0)
+    props.push(['dashPattern', [...node.dashPattern]])
   if (node.independentStrokeWeights) {
     props.push([
       'strokeWeights',
@@ -203,7 +218,14 @@ const EFFECT_HELPERS: Record<Effect['type'], string> = {
   LAYER_BLUR: 'layerBlur',
   BACKGROUND_BLUR: 'backgroundBlur',
   FOREGROUND_BLUR: 'foregroundBlur',
-  GLASS: 'glass'
+  GLASS: 'glass',
+  NOISE: 'noise',
+  TEXTURE: 'texture'
+}
+
+/** A grain size as one number when both axes match, as Figma's plugin API writes it. */
+function noiseSizeValue(size: Vector): JSXValue {
+  return size.x === size.y ? size.x : { x: size.x, y: size.y }
 }
 
 function effectValue(effect: Effect): HelperCall {
@@ -234,6 +256,37 @@ function effectValue(effect: Effect): HelperCall {
         lightIntensity: lens.lightIntensity,
         dispersion: lens.dispersion,
         radius: effect.radius,
+        visible
+      })
+    )
+  }
+  if (effect.type === 'NOISE') {
+    const grain = effect.noise ?? UNSET_NOISE
+    return helperCall(
+      EFFECT_HELPERS.NOISE,
+      options({
+        noiseType: grain.noiseType,
+        noiseSize: noiseSizeValue(grain.noiseSize),
+        density: grain.density,
+        color: formatColor(effect.color, effect.color.a),
+        secondaryColor: grain.secondaryColor
+          ? formatColor(grain.secondaryColor, grain.secondaryColor.a)
+          : undefined,
+        opacity: grain.opacity,
+        seed: grain.seed,
+        visible
+      })
+    )
+  }
+  if (effect.type === 'TEXTURE') {
+    const grain = effect.texture ?? UNSET_TEXTURE
+    return helperCall(
+      EFFECT_HELPERS.TEXTURE,
+      options({
+        noiseSize: noiseSizeValue(grain.noiseSize),
+        radius: effect.radius,
+        clipToShape: grain.clipToShape,
+        seed: grain.seed,
         visible
       })
     )
@@ -281,7 +334,24 @@ function effectShorthand(effects: Effect[]): JSXProp[] | null {
   return props
 }
 
+function hasJSXHelper(effect: Effect): boolean {
+  return Object.hasOwn(EFFECT_HELPERS, effect.type)
+}
+
+/**
+ * Each written effect's index in `node.effects` → its index among the effects JSX writes, which
+ * leaves out those it has no helper for; a binding numbered by the layer's list follows it.
+ */
+export function writtenEffectIndices(node: SceneNode): Map<number, number> {
+  const indices = new Map<number, number>()
+  for (const [index, effect] of node.effects.entries()) {
+    if (hasJSXHelper(effect)) indices.set(index, indices.size)
+  }
+  return indices
+}
+
 export function collectEffectProps(node: SceneNode, props: JSXProp[]): void {
-  if (node.effects.length === 0) return
-  appendAll(props, effectShorthand(node.effects) ?? [['effects', node.effects.map(effectValue)]])
+  const effects = node.effects.filter(hasJSXHelper)
+  if (effects.length === 0) return
+  appendAll(props, effectShorthand(effects) ?? [['effects', effects.map(effectValue)]])
 }

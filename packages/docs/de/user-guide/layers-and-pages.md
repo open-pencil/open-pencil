@@ -1,46 +1,51 @@
 ---
-title: Ebenen und Seiten
-description: Ebenen, Seiten und das Eigenschaften-Panel in OpenPencil verwenden.
+pageClass: guide
+title: Ebenen & Seiten
+description: Ebenen finden, umbenennen, umordnen, ausblenden und sperren und eine Datei in Seiten aufteilen.
 ---
 
-# Ebenen und Seiten
+# Ebenen & Seiten
 
-Die Oberfläche besteht aus dem Ebenen-Panel links, der Arbeitsfläche in der Mitte und dem Eigenschaften-Panel rechts.
+Alles, was du zeichnest, ist eine Ebene: Rahmen, Formen, Text und Bilder. Das Panel links listet die Ebenen der aktuellen Seite auf und darüber die Seiten deiner Datei.
 
-## Ebenen
+## Eine Ebene finden
 
-Das Ebenen-Panel zeigt die Dokumenthierarchie als Baum.
+<GuideLegend>
 
-- Rahmen, Gruppen und Komponenten lassen sich auf- und zuklappen.
-- Eine Ebene kann durch Ziehen umgeordnet oder in einen anderen Container verschoben werden.
-- Das Augensymbol schaltet die Sichtbarkeit um.
-- Ein Doppelklick auf den Namen startet die Umbenennung.
+<GuideImage name="layers-and-pages/panel" alt="Die Listen Seiten und Ebenen mit vier nummerierten Bereichen" />
 
-Eine Auswahl auf der Arbeitsfläche wird im Baum markiert und umgekehrt.
+1. **Seiten** der Datei. Klicke auf eine, um sie zu öffnen, oder auf **+**, um eine Seite hinzuzufügen.
+2. Klicke auf den **Pfeil**, um die Ebenen in einem Rahmen anzuzeigen.
+3. Das **Symbol** zeigt, was eine Ebene ist: ein Rahmen, ein Rahmen mit Auto-Layout, Text oder eine Form.
+4. Zeige auf eine Ebene, um ihre Buttons zum **Sperren** und **Ausblenden** zu sehen.
 
-## Seiten
+</GuideLegend>
 
-- Ein Klick wechselt die Seite.
-- Die Schaltfläche Hinzufügen erstellt eine Seite.
-- Löschen entfernt die aktuelle Seite.
-- Ein Doppelklick ändert den Namen.
+Klicke in der Liste auf eine Ebene, um sie auf der Arbeitsfläche auszuwählen. Wählst du auf der Arbeitsfläche etwas aus, wird die Ebene in der Liste hervorgehoben, und die Rahmen um sie herum klappen auf.
 
-Jede Seite besitzt einen eigenen Hintergrund sowie eine eigene Ansichtsposition und Vergrößerung.
+## Eine Ebene umbenennen
 
-## Eigenschaften
+Doppelklicke auf ihren Namen, tippe und drücke <Keys mac="Enter" other="Enter" />. Mit <Keys mac="Esc" other="Esc" /> behältst du den alten Namen.
 
-### Design
+Um mehrere Ebenen auf einmal umzubenennen, wähle sie aus und drücke <Keys mac="⌘ R" other="Ctrl R" />.
 
-Zeigt Darstellung, Füllung, Kontur, Effekte, Typografie, Anordnung und Export der Auswahl.
+## Ebenen umordnen
 
-### Code
+Zieh eine Ebene in der Liste nach oben oder unten. Ebenen weiter oben in der Liste verdecken auf der Arbeitsfläche die darunter. Lass eine Ebene auf einem Rahmen los, um sie hineinzulegen.
 
-Zeigt die Auswahl als JSX mit Syntaxhervorhebung und ermöglicht den Export als HTML mit Tailwind CSS v4.
+## Eine Ebene ausblenden oder sperren
 
-### AI
+Zeige auf die Ebene und klicke auf das Auge, um sie auszublenden, oder auf das Schloss, um sie zu sperren. Ein weiterer Klick macht es rückgängig.
 
-Öffnet den AI-Chat. <kbd>⌘</kbd><kbd>J</kbd> beziehungsweise <kbd>Strg</kbd><kbd>J</kbd> schaltet ihn um.
+Eine ausgeblendete Ebene wird nicht gezeichnet, und eine gesperrte lässt sich auf der Arbeitsfläche weder auswählen noch verschieben. Beide bleiben in der Liste.
 
-## Kleine Bildschirme
+## Mit Seiten arbeiten
 
-Auf kleinen Bildschirmen ersetzen untere Registerkarten die Seiten-Panels.
+Mit Seiten hältst du verschiedene Teile eines Projekts auseinander, etwa Screens, Komponenten und Ideen.
+
+- **Eine Seite hinzufügen:** mit **+** neben **Seiten**.
+- **Eine Seite umbenennen:** Doppelklicke auf ihren Namen oder klicke mit der rechten Maustaste darauf und wähle **Umbenennen**.
+- **Eine Seite löschen:** Klicke mit der rechten Maustaste darauf und wähle **Löschen**.
+- **Ebenen auf eine andere Seite verschieben:** Klicke auf der Arbeitsfläche mit der rechten Maustaste darauf und wähle **Auf Seite verschieben**.
+
+Jede Seite merkt sich, wo du beim letzten Besuch warst. Um eine Seite nach Namen zu öffnen, drücke <Keys mac="⌘ K" other="Ctrl K" /> und tippe ihn ein.

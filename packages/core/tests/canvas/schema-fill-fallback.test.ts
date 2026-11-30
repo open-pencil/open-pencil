@@ -3,7 +3,7 @@ import { describe, expect, mock, test } from 'bun:test'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Fill, SceneNode } from '@open-pencil/scene-graph'
 
-import { applyFill } from '#core/canvas/fills'
+import { applyFill } from '#core/canvas/fills/paint'
 
 import { asRenderer } from './helpers'
 
@@ -28,6 +28,11 @@ function createRenderer() {
   }
 
   return asRenderer({
+    fontGeneration: 0,
+    viewportImageRendering: false,
+    renderingSceneBacking: false,
+    worldViewport: { x: 0, y: 0, w: 0, h: 0 },
+    renderNode: mock(() => undefined),
     fillPaint: {
       setShader: mock(() => undefined),
       setColor: mock(() => undefined),
@@ -43,7 +48,7 @@ function createRenderer() {
       PictureRecorder: mock(() => recorder),
       TileMode: { Repeat: 'repeat' }
     },
-    resolveFillColor: mock((fill: Fill) => fill.color),
+    images: { supersampledOutput: null },
     makeRRect: mock(() => 'rrect')
   })
 }
@@ -84,19 +89,16 @@ describe('schema fill fallback rendering', () => {
     expect(renderer.fillPaint.setColorComponents).not.toHaveBeenCalledWith(0.2, 0.3, 0.4, 0.8)
   })
 
-  test.each(['PATTERN', 'NOISE', 'CUSTOM'] as const)(
-    'renders %s fills as solid fallback',
-    (type) => {
-      const renderer = createRenderer()
-      const fill: Fill = {
-        type,
-        color: { r: 0.2, g: 0.3, b: 0.4, a: 0.8 },
-        opacity: 1,
-        visible: true
-      }
-
-      expect(applyFill(renderer, fill, node, new SceneGraph())).toBe(true)
-      expect(renderer.fillPaint.setColorComponents).toHaveBeenCalledWith(0.2, 0.3, 0.4, 0.8)
+  test.each(['PATTERN', 'NOISE'] as const)('renders %s fills as solid fallback', (type) => {
+    const renderer = createRenderer()
+    const fill: Fill = {
+      type,
+      color: { r: 0.2, g: 0.3, b: 0.4, a: 0.8 },
+      opacity: 1,
+      visible: true
     }
-  )
+
+    expect(applyFill(renderer, fill, node, new SceneGraph())).toBe(true)
+    expect(renderer.fillPaint.setColorComponents).toHaveBeenCalledWith(0.2, 0.3, 0.4, 0.8)
+  })
 })

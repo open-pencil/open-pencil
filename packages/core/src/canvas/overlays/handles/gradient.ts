@@ -3,7 +3,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 
 import { getCachedMaskBlur } from '#core/canvas/effects'
-import type { SkiaRenderer } from '#core/canvas/renderer'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { editedGradient, editedGradientLayout } from '#core/editor/handles/gradient'
 import type { GradientEdit } from '#core/editor/types'
 import { GRADIENT_HANDLE, type GradientHandleLayout, type RotationPreview } from '#core/geometry'
@@ -116,7 +116,9 @@ function drawStop(
   canvas.drawRect(rect(0), paint)
   paint.setColorComponents(1, 1, 1, 1)
   canvas.drawRect(rect(2), paint)
-  paint.setColorComponents(color.r, color.g, color.b, color.a)
+  // The stop's own color, in the document's profile, as the gradient under it draws it.
+  const shown = r.renderColor(color)
+  paint.setColorComponents(shown.r, shown.g, shown.b, shown.a)
   canvas.drawRect(rect(3), paint)
 }
 

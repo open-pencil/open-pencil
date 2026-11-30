@@ -1,4 +1,4 @@
-export { createPublicReportRoutes } from './routes'
+export { tellReporters, type ReportReplies } from './replies'
 export {
   createDocumentReportService,
   DOCUMENT_REPORT_BUDGET,

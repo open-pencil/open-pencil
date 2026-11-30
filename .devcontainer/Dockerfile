@@ -21,8 +21,11 @@ RUN apt-get update \
     && install -d -o bun -g bun \
         /workspace/open-pencil/node_modules \
         /workspace/open-pencil/packages/scene-graph/node_modules \
+        /workspace/open-pencil/packages/std/node_modules \
+        /workspace/open-pencil/packages/theme/node_modules \
         /workspace/open-pencil/packages/pen/node_modules \
         /workspace/open-pencil/packages/collab/node_modules \
+        /workspace/open-pencil/packages/embed/node_modules \
         /workspace/open-pencil/packages/kiwi/node_modules \
         /workspace/open-pencil/packages/fig/node_modules \
         /workspace/open-pencil/packages/core/node_modules \

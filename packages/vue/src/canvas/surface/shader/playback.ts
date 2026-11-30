@@ -1,4 +1,4 @@
-import { useRafFn, watchThrottled } from '@vueuse/core'
+import { usePreferredReducedMotion, useRafFn, watchThrottled } from '@vueuse/core'
 import type { createRendererFromJSON } from 'shaders/core'
 import { onScopeDispose, watch } from 'vue'
 
@@ -9,13 +9,14 @@ import {
   type EditorState
 } from '@open-pencil/core'
 import type { SkiaRenderer } from '@open-pencil/core/canvas'
-import { maxOf } from '@open-pencil/scene-graph/arrays'
+import { worldRectToScreen } from '@open-pencil/core/geometry'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import {
   readShaderPaints,
   shaderOfPaint,
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
+import { maxOf } from '@open-pencil/std/arrays'
 
 import { provideShaderFrames } from '#vue/canvas/surface/shader/frames'
 import { canDrawShaders } from '#vue/canvas/surface/shader/rasterizer'
@@ -84,8 +85,8 @@ function shadersOnPage(editor: Editor, pageId: string) {
  * Plays the shader paints on screen while the editor previews a page: each runs on a WebGPU
  * canvas at about its size on screen, and its frames replace the still frame wherever the canvas
  * paints that image, so the layers above, masks, and clipping draw as usual. A shader scrolled
- * out of view pauses; leaving preview shows the still frames again. Without WebGPU the still
- * frames stay.
+ * out of view pauses; leaving preview shows the still frames again. Without WebGPU, or when the
+ * system asks for reduced motion, the still frames stay.
  */
 export function useShaderPlayback(options: {
   editor: Editor
@@ -97,6 +98,9 @@ export function useShaderPlayback(options: {
 }) {
   const { editor, getRenderer, getView, getViewport, markDirty } = options
   const frames = provideShaderFrames(editor)
+  // Someone who asked their system for less motion sees each shader's still frame, as a browser
+  // without WebGPU shows it.
+  const motion = usePreferredReducedMotion()
   const players = new Map<string, Player>()
   /** Players starting at a new size beside the ones they replace, by image. */
   const replacing = new Map<string, Player>()
@@ -136,6 +140,10 @@ export function useShaderPlayback(options: {
     player.disposed = true
     players.delete(hash)
     getRenderer()?.setLiveImage(hash, null, player.nodeIds)
+    // Islands drawing its frames and the canvas show the still frame again, however playback
+    // ended: leaving preview, the shader leaving the page, or the system asking for less motion.
+    frames.publish(hash, null)
+    markDirty()
     retired.push(player)
     if (!stepping) release()
   }
@@ -153,15 +161,17 @@ export function useShaderPlayback(options: {
   }
 
   function onScreen(bounds: Rect[]): boolean {
-    const { panX, panY, zoom } = getView()
+    const transform = getView()
     const view = getViewport()
-    return bounds.some(
-      (rect) =>
-        rect.x * zoom + panX < view.width &&
-        (rect.x + rect.width) * zoom + panX > 0 &&
-        rect.y * zoom + panY < view.height &&
-        (rect.y + rect.height) * zoom + panY > 0
-    )
+    return bounds.some((bound) => {
+      const rect = worldRectToScreen(transform, bound)
+      return (
+        rect.x < view.width &&
+        rect.x + rect.width > 0 &&
+        rect.y < view.height &&
+        rect.y + rect.height > 0
+      )
+    })
   }
 
   /**
@@ -265,7 +275,8 @@ export function useShaderPlayback(options: {
 
   function sync() {
     const view = getView()
-    const playing = resolveEditorProfile(view).live !== null && canDrawShaders()
+    const playing =
+      resolveEditorProfile(view).live !== null && canDrawShaders() && motion.value !== 'reduce'
     const wanted = playing ? shadersOnPage(editor, view.currentPageId) : new Map()
     for (const [hash, player] of players) {
       const shader = wanted.get(hash)
@@ -371,7 +382,8 @@ export function useShaderPlayback(options: {
     () => [
       resolveEditorProfile(getView()).live !== null,
       getView().currentPageId,
-      editor.state.sceneVersion
+      editor.state.sceneVersion,
+      motion.value
     ],
     sync,
     {

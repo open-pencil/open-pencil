@@ -40,9 +40,19 @@ export type AppMenuHandler = 'editor' | 'shell'
  * A feature an item or a whole menu waits for: it shows only while the feature is available
  * (`./features`). `document`: the tab in front holds a document, not Home or a New file tab;
  * `local-file`: that document is backed by a file on disk; `cloud-document`: it is kept by a
- * Cloud server; `donation`: the build names a donation page, from the repository's `.github/FUNDING.yml`.
+ * Cloud server; `donation`: the build names a donation page, from the repository's `.github/FUNDING.yml`;
+ * `self-update`: the desktop app installs its own updates, not a package manager or store;
+ * `minimap`: the document in front offers a minimap, as a deck, moved slide by slide, does not;
+ * `rulers`: the document in front shows rulers, as a FigJam board does not.
  */
-export type AppMenuFeature = 'document' | 'local-file' | 'cloud-document' | 'donation'
+export type AppMenuFeature =
+  | 'document'
+  | 'local-file'
+  | 'cloud-document'
+  | 'donation'
+  | 'self-update'
+  | 'minimap'
+  | 'rulers'
 
 export interface AppMenuActionItem {
   type?: 'item'

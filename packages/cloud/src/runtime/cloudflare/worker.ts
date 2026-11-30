@@ -1,4 +1,4 @@
-import { defaultRelayURL, RELAY_PATH } from '#cloud/contract'
+import { AGENT_PAIRING_RELAY_PATH, defaultRelayURL, RELAY_PATH } from '#cloud/contract'
 import { createPostgresCloudDatabase } from '#cloud/runtime/postgres/database'
 import { createS3ObjectStore } from '#cloud/runtime/s3/objects'
 import { createCloudServer } from '#cloud/runtime/site/server'
@@ -20,6 +20,7 @@ import {
 } from '#cloud/server'
 import { Hono } from 'hono'
 
+import { fetchClientMetadataOnCloudflare } from './client-metadata'
 import { createCloudflareEmailTransport } from './email'
 import {
   cloudflareCloudSetup,
@@ -28,8 +29,16 @@ import {
 } from './environment'
 import { cloudflareRayId } from './logging'
 import { inMaintenance, maintenanceResponse } from './maintenance'
-import { createCloudflareRelayObject, relayFor, relayRoute } from './relay'
+import {
+  createCloudflareRelayObject,
+  pairingFor,
+  pairingRoute,
+  relayFor,
+  relayRoute
+} from './relay'
+import { finishAfterResponse } from './response'
 import { assetSiteFiles } from './site'
+import { provideXMLParser } from './xml'
 
 function emailTransport({ config }: PreparedCloudflareCloud, env: CloudflareCloudEnvironment) {
   if (config.emailTransport !== 'cloudflare') return undefined
@@ -73,6 +82,7 @@ function cloudServices(
   const queued = createTransactionalEmailService(database, {
     encryptionSecret: config.authSecret,
     from: config.emailFrom ?? '',
+    replyTo: config.emailReplyTo,
     transport
   })
   // Mail is sent once the request is done rather than by a polling worker, so sign-in links
@@ -164,6 +174,7 @@ export function createCloudflareCloud(
   configSource: string,
   { relayJurisdiction }: CloudflareCloudOptions = {}
 ) {
+  provideXMLParser()
   const { prepare, reporter } = cloudflareCloudSetup(configSource)
   const relay = (env: CloudflareCloudEnvironment, documentId: string) =>
     relayFor(env, documentId, relayJurisdiction)
@@ -173,14 +184,20 @@ export function createCloudflareCloud(
     .onError((error, c) => cloudErrorHandler(keptAlive(reporter(), c.executionCtx))(error, c))
     .use('*', cloudRequestId(cloudflareRayId))
     .get(RELAY_PATH, relayRoute(relayJurisdiction))
+    .get(
+      AGENT_PAIRING_RELAY_PATH,
+      pairingRoute(async (env) => (await prepare(env)).config.agentPairing, relayJurisdiction)
+    )
     .all('*', async (c) => {
       const prepared = await prepare(c.env)
       const services = cloudServices(prepared, c.env, c.executionCtx)
       const { config, database, email, transport, runInBackground } = services
+      let response: Response
       try {
         const { auth, enrollment } = createCloudAuthenticationRuntime(config, database, email, {
           runInBackground,
-          validateSchema: false
+          validateSchema: false,
+          fetchClientMetadata: fetchClientMetadataOnCloudflare
         })
         const app = createCloudApp({
           config,
@@ -198,17 +215,32 @@ export function createCloudflareCloud(
             runInBackground(relay(c.env, documentId).closeDocument(documentId)),
           onDocumentVersionsChanged: (documentId) =>
             runInBackground(relay(c.env, documentId).announceVersions(documentId)),
+          onDocumentCommentsChanged: (documentId, threadId) =>
+            runInBackground(relay(c.env, documentId).announceComments(documentId, threadId)),
+          callDocumentTool: (documentId, userId, call) =>
+            relay(c.env, documentId).callTool(documentId, userId, call),
+          callPairedTool: config.agentPairing
+            ? (pairing, call) =>
+                pairingFor(c.env, pairing, relayJurisdiction).callPairedTool(pairing, call)
+            : undefined,
+          runInBackground,
           reportError: services.reporter,
           forwardedRequestId: cloudflareRayId
         })
-        return await createCloudServer(app, {
+        response = await createCloudServer(app, {
           site: assetSiteFiles(c.env.ASSETS),
           indexingPolicy: config.indexingPolicy,
+          publicURL: config.publicURL,
+          embedding: config.embeddingEnabled
+            ? { allowedOrigins: config.embeddingOrigins }
+            : undefined,
           reportError: services.reporter
         }).fetch(c.req.raw)
-      } finally {
+      } catch (error) {
         services.finish()
+        throw error
       }
+      return finishAfterResponse(response, () => services.finish())
     })
 
   const worker: ExportedHandler<CloudflareCloudEnvironment> = {

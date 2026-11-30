@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createHeadlessCSSRuntime, htmlToDesignDocument, type CSSRuntime } from '#dom-css/index'
+import { serializeHTML } from '#dom-css/export/html'
+import { parseHTMLDocument } from '#dom-css/import/markup'
+import { htmlToDesignDocument, type CSSRuntime } from '#dom-css/index'
 
 /** A runtime that records the CSS it is asked to apply. */
 function recordingRuntime(sheets: string[]): CSSRuntime {
-  const runtime = createHeadlessCSSRuntime()
   return {
-    ...runtime,
+    kind: 'headless',
+    parseHTML: parseHTMLDocument,
+    serializeHTML,
     computeStyles: async (document, cssText = '') => {
       sheets.push(cssText)
       return document
@@ -21,6 +24,7 @@ describe('linked stylesheets', () => {
     <link rel="stylesheet" href="wide.css" media="screen and (min-width: 800px)">
     <link rel="stylesheet" href="evil.css" media="all;} body { display: none">
     <link rel="alternate stylesheet" href="dark.css">
+    <link rel="stylesheet" href="off.css" disabled>
     <link rel="icon" href="icon.png">
     <style>.card { color: red }</style>
   </head><body><div class="card"></div></body>`

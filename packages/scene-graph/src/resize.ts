@@ -1,3 +1,5 @@
+import { pick } from 'es-toolkit/object'
+
 import { CONSTRAINT_PARENT_TYPES } from './constraints'
 import { getNodeLocalMatrix } from './coordinate'
 import {
@@ -13,6 +15,7 @@ import { enforcedAspectRatio } from './layout/aspect-ratio'
 import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
 import type { Rect } from './primitives'
+import { followsPath } from './text/path'
 import type { ConstraintType, DerivedTextGlyph, SceneNode, Stroke, VectorNetwork } from './types'
 
 /**
@@ -21,24 +24,24 @@ import type { ConstraintType, DerivedTextGlyph, SceneNode, Stroke, VectorNetwork
  * geometry that must scale with the node, and textPathBox is the layout box the
  * glyphs were reflowed against.
  */
-export type ResizeSnapshot = Pick<
-  SceneNode,
-  | 'type'
-  | 'x'
-  | 'y'
-  | 'width'
-  | 'height'
-  | 'flipX'
-  | 'flipY'
-  | 'vectorNetwork'
-  | 'fillGeometry'
-  | 'strokeGeometry'
-  | 'derivedTextGlyphs'
-  | 'strokes'
-  | 'textPathData'
-  | 'textPathBox'
->
+const RESIZE_SNAPSHOT_FIELDS = [
+  'type',
+  'x',
+  'y',
+  'width',
+  'height',
+  'flipX',
+  'flipY',
+  'vectorNetwork',
+  'fillGeometry',
+  'strokeGeometry',
+  'derivedTextGlyphs',
+  'strokes',
+  'textPathData',
+  'textPathBox'
+] as const satisfies readonly (keyof SceneNode)[]
 
+export type ResizeSnapshot = Pick<SceneNode, (typeof RESIZE_SNAPSHOT_FIELDS)[number]>
 interface ResizeGraph {
   readonly rootId: string
   getNode(id: string): SceneNode | undefined
@@ -305,11 +308,9 @@ export function scaledGeometryChanges(
   }
   // Path text scales with its path, including baked path text that kept only rotated glyphs;
   // other text reflows in the new box, so its glyphs are dropped.
-  const glyphs = orig.derivedTextGlyphs ?? []
-  const pathText =
-    !!orig.textPathData || !!orig.textPathBox || glyphs.some((glyph) => (glyph.rotation ?? 0) !== 0)
-  if (glyphs.length > 0 && pathText) {
-    changes.derivedTextGlyphs = scaleDerivedGlyphs(glyphs, sx, sy)
+  const pathText = followsPath(orig)
+  if (pathText) {
+    changes.derivedTextGlyphs = scaleDerivedGlyphs(orig.derivedTextGlyphs, sx, sy)
     // Keep the layout/selection box in sync with the scaled glyphs. reflow
     // overrides this when it applies; this covers the fallback where reflow
     // returns null (no path data) so the box doesn't carry a stale size.
@@ -324,7 +325,7 @@ export function scaledGeometryChanges(
   }
   // Glyphs scaled as a picture take their strokes along; any other stroke keeps its weight, as
   // Figma reports it, even where only a scaled outline can draw it.
-  if (orig.strokes.length > 0 && glyphs.length > 0 && pathText) {
+  if (orig.strokes.length > 0 && pathText) {
     changes.strokes = scaleStrokes(orig.strokes, sx, sy)
   }
   return changes
@@ -362,9 +363,19 @@ function constrainedGeometryChanges(
   return scalesGeometry(orig, current) ? snapshotGeometry(orig) : {}
 }
 
+/**
+ * A node's resize state holding its own geometry rather than copies of it. It stays the state the
+ * resize began from only while nothing edits that geometry in place, as a resize plan does not:
+ * it writes new paths and outlines.
+ */
+export function sharedResizeSnapshot(node: SceneNode): ResizeSnapshot {
+  return pick(node, RESIZE_SNAPSHOT_FIELDS)
+}
+
 export function collectResizeDescendants(
   graph: ResizeGraph,
-  rootId: string
+  rootId: string,
+  snapshot: (node: SceneNode) => ResizeSnapshot = createResizeSnapshot
 ): Map<string, ResizeSnapshot> | null {
   const root = graph.getNode(rootId)
   if (!root || !CONSTRAINT_CONTAINER_TYPES.has(root.type)) return null
@@ -376,7 +387,7 @@ export function collectResizeDescendants(
     for (const childId of parent.childIds) {
       const child = graph.getNode(childId)
       if (!child) continue
-      snapshots.set(childId, createResizeSnapshot(child))
+      snapshots.set(childId, snapshot(child))
       collect(childId)
     }
   }

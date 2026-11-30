@@ -1,19 +1,21 @@
 import { uniqBy } from 'es-toolkit'
 
-import type { DesignDocument, DesignElement } from '@open-pencil/dom-css'
-import type { HTMLEngine, HTMLEngineFontFace } from '@open-pencil/html-engine'
+import type { DesignDocument } from '@open-pencil/dom-css'
+import type { HTMLEngine } from '@open-pencil/html-engine'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { appendAll } from '@open-pencil/scene-graph/arrays'
 import {
   CSS_GENERIC_FONT_FAMILIES,
   cssFontFamilyName,
   parseCSSFontFamilies
 } from '@open-pencil/scene-graph/css'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
 import { fontManager } from '#core/text/font/manager'
 import { faceStyleName } from '#core/text/font/names'
 import { collectGraphFontRequirements, collectNodeFontFaces } from '#core/text/requirements/collect'
+
+import { designElements } from './elements'
 
 interface EngineFonts {
   /** `family|style` of every face looked for, found or not. */
@@ -114,30 +116,43 @@ export async function registerLayerFonts(engine: HTMLEngine, graph: SceneGraph):
   }
   let added = false
   for (const face of uniqBy(wanted, faceKey).filter((face) => !fonts.faces.has(faceKey(face)))) {
-    fonts.faces.add(faceKey(face))
-    const drawn = await drawnFace(face.family, face.style, characters)
-    if (!drawn) continue
-    if (drawn.standIn) fonts.standIns.add(faceKey(face))
-    const file = new Uint8Array(drawn.face)
-    engine.addFont(file, face.family)
-    fonts.files.set(face.family, [...(fonts.files.get(face.family) ?? []), file])
-    added = true
+    if (await registerFace(engine, fonts, face, characters)) added = true
   }
   if (added) mapGenericFamilies(engine, fonts)
   return added || reset
 }
 
-function styledElements(styled: DesignDocument): DesignElement[] {
-  const elements: DesignElement[] = []
-  const walk = (nodes: DesignDocument['children']) => {
-    for (const node of nodes) {
-      if (node.type !== 'element') continue
-      elements.push(node)
-      walk(node.children)
-    }
+/** Registers the face text in `face` draws with, under its family; returns whether there was one. */
+async function registerFace(
+  engine: HTMLEngine,
+  fonts: EngineFonts,
+  face: { family: string; style: string },
+  characters: string
+): Promise<boolean> {
+  fonts.faces.add(faceKey(face))
+  const drawn = await drawnFace(face.family, face.style, characters)
+  if (!drawn) return false
+  if (drawn.standIn) fonts.standIns.add(faceKey(face))
+  // A web font split by `unicode-range` lays out with every file it has, as its text draws.
+  const shards = drawn.standIn ? [] : fontManager.shardData(face.family, face.style)
+  for (const data of [drawn.face, ...shards]) {
+    const file = new Uint8Array(data)
+    engine.addFont(file, face.family)
+    fonts.files.set(face.family, [...(fonts.files.get(face.family) ?? []), file])
   }
-  walk(styled.children)
-  return elements
+  return true
+}
+
+/**
+ * Gives the engine the default family as its generic families before it lays a page out, as a
+ * browser always has a font to fall back to. The engine sets no line without a font, so a page
+ * whose text names none it has would otherwise lose its inline boxes and images along with it.
+ */
+export async function registerFallbackFont(engine: HTMLEngine): Promise<void> {
+  const fonts = fontsOf(engine)
+  const face = { family: DEFAULT_FONT_FAMILY, style: 'Regular' }
+  if (fonts.faces.has(faceKey(face))) return
+  if (await registerFace(engine, fonts, face, '')) mapGenericFamilies(engine, fonts)
 }
 
 function textOf(styled: DesignDocument): string {
@@ -211,7 +226,7 @@ export async function resolvePageFontFamilies(
   styled: DesignDocument,
   pageFamilies: PageFontFamilies = new Map()
 ): Promise<void> {
-  const elements = styledElements(styled).filter(
+  const elements = designElements(styled.children).filter(
     (element) => element.computedStyle?.['font-family'] !== undefined
   )
   const characters = textOf(styled)
@@ -230,19 +245,4 @@ export async function resolvePageFontFamilies(
     }
     style['font-family'] = quotedFamily(await family)
   }
-}
-
-/**
- * Registers a font a page's `@font-face` rule loads with the font manager, under the family and
- * the face the rule declares, so the layers draw the page's text in the font it set it in.
- */
-export async function registerPageFontFace(face: HTMLEngineFontFace): Promise<void> {
-  const { buffer, byteOffset, byteLength } = face.bytes
-  const data = buffer.slice(byteOffset, byteOffset + byteLength)
-  if (!(data instanceof ArrayBuffer)) return
-  await fontManager.markLoaded(
-    face.family,
-    faceStyleName(face.family, face.weight, face.italic),
-    data
-  )
 }

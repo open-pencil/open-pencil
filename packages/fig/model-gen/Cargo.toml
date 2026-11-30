@@ -1,0 +1,17 @@
+[package]
+name = "open-pencil-fig-model-gen"
+version = "0.0.0"
+description = "Writes the open-pencil-fig crate's typed model from the Kiwi schema."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+prettyplease = "0.2"
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", default-features = false, features = ["full", "parsing", "printing"] }
+
+[lints]
+workspace = true

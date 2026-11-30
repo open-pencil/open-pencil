@@ -1,11 +1,12 @@
 /* eslint-disable max-lines -- MCP server scenarios share lifecycle and transport fixtures */
 
 import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
-import { mkdir, readFile, stat } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import * as v from 'valibot'
 
 import {
   MCP_AGENT_HEADER,
@@ -13,6 +14,7 @@ import {
   MCP_CHAT_HEADER
 } from '@open-pencil/core/constants'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { MAX_LAYOUT_SPACING } from '@open-pencil/scene-graph/layout'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { startServer, type ServerHandle } from '#mcp/server'
@@ -22,7 +24,9 @@ import { parseDiscoveryInfo } from '#mcp/transport/discovery'
 
 import {
   connectMockBrowser,
+  openWs,
   readHealth,
+  readNextResponse,
   waitForBrowserRegistration,
   type MockBrowser
 } from '../helpers/server'
@@ -180,8 +184,9 @@ describe('MCP server', () => {
 
   test('lists all registered tools', async () => {
     const { tools } = await client.listTools()
+    // The app has a design open, so tools for other kinds of document are not listed.
     const expectedNames = createToolDescriptors(false)
-      .filter((tool) => tool.availability === 'default')
+      .filter((tool) => tool.availability === 'default' && !tool.documentKinds)
       .map((tool) => tool.name)
       .sort()
     expect(tools.map((tool) => tool.name).sort()).toEqual(expectedNames)
@@ -200,7 +205,8 @@ describe('MCP server', () => {
     expect(layout?.inputSchema.properties?.spacing).toEqual({
       type: 'number',
       description: expect.any(String),
-      minimum: 0
+      minimum: 0,
+      maximum: MAX_LAYOUT_SPACING
     })
   })
 
@@ -445,6 +451,40 @@ describe('MCP server sharing only the selection', () => {
     const call = browser.requests.find((request) => request.command === 'tool')
     expect(call?.args).toMatchObject({ name: 'get_node', scope: 'selection' })
   })
+
+  test('keeps requests sent over an authenticated socket to the selection tools too', async () => {
+    const { browser, handle } = expectDefined(ctx, 'client')
+    const socket = await openWs(`ws://127.0.0.1:${handle.httpPort}`, TEST_CLIENT_AUTH_TOKEN)
+    const response = v.looseObject({ type: v.literal('response'), id: v.string(), ok: v.boolean() })
+    const request = async (id: string, command: string, args: object) => {
+      socket.send(JSON.stringify({ type: 'request', id, command, args }))
+      return readNextResponse(socket, response)
+    }
+
+    try {
+      expect(await request('settings', 'update_settings', { settings: {} })).toMatchObject({
+        id: 'settings',
+        ok: false
+      })
+      expect(await request('eval', 'eval', { code: 'figma.currentPage.name' })).toMatchObject({
+        ok: false
+      })
+      expect(
+        await request('delete', 'tool', { name: 'delete_nodes', args: { ids: ['0:1'] } })
+      ).toMatchObject({ ok: false })
+      expect(browser.requests).toEqual([])
+
+      // What the selection allows goes through, marked with the scope whatever the caller wrote.
+      await request('read', 'tool', { name: 'get_node', args: { id: '0:1' }, scope: 'document' })
+      expect(browser.requests).toHaveLength(1)
+      expect(browser.requests[0]).toMatchObject({
+        command: 'tool',
+        args: { name: 'get_node', scope: 'selection' }
+      })
+    } finally {
+      socket.close()
+    }
+  })
 })
 
 describe('raw RPC', () => {
@@ -630,10 +670,9 @@ describe('MCP server with mcpRoot', () => {
         arguments: { document_id: 'doc-2', page_id: '0:5' }
       })
       expect(activated.isError).not.toBe(true)
-      expect(browser.requests.find((item) => item.command === 'activate_document')?.args).toEqual({
-        document_id: 'doc-2',
-        page_id: '0:5'
-      })
+      expect(
+        browser.requests.find((item) => item.command === 'activate_document')?.args
+      ).toMatchObject({ document_id: 'doc-2', page_id: '0:5' })
 
       const undone = await client.callTool({ name: 'undo', arguments: { document_id: 'doc-2' } })
       expect(undone.isError).not.toBe(true)
@@ -641,6 +680,23 @@ describe('MCP server with mcpRoot', () => {
       expect(browser.requests.find((item) => item.command === 'undo')?.args).toMatchObject({
         document_id: 'doc-2'
       })
+    })
+  })
+
+  test('open, create, and activate name the session, so its later calls stay on that document', async () => {
+    await withMCPRootServer(TEST_MCP_ROOT, async (client, browser) => {
+      const path = join(TEST_MCP_ROOT, 'session.fig')
+      await writeFile(path, '')
+      await client.callTool({ name: 'open_document', arguments: { path } })
+      await client.callTool({ name: 'create_document', arguments: {} })
+      await client.callTool({ name: 'activate_document', arguments: { document_id: 'doc-2' } })
+      const commands = new Set(['open_document', 'create_document', 'activate_document'])
+      const sessions = browser.requests
+        .filter((item) => commands.has(item.command))
+        .map((item) => (item.args as { agent?: { session?: unknown } }).agent?.session)
+      expect(sessions).toHaveLength(3)
+      expect(new Set(sessions).size).toBe(1)
+      expect(typeof sessions[0]).toBe('string')
     })
   })
 

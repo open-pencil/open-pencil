@@ -102,6 +102,66 @@ describe('export subgraph extraction', () => {
     expect(extracted.graph.getNode(libraryPage.id)?.type).toBe('CANVAS')
   })
 
+  test('selection export carries the images strokes and video fills draw', () => {
+    const graph = new SceneGraph()
+    const black = { r: 0, g: 0, b: 0, a: 1 }
+    graph.images.set('stroke-image', new Uint8Array([1]))
+    graph.images.set('video-poster', new Uint8Array([2]))
+    graph.images.set('unused', new Uint8Array([3]))
+    const layer = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+      fills: [
+        { type: 'VIDEO', color: black, opacity: 1, visible: true, imageHash: 'video-poster' }
+      ],
+      strokes: [
+        {
+          type: 'IMAGE',
+          color: black,
+          opacity: 1,
+          visible: true,
+          imageHash: 'stroke-image',
+          weight: 2,
+          align: 'INSIDE'
+        }
+      ]
+    })
+
+    const extracted = extractExportGraph(graph, { scope: 'selection', nodeIds: [layer.id] })
+
+    expect([...extracted.graph.images.keys()].sort()).toEqual(['stroke-image', 'video-poster'])
+  })
+
+  test('selection export carries the poster only a vector region draws', () => {
+    const graph = new SceneGraph()
+    graph.images.set('region-poster', new Uint8Array([1]))
+    const vector = graph.createNode('VECTOR', graph.getPages()[0].id, {
+      fills: [],
+      vectorNetwork: {
+        vertices: [],
+        segments: [],
+        regions: [
+          {
+            windingRule: 'NONZERO',
+            loops: [],
+            fills: [
+              {
+                type: 'VIDEO',
+                color: { r: 0, g: 0, b: 0, a: 1 },
+                opacity: 1,
+                visible: true,
+                imageHash: 'region-poster',
+                videoHash: 'a'.repeat(40)
+              }
+            ]
+          }
+        ]
+      }
+    })
+
+    const extracted = extractExportGraph(graph, { scope: 'selection', nodeIds: [vector.id] })
+
+    expect([...extracted.graph.images.keys()]).toEqual(['region-poster'])
+  })
+
   test('fig page export preserves valid instance component references without serializing instance children', async () => {
     await initCodec()
     const graph = new SceneGraph()
@@ -155,4 +215,152 @@ describe('export subgraph extraction', () => {
     expect(inputSymbolData?.uniformScaleFactor).toBeCloseTo(0.8908441662788391)
     expect(listsSymbolData?.symbolOverrides?.length).toBe(5)
   }, 15000)
+})
+
+describe('extracting an export', () => {
+  test('brings the layer a pattern paint tiles, from any page', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const sources = graph.addPage('Sources')
+    const holder = graph.createNode('FRAME', sources.id)
+    const source = graph.createNode('FRAME', holder.id)
+    const stripe = graph.createNode('LINE', source.id)
+    const target = graph.createNode('RECTANGLE', pageId, {
+      fills: [
+        {
+          type: 'PATTERN',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true,
+          sourceNodeId: source.id
+        }
+      ]
+    })
+    const copy = extractExportGraph(graph, { scope: 'selection', nodeIds: [target.id] }).graph
+    expect(copy.getNode(stripe.id)).toBeDefined()
+    expect(copy.getNode(holder.id)).toBeDefined()
+    expect(copy.getNode(sources.id)?.childIds).toEqual([holder.id])
+  })
+
+  test('brings every layer of a source that another source sits inside', () => {
+    for (const innerFirst of [true, false]) {
+      const graph = new SceneGraph()
+      const pageId = graph.getPages()[0].id
+      const outer = graph.createNode('FRAME', pageId, { x: 200 })
+      const inner = graph.createNode('FRAME', outer.id)
+      const innerMark = graph.createNode('LINE', inner.id)
+      const outerMark = graph.createNode('LINE', outer.id)
+      const pattern = (sourceNodeId: string) => ({
+        type: 'PATTERN' as const,
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        opacity: 1,
+        visible: true,
+        sourceNodeId
+      })
+      const order = innerFirst ? [inner, outer] : [outer, inner]
+      const targets = order.map((source) =>
+        graph.createNode('RECTANGLE', pageId, { fills: [pattern(source.id)] })
+      )
+      const nodeIds = targets.map((target) => target.id)
+      const copy = extractExportGraph(graph, { scope: 'selection', nodeIds }).graph
+      expect(copy.getNode(innerMark.id)).toBeDefined()
+      expect(copy.getNode(outerMark.id)).toBeDefined()
+    }
+  })
+
+  test("brings the layer a vector region's pattern fill tiles", () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const sources = graph.addPage('Sources')
+    const source = graph.createNode('FRAME', sources.id)
+    const straight = { x: 0, y: 0 }
+    const side = (start: number, end: number) => ({
+      start,
+      end,
+      tangentStart: straight,
+      tangentEnd: straight
+    })
+    const vector = graph.createNode('VECTOR', pageId, {
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+          { x: 10, y: 10 }
+        ],
+        segments: [side(0, 1), side(1, 2), side(2, 0)],
+        regions: [
+          {
+            windingRule: 'NONZERO',
+            loops: [[0, 1, 2]],
+            fills: [
+              {
+                type: 'PATTERN',
+                color: { r: 0, g: 0, b: 0, a: 1 },
+                opacity: 1,
+                visible: true,
+                sourceNodeId: source.id
+              }
+            ]
+          }
+        ]
+      }
+    })
+    const copy = extractExportGraph(graph, { scope: 'selection', nodeIds: [vector.id] }).graph
+    expect(copy.getNode(source.id)).toBeDefined()
+  })
+
+  test("brings the layer a text range's pattern fill tiles", () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const sources = graph.addPage('Sources')
+    const source = graph.createNode('FRAME', sources.id)
+    const text = graph.createNode('TEXT', pageId, {
+      text: 'ab',
+      styleRuns: [
+        {
+          start: 1,
+          length: 1,
+          style: {
+            fills: [
+              {
+                type: 'PATTERN',
+                color: { r: 0, g: 0, b: 0, a: 1 },
+                opacity: 1,
+                visible: true,
+                sourceNodeId: source.id
+              }
+            ]
+          }
+        }
+      ]
+    })
+    const copy = extractExportGraph(graph, { scope: 'selection', nodeIds: [text.id] }).graph
+    expect(copy.getNode(source.id)).toBeDefined()
+  })
+
+  test('brings the layers the pattern fills of text decorations tile', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const sources = graph.addPage('Sources')
+    const wholeSource = graph.createNode('FRAME', sources.id)
+    const rangeSource = graph.createNode('FRAME', sources.id)
+    const pattern = (sourceNodeId: string) => ({
+      type: 'PATTERN' as const,
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      opacity: 1,
+      visible: true,
+      sourceNodeId
+    })
+    const text = graph.createNode('TEXT', pageId, {
+      text: 'ab',
+      textDecoration: 'UNDERLINE',
+      textDecorationFills: [pattern(wholeSource.id)],
+      styleRuns: [
+        { start: 1, length: 1, style: { textDecorationFills: [pattern(rangeSource.id)] } }
+      ]
+    })
+    const copy = extractExportGraph(graph, { scope: 'selection', nodeIds: [text.id] }).graph
+    expect(copy.getNode(wholeSource.id)).toBeDefined()
+    expect(copy.getNode(rangeSource.id)).toBeDefined()
+  })
 })

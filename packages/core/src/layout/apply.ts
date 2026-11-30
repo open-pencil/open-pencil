@@ -1,13 +1,20 @@
+import { isEmptyObject } from 'es-toolkit'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { CONSTRAINT_PARENT_TYPES } from '@open-pencil/scene-graph/constraints'
-import { enforcedAspectRatio } from '@open-pencil/scene-graph/layout'
+import { enforcedAspectRatio, inLayoutFlow } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import { constrainedChildRect, flipChanges } from '@open-pencil/scene-graph/resize'
+import {
+  constrainedChildRect,
+  flipChanges,
+  scaledGeometryChanges
+} from '@open-pencil/scene-graph/resize'
 import type { LayoutNode } from '@open-pencil/taffy'
 
 import { keepsSavedLayout, usesDetachedDerivedLayout } from './derived'
 import { laidOutFlowBox } from './flow-edges'
+import { layoutPadding, ratioRoomShift } from './node'
 
 export type ComputeLayoutFn = (graph: SceneGraph, frameId: string) => void
 
@@ -36,6 +43,25 @@ const LAYOUT_PRECISION = 1e-3
 type LayoutGeometry = Partial<Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'flipX' | 'flipY'>>
 
 /**
+ * The geometry changes to write back: only the values that differ, and none that layout could not
+ * use. A stored non-finite size can reach layout's arithmetic and overflow it, so the layer keeps
+ * the geometry it has rather than a value the document could not hold.
+ */
+export function layoutGeometryChanges(node: SceneNode, geometry: LayoutGeometry): LayoutGeometry {
+  const changes: LayoutGeometry = {}
+  for (const key of ['x', 'y', 'width', 'height'] as const) {
+    const value = geometry[key]
+    if (value === undefined || !Number.isFinite(value)) continue
+    if (Math.abs(value - node[key]) >= LAYOUT_PRECISION) changes[key] = value
+  }
+  for (const key of ['flipX', 'flipY'] as const) {
+    const value = geometry[key]
+    if (value !== undefined && value !== node[key]) changes[key] = value
+  }
+  return changes
+}
+
+/**
  * Writes only the geometry layout changed. Laying out a large page leaves most layers where they
  * were, and each write would notify every graph listener for nothing. A frame it resizes from
  * `before`, by default the size it has, places the layers its constraints govern; `constrained`
@@ -52,17 +78,7 @@ function writeLayoutGeometry(
   const node = graph.getNode(id)
   if (!node) return
   const from = before ?? { width: node.width, height: node.height }
-  const changes: LayoutGeometry = {}
-  for (const key of ['x', 'y', 'width', 'height'] as const) {
-    const value = geometry[key]
-    if (value !== undefined && Math.abs(value - node[key]) >= LAYOUT_PRECISION) {
-      changes[key] = value
-    }
-  }
-  for (const key of ['flipX', 'flipY'] as const) {
-    const value = geometry[key]
-    if (value !== undefined && value !== node[key]) changes[key] = value
-  }
+  const changes = layoutGeometryChanges(node, geometry)
   if (Object.keys(changes).length > 0) graph.updateNode(id, changes)
   if (!CONSTRAINT_PARENT_TYPES.has(node.type)) return
   // Laying out what a file holds, as a page opens or its fonts arrive, resizes a frame only where
@@ -101,8 +117,9 @@ function rememberPlacedSize(frame: SceneNode): void {
 /**
  * Places the children of a frame layout resized by their constraints: every child of a frame
  * without auto layout, and those that ignore an auto layout, as Figma keeps a badge pinned to the
- * right of a Hug button while its label grows. A child it resizes places its own children, and
- * lays out again when it has auto layout.
+ * right of a Hug button while its label grows. A child it resizes scales its paths and outlines
+ * with its box, as a resize does, places its own children, and lays out again when it has auto
+ * layout.
  */
 function constrainChildren(
   graph: SceneGraph,
@@ -133,7 +150,16 @@ function constrainChildren(
       true
     )
     const resized = child.width !== size.width || child.height !== size.height
-    if (resized && child.layoutMode !== 'NONE') computeLayout(graph, child.id)
+    if (!resized) continue
+    const geometry = scaledGeometryChanges(
+      child,
+      size.width,
+      size.height,
+      child.width,
+      child.height
+    )
+    if (!isEmptyObject(geometry)) graph.updateNode(child.id, geometry)
+    if (child.layoutMode !== 'NONE') computeLayout(graph, child.id)
   }
 }
 
@@ -247,7 +273,7 @@ function updateChildFromLayout(
   keepsSaved: boolean,
   computeLayout: ComputeLayoutFn
 ): void {
-  if (!child.visible || child.layoutPositioning === 'ABSOLUTE') return
+  if (!inLayoutFlow(child)) return
 
   const savedFig = keepsSaved && child.source.format === 'fig'
   const preservesImportedFrameGeometry =
@@ -306,13 +332,24 @@ export function applyComputedLayout(
 
   const children = graph.getChildren(frame.id)
   const box = laidOutFlowBox(layoutNode, frame)
+  const across = frame.layoutMode === 'VERTICAL' ? 'width' : 'height'
+  const padding = layoutPadding(frame)
+  const inner =
+    across === 'width'
+      ? layoutNode.layout.width - padding.left - padding.right
+      : layoutNode.layout.height - padding.top - padding.bottom
   let index = 0
   for (const child of children) {
     const item = box.node.children.at(index)
     if (!item) continue
     index++
 
-    updateChildFromLayout(graph, frame, child, item, box.origin, keepsSaved, computeLayout)
+    const shift = ratioRoomShift(item, child, frame, inner)
+    const origin =
+      across === 'width'
+        ? { x: box.origin.x + shift, y: box.origin.y }
+        : { x: box.origin.x, y: box.origin.y + shift }
+    updateChildFromLayout(graph, frame, child, item, origin, keepsSaved, computeLayout)
 
     if (!child.visible) continue
     if (preservesImportedInstanceInternals(child)) continue

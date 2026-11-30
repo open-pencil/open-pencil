@@ -24,11 +24,15 @@ import {
   stickySublayers
 } from '@open-pencil/scene-graph/generated'
 import Matrix from '@open-pencil/scene-graph/matrix'
+import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { styleRunPieces } from '@open-pencil/scene-graph/text'
 
 import { computeContentBounds } from '#core/io/formats/raster'
-import { renderNodesToSVG } from '#core/io/formats/svg'
+import { renderNodesToSVG, type ExportEffectWarning } from '#core/io/formats/svg'
+import type { SVGBooleanOutlines } from '#core/io/formats/svg/boolean/outline'
 
+import { droppedEffectWarnings } from './effects'
 import { DEFAULT_FONT_FAMILY } from './paint'
 import { EMPTY_GEOMETRY, placed, placedValues, round, type Placed } from './placement'
 import { drawioShapeValues } from './shapes'
@@ -46,7 +50,7 @@ function style(names: string[], values: Record<string, string | undefined>): Dra
 
 /** A layer's first visible solid fill, or the first stop of a gradient, as draw.io's colour. */
 function fillColor(node: SceneNode): string {
-  const fill = node.fills.find((paint) => paint.visible)
+  const fill = node.fills.find(isDrawnPaint)
   if (!fill) return 'none'
   if (fill.type === 'SOLID') return colorToHex(fill.color)
   const stop = fill.gradientStops?.at(0)
@@ -55,7 +59,7 @@ function fillColor(node: SceneNode): string {
 
 /** A layer's fill, outline, dash, and opacity as style pairs. */
 function paintValues(node: SceneNode): Record<string, string | undefined> {
-  const stroke = node.strokes.find((paint) => paint.visible)
+  const stroke = node.strokes.find(isDrawnPaint)
   const weight = stroke?.weight ?? node.strokeWeight
   const dash = stroke?.dashPattern ?? node.dashPattern
   return {
@@ -105,15 +109,13 @@ function fontValues(text: SceneNode): Record<string, string | undefined> {
 function labelHTML(text: SceneNode): string {
   const { text: characters, styleRuns } = text
   let html = ''
-  let at = 0
-  const plain = (to: number) => {
-    html += escapeText(characters.slice(at, to)).replaceAll('\n', '<br>')
-    at = to
-  }
-  for (const run of [...styleRuns].sort((a, b) => a.start - b.start)) {
-    plain(run.start)
+  for (const { start, end, style: s } of styleRunPieces(styleRuns, characters.length)) {
+    const inner = escapeText(characters.slice(start, end)).replaceAll('\n', '<br>')
+    if (!s) {
+      html += inner
+      continue
+    }
     const css: string[] = []
-    const { style: s } = run
     if (s.fontWeight !== undefined) css.push(`font-weight: ${s.fontWeight}`)
     if (s.italic !== undefined) css.push(`font-style: ${s.italic ? 'italic' : 'normal'}`)
     if (s.textDecoration)
@@ -122,20 +124,14 @@ function labelHTML(text: SceneNode): string {
     if (s.fontFamily) css.push(`font-family: ${s.fontFamily}`)
     const fill = s.fills?.find((paint) => paint.type === 'SOLID')
     if (fill?.type === 'SOLID') css.push(`color: ${colorToHex(fill.color)}`)
-    const inner = escapeText(characters.slice(run.start, run.start + run.length)).replaceAll(
-      '\n',
-      '<br>'
-    )
     html += css.length > 0 ? `<span style="${css.join('; ')}">${inner}</span>` : inner
-    at = run.start + run.length
   }
-  plain(characters.length)
   return html
 }
 
 /** A connector line's colour, width, and dash as an edge's style pairs. */
 function lineValues(line: SceneNode): Record<string, string | undefined> {
-  const stroke = line.strokes.find((paint) => paint.visible)
+  const stroke = line.strokes.find(isDrawnPaint)
   const weight = stroke?.weight ?? 1
   const dash = stroke?.dashPattern ?? []
   return {
@@ -178,7 +174,8 @@ class PageWriter {
 
   constructor(
     private readonly graph: SceneGraph,
-    private readonly pageId: string
+    private readonly pageId: string,
+    private readonly options: DrawIOExportOptions
   ) {}
 
   private idOf(nodeId: string): string {
@@ -284,6 +281,9 @@ class PageWriter {
   }
 
   private layer(node: SceneNode, parent: string) {
+    for (const warning of droppedEffectWarnings(this.graph, this.pageId, node)) {
+      this.options.onWarning?.(warning)
+    }
     const placement = this.place(node, parent)
     const { geometry } = placement
     switch (node.type) {
@@ -415,7 +415,8 @@ class PageWriter {
 
   /** A layer draw.io has no cell for, drawn as the SVG image it exports as, where it covers. */
   private picture(node: SceneNode, parent: string) {
-    const svg = renderNodesToSVG(this.graph, this.pageId, [node.id])
+    const { onWarning, booleanOutlines } = this.options
+    const svg = renderNodesToSVG(this.graph, this.pageId, [node.id], { onWarning, booleanOutlines })
     if (!svg) return
     const data = fromUint8Array(new TextEncoder().encode(svg))
     this.push(node, parent, {
@@ -518,9 +519,14 @@ class PageWriter {
 }
 
 /** One page of layers as a draw.io page, holding `nodeIds` or every layer on it. */
-function pageOf(graph: SceneGraph, pageId: string, nodeIds?: readonly string[]): DrawIOPage {
+function pageOf(
+  graph: SceneGraph,
+  pageId: string,
+  nodeIds: readonly string[] | undefined,
+  options: DrawIOExportOptions
+): DrawIOPage {
   const page = graph.getNode(pageId)
-  const writer = new PageWriter(graph, pageId)
+  const writer = new PageWriter(graph, pageId, options)
   writer.write(nodeIds ?? page?.childIds ?? [])
   return {
     id: pageId,
@@ -537,16 +543,30 @@ export type DrawIOExportTarget =
   | { pageIds: readonly string[] }
   | { pageId: string; nodeIds: readonly string[] }
 
+export interface DrawIOExportOptions {
+  /**
+   * Receives each effect left out: every effect of a layer drawn as a draw.io cell, and what SVG
+   * cannot draw of one drawn as an SVG image.
+   */
+  onWarning?: (warning: ExportEffectWarning) => void
+  /** Boolean operations drawn as SVG images as the canvas combines them, else from saved geometry. */
+  booleanOutlines?: SVGBooleanOutlines
+}
+
 /**
  * Layers as a draw.io file: FigJam shapes as draw.io's shapes of the same meaning, connectors as
  * edges joined to them, bent the way they were dragged, text as text, sections as swimlanes, and
  * frames and groups as containers. A layer draw.io has no cell for goes as an SVG image of
- * itself, so nothing is lost.
+ * itself. `onWarning` hears of each effect left out.
  */
-export function sceneGraphToDrawIO(graph: SceneGraph, target: DrawIOExportTarget): DrawIOFile {
+export function sceneGraphToDrawIO(
+  graph: SceneGraph,
+  target: DrawIOExportTarget,
+  options: DrawIOExportOptions = {}
+): DrawIOFile {
   const pages =
     'pageIds' in target
-      ? target.pageIds.map((pageId) => pageOf(graph, pageId))
-      : [pageOf(graph, target.pageId, target.nodeIds)]
+      ? target.pageIds.map((pageId) => pageOf(graph, pageId, undefined, options))
+      : [pageOf(graph, target.pageId, target.nodeIds, options)]
   return { pages, unreadable: [] }
 }

@@ -3,7 +3,7 @@ import type { BlendMode } from '@open-pencil/scene-graph'
 import { POINT_COUNT_RANGE } from '@open-pencil/scene-graph/polygon'
 import { MIXED } from '@open-pencil/vue/controls/node-props'
 import { useVariableModes } from '@open-pencil/vue/controls/variable-modes'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { AppearanceControlsRoot } from '@open-pencil/vue/primitives/AppearanceControls'
 
 import NumberField from '@/components/inputs/NumberField.vue'
@@ -17,11 +17,10 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import VariableBoundRow from './binding/VariableBoundRow.vue'
 import PropertyBoundField from './component-properties/PropertyBoundField.vue'
-import VariableModeMenu from './variable-modes/VariableModeMenu.vue'
 import VariableModeRows from './variable-modes/VariableModeRows.vue'
 import VisibilityControl from './visibility/VisibilityControl.vue'
 
-const { panels } = useI18n()
+const panels = useMessages('panels')
 const variableModes = useVariableModes()
 type BlendModeSelectValue = BlendMode | 'MIXED'
 
@@ -62,7 +61,6 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
   >
     <PanelSection v-if="active" :label="panels.appearance">
       <template #actions>
-        <VariableModeMenu :choices="variableModes.choices.value" @set="variableModes.setMode" />
         <VisibilityControl
           :node-id="node && !isMulti ? node.id : undefined"
           :visibility="visibilityState"
@@ -283,7 +281,7 @@ function blendModeGroups(value: BlendMode | typeof MIXED) {
         </PanelFieldGroup>
       </PanelGrid>
 
-      <VariableModeRows :choices="variableModes.applied.value" @set="variableModes.setMode" />
+      <VariableModeRows :choices="variableModes.choices.value" @set="variableModes.setMode" />
     </PanelSection>
   </AppearanceControlsRoot>
 </template>

@@ -6,7 +6,7 @@ import type {
   UpdateDocumentShareInput
 } from '#cloud/contract'
 import type { CloudActor } from '#cloud/server/auth'
-import type { CloudDatabase } from '#cloud/server/db'
+import { isBannedNow, type CloudDatabase } from '#cloud/server/db'
 import { DocumentNotFoundError } from '#cloud/server/documents/errors'
 import { CLOUD_FEATURE_KEYS } from '#cloud/server/policy/keys'
 import type { CloudPolicy } from '#cloud/server/policy/policy'
@@ -14,7 +14,7 @@ import { workspacePolicyContext } from '#cloud/server/policy/workspace'
 import type { Kysely, UpdateObject } from 'kysely'
 import * as v from 'valibot'
 
-import { randomHex } from '@open-pencil/scene-graph/random'
+import { randomHex } from '@open-pencil/std/random'
 
 import { advanceCollaborationEpoch, requireSharingAccess } from '../access'
 import { shareContract } from '../contracts'
@@ -39,8 +39,7 @@ async function anyBanned(database: Kysely<CloudDatabase>, userIds: string[]): Pr
     .selectFrom('user')
     .select('id')
     .where('id', 'in', accounts)
-    .where('banned', '=', true)
-    .where((user) => user.or([user('banExpires', 'is', null), user('banExpires', '>', new Date())]))
+    .where(isBannedNow)
     .executeTakeFirst()
   return banned !== undefined
 }

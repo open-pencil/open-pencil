@@ -177,7 +177,8 @@ These are the main APIs most SDK consumers should start with.
 #### Variables, navigation, and localization
 
 - `usePageList()`
-- `useI18n()`
+- `useMessages()`
+- `useLocale()`
 
 #### Headless primitives
 
@@ -302,7 +303,7 @@ const { appMenu, canvasMenu } = useMenuModel()
 
 For fuller guides and API docs, see the documentation site:
 
-- `packages/docs/programmable/sdk/`
+- `packages/docs/developers/sdk/`
 
 ## Example app
 

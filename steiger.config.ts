@@ -12,6 +12,8 @@ export default defineConfig([
   {
     ignores: [
       '.claude/**',
+      // Generated, such as the sources tools/generate/kits installs.
+      '.cache/**',
       'node_modules/**',
       'dist/**',
       'desktop/**',
@@ -36,6 +38,7 @@ export default defineConfig([
       'open-pencil/no-components-import-views': 'error',
       'open-pencil/no-views-imported-outside-entry': 'error',
       'open-pencil/no-editor-imports-in-cloud-portal': 'error',
+      'open-pencil/sdk-only-imports-in-embed': 'error',
       'open-pencil/no-tailwind-variants-in-themes': 'error',
       'open-pencil/no-non-ui-imports-in-shared-ui': 'error',
       'open-pencil/no-app-imports-in-shared-ui': 'error',

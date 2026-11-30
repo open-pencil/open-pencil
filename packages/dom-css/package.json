@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/dom-css",
-  "version": "0.17.0-beta.4",
+  "version": "0.17.0",
   "license": "MIT",
   "type": "module",
   "imports": {
@@ -69,6 +69,7 @@
     "url": "git+https://github.com/open-pencil/open-pencil.git",
     "directory": "packages/dom-css"
   },
+  "funding": "https://ko-fi.com/dannote",
   "publishConfig": {
     "access": "public",
     "provenance": true
@@ -89,7 +90,7 @@
     "radix-ui": "^1.7.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "reka-ui": "^2.10.5",
+    "reka-ui": "^2.12.0",
     "shaders": "4.0.4",
     "storybook": "^10.6.2",
     "tsdown": "^0.22.14",
@@ -99,6 +100,7 @@
   "dependencies": {
     "@acemir/cssom": "^0.9.31",
     "@open-pencil/emit": "workspace:*",
+    "@open-pencil/std": "workspace:*",
     "css-tree": "^3.2.1",
     "cssesc": "^3.0.0",
     "dedent": "^1.7.2",
@@ -107,6 +109,6 @@
     "parse5": "^8.0.1",
     "postcss-value-parser": "^4.2.0",
     "tailwindcss": "^4.3.3",
-    "twirlwind": "^0.4.1"
+    "twirlwind": "^0.4.2"
   }
 }

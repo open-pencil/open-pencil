@@ -47,15 +47,49 @@ function normalizeFontStyleName(style: string): string {
     .replace(/[^a-z0-9]+/gu, '')
 }
 
+const FONT_WIDTH_NAMES = [
+  'ultracondensed',
+  'ultracompressed',
+  'extracompressed',
+  'extracondensed',
+  'compressed',
+  'condensed',
+  'narrow',
+  'semicompressed',
+  'semicondensed',
+  'demicondensed',
+  'semiexpanded',
+  'semiextended',
+  'expanded',
+  'extended',
+  'wide',
+  'extraexpanded',
+  'extraextended',
+  'ultraexpanded',
+  'ultraextended'
+]
+
+const FONT_WIDTH_NAME = new RegExp(
+  FONT_WIDTH_NAMES.toSorted((a, b) => b.length - a.length).join('|'),
+  'u'
+)
+
+function weightOfStyleName(name: string): number {
+  const numericWeight = name.match(/(?:^|[^0-9])([1-9]00)(?:[^0-9]|$)/u)?.[1]
+  return numericWeight ? Number(numericWeight) : (FONT_WEIGHT_BY_STYLE.get(name) ?? 400)
+}
+
 export function parseFontStyle(style: string | undefined): ParsedFontStyle {
   const raw = style ?? ''
-  const italic = /(?:italic|oblique)/iu.test(raw)
   const normalized = normalizeFontStyleName(raw)
-  const numericWeight = normalized.match(/(?:^|[^0-9])([1-9]00)(?:[^0-9]|$)/u)?.[1]
   return {
-    weight: numericWeight ? Number(numericWeight) : (FONT_WEIGHT_BY_STYLE.get(normalized) ?? 400),
-    italic
+    weight: weightOfStyleName(normalized.replace(FONT_WIDTH_NAME, '')),
+    italic: /(?:italic|oblique)/iu.test(raw)
   }
+}
+
+export function namesWidth(style: string): boolean {
+  return FONT_WIDTH_NAME.test(normalizeFontStyleName(style))
 }
 
 export function styleToWeight(style: string | undefined): number {
@@ -66,9 +100,14 @@ export function normalizeFontFamily(family: string): string {
   return family.replace(/\s+(Variable|\d+(?:pt|px|em))$/i, '')
 }
 
+/** The name of the standard weight nearest `weight`, from Thin at 100 to Black at 900. */
+function weightName(weight: number): string {
+  const nearest = Math.min(900, Math.max(100, Math.round(weight / 100) * 100))
+  return FONT_WEIGHT_NAMES[nearest] ?? 'Regular'
+}
+
 export function faceLoadKey(weight: number, italic = false): string {
-  const rounded = Math.round(weight / 100) * 100
-  const label = FONT_WEIGHT_NAMES[rounded] ?? 'Regular'
+  const label = weightName(weight)
   return italic ? `${label} Italic` : label
 }
 
@@ -77,7 +116,7 @@ export function faceLoadKey(weight: number, italic = false): string {
  * for the regular weight), for a face whose font has not said its own.
  */
 export function standardStyleName(weight: number, italic = false): string {
-  const label = FONT_WEIGHT_NAMES[Math.round(weight / 100) * 100] ?? 'Regular'
+  const label = weightName(weight)
   if (!italic) return label
   return label === 'Regular' ? 'Italic' : `${label} Italic`
 }

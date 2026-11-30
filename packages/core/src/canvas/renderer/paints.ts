@@ -1,5 +1,5 @@
-import { colorNodeEditPaints, createNodeEditPaints } from '#core/canvas/node-edit-overlay'
-import type { SkiaRenderer } from '#core/canvas/renderer'
+import { colorNodeEditPaints, createNodeEditPaints } from '#core/canvas/overlays/node-edit'
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
   DEFAULT_FONT_SIZE,
   PARENT_OUTLINE_ALPHA,
@@ -106,6 +106,12 @@ export function initializeRendererPaints(r: SkiaRenderer): void {
   r.nodeEditPaints = createNodeEditPaints(ck)
 
   initializeSelectionPaintColors(r)
+}
+
+export function resetEffectLayerPaint(r: SkiaRenderer): void {
+  r.effectLayerPaint.setImageFilter(null)
+  r.effectLayerPaint.setColorFilter(null)
+  r.effectLayerPaint.setBlendMode(r.ck.BlendMode.SrcOver)
 }
 
 /** Colors the long-lived paints drawn in the selection color; rerun when that color changes. */

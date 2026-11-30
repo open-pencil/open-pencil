@@ -1,12 +1,14 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 
+import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { decompressFigKiwiDataAsync } from '@open-pencil/kiwi/fig/container'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import type { JSONObject } from '@open-pencil/scene-graph/primitives'
+import type { JSONObject } from '@open-pencil/std/json'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
+import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 import { runsHeavyTests } from '@open-pencil/test-support/heavy'
 setDefaultTimeout(60_000)
 
@@ -66,6 +68,25 @@ describe('text node export', () => {
       maxLines: 2
     })
     expect(textNode?.fontFeatures).toContainEqual({ tag: 'LIGA', enabled: false })
+  })
+
+  test('a text the plugin API sets to truncate saves and reopens truncating', async () => {
+    await initCodec()
+
+    await registerTestFont('Inter')
+
+    const graph = new SceneGraph()
+    const api = new FigmaAPI(graph)
+    await api.loadFontAsync({ family: 'Inter', style: 'Regular' })
+    const text = api.createText()
+    text.name = 'Truncated'
+    text.characters = 'A long label'
+    text.resize(40, 16)
+    text.textAutoResize = 'TRUNCATE'
+
+    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const textNode = [...reimported.getAllNodes()].find((node) => node.name === 'Truncated')
+    expect(textNode).toMatchObject({ textAutoResize: 'NONE', textTruncation: 'ENDING' })
   })
 
   test('keeps OpenPencil text language hints out of the .fig schema', async () => {
