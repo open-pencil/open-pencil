@@ -4,12 +4,12 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import {
   createMeshPaint,
   isMeshFrameCurrent,
-  meshKey,
   meshOfPaint,
   readMeshPaints,
   uniformMesh,
   withMeshPaints
 } from '@open-pencil/scene-graph/mesh'
+import { stillContentKey } from '@open-pencil/scene-graph/paints'
 
 const MESH = uniformMesh(2, 2, (column) => ({ r: column, g: 0, b: 1 - column, a: 1 }))
 
@@ -40,7 +40,7 @@ describe('mesh paints', () => {
 
   test('a frame is current only for the mesh and size it was drawn for', () => {
     const { mesh } = createMeshPaint(MESH)
-    const drawn = { ...mesh, frame: { width: 100, height: 50, key: meshKey(MESH) } }
+    const drawn = { ...mesh, frame: { width: 100, height: 50, key: stillContentKey(MESH) } }
     expect(isMeshFrameCurrent(drawn, { width: 100, height: 50 })).toBe(true)
     expect(isMeshFrameCurrent(drawn, { width: 120, height: 50 })).toBe(false)
     const recoloured = { ...drawn, mesh: uniformMesh(2, 2, () => ({ r: 1, g: 1, b: 1, a: 1 })) }

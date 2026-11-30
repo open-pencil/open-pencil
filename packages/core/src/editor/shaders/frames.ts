@@ -1,13 +1,12 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { stillFramePixels } from '@open-pencil/scene-graph/paints'
+import { stillFramePixels, stillContentKey } from '@open-pencil/scene-graph/paints'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import {
   isShaderFrameCurrent,
   readShaderPaints,
   shaderOfPaint,
-  shaderPresetKey,
   withShaderPaints,
   type ShaderPaint
 } from '@open-pencil/scene-graph/shaders'
@@ -103,7 +102,7 @@ export function createShaderFrames(
       pluginData: withShaderPaints(
         now,
         [...now.fills, ...now.strokes],
-        [{ ...current, frame: { ...size, preset: shaderPresetKey(current.preset) } }]
+        [{ ...current, frame: { ...size, preset: stillContentKey(current.preset) } }]
       )
     })
     ctx.requestRender()

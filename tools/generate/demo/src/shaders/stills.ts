@@ -4,11 +4,10 @@ import { chromium } from '@playwright/test'
 import { toUint8Array } from 'js-base64'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { stillFramePixels } from '@open-pencil/scene-graph/paints'
+import { stillFramePixels, stillContentKey } from '@open-pencil/scene-graph/paints'
 import {
   isShaderFrameCurrent,
   shaderOfPaint,
-  shaderPresetKey,
   withShaderPaints,
   type ShaderPaint
 } from '@open-pencil/scene-graph/shaders'
@@ -128,7 +127,7 @@ export async function drawShaderStills(graph: SceneGraph): Promise<number> {
       const frame = {
         width: node.width,
         height: node.height,
-        preset: shaderPresetKey(shader.preset)
+        preset: stillContentKey(shader.preset)
       }
       graph.updateNode(node.id, {
         pluginData: withShaderPaints(

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 
 import type * as FigNodeChange from '@open-pencil/fig/node-change'
 import type { Fill } from '@open-pencil/scene-graph'
-import { shaderPresetKey } from '@open-pencil/scene-graph/shaders'
+import { stillContentKey } from '@open-pencil/scene-graph/paints'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
@@ -323,7 +323,7 @@ test('a shader paint draws its saved frame, and its live frame while one plays',
     }, color)
   const saved = await square('#f97316')
   const preset = { components: [{ type: 'Aurora' }] }
-  const presetKey = shaderPresetKey(preset)
+  const presetKey = stillContentKey(preset)
   await editor.page.evaluate(
     ({ frame, preset, presetKey }) => {
       const store = window.openPencil?.getStore?.()

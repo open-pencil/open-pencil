@@ -56,11 +56,6 @@ export function createShaderPaint(preset: ShaderPreset): {
   return { paint, shader: { image, preset: structuredClone(preset) } }
 }
 
-/** A short key that tells one preset from another, which a rendered frame records. */
-export function shaderPresetKey(preset: ShaderPreset): string {
-  return stillContentKey(preset)
-}
-
 /** Whether a shader's frame was rendered for its preset at the size `node` has now. */
 export function isShaderFrameCurrent(
   shader: ShaderPaint,
@@ -69,7 +64,7 @@ export function isShaderFrameCurrent(
   const { frame } = shader
   return isStillFrameCurrent(
     frame && { ...frame, key: frame.preset },
-    shaderPresetKey(shader.preset),
+    stillContentKey(shader.preset),
     size
   )
 }

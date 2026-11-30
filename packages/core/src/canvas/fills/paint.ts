@@ -348,16 +348,26 @@ export function applyImageFill(
   paint: Paint = r.fillPaint,
   stroke?: Stroke
 ): boolean {
-  const hash = drawnImageHash(fill)
-  if (!hash) return false
   // A mesh gradient keeps its still frame as the paint's image for Figma; it is drawn from the
   // mesh, at every size and zoom.
   const mesh = drawnMeshOf(r, node, fill)
-  if (mesh) {
-    if (!applyMeshFill(r, mesh.mesh, node, graph, paint)) return false
-    markShaded(r, paint)
-    return true
-  }
+  if (!mesh) return applyStoredImage(r, fill, node, graph, paint, stroke)
+  if (!applyMeshFill(r, mesh.mesh, node, graph, paint)) return false
+  markShaded(r, paint)
+  return true
+}
+
+/** Sets `paint`'s shader to the image `fill` stores, decoded or previewed. */
+function applyStoredImage(
+  r: SkiaRenderer,
+  fill: Fill,
+  node: SceneNode,
+  graph: SceneGraph,
+  paint: Paint,
+  stroke?: Stroke
+): boolean {
+  const hash = drawnImageHash(fill)
+  if (!hash) return false
   const live = r.images.live.get(hash)
   if (live?.surface === r.surface) {
     return setImageShader(r, fill, node, graph, live.image, paint)

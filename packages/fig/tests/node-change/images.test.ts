@@ -82,7 +82,7 @@ describe('nameImagesForFigma', () => {
     ]
     nameImagesForFigma(changes, new Map([[STILL_NAME, STILL]]))
 
-    expect(mesh.decode(changes[0].pluginData?.[0]?.value)?.image).toBe(FIGMA_NAME)
+    expect(mesh.decode(changes[0].pluginData[0]?.value)?.image).toBe(FIGMA_NAME)
   })
 
   test('leaves references to images it does not have as they are', () => {

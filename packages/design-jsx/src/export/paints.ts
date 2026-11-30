@@ -30,7 +30,7 @@ const GRADIENT_HELPERS: Partial<Record<Fill['type'], string>> = {
 /** A mesh as {@link mesh} takes it: points as tuples, a uniform grid's left out. */
 function meshInput(gradient: MeshGradient): MeshInput {
   const uniform = uniformMesh(gradient.columns, gradient.rows, () => gradient.colors[0])
-  const tuple = (vector: { x: number; y: number }): MeshVector => [vector.x, vector.y]
+  const tuple = (vector: Vector): MeshVector => [vector.x, vector.y]
   const isUniform = gradient.points.every(
     (point, index) =>
       MESH_SIDES.every((side) => point[side] === undefined) &&

@@ -54,7 +54,7 @@ export function releaseMeshCache(cache: MeshCache): void {
  * while the renderer keeps it.
  */
 export function drawnMeshOf(r: SkiaRenderer, node: SceneNode, paint: Fill): MeshPaint | null {
-  if (paint.type !== 'IMAGE' || !paint.imageHash || !node.pluginData) return null
+  if (paint.type !== 'IMAGE' || !paint.imageHash) return null
   for (const entry of node.pluginData) {
     if (!isPluginDataEntry(entry, OPEN_PENCIL_PLUGIN_DATA.mesh)) continue
     let mesh = r.meshes.read.get(entry.value)

@@ -108,8 +108,7 @@ export function isStillFrameCurrent(
   size: Size
 ): boolean {
   return (
-    frame !== undefined &&
-    frame.key === key &&
+    frame?.key === key &&
     Math.round(frame.width) === Math.round(size.width) &&
     Math.round(frame.height) === Math.round(size.height)
   )

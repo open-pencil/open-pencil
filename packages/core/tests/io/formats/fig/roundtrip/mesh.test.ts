@@ -6,11 +6,11 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
 import {
   createMeshPaint,
-  meshKey,
   meshOfPaint,
   uniformMesh,
   withMeshPaints
 } from '@open-pencil/scene-graph/mesh'
+import { stillContentKey } from '@open-pencil/scene-graph/paints'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { collectAllNodes } from '@open-pencil/test-support/fig/traversal'
 
@@ -27,7 +27,7 @@ test('a mesh fill keeps its frame and mesh through a .fig archive', async () => 
   await initCodec()
   const graph = new SceneGraph()
   const { paint, mesh } = createMeshPaint(MESH)
-  const frame = { width: 120, height: 80, key: meshKey(MESH) }
+  const frame = { width: 120, height: 80, key: stillContentKey(MESH) }
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1])
   graph.images.set(mesh.image, png)
   const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, {

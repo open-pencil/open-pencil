@@ -326,9 +326,14 @@ function drawEditHandles(
       canvas,
       toScreen(vertex.x, vertex.y),
       toScreen(handle.point.x, handle.point.y),
-      isSel ? 'selected' : isHov ? 'hovered' : 'idle'
+      handleState(isSel, isHov)
     )
   }
+}
+
+function handleState(selected: boolean, hovered: boolean): 'idle' | 'hovered' | 'selected' {
+  if (selected) return 'selected'
+  return hovered ? 'hovered' : 'idle'
 }
 
 /**
@@ -343,27 +348,17 @@ export function drawEditHandle(
   state: 'idle' | 'hovered' | 'selected'
 ): void {
   const paints = r.nodeEditPaints
-  const linePaint =
-    state === 'selected'
-      ? paints.handleLineSelectedPaint
-      : state === 'hovered'
-        ? paints.handleLineHoverPaint
-        : paints.handleLinePaint
-  canvas.drawLine(anchor.x, anchor.y, end.x, end.y, linePaint)
-  if (state === 'selected') {
-    drawHandleDiamond(
-      r,
-      canvas,
-      end.x,
-      end.y,
+  const [line, fill, stroke] = {
+    selected: [
+      paints.handleLineSelectedPaint,
       paints.handleSelectedFill,
       paints.handleSelectedStroke
-    )
-  } else if (state === 'hovered') {
-    drawHandleDiamond(r, canvas, end.x, end.y, paints.handleHoverFill, paints.handleHoverStroke)
-  } else {
-    drawHandleDiamond(r, canvas, end.x, end.y, r.penVertexFill, paints.vertexStroke1px)
-  }
+    ],
+    hovered: [paints.handleLineHoverPaint, paints.handleHoverFill, paints.handleHoverStroke],
+    idle: [paints.handleLinePaint, r.penVertexFill, paints.vertexStroke1px]
+  }[state]
+  canvas.drawLine(anchor.x, anchor.y, end.x, end.y, line)
+  drawHandleDiamond(r, canvas, end.x, end.y, fill, stroke)
 }
 
 function drawHandleDiamond(

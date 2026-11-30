@@ -323,10 +323,15 @@ export function constrainMeshPoint(
   const onRight = column === mesh.columns - 1
   const onTop = row === 0
   const onBottom = row === mesh.rows - 1
-  const clamp = (value: number) => Math.min(1, Math.max(0, value))
+  /** A coordinate inside the layer, pinned to the edge the point lies on, if any. */
+  const pin = (value: number, start: boolean, end: boolean) => {
+    if (start) return 0
+    if (end) return 1
+    return Math.min(1, Math.max(0, value))
+  }
   const position = {
-    x: onLeft ? 0 : onRight ? 1 : clamp(point.position.x),
-    y: onTop ? 0 : onBottom ? 1 : clamp(point.position.y)
+    x: pin(point.position.x, onLeft, onRight),
+    y: pin(point.position.y, onTop, onBottom)
   }
   const constrained: MeshPoint = { position }
   for (const side of MESH_SIDES) {

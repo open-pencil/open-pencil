@@ -41,15 +41,10 @@ export function createMeshPaint(mesh: MeshGradient): { paint: Fill; mesh: MeshPa
   return { paint, mesh: { image, mesh: structuredClone(mesh) } }
 }
 
-/** A short key that tells one mesh from another, which a drawn frame records. */
-export function meshKey(mesh: MeshGradient): string {
-  return stillContentKey(mesh)
-}
-
 /** Whether a mesh's frame was drawn for its mesh at the size its layer has now. */
 export function isMeshFrameCurrent(
   paint: MeshPaint,
   size: { width: number; height: number }
 ): boolean {
-  return isStillFrameCurrent(paint.frame, meshKey(paint.mesh), size)
+  return isStillFrameCurrent(paint.frame, stillContentKey(paint.mesh), size)
 }

@@ -156,10 +156,7 @@ function meshGradientPaint(
   })
   if (!parsed.success) return null
   const { paint: fill, mesh } = createMeshPaint(parsed.output)
-  node.pluginData = [
-    ...(node.pluginData ?? []),
-    pluginDataEntry(OPEN_PENCIL_PLUGIN_DATA.mesh, mesh)
-  ]
+  node.pluginData = [...node.pluginData, pluginDataEntry(OPEN_PENCIL_PLUGIN_DATA.mesh, mesh)]
   return {
     ...fill,
     opacity: resolveNumber(paint.opacity, ctx, 1),

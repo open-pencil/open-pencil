@@ -72,7 +72,7 @@ export const meshPaintSchema = v.object({
     v.object({
       width: v.pipe(finiteNumberSchema, v.minValue(0)),
       height: v.pipe(finiteNumberSchema, v.minValue(0)),
-      /** The mesh's key (`meshKey`) when the frame was drawn. */
+      /** The mesh's key (`stillContentKey`) when the frame was drawn. */
       key: v.pipe(v.string(), v.nonEmpty())
     })
   )

@@ -35,7 +35,8 @@ async function draw(build: (graph: SceneGraph, pageId: string) => string) {
         'pixels'
       )
       return {
-        at: (x: number, y: number) => [...pixels.slice((y * SIZE + x) * 4, (y * SIZE + x) * 4 + 4)],
+        at: (x: number, y: number) =>
+          Array.from(pixels.subarray((y * SIZE + x) * 4, (y * SIZE + x) * 4 + 4)),
         cached: renderer.meshes.drawn.size
       }
     } finally {

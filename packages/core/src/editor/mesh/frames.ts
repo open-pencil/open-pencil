@@ -3,13 +3,12 @@ import { isEqual } from 'es-toolkit/predicate'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   isMeshFrameCurrent,
-  meshKey,
   meshOfPaint,
   readMeshPaints,
   withMeshPaints,
   type MeshPaint
 } from '@open-pencil/scene-graph/mesh'
-import { stillFramePixels } from '@open-pencil/scene-graph/paints'
+import { stillFramePixels, stillContentKey } from '@open-pencil/scene-graph/paints'
 
 import { drawMeshFrame } from '#core/canvas/mesh/frame'
 import { getCanvasKit } from '#core/canvaskit'
@@ -76,7 +75,7 @@ export function createMeshFrames(ctx: EditorContext) {
           pluginData: withMeshPaints(
             now,
             [...now.fills, ...now.strokes],
-            [{ ...current, frame: { ...size, key: meshKey(current.mesh) } }]
+            [{ ...current, frame: { ...size, key: stillContentKey(current.mesh) } }]
           )
         })
       }
@@ -85,7 +84,10 @@ export function createMeshFrames(ctx: EditorContext) {
 
   /** Draws what is pending, after any drawing already under way. */
   async function drain(): Promise<void> {
-    while (drawing) await drawing
+    if (drawing) {
+      await drawing
+      return drain()
+    }
     if (pending.size === 0) return
     drawing = drawPending()
       .catch((error: unknown) => {
@@ -99,12 +101,14 @@ export function createMeshFrames(ctx: EditorContext) {
   }
 
   /** Every layer of the document with a mesh whose frame is missing or out of date. */
-  function scheduleStale() {
+  function staleNodes(): string[] {
     const graph = ctx.graph
-    for (const node of graph.getAllNodes()) {
-      if (readMeshPaints(node).length === 0) continue
-      if (shownMeshes(node).some((mesh) => !isCurrent(graph, node, mesh))) schedule(node.id)
-    }
+    return [...graph.getAllNodes()].flatMap((node) =>
+      readMeshPaints(node).length > 0 &&
+      shownMeshes(node).some((mesh) => !isCurrent(graph, node, mesh))
+        ? [node.id]
+        : []
+    )
   }
 
   ctx.onEditorEvent('node:created', (node) => {
@@ -118,7 +122,7 @@ export function createMeshFrames(ctx: EditorContext) {
   // A document read from a file, such as a `.pen` one, may hold meshes without frames.
   ctx.onEditorEvent('graph:replaced', () => {
     pending.clear()
-    scheduleStale()
+    for (const id of staleNodes()) schedule(id)
   })
 
   /** Resolves once every mesh frame waiting to be drawn has been drawn. */
@@ -127,11 +131,7 @@ export function createMeshFrames(ctx: EditorContext) {
       clearTimeout(timer)
       timer = null
     }
-    scheduleStale()
-    if (timer) {
-      clearTimeout(timer)
-      timer = null
-    }
+    for (const id of staleNodes()) pending.add(id)
     await drain()
   }
 

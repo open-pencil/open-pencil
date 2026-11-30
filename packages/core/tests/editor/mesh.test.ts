@@ -4,7 +4,8 @@ import { createEditor } from '@open-pencil/core'
 import { hitTestMeshHandles, meshHandleLayout } from '@open-pencil/core/geometry'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { imageHeader } from '@open-pencil/scene-graph/images'
-import { meshKey, meshOfPaint, uniformMesh } from '@open-pencil/scene-graph/mesh'
+import { meshOfPaint, uniformMesh } from '@open-pencil/scene-graph/mesh'
+import { stillContentKey } from '@open-pencil/scene-graph/paints'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const BLUE = { r: 0, g: 0, b: 1, a: 1 }
@@ -59,7 +60,7 @@ describe('mesh gradient paints', () => {
 
     const paint = read().fills[0]
     const mesh = meshOfPaint(read(), paint)
-    expect(mesh?.frame).toEqual({ width: 40, height: 20, key: meshKey(MESH) })
+    expect(mesh?.frame).toEqual({ width: 40, height: 20, key: stillContentKey(MESH) })
     const bytes = editor.graph.images.get(paint.imageHash ?? '')
     expect(bytes && imageHeader(bytes)).toEqual({ type: 'image/jpeg', width: 80, height: 40 })
   })

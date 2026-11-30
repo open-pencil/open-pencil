@@ -17,7 +17,6 @@ import {
   createMeshPaint,
   meshGradientSchema,
   uniformMesh,
-  type MeshGradient,
   type MeshPoint
 } from '@open-pencil/scene-graph/mesh'
 import { paintTransformSchema } from '@open-pencil/scene-graph/paints'
@@ -29,6 +28,7 @@ import {
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
 
+import { type MeshFill, type ShaderFill } from '../overrides/fills'
 import { parseScriptInput } from '../schema'
 
 export type PaintColor = string | Color
@@ -125,16 +125,6 @@ export function gradient(
   }
 }
 
-/** A paint that draws a shader, carrying its preset until the layer it fills stores it. */
-export interface ShaderFill extends Fill {
-  shader: ShaderPreset
-}
-
-/** Whether a paint value came from {@link shader}. */
-export function isShaderFill(value: Fill): value is ShaderFill {
-  return 'shader' in value
-}
-
 const shaderInputSchema = v.union(
   [
     shaderPresetSchema,
@@ -169,16 +159,6 @@ export function shader(
     blendMode: options.blendMode,
     shader: parsed
   }
-}
-
-/** A paint that draws a mesh gradient, carrying its mesh until the layer it fills stores it. */
-export interface MeshFill extends Fill {
-  mesh: MeshGradient
-}
-
-/** Whether a paint value came from {@link mesh}. */
-export function isMeshFill(value: Fill): value is MeshFill {
-  return 'mesh' in value
 }
 
 /** A point of a mesh in the layer's unit square, or an offset of a handle from its point. */
@@ -274,3 +254,5 @@ export function angularGradient(stops: PaintStop[], options?: GradientPaintOptio
 export function diamondGradient(stops: PaintStop[], options?: GradientPaintOptions): Fill {
   return gradient('GRADIENT_DIAMOND', stops, options)
 }
+
+export type { MeshFill, ShaderFill }
