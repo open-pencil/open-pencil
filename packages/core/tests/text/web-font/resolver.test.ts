@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { fakeGoogleFonts } from '#core-tests/helpers/google-fonts'
+import { fakeGoogleFonts, type GoogleFontFile } from '#core-tests/helpers/google-fonts'
 
 import { isVariableFont, isWOFF2, WebFontResolver } from '@open-pencil/core/text'
 import { FIXTURES } from '@open-pencil/test-support/paths'
@@ -17,18 +17,48 @@ interface Family {
  * A resolver whose Google Fonts serves `families`, and Material Symbols from its icon catalogue,
  * every face as the variable WOFF2 fixture. It records each CSS request.
  */
-async function googleResolver(families: Family[], icons: string[] = []) {
+async function googleResolver(
+  families: Family[],
+  icons: string[] = [],
+  served: Omit<GoogleFontFile, 'data'>[] = [{ url: FONT_URL }]
+) {
   const woff2 = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Faces.woff2')).arrayBuffer()
-  const files = [{ url: FONT_URL, data: woff2 }]
+  const files = served.map((file) => ({ ...file, data: woff2 }))
   const google = fakeGoogleFonts(
     families.map((family) => ({ ...family, weights: [400, 700], files })),
     icons.map((family) => ({ family, files }))
   )
+  const downloads: string[] = []
   const resolver = new WebFontResolver()
   resolver.setEnabled({ google: true })
-  resolver.setRemoteFetch(google.fetch)
-  return { resolver, requests: google.stylesheets }
+  resolver.setRemoteFetch((input, init) => {
+    const url = String(input)
+    if (url.startsWith('https://fonts.gstatic.com/'))
+      downloads.push(url.slice(url.lastIndexOf('/') + 1))
+    return google.fetch(input, init)
+  })
+  return { resolver, requests: google.stylesheets, downloads }
 }
+
+/**
+ * Google's files of a family split as it splits a Latin family with a CJK shard: a Latin file, a
+ * numbered shard, and the file it cuts to the characters a `text=` stylesheet asks for.
+ */
+const SPLIT_FILES: Omit<GoogleFontFile, 'data'>[] = [
+  {
+    url: 'https://fonts.gstatic.com/s/test/latin.woff2',
+    subset: 'latin',
+    range: 'U+0000-00FF',
+    served: 'whole'
+  },
+  {
+    url: 'https://fonts.gstatic.com/s/test/shard.woff2',
+    subset: '[1]',
+    range: 'U+3000-30FF',
+    served: 'whole'
+  },
+  { url: 'https://fonts.gstatic.com/s/test/cut.woff2', served: 'cut' }
+]
 
 /**
  * A resolver whose Fontsource serves `family` as it serves a variable CJK family: a Latin file, and
@@ -89,6 +119,31 @@ describe('web fonts', () => {
     // 語 asks for the Japanese shards, but the ones served stop short of it.
     await resolver.fetchFont([family], 'Regular', '語')
     expect(downloads).toEqual(['latin-wght-normal.woff2'])
+  })
+
+  test('downloads Google’s Latin file whole for Latin text, not a file cut to it', async () => {
+    const family = 'Web Font Test Latin'
+    const { resolver, requests, downloads } = await googleResolver(
+      [{ family, axes: [] }],
+      [],
+      SPLIT_FILES
+    )
+    await resolver.fetchFont([family], 'Regular', 'Hello world')
+    expect(downloads).toEqual(['latin.woff2'])
+    expect(requests.some((url) => url.searchParams.has('text'))).toBe(false)
+  })
+
+  test('asks Google to cut a file only for the characters no language file holds', async () => {
+    const family = 'Web Font Test Cut'
+    const { resolver, requests, downloads } = await googleResolver(
+      [{ family, axes: [] }],
+      [],
+      SPLIT_FILES
+    )
+    // ボ is in the numbered shard, which Google would serve as one of a hundred.
+    await resolver.fetchFont([family], 'Regular', 'Aボ')
+    expect(downloads).toEqual(['latin.woff2', 'cut.woff2'])
+    expect(requests.map((url) => url.searchParams.get('text'))).toContain('ボ')
   })
 
   test('loads a font served as WOFF2 as the TrueType font it holds', async () => {

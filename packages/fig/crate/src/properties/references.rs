@@ -3,11 +3,16 @@
 //! (`document/bindings/references.ts` and `document/resource-reference.ts` in `packages/fig/src/`),
 //! and looks styles up the same way (`node-change/style/lookup.ts`).
 
+#![expect(
+    clippy::cast_possible_truncation,
+    reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
+)]
+
 use std::collections::HashMap;
 
 use super::{guid_value, maps, records};
 use crate::index::Index;
-use crate::model::{AssetRef, GUID, NodeChange, VariableData};
+use crate::model::{AssetRef, GUID, NodeChange, NodeValue, VariableData};
 
 /// How deeply a variable expression may nest (`MAX_EXPRESSION_DEPTH`).
 const MAX_EXPRESSION_DEPTH: u32 = 64;
@@ -25,7 +30,7 @@ pub struct Assets<'a> {
 }
 
 impl<'a> Assets<'a> {
-    pub fn new(index: &Index, message: &'a [u8]) -> Assets<'a> {
+    pub fn new(index: &Index, message: &'a [u8]) -> Self {
         let mut assets = Assets {
             versions: HashMap::new(),
             by_key: HashMap::new(),
@@ -143,9 +148,9 @@ impl Resolver<'_, '_> {
     pub fn resolve(&self, node: &mut NodeChange) {
         for maps::Binding { parameters, entry } in maps::bindings(node) {
             let map = if parameters {
-                node.parameter_consumption_map.as_deref_mut()
+                node.parameter_consumption_map_mut()
             } else {
-                node.variable_consumption_map.as_deref_mut()
+                node.variable_consumption_map_mut()
             };
             let data = map
                 .and_then(|map| map.entries.as_mut())
@@ -155,57 +160,52 @@ impl Resolver<'_, '_> {
                 self.aliases(data, 0);
             }
         }
-        for paint in node
-            .fill_paints
-            .iter_mut()
-            .chain(node.stroke_paints.iter_mut())
-            .flatten()
-        {
-            self.alias(paint.color_var.as_deref_mut());
-        }
-        // An effect's fields that bind its properties to variables (`effectVariableAliases`).
-        for effect in node.effects.iter_mut().flatten() {
-            self.alias(effect.color_var.as_deref_mut());
-            self.alias(effect.radius_var.as_deref_mut());
-            self.alias(effect.spread_var.as_deref_mut());
-            self.alias(effect.x_var.as_deref_mut());
-            self.alias(effect.y_var.as_deref_mut());
-        }
-        // Transitions' and layer animations' timing (`motionVariableAliases`).
-        for interaction in node
-            .prototype_interactions
-            .iter_mut()
-            .chain(node.object_animations.iter_mut())
-            .flatten()
-        {
-            if let Some(event) = interaction.event.as_deref_mut() {
-                self.alias(event.transition_timeout_var.as_deref_mut());
+        for value in node.values_mut() {
+            match value {
+                NodeValue::FillPaints(paints) | NodeValue::StrokePaints(paints) => {
+                    for paint in paints {
+                        self.alias(paint.color_var.as_deref_mut());
+                    }
+                }
+                // An effect's fields that bind its properties to variables (`effectVariableAliases`).
+                NodeValue::Effects(effects) => {
+                    for effect in effects {
+                        self.alias(effect.color_var.as_deref_mut());
+                        self.alias(effect.radius_var.as_deref_mut());
+                        self.alias(effect.spread_var.as_deref_mut());
+                        self.alias(effect.x_var.as_deref_mut());
+                        self.alias(effect.y_var.as_deref_mut());
+                    }
+                }
+                // Transitions' and layer animations' timing (`motionVariableAliases`).
+                NodeValue::PrototypeInteractions(interactions)
+                | NodeValue::ObjectAnimations(interactions) => {
+                    for interaction in interactions {
+                        if let Some(event) = interaction.event.as_deref_mut() {
+                            self.alias(event.transition_timeout_var.as_deref_mut());
+                        }
+                        for action in interaction.actions.iter_mut().flatten() {
+                            self.alias(action.transition_duration_var.as_deref_mut());
+                            self.alias(action.easing_var.as_deref_mut());
+                        }
+                    }
+                }
+                NodeValue::VariableModeBySetMap(map) => {
+                    for entry in map.entries.iter_mut().flatten() {
+                        if let Some(set) = entry.variable_set_id.as_deref_mut() {
+                            self.give(&mut set.guid, set.asset_ref.as_deref());
+                        }
+                    }
+                }
+                NodeValue::StyleIdForFill(style)
+                | NodeValue::StyleIdForStrokeFill(style)
+                | NodeValue::StyleIdForText(style)
+                | NodeValue::StyleIdForEffect(style)
+                | NodeValue::StyleIdForGrid(style) => {
+                    self.give(&mut style.guid, style.asset_ref.as_deref());
+                }
+                _ => {}
             }
-            for action in interaction.actions.iter_mut().flatten() {
-                self.alias(action.transition_duration_var.as_deref_mut());
-                self.alias(action.easing_var.as_deref_mut());
-            }
-        }
-        let modes = node
-            .variable_mode_by_set_map
-            .as_deref_mut()
-            .and_then(|map| map.entries.as_mut());
-        for entry in modes.into_iter().flatten() {
-            if let Some(set) = entry.variable_set_id.as_deref_mut() {
-                self.give(&mut set.guid, set.asset_ref.as_deref());
-            }
-        }
-        for style in [
-            node.style_id_for_fill.as_deref_mut(),
-            node.style_id_for_stroke_fill.as_deref_mut(),
-            node.style_id_for_text.as_deref_mut(),
-            node.style_id_for_effect.as_deref_mut(),
-            node.style_id_for_grid.as_deref_mut(),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            self.give(&mut style.guid, style.asset_ref.as_deref());
         }
         for entry in records::nested(node) {
             self.resolve(entry);
