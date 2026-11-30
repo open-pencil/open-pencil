@@ -8,6 +8,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import type { JSONObject } from '@open-pencil/std/json'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { parseFixture } from '@open-pencil/test-support/fig/fixtures'
+import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 import { runsHeavyTests } from '@open-pencil/test-support/heavy'
 setDefaultTimeout(60_000)
 
@@ -72,8 +73,11 @@ describe('text node export', () => {
   test('a text the plugin API sets to truncate saves and reopens truncating', async () => {
     await initCodec()
 
+    await registerTestFont('Inter')
+
     const graph = new SceneGraph()
     const api = new FigmaAPI(graph)
+    await api.loadFontAsync({ family: 'Inter', style: 'Regular' })
     const text = api.createText()
     text.name = 'Truncated'
     text.characters = 'A long label'

@@ -7,9 +7,11 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { hasInstanceOverride, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
 
 beforeAll(async () => {
   await initCodec()
+  await registerTestFont('Inter')
 })
 
 test('instance style overrides come back as overrides after saving and reopening', async () => {
@@ -72,6 +74,7 @@ test('an instance text the plugin API sets to truncate keeps truncating after re
   const instance = expectDefined(graph.createInstance(card.id, page))
   const [label] = graph.getChildren(instance.id)
   const api = new FigmaAPI(graph)
+  await api.loadFontAsync({ family: 'Inter', style: 'Regular' })
   const proxy = expectDefined(api.getNodeById(label.id))
   if (proxy.type !== 'TEXT') throw new Error('Expected the label')
   proxy.textAutoResize = 'TRUNCATE'
