@@ -744,6 +744,7 @@ zh-cn:cloud/portal.methodProvider
 zh-cn:variables/easing.iosWeb
 zh-cn:variables/easing.android
 de:settings.importing
+de:settings.windowFrameSystem
 de:files.openURLSizeDesktop
 de:files.openURLSizeTablet
 de:variables/easing.presets
