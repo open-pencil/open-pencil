@@ -141,32 +141,66 @@ describe('image sampling on the canvas', () => {
   })
 })
 
+function sceneOfOneImage(image: TestImage) {
+  const { graph } = graphWithImage(image, { width: 32, height: 24 })
+  const surface = expectDefined(ck.MakeSurface(128, 96), 'surface')
+  const renderer = new SkiaRenderer(ck, surface)
+  cleanups.push(() => renderer.destroy())
+  renderer.pageId = graph.getPages()[0].id
+  renderer.viewportWidth = 128
+  renderer.viewportHeight = 96
+  renderer.showRulers = false
+  const recorded: SkPicture[] = []
+  const { pictures } = renderer.wholeScene
+  const put = pictures.put.bind(pictures)
+  pictures.put = (entry) => {
+    recorded.push(entry.picture)
+    put(entry)
+  }
+  const shareOfImageAtZoom = (zoom: number) => {
+    renderer.zoom = zoom
+    renderer.render(graph, new Set(), {}, 1)
+    surface.flush()
+    const pixels = expectDefined(
+      surface.getCanvas().readPixels(0, 0, rgbaInfo(ck, 128, 96)),
+      'scene pixels'
+    )
+    return shareOfImageColours(Uint8Array.from(pixels), image)
+  }
+  return { renderer, recorded, shareOfImageAtZoom }
+}
+
 describe('image sampling of the whole scene picture', () => {
   test('records the scene again when a zoom enlarges an image it drew shrunk', () => {
-    const image = noiseImage(32, 24)
-    const { graph } = graphWithImage(image, { width: 32, height: 24 })
-    const surface = expectDefined(ck.MakeSurface(128, 96), 'surface')
-    const renderer = new SkiaRenderer(ck, surface)
-    cleanups.push(() => renderer.destroy())
-    renderer.pageId = graph.getPages()[0].id
-    renderer.viewportWidth = 128
-    renderer.viewportHeight = 96
-    renderer.showRulers = false
-    const renderAtZoom = (zoom: number) => {
-      renderer.zoom = zoom
-      renderer.render(graph, new Set(), {}, 1)
-      surface.flush()
-      return Uint8Array.from(
-        expectDefined(surface.getCanvas().readPixels(0, 0, rgbaInfo(ck, 128, 96)), 'scene pixels')
-      )
-    }
+    const { renderer, shareOfImageAtZoom } = sceneOfOneImage(noiseImage(32, 24))
 
-    renderAtZoom(0.5)
+    shareOfImageAtZoom(0.5)
     const shrunk = expectDefined(renderer.wholeScene.pictures.at(0.5), 'shrunk scene picture')
 
-    expect(shareOfImageColours(renderAtZoom(4), image)).toBeGreaterThan(0.9)
-    renderAtZoom(0.5)
+    expect(shareOfImageAtZoom(4)).toBeGreaterThan(0.9)
+    shareOfImageAtZoom(0.5)
     expect(renderer.wholeScene.pictures.at(0.5)).toBe(shrunk)
+  })
+
+  test('replays the scene picture through a zoom and records it once the zoom settles', () => {
+    const { renderer, recorded, shareOfImageAtZoom } = sceneOfOneImage(noiseImage(32, 24))
+
+    shareOfImageAtZoom(0.5)
+    renderer.navigationPhase = 'zoom'
+    for (const zoom of [0.75, 1, 1.5, 2, 3]) {
+      shareOfImageAtZoom(zoom)
+    }
+    const duringZoom = shareOfImageAtZoom(4)
+    expect(recorded).toHaveLength(1)
+
+    renderer.navigationPhase = 'idle'
+    const settled = shareOfImageAtZoom(4)
+    expect(recorded).toHaveLength(2)
+    expect(duringZoom).toBeLessThan(0.1)
+    expect(settled).toBeGreaterThan(0.9)
+
+    shareOfImageAtZoom(4)
+    expect(recorded).toHaveLength(2)
   })
 })
 

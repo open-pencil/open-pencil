@@ -47,6 +47,10 @@ export class SamplingSlots<T extends SampledPicture> {
     this.entries = []
   }
 
+  get latest(): T | undefined {
+    return this.entries[0]
+  }
+
   get size(): number {
     return this.entries.length
   }

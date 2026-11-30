@@ -3,6 +3,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { type RenderChunkIndex, RenderChunkPictureCache } from '#core/canvas/renderer/chunks'
 import { rendererNow } from '#core/canvas/renderer/clock'
+import { navigating } from '#core/canvas/renderer/navigation'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
 import {
@@ -204,7 +205,7 @@ export class TiledSceneController {
     navigationGeneration: number
   ): TiledSceneFrameResult {
     this.navigationGeneration = navigationGeneration
-    this.navigationActive = this.isNavigationActive(renderer)
+    this.navigationActive = navigating(renderer.navigationPhase)
     const { r, g, b, a } = renderer.pageColor
     const pageColor = `${r},${g},${b},${a}`
     if (renderer.pageDotGrid !== this.dotGrid || pageColor !== this.pageColor) {
@@ -375,15 +376,6 @@ export class TiledSceneController {
     this.navigationGeneration = -1
     this.navigationActive = false
     this.surfacePool.clear()
-  }
-
-  private isNavigationActive(renderer: SkiaRenderer): boolean {
-    return (
-      renderer.navigationPhase === 'pan' ||
-      renderer.navigationPhase === 'zoom' ||
-      renderer.navigationPhase === 'momentum' ||
-      renderer.navigationPhase === 'settling'
-    )
   }
 
   private prepareGeneration(

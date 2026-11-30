@@ -17,6 +17,7 @@ import { drawPresentation } from '#core/present/draw'
 import { emitNavigationTrace } from '#core/profiler'
 
 import { documentSurfaceFor, presentDocumentSurface } from './document-surface'
+import { navigating } from './navigation'
 import { drawChromePass, drawLabelPass, drawOverlayPass } from './overlay-pass'
 import { recordPicture } from './picture'
 import { hasTransientPreviews, renderPageWithPreviews } from './transient-previews'
@@ -230,14 +231,19 @@ function scenePictureMissReason(
   if (sceneVersion !== r.wholeScene.version) return 'scene-version'
   if (r.fontGeneration !== r.wholeScene.fontGeneration) return 'font-generation'
   if (r.pageId !== r.wholeScene.pageId) return 'page'
-  if (!scenePictureAtDetail(r)) {
+  if (!scenePictureToReplay(r)) {
     return 'image-sampling'
   }
   return 'unknown'
 }
 
-function scenePictureAtDetail(r: SkiaRenderer): SkPicture | undefined {
-  return r.wholeScene.pictures.at(r.images.detailScale)?.picture
+function scenePictureToReplay(r: SkiaRenderer): SkPicture | undefined {
+  const { pictures } = r.wholeScene
+  const sampledAlike = pictures.at(r.images.detailScale)
+  if (sampledAlike || !navigating(r.navigationPhase)) {
+    return sampledAlike?.picture
+  }
+  return pictures.latest?.picture
 }
 
 function scenePicturesRecordedFor(
@@ -262,7 +268,7 @@ function canUseScenePicture(
   return (
     !requiresUncachedSceneRender &&
     scenePicturesRecordedFor(r, graph, sceneVersion) &&
-    scenePictureAtDetail(r) !== undefined
+    scenePictureToReplay(r) !== undefined
   )
 }
 
@@ -480,7 +486,7 @@ function renderSceneContent(
   if (canUsePicture) {
     p.setScenePictureMode('hit')
     p.beginPhase('render:drawPicture')
-    const picture = scenePictureAtDetail(r)
+    const picture = scenePictureToReplay(r)
     if (picture) {
       const { duration } = measure(() => canvas.drawPicture(picture))
       p.setScenePictureDrawTime(duration)
