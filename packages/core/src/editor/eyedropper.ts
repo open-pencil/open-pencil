@@ -7,6 +7,7 @@ import { newStrokeGeometry } from '@open-pencil/scene-graph/node-defaults'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import type { UndoManager } from '@open-pencil/scene-graph/undo'
 
+import { drawAtDetail } from '#core/canvas/images/sampling'
 import { documentImageInfo } from '#core/canvas/renderer/colors'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
@@ -65,7 +66,6 @@ export function sampleScenePixels(
   const previousViewport = renderer.worldViewport
   const previousImageRendering = renderer.viewportImageRendering
   const previousColorSpace = renderer.documentColorSpace
-  const previousDetail = renderer.images.detailScale
   try {
     const canvas = surface.getCanvas()
     const background = toExtendedSRGB(getPageColor(page), graph.documentColorSpace)
@@ -79,8 +79,11 @@ export function sampleScenePixels(
     renderer.worldViewport = { x: x - reach, y: y - reach, w: reach * 2, h: reach * 2 }
     renderer.viewportImageRendering = false
     renderer.useDocumentColorSpace(graph.documentColorSpace)
-    renderer.images.detailScale = scale * renderer.dpr
-    for (const childId of page.childIds) renderer.renderNode(canvas, graph, childId, {})
+    drawAtDetail(renderer, scale * renderer.dpr, () => {
+      for (const childId of page.childIds) {
+        renderer.renderNode(canvas, graph, childId, {})
+      }
+    })
     surface.flush()
     const data = canvas.readPixels(0, 0, {
       width: size,
@@ -95,7 +98,6 @@ export function sampleScenePixels(
     renderer.worldViewport = previousViewport
     renderer.viewportImageRendering = previousImageRendering
     renderer.useDocumentColorSpace(previousColorSpace)
-    renderer.images.detailScale = previousDetail
     surface.dispose()
   }
 }

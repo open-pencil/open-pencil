@@ -4,7 +4,7 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { drawingExport } from '#core/canvas/images/exporting'
-import { smallestSingularValue } from '#core/canvas/images/sampling'
+import { drawAtDetail, smallestSingularValue } from '#core/canvas/images/sampling'
 import type { SupersampledOutput } from '#core/canvas/images/state'
 import { withExportPatternTiles } from '#core/canvas/patterns/tiles'
 import { documentImageInfo, skColorSpace } from '#core/canvas/renderer/colors'
@@ -119,17 +119,17 @@ function drawRaster<T>(
   }
 
   const drawnFor = renderer.images.supersampledOutput
-  const detailFor = renderer.images.detailScale
   try {
     const canvas = surface.getCanvas()
     canvas.scale(renderScale, renderScale)
     setup(canvas)
     const output = supersampledOutput(canvas, renderScale)
     renderer.images.supersampledOutput = renderScale > 1 ? output : null
-    renderer.images.detailScale = smallestSingularValue(output.outputFromWorld)
-    withExportPatternTiles(renderer, graph, () =>
-      drawingExport(renderer.images, { canvas, rasterPixelsPerDeviceUnit: 1 }, () =>
-        renderer.renderSceneToCanvas(canvas, graph, pageId)
+    drawAtDetail(renderer, smallestSingularValue(output.outputFromWorld), () =>
+      withExportPatternTiles(renderer, graph, () =>
+        drawingExport(renderer.images, { canvas, rasterPixelsPerDeviceUnit: 1 }, () =>
+          renderer.renderSceneToCanvas(canvas, graph, pageId)
+        )
       )
     )
     surface.flush()
@@ -167,7 +167,6 @@ function drawRaster<T>(
     }
   } finally {
     renderer.images.supersampledOutput = drawnFor
-    renderer.images.detailScale = detailFor
     surface.dispose()
     ck.Free(pixels)
   }

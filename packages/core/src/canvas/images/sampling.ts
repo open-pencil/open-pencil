@@ -110,10 +110,7 @@ export function smallestSingularValue(matrix: number[]): number {
   return longest > 0 ? determinant / longest : 0
 }
 
-/**
- * Figma samples nearest where every image pixel covers more than a device pixel, as a GPU's
- * magnification filter.
- */
+/** Figma samples nearest once every image pixel spans over a device pixel, as a GPU mag filter. */
 function magnifiedOnDevice(
   r: SkiaRenderer,
   node: SceneNode,
