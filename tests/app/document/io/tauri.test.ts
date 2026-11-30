@@ -58,6 +58,8 @@ function writer(options: Partial<Parameters<typeof createDocumentWriter>[0]> = {
     getFilePath: () => '/tmp/document.fig',
     getFileHandle: () => null,
     getStorageBinding: () => null,
+    getDocumentKeeper: () => null,
+    getDownloadName: () => null,
     setSavedVersion: () => undefined,
     setLastWriteTime: () => undefined,
     ...options

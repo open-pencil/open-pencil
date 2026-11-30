@@ -5,6 +5,7 @@ import * as v from 'valibot'
 import { createMutex } from '@open-pencil/std/async'
 
 import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
+import type { DocumentKeeper } from '@/app/document/io/types'
 import { storageLocationOf } from '@/app/integrations/storage/location'
 import { storageCoverDrawer } from '@/app/integrations/storage/providers'
 import type { StorageCoverDrawer, StorageDocumentBinding } from '@/app/integrations/storage/types'
@@ -18,6 +19,9 @@ type DocumentWriterOptions = {
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
   getStorageBinding: () => StorageDocumentBinding | null
+  getDocumentKeeper: () => DocumentKeeper | null
+  /** The file name a keeper is handed. */
+  getDownloadName: () => string | null
   setSavedVersion: (version: number) => void
   setLastWriteTime: (time: number) => void
   /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
@@ -30,6 +34,8 @@ type DocumentWriterOptions = {
 /** Where a save goes, taken when it is asked for, so a later retarget does not redirect it. */
 interface WriteTarget {
   storage: StorageDocumentBinding | null
+  keeper: DocumentKeeper | null
+  fileName: string
   filePath: string | null
   fileHandle: FileSystemFileHandle | null
 }
@@ -95,6 +101,8 @@ export function createDocumentWriter({
   getFilePath,
   getFileHandle,
   getStorageBinding,
+  getDocumentKeeper,
+  getDownloadName,
   setSavedVersion,
   setLastWriteTime,
   buildCover,
@@ -118,7 +126,7 @@ export function createDocumentWriter({
   async function writeNow(
     stream: ReadableStream<Uint8Array>,
     version: number,
-    { storage, filePath, fileHandle }: WriteTarget
+    { storage, keeper, fileName, filePath, fileHandle }: WriteTarget
   ): Promise<boolean> {
     try {
       if (storage) {
@@ -132,6 +140,14 @@ export function createDocumentWriter({
           figBytes: await new Response(stream).blob(),
           coverBytes
         })
+        return await finishWrite(version)
+      }
+      if (keeper) {
+        // Saved only once the keeper answers, so a page that could not store the file leaves it unsaved.
+        const file = new File([await new Response(stream).blob()], fileName, {
+          type: 'application/octet-stream'
+        })
+        await keeper.keep(file)
         return await finishWrite(version)
       }
       if (filePath && isTauri()) {
@@ -171,6 +187,8 @@ export function createDocumentWriter({
   return function writeFile(stream: ReadableStream<Uint8Array>, version: number): Promise<boolean> {
     const target: WriteTarget = {
       storage: getStorageBinding(),
+      keeper: getDocumentKeeper(),
+      fileName: getDownloadName() ?? `${state.documentName || 'Untitled'}.fig`,
       filePath: getFilePath(),
       fileHandle: getFileHandle()
     }

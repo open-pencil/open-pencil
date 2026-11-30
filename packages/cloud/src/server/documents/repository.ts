@@ -127,9 +127,15 @@ export async function findDocument(
   return { ...documentSummary(row), role }
 }
 
+/** Adds the document; false when its id is already taken, by any document in any state. */
 export async function insertDocument(
   database: DocumentDatabase,
   input: CreateDocumentRecord
-): Promise<void> {
-  await database.insertInto('document').values(input).execute()
+): Promise<boolean> {
+  const result = await database
+    .insertInto('document')
+    .values(input)
+    .onConflict((conflict) => conflict.column('id').doNothing())
+    .executeTakeFirst()
+  return result.numInsertedOrUpdatedRows !== 0n
 }

@@ -17,6 +17,13 @@ export const TOGGLE_STYLES = ['default', 'outline']
 export const BADGE_STYLES = ['default', 'secondary', 'destructive', 'outline', 'ghost', 'link']
 export const AVATAR_SIZES = ['sm', 'default', 'lg']
 export const ALERT_STYLES = ['default', 'destructive']
+export const ITEM_STYLES = ['default', 'outline', 'muted']
+/** The spinner's sizes as shadcn's examples draw it, by the classes that size it. */
+export const SPINNER_SIZES = [
+  ['Small', 'size-4'],
+  ['Medium', 'size-6'],
+  ['Large', 'size-8']
+] as const
 
 type Props = Record<string, unknown>
 

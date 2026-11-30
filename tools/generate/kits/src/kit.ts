@@ -115,6 +115,11 @@ export interface KitSources {
   modules: Record<string, string>
   /** Import aliases the kit's modules use, such as a project's `@`, as folders. */
   aliases: Record<string, string>
+  /**
+   * Modules the kit's examples import that its installer leaves out, by name, each as the source
+   * of what stands in for it, such as a framework's link rendering as a plain `<a>`.
+   */
+  standIns: Record<string, string>
   /** What installed them, such as `shadcn@4.23.1`, which the document records. */
   installer: string
   /** What the kit's documentation says about each of its components, by module name. */

@@ -526,7 +526,12 @@ export function blockRichText(
 ): RichText {
   const text = collector(base, elementLink(element))
   const around = characterDeclarations(element, style)
-  const blocks = LIST_TAGS.has(element.tagName.toLowerCase()) ? [element] : element.children
+  const ownList = LIST_TAGS.has(element.tagName.toLowerCase())
+  // A list that is the text's box keeps its padding, where its markers stand outside its lines,
+  // unless they sit inside them.
+  if (ownList)
+    text.hangingList = pickStyle(mergedStyle(element), 'list-style-position') !== 'inside'
+  const blocks = ownList ? [element] : element.children
   for (const block of blocks) {
     if (block.type !== 'element') continue
     if (LIST_TAGS.has(block.tagName.toLowerCase())) {

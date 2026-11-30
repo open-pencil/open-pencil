@@ -42,7 +42,7 @@ Official builds send one anonymous ping a day and share usage stats only if you 
 - **Real-time collaboration** — share a peer-to-peer room over WebRTC with no server or account, or edit Cloud documents together. Cursors, presence, follow mode, voice calls
 - **Optional Cloud** — keep documents on your team's own [OpenPencil Cloud](https://openpencil.dev/cloud/) server or on the [hosted service](https://cloud.openpencil.dev), and share them by invitation
 - **Auto layout & CSS Grid** — flex and grid layout via Taffy WASM, with gap, padding, alignment, track sizing
-- **~15 MB desktop app** — Tauri v2 for macOS, Windows, Linux. Also runs in the browser as a PWA
+- **~20 MB desktop installers** — Tauri v2 for macOS, Windows, Linux. Also runs in the browser as a PWA
 
 ## CLI
 
@@ -149,7 +149,7 @@ Install the agent's ACP program and `@open-pencil/mcp`, then open **Settings →
 
 ### MCP server
 
-Connect Claude Code, Cursor, Windsurf, or any MCP client to inspect, modify, and export design documents headlessly. [Full docs →](https://openpencil.dev/programmable/mcp-server)
+Connect Claude Code, Cursor, Windsurf, or any MCP client to the running app to inspect, modify, and export the open document; the [CLI](#cli) works on files without the app. The server is listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as `dev.openpencil/mcp`. [Full docs →](https://openpencil.dev/developers/mcp-server)
 
 **Stdio** (Claude Code, Cursor, Windsurf):
 

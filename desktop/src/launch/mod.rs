@@ -48,8 +48,8 @@ pub fn take_pending_cloud_links(state: tauri::State<PendingCloudLinks>) -> Vec<l
 /// Native-test builds take a link through the same path a launch or an opened URL does.
 #[cfg(feature = "native-test")]
 #[tauri::command]
-pub fn native_test_open_deep_link(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    let url = url::Url::parse(&url).map_err(|error| error.to_string())?;
+pub fn native_test_open_deep_link(app: tauri::AppHandle, url: String) -> tauri::Result<()> {
+    let url = url::Url::parse(&url).map_err(tauri::Error::InvalidUrl)?;
     queue_deep_links(&app, std::slice::from_ref(&url));
     Ok(())
 }

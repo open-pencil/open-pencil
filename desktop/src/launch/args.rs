@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn opens_documents_named_by_relative_absolute_and_file_url_arguments() {
-        let tree = TempTree::new("args");
+        let tree = TempTree::new();
         let design = tree.file("designs/a.fig");
         let notes = tree.file("notes.txt");
         let url = tauri::Url::from_file_path(&design).expect("a file URL");
@@ -80,7 +80,7 @@ mod tests {
 
         let design = design.canonicalize().expect("the design exists");
         assert_eq!(
-            open_paths_from_args(args, &tree.0),
+            open_paths_from_args(args, tree.path()),
             vec![design.clone(), design]
         );
     }

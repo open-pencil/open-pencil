@@ -20,6 +20,7 @@ import { DEFAULT_ACCENT } from '@/app/shell/accent/palette'
 import { interfaceScalePreference } from '@/app/shell/interface-scale'
 import { animationPreference } from '@/app/shell/motion'
 import { useAppTheme } from '@/app/shell/theme'
+import { WINDOW_FRAME_CHOOSABLE, windowFramePreference } from '@/app/shell/title-bar'
 import CredentialSettingsSection from '@/components/settings/credentials/CredentialSettingsSection.vue'
 import AccentColorPicker from '@/components/settings/general/AccentColorPicker.vue'
 import CollaborationNameSection from '@/components/settings/general/CollaborationNameSection.vue'
@@ -57,6 +58,7 @@ const languageOptions = availableLocales.map((value) => ({
 }))
 
 const defaultAnimations = DEFAULT_APP_PREFERENCES.appearance.animations
+const defaultWindowFrame = DEFAULT_APP_PREFERENCES.appearance.windowFrame
 const defaultRecovery = DEFAULT_APP_PREFERENCES.recovery.enabled
 const accentModified = computed(
   () => !isEqual(appPreferences.value.appearance.accent, DEFAULT_ACCENT)
@@ -139,6 +141,25 @@ const interfaceScaleOptions = computed(() => {
               { value: 'dark', label: menu.themeDark }
             ]"
             :ui="settingsSelectUI"
+          />
+        </SettingsRow>
+        <SettingsRow
+          v-if="WINDOW_FRAME_CHOOSABLE"
+          as="label"
+          :label="settings.windowFrame"
+          :description="settings.windowFrameDescription"
+          :modified="windowFramePreference !== defaultWindowFrame"
+          @reset="windowFramePreference = defaultWindowFrame"
+        >
+          <AppSelect
+            v-model="windowFramePreference"
+            :label="settings.windowFrame"
+            :options="[
+              { value: 'system', label: settings.windowFrameSystem },
+              { value: 'compact', label: settings.windowFrameCompact }
+            ]"
+            :ui="settingsSelectUI"
+            data-test-id="settings-window-frame"
           />
         </SettingsRow>
         <SettingsRow

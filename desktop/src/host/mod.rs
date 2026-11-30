@@ -247,7 +247,7 @@ pub async fn host_start<R: Runtime>(
     })?;
 
     let search_path = crate::agents::path::augment_path(
-        &std::env::var("PATH").unwrap_or_default(),
+        &crate::system::env::host_path(),
         &crate::agents::path::candidate_dirs(),
     );
     let cwd = launch.cwd.clone().unwrap_or_else(|| workspace.clone());
@@ -270,14 +270,16 @@ pub async fn host_start<R: Runtime>(
             }
         }
     }
-    let mut command = app.shell().command(executable);
-    if is_mcp {
-        // The server reads its settings from the environment: only the app's may reach it.
-        command = command
-            .env_clear()
-            .envs(std::env::vars().filter(|(key, _)| !key.starts_with("OPENPENCIL_MCP_")));
-    }
-    let mut command = command
+    // The host's environment, not the Linux AppImage's bundled search paths. The MCP server reads
+    // its settings from the environment: only the app's may reach it.
+    let inherited = crate::system::env::host_env()
+        .into_iter()
+        .filter(|(key, _)| !(is_mcp && key.to_string_lossy().starts_with("OPENPENCIL_MCP_")));
+    let mut command = app
+        .shell()
+        .command(executable)
+        .env_clear()
+        .envs(inherited)
         .args(&launch.args)
         .env("PATH", &search_path)
         .envs(launch.env.iter().map(|(key, value)| (*key, value.as_str())))

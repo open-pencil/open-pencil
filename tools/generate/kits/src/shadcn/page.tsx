@@ -10,6 +10,7 @@ import type { ReactElement, ReactNode } from 'react'
 
 import { kitComponent, type KitAbout, type KitCell, type KitMarks, type KitModules } from '../kit'
 import { RenderBoundary } from '../react/boundary'
+import { blockScreens } from './blocks'
 import { SETS, type UI } from './sets'
 import { STATES } from './variants'
 
@@ -29,9 +30,26 @@ const ORDER = [
   'progress',
   'accordion',
   'tabs',
+  'collapsible',
+  'tooltip',
+  'popover',
+  'hover-card',
+  'dropdown-menu',
+  'select',
+  'dialog',
+  'sheet',
   'avatar',
   'alert',
   'card',
+  'item',
+  'empty',
+  'field',
+  'input-group',
+  'button-group',
+  'breadcrumb',
+  'pagination',
+  'table',
+  'spinner',
   'kbd',
   'separator',
   'skeleton'
@@ -113,7 +131,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function page(marks: KitMarks, modules: KitModules, about: KitAbout): ReactElement {
   const pages = ORDER.map((module) => {
     const doc = about.docs[module]
-    const ui: UI = (name) => kitComponent(modules, module, name)
+    const ui: UI = (name, from = module) => kitComponent(modules, from, name)
     const drawing = SETS[module](ui, marks)
     const Examples = kitComponent(modules, `${module}-example`, 'default')
     return (
@@ -249,6 +267,21 @@ export default function page(marks: KitMarks, modules: KitModules, about: KitAbo
       </p>
     </section>
   )
+  const blocks = (
+    <section
+      {...marks.page('Blocks')}
+      className="flex w-[1408px] flex-col gap-12 bg-background p-16 text-foreground"
+    >
+      <header className="flex max-w-2xl flex-col gap-3">
+        <h1 className="text-4xl font-semibold tracking-tight">Blocks</h1>
+        <p className="text-lg text-muted-foreground">
+          Whole screens shadcn/ui builds from its components, which are instances of the components
+          on the other pages.
+        </p>
+      </header>
+      {blockScreens(modules)}
+    </section>
+  )
   // An app wraps itself in the tooltip provider, which the examples that show tooltips need.
   const TooltipProvider = kitComponent(modules, 'tooltip', 'TooltipProvider')
   return (
@@ -257,6 +290,7 @@ export default function page(marks: KitMarks, modules: KitModules, about: KitAbo
         {cover}
         {foundations}
         {pages}
+        {blocks}
       </div>
     </TooltipProvider>
   )

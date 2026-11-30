@@ -1,3 +1,5 @@
+import { filename } from 'pathe/utils'
+
 import {
   compileTailwindCSS,
   htmlToDesignDocument,
@@ -23,21 +25,20 @@ import {
   pageResourceFetch
 } from '#core/io/remote'
 import type { IOFormatAdapter } from '#core/io/types'
+import { faceStyleName } from '#core/text/font/names'
 
 import { createMarkedComponents } from './components'
-import {
-  registerFallbackFont,
-  registerLayerFonts,
-  registerPageFontFace,
-  resolvePageFontFamilies
-} from './fonts'
+import { registerFallbackFont, registerLayerFonts, resolvePageFontFamilies } from './fonts'
 import { HTML_IMPORT_VIEWPORT, sceneGraphFromStyledHTML } from './layers'
+import { htmlImportPageName } from './naming'
+import { pageFaceFiles } from './page-fonts'
 
 export interface ReadHTMLOptions {
   /** A stylesheet applied after the document's own `<style>` blocks. */
   cssText?: string
   /** Tailwind utility candidates compiled into the stylesheet, as the page's classes use. */
   tailwind?: readonly string[]
+  /** The page the layers land on: the document's name; see {@link htmlImportPageName}. */
   pageName?: string
   /** The page's URL, which its relative URLs resolve against; `file:` URLs are read from disk. */
   baseURL?: string
@@ -160,6 +161,7 @@ export async function readHTMLDocument(
   await registerFallbackFont(engine)
   // The page's own fonts, from its `@font-face` rules, which its text may name first.
   const pageFamilies = new Map<string, string>()
+  const faces = pageFaceFiles()
   const baseURL = options.baseURL ?? (options.readAsset ? ASSET_BASE_URL : undefined)
   const fetchResource = pageResourceFetch(pageFetch(options.readAsset, isWebPage(baseURL)))
   const runtime = createHTMLEngineRuntime({
@@ -167,7 +169,10 @@ export async function readHTMLDocument(
     baseURL,
     fetch: fetchResource,
     onFontFace: async (face) => {
-      await registerPageFontFace(face)
+      const { buffer, byteOffset, byteLength } = face.bytes
+      const data = buffer.slice(byteOffset, byteOffset + byteLength)
+      const style = faceStyleName(face.family, face.weight, face.italic)
+      if (data instanceof ArrayBuffer) await faces.register(face.family, style, data, face.order)
       pageFamilies.set(face.family.toLowerCase(), face.family)
     }
   })
@@ -212,7 +217,7 @@ export async function readHTMLDocument(
     return { collection, modes: themed }
   }
   const graph = await sceneGraphFromStyledHTML(styled, {
-    pageName: options.pageName,
+    pageName: htmlImportPageName(options.pageName),
     matchIcon: options.matchIcon,
     theme: options.variables && theme(options.variables.collection),
     createComponents: options.components ? createMarkedComponents : undefined,
@@ -237,6 +242,7 @@ export const headlessHTMLReader: IOFormatAdapter<'html'> = {
   support: { readDocument: true },
   async readDocument(input) {
     const { graph } = await readHTMLDocument(new TextDecoder().decode(input.data), {
+      pageName: input.name ? filename(input.name) : undefined,
       readAsset: input.readAsset
         ? async (path) => (await input.readAsset?.(path)) ?? null
         : undefined

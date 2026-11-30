@@ -80,12 +80,16 @@ export function appTargetRPCArgs(args: AppTargetCLIArgs): AppTargetRPCArgs {
 }
 
 /**
- * The app addresses pages by ID, so a `--page` name is looked up in the target document, which
- * the command then names too, so switching tabs meanwhile does not move it to another document.
+ * The app addresses pages by ID, so a page is looked up in the target document, which the
+ * command then names too, so switching tabs meanwhile does not move it to another document.
+ * `describe` names the page `pick` chose when it finds none.
  */
-async function appNamedPage(
+async function appDocumentPage(
   documentId: string | undefined,
-  pageName: string
+  pick: (
+    pages: AutomationDocumentSummary['pages']
+  ) => AutomationDocumentSummary['pages'][number] | undefined,
+  describe: string
 ): Promise<Required<AppTargetRPCArgs>> {
   const { documents } = await rpc<{ documents: AutomationDocumentSummary[] }>('list_documents')
   const document = documents.find((doc) => (documentId ? doc.id === documentId : doc.active))
@@ -93,13 +97,30 @@ async function appNamedPage(
     printError(documentId ? `Document "${documentId}" not found.` : 'No active document.')
     process.exit(1)
   }
-  const page = document.pages.find((candidate) => candidate.name === pageName)
+  const page = pick(document.pages)
   if (!page) {
     const available = document.pages.map((candidate) => `"${candidate.name}"`).join(', ')
-    printError(`Page "${pageName}" not found. Available pages: ${available || 'none'}.`)
+    printError(`${describe} not found. Available pages: ${available || 'none'}.`)
     process.exit(1)
   }
   return { document_id: document.id, page_id: page.id }
+}
+
+function appNamedPage(documentId: string | undefined, pageName: string) {
+  return appDocumentPage(
+    documentId,
+    (pages) => pages.find((candidate) => candidate.name === pageName),
+    `Page "${pageName}"`
+  )
+}
+
+/**
+ * The app target of a command that, without `--page` or `--page-id`, works on the document's
+ * first page, as it does on a file, rather than on the page the app shows.
+ */
+export async function appPageOrFirstRPCArgs(args: PageCLIArgs): Promise<AppTargetRPCArgs> {
+  if (requestedPage(args)) return appPageTargetRPCArgs(args)
+  return appDocumentPage(args['document-id'], (pages) => pages[0], 'First page')
 }
 
 /** The app target of a command that takes `--page` or `--page-id`, with a page name made an ID. */

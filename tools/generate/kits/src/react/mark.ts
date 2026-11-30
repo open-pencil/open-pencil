@@ -2,7 +2,15 @@
  * Runs inside the kit's own module graph, beside its React, so it imports nothing else: the
  * plugin in `radix.ts` passes it the parts to mark and the attributes to write.
  */
-import { createContext, createElement, forwardRef, useContext, type ElementType } from 'react'
+import {
+  createContext,
+  createElement,
+  forwardRef,
+  Fragment,
+  useContext,
+  type ElementType,
+  type ReactNode
+} from 'react'
 
 /** The attributes a marked part writes: the element it is, and the one that opts a root in. */
 export interface MarkAttributes {
@@ -72,20 +80,45 @@ function isNamespace(value: unknown): value is Namespace {
  * Radix's namespaces with each listed part marked, as its `PartMark` says; namespaces Radix
  * lacks are left out.
  */
+/** A portal that renders what it holds where the page writes it. */
+function InPlacePortal({ children }: { children?: ReactNode }) {
+  return createElement(Fragment, null, children)
+}
+
+/** A modal's backdrop, which dims the page around it and is no part of the drawn modal. */
+function NoBackdrop() {
+  return null
+}
+
 export function markRadix(
   radix: Record<string, unknown>,
   parts: Record<string, Record<string, PartMark>>,
   marks: MarkAttributes
 ): Record<string, Namespace> {
   const marked: Record<string, Namespace> = {}
+  // A drawn page shows an open overlay where it is opened, in the markup the page renders.
+  for (const [name, namespace] of Object.entries(radix)) {
+    if (isNamespace(namespace) && 'Portal' in namespace) {
+      // Under its full name too, `Dialog.DialogPortal`, as a kit may import it.
+      marked[name] = { ...namespace, Portal: InPlacePortal, [`${name}Portal`]: InPlacePortal }
+      if ('Overlay' in namespace) {
+        marked[name] = { ...marked[name], Overlay: NoBackdrop, [`${name}Overlay`]: NoBackdrop }
+      }
+    }
+  }
   for (const [name, roots] of Object.entries(parts)) {
     const namespace = radix[name]
     if (!isNamespace(namespace)) continue
-    marked[name] = { ...namespace }
+    marked[name] = { ...namespace, ...marked[name] }
     for (const [part, mark] of Object.entries(roots)) {
       const Original = namespace[part]
-      if (Original)
-        marked[name][part] = markedPart(name, part, mark, Original as ElementType, marks)
+      if (!Original) continue
+      const own = markedPart(name, part, mark, Original as ElementType, marks)
+      marked[name][part] = own
+      // Radix exports each part under its full name too, `Collapsible.CollapsibleTrigger`, as
+      // a kit may write it, and the root under the namespace's.
+      const alias = part === 'Root' ? name : `${name}${part}`
+      if (namespace[alias] === Original) marked[name][alias] = own
     }
   }
   return marked

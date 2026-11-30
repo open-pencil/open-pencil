@@ -2,10 +2,17 @@
 //! memory from `alloc`, opens it, and reads results as typed arrays or JSON over the module's
 //! memory. One document and the last result of each kind are held at a time.
 
+#![expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "the host reads counts as `i32`, with -1 for an error, and GUIDs as two `u32` halves; \
+              counts stay far below 2^31 in a message under 4 GiB"
+)]
+
 use std::cell::RefCell;
 
 use crate::Document;
-use crate::expand::{Expansion, Step, Unresolved};
+use crate::expand::{Expansion, OccurrenceId, Step, Unresolved};
 use crate::index::NONE;
 
 #[derive(Default)]
@@ -85,7 +92,7 @@ pub extern "C" fn page_guid(page: u32, part: u32) -> u32 {
         let Some(&record) = document.index.pages.get(page as usize) else {
             return NONE;
         };
-        let guid = document.index.records[record as usize].guid;
+        let guid = document.index.records[record].guid;
         if part == 0 {
             (guid >> 32) as u32
         } else {
@@ -105,8 +112,8 @@ enum Root {
 impl Root {
     fn expand(self, document: &Document) -> Option<Expansion<'_>> {
         match self {
-            Root::Page(page) => document.expand_page(page as usize),
-            Root::Record(guid) => document.expand_record(guid),
+            Self::Page(page) => document.expand_page(page as usize),
+            Self::Record(guid) => document.expand_record(guid),
         }
     }
 }
@@ -135,12 +142,12 @@ fn expand(root: Root) -> i32 {
         let records = &document.index.records;
         let mut rows = Vec::with_capacity(expansion.occurrences.len() * 4);
         for occurrence in &expansion.occurrences {
-            let guid = records[occurrence.record as usize].guid;
+            let guid = records[occurrence.record].guid;
             rows.extend([
                 (guid >> 32) as u32,
                 guid as u32,
-                occurrence.parent,
-                occurrence.flags,
+                occurrence.parent.0,
+                occurrence.flags.bits(),
             ]);
         }
         let count = expansion.occurrences.len() as i32;
@@ -237,7 +244,7 @@ fn write_properties(root: Root, first: u32, count: u32) -> i32 {
             .saturating_add(count as usize)
             .min(expansion.occurrences.len());
         for occurrence in first as usize..end {
-            match values.of(occurrence as u32) {
+            match values.of(OccurrenceId::from(occurrence)) {
                 Ok(value) => {
                     // A record holds only floats JSON can write, so this cannot fail.
                     json.push_str(&serde_json::to_string(&value).unwrap_or_default());
