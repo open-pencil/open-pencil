@@ -103,11 +103,16 @@ export function prepareGraphTransfer(input: GraphTransferInput) {
     reserved.add(id)
     return id
   }
-  const reuse = matchLibraryResources(target, {
-    collections: source.variableCollections.values(),
-    variables: source.variables.values(),
-    styles: [...source.getAllNodes()].filter((node) => node.sharedStyleType !== null)
-  })
+  const targetStyles = sharedStyleLayers(target)
+  const reuse = matchLibraryResources(
+    target,
+    {
+      collections: source.variableCollections.values(),
+      variables: source.variables.values(),
+      styles: sharedStyleLayers(source).values()
+    },
+    targetStyles
+  )
   const reusedStyle = (node: SceneNode) =>
     node.sharedStyleType !== null && !!node.source.id && reuse.styles.has(node.source.id)
   const ordered: SceneNode[] = []
@@ -150,7 +155,6 @@ export function prepareGraphTransfer(input: GraphTransferInput) {
     }
   // Layers name a style by the style's own ID, which a transferred style keeps unless the
   // target already holds another style by it: IDs read from Figma are only unique in one file.
-  const targetStyles = sharedStyleLayers(target)
   const styles = new Map(reuse.styles)
   for (const node of ordered) {
     const id = node.source.id

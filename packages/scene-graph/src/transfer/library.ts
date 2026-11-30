@@ -1,4 +1,5 @@
 import type { SceneGraph } from '../graph'
+import { sharedStyleLayers } from '../shared-styles'
 import type { SceneNode, Variable, VariableCollection, VariableCollectionMode } from '../types'
 
 /** A library asset's identity: its key and the version references by key carry with it. */
@@ -82,14 +83,19 @@ export interface LibraryReuse {
   local: Set<string>
 }
 
-/** Matches the library resources a transfer brings against the copies the target holds. */
+/**
+ * Matches the library resources a transfer brings against the copies the target holds.
+ * `targetStyles` is the target's `sharedStyleLayers` when the caller has it already; the target
+ * is searched for styles only when the transfer brings one.
+ */
 export function matchLibraryResources(
   target: SceneGraph,
   source: {
     collections: Iterable<VariableCollection>
     variables: Iterable<Variable>
     styles: Iterable<SceneNode>
-  }
+  },
+  targetStyles?: ReadonlyMap<string, SceneNode>
 ): LibraryReuse {
   const reuse: LibraryReuse = {
     collections: new Map(),
@@ -118,10 +124,12 @@ export function matchLibraryResources(
       reuse.variables.set(variable.id, copy.id)
     else reuse.local.add(variable.id)
   }
-  const styles = [...target.getAllNodes()].filter(
-    (node) => node.sharedStyleType !== null && node.source.id && styleLibraryIdentity(node).key
+  const incoming = [...source.styles]
+  if (incoming.length === 0) return reuse
+  const styles = [...(targetStyles ?? sharedStyleLayers(target)).values()].filter(
+    (style) => styleLibraryIdentity(style).key
   )
-  for (const style of source.styles) {
+  for (const style of incoming) {
     const identity = styleLibraryIdentity(style)
     const copy = styles.find((candidate) => sameAsset(styleLibraryIdentity(candidate), identity))
     if (style.source.id && copy?.source.id) reuse.styles.set(style.source.id, copy.source.id)
