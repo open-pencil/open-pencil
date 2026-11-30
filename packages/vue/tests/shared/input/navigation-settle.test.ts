@@ -10,10 +10,14 @@ import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
 
 const PAST_SETTLE_MS = 1000
 
+const cleanups: Array<() => void> = []
+
 function makeEditor() {
   const graph = new SceneGraph()
   const state = shallowReactive(createDefaultEditorState(graph.getPages()[0].id))
-  return createEditor({ graph, state })
+  const editor = createEditor({ graph, state })
+  cleanups.push(() => editor.dispose())
+  return editor
 }
 
 function canvasOf(editor: Editor) {
@@ -22,6 +26,7 @@ function canvasOf(editor: Editor) {
     scope.run(() => useNavigationSettle(editor)),
     'navigation settle'
   )
+  cleanups.push(() => scope.stop())
   return { ...settle, dispose: () => scope.stop() }
 }
 
@@ -30,7 +35,13 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  jest.useRealTimers()
+  try {
+    for (const cleanup of cleanups.splice(0).reverse()) {
+      cleanup()
+    }
+  } finally {
+    jest.useRealTimers()
+  }
 })
 
 describe('navigation settle', () => {
@@ -43,7 +54,6 @@ describe('navigation settle', () => {
 
     jest.advanceTimersByTime(PAST_SETTLE_MS)
     expect(editor.state.navigation.phase).toBe('idle')
-    canvas.dispose()
   })
 
   test('turns idle when the canvas goes away while settling', () => {
