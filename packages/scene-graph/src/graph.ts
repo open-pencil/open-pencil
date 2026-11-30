@@ -56,6 +56,7 @@ type GraphScope =
   | 'layout'
   | 'derivedLayout'
   | 'componentDerived'
+  | 'peerChanges'
 
 export class SceneGraph {
   nodes = new Map<string, SceneNode>()
@@ -77,7 +78,8 @@ export class SceneGraph {
     importedState: 0,
     layout: 0,
     derivedLayout: 0,
-    componentDerived: 0
+    componentDerived: 0,
+    peerChanges: 0
   }
   private previewObservers: NodePreviewObserver[] = []
   private readonly changeObservers = new Set<NodeChangeObserver>()
@@ -166,6 +168,20 @@ export class SceneGraph {
   /** Whether a write run with `runOutsideEdits`, such as a collaborator's change, is in progress. */
   get isWritingOutsideEdits(): boolean {
     return this.outsideWrites > 0
+  }
+
+  /**
+   * Runs `write`, a collaborator's change arriving, outside every edit in progress. The change
+   * already holds what the collaborator's edit derived from it, such as the layers its component's
+   * instances gained, so this graph must not derive them again under ids of its own.
+   */
+  applyPeerChangesDuring<T>(write: () => T): T {
+    return this.withScope('peerChanges', () => this.runOutsideEdits(write))
+  }
+
+  /** Whether a collaborator's change is being applied (`applyPeerChangesDuring`). */
+  get isApplyingPeerChanges(): boolean {
+    return this.scopeDepths.peerChanges > 0
   }
 
   /**

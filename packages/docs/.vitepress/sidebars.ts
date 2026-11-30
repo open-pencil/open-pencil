@@ -222,6 +222,7 @@ export const cloudSidebar = (): DefaultTheme.SidebarItem[] => [
     text: 'Self-hosting',
     items: [
       { text: 'Install and Configure', link: '/cloud/self-hosting/' },
+      { text: 'Access and Features', link: '/cloud/self-hosting/features' },
       { text: 'Cloudflare Workers', link: '/cloud/self-hosting/cloudflare' },
       { text: 'Storage and Email', link: '/cloud/self-hosting/storage-and-email' },
       { text: 'AI Services', link: '/cloud/self-hosting/ai-services' },

@@ -6,6 +6,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { createPenDrag, handlePenDragMove } from '#vue/canvas/pen/drag'
 import { PEN_CURSOR } from '#vue/editor/tool-cursor'
+import { findDrawParent } from '#vue/shared/input/drop-target'
 import { resolveVertexSnap } from '#vue/shared/input/snap/resolve'
 import type { DragState } from '#vue/shared/input/types'
 import { handlePenNodeEditDown } from '#vue/shared/input/vector'
@@ -51,7 +52,11 @@ export function startPenInput(
 
   // The editor decides what the press does and tells the host, which may refuse it.
   const press = { x: cx, y: cy }
-  const pressed = editor.penPress(press, point)
+  // A new path goes into the frame under its first point, as other drawn layers do.
+  const parentId = editor.state.penState
+    ? undefined
+    : findDrawParent(point.x, point.y, 'VECTOR', editor)
+  const pressed = editor.penPress(press, point, parentId)
   if (!pressed) return true
   setDrag(createPenDrag(pressed.anchor, press, pressed.incoming))
   cursorOverride.value = PEN_CURSOR

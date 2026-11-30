@@ -221,6 +221,8 @@ export interface EditorViewState {
      */
     closeTangent?: Vector | null
     closingToFirst: boolean
+    /** The frame or page a new path goes into: the one under its first point. */
+    parentId?: string
     resumingNodeId?: string
     resumedPath?: ResumedPath
     resumedFills?: SceneNode['fills']

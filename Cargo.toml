@@ -1,9 +1,10 @@
 # Every Rust crate in the repository: the desktop app, the crates npm packages build to
-# WebAssembly, each in its package's `crate/`, and `crates/open-pencil`, which gathers the crates
-# published to crates.io. One lockfile, one toolchain (`rust-toolchain.toml`), and one `target/`.
+# WebAssembly, each in its package's `crate/`, `crates/open-pencil`, which gathers the crates
+# published to crates.io, and `packages/fig/model-gen`, which writes the fig crate's model.
+# One lockfile, one toolchain (`rust-toolchain.toml`), and one `target/`.
 [workspace]
 resolver = "3"
-members = ["crates/open-pencil", "desktop", "packages/fig/crate", "packages/html-engine/crate"]
+members = ["crates/open-pencil", "desktop", "packages/fig/crate", "packages/fig/model-gen", "packages/html-engine/crate"]
 
 # Crates publish only where their manifest says so.
 [workspace.package]

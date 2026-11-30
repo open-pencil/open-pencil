@@ -7,6 +7,12 @@ import { count, params } from '@nanostores/i18n'
 export const panelMessageDefaults = {
   untitled: 'Untitled',
   individualPadding: 'Individual padding',
+  horizontalPadding: 'Horizontal padding',
+  verticalPadding: 'Vertical padding',
+  topPadding: 'Top padding',
+  rightPadding: 'Right padding',
+  bottomPadding: 'Bottom padding',
+  leftPadding: 'Left padding',
   layers: 'Layers',
   pages: 'Pages',
   design: 'Design',
