@@ -1,0 +1,1 @@
+- Saving a Cloud file that was moved to Trash before its first save no longer fails over and over; the editor stops and says to restore it from Trash.
