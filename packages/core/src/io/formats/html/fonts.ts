@@ -133,9 +133,13 @@ async function registerFace(
   const drawn = await drawnFace(face.family, face.style, characters)
   if (!drawn) return false
   if (drawn.standIn) fonts.standIns.add(faceKey(face))
-  const file = new Uint8Array(drawn.face)
-  engine.addFont(file, face.family)
-  fonts.files.set(face.family, [...(fonts.files.get(face.family) ?? []), file])
+  // A web font split by `unicode-range` lays out with every file it has, as its text draws.
+  const shards = drawn.standIn ? [] : fontManager.shardData(face.family, face.style)
+  for (const data of [drawn.face, ...shards]) {
+    const file = new Uint8Array(data)
+    engine.addFont(file, face.family)
+    fonts.files.set(face.family, [...(fonts.files.get(face.family) ?? []), file])
+  }
   return true
 }
 
@@ -244,16 +248,28 @@ export async function resolvePageFontFamilies(
 }
 
 /**
- * Registers a font a page's `@font-face` rule loads with the font manager, under the family and
- * the face the rule declares, so the layers draw the page's text in the font it set it in.
+ * Registers the fonts a page's `@font-face` rules load with the font manager, under the family
+ * and the face each rule declares, so the layers draw the page's text in the font it set it in.
+ * A face the page splits into files by `unicode-range`, as web fonts serve their subsets, takes
+ * the file of its first rule as its own and the others as files it draws the characters it lacks
+ * from, whichever order they load in.
  */
-export async function registerPageFontFace(face: HTMLEngineFontFace): Promise<void> {
-  const { buffer, byteOffset, byteLength } = face.bytes
-  const data = buffer.slice(byteOffset, byteOffset + byteLength)
-  if (!(data instanceof ArrayBuffer)) return
-  await fontManager.markLoaded(
-    face.family,
-    faceStyleName(face.family, face.weight, face.italic),
-    data
-  )
+export function pageFontFaces(): (face: HTMLEngineFontFace) => Promise<void> {
+  const own = new Map<string, number>()
+  return async (face) => {
+    const { buffer, byteOffset, byteLength } = face.bytes
+    const data = buffer.slice(byteOffset, byteOffset + byteLength)
+    if (!(data instanceof ArrayBuffer)) return
+    const style = faceStyleName(face.family, face.weight, face.italic)
+    const key = `${face.family}|${style}`
+    const first = own.get(key)
+    if (first !== undefined && first <= face.order) {
+      await fontManager.addFaceShard(face.family, style, data)
+      return
+    }
+    own.set(key, face.order)
+    // A file that loaded first from a later rule stays one of the face's other files.
+    if (first !== undefined) await fontManager.markLoadedAhead(face.family, style, data)
+    else await fontManager.markLoaded(face.family, style, data)
+  }
 }

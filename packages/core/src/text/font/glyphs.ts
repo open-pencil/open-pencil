@@ -89,6 +89,26 @@ function glyphAdvanceUnits(parsed: HarfBuzzFont, glyphId: number): number {
   return advance
 }
 
+/**
+ * A character's advance in ems, from the file of its face that maps it: the face's own, or a
+ * shard of a web font split by `unicode-range` that holds what the own file lacks.
+ */
+function characterAdvance(
+  parsed: HarfBuzzFont,
+  shards: readonly ArrayBuffer[],
+  character: string
+): number {
+  const own = glyphIndex(parsed, character)
+  if (own === 0) {
+    for (const data of shards) {
+      const shard = shardFont(data)
+      const glyph = shard ? glyphIndex(shard, character) : 0
+      if (shard && glyph !== 0) return glyphAdvanceUnits(shard, glyph) / shard.face.upem
+    }
+  }
+  return glyphAdvanceUnits(parsed, own) / parsed.face.upem
+}
+
 /** A glyph's advance in the font's default instance, at `fontSize`. */
 function glyphAdvanceWidth(parsed: HarfBuzzFont, glyphId: number, fontSize: number): number {
   return (glyphAdvanceUnits(parsed, glyphId) * fontSize) / parsed.face.upem
@@ -153,9 +173,11 @@ export function measureTextWithFont(
   const { ascender, descender, lineGap } = lineMetrics(parsed)
   const lineH = lineHeight ?? Math.ceil((ascender - descender + lineGap) * scale)
 
-  let units = 0
-  for (const character of text) units += glyphAdvanceUnits(parsed, glyphIndex(parsed, character))
-  const singleLineWidth = units * scale
+  const shards = fontManager.shardData(family, style)
+  let singleLineWidth = 0
+  for (const character of text) {
+    singleLineWidth += characterAdvance(parsed, shards, character) * fontSize
+  }
 
   if (maxWidth && maxWidth > 0 && singleLineWidth > maxWidth) {
     const lines = Math.ceil(singleLineWidth / maxWidth)

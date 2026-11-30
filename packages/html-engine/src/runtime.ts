@@ -35,6 +35,11 @@ export interface HTMLEngineFontFace {
   italic: boolean
   url: string
   bytes: Uint8Array
+  /**
+   * Where its rule comes among the page's `@font-face` rules, which their files load in no
+   * particular order: of the files a face is split into, the first rule's comes first.
+   */
+  order: number
 }
 
 export interface HTMLEngineRuntimeOptions {
@@ -70,12 +75,15 @@ function fontFaceFetch(
   const { fetch, onFontFace } = options
   if (!fetch || !onFontFace) return fetch
   const rules = new Map<string, CSSFontFaceRule[]>()
+  // Each rule's place among the page's, in the order the page's CSS has them.
+  const order = new Map<CSSFontFaceRule, number>()
   // What CSS imports is a stylesheet whatever its name or the type it is served as.
   const stylesheets = new Set<string>()
   // The engine fetches a file once per rule that names it; each face is passed on once.
   const delivered = new Set<string>()
   const learn = (css: string, base: string | undefined) => {
     for (const rule of parseFontFaceRules(css, base)) {
+      order.set(rule, order.size)
       for (const source of rule.sources) rules.set(source, [...(rules.get(source) ?? []), rule])
     }
     for (const url of parseStylesheetImports(css, base)) stylesheets.add(url)
@@ -99,7 +107,8 @@ function fontFaceFetch(
         weight: rule.weight,
         italic: rule.italic,
         url,
-        bytes
+        bytes,
+        order: order.get(rule) ?? order.size
       })
     }
     return resource

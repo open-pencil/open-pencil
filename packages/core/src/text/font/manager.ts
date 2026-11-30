@@ -699,6 +699,18 @@ export class FontManager {
   }
 
   /**
+   * Makes `data` the file of a face a document splits into files by `unicode-range`, ahead of
+   * the one loaded for it so far, which stays one of the files the face draws the characters it
+   * lacks from: a split web font's first subset that loads after another of its subsets.
+   */
+  async markLoadedAhead(family: string, style: string, data: ArrayBuffer): Promise<void> {
+    const key = `${family}|${style}`
+    const previous = this.loadedFamilies.get(key)
+    await this.markLoaded(family, style, data)
+    if (previous) this.replacedFileData.get(key)?.delete(previous)
+  }
+
+  /**
    * Adds a file that covers more of a face's characters than the file loaded for it, such as one
    * of the subsets a web page splits a font into by `unicode-range`; text draws what the face's
    * own file lacks from it.

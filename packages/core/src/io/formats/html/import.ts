@@ -28,7 +28,7 @@ import { createMarkedComponents } from './components'
 import {
   registerFallbackFont,
   registerLayerFonts,
-  registerPageFontFace,
+  pageFontFaces,
   resolvePageFontFamilies
 } from './fonts'
 import { HTML_IMPORT_VIEWPORT, sceneGraphFromStyledHTML } from './layers'
@@ -160,6 +160,7 @@ export async function readHTMLDocument(
   await registerFallbackFont(engine)
   // The page's own fonts, from its `@font-face` rules, which its text may name first.
   const pageFamilies = new Map<string, string>()
+  const registerPageFontFace = pageFontFaces()
   const baseURL = options.baseURL ?? (options.readAsset ? ASSET_BASE_URL : undefined)
   const fetchResource = pageResourceFetch(pageFetch(options.readAsset, isWebPage(baseURL)))
   const runtime = createHTMLEngineRuntime({
