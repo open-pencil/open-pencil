@@ -75,7 +75,7 @@ mod tests {
 
     fn face(tags: &[&[u8; 4]]) -> Vec<u8> {
         let mut data = 0x0001_0000u32.to_be_bytes().to_vec();
-        data.extend((tags.len() as u16).to_be_bytes());
+        data.extend(u16::try_from(tags.len()).unwrap().to_be_bytes());
         data.extend([0; 6]);
         for tag in tags {
             data.extend(*tag);
@@ -87,10 +87,10 @@ mod tests {
     fn collection(faces: &[Vec<u8>]) -> Vec<u8> {
         let mut data = TTC_TAG.to_vec();
         data.extend(0x0001_0000u32.to_be_bytes());
-        data.extend((faces.len() as u32).to_be_bytes());
+        data.extend(u32::try_from(faces.len()).unwrap().to_be_bytes());
         let mut offset = 12 + faces.len() * 4;
         for face in faces {
-            data.extend((offset as u32).to_be_bytes());
+            data.extend(u32::try_from(offset).unwrap().to_be_bytes());
             offset += face.len();
         }
         faces.iter().for_each(|face| data.extend(face));

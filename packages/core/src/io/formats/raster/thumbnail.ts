@@ -1,4 +1,4 @@
-import type { CanvasKit } from '@open-pencil/canvaskit'
+import type { Canvas, CanvasKit } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
@@ -8,7 +8,8 @@ import { computeContentBounds } from '#core/canvas/renderer/visual-bounds'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
 import { extractExportGraph } from '#core/io/subgraph'
 
-import { prepareSelectionRenderGraph, renderToSurface } from './render'
+import { prepareSelectionRenderGraph } from './render'
+import { renderToBytes } from './surface'
 
 export interface ThumbnailFrame {
   /** The page content the thumbnail shows. */
@@ -169,19 +170,18 @@ function drawFrame(
   const drawn = nodeIds ? selectionRenderGraph(graph, nodeIds) : { graph, pageId }
   if (!drawn) return null
 
-  return renderToSurface(ck, renderer, {
+  const target = {
     graph: drawn.graph,
     pageId: drawn.pageId,
     width: pixelW,
     height: pixelH,
-    format: 'PNG',
-    quality: 100,
-    setup: (canvas) => {
+    setup: (canvas: Canvas) => {
       canvas.clear(ck.Color4f(background.r, background.g, background.b, 1))
       canvas.translate(-bounds.minX * scale, -bounds.minY * scale)
       canvas.scale(scale, scale)
     }
-  })
+  }
+  return renderToBytes(ck, renderer, target, { format: 'PNG', quality: 100 })
 }
 
 /** A copy of `graph` whose page holds only `nodeIds`, placed where they are, to draw them alone. */

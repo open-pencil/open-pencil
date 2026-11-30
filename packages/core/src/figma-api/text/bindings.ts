@@ -1,5 +1,5 @@
-import { mapValues, omit, pick } from 'es-toolkit/object'
-import { isEmptyObject } from 'es-toolkit/predicate'
+import { omit, pick } from 'es-toolkit/object'
+import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
 import {
@@ -18,7 +18,7 @@ import { boundNumberValue, textStyleBoundVariables } from '@open-pencil/scene-gr
 
 import { parseFigma } from '#core/figma-api/validation'
 import { variableAlias, type FigmaVariableAlias } from '#core/figma-api/variables/values'
-import { styleRunsWithPatch } from '#core/text/character/style'
+import { characterStyles, styleRunsWithPatch } from '#core/text/character/style'
 import { faceForStyle } from '#core/text/font/names'
 
 import { getStyledTextSegments } from './style'
@@ -154,6 +154,18 @@ function boundValue(
  * variable's value there as Figma does, and the value a bound paragraph spacing or indent gives
  * the range's paragraphs.
  */
+/** The characters from `start` to `end` in stretches that share every binding. */
+function bindingGroups(node: SceneNode, start: number, end: number) {
+  const groups: { start: number; end: number; boundVariables: Record<string, string> }[] = []
+  for (const [offset, style] of characterStyles(node, start, end).entries()) {
+    const last = groups.at(-1)
+    const { boundVariables } = style
+    if (last && isEqual(last.boundVariables, boundVariables)) last.end++
+    else groups.push({ start: start + offset, end: start + offset + 1, boundVariables })
+  }
+  return groups
+}
+
 export function rangeBindingChanges(
   graph: SceneGraph,
   node: SceneNode,
@@ -168,12 +180,13 @@ export function rangeBindingChanges(
     ? scaledTextStyleLengths(boundValue(graph, node, field, bound), node.componentScale)
     : {}
   let styleRuns = node.styleRuns
-  // Characters bound apart keep their other bindings.
-  for (const segment of getStyledTextSegments(node, ['boundVariables'], start, end)) {
-    const aliases = (segment.boundVariables ?? {}) as Record<string, FigmaVariableAlias>
-    const ids = mapValues(aliases, (alias) => alias.id)
+  // Characters bound apart keep their other bindings, their fills' colours included. Figma lists
+  // those on the paints rather than in a segment's bindings, so the characters are grouped by
+  // all their bindings here, not by the segments Figma reports.
+  for (const group of bindingGroups(node, start, end)) {
+    const ids = group.boundVariables
     const boundVariables = bound ? { ...ids, [field]: bound.id } : omit(ids, [field])
-    styleRuns = styleRunsWithPatch({ ...node, styleRuns }, segment.start, segment.end, {
+    styleRuns = styleRunsWithPatch({ ...node, styleRuns }, group.start, group.end, {
       ...value,
       boundVariables
     })

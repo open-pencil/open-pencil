@@ -9,14 +9,16 @@ import { CSS_BLEND_MODE } from '@open-pencil/scene-graph/css'
 import { drawsStroke } from '@open-pencil/scene-graph/geometry'
 import Matrix from '@open-pencil/scene-graph/matrix'
 
+import { isPathTextWithStrokeGeometry } from '#core/canvas/strokes/dispatch'
 import { exportBounds } from '#core/io/formats/raster'
 
 import {
   nextDefId,
   drawnFills,
   resolveFill,
-  solidFillOpacity,
+  paintFillOpacity,
   svgStrokeAttrs,
+  withDrawnStrokes,
   type GradientBox,
   type SVGExportContext
 } from './defs'
@@ -37,7 +39,7 @@ import { svg, svgElement, renderSVGNode } from './node'
 import type { SVGNode } from './node'
 import { boxOutlineElement, nodeShapeElements, vectorShapeElements } from './shape/elements'
 import { shapeWithTextDetailElements } from './shape/with-text'
-import { alignedStroke, alignedStrokeElement } from './strokes'
+import { alignedStroke, alignedStrokeElement, textStrokeElements } from './strokes'
 import { renderTextNode } from './text/export'
 import type { SVGTextLayout } from './text/lines'
 
@@ -144,7 +146,7 @@ function fillAndStrokeElements(
       nodeShapeElements(
         node,
         paint,
-        solidFillOpacity(fill, ctx.colors),
+        paintFillOpacity(fill, ctx.colors),
         index === drawn.length - 1 ? strokeAttrs : {},
         ctx
       )
@@ -162,18 +164,18 @@ function fillAndStrokeElements(
 /** The paint CSS `color` sets, for a tinted icon path. */
 const CURRENT_COLOR = 'currentColor'
 
-/** A paint's SVG color and, for an sRGB solid, the `fill-opacity` beside it. */
+/** A paint's SVG color and the `fill-opacity` beside it, unless the color carries it. */
 function exportedFill(
   fill: Fill | undefined,
   node: SceneNode,
   ctx: SVGExportContext,
   box?: GradientBox
 ): { color: string | null; opacity: number | undefined } {
-  if (!fill) return { color: null, opacity: undefined }
-  return {
-    color: resolveFill(fill, node, ctx, box),
-    opacity: solidFillOpacity(fill, ctx.colors)
+  const color = fill ? resolveFill(fill, node, ctx, box) : null
+  if (!fill || color === null) {
+    return { color: null, opacity: undefined }
   }
+  return { color, opacity: paintFillOpacity(fill, ctx.colors) }
 }
 
 function renderNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
@@ -205,22 +207,30 @@ function layerId(name: string, ids: NonNullable<SVGExportContext['layerIds']>): 
   return id
 }
 
-function drawNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
+function textElements(node: SceneNode, visibleStrokes: Stroke[], ctx: SVGExportContext): SVGNode[] {
+  // A text's gradient spans its layer, as the canvas draws it, not just its characters' box.
+  const drawnFill = node.fills.find(isDrawnPaint)
+  const fill = exportedFill(drawnFill, node, ctx, 'layer')
+  const text = renderTextNode(node, drawnFill ? fill.color : 'none', ctx, fill.opacity)
+  const strokes = textStrokeElements(node, visibleStrokes, ctx)
+  return isPathTextWithStrokeGeometry(node) ? [...strokes, text] : [text, ...strokes]
+}
+
+function drawNode(layer: SceneNode, ctx: SVGExportContext): SVGNode | null {
+  const node = withDrawnStrokes(layer, ctx.graph)
   const effects = layerEffects(node, ctx)
   const { attrs: groupAttrs, clipId } = buildGroupAttrs(node, ctx)
 
-  if (node.type === 'TEXT') {
-    // A text's gradient spans its layer, as the canvas draws it, not just its characters' box.
-    const drawnFill = node.fills.find(isDrawnPaint)
-    const fill = exportedFill(drawnFill, node, ctx, 'layer')
-    const text = renderTextNode(node, drawnFill ? fill.color : 'none', ctx, fill.opacity)
-    return svgElement('g', groupAttrs, withLayerEffects([text], effects, groupAttrs))
-  }
-
-  const visibleFills = node.fills.filter((f) => f.visible)
   const visibleStrokes = node.strokes.filter(
     (stroke) => isDrawnPaint(stroke) && drawsStroke(node, stroke)
   )
+
+  if (node.type === 'TEXT') {
+    const drawn = textElements(node, visibleStrokes, ctx)
+    return svgElement('g', groupAttrs, withLayerEffects(drawn, effects, groupAttrs))
+  }
+
+  const visibleFills = node.fills.filter((f) => f.visible)
   const tint = ctx.tint?.(node) ?? []
   const ownFill = visibleFills.length > 0 && !hasPathLevelFills(node) ? visibleFills[0] : undefined
   const fill = exportedFill(ownFill, node, ctx)
@@ -228,8 +238,9 @@ function drawNode(node: SceneNode, ctx: SVGExportContext): SVGNode | null {
   const fillAttr = tintedFill ? CURRENT_COLOR : fill.color
   // `currentColor` has no alpha. Display P3 normally bakes solid opacity into the color, which a
   // tint throws away, so a tinted solid keeps `fill-opacity` in every color space.
-  const fillOpacity = ownFill ? solidFillOpacity(ownFill, ctx.colors, tintedFill) : fill.opacity
-  const ownStrokes = svgStrokeAttrs(visibleStrokes, ctx.colors, node.strokeCap)
+  const fillOpacity =
+    ownFill && tintedFill ? paintFillOpacity(ownFill, ctx.colors, true) : fill.opacity
+  const ownStrokes = svgStrokeAttrs(visibleStrokes, node, ctx)
   const strokeAttrs =
     ownStrokes.stroke && tint.includes('stroke')
       ? { ...ownStrokes, stroke: CURRENT_COLOR }

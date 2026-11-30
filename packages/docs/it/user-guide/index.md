@@ -56,7 +56,7 @@ Alcune pagine mostrano le scorciatoie per la tua tastiera, che puoi cambiare in 
 ## Informazioni su OpenPencil
 
 - [Funzionalità](/it/overview/features) — cosa sa fare OpenPencil
-- [Confronto](/it/overview/comparison) — come si confronta con altri strumenti di design
+- [Confronto](/it/overview/comparison/) — come si confronta con altri strumenti di design
 - [Privacy](/it/overview/privacy) — cosa invia OpenPencil in rete, e come disattivarlo
 
 ## Riferimento

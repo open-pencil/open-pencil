@@ -56,7 +56,7 @@ Niektóre strony pokazują skróty dla Twojej klawiatury, którą możesz zmieni
 ## O OpenPencil
 
 - [Funkcje](/pl/overview/features) — co potrafi OpenPencil
-- [Porównanie](/pl/overview/comparison) — jak wypada na tle innych narzędzi projektowych
+- [Porównanie](/pl/overview/comparison/) — jak wypada na tle innych narzędzi projektowych
 - [Prywatność](/pl/overview/privacy) — co OpenPencil wysyła przez sieć i jak to wyłączyć
 
 ## Referencja

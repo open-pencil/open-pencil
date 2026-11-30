@@ -76,6 +76,8 @@
   "snapToPixelGrid": "Aggancia alla griglia di pixel",
   "renameSelection": "Rinomina selezione…",
   "rulers": "Righelli",
+  "minimap": "Minimappa",
+  "hideMinimap": "Nascondi minimappa",
   "pixelGrid": "Griglia di pixel",
   "settings": "Impostazioni…",
   "variables": "Variabili…",

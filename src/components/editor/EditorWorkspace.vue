@@ -3,7 +3,7 @@ import { useElementSize } from '@vueuse/core'
 import { clamp } from 'es-toolkit'
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 
 import { resolveEditorProfile } from '@open-pencil/core'
 import { formatShortcut } from '@open-pencil/vue/editor/commands'
@@ -134,32 +134,6 @@ const toolsStay = computed(() => {
  */
 const showPanels = computed(() => store.state.showUI && !canvasAlone.value)
 const notesShown = computed(() => showPanels.value && resolveEditorProfile(store.state).filmstrip)
-/**
- * Reka (2.11) attaches a resize handle's arrow-key listener in an effect that runs before a
- * handle mounted into an existing splitter is in the document, and never again, so handles that
- * come back with the panels could not be resized from the keyboard. They start disabled and are
- * enabled once rendered, which runs that effect again. Remove once
- * https://github.com/unovue/reka-ui/issues/3160 is fixed.
- */
-const handlesReady = ref(false)
-watch(
-  showPanels,
-  (shown) => {
-    handlesReady.value = false
-    if (shown) void nextTick(() => (handlesReady.value = true))
-  },
-  { immediate: true }
-)
-// The notes strip comes and goes with a deck, not only with the panels, so its handle waits too.
-const notesHandleReady = ref(false)
-watch(
-  notesShown,
-  (shown) => {
-    notesHandleReady.value = false
-    if (shown) void nextTick(() => (notesHandleReady.value = true))
-  },
-  { immediate: true }
-)
 const editor = useMessages('editor')
 // Until a room's document arrives there is nothing to edit, so its screen replaces the editor.
 const { pending: roomPending } = useRoomActions()
@@ -193,7 +167,6 @@ const { pending: roomPending } = useRoomActions()
       </SplitterPanel>
       <SplitterResizeHandle
         data-test-id="left-splitter-handle"
-        :disabled="!handlesReady"
         :class="horizontalSplitterStyles.handle()"
         @dragging="onDragging(0, $event)"
         @keydown.capture="onResizeKeyDown(0, $event)"
@@ -235,7 +208,6 @@ const { pending: roomPending } = useRoomActions()
         <template v-if="notesShown">
           <SplitterResizeHandle
             data-test-id="slide-notes-splitter-handle"
-            :disabled="!notesHandleReady"
             :class="verticalSplitterStyles.handle()"
           >
             <div :class="verticalSplitterStyles.divider()" />
@@ -256,7 +228,6 @@ const { pending: roomPending } = useRoomActions()
     <template v-if="showPanels">
       <SplitterResizeHandle
         data-test-id="right-splitter-handle"
-        :disabled="!handlesReady"
         :class="horizontalSplitterStyles.handle()"
         @dragging="onDragging(2, $event)"
         @keydown.capture="onResizeKeyDown(2, $event)"

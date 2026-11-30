@@ -1,6 +1,6 @@
 import { pick } from 'es-toolkit'
 
-import type { CanvasKit, Canvas } from '@open-pencil/canvaskit'
+import type { CanvasKit } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, ColorProfile } from '@open-pencil/scene-graph'
 import { toExtendedSRGB } from '@open-pencil/scene-graph/color'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
@@ -10,34 +10,26 @@ import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 
 import type { SkiaRenderer } from '#core/canvas'
-import type { SupersampledOutput } from '#core/canvas/images/state'
-import { documentImageInfo } from '#core/canvas/renderer/colors'
 import { absoluteRenderBounds } from '#core/geometry/render-bounds'
 import { extractExportGraph, findPageId } from '#core/io/subgraph'
 
-import { ckImageFormat } from './pixels'
+import { renderToBytes, renderToPixels, type RasterPixels, type RasterTarget } from './surface'
 
 export type RasterExportFormat = 'PNG' | 'JPG' | 'WEBP'
 export type ExportFormat = RasterExportFormat | 'SVG'
 
-interface RenderOptions {
+interface NodeRasterOptions {
   scale: number
-  format: ExportFormat
-  quality?: number
   colorSpace?: ColorProfile
-  trimTransparent?: boolean
   /** Crop to the layers' boxes rather than to everything they draw, as Figma can for text. */
   useAbsoluteBounds?: boolean
 }
 
-/**
- * The most pixels a raster export holds: 8192 by 8192, 256 MB of RGBA. Larger images would
- * exhaust the renderer's memory, so they are refused rather than attempted.
- */
-export const MAX_RASTER_PIXELS = 8192 * 8192
-
-/** Exports up to this size are drawn at twice their size and scaled down, for smoother edges. */
-const SUPERSAMPLE = 2
+interface RenderOptions extends NodeRasterOptions {
+  format: ExportFormat
+  quality?: number
+  trimTransparent?: boolean
+}
 
 /** The pixel size of `bounds` exported at `scale`. */
 export function rasterSize(bounds: VisualBounds, scale: number): { width: number; height: number } {
@@ -45,12 +37,6 @@ export function rasterSize(bounds: VisualBounds, scale: number): { width: number
     width: Math.ceil((bounds.maxX - bounds.minX) * scale),
     height: Math.ceil((bounds.maxY - bounds.minY) * scale)
   }
-}
-
-/** Why an image of `width` by `height` pixels is too big to export, or null when it is not. */
-export function oversizedRaster(width: number, height: number): string | null {
-  if (width * height <= MAX_RASTER_PIXELS) return null
-  return `An image can hold at most ${MAX_RASTER_PIXELS} pixels; this one would be ${width} by ${height}`
 }
 
 function ensureSinglePageSelection(graph: SceneGraph, pageId: string, nodeIds: string[]): boolean {
@@ -115,163 +101,6 @@ export function fittedLayerRenderer(
   return async (graph, pageId, nodeId) => {
     const scale = scaleToFit(graph, [nodeId], size)
     return scale ? render(graph, pageId, [nodeId], { scale }) : null
-  }
-}
-
-function findAlphaBounds(ck: CanvasKit, canvas: Canvas, width: number, height: number) {
-  const pixels = canvas.readPixels(0, 0, {
-    alphaType: ck.AlphaType.Unpremul,
-    colorType: ck.ColorType.RGBA_8888,
-    colorSpace: ck.ColorSpace.SRGB,
-    width,
-    height
-  })
-  if (!pixels) return null
-
-  let minX = width
-  let minY = height
-  let maxX = -1
-  let maxY = -1
-
-  for (let y = 0; y < height; y++) {
-    const row = y * width * 4
-    for (let x = 0; x < width; x++) {
-      if (pixels[row + x * 4 + 3] === 0) continue
-      minX = Math.min(minX, x)
-      minY = Math.min(minY, y)
-      maxX = Math.max(maxX, x + 1)
-      maxY = Math.max(maxY, y + 1)
-    }
-  }
-
-  if (maxX < minX || maxY < minY) return null
-  return { minX, minY, maxX, maxY }
-}
-
-const MIN_TRANSPARENT_TRIM_INSET = 2
-
-function shouldTrimAlphaBounds(
-  alphaBounds: NonNullable<ReturnType<typeof findAlphaBounds>>,
-  width: number,
-  height: number
-): boolean {
-  return (
-    Math.max(
-      alphaBounds.minX,
-      alphaBounds.minY,
-      width - alphaBounds.maxX,
-      height - alphaBounds.maxY
-    ) >= MIN_TRANSPARENT_TRIM_INSET
-  )
-}
-
-interface SurfaceTarget {
-  graph: SceneGraph
-  pageId: string
-  width: number
-  height: number
-  format: ExportFormat
-  quality: number
-  setup: (canvas: Canvas) => void
-  trimTransparent?: boolean
-  /** The profile the image is encoded in; the document's own unless given. */
-  colorSpace?: ColorProfile
-}
-
-function supersampledOutput(canvas: Canvas, renderScale: number): SupersampledOutput {
-  const outputFromRender = Matrix.scaled(1 / renderScale, 1 / renderScale)
-  return { outputFromWorld: Matrix.multiply(outputFromRender, canvas.getTotalMatrix()) }
-}
-
-/** Draws onto a fresh raster surface and encodes it; for the raster modules here. */
-export function renderToSurface(
-  ck: CanvasKit,
-  renderer: SkiaRenderer,
-  target: SurfaceTarget
-): Uint8Array<ArrayBuffer> | null {
-  const { graph, pageId, width, height, format, quality, setup, trimTransparent = false } = target
-  const oversized = oversizedRaster(width, height)
-  if (oversized) throw new RangeError(oversized)
-  const renderScale =
-    width * height * SUPERSAMPLE * SUPERSAMPLE <= MAX_RASTER_PIXELS ? SUPERSAMPLE : 1
-  const renderWidth = width * renderScale
-  const renderHeight = height * renderScale
-  // The document's color space, as Figma exports a document: its colors blend in it, and the
-  // encoded image is tagged with it.
-  const profile = graph.documentColorSpace
-  const pixels = ck.Malloc(Uint8Array, renderWidth * renderHeight * 4)
-  const surface = ck.MakeRasterDirectSurface(
-    documentImageInfo(ck, profile, renderWidth, renderHeight),
-    pixels,
-    renderWidth * 4
-  )
-  if (!surface) {
-    ck.Free(pixels)
-    return null
-  }
-
-  const drawnFor = renderer.images.supersampledOutput
-  try {
-    const canvas = surface.getCanvas()
-    canvas.scale(renderScale, renderScale)
-    setup(canvas)
-    renderer.images.supersampledOutput =
-      renderScale > 1 ? supersampledOutput(canvas, renderScale) : null
-    renderer.renderSceneToCanvas(canvas, graph, pageId)
-    surface.flush()
-
-    const highResImage = surface.makeImageSnapshot()
-    const downsamplePixels = ck.Malloc(Uint8Array, width * height * 4)
-    // Colors blend in the document's profile; the encoded image is converted into the one asked for.
-    const downsampleSurface = ck.MakeRasterDirectSurface(
-      documentImageInfo(ck, target.colorSpace ?? profile, width, height),
-      downsamplePixels,
-      width * 4
-    )
-    if (!downsampleSurface) {
-      ck.Free(downsamplePixels)
-      highResImage.delete()
-      return null
-    }
-    const downsampleCanvas = downsampleSurface.getCanvas()
-    downsampleCanvas.clear(ck.TRANSPARENT)
-    downsampleCanvas.drawImageRectOptions(
-      highResImage,
-      ck.LTRBRect(0, 0, renderWidth, renderHeight),
-      ck.LTRBRect(0, 0, width, height),
-      ck.FilterMode.Linear,
-      ck.MipmapMode.None,
-      null
-    )
-    downsampleSurface.flush()
-    highResImage.delete()
-
-    const foundAlphaBounds = trimTransparent
-      ? findAlphaBounds(ck, downsampleCanvas, width, height)
-      : null
-    const alphaBounds =
-      foundAlphaBounds && shouldTrimAlphaBounds(foundAlphaBounds, width, height)
-        ? foundAlphaBounds
-        : null
-    const image = alphaBounds
-      ? downsampleSurface.makeImageSnapshot([
-          alphaBounds.minX,
-          alphaBounds.minY,
-          alphaBounds.maxX,
-          alphaBounds.maxY
-        ])
-      : downsampleSurface.makeImageSnapshot()
-    const encoded = image.encodeToBytes(ckImageFormat(ck, format), quality)
-    const resultBytes = encoded ? new Uint8Array(encoded) : null
-
-    image.delete()
-    downsampleSurface.dispose()
-    ck.Free(downsamplePixels)
-    return resultBytes
-  } finally {
-    renderer.images.supersampledOutput = drawnFor
-    surface.dispose()
-    ck.Free(pixels)
   }
 }
 
@@ -389,19 +218,40 @@ export function renderNodesToImage(
   nodeIds: string[],
   options: RenderOptions
 ): Uint8Array<ArrayBuffer> | null {
-  return renderer.withoutTextEdit(() =>
-    drawNodesToImage(ck, renderer, graph, pageId, nodeIds, options)
-  )
+  return renderer.withoutTextEdit(() => {
+    const target = nodesRasterTarget(ck, graph, pageId, nodeIds, options)
+    if (!target) return null
+    const quality = options.quality ?? (options.format === 'PNG' ? 100 : 90)
+    return renderToBytes(ck, renderer, target, {
+      format: options.format,
+      quality,
+      trimTransparent: options.trimTransparent
+    })
+  })
 }
 
-function drawNodesToImage(
+/** The pixels `renderNodesToImage` would encode, for showing layers without an image file. */
+export function renderNodesToPixels(
   ck: CanvasKit,
   renderer: SkiaRenderer,
   graph: SceneGraph,
   pageId: string,
   nodeIds: string[],
-  options: RenderOptions
-): Uint8Array<ArrayBuffer> | null {
+  options: NodeRasterOptions
+): RasterPixels | null {
+  return renderer.withoutTextEdit(() => {
+    const target = nodesRasterTarget(ck, graph, pageId, nodeIds, options)
+    return target ? renderToPixels(ck, renderer, target) : null
+  })
+}
+
+function nodesRasterTarget(
+  ck: CanvasKit,
+  graph: SceneGraph,
+  pageId: string,
+  nodeIds: string[],
+  options: NodeRasterOptions
+): RasterTarget | null {
   if (!ensureSinglePageSelection(graph, pageId, nodeIds)) {
     throw new Error('Raster export selection must stay on a single page')
   }
@@ -421,22 +271,18 @@ function drawNodesToImage(
   if (!extracted.pageId) return null
   prepareSelectionRenderGraph(graph, extracted.graph, extracted.pageId, nodeIds)
 
-  const quality = options.quality ?? (options.format === 'PNG' ? 100 : 90)
-  return renderToSurface(ck, renderer, {
+  return {
     graph: extracted.graph,
     pageId: extracted.pageId,
     width: pixelW,
     height: pixelH,
-    format: options.format,
-    quality,
     setup: (canvas) => {
       canvas.clear(ck.TRANSPARENT)
       canvas.scale(options.scale, options.scale)
       canvas.translate(-bounds.minX, -bounds.minY)
     },
-    trimTransparent: options.trimTransparent,
     colorSpace: options.colorSpace
-  })
+  }
 }
 
 /** Draws a page region with `renderer`; `region.ts` gives it a renderer of its own. */
@@ -451,18 +297,17 @@ export function drawRegionToImage(
   const pixelW = Math.max(1, Math.round((bounds.maxX - bounds.minX) * scale))
   const pixelH = Math.max(1, Math.round((bounds.maxY - bounds.minY) * scale))
   if (!graph.getNode(pageId) || !Number.isFinite(pixelW * pixelH)) return null
-  return renderToSurface(ck, renderer, {
+  const target: RasterTarget = {
     graph,
     pageId,
     width: pixelW,
     height: pixelH,
-    format: 'PNG',
-    quality: 100,
     setup: (canvas) => {
       const background = toExtendedSRGB(renderer.pageColor, graph.documentColorSpace)
       canvas.clear(ck.Color4f(background.r, background.g, background.b, 1))
       canvas.scale(scale, scale)
       canvas.translate(-bounds.minX, -bounds.minY)
     }
-  })
+  }
+  return renderToBytes(ck, renderer, target, { format: 'PNG', quality: 100 })
 }

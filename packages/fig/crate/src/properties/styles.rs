@@ -45,12 +45,12 @@ fn bindings_of(field: NodeField) -> &'static [VariableField] {
 /// (`STYLE_DEFAULTS`); `false` for a field without one.
 fn set_style_default(node: &mut NodeChange, field: NodeField) -> bool {
     match field {
-        NodeField::TextDecoration => node.text_decoration = Some(TextDecoration::None),
-        NodeField::LeadingTrim => node.leading_trim = Some(LeadingTrim::None),
-        NodeField::TextCase => node.text_case = Some(TextCase::Original),
-        NodeField::ParagraphSpacing => node.paragraph_spacing = Some(0.0),
-        NodeField::ParagraphIndent => node.paragraph_indent = Some(0.0),
-        NodeField::ListSpacing => node.list_spacing = Some(0.0),
+        NodeField::TextDecoration => node.set_text_decoration(Some(TextDecoration::None)),
+        NodeField::LeadingTrim => node.set_leading_trim(Some(LeadingTrim::None)),
+        NodeField::TextCase => node.set_text_case(Some(TextCase::Original)),
+        NodeField::ParagraphSpacing => node.set_paragraph_spacing(Some(0.0)),
+        NodeField::ParagraphIndent => node.set_paragraph_indent(Some(0.0)),
+        NodeField::ListSpacing => node.set_list_spacing(Some(0.0)),
         _ => return false,
     }
     true
@@ -62,12 +62,12 @@ fn has_style_default(field: NodeField) -> bool {
 
 /// A style of the kind a reference needs.
 fn styled(style: Option<Rc<NodeChange>>, kind: &StyleType) -> Option<Rc<NodeChange>> {
-    style.filter(|style| style.style_type.as_ref() == Some(kind))
+    style.filter(|style| style.style_type() == Some(kind))
 }
 
 /// A text style, as `createTextStyleLookup` finds one.
 fn text_style(style: Option<Rc<NodeChange>>) -> Option<Rc<NodeChange>> {
-    styled(style, &StyleType::Text).filter(|style| style.r#type == Some(NodeType::Text))
+    styled(style, &StyleType::Text).filter(|style| style.r#type() == Some(&NodeType::Text))
 }
 
 /// The style a record's reference names.
@@ -90,34 +90,30 @@ fn clear(node: &mut NodeChange, field: NodeField, cleared: Option<&mut Cleared>)
 /// Gives a record the fields of the styles it names (`applyStyleRefsToFields`). A text style
 /// without a decoration clears the record's.
 fn apply(node: &mut NodeChange, lookup: &Lookup, cleared: Option<&mut Cleared>) {
-    if let Some(fill) = styled(
-        named(node.style_id_for_fill.as_deref(), lookup),
-        &StyleType::Fill,
-    ) && let Some(paints) = &fill.fill_paints
+    if let Some(fill) = styled(named(node.style_id_for_fill(), lookup), &StyleType::Fill)
+        && let Some(paints) = fill.fill_paints()
     {
-        node.fill_paints = Some(paints.clone());
+        node.set_fill_paints(Some(paints.clone()));
     }
-    let stroke = named(node.style_id_for_stroke_fill.as_deref(), lookup);
+    let stroke = named(node.style_id_for_stroke_fill(), lookup);
     if let Some(stroke) = styled(stroke, &StyleType::Fill)
-        && let Some(paints) = &stroke.fill_paints
+        && let Some(paints) = stroke.fill_paints()
     {
-        node.stroke_paints = Some(paints.clone());
+        node.set_stroke_paints(Some(paints.clone()));
     }
-    let effect = named(node.style_id_for_effect.as_deref(), lookup);
+    let effect = named(node.style_id_for_effect(), lookup);
     if let Some(effect) = styled(effect, &StyleType::Effect)
-        && let Some(effects) = &effect.effects
+        && let Some(effects) = effect.effects()
     {
-        node.effects = Some(effects.clone());
+        node.set_effects(Some(effects.clone()));
     }
-    if let Some(grid) = styled(
-        named(node.style_id_for_grid.as_deref(), lookup),
-        &StyleType::Grid,
-    ) && let Some(grids) = &grid.layout_grids
+    if let Some(grid) = styled(named(node.style_id_for_grid(), lookup), &StyleType::Grid)
+        && let Some(grids) = grid.layout_grids()
     {
-        node.layout_grids = Some(grids.clone());
+        node.set_layout_grids(Some(grids.clone()));
     }
-    if let Some(style) = text_style(named(node.style_id_for_text.as_deref(), lookup)) {
-        if style.text_decoration.is_none() {
+    if let Some(style) = text_style(named(node.style_id_for_text(), lookup)) {
+        if style.text_decoration().is_none() {
             clear(node, NodeField::TextDecoration, cleared);
         }
         for &field in TEXT_STYLE_FIELDS {
@@ -142,23 +138,23 @@ pub const REFERENCES: &[NodeField] = &[
 fn detach(node: &mut NodeChange, lookup: &Lookup, mut cleared: Option<&mut Cleared>) {
     for &field in REFERENCES {
         let reference = match field {
-            NodeField::StyleIdForFill => node.style_id_for_fill.as_deref(),
-            NodeField::StyleIdForStrokeFill => node.style_id_for_stroke_fill.as_deref(),
-            NodeField::StyleIdForText => node.style_id_for_text.as_deref(),
-            NodeField::StyleIdForEffect => node.style_id_for_effect.as_deref(),
-            _ => node.style_id_for_grid.as_deref(),
+            NodeField::StyleIdForFill => node.style_id_for_fill(),
+            NodeField::StyleIdForStrokeFill => node.style_id_for_stroke_fill(),
+            NodeField::StyleIdForText => node.style_id_for_text(),
+            NodeField::StyleIdForEffect => node.style_id_for_effect(),
+            _ => node.style_id_for_grid(),
         };
         let Some(style) = named(reference, lookup) else {
             continue;
         };
-        if style.is_soft_deleted != Some(true) {
+        if style.is_soft_deleted() != Some(true) {
             continue;
         }
         // Paints and effects carry their variables in the values they copied; text fields do not.
         if field == NodeField::StyleIdForText
             && let Some(map) = maps::merge_consumption(node, &style)
         {
-            node.parameter_consumption_map = Some(Box::new(map));
+            node.set_parameter_consumption_map(Some(map));
         }
         clear(node, field, cleared.as_deref_mut());
     }
@@ -169,47 +165,42 @@ fn detach(node: &mut NodeChange, lookup: &Lookup, mut cleared: Option<&mut Clear
 /// (`resolveStyleFields` in `document/read.ts`). A style's own record keeps its fields: Figma
 /// ignores the style references it carries. `cleared` collects what a layer's own fields clear.
 pub fn resolve(node: &mut NodeChange, lookup: &Lookup, mut cleared: Option<&mut Cleared>) {
-    if node.style_type.is_some() {
+    if node.style_type().is_some() {
         return;
     }
     apply(node, lookup, cleared.as_deref_mut());
     let ranges = node
-        .text_data
-        .as_deref_mut()
+        .text_data_mut()
         .and_then(|text| text.style_override_table.as_mut());
     for range in ranges.into_iter().flatten() {
-        let fill = named(range.style_id_for_fill.as_deref(), lookup);
+        let fill = named(range.style_id_for_fill(), lookup);
         if let Some(fill) = styled(fill, &StyleType::Fill)
-            && let Some(paints) = &fill.fill_paints
+            && let Some(paints) = fill.fill_paints()
         {
-            range.fill_paints = Some(paints.clone());
+            range.set_fill_paints(Some(paints.clone()));
         }
     }
     let regions = node
-        .vector_data
-        .as_deref_mut()
+        .vector_data_mut()
         .and_then(|vector| vector.style_override_table.as_mut());
     for region in regions.into_iter().flatten() {
         apply(region, lookup, None);
     }
     detach(node, lookup, cleared);
     let ranges = node
-        .text_data
-        .as_deref_mut()
+        .text_data_mut()
         .and_then(|text| text.style_override_table.as_mut());
     for range in ranges.into_iter().flatten() {
         detach(range, lookup, None);
     }
     let regions = node
-        .vector_data
-        .as_deref_mut()
+        .vector_data_mut()
         .and_then(|vector| vector.style_override_table.as_mut());
     for region in regions.into_iter().flatten() {
         detach(region, lookup, None);
     }
     let overrides = node
-        .symbol_data
-        .as_deref_mut()
+        .symbol_data_mut()
         .and_then(|data| data.symbol_overrides.as_mut());
     for entry in overrides.into_iter().flatten() {
         resolve(entry, lookup, None);
@@ -230,19 +221,32 @@ fn binds(bound: &[&VariableField], field: NodeField) -> bool {
         .any(|binding| bound.contains(&binding))
 }
 
+/// A record's variable map, by its accessors.
+type Map = (
+    fn(&mut NodeChange) -> Option<&mut VariableDataMap>,
+    fn(&mut NodeChange, Option<VariableDataMap>),
+);
+
 /// Removes the bindings of `fields` from a record's maps, and a map left with none.
 fn drop_bindings(holder: &mut NodeChange, fields: &[VariableField]) {
-    for map in [
-        &mut holder.variable_consumption_map,
-        &mut holder.parameter_consumption_map,
-    ] {
-        let Some(current) = map.as_deref_mut() else {
+    let maps: [Map; 2] = [
+        (
+            NodeChange::variable_consumption_map_mut,
+            NodeChange::set_variable_consumption_map,
+        ),
+        (
+            NodeChange::parameter_consumption_map_mut,
+            NodeChange::set_parameter_consumption_map,
+        ),
+    ];
+    for (map, set) in maps {
+        let Some(current) = map(holder) else {
             continue;
         };
         let mut entries = current.entries.take().unwrap_or_default();
         entries.retain(|entry| maps::field_of(entry).is_none_or(|field| !fields.contains(field)));
         if entries.is_empty() {
-            *map = None;
+            set(holder, None);
         } else {
             current.entries = Some(entries);
         }
@@ -273,7 +277,7 @@ pub fn yield_to_text_style(
     if touched.is_empty() {
         return;
     }
-    let Some(style) = text_style(named(props.style_id_for_text.as_deref(), lookup)) else {
+    let Some(style) = text_style(named(props.style_id_for_text(), lookup)) else {
         return;
     };
     let style_bound = bound_fields(&style);
@@ -307,12 +311,11 @@ pub fn yield_to_text_style(
         return;
     }
     let mut entries = props
-        .parameter_consumption_map
-        .as_deref()
+        .parameter_consumption_map()
         .and_then(|map| map.entries.clone())
         .unwrap_or_default();
     entries.extend(adopted);
-    props.parameter_consumption_map = Some(Box::new(VariableDataMap {
+    props.set_parameter_consumption_map(Some(VariableDataMap {
         entries: Some(entries),
     }));
 }

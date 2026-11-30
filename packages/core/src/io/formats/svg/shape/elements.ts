@@ -15,12 +15,12 @@ import { svg, type SVGNode } from '#core/io/formats/svg/node'
 import {
   arcPath,
   boxOutlinePath,
-  geometryBlobToSVGPath,
   makePolygonPoints,
   round,
   roundedPolygonPath
 } from '#core/io/formats/svg/paths'
 import { fillOutlines, outlineElements } from '#core/io/formats/svg/regions'
+import { strokeGeometryElements } from '#core/io/formats/svg/strokes'
 
 import { shapeWithTextElements } from './with-text'
 
@@ -60,19 +60,7 @@ export function vectorShapeElements(
   else if (network && filled?.traced && looseSegments(network).length > 0)
     appendAll(elements, openPathElements(node, network, common, looseSegments))
   if (stroked) {
-    for (const geo of node.strokeGeometry) {
-      const d = geometryBlobToSVGPath(geo.commandsBlob)
-      if (d) {
-        elements.push(
-          svg('path', {
-            d,
-            fill: strokeAttrs.stroke,
-            'fill-opacity': strokeAttrs['stroke-opacity'],
-            stroke: 'none'
-          })
-        )
-      }
-    }
+    appendAll(elements, strokeGeometryElements(node, strokeAttrs))
   }
   if (node.vectorNetwork)
     appendAll(elements, vectorArrowHeads(node, node.vectorNetwork, strokeAttrs))

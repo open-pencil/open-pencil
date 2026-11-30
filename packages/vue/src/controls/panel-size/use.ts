@@ -16,15 +16,30 @@ import type { DragResize } from '#vue/shared/input/types'
 
 type Size = Pick<Rect, 'width' | 'height'>
 
-/** Whether a typed size moves layers inside: a frame, group, or instance a handle could resize. */
-function sizesLayersInside(node: SceneNode): boolean {
-  return node.childIds.length > 0 && layerResizes(node)
+/**
+ * Whether a resize scales the layer's own geometry: a path or a saved outline. Text is left out:
+ * its fields also stop it hugging or filling, which a handle drag leaves to its auto-resize.
+ */
+function scalesOwnGeometry(node: SceneNode): boolean {
+  if (node.type === 'TEXT') return false
+  return (
+    node.vectorNetwork !== null || node.fillGeometry.length > 0 || node.strokeGeometry.length > 0
+  )
 }
 
 /**
- * The W and H fields' edits. Layers with layers inside resize as a handle drag resizes them: each
- * keeps its corner, and the layers inside follow their constraints from where the edit began, as
- * in Figma. Other layers take the size through the caller's own preview. A multi-selection
+ * Whether a typed size resizes the layer as a handle does: a frame, group, or instance with layers
+ * inside, or a layer whose path or outlines scale with it.
+ */
+function resizesLikeAHandle(node: SceneNode): boolean {
+  return layerResizes(node) && (node.childIds.length > 0 || scalesOwnGeometry(node))
+}
+
+/**
+ * The W and H fields' edits. Layers with layers inside, paths, or outlines resize as a handle drag
+ * resizes them: each keeps its corner, its geometry scales, and the layers inside follow their
+ * constraints from where the edit began, as in Figma. Other layers take the size through the
+ * caller's own preview. A multi-selection
  * commits as one undo step.
  *
  * An edit is put back when its selection, page, or document goes away under it, as a node preview
@@ -78,12 +93,12 @@ export function usePanelSize(editor: Editor) {
 
   /**
    * Gives `nodes` the typed width or height, or both, from their size when the edit began. When
-   * any of them has no layers inside, `fallback` takes the value instead.
+   * any of them resizes only its box, `fallback` takes the value instead.
    */
   function update(nodes: readonly SceneNode[], size: Partial<Size>, fallback: () => void) {
     if (interrupted) return
     if (!edits) {
-      if (!nodes.every(sizesLayersInside)) {
+      if (!nodes.every(resizesLikeAHandle)) {
         fallback()
         return
       }

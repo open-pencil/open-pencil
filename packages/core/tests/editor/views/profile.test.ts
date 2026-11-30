@@ -34,6 +34,7 @@ describe('canvas view profiles', () => {
       lint: true,
       rulers: true,
       filmstrip: false,
+      minimap: true,
       panelsOpen: true
     })
   })
@@ -62,6 +63,7 @@ describe('canvas view profiles', () => {
       lint: true,
       rulers: true,
       filmstrip: false,
+      minimap: true,
       panelsOpen: true
     })
   })
@@ -155,6 +157,13 @@ describe('document kinds', () => {
     ])
     // FigJam colours a section's title from its outline.
     expect(profile.sectionTitles).toBe('outline')
+  })
+
+  test('a deck moves slide by slide from its filmstrip, without a minimap', () => {
+    const editor = createEditor()
+    editor.setDocumentKind('slides')
+    const { filmstrip, minimap } = resolveEditorProfile(editor.state)
+    expect([filmstrip, minimap]).toEqual([true, false])
   })
 
   test('becoming a board drops a design tool, and refuses picking one', () => {
