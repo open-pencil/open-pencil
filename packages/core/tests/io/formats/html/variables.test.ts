@@ -39,6 +39,22 @@ describe('variables from custom properties', () => {
     ])
   })
 
+  test('keep a number a length where another mode has it as one', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>:root { --step: 1.5 } :root.wide { --step: 8px }</style>
+      <p style="margin: calc(var(--step) * 1px)">Text</p>`,
+      {
+        variables: {
+          collection: 'Theme',
+          modes: [{ name: 'Narrow' }, { name: 'Wide', rootAttributes: { class: 'wide' } }]
+        }
+      }
+    )
+    const step = [...graph.variables.values()].find((each) => each.name === 'step')
+    if (!step) throw new Error('No variable step')
+    expect(variableUnit(step)).toBe('px')
+  })
+
   test('bind the paints, radii, and shadows that name them', async () => {
     const graph = await kit()
     const rest = named(graph, 'State=Rest')
