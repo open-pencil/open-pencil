@@ -484,7 +484,8 @@ function renderSceneContent(
 ): void {
   const p = r.profiler
   if (canUsePicture) {
-    p.setScenePictureMode('hit')
+    const sampledAlike = r.wholeScene.pictures.at(r.images.detailScale) !== undefined
+    p.setScenePictureMode('hit', sampledAlike ? '' : 'navigating-sampling')
     p.beginPhase('render:drawPicture')
     const picture = scenePictureToReplay(r)
     if (picture) {

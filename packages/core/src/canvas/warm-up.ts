@@ -6,6 +6,7 @@ import { TRANSPARENT } from '#core/constants'
 
 import { applyClippedBlur } from './effects'
 import { renderGlassLight, renderGlassRefraction } from './glass/render'
+import { navigating } from './renderer/navigation'
 import type { RenderLayer } from './renderer/pipeline'
 import type { SkiaRenderer } from './renderer/skia'
 import { makeTileSurface } from './renderer/tiles/surface-pool'
@@ -113,7 +114,7 @@ export function warmUpEffectPrograms(
   if (renderLayer === 'overlays' || editing) return
   if (r.effectProgramsWarm || r.tiledSceneBackgroundPending) return
   const pageId = r.pageId
-  if (!pageId || r.navigationPhase !== 'idle' || r.effectWarmUpFailedPage === pageId) return
+  if (!pageId || navigating(r.navigationPhase) || r.effectWarmUpFailedPage === pageId) return
   // A page found without such effects is scanned again only once the document changes.
   const scan = r.effectWarmUpScan
   if (scan?.pageId === pageId && scan.sceneVersion === sceneVersion) return

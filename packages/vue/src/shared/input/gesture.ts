@@ -3,6 +3,7 @@ import { computed, type Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
 
+import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
 import { createRafScheduler } from '#vue/shared/input/raf-scheduler'
 import { PINCH_SCALE_EXPONENT } from '#vue/shared/input/wheel'
 
@@ -20,6 +21,7 @@ export function setupGestureZoom(
   const surface = computed(() => canvasRef.value?.parentElement ?? null)
   let gestureStartZoom = 1
   let pendingGesture: { scale: number; sx: number; sy: number } | null = null
+  const { scheduleSettle } = useNavigationSettle(editor)
 
   function flushGesture() {
     if (!pendingGesture) return
@@ -50,6 +52,7 @@ export function setupGestureZoom(
     (e: Event) => {
       e.preventDefault()
       const ge = e as GestureEvent
+      editor.setNavigationPhase('zoom', performance.now())
       const canvas = canvasRef.value
       if (!canvas) return
       const rect = canvas.getBoundingClientRect()
@@ -67,6 +70,7 @@ export function setupGestureZoom(
     'gestureend' as keyof HTMLElementEventMap,
     (e: Event) => {
       e.preventDefault()
+      scheduleSettle()
     },
     { passive: false }
   )
