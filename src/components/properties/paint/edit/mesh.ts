@@ -31,7 +31,7 @@ export function useMeshEditing() {
   }
 
   function setOpen(target: MeshTarget | null, open: boolean) {
-    if (open && target) store.state.meshEdit = { ...target, point: null, mirror: true }
+    if (open && target) store.state.meshEdit = { ...target, point: 0, mirror: true }
     else if (!open && editing(target)) store.state.meshEdit = null
     store.requestRepaint()
   }

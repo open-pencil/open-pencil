@@ -19,19 +19,16 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { inputValue } from '@open-pencil/vue/shared/dom-events'
 
 import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
+import NumberField from '@/components/inputs/NumberField.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
-import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
-import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
-import AppSelect from '@/components/ui/select/AppSelect.vue'
 import fillPickerTheme from '@/theme/fill-picker'
 
 /**
- * Edits a mesh gradient paint: its grid size, a swatch per point laid out as the grid, and the
- * selected point's colour. Points and handles move on the canvas, where the selected point is
- * the same one.
+ * Edits a mesh gradient paint as the gradient editor edits stops: its grid size and handle
+ * mirroring above, then its points, a swatch each laid out as the grid, and the selected point's
+ * colour. Points and handles move on the canvas, where the selected point is the same one.
  */
 const { mesh } = defineProps<{ mesh: MeshGradient }>()
 const emit = defineEmits<{ update: [mesh: MeshGradient] }>()
@@ -43,24 +40,24 @@ const panels = useMessages('panels')
 const fillPicker = tv(fillPickerTheme)
 const colorCSS = useColorCSS()
 
-const sizes = computed(() =>
-  Array.from({ length: MESH_GRID_MAX - MESH_GRID_MIN + 1 }, (_, at) => {
-    const size = MESH_GRID_MIN + at
-    return { value: size, label: String(size) }
-  })
-)
-
-/** Resizing keeps the mesh's look; the selected point goes, as its place may not exist. */
-function resize(columns: number, rows: number) {
-  if (columns === mesh.columns && rows === mesh.rows) return
-  point.value = null
-  emit('update', resampleMesh(mesh, columns, rows))
+/** A grid size as typed or scrubbed: a whole number of points, within what the control offers. */
+function gridSize(value: number) {
+  return Math.min(MESH_GRID_MAX, Math.max(MESH_GRID_MIN, Math.round(value)))
 }
 
+/** Resizing keeps the mesh's look; the first point is selected, as the old one may be gone. */
+function resize(columns: number, rows: number) {
+  const next = { columns: gridSize(columns), rows: gridSize(rows) }
+  if (next.columns === mesh.columns && next.rows === mesh.rows) return
+  point.value = 0
+  emit('update', resampleMesh(mesh, next.columns, next.rows))
+}
+
+/** A point is always selected, as a gradient always has an active stop. */
 const selected = computed(() =>
-  point.value !== null && point.value < mesh.colors.length ? point.value : null
+  point.value !== null && point.value < mesh.colors.length ? point.value : 0
 )
-const selectedColor = computed(() => (selected.value === null ? null : mesh.colors[selected.value]))
+const selectedColor = computed(() => mesh.colors[selected.value])
 
 function pointLabel(index: number) {
   const { column, row } = meshCell(mesh, index)
@@ -68,111 +65,123 @@ function pointLabel(index: number) {
 }
 
 function setColor(color: Color) {
-  if (selected.value !== null) emit('update', withMeshColor(mesh, selected.value, color))
+  emit('update', withMeshColor(mesh, selected.value, color))
 }
 
 /** A typed hex sets the colour and keeps its opacity, as a gradient stop's does. */
 function setHex(hex: string) {
-  if (selectedColor.value) setColor({ ...parseColor(`#${hex}`), a: selectedColor.value.a })
+  setColor({ ...parseColor(`#${hex}`), a: selectedColor.value.a })
 }
 </script>
 
 <template>
-  <div class="flex flex-col gap-3" data-test-id="mesh-fill-picker">
-    <PanelGrid :columns="2">
-      <PanelFieldGroup :label="panels.meshColumns">
-        <AppSelect
+  <div data-test-id="mesh-fill-picker">
+    <!-- As the image picker's framing row: the grid's size, and its one action at the end. -->
+    <div class="mb-2 flex items-center gap-1.5">
+      <div class="w-16 flex-none">
+        <NumberField
           :model-value="mesh.columns"
-          :options="sizes"
-          :label="panels.meshColumns"
+          :min="MESH_GRID_MIN"
+          :max="MESH_GRID_MAX"
+          :aria-label="panels.meshColumns"
           data-test-id="mesh-columns"
-          @update:model-value="resize(Number($event), mesh.rows)"
-        />
-      </PanelFieldGroup>
-      <PanelFieldGroup :label="panels.meshRows">
-        <AppSelect
+          @update:model-value="resize($event, mesh.rows)"
+          @commit="(value: number) => resize(value, mesh.rows)"
+        >
+          <template #icon>
+            <icon-lucide-columns-3 class="size-3" />
+          </template>
+        </NumberField>
+      </div>
+      <div class="w-16 flex-none">
+        <NumberField
           :model-value="mesh.rows"
-          :options="sizes"
-          :label="panels.meshRows"
+          :min="MESH_GRID_MIN"
+          :max="MESH_GRID_MAX"
+          :aria-label="panels.meshRows"
           data-test-id="mesh-rows"
-          @update:model-value="resize(mesh.columns, Number($event))"
-        />
-      </PanelFieldGroup>
-    </PanelGrid>
-
-    <div>
-      <div class="mb-1 flex items-center justify-between">
-        <span class="text-2xs text-muted">{{ panels.meshPoints }}</span>
-        <Tip :label="panels.meshMirrorHandles">
-          <IconButton
-            :label="panels.meshMirrorHandles"
-            :data-active="mirror || undefined"
-            :aria-pressed="mirror"
-            data-test-id="mesh-mirror"
-            @click="mirror = !mirror"
-          >
-            <icon-lucide-flip-horizontal-2 class="size-3" />
-          </IconButton>
-        </Tip>
+          @update:model-value="resize(mesh.columns, $event)"
+          @commit="(value: number) => resize(mesh.columns, value)"
+        >
+          <template #icon>
+            <icon-lucide-rows-3 class="size-3" />
+          </template>
+        </NumberField>
       </div>
-      <!-- The swatches lie as the points do, so the grid reads like the layer. -->
-      <div
-        dir="ltr"
-        class="grid gap-1"
-        :style="{ gridTemplateColumns: `repeat(${mesh.columns}, 1.25rem)` }"
-        data-test-id="mesh-points"
-      >
-        <button
-          v-for="(color, index) in mesh.colors"
-          :key="index"
-          type="button"
-          :class="fillPicker({ active: index === selected }).meshPoint()"
-          :style="{ background: colorCSS(color) }"
-          :aria-label="pointLabel(index)"
-          :aria-pressed="index === selected"
-          :data-active="index === selected || undefined"
-          @click="point = index === selected ? null : index"
-        />
-      </div>
+      <Tip :label="panels.meshMirrorHandles">
+        <IconButton
+          class="ms-auto"
+          :label="panels.meshMirrorHandles"
+          :data-active="mirror || undefined"
+          :aria-pressed="mirror"
+          data-test-id="mesh-mirror"
+          @click="mirror = !mirror"
+        >
+          <icon-lucide-flip-horizontal-2 class="size-3.5" />
+        </IconButton>
+      </Tip>
     </div>
 
-    <div v-if="selected !== null && selectedColor" class="flex flex-col gap-1.5">
-      <PaintField
-        :opacity="selectedColor.a"
-        :opacity-label="panels.opacity"
-        @update:opacity="setColor({ ...selectedColor, a: $event })"
-      >
-        <template #preview>
-          <ColorPicker :color="selectedColor" @update="setColor" />
-        </template>
-        <template #value>
-          <input
-            class="min-w-0 flex-1 border-none bg-transparent font-mono text-2xs text-surface outline-none"
-            :value="colorToHexRaw(selectedColor)"
-            :aria-label="panels.meshPointColor"
-            maxlength="6"
-            @change="setHex(inputValue($event))"
-          />
-        </template>
-      </PaintField>
-      <div class="flex gap-1">
-        <AppButton
-          variant="ghost"
-          size="sm"
+    <!-- As the gradient editor's stops: a heading with the selected one's actions, then the list. -->
+    <div class="mb-1 flex items-center">
+      <span class="text-2xs text-muted">{{ panels.meshPoints }}</span>
+      <span class="ms-auto" />
+      <Tip :label="panels.meshResetPosition">
+        <IconButton
+          :label="panels.meshResetPosition"
           data-test-id="mesh-reset-position"
           @click="emit('update', withMeshPositionReset(mesh, selected))"
         >
-          {{ panels.meshResetPosition }}
-        </AppButton>
-        <AppButton
-          variant="ghost"
-          size="sm"
+          <icon-lucide-locate-fixed class="size-3" />
+        </IconButton>
+      </Tip>
+      <Tip :label="panels.meshResetCurve">
+        <IconButton
+          :label="panels.meshResetCurve"
           data-test-id="mesh-reset-curve"
           @click="emit('update', withMeshCurveReset(mesh, selected))"
         >
-          {{ panels.meshResetCurve }}
-        </AppButton>
-      </div>
+          <icon-lucide-spline class="size-3" />
+        </IconButton>
+      </Tip>
     </div>
+    <!-- The swatches lie as the points do, so the grid reads like the layer. -->
+    <div
+      dir="ltr"
+      class="mb-2 grid gap-1"
+      :style="{ gridTemplateColumns: `repeat(${mesh.columns}, 1.25rem)` }"
+      data-test-id="mesh-points"
+    >
+      <button
+        v-for="(color, index) in mesh.colors"
+        :key="index"
+        type="button"
+        :class="fillPicker({ active: index === selected }).meshPoint()"
+        :style="{ background: colorCSS(color) }"
+        :aria-label="pointLabel(index)"
+        :aria-pressed="index === selected"
+        :data-active="index === selected || undefined"
+        @click="point = index"
+      />
+    </div>
+    <PaintField
+      :opacity="selectedColor.a"
+      :opacity-label="panels.opacity"
+      @update:opacity="setColor({ ...selectedColor, a: $event })"
+    >
+      <!-- As a stop's colour, a point's opens a picker of its own beside this one. -->
+      <template #preview>
+        <ColorPicker :color="selectedColor" @update="setColor" />
+      </template>
+      <template #value>
+        <input
+          class="min-w-0 flex-1 border-none bg-transparent font-mono text-2xs text-surface outline-none"
+          :value="colorToHexRaw(selectedColor)"
+          :aria-label="panels.meshPointColor"
+          maxlength="6"
+          @change="setHex(inputValue($event))"
+        />
+      </template>
+    </PaintField>
   </div>
 </template>
