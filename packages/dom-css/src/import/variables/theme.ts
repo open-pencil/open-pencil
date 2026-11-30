@@ -114,6 +114,8 @@ export class ThemeVariables {
         this.#collectionId
       )
       variable.codeSyntax = { WEB: `var(${property})` }
+      // A plain number, such as a line height of 1.5, stays one, not a length in pixels.
+      if (value.type === 'FLOAT' && value.unit === 'number') variable.unit = 'none'
       this.#byProperty.set(property, variable)
     }
     for (const [property, variable] of this.#byProperty) {
