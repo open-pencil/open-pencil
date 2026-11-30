@@ -48,18 +48,16 @@ struct Overlay {
 pub fn set_maximize_button_bounds(
     window: WebviewWindow,
     bounds: Option<Bounds>,
-) -> Result<(), String> {
-    let parent = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
+) -> tauri::Result<()> {
+    let parent = window.hwnd()?.0 as isize;
     let target = window.clone();
-    window
-        .run_on_main_thread(move || {
-            let state = target.state::<SnapLayouts>();
-            let mut overlay = state.0.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Err(error) = place(&mut overlay, HWND(parent as _), &target, bounds) {
-                eprintln!("[snap-layouts] {error}");
-            }
-        })
-        .map_err(|error| error.to_string())
+    window.run_on_main_thread(move || {
+        let state = target.state::<SnapLayouts>();
+        let mut overlay = state.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Err(error) = place(&mut overlay, HWND(parent as _), &target, bounds) {
+            eprintln!("[snap-layouts] {error}");
+        }
+    })
 }
 
 fn place(

@@ -179,8 +179,19 @@ fn lookup_with(
     }
 }
 
+/// Why the agents or their workspace could not be found, as the chat shows it.
+#[derive(Debug, thiserror::Error, serde_with::SerializeDisplay)]
+pub enum LookupError {
+    #[error("Could not discover local agents.")]
+    Discovering,
+    #[error("Could not find the app data folder: {0}")]
+    DataFolder(tauri::Error),
+    #[error("Could not create the agent workspace: {0}")]
+    Workspace(std::io::Error),
+}
+
 #[tauri::command]
-pub async fn agent_lookup() -> Result<AgentLookup, String> {
+pub async fn agent_lookup() -> Result<AgentLookup, LookupError> {
     tauri::async_runtime::spawn_blocking(|| {
         let current = std::env::var("PATH").unwrap_or_default();
         let search_path = super::path::augment_path(&current, &super::path::candidate_dirs());
@@ -193,21 +204,20 @@ pub async fn agent_lookup() -> Result<AgentLookup, String> {
         )
     })
     .await
-    .map_err(|_| "Could not discover local agents.".to_owned())
+    .map_err(|_| LookupError::Discovering)
 }
 
 /// The folder coding agents start in. Starting them in the home folder lets them read its
 /// project settings (Codex reads `.codex` there) and, sandboxed, write anywhere in it.
 #[tauri::command]
-pub fn agent_workspace(app: tauri::AppHandle) -> Result<String, String> {
+pub fn agent_workspace(app: tauri::AppHandle) -> Result<String, LookupError> {
     use tauri::Manager;
     let dir = app
         .path()
         .app_data_dir()
-        .map_err(|e| format!("Could not find the app data folder: {e}"))?
+        .map_err(LookupError::DataFolder)?
         .join("agent-workspace");
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("Could not create the agent workspace: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(LookupError::Workspace)?;
     Ok(dir.to_string_lossy().into_owned())
 }
 

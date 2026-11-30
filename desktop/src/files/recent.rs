@@ -3,17 +3,17 @@
 use std::io::ErrorKind;
 use std::path::Path;
 
-use crate::menu::update_app_menu;
+use crate::menu::{update_app_menu, MenuError};
 
 #[tauri::command]
-pub fn set_recent_files(app: tauri::AppHandle, paths: Vec<String>) -> Result<(), String> {
+pub fn set_recent_files(app: tauri::AppHandle, paths: Vec<String>) -> Result<(), MenuError> {
     update_app_menu(&app, |inputs| inputs.recent_files = paths)
 }
 
 /// The recent files the system says are gone. A path it cannot look up for another reason, such as
 /// a folder without permission, is not reported, and a slow drive stalls a worker, not the window.
 #[tauri::command]
-pub async fn missing_recent_files(paths: Vec<String>) -> Result<Vec<String>, String> {
+pub async fn missing_recent_files(paths: Vec<String>) -> tauri::Result<Vec<String>> {
     tauri::async_runtime::spawn_blocking(move || {
         paths
             .into_iter()
@@ -21,7 +21,6 @@ pub async fn missing_recent_files(paths: Vec<String>) -> Result<Vec<String>, Str
             .collect()
     })
     .await
-    .map_err(|error| error.to_string())
 }
 
 fn is_missing(path: &Path) -> bool {
