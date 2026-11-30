@@ -1,18 +1,23 @@
+import { getQuery, parseURL } from 'ufo'
+
 import { createEmbedPort, type EmbedHandlers, type EmbedListener, type EmbedPeer } from './port'
 import { frameEvents, frameMethods, pageMethods, type FrameMethods } from './protocol'
 
 /**
- * The origin of the page an OpenPencil frame answers, from the frame's own address: its
- * `embedder` parameter, as the browser writes origins, or null when it names none or names
- * something other than an `http:` or `https:` origin. A path, query, or fragment after the origin
- * is refused rather than dropped, so a typo cannot widen who the frame answers.
+ * The origin of the page an OpenPencil frame answers, from the frame's own address: its last
+ * `embedder` parameter, as the browser writes origins, or null when it names none or names more
+ * than an `http:` or `https:` origin. Credentials, a path, a query, or a fragment after the origin
+ * are refused rather than dropped, so a typo cannot widen who the frame answers.
  */
 export function readEmbedderOrigin(search: string): string | null {
-  const given = new URLSearchParams(search).getAll('embedder').at(-1)
-  if (!given || !URL.canParse(given)) return null
-  const url = new URL(given)
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
-  return given === url.origin || given === `${url.origin}/` ? url.origin : null
+  const value = getQuery(search).embedder
+  const given = Array.isArray(value) ? value.at(-1) : value
+  if (typeof given !== 'string') return null
+  const { protocol, auth, host, pathname, search: query, hash } = parseURL(given)
+  if (protocol !== 'https:' && protocol !== 'http:') return null
+  if (auth || !host || (pathname !== '' && pathname !== '/') || query || hash) return null
+  // Written as the browser writes origins, which is what a message's origin is compared with.
+  return URL.canParse(given) ? new URL(given).origin : null
 }
 
 export type ServeEmbedderOptions = {

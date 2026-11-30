@@ -1,3 +1,5 @@
+import { withQuery } from 'ufo'
+
 import { toError } from '@open-pencil/std/errors'
 
 import {
@@ -133,8 +135,7 @@ export async function embedOpenPencil(
   options: ConnectOptions = {}
 ): Promise<OpenPencilEditor & { iframe: HTMLIFrameElement }> {
   const element = elementOf(target)
-  const address = new URL(url)
-  address.searchParams.set('embedder', location.origin)
+  const address = withQuery(String(url), { embedder: location.origin })
   const iframe = document.createElement('iframe')
   if (element.id) iframe.id = element.id
   iframe.title = 'OpenPencil'
@@ -142,7 +143,7 @@ export async function embedOpenPencil(
   const { contentWindow } = iframe
   if (!contentWindow) throw new Error('The frame is not in a document')
   // Listening before the frame has an address, so its first message is heard.
-  const connecting = connectTo(contentWindow, address.origin, options)
-  iframe.src = address.href
+  const connecting = connectTo(contentWindow, new URL(address).origin, options)
+  iframe.src = address
   return { ...(await connecting), iframe }
 }

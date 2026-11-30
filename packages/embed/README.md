@@ -1,6 +1,6 @@
 # @open-pencil/embed
 
-The messages between an OpenPencil frame and the page around it, for the self-hosted web app and Cloud embeds alike. It depends only on [Valibot](https://valibot.dev) and `@open-pencil/std`.
+The messages between an OpenPencil frame and the page around it, for the self-hosted web app and Cloud embeds alike. It depends only on [Valibot](https://valibot.dev), [ufo](https://github.com/unjs/ufo), and `@open-pencil/std`.
 
 `embedOpenPencil` puts an OpenPencil frame in place of an element, names your page as its `embedder`, and resolves once the frame answers:
 

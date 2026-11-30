@@ -560,6 +560,7 @@
       "version": "0.17.0",
       "dependencies": {
         "@open-pencil/std": "workspace:*",
+        "ufo": "^1.6.4",
         "valibot": "^1.5.0",
       },
       "devDependencies": {

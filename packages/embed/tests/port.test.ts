@@ -16,7 +16,16 @@ describe('readEmbedderOrigin', () => {
     )
   })
 
-  test('refuses a path, query, or fragment after the origin', () => {
+  test('writes the origin as the browser does', () => {
+    expect(readEmbedderOrigin(`?embedder=${encodeURIComponent('HTTPS://Host.Example:443')}`)).toBe(
+      PAGE
+    )
+  })
+
+  test('refuses credentials, a path, query, or fragment after the origin', () => {
+    expect(
+      readEmbedderOrigin(`?embedder=${encodeURIComponent('https://me@host.example')}`)
+    ).toBeNull()
     for (const after of ['/a', '?x=1', '#x']) {
       expect(readEmbedderOrigin(`?embedder=${encodeURIComponent(`${PAGE}${after}`)}`)).toBeNull()
     }
