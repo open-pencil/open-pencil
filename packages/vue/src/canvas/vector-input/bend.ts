@@ -74,7 +74,7 @@ export function resolveBendTargetHandle(
  * takes it away.
  */
 export function handleBendHandleMove(
-  d: Extract<DragState, { type: 'bend-handle' }>,
+  d: DragBend,
   cx: number,
   cy: number,
   event: MouseEvent,
@@ -92,16 +92,28 @@ export function handleBendHandleMove(
   if (d.targetSegmentIndex === null) {
     d.dragSamples = [...d.dragSamples, { x: cx, y: cy }].slice(-3)
   }
-  if (d.targetSegmentIndex === null && d.dragSamples.length >= 3) {
-    const target = resolveBendTargetHandle(nodeEditState, d.vertexIndex, d.dragSamples)
-    if (target) {
-      d.targetSegmentIndex = target.segmentIndex
-      d.targetTangentField = target.tangentField
-    }
-  }
+  if (d.targetSegmentIndex === null && d.dragSamples.length >= 3) pickBendSide(d, nodeEditState)
+  bendTo(d, cx, cy, editor)
+}
+
+type DragBend = Extract<DragState, { type: 'bend-handle' }>
+
+/** Picks the handle the drag pulls from the positions so far, if they point somewhere. */
+function pickBendSide(d: DragBend, nodeEditState: CanvasNodeEditState | null) {
+  const target = resolveBendTargetHandle(nodeEditState, d.vertexIndex, d.dragSamples)
+  if (!target) return
+  d.targetSegmentIndex = target.segmentIndex
+  d.targetTangentField = target.tangentField
+}
+
+/** Sets the picked handle toward the cursor; nothing until the drag has picked one. */
+function bendTo(d: DragBend, cx: number, cy: number, editor: Editor) {
   if (d.targetSegmentIndex === null || d.targetTangentField === null) return
-  const onPoint = Math.hypot(cx - d.startX, cy - d.startY) * zoom < SNAP_THRESHOLD_SCREEN_PX
-  const others = (nodeEditState?.vertices ?? []).filter((_, index) => index !== d.vertexIndex)
+  const onPoint =
+    Math.hypot(cx - d.startX, cy - d.startY) * editor.state.zoom < SNAP_THRESHOLD_SCREEN_PX
+  const others = (editor.getNodeEditState()?.vertices ?? []).filter(
+    (_, index) => index !== d.vertexIndex
+  )
   const tip = onPoint
     ? { point: { x: d.startX, y: d.startY }, guides: [] }
     : placePathPoint({ x: cx, y: cy }, others, editor)
@@ -114,4 +126,15 @@ export function handleBendHandleMove(
     d.targetSegmentIndex,
     d.targetTangentField
   )
+}
+
+/**
+ * Ends a bend that started with fewer moves than picking a side takes, as a quick flick does:
+ * the moves it had pick the side, and the last one sets the handle.
+ */
+export function finishBend(d: DragBend, editor: Editor) {
+  const last = d.dragSamples.at(-1)
+  if (d.lockedMode === null || d.targetSegmentIndex !== null || !last) return
+  pickBendSide(d, editor.getNodeEditState())
+  bendTo(d, last.x, last.y, editor)
 }

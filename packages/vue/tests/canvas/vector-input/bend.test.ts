@@ -135,6 +135,23 @@ describe('bending a point', () => {
     expect(editor.getNodeEditState()?.segments[1].tangentStart).toEqual({ x: 0, y: 1 })
   })
 
+  test('a flick that reaches the start in one move still bends on release', () => {
+    setup(8)
+    const started: { drag: DragState | null } = { drag: null }
+    handleNodeEditDown({ ctrlKey: true } as MouseEvent, 10, 10, editor, (d) => {
+      started.drag = d
+    })
+    const drag = started.drag
+    if (drag?.type !== 'bend-handle') throw new Error('expected a bend')
+    handleBendHandleMove(drag, 10, 11, {} as MouseEvent, editor)
+    handleNodeEditPointerUp(ref(drag), editor)
+    const [into, out] = editor.getNodeEditState()?.segments ?? []
+    expect([into.tangentEnd, out.tangentStart].map(({ x, y }) => [x + 0, y + 0])).toEqual([
+      [0, -1],
+      [0, 1]
+    ])
+  })
+
   test('the handle lines up with the path’s other points', () => {
     setup(1)
     expect(bend([13, 23])).toEqual([
