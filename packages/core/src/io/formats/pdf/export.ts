@@ -2,6 +2,7 @@ import type { PDFDocument } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas'
+import { drawingExport } from '#core/canvas/images/exporting'
 import { withExportPatternTiles } from '#core/canvas/patterns/tiles'
 import { exportBounds, prepareSelectionRenderGraph } from '#core/io/formats/raster/render'
 import { extractExportGraph } from '#core/io/subgraph'
@@ -13,6 +14,8 @@ import type { PDFPageSpec } from './plan'
  * an image: blurs, shadows, noise, and shader fills. Twice the page's own 72 points per inch.
  */
 export const PDF_RASTER_DPI = 144
+const POINTS_PER_INCH = 72
+const PDF_RASTER_PIXELS_PER_POINT = PDF_RASTER_DPI / POINTS_PER_INCH
 
 export interface PDFExportOptions {
   title?: string
@@ -39,7 +42,9 @@ export function renderPagesToPDF(
   const doc = new renderer.ck.PDFDocument(options.title ?? '', 'OpenPencil', PDF_RASTER_DPI)
   try {
     const pages = renderer.withoutTextEdit(() =>
-      specs.flatMap((spec) => drawPage(doc, renderer, graph, spec) ?? [])
+      drawingExport(renderer.images, null, () =>
+        specs.flatMap((spec) => drawPage(doc, renderer, graph, spec) ?? [])
+      )
     )
     if (pages.length === 0) {
       doc.abort()
@@ -78,8 +83,11 @@ function drawPage(
   const canvas = doc.beginPage(width, height)
   if (!canvas) throw new Error('The PDF document was closed before its pages were drawn')
   canvas.translate(-bounds.minX, -bounds.minY)
+  const target = { canvas, rasterPixelsPerDeviceUnit: PDF_RASTER_PIXELS_PER_POINT }
   withExportPatternTiles(renderer, exportGraph, () =>
-    renderer.renderSceneToCanvas(canvas, exportGraph, pageId)
+    drawingExport(renderer.images, target, () =>
+      renderer.renderSceneToCanvas(canvas, exportGraph, pageId)
+    )
   )
   doc.endPage()
   return { label: spec.label, width, height }

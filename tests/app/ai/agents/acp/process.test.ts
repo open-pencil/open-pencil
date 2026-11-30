@@ -48,12 +48,13 @@ describe('Tauri process helpers', () => {
     await process.child.kill()
 
     expect(calls.map((call) => call.cmd)).toEqual([
+      'host_process_env',
       'plugin:shell|spawn',
       'plugin:shell|stdin_write',
       'plugin:shell|kill'
     ])
-    expect(calls[1]?.args).toEqual({ pid: 42, buffer: [4, 5] })
-    expect(calls[2]?.args).toEqual({ cmd: 'killChild', pid: 42 })
+    expect(calls[2]?.args).toEqual({ pid: 42, buffer: [4, 5] })
+    expect(calls[3]?.args).toEqual({ cmd: 'killChild', pid: 42 })
   })
 
   test('starts Windows ACP command shims through their cmd scope entry, skipping the workspace', async () => {

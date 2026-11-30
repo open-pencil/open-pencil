@@ -1,3 +1,5 @@
+import { invoke } from '@tauri-apps/api/core'
+
 /**
  * Resolve a CLI invocation into the form the Tauri process spawner can launch
  * on the current platform.
@@ -53,4 +55,14 @@ export function resolveScopedCommand(
  */
 export function platformCommandEnv(userAgent: string = detectUserAgent()): Record<string, string> {
   return userAgent.includes('Windows') ? { NoDefaultCurrentDirectoryInExePath: '1' } : {}
+}
+
+/**
+ * What a host program needs changed in the app's environment, from the desktop shell. It is
+ * empty except in the Linux AppImage, whose launcher points `LD_LIBRARY_PATH` and other search
+ * paths at its bundled libraries, which host programs fail to load (issue #2250). Spread it
+ * first so a caller's own values, such as `PATH` from a lookup, win.
+ */
+export async function hostProcessEnv(): Promise<Record<string, string>> {
+  return (await invoke<Record<string, string> | null>('host_process_env')) ?? {}
 }

@@ -5,7 +5,7 @@ import { createDeferred } from '@open-pencil/std/async'
 import { MINUTE_MS } from '@open-pencil/std/timing'
 
 import { resolveSpawnTarget } from '@/app/ai/agents/setup/discovery'
-import { platformCommandEnv, resolveScopedCommand } from '@/app/tauri/command'
+import { hostProcessEnv, platformCommandEnv, resolveScopedCommand } from '@/app/tauri/command'
 
 /** Long enough to sign in from a fresh browser, short enough not to leave a login waiting. */
 const SIGN_IN_TIMEOUT_MS = 5 * MINUTE_MS
@@ -52,7 +52,11 @@ export async function startTerminalSignIn(
   const { searchPath } = await resolveSpawnTarget(agent)
   const resolved = resolveScopedCommand(signInScope(agent), agent.command, args)
   const command = Command.create(resolved.command, resolved.args, {
-    env: { ...platformCommandEnv(), ...(searchPath ? { PATH: searchPath } : {}) }
+    env: {
+      ...(await hostProcessEnv()),
+      ...platformCommandEnv(),
+      ...(searchPath ? { PATH: searchPath } : {})
+    }
   })
   const finished = createDeferred<undefined>()
   let closed = false
