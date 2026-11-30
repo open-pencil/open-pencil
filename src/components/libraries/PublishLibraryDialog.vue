@@ -9,6 +9,7 @@ import {
 } from '@open-pencil/core/library'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { followWorkspaceLibraries } from '@/app/cloud/libraries'
 import { useEditorStore } from '@/app/editor/active-store'
 import { publishLibraryDialogOpen, useLibraryService } from '@/app/libraries'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -43,6 +44,14 @@ const changeLabels = computed(() => ({
   removed: libraryMessages.value.libraryChangeRemoved
 }))
 const publication = computed(() => readSourceLibraryPublication(editor.graph))
+const destinationLabel = computed(
+  () =>
+    ({
+      local: libraryMessages.value.localLibraries,
+      storage: libraryMessages.value.storageLibraries,
+      cloud: libraryMessages.value.workspaceLibraries
+    })[service.catalogSource]
+)
 const visibleChanges = computed(() => {
   const normalized = query.value.trim().toLowerCase()
   return normalized
@@ -58,6 +67,8 @@ const selectionState = computed<boolean | 'indeterminate'>(() => {
 
 watch(publishLibraryDialogOpen, async (open) => {
   if (!open) return
+  // Publishing to a workspace goes to the document open now, whichever tab chose Workspace.
+  followWorkspaceLibraries(editor, service)
   error.value = ''
   query.value = ''
   loading.value = true
@@ -158,11 +169,7 @@ async function publish() {
         class="flex items-center justify-between rounded-lg border border-border bg-input px-3 py-2 text-xs"
       >
         <span class="text-muted">{{ libraryMessages.libraryDestination }}</span>
-        <span>{{
-          service.catalogSource === 'storage'
-            ? libraryMessages.storageLibraries
-            : libraryMessages.localLibraries
-        }}</span>
+        <span>{{ destinationLabel }}</span>
       </div>
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
         <div class="flex items-center gap-2 border-b border-border px-3 py-2 text-xs font-medium">

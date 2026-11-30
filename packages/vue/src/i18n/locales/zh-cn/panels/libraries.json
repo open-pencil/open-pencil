@@ -57,7 +57,9 @@
   "cancel": "取消",
   "localLibraries": "本地",
   "storageLibraries": "存储",
+  "workspaceLibraries": "工作区",
   "storageNotConfigured": "存储未配置",
   "storageLibrariesUnavailable": "该存储提供商不支持库",
+  "workspaceLibrariesUnavailable": "打开 Cloud 工作区中的文档以使用其库",
   "preferLibrary": "优先使用此库"
 }

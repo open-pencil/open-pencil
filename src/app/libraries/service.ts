@@ -92,14 +92,15 @@ export class LibraryService implements ComponentCatalog {
     return this.#routedCatalog?.source ?? 'local'
   }
 
-  useLocalCatalog(): void {
+  /** Reads this browser's libraries; `remember` keeps that as the person's choice of source. */
+  useLocalCatalog({ remember = true }: { remember?: boolean } = {}): void {
     this.#routedCatalog?.useLocal()
-    writeLibraryCatalogSource('local')
+    if (remember) writeLibraryCatalogSource('local')
   }
 
-  useStorageCatalog(catalog: LibraryCatalog): void {
-    this.#routedCatalog?.useStorage(catalog)
-    writeLibraryCatalogSource('storage')
+  useRemoteCatalog(source: Exclude<LibraryCatalogSource, 'local'>, catalog: LibraryCatalog): void {
+    this.#routedCatalog?.useRemote(source, catalog)
+    writeLibraryCatalogSource(source)
   }
 
   get summaries() {

@@ -16,6 +16,7 @@ import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import { focusStyles } from '@open-pencil/theme'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { followWorkspaceLibraries } from '@/app/cloud/libraries'
 import { useEditorStore } from '@/app/editor/active-store'
 import { useLibraryService } from '@/app/libraries'
 import { openExternalLink } from '@/app/shell/ui'
@@ -222,6 +223,7 @@ watch(selectedAsset, (asset) => {
 })
 
 onMounted(() => {
+  followWorkspaceLibraries(editor, libraryService)
   void libraryService.refresh(editor)
 })
 
