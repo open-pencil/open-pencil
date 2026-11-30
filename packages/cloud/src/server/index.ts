@@ -173,6 +173,7 @@ export {
   createDocumentService,
   DocumentConflictError,
   DocumentForbiddenError,
+  DocumentInTrashError,
   DocumentNotFoundError,
   resolveDocumentAccess,
   UploadInvalidError,

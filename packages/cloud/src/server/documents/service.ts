@@ -13,7 +13,11 @@ import {
   canEditDocument,
   resolveDocumentAccess
 } from '#cloud/server/documents/access'
-import { DocumentForbiddenError, DocumentNotFoundError } from '#cloud/server/documents/errors'
+import {
+  DocumentForbiddenError,
+  DocumentInTrashError,
+  DocumentNotFoundError
+} from '#cloud/server/documents/errors'
 import {
   createDocumentImages,
   currentImageUsage,
@@ -55,6 +59,26 @@ export type DocumentServiceOptions = {
   trash?: DocumentTrashOptions
   /** Where cleanup the service runs itself, such as of expired uploads, reports a failure. */
   reportError?: CloudErrorReporter
+}
+
+/**
+ * Whether a document already holds the id a create asks for and lives in its workspace, so the
+ * create returns it. One in Trash there, disabled, or in another workspace refuses the create.
+ */
+async function holdsDocumentId(
+  database: Kysely<CloudDatabase>,
+  workspaceId: string,
+  documentId: string
+): Promise<boolean> {
+  const taken = await database
+    .selectFrom('document')
+    .select(['workspaceId', 'deletedAt', 'disabledAt'])
+    .where('id', '=', documentId)
+    .executeTakeFirst()
+  if (!taken) return false
+  if (taken.workspaceId !== workspaceId || taken.disabledAt) throw new DocumentForbiddenError()
+  if (taken.deletedAt) throw new DocumentInTrashError()
+  return true
 }
 
 export function createDocumentService(
@@ -242,20 +266,33 @@ export function createDocumentService(
       const role = await workspaceRole(database, userId, workspaceId)
       if (!role) throw new DocumentNotFoundError()
       if (!workspaceRoleCan(role, { document: ['create'] })) throw new DocumentForbiddenError()
+      const created = async (documentId: string) => {
+        const document = await findDocument(database, userId, documentId)
+        if (!document) throw new DocumentNotFoundError()
+        return document
+      }
+      // An editor names the document it first saves, so a taken id is that editor asking again:
+      // the document is its own if it lives in this workspace, and in Trash it takes no saves.
+      // This comes before the allowance, which limits new documents only.
+      if (input.id && (await holdsDocumentId(database, workspaceId, input.id))) {
+        return created(input.id)
+      }
       if (await storageLimitReached(database, options.policy, { workspaceId })) {
         throw new StorageQuotaExceededError('The owner holds their whole storage allowance')
       }
       const documentId = input.id ?? crypto.randomUUID()
-      await insertDocument(database, {
+      const inserted = await insertDocument(database, {
         id: documentId,
         workspaceId,
         name: input.name,
         kind: input.kind,
         createdBy: userId
       })
-      const document = await findDocument(database, userId, documentId)
-      if (!document) throw new DocumentNotFoundError()
-      return document
+      // Another create for the same id can land between the check above and this one.
+      if (!inserted && !(await holdsDocumentId(database, workspaceId, documentId))) {
+        throw new DocumentNotFoundError()
+      }
+      return created(documentId)
     },
     /** Saving: uploads of revisions and their images, and committing them. */
     ...uploads
