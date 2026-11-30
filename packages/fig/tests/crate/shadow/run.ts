@@ -15,7 +15,7 @@ import type { ShadowResult } from './preload'
 
 const resultSchema = v.array(
   v.object({
-    kind: v.picklist(['page', 'component', 'instance']),
+    kind: v.picklist(['page', 'component', 'instance', 'variables']),
     id: v.string(),
     at: v.string(),
     outcome: v.picklist(['same', 'different', 'skipped']),
@@ -31,6 +31,10 @@ const tests = Bun.spawn(
   [
     'bun',
     'test',
+    // The comparisons run in each test's afterEach, which Bun counts towards the test's time, so
+    // a test near its timeout would fail only because it is shadowed.
+    '--timeout',
+    '60000',
     '--preload',
     './tests/crate/shadow/preload.ts',
     ...(paths.length ? paths : ['tests'])
