@@ -460,3 +460,38 @@ test('keeps a split face’s subsets in its rules’ order, whichever loads firs
   await manager.addFaceShard(family, 'Regular', second, 1)
   expect(manager.shardData(family, 'Regular')).toEqual([second, third])
 })
+
+test('keeps the subsets a later page loads again in that page’s order', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Shard Order Again'
+  const own = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const b = await Bun.file(join(FIXTURES, 'fonts', 'InterRegular-Faces.ttf')).arrayBuffer()
+  const c = await Bun.file(join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')).arrayBuffer()
+  await manager.markLoaded(family, 'Regular', own)
+  await manager.addFaceShard(family, 'Regular', b, 1)
+  await manager.addFaceShard(family, 'Regular', c, 2)
+  // Another page loads the same files, as copies, with the rules the other way round.
+  await manager.addFaceShard(family, 'Regular', b.slice(0), 2)
+  await manager.addFaceShard(family, 'Regular', c.slice(0), 1)
+  expect(manager.shardData(family, 'Regular')).toEqual([c, b])
+})
+
+test('keeps a file an earlier page replaced as a subset once a later page pushes it behind', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Pushed Again'
+  const latin = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const arabic = await Bun.file(
+    join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')
+  ).arrayBuffer()
+  // One page loads the Arabic file, and another the Latin one in its place.
+  await manager.markLoaded(family, 'Regular', arabic)
+  await manager.markLoaded(family, 'Regular', latin)
+  // A third splits the face into both, its Arabic file loading first, though its rule is second.
+  await manager.markLoaded(family, 'Regular', arabic.slice(0))
+  await manager.markLoadedAhead(family, 'Regular', latin.slice(0), 1)
+  expect(manager.loadedData(family, 'Regular')?.byteLength).toBe(latin.byteLength)
+  expect((await manager.loadFont(family, 'Medium'))?.byteLength).toBe(latin.byteLength)
+  expect(manager.shardData(family, 'Medium').map((file) => file.byteLength)).toContain(
+    arabic.byteLength
+  )
+})

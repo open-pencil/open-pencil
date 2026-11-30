@@ -716,22 +716,23 @@ export class FontManager {
     behind: number
   ): Promise<void> {
     const previous = this.loadedFamilies.get(`${family}|${style}`)
-    // The faces that had already replaced it, which keep it out of their own files.
-    const replacedBefore = new Set(
-      [...this.replacedFileData].flatMap(([key, files]) =>
-        previous && files.has(previous) ? [key] : []
-      )
-    )
+    const drew = new Map(this.loadedFamilies)
     await this.markLoaded(family, style, data)
     if (!previous) return
-    this.shardOrder.set(previous, behind)
+    const own = this.loadedFamilies.get(`${family}|${style}`)
     // The face, and the weights drawn from its file that took the new file in its place now, keep
-    // it as one of their subsets, in its rule's place.
+    // the file pushed behind as one of their subsets, in its rule's place: the file each keeps,
+    // which may be an equal one an earlier page loaded. Faces this left alone keep what they
+    // replaced before.
     for (const [key, replaced] of this.replacedFileData) {
-      if (!key.startsWith(`${family}|`) || replacedBefore.has(key) || !replaced.has(previous))
-        continue
-      replaced.delete(previous)
-      this.sortShards(key)
+      const moved = this.loadedFamilies.get(key) === own && drew.get(key) !== own
+      if (!key.startsWith(`${family}|`) || !moved) continue
+      for (const file of replaced) {
+        if (!sameFontFile(file, previous)) continue
+        replaced.delete(file)
+        this.shardOrder.set(file, behind)
+        this.sortShards(key)
+      }
     }
   }
 
@@ -752,15 +753,19 @@ export class FontManager {
     data: ArrayBuffer,
     order?: number
   ): Promise<void> {
-    if (order !== undefined) this.shardOrder.set(data, order)
-    this.registerSupplemental(family, style, data, 'registered')
-    this.sortShards(`${family}|${style}`)
+    // The file each face keeps, which may be an equal one an earlier page loaded, takes this
+    // page's place for it.
+    const add = (faceStyle: string) => {
+      const kept = this.registerSupplemental(family, faceStyle, data, 'registered')
+      if (order !== undefined) this.shardOrder.set(kept, order)
+      this.sortShards(`${family}|${faceStyle}`)
+    }
+    add(style)
     // The weights drawn from this face's file draw what it lacks from the same subsets.
     const file = this.loadedFamilies.get(`${family}|${style}`)
     for (const key of this.inferredFaces) {
       if (!key.startsWith(`${family}|`) || !file || this.loadedFamilies.get(key) !== file) continue
-      this.registerSupplemental(family, key.slice(family.length + 1), data, 'registered')
-      this.sortShards(key)
+      add(key.slice(family.length + 1))
     }
     await loadHarfBuzz()
   }
