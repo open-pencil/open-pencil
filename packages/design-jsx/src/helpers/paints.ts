@@ -13,6 +13,13 @@ import {
   IDENTITY_GRADIENT_TRANSFORM,
   type GradientTransformRows
 } from '@open-pencil/scene-graph/gradient'
+import {
+  createMeshPaint,
+  meshGradientSchema,
+  uniformMesh,
+  type MeshGradient,
+  type MeshPoint
+} from '@open-pencil/scene-graph/mesh'
 import { paintTransformSchema } from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import {
@@ -161,6 +168,94 @@ export function shader(
     visible: options.visible ?? true,
     blendMode: options.blendMode,
     shader: parsed
+  }
+}
+
+/** A paint that draws a mesh gradient, carrying its mesh until the layer it fills stores it. */
+export interface MeshFill extends Fill {
+  mesh: MeshGradient
+}
+
+/** Whether a paint value came from {@link mesh}. */
+export function isMeshFill(value: Fill): value is MeshFill {
+  return 'mesh' in value
+}
+
+/** A point of a mesh in the layer's unit square, or an offset of a handle from its point. */
+export type MeshVector = readonly [number, number]
+
+export interface MeshInput {
+  columns: number
+  rows: number
+  /** A colour per point, row by row from the top left. */
+  colors: PaintColor[]
+  /**
+   * Where each point sits, row by row; a uniform grid when left out. A point is its position, or
+   * its position with handles towards its neighbours; a missing handle is automatic.
+   */
+  points?: (
+    | MeshVector
+    | {
+        position: MeshVector
+        left?: MeshVector
+        right?: MeshVector
+        top?: MeshVector
+        bottom?: MeshVector
+      }
+  )[]
+}
+
+const meshVectorSchema = v.pipe(
+  v.tuple([v.number(), v.number()]),
+  v.transform(([x, y]) => ({ x, y }))
+)
+
+const meshPointInputSchema = v.union([
+  v.pipe(
+    meshVectorSchema,
+    v.transform((position): MeshPoint => ({ position }))
+  ),
+  v.object({
+    position: meshVectorSchema,
+    left: v.optional(meshVectorSchema),
+    right: v.optional(meshVectorSchema),
+    top: v.optional(meshVectorSchema),
+    bottom: v.optional(meshVectorSchema)
+  })
+])
+
+const meshInputSchema = v.pipe(
+  v.object({
+    columns: v.number(),
+    rows: v.number(),
+    colors: v.array(colorSchema),
+    points: v.optional(v.array(meshPointInputSchema))
+  }),
+  v.transform(({ columns, rows, colors, points }) => {
+    const parsed = colors.map(toColor)
+    const grid = uniformMesh(columns, rows, (column, row) => parsed[row * columns + column])
+    return { ...grid, colors: parsed, points: points ?? grid.points }
+  }),
+  meshGradientSchema
+)
+
+/**
+ * A paint that draws a mesh gradient: a grid of points, each with a colour, such as
+ * `mesh({ columns: 2, rows: 2, colors: ['#f97316', '#8b5cf6', '#facc15', '#06b6d4'] })`.
+ */
+export function mesh(input: MeshInput, options: SolidPaintOptions = {}): MeshFill {
+  const parsed = parseScriptInput(
+    "mesh() expects { columns, rows, colors } with a colour per point, such as { columns: 2, rows: 2, colors: ['#f97316', '#8b5cf6', '#facc15', '#06b6d4'] }",
+    meshInputSchema,
+    input
+  )
+  const { paint } = createMeshPaint(parsed)
+  return {
+    ...paint,
+    opacity: options.opacity ?? 1,
+    visible: options.visible ?? true,
+    blendMode: options.blendMode,
+    mesh: parsed
   }
 }
 

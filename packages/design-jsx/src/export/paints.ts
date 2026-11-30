@@ -4,12 +4,19 @@ import {
   gradientTransformRows,
   isIdentityGradientTransform
 } from '@open-pencil/scene-graph/gradient'
+import {
+  MESH_SIDES,
+  meshOfPaint,
+  uniformMesh,
+  type MeshGradient
+} from '@open-pencil/scene-graph/mesh'
 import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { STROKE_ALIGN, STROKE_CAP, STROKE_JOIN } from '../enums'
+import type { MeshInput, MeshVector } from '../helpers/paints'
 import { formatColor, formatShadow } from './helpers'
 import { helperCall, plainValue, type HelperCall, type JSXProp, type JSXValue } from './value'
 
@@ -18,6 +25,37 @@ const GRADIENT_HELPERS: Partial<Record<Fill['type'], string>> = {
   GRADIENT_RADIAL: 'radialGradient',
   GRADIENT_ANGULAR: 'angularGradient',
   GRADIENT_DIAMOND: 'diamondGradient'
+}
+
+/** A mesh as {@link mesh} takes it: points as tuples, a uniform grid's left out. */
+function meshInput(gradient: MeshGradient): MeshInput {
+  const uniform = uniformMesh(gradient.columns, gradient.rows, () => gradient.colors[0])
+  const tuple = (vector: { x: number; y: number }): MeshVector => [vector.x, vector.y]
+  const isUniform = gradient.points.every(
+    (point, index) =>
+      MESH_SIDES.every((side) => point[side] === undefined) &&
+      point.position.x === uniform.points[index].position.x &&
+      point.position.y === uniform.points[index].position.y
+  )
+  return {
+    columns: gradient.columns,
+    rows: gradient.rows,
+    colors: gradient.colors.map((color) => formatColor(color, color.a)),
+    ...(isUniform
+      ? {}
+      : {
+          points: gradient.points.map((point) => {
+            const handles = MESH_SIDES.filter((side) => point[side] !== undefined)
+            if (handles.length === 0) return tuple(point.position)
+            return {
+              position: tuple(point.position),
+              ...Object.fromEntries(
+                handles.map((side) => [side, tuple(point[side] ?? { x: 0, y: 0 })])
+              )
+            }
+          })
+        })
+  }
 }
 
 function isIdentity(transform: GradientTransform | undefined): boolean {
@@ -50,6 +88,18 @@ function fillValue(fill: Fill, node: SceneNode): JSXValue {
     return helperCall(
       'shader',
       plainValue(Object.keys(rest).length === 0 ? components : shader.preset),
+      options({
+        opacity: fill.opacity === 1 ? undefined : fill.opacity,
+        visible,
+        blendMode: blendMode(fill.blendMode)
+      })
+    )
+  }
+  const mesh = meshOfPaint(node, fill)
+  if (mesh) {
+    return helperCall(
+      'mesh',
+      plainValue(meshInput(mesh.mesh)),
       options({
         opacity: fill.opacity === 1 ? undefined : fill.opacity,
         visible,

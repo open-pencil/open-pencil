@@ -16,6 +16,7 @@ import {
   parseCounterAxisAlign,
   parsePrimaryAxisAlign
 } from '@open-pencil/scene-graph/layout'
+import { withMeshPaints, type MeshPaint } from '@open-pencil/scene-graph/mesh'
 import type { Color, Size } from '@open-pencil/scene-graph/primitives'
 import { withShaderPaints, type ShaderPaint } from '@open-pencil/scene-graph/shaders'
 import type { JSONObject } from '@open-pencil/std/json'
@@ -30,7 +31,7 @@ import {
   TEXT_DECORATION,
   TEXT_DIRECTION
 } from '../enums'
-import { isShaderFill } from '../helpers/paints'
+import { isMeshFill, isShaderFill } from '../helpers/paints'
 import {
   gridLineValueSchema,
   gridSpanValueSchema,
@@ -179,8 +180,14 @@ function setFills(
   profile: ColorProfile
 ): void {
   const shaders: ShaderPaint[] = []
+  const meshes: MeshPaint[] = []
   const fills = values.map((value) => {
     const fill = fillFromValue(value, profile)
+    if (isMeshFill(fill)) {
+      const { mesh, ...paint } = fill
+      if (paint.imageHash) meshes.push({ image: paint.imageHash, mesh })
+      return paint
+    }
     if (!isShaderFill(fill)) return fill
     const { shader, ...paint } = fill
     if (paint.imageHash) shaders.push({ image: paint.imageHash, preset: shader })
@@ -190,6 +197,8 @@ function setFills(
   o.fills = fills
   if (shaders.length > 0)
     o.pluginData = withShaderPaints({ pluginData: o.pluginData ?? [] }, fills, shaders)
+  if (meshes.length > 0)
+    o.pluginData = withMeshPaints({ pluginData: o.pluginData ?? [] }, fills, meshes)
 }
 
 function applyFillOverride(
