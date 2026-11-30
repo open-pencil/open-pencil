@@ -1,0 +1,3 @@
+- Draw a layer and its children through a Shader effect, a filter from the `shaders` library such as a distortion, a blur, or a colour adjustment, from the Effects section. The canvas, DOM/CSS exports, and preview show the frame the filter last drew, and `.fig` files and the Figma clipboard keep that frame for Figma and the effect for OpenPencil.
+- Drag a shader's points, sizes, and angles on the canvas while its controls are open.
+- Plugin API scripts list and import shaders with `figma.listAvailableShaders()` and `figma.importShaderById()`, and read and set `SHADER` paints and effects: OpenPencil's own as `openpencil.<Type>`, and Figma's shaders a document holds by their Figma ids, with Figma's validation messages.
