@@ -307,10 +307,9 @@ describe('collaboration relay rooms', () => {
   function memoryLoads(begun: number | null = null) {
     const marks = new Map<string, number>()
     const record: RoomLoadRecord = {
+      unheld: async (roomId) => marks.get(roomId) ?? begun ?? 0,
       async begin(roomId) {
-        const earlier = marks.get(roomId) ?? begun ?? 0
-        marks.set(roomId, earlier + 1)
-        return earlier
+        marks.set(roomId, (marks.get(roomId) ?? begun ?? 0) + 1)
       },
       async held(roomId) {
         marks.delete(roomId)

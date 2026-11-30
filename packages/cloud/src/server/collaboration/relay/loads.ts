@@ -5,8 +5,10 @@
  * refused instead of loaded once more for every reconnect.
  */
 export type RoomLoadRecord = {
-  /** Marks a load of the room as begun; how many loads before it began and never held. */
-  begin(roomId: string): Promise<number>
+  /** How many loads of the room began and never held. */
+  unheld(roomId: string): Promise<number>
+  /** Marks a load of the room as begun, before the relay reads the room. */
+  begin(roomId: string): Promise<void>
   /** Clears the room's marks once a load held: the relay went on to handle the room. */
   held(roomId: string): Promise<void>
   /**
@@ -36,7 +38,9 @@ export async function beginRoomLoad(
   roomId: string
 ): Promise<boolean> {
   if (!record) return false
-  const unheld = await record.begin(roomId)
+  // A refused load marks nothing, so refusing a room does not keep its marks from lapsing.
+  const unheld = await record.unheld(roomId)
   if (unheld >= UNHELD_LOADS_REFUSED) throw new RoomLoadRefusedError(roomId, unheld)
+  await record.begin(roomId)
   return true
 }

@@ -21,21 +21,23 @@ export function durableRoomLoads(
 ): RoomLoadRecord {
   async function current(roomId: string) {
     const marks = await storage.get<Marks>(key(roomId))
-    return marks && now() - marks.at < ROOM_LOAD_MARK_MS ? marks.begun : 0
+    return marks && now() - marks.at < ROOM_LOAD_MARK_MS ? marks : null
   }
   return {
+    unheld: async (roomId) => (await current(roomId))?.begun ?? 0,
     async begin(roomId) {
-      const earlier = await current(roomId)
-      await storage.put<Marks>(key(roomId), { begun: earlier + 1, at: now() })
+      const begun = ((await current(roomId))?.begun ?? 0) + 1
+      await storage.put<Marks>(key(roomId), { begun, at: now() })
       await storage.sync()
-      return earlier
     },
     async held(roomId) {
       await storage.delete(key(roomId))
     },
     async failed(roomId) {
-      const begun = await current(roomId)
-      if (begun > 1) await storage.put<Marks>(key(roomId), { begun: begun - 1, at: now() })
+      // The marks left keep the time they lapse from.
+      const marks = await current(roomId)
+      if (marks && marks.begun > 1)
+        await storage.put<Marks>(key(roomId), { ...marks, begun: marks.begun - 1 })
       else await storage.delete(key(roomId))
     }
   }
