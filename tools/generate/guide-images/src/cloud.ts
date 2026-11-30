@@ -327,7 +327,10 @@ async function fill(context: BrowserContext, alex: APIRequestContext, workspace:
       (document) => document.workspaceId === workspace.id && document.name === name
     )
     if (inTrash) continue
-    const document = await createDocument(alex, workspace, name)
+    // One a failed run made but didn't delete is reused rather than joined by another.
+    const document =
+      existing.find((listed) => listed.name === name) ??
+      (await createDocument(alex, workspace, name))
     await succeeded(await alex.delete(`/api/documents/${document.id}`))
   }
 }
