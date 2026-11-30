@@ -1,3 +1,5 @@
+import { filename } from 'pathe/utils'
+
 import {
   compileTailwindCSS,
   htmlToDesignDocument,
@@ -28,6 +30,7 @@ import { faceStyleName } from '#core/text/font/names'
 import { createMarkedComponents } from './components'
 import { registerFallbackFont, registerLayerFonts, resolvePageFontFamilies } from './fonts'
 import { HTML_IMPORT_VIEWPORT, sceneGraphFromStyledHTML } from './layers'
+import { htmlImportPageName } from './naming'
 import { pageFaceFiles } from './page-fonts'
 
 export interface ReadHTMLOptions {
@@ -35,6 +38,7 @@ export interface ReadHTMLOptions {
   cssText?: string
   /** Tailwind utility candidates compiled into the stylesheet, as the page's classes use. */
   tailwind?: readonly string[]
+  /** The page the layers land on: the document's name; see {@link htmlImportPageName}. */
   pageName?: string
   /** The page's URL, which its relative URLs resolve against; `file:` URLs are read from disk. */
   baseURL?: string
@@ -213,7 +217,7 @@ export async function readHTMLDocument(
     return { collection, modes: themed }
   }
   const graph = await sceneGraphFromStyledHTML(styled, {
-    pageName: options.pageName,
+    pageName: htmlImportPageName(options.pageName),
     matchIcon: options.matchIcon,
     theme: options.variables && theme(options.variables.collection),
     createComponents: options.components ? createMarkedComponents : undefined,
@@ -238,6 +242,7 @@ export const headlessHTMLReader: IOFormatAdapter<'html'> = {
   support: { readDocument: true },
   async readDocument(input) {
     const { graph } = await readHTMLDocument(new TextDecoder().decode(input.data), {
+      pageName: input.name ? filename(input.name) : undefined,
       readAsset: input.readAsset
         ? async (path) => (await input.readAsset?.(path)) ?? null
         : undefined

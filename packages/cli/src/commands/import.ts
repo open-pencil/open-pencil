@@ -29,7 +29,7 @@ interface ImportArgs {
   cssText?: string
   tailwind?: string
   tailwindFile?: string
-  pageName: string
+  pageName?: string
   json?: boolean
   'icon-names': boolean
   variables?: boolean
@@ -132,13 +132,14 @@ function parseModes(modes: string | undefined): ReadHTMLMode[] {
 
 async function importHTML(
   args: ImportArgs,
-  { html, baseURL, webPage }: ImportInput
+  { html, baseURL, webPage, title }: ImportInput
 ): Promise<ReadHTMLResult> {
   return readHTMLDocument(html, {
     baseURL,
     cssText: await cssTextForArgs(args),
     tailwind: await tailwindCandidatesForArgs(args),
-    pageName: args.pageName,
+    // Named after the document, as the app names it, unless --pageName names it.
+    pageName: args.pageName ?? title,
     matchIcon: args['icon-names'] ? createHeadlessIconMatcher() : undefined,
     framed: webPage,
     variables: args.variables || args.modes ? { modes: parseModes(args.modes) } : undefined,
@@ -206,8 +207,9 @@ export default defineCommand({
     },
     pageName: {
       type: 'string',
-      description: 'Scene graph page name (default: DOM/CSS)',
-      default: 'DOM/CSS'
+      description:
+        "Scene graph page name (default: the file's name without its extension, or the web page's title)",
+      required: false
     },
     variables: {
       type: 'boolean',

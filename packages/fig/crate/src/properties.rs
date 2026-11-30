@@ -451,21 +451,23 @@ impl<'a> Properties<'a> {
 
         // Sizes and positions come from the page-wide replay.
         let geometry = self.geometry[at];
-        props.size = geometry.size.map(|[x, y]| Vector { x, y });
-        props.transform = geometry
-            .transform
-            .map(|[m00, m01, m02, m10, m11, m12]| Matrix {
-                m00,
-                m01,
-                m02,
-                m10,
-                m11,
-                m12,
-            });
+        props.set_size(geometry.size.map(|[x, y]| Vector { x, y }));
+        props.set_transform(
+            geometry
+                .transform
+                .map(|[m00, m01, m02, m10, m11, m12]| Matrix {
+                    m00,
+                    m01,
+                    m02,
+                    m10,
+                    m11,
+                    m12,
+                }),
+        );
         // An instance names the component it finally expands, though the file may lack it.
         let guid = expansion.occurrences[at].expands;
         if guid != NO_GUID
-            && let Some(data) = props.symbol_data.as_mut()
+            && let Some(data) = props.symbol_data_mut()
         {
             data.symbol_id = Some(guid_value(guid));
         }

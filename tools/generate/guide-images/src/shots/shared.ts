@@ -3,16 +3,23 @@ import type { Locator, Page } from '@playwright/test'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { boxOf, buildScene, layerBox, showPlain, within, type Keyboard } from '../app.ts'
+import type { CloudSession } from '../cloud.ts'
 import { inside, type Callout, type Picture } from '../compose.ts'
 import { SCENE_RADIUS } from '../scenes.ts'
 
-export interface Shot {
+interface ShotOptions {
   /** The keyboard whose shortcuts the picture shows; the Mac's unless it says. */
   keyboard?: Keyboard
   /** The window, when the picture needs another size than a laptop's. */
   window?: { width: number; height: number }
-  take: (page: Page) => Promise<Picture>
 }
+
+/** A picture of the editor, or, with `cloud`, of the local Cloud server, signed in as Alex. */
+export type Shot = ShotOptions &
+  (
+    | { cloud?: false; take: (page: Page) => Promise<Picture> }
+    | { cloud: true; take: (page: Page, cloud: CloudSession) => Promise<Picture> }
+  )
 
 export const PANEL_RADIUS = 10
 /** Cards shown in pairs, at a size where two fit side by side. */

@@ -1,6 +1,12 @@
 {
   "untitled": "Sem título",
   "individualPadding": "Espaçamento interno individual",
+  "horizontalPadding": "Espaçamento interno horizontal",
+  "verticalPadding": "Espaçamento interno vertical",
+  "topPadding": "Espaçamento interno superior",
+  "rightPadding": "Espaçamento interno direito",
+  "bottomPadding": "Espaçamento interno inferior",
+  "leftPadding": "Espaçamento interno esquerdo",
   "layers": "Camadas",
   "pages": "Páginas",
   "design": "Design",

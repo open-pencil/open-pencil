@@ -16,7 +16,7 @@ fn times_vector(vector: &mut Option<Vector>, factor: f64) {
 }
 
 /// A length given in pixels; one in percent or raw is not a distance.
-fn times_pixels(number: &mut Option<Number>, factor: f64) {
+fn times_pixels(number: Option<&mut Number>, factor: f64) {
     if let Some(number) = number
         && number.units == NumberUnits::Pixels
     {
@@ -24,31 +24,37 @@ fn times_pixels(number: &mut Option<Number>, factor: f64) {
     }
 }
 
+/// A record's length field, by its accessor.
+type Length = fn(&mut NodeChange) -> Option<&mut f64>;
+
 /// Multiplies the distances of one layer by an instance's uniform scale (`scale/layout.ts`),
 /// leaving its size and position to the page-wide replay.
 pub fn scale(props: &mut NodeChange, factor: f64) {
     scale_text(props, factor);
-    for length in [
-        &mut props.stroke_weight,
-        &mut props.corner_radius,
-        &mut props.rectangle_top_left_corner_radius,
-        &mut props.rectangle_top_right_corner_radius,
-        &mut props.rectangle_bottom_left_corner_radius,
-        &mut props.rectangle_bottom_right_corner_radius,
-        &mut props.stack_padding,
-        &mut props.stack_spacing,
-        &mut props.stack_counter_spacing,
-        &mut props.stack_horizontal_padding,
-        &mut props.stack_vertical_padding,
-        &mut props.stack_padding_right,
-        &mut props.stack_padding_bottom,
-    ] {
-        times(length, factor);
+    let lengths: [Length; 13] = [
+        NodeChange::stroke_weight_mut,
+        NodeChange::corner_radius_mut,
+        NodeChange::rectangle_top_left_corner_radius_mut,
+        NodeChange::rectangle_top_right_corner_radius_mut,
+        NodeChange::rectangle_bottom_left_corner_radius_mut,
+        NodeChange::rectangle_bottom_right_corner_radius_mut,
+        NodeChange::stack_padding_mut,
+        NodeChange::stack_spacing_mut,
+        NodeChange::stack_counter_spacing_mut,
+        NodeChange::stack_horizontal_padding_mut,
+        NodeChange::stack_vertical_padding_mut,
+        NodeChange::stack_padding_right_mut,
+        NodeChange::stack_padding_bottom_mut,
+    ];
+    for length in lengths {
+        if let Some(length) = length(props) {
+            *length *= factor;
+        }
     }
-    for dash in props.dash_pattern.iter_mut().flatten() {
+    for dash in props.dash_pattern_mut().into_iter().flatten() {
         *dash *= factor;
     }
-    for effect in props.effects.iter_mut().flatten() {
+    for effect in props.effects_mut().into_iter().flatten() {
         times_vector(&mut effect.offset, factor);
         times(&mut effect.radius, factor);
         times(&mut effect.spread, factor);
@@ -57,17 +63,18 @@ pub fn scale(props: &mut NodeChange, factor: f64) {
 
 /// Positional text data, not font identity or glyph outlines (`scaleTextLayout`).
 fn scale_text(props: &mut NodeChange, factor: f64) {
-    times(&mut props.font_size, factor);
-    times_pixels(&mut props.line_height, factor);
-    times_pixels(&mut props.letter_spacing, factor);
+    if let Some(size) = props.font_size_mut() {
+        *size *= factor;
+    }
+    times_pixels(props.line_height_mut(), factor);
+    times_pixels(props.letter_spacing_mut(), factor);
     let ranges = props
-        .text_data
-        .as_deref_mut()
+        .text_data_mut()
         .and_then(|text| text.style_override_table.as_mut());
     for range in ranges.into_iter().flatten() {
         scale_text(range, factor);
     }
-    let Some(derived) = props.derived_text_data.as_deref_mut() else {
+    let Some(derived) = props.derived_text_data_mut() else {
         return;
     };
     times_vector(&mut derived.layout_size, factor);
