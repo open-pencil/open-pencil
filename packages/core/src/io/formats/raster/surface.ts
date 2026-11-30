@@ -3,6 +3,7 @@ import type { ColorProfile, SceneGraph } from '@open-pencil/scene-graph'
 import Matrix from '@open-pencil/scene-graph/matrix'
 
 import type { SkiaRenderer } from '#core/canvas'
+import { drawingExport } from '#core/canvas/images/exporting'
 import type { SupersampledOutput } from '#core/canvas/images/state'
 import { withExportPatternTiles } from '#core/canvas/patterns/tiles'
 import { documentImageInfo, skColorSpace } from '#core/canvas/renderer/colors'
@@ -124,7 +125,9 @@ function drawRaster<T>(
     renderer.images.supersampledOutput =
       renderScale > 1 ? supersampledOutput(canvas, renderScale) : null
     withExportPatternTiles(renderer, graph, () =>
-      renderer.renderSceneToCanvas(canvas, graph, pageId)
+      drawingExport(renderer.images, { canvas, rasterPixelsPerDeviceUnit: 1 }, () =>
+        renderer.renderSceneToCanvas(canvas, graph, pageId)
+      )
     )
     surface.flush()
 

@@ -32,11 +32,7 @@ export interface ShadowResult {
   kind: Kind
   id: string
   at: string
-  /**
-   * `loops` for a read that differs where the reader repairs a component loop, which the crate
-   * does not port yet.
-   */
-  outcome: 'same' | 'different' | 'loops' | 'skipped'
+  outcome: 'same' | 'different' | 'skipped'
   /** For a difference, what differs; for a skipped read, why it could not be compared. */
   detail?: string
   values?: number
@@ -140,31 +136,19 @@ spyOn(readModule, 'createArchiveDocumentReader').mockImplementation((bytes, page
 /** The differences a read's report lists. */
 const REPORTED = 5
 
-/** A read, and the layers its loop repair changed: instances left out and records dropped. */
-interface ReaderRead {
-  read: InstanceOccurrence
-  repaired: ReadonlySet<string>
-}
-
 /**
  * The read as the TypeScript reader makes it of the file both readers are given: the one read, or
  * one holding the records read, so records that do not survive encoding read the same in both.
  */
-function readerRead(file: Uint8Array, kind: Kind, id: string): ReaderRead {
+function readerRead(file: Uint8Array, kind: Kind, id: string): InstanceOccurrence {
   const { reader } = read.createArchiveDocumentReader(new Uint8Array(file).buffer, new Set())
-  const leftOut: string[] = []
-  const options = {
-    ...LENIENT,
-    onCyclicComponent: ({ instanceId }: { instanceId: string }) => void leftOut.push(instanceId)
-  }
   const reads: Record<Kind, () => InstanceOccurrence> = {
-    page: () => reader.selectPages(new Set([id])).readPage(id, options),
-    component: () => reader.readComponent(id, options),
+    page: () => reader.selectPages(new Set([id])).readPage(id, LENIENT),
+    component: () => reader.readComponent(id, LENIENT),
     instance: () =>
-      interpret.createOccurrenceInterpreter(reader.sourceRecords).instance(id, options)
+      interpret.createOccurrenceInterpreter(reader.sourceRecords).instance(id, LENIENT)
   }
-  const occurrence = reads[kind]()
-  return { read: occurrence, repaired: new Set([...leftOut, ...reader.droppedRecords()]) }
+  return reads[kind]()
 }
 
 /**
@@ -210,7 +194,7 @@ async function compare({ kind, id, at, input }: Read): Promise<ShadowResult> {
   } catch (cause) {
     return result('skipped', `encoding: ${String(cause)}`)
   }
-  let expected: ReaderRead
+  let expected: InstanceOccurrence
   try {
     expected = readerRead(file, kind, id)
   } catch (cause) {
@@ -220,19 +204,9 @@ async function compare({ kind, id, at, input }: Read): Promise<ShadowResult> {
     const crate = await openWithCrate(file)
     const root = kind === 'page' ? crate.pageIds.indexOf(id) : id
     if (root === -1) return result('different', `the crate has no page ${id}`)
-    // Every difference, so one past the reported few still decides the outcome.
-    const { values, differences } = compareLayers(expected.read, crate, root, Infinity)
+    const { values, differences } = compareLayers(expected, crate, root, REPORTED)
     if (!differences.length) return result('same', undefined, values)
-    // The crate repairs no loops yet, so a difference on or below a layer the reader's repair
-    // changed is expected; any other one is a real difference.
-    const loops = differences.every(({ layers }) =>
-      layers.some((layer) => expected.repaired.has(layer))
-    )
-    const detail = differences
-      .slice(0, REPORTED)
-      .map(({ text }) => text)
-      .join('\n')
-    return result(loops ? 'loops' : 'different', detail, values)
+    return result('different', differences.join('\n'), values)
   } catch (cause) {
     return result('different', `crate: ${String(cause)}`)
   }
