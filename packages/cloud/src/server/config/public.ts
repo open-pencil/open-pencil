@@ -6,16 +6,10 @@ import {
   parseCloudDiscovery,
   type CloudDiscovery
 } from '#cloud/contract'
+import { configuredSocialProviders } from '#cloud/server/auth/social-providers'
 import { withoutTrailingSlash } from 'ufo'
 
 import type { CloudServerConfig } from './schema'
-
-export function configuredSocialProviders(config: CloudServerConfig): Array<'apple' | 'google'> {
-  return [
-    ...(config.appleClientId ? (['apple'] as const) : []),
-    ...(config.googleClientId ? (['google'] as const) : [])
-  ]
-}
 
 /**
  * The free plan billing compares its plans with: what an account takes before billing stores its
@@ -69,7 +63,10 @@ export function cloudDiscoveryFromConfig(config: CloudServerConfig): CloudDiscov
     capabilities: {
       documents: true,
       workspaces: true,
-      collaboration: true
+      collaboration: true,
+      embedding: config.embeddingEnabled,
+      apps: config.oauthEnabled,
+      agents: config.agentPairing
     },
     listing: config.listingMinimumEditorVersion
       ? { minimumEditorVersion: config.listingMinimumEditorVersion }

@@ -15,6 +15,10 @@ const HOST_PROCESSES_ENV: &str = "OPENPENCIL_HOST_PROCESSES";
 /// Shell spawn permissions, left out of `app.security.capabilities` and granted at startup.
 const HOST_PROCESSES_CAPABILITY: &str = include_str!("../capabilities/host-processes.json");
 
+/// The main window's capability, for tests that check what it allows.
+#[cfg(test)]
+pub(crate) const DEFAULT_CAPABILITY: &str = include_str!("../capabilities/default.json");
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopCapabilities {
@@ -31,6 +35,10 @@ impl DesktopCapabilities {
     }
 
     /// The main window's script that `src/app/tauri/capabilities.ts` reads before any other.
+    #[expect(
+        clippy::expect_used,
+        reason = "a struct of two booleans always serializes"
+    )]
     pub fn init_script(&self) -> String {
         let json = serde_json::to_string(self).expect("two booleans serialize");
         format!("window.__OPENPENCIL_DESKTOP_CAPABILITIES__ = Object.freeze({json});")

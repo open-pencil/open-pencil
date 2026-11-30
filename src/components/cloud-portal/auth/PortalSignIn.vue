@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { CloudLegalDiscovery } from '@open-pencil/cloud/contract'
-import { useCloudPortalMessages } from '@open-pencil/vue/i18n'
+import { CLOUD_SOCIAL_PROVIDER_NAMES, type CloudLegalDiscovery } from '@open-pencil/cloud/contract'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { portalForm } from '@/components/cloud-portal/ui'
 import CloudAccountForm from '@/components/cloud/account/CloudAccountForm.vue'
+import CloudProviderLogo from '@/components/cloud/account/CloudProviderLogo.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 
@@ -26,6 +27,7 @@ const {
   error = null,
   submitting = false,
   returnsTo = null,
+  withoutAccount = false,
   legal
 } = defineProps<{
   host: string
@@ -38,6 +40,8 @@ const {
   submitting?: boolean
   /** Where the person goes after signing in. */
   returnsTo?: 'desktop' | 'editor' | null
+  /** Whether what the person came for can go on without an account, as pairing an agent does. */
+  withoutAccount?: boolean
   /** The server's terms and privacy policy, which continuing agrees to. */
   legal?: CloudLegalDiscovery
 }>()
@@ -47,15 +51,14 @@ const emit = defineEmits<{
   submit: [credentials: { name: string; email: string; password: string }]
   forgotPassword: []
   switchMode: []
+  withoutAccount: []
 }>()
 
 const ui = portalForm({ size: 'lg' })
-const messages = useCloudPortalMessages()
+const messages = useMessages('cloud/portal')
 const signUp = computed(() => mode === 'sign-up')
-const labels = computed<Record<PortalSignInMethod, string>>(() => ({
-  google: messages.value.continueWithGoogle,
-  apple: messages.value.continueWithApple
-}))
+const label = (method: PortalSignInMethod) =>
+  messages.value.continueWith({ provider: CLOUD_SOCIAL_PROVIDER_NAMES[method] })
 const description = computed(() => {
   if (!returnsTo) return undefined
   return messages.value.returnsTo({
@@ -127,13 +130,23 @@ const showForm = computed(() => !!emailPassword && (!signUp.value || emailPasswo
       >
         <!-- Brand marks read at 16px; the button's own 14px slot would push them below the label. -->
         <template #leading>
-          <icon-ai-google v-if="method === 'google'" class="size-full" />
-          <icon-ai-apple v-else class="size-full" />
+          <CloudProviderLogo :provider="method" class="size-full" />
         </template>
-        {{ labels[method] }}
+        {{ label(method) }}
       </AppButton>
     </div>
 
+    <AppButton
+      v-if="withoutAccount && !signUp"
+      size="lg"
+      variant="outline"
+      class="w-full"
+      data-test-id="sign-in-without-account"
+      :disabled="submitting"
+      @click="emit('withoutAccount')"
+    >
+      {{ messages.useWithoutAccount }}
+    </AppButton>
     <PortalLegalNote :legal="legal" />
 
     <template v-if="emailPassword?.signUp || signUp" #aside>

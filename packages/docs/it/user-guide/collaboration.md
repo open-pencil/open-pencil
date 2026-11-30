@@ -1,44 +1,51 @@
 ---
+pageClass: guide
 title: Collaborazione
-description: Modifica P2P in tempo reale tramite WebRTC e Yjs, senza server centrale.
+description: Modifica un file insieme ad altri in tempo reale, parla in una chiamata vocale e segui le persone e i loro agenti IA. Nessun account necessario.
 ---
 
 # Collaborazione
 
-OpenPencil permette a più persone di modificare un documento in tempo reale. Le modifiche passano direttamente tra i partecipanti tramite WebRTC.
+Condividi un file, e chiunque abbia il link lo modifica con te nello stesso momento. Vedete i cursori e le selezioni gli uni degli altri, e gli agenti IA che ciascuno di voi esegue. Le persone si collegano direttamente tra loro, senza un account.
 
-## Avviare una sessione
+Per i file che si trovano su un server, con accesso, condivisione e cronologia delle versioni, usa [OpenPencil Cloud](/cloud/).
 
-Apri il menu di collaborazione, crea una stanza e condividi il link. L’identificatore usa casualità crittografica e non contiene dati del documento.
+## Condividere un file
 
-## Dati condivisi
+1. Fai clic su **Condividi** in alto a destra.
+2. Fai clic su **Condividi questo file**. Viene copiato un link alla stanza del file.
+3. Invia il link alle persone con cui vuoi lavorare.
 
-- **Documento:** forme, testo, proprietà e disposizione;
-- **Presenza:** nome, colore, selezione e pagina attiva;
-- **Cursori:** posizione di ogni partecipante;
-- **Vista:** possibilità di seguire l’inquadratura di un’altra persona;
-- **Agenti:** la chat AI integrata, le chat ACP e Pi harness e ogni client MCP collegato compaiono come cursori sui livelli che leggono o modificano, con un’etichetta contornata che mostra una scintilla e un nome in codice come *Fern*. Mentre la chat trasmette JSX, il suo cursore percorre gli elementi man mano che compaiono e li contorna. Cursore e contorno hanno il colore di chi esegue l’agente, così si capisce a chi appartiene. Vengono condivisi solo nome, tipo, modello, stato, pagina, posizione e livelli modificati, mai richieste o risposte.
+Chiunque abbia il link può entrare, anche chi lo riceve da altri, quindi condividilo solo con persone a cui lasceresti modificare il file.
 
-## Modalità di seguito
+## Entrare in un file condiviso
 
-Fai clic sull’avatar di un partecipante nella barra superiore per seguire la sua inquadratura. L’area di lavoro si sposta e cambia zoom come la sua vista, e una cornice del suo colore con una barra «Stai seguendo …» indica chi stai seguendo. Per smettere, fai di nuovo clic sull’avatar, premi <kbd>Esc</kbd> oppure fai clic, scorri, cambia zoom o pagina.
+Apri il link. Oppure incolla il link, o solo l’ID della stanza, in **Entra** nel pannello Condividi, o in **Entra in una stanza…** nella pagina iniziale. Il file si apre in una nuova scheda, quindi i file che hai già aperti non cambiano. Nel browser su un computer, **Apri nell’app desktop** lo apre nell’app.
 
-I tuoi agenti, la chat AI e i client MCP come Claude Code o Cursor, vengono seguiti automaticamente mentre lavorano, così ciò che modificano resta in vista. Puoi disattivarlo con il pulsante a mirino in alto nel pannello AI. Se smetti di seguire un agente mentre lavora, non viene più seguito finché non ha finito e torna a esserlo alla sua esecuzione successiva.
+Entri con un nome inventato, come *Teal Fox*. Cambialo nel pannello Condividi o nelle Impostazioni, e verrà usato in ogni stanza.
 
-Un avatar conta gli agenti eseguiti da quella persona. Passaci sopra il puntatore per vedere ogni agente, cosa sta facendo e su quale pagina, e fai clic su **Segui** accanto a un agente per tenere in vista la pagina e i livelli che sta modificando; il seguito continua tra una risposta e l’altra e termina quando l’agente se ne va. Il pulsante dopo gli avatar elenca tutti i presenti nella stanza con i rispettivi agenti e funziona anche da tastiera. Il tuo avatar elenca i tuoi agenti (fai clic su uno per rinominarlo) e contiene **Esci dalla stanza**.
+## Dove si trova il file
 
-Il pannello di condivisione elenca tutti i presenti nella stanza con gli agenti che eseguono, cosa fa ciascun agente e su quale pagina. Segui un agente allo stesso modo per tenere in vista la pagina e i livelli che sta modificando. Fai doppio clic su un tuo agente per rinominarlo.
+Non c’è un server che conserva il file: si trova sui computer delle persone che sono state nella stanza. Quindi una stanza si apre solo mentre una di loro è online. Fino ad allora, la scheda indica che è in attesa, e il file si apre appena entra qualcuno che lo possiede. Una stanza in cui sei già stato si apre subito dalla tua copia, e le tue modifiche si sincronizzano quando gli altri tornano.
 
-## Architettura
+Le modifiche di persone diverse si uniscono, anche quando due persone spostano o riordinano livelli nello stesso momento. Per stare nella stessa stanza, tutti devono avere una versione recente di OpenPencil.
 
-Yjs mantiene lo stato condiviso con un CRDT. Trystero individua i partecipanti e stabilisce le connessioni WebRTC. Un server di segnalazione aiuta ad avviare la connessione, ma non trasmette il documento.
+**Esci dalla stanza**, nel pannello Condividi, termina la tua partecipazione alla stanza. Il file resta aperto come una copia che puoi salvare.
 
-Non servono account o infrastruttura propria. La qualità dipende dalla rete e dalla possibilità di stabilire WebRTC.
+## Parlare in una chiamata vocale
 
-## Privacy
+In una stanza, **Avvia chiamata vocale** in cima alla finestra avvia una chiamata, e gli altri vedono **Partecipa alla chiamata vocale**. Il suo menu disattiva il tuo microfono e sceglie il microfono e gli altoparlanti. Il browser o il sistema chiede una sola volta l’accesso al microfono.
 
-Il contenuto non viene archiviato su un server OpenPencil. Ogni partecipante conserva una copia locale. Condividi il link solo con persone fidate.
+## Seguire qualcuno
 
-## Terminare
+Fai clic sull’avatar di una persona in cima alla finestra per vedere ciò che vede. La tua vista segue la sua, incorniciata nel suo colore. Fai di nuovo clic sull’avatar, premi <Keys mac="Esc" other="Esc" /> o spostati tu per smettere.
 
-Alla chiusura della sessione, partecipanti remoti e cursori vengono rimossi. Le modifiche già sincronizzate restano nel documento locale.
+## Vedere cosa fanno gli agenti IA
+
+Ogni agente IA compare come un cursore sui livelli che legge e modifica, con un nome come *Fern*. In una stanza, il cursore di un agente ha il colore della persona che lo esegue.
+
+- L’avatar di una persona conta gli agenti che esegue. Passa il puntatore sopra per vedere cosa sta facendo ciascuno e dove, e fai clic su **Segui** per tenere in vista il suo lavoro.
+- I tuoi agenti vengono seguiti mentre lavorano. Disattiva questa opzione con il pulsante a forma di bersaglio in cima alla chat IA.
+- Fai clic su uno dei tuoi agenti nell’elenco del tuo avatar per rinominarlo.
+
+Vengono condivisi solo il nome di un agente, il modello, cosa sta facendo e dove sta lavorando, mai i tuoi messaggi o le sue risposte.

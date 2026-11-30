@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { maxOf, minOf } from '@open-pencil/scene-graph/arrays'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
 import { createMaterialSymbolsProvider } from '#core/icons/material-symbols/provider'
@@ -70,6 +70,17 @@ describe('Material Symbols', () => {
       'Material Symbols Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200'
     )
     expect(css[0]?.searchParams.get('icon_names')).toBe('dark_mode,home,nothing')
+  })
+
+  test('never asks Google for a name outside the Material Symbols alphabet', async () => {
+    const { provider, requests } = await setup()
+    const icons = await provider.icons(
+      ['material-symbols-rounded:home', 'material-symbols-rounded:arrow-left'],
+      40
+    )
+    expect([...icons.keys()]).toEqual(['material-symbols-rounded:home'])
+    const css = requests.filter((url) => url.pathname === '/css2')
+    expect(css.map((url) => url.searchParams.get('icon_names'))).toEqual(['home'])
   })
 
   test('draws an icon in its em square at the axes its options set, defaults filling the rest', async () => {

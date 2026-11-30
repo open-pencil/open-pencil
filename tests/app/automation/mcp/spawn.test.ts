@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test, vi } from 'bun:test'
 
+import { mcpClientToken } from '@open-pencil/mcp/tools'
 import { fetchStub } from '@open-pencil/test-support/fetch'
 
+import { getMCPClientToken } from '@/app/automation/mcp/client-token'
 import { getAutomationHealthFailure } from '@/app/automation/mcp/health'
 import {
   getAutomationAuthToken,
@@ -191,6 +193,30 @@ describe('Tauri MCP spawning', () => {
     expect(String(error)).not.toContain('@open-pencil/mcp@0.15.1')
   })
 
+  test('reports a server of the same minor without client tokens as outdated', async () => {
+    installTauriMockWindow()
+    Object.assign(globalThis.window, { location: { origin: 'tauri://localhost' } })
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { platform: 'MacIntel', userAgent: 'Macintosh' }
+    })
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      fetchStub(async () => Response.json({ status: 'ok', version: '0.0.0-beta.1' }))
+    )
+    await mockTauriIPC((cmd) => {
+      if (cmd === 'plugin:path|resolve_directory') return '/mock/home'
+      if (cmd === 'plugin:fs|exists') return true
+      return null
+    })
+
+    // Its /mcp would refuse the client token agents get, so the user is told to update it.
+    expect(await spawnMCPIfNeeded()).toBeNull()
+    expect(getAutomationStartupFailure()).toEqual({ code: 'outdated', detail: '0.0.0-beta.1' })
+    const error = await getAutomationAuthToken().catch((reason: unknown) => reason)
+    expect(String(error)).toContain('npm i -g @open-pencil/mcp@0.0.0-test')
+  })
+
   test('spawns MCP server with shell plugin when health check is missing', async () => {
     installTauriMockWindow()
     Object.assign(globalThis.window, { location: { origin: 'tauri://localhost' } })
@@ -209,7 +235,8 @@ describe('Tauri MCP spawning', () => {
             status: 'ok',
             version: '0.0.0-test',
             authRequired: true,
-            discoveryPath: DISCOVERY_PATH
+            discoveryPath: DISCOVERY_PATH,
+            clientTokens: true
           }),
           { status: 200 }
         )
@@ -261,12 +288,20 @@ describe('Tauri MCP spawning', () => {
 
     const handle = await spawnMCPIfNeeded({ earlyExitMs: 5, healthPollMs: 5 })
     await expect(getAutomationAuthToken()).resolves.toBe('discovery-token')
+    // An agent gets the client token derived from the server's, never the server's own.
+    await expect(getMCPClientToken()).resolves.toBe(await mcpClientToken('discovery-token'))
     spawned.onEvent?.({ event: 'Stderr', payload: [119, 97, 114, 110] })
     handle?.disconnect()
     await Promise.resolve()
 
     expect(handle?.authToken).toBe('discovery-token')
     expect(calls.some((c) => c.cmd === 'plugin:shell|spawn')).toBe(true)
+    // Outside an AppImage the host environment changes nothing, so the spawn leaves the
+    // child's LD_LIBRARY_PATH alone.
+    const spawnCall = calls.find((c) => c.cmd === 'plugin:shell|spawn')
+    const spawnEnv = (spawnCall?.args as { options?: { env?: Record<string, string> } } | undefined)
+      ?.options?.env
+    expect(spawnEnv).not.toHaveProperty('LD_LIBRARY_PATH')
     expect(
       calls.some(
         (c) =>
@@ -275,6 +310,73 @@ describe('Tauri MCP spawning', () => {
       )
     ).toBe(true)
     expect(calls.at(-1)).toEqual({ cmd: 'plugin:shell|kill', args: { cmd: 'killChild', pid: 77 } })
+  })
+
+  test('starts the MCP server with the host environment, under its own settings', async () => {
+    installTauriMockWindow()
+    Object.assign(globalThis.window, { location: { origin: 'tauri://localhost' } })
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { platform: 'Linux x86_64' }
+    })
+
+    let healthChecks = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      fetchStub(async () => {
+        healthChecks += 1
+        if (healthChecks === 1) return new Response('', { status: 404 })
+        return new Response(
+          JSON.stringify({
+            status: 'ok',
+            version: '0.0.0-test',
+            authRequired: true,
+            discoveryPath: DISCOVERY_PATH,
+            clientTokens: true
+          }),
+          { status: 200 }
+        )
+      })
+    )
+
+    const calls: Array<{ cmd: string; args: unknown }> = []
+    await mockTauriIPC((cmd, args) => {
+      calls.push({ cmd, args })
+      if (cmd === 'mcp_lookup')
+        return { available: true, path: '/mock/bin/openpencil-mcp-http', searched: ['/mock/bin'] }
+      // As in the AppImage: its mount stripped from the library path, and a port in the
+      // environment that the server's own setting must override.
+      if (cmd === 'host_process_env') return { LD_LIBRARY_PATH: '/usr/lib:/opt/lib', PORT: '1' }
+      if (cmd === 'plugin:shell|spawn') {
+        expect(args).toMatchObject({
+          program: 'openpencil-mcp-http',
+          args: [],
+          options: {
+            env: {
+              PORT: '7600',
+              LD_LIBRARY_PATH: '/usr/lib:/opt/lib'
+            }
+          }
+        })
+        return 77
+      }
+      const pathArg = (args as { path?: string })?.path
+      if (cmd === 'plugin:fs|exists') {
+        return pathArg === DISCOVERY_PATH
+      }
+      if (cmd === 'plugin:fs|read_text_file') {
+        if (pathArg === DISCOVERY_PATH) return new TextEncoder().encode(DISCOVERY_JSON)
+        return null
+      }
+      if (cmd === 'plugin:path|resolve_directory') {
+        return '/mock/home'
+      }
+      return null
+    })
+
+    const handle = await spawnMCPIfNeeded({ earlyExitMs: 5, healthPollMs: 5 })
+    expect(handle?.authToken).toBe('discovery-token')
+    expect(handle?.managed).toBe(true)
+    expect(calls.some((c) => c.cmd === 'plugin:shell|spawn')).toBe(true)
   })
 
   test('keeps waiting for a server that is slow to answer while its child runs', async () => {
@@ -296,7 +398,8 @@ describe('Tauri MCP spawning', () => {
             status: 'ok',
             version: '0.0.0-test',
             authRequired: true,
-            discoveryPath: DISCOVERY_PATH
+            discoveryPath: DISCOVERY_PATH,
+            clientTokens: true
           }),
           { status: 200 }
         )

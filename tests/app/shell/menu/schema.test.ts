@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { appendAll } from '@open-pencil/scene-graph/arrays'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import type { AppMenuEntry } from '@/app/shell/menu/schema'
 import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
@@ -52,6 +52,7 @@ describe('APP_MENU_SCHEMA', () => {
 
     expect(shellEntries.map((entry) => ('type' in entry ? '' : entry.id))).toEqual([
       'settings',
+      'view-minimap',
       'view-design-issues',
       'theme-light',
       'theme-dark',

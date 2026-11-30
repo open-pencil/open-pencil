@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages, useLocale } from '@open-pencil/vue/i18n'
 
 import {
   appPreferences,
   DEFAULT_APP_PREFERENCES,
-  updateZoomSpeed,
+  updateNavigationPreferences,
   ZOOM_SPEEDS,
   type ZoomSpeed
 } from '@/app/settings/preferences/store'
@@ -16,11 +16,12 @@ import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import { settingsSelectUI } from '@/theme/settings/controls'
 
-const { locale, settings } = useI18n()
+const settings = useMessages('settings')
+const { locale } = useLocale()
 
 const zoomSpeed = computed<ZoomSpeed>({
   get: () => appPreferences.value.navigation.zoomSpeed,
-  set: updateZoomSpeed
+  set: (value) => updateNavigationPreferences({ zoomSpeed: value })
 })
 
 const defaultZoomSpeed = DEFAULT_APP_PREFERENCES.navigation.zoomSpeed

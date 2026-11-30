@@ -27,7 +27,7 @@ fn signal() {
     if let Some(signals) = SIGNALS.get() {
         let _ = signals
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .send(());
     }
 }
@@ -111,7 +111,7 @@ fn watch_new_folders() {
     };
     let mut folders = folders
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let Folders { watcher, watched } = &mut *folders;
     let wanted = watch_targets(font_folders());
     watched.retain(|path| {
@@ -285,7 +285,8 @@ mod tests {
 
     #[test]
     fn a_missing_font_folder_keeps_its_folder_above_watched_beside_one_there_is() {
-        let home = std::env::temp_dir().join(format!("openpencil-fonts-{}", std::process::id()));
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().to_path_buf();
         let fonts = home.join(".fonts");
         std::fs::create_dir_all(&fonts).unwrap();
         let targets = watch_targets(vec![
@@ -295,7 +296,6 @@ mod tests {
         ]);
         // As with XDG_DATA_HOME at ~/.fonts: the missing folder's above is a font folder.
         let shared = watch_targets(vec![fonts.join("fonts"), fonts.clone()]);
-        let _ = std::fs::remove_dir_all(&home);
         assert_eq!(
             targets,
             [

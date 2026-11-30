@@ -11,6 +11,7 @@ describe('Cloud document status', () => {
   test('puts a choice to make or a failure ahead of anything in flight', () => {
     expect(cloudSyncState({ syncStatus: 'conflict' }, true, true)).toBe('conflict')
     expect(cloudSyncState({ syncStatus: 'error' }, true, true)).toBe('error')
+    expect(cloudSyncState({ syncStatus: 'trashed' }, true, true)).toBe('trashed')
   })
 
   test('shows an upload in flight, then waiting changes, offline or not', () => {

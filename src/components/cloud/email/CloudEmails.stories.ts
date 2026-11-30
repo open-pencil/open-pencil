@@ -2,10 +2,8 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 
 import {
   EMAIL_LOCALES,
-  EMAIL_SAMPLE_URL,
   EMAIL_SAMPLES,
   renderTransactionalEmail,
-  renderWaitlistConfirmation,
   type EmailLocale,
   type TransactionalEmailKind
 } from '@open-pencil/cloud/email'
@@ -42,7 +40,6 @@ export const EnrollmentRequested = sample('enrollment-requested')
 export const EnrollmentApproved = sample('enrollment-approved')
 export const EnrollmentRejected = sample('enrollment-rejected')
 export const EnrollmentRevoked = sample('enrollment-revoked')
-export const EnrollmentInvited = sample('enrollment-invited')
 export const EnrollmentNotification = sample('admin-enrollment-notification')
 export const EmailVerification = sample('email-verification')
 export const PasswordReset = sample('password-reset')
@@ -52,17 +49,3 @@ export const NewSignIn = sample('new-sign-in')
 export const TwoStepChanged = sample('two-step-changed')
 export const DocumentReport = sample('document-report')
 export const StorageLimitReached = sample('storage-limit-reached')
-
-export const WaitlistConfirmation: Story = {
-  render: (args: Args) => ({
-    components: { EmailPreview },
-    setup: () => ({
-      render: () =>
-        renderWaitlistConfirmation(
-          { confirmURL: EMAIL_SAMPLE_URL, leaveURL: 'https://openpencil.dev/waitlist/leave' },
-          args.locale
-        )
-    }),
-    template: '<EmailPreview :render="render" />'
-  })
-}

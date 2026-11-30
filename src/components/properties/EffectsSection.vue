@@ -15,7 +15,7 @@ import {
   type EffectChange,
   useEffectsControls
 } from '@open-pencil/vue/controls/effects'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import {
   BindableValueRoot,
   type BindableValueActions
@@ -33,7 +33,11 @@ import { useBlurRampEditing } from '@/components/properties/effects/blur-ramp'
 import NoiseSettings from '@/components/properties/effects/NoiseSettings.vue'
 import TextureSettings from '@/components/properties/effects/TextureSettings.vue'
 import PropertyItemRow from '@/components/properties/item-list/PropertyItemRow.vue'
-import { applyPaintMutation, commitPaintMutation } from '@/components/properties/paint/binding'
+import {
+  applyPaintMutation,
+  cancelPaintMutation,
+  commitPaintMutation
+} from '@/components/properties/paint/binding'
 import PaintValue from '@/components/properties/paint/PaintValue.vue'
 import PropertyListRoot from '@/components/properties/PropertyListRoot.vue'
 import { useSharedStylePicker } from '@/components/properties/shared-style/useSharedStylePicker'
@@ -50,7 +54,8 @@ import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 
 const effectsCtx = useEffectsControls()
-const { panels, common } = useI18n()
+const panels = useMessages('panels')
+const common = useMessages('common')
 // An effect's preview toggles its settings; it is a swatch for shadows and an icon otherwise.
 const effectPreviewButton = fillSwatchTrigger({ size: 'md', framed: true }).root()
 useBlurRampEditing(effectsCtx.expandedIndex)
@@ -78,13 +83,29 @@ function effectTargets(
   return nodeIds.map((nodeId) => ({ nodeId, path: `effects/${index}/${property}` }))
 }
 
-/** A bound colour edits its variable in the layer's mode; an unbound one edits the effect. */
+/**
+ * Changes the effect's colour, detaching a bound one on its first change. The picker's `commit`
+ * ends the step, so a drag is one.
+ */
 function updateEffectColor(
   binding: BindableValueActions<Color>,
   flush: () => void,
   update: () => void
 ) {
+  applyPaintMutation(binding, flush, update)
+}
+
+/** A typed colour is a step of its own. */
+function setEffectColor(
+  binding: BindableValueActions<Color>,
+  flush: () => void,
+  update: () => void
+) {
   if (applyPaintMutation(binding, flush, update)) commitPaintMutation(binding)
+}
+
+function onEffectPickerOpenChange(open: boolean, binding: BindableValueActions<Color>) {
+  if (!open) commitPaintMutation(binding)
 }
 
 /** One glass value changed on each selected layer, the rest of each layer's kept. */
@@ -340,6 +361,9 @@ function effectPreview(effect: Effect): Fill {
                           effectsCtx.updateColor(actions.patch, index, $event)
                         )
                       "
+                      @commit="commitPaintMutation(binding.actions)"
+                      @cancel="cancelPaintMutation(binding.actions)"
+                      @open-change="onEffectPickerOpenChange($event, binding.actions)"
                     />
                   </template>
                   <template #value>
@@ -352,7 +376,7 @@ function effectPreview(effect: Effect): Fill {
                       "
                       :label="panels.effectColor"
                       @update="
-                        updateEffectColor(binding.actions, flush, () =>
+                        setEffectColor(binding.actions, flush, () =>
                           effectsCtx.updateColor(actions.patch, index, $event)
                         )
                       "

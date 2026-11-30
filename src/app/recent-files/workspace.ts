@@ -12,7 +12,12 @@ import { openFileFromPath } from '@/app/shell/menu/use'
 import { activeStorageLocation, createStorageWorkspaceSource } from '@/app/storage/workspace/source'
 import { openStorageDocumentInNewTab } from '@/app/tabs'
 
-import { forgetRecentDocument, recentFiles, type RecentDocument } from './store'
+import {
+  forgetMissingRecentFiles,
+  forgetRecentDocument,
+  recentFiles,
+  type RecentDocument
+} from './store'
 import { loadRecentFileThumbnail } from './thumbnails'
 
 /** The recent files with their previews, as Home and a New file tab list them. */
@@ -20,6 +25,7 @@ export function useRecentFilesWorkspace() {
   const workspace = useDocumentWorkspace<RecentDocument>({
     source: {
       async refresh() {
+        await forgetMissingRecentFiles()
         return recentFiles.value
       },
       loadPreview(documentId) {
@@ -32,7 +38,6 @@ export function useRecentFilesWorkspace() {
         ).loadPreview(document.documentId)
       }
     },
-    refreshOnFocus: false,
     refreshOnReconnect: false,
     previewConcurrency: 2,
     // A card without a preview says nothing of why, so the reason goes to the console.

@@ -1,9 +1,9 @@
 export type AdminErrorCode =
   | 'invalid_enrollment_transition'
-  | 'invitations_unavailable'
   | 'last_admin_required'
   | 'self_admin_action_forbidden'
   | 'last_authentication_method'
+  | 'account_approved'
   | 'email_regeneration_unavailable'
   | 'mfa_required'
   | 'two_step_unconfirmed'
@@ -18,14 +18,4 @@ export class AdminDomainError extends Error {
   ) {
     super(message)
   }
-}
-
-const CONFLICTS = new Set<AdminErrorCode>([
-  'invalid_enrollment_transition',
-  'document_not_restorable',
-  'workspace_gone'
-])
-
-export function adminErrorStatus(error: AdminDomainError): 400 | 409 {
-  return CONFLICTS.has(error.code) ? 409 : 400
 }

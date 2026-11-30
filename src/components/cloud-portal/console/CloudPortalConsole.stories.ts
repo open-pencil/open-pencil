@@ -120,7 +120,7 @@ const people: PortalPerson[] = [
     joinedOn: 'Jun 12, 2026',
     lastActive: 'yesterday',
     workspaceCount: 1,
-    methods: ['credential', 'google']
+    methods: ['credential', 'github']
   },
   {
     id: 'user-tom',
@@ -479,7 +479,7 @@ export const SignInAndSecurity = story(
   'How you sign in to cloud.studio.example.',
   `<PortalAccountSecurity
     :methods="[{ id: 'm1', provider: 'google', linkedOn: 'in March', canUnlink: true }, { id: 'm2', provider: 'credential', linkedOn: 'in March', canUnlink: true }]"
-    :linkable="['apple']"
+    :linkable="['apple', 'github']"
     :authenticator="{ available: true, on: true }"
     :passkeys="[{ id: 'p1', name: 'MacBook Pro', addedOn: 'in July' }]"
   />`
@@ -507,18 +507,6 @@ export const AccessRequests = story(
   'Access requests',
   'People asking to join. Approving lets them sign in; each gets an email either way.',
   `<PortalAccessRequests :load="loadRequests" />`
-)
-export const AccessRequestsInvitation = story(
-  'requests',
-  'Access requests',
-  'People asking to join. Approving lets them sign in; each gets an email either way.',
-  `<PortalAccessRequests :load="loadRequests" invitation="offered" />`
-)
-export const AccessRequestsInvited = story(
-  'requests',
-  'Access requests',
-  'People asking to join. Approving lets them sign in; each gets an email either way.',
-  `<PortalAccessRequests :load="loadRequests" invitation="sent" />`
 )
 export const NoAccessRequests = story(
   'requests',

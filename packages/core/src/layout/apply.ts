@@ -1,9 +1,15 @@
+import { isEmptyObject } from 'es-toolkit'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { CONSTRAINT_PARENT_TYPES } from '@open-pencil/scene-graph/constraints'
-import { enforcedAspectRatio } from '@open-pencil/scene-graph/layout'
+import { enforcedAspectRatio, inLayoutFlow } from '@open-pencil/scene-graph/layout'
 import { FITTED_CONTAINER_TYPES } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
-import { constrainedChildRect, flipChanges } from '@open-pencil/scene-graph/resize'
+import {
+  constrainedChildRect,
+  flipChanges,
+  scaledGeometryChanges
+} from '@open-pencil/scene-graph/resize'
 import type { LayoutNode } from '@open-pencil/taffy'
 
 import { keepsSavedLayout, usesDetachedDerivedLayout } from './derived'
@@ -111,8 +117,9 @@ function rememberPlacedSize(frame: SceneNode): void {
 /**
  * Places the children of a frame layout resized by their constraints: every child of a frame
  * without auto layout, and those that ignore an auto layout, as Figma keeps a badge pinned to the
- * right of a Hug button while its label grows. A child it resizes places its own children, and
- * lays out again when it has auto layout.
+ * right of a Hug button while its label grows. A child it resizes scales its paths and outlines
+ * with its box, as a resize does, places its own children, and lays out again when it has auto
+ * layout.
  */
 function constrainChildren(
   graph: SceneGraph,
@@ -143,7 +150,16 @@ function constrainChildren(
       true
     )
     const resized = child.width !== size.width || child.height !== size.height
-    if (resized && child.layoutMode !== 'NONE') computeLayout(graph, child.id)
+    if (!resized) continue
+    const geometry = scaledGeometryChanges(
+      child,
+      size.width,
+      size.height,
+      child.width,
+      child.height
+    )
+    if (!isEmptyObject(geometry)) graph.updateNode(child.id, geometry)
+    if (child.layoutMode !== 'NONE') computeLayout(graph, child.id)
   }
 }
 
@@ -257,7 +273,7 @@ function updateChildFromLayout(
   keepsSaved: boolean,
   computeLayout: ComputeLayoutFn
 ): void {
-  if (!child.visible || child.layoutPositioning === 'ABSOLUTE') return
+  if (!inLayoutFlow(child)) return
 
   const savedFig = keepsSaved && child.source.format === 'fig'
   const preservesImportedFrameGeometry =

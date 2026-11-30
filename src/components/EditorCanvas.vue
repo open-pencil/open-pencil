@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ContextMenuPortal, ContextMenuTrigger, PopoverContent, PopoverPortal } from 'reka-ui'
+import { ContextMenuPortal, PopoverContent, PopoverPortal } from 'reka-ui'
 import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch, type Component } from 'vue'
 import IconLucideAlignHorizontalSpaceBetween from '~icons/lucide/align-horizontal-space-between'
 import IconLucideAlignVerticalSpaceBetween from '~icons/lucide/align-vertical-space-between'
@@ -28,6 +28,7 @@ import { useCanvasStatusLabels } from '@open-pencil/vue/canvas/statuses'
 import { useCanvas } from '@open-pencil/vue/canvas/surface'
 import { useTextEdit } from '@open-pencil/vue/canvas/text-edit'
 import { toolCursor } from '@open-pencil/vue/editor/tool-cursor'
+import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { autoLayoutValueAnchor, type AutoLayoutValueField } from '@open-pencil/vue/shared/input'
 
 import { useAIChat } from '@/app/ai/chat/use'
@@ -35,10 +36,12 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { useCanvasCollaborationAwareness } from '@/app/editor/canvas/collaboration-awareness'
 import { createCanvasContextSelection } from '@/app/editor/canvas/context-selection'
 import { canvasOverlayObstacles } from '@/app/editor/canvas/obstacles'
+import { requestTextLink } from '@/app/editor/text-link'
 import { useFollowView } from '@/app/presence/follow-view'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { appPreferences } from '@/app/settings/preferences/store'
 import CanvasEyedropperLoupe from '@/components/canvas/CanvasEyedropperLoupe.vue'
+import CanvasMinimap from '@/components/canvas/minimap/CanvasMinimap.vue'
 import CommentsLayer from '@/components/comments/CommentsLayer.vue'
 import IssueMarkerTooltip from '@/components/design-check/IssueMarkerTooltip.vue'
 import SelectionToolbar from '@/components/figjam/SelectionToolbar.vue'
@@ -47,6 +50,7 @@ import FollowFrame from '@/components/presence/FollowFrame.vue'
 import StatusLabelMenu from '@/components/statuses/StatusLabelMenu.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
+import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
 import { motionStyles } from '@/theme/motion/styles'
 import { floatingSurface } from '@/theme/overlay'
@@ -65,7 +69,8 @@ const sceneCanvasRef = ref<HTMLCanvasElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 
 const isActivePane = computed(() => !paneId || store.activePaneId.value === paneId)
-const followView = useFollowView(useTemplateRef<HTMLElement>('area'))
+const area = useTemplateRef<HTMLElement>('area')
+const followView = useFollowView(area)
 
 function activatePane() {
   if (paneId) store.setActivePane(paneId)
@@ -83,6 +88,9 @@ const onViewportResize = (width: number, height: number) => {
   if (paneId) store.resizePane(paneId, width, height)
   if (isActivePane.value) store.setViewportSize(width, height)
 }
+// The layout moved the canvas on screen: pan the other way so the drawing stays where it was.
+const onViewportMove = (dx: number, dy: number) =>
+  store.shiftPane(paneId ?? store.activePaneId.value, -dx, -dy)
 
 const { updateCursor } = useCanvasCollaborationAwareness(store)
 
@@ -119,6 +127,7 @@ useCanvas(sceneCanvasRef, store, {
   showRulers: false,
   getRenderState,
   onViewportResize,
+  onViewportMove,
   onPresentation: (colorSpace) => {
     store.state.canvasPresentation = colorSpace
   }
@@ -147,7 +156,11 @@ const {
   getRenderState,
   onViewportResize
 })
-const { selectAtContextPoint } = createCanvasContextSelection(canvasRef, store, getOverlayRenderer)
+const { selectAtContextPoint, contextTarget } = createCanvasContextSelection(
+  canvasRef,
+  store,
+  getOverlayRenderer
+)
 const {
   drag,
   cursorOverride,
@@ -204,7 +217,10 @@ const { detailMarker: hoveredIssueMarker, cursor: issueMarkerCursor } = useCanva
   }
 )
 
-useTextEdit(canvasRef, store, { isEnabled: () => isActivePane.value })
+useTextEdit(canvasRef, store, {
+  isEnabled: () => isActivePane.value,
+  addLink: requestTextLink
+})
 const { isDraggingOver } = useCanvasDrop(canvasRef, store, activatePane)
 
 const valueFieldIcons = {
@@ -283,6 +299,18 @@ const valueEditorIcon = computed(() => {
     : IconLucideAlignHorizontalSpaceBetween
 })
 
+const { isMobile } = useViewportKind()
+// An overview of the page, as editing chrome: hidden with the interface and where nothing is edited.
+const minimapShown = computed(
+  () =>
+    appRuntimeConfig.showMinimap &&
+    appPreferences.value.navigation.showMinimap &&
+    store.state.showUI &&
+    !isMobile.value &&
+    paneProfile.value.editChrome &&
+    paneProfile.value.minimap
+)
+
 const eyedropperLoupe = useEyedropperLoupe(store, canvasRef, () => isActivePane.value)
 
 // The eyedropper's loupe stands in for the cursor while it shows.
@@ -298,7 +326,7 @@ const cursor = computed(() =>
 
 <template>
   <AppContextMenuRoot :modal="false">
-    <ContextMenuTrigger as-child @contextmenu.capture="selectAtContextPoint">
+    <AppContextMenuTrigger as-child @contextmenu.capture="selectAtContextPoint">
       <div
         ref="area"
         dir="ltr"
@@ -392,15 +420,16 @@ const cursor = computed(() =>
           @stop="followView.stop"
         />
         <CommentsLayer v-if="isActivePane" :canvas-el="canvasRef" :drawn="drawnView" />
+        <CanvasMinimap v-if="minimapShown" :view="paneView" :area="area" />
         <PreparationOverlay
           v-if="store.state.preparation && store.state.preparation.kind !== 'font-retry'"
           :preparation="store.state.preparation"
         />
       </div>
-    </ContextMenuTrigger>
+    </AppContextMenuTrigger>
 
     <ContextMenuPortal>
-      <CanvasMenu />
+      <CanvasMenu :target="contextTarget" />
     </ContextMenuPortal>
   </AppContextMenuRoot>
 </template>

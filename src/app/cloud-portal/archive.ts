@@ -1,9 +1,10 @@
 import { downloadZip } from 'client-zip'
 import { limitAsync } from 'es-toolkit'
 
-import { createCloudAPIClient } from '@open-pencil/cloud/client'
+import { createCloudAPIClient, downloadCloudDocument } from '@open-pencil/cloud/client'
 import type { CloudAccountDeletion } from '@open-pencil/cloud/contract'
 import type { DocumentKind } from '@open-pencil/scene-graph'
+import { isAbortError } from '@open-pencil/std/errors'
 
 import { withCloudComments } from '@/app/cloud/comments/file'
 import { bundleExportFiles, createZipEntryNamer } from '@/app/document/export/zip'
@@ -13,7 +14,6 @@ import {
   pickBrowserSaveFile,
   supportsFileSystemAccess
 } from '@/app/document/io/capability'
-import { downloadCloudDocument } from '@/app/integrations/storage/cloud/download'
 
 type ArchiveDocument = CloudAccountDeletion['documents'][number]
 
@@ -27,9 +27,12 @@ const DOCUMENT_CONCURRENCY = 3
  * The extension each kind saves under, as the editor's own Save does (Core's
  * `DOCUMENT_EXTENSIONS`, which the portal does not load).
  */
-const EXTENSIONS = { design: 'fig', board: 'jam' } as const satisfies Record<DocumentKind, string>
+const EXTENSIONS = { design: 'fig', board: 'jam', slides: 'deck' } as const satisfies Record<
+  DocumentKind,
+  string
+>
 
-/** The name a document is saved under when it leaves Cloud: `Poster.fig`, or `Retro.jam`. */
+/** The name a document is saved under when it leaves Cloud: `Poster.fig`, `Retro.jam`, or `Pitch.deck`. */
 export function documentFileName(name: string, kind: DocumentKind): string {
   return `${name}.${EXTENSIONS[kind]}`
 }
@@ -99,7 +102,7 @@ export async function saveAccountArchive(
   try {
     file = await (options.pickFile ?? pickZipFile)(options.archiveName)
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') return null
+    if (isAbortError(error)) return null
     throw error
   }
   const objectFetch = options.fetch ?? globalThis.fetch.bind(globalThis)

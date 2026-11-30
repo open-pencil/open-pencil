@@ -1,7 +1,5 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 export const settingsMessageDefaults = {
   appearance: 'Appearance',
   interfaceScale: 'Interface size',
@@ -12,6 +10,11 @@ export const settingsMessageDefaults = {
   animations: 'Animations',
   animationsSystem: 'Follow system',
   animationsOff: 'Off',
+  windowFrame: 'Title bar',
+  windowFrameDescription:
+    'Compact puts the tabs in the title bar, with OpenPencil’s own window buttons.',
+  windowFrameCompact: 'Compact',
+  windowFrameSystem: 'System',
   accentColor: 'Accent color',
   accentBlue: 'Blue',
   accentPurple: 'Purple',
@@ -117,5 +120,3 @@ export const settingsMessageDefaults = {
   mobilePanelNavigation: 'Mobile panel navigation',
   notifications: 'Notifications'
 } as const
-
-export const settingsMessages = i18n('settings', settingsMessageDefaults)

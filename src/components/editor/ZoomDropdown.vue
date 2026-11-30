@@ -8,12 +8,14 @@ import {
 } from 'reka-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 
+import { resolveEditorProfile } from '@open-pencil/core'
 import { useEditorCommands } from '@open-pencil/vue/editor/commands'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import {
   setCommentsOnCanvas,
+  setMinimapShown,
   setDesignIssuesOnCanvas,
   setSnappingPreference
 } from '@/app/settings/preferences/apply'
@@ -29,7 +31,13 @@ const { paneId } = defineProps<{ paneId?: string }>()
 
 const store = useEditorStore()
 const { getCommand } = useEditorCommands()
-const { menu: menuText, commands, panels } = useI18n()
+const menuText = useMessages('menu')
+// A deck moves slide by slide from its filmstrip and has no minimap to turn on.
+const offersMinimap = computed(() => resolveEditorProfile(store.state).minimap)
+// A board has no rulers to show, as FigJam has none.
+const offersRulers = computed(() => resolveEditorProfile(store.state).rulers)
+const commands = useMessages('commands')
+const panels = useMessages('panels')
 
 const open = ref(false)
 const editing = ref(false)
@@ -203,10 +211,22 @@ watch(open, (v) => {
             <span class="flex-1">{{ menuText.snapToPixelGrid }}</span>
             <AppShortcutText>{{ appMenuShortcutLabel('snap-pixel-grid') }}</AppShortcutText>
           </DropdownMenuItem>
-          <DropdownMenuItem :class="itemCls" @select.prevent="toggleRulers">
+          <DropdownMenuItem v-if="offersRulers" :class="itemCls" @select.prevent="toggleRulers">
             <icon-lucide-check v-if="store.state.showRulers" class="absolute inset-s-2 size-3.5" />
             <span class="flex-1">{{ panels.rulers }}</span>
             <AppShortcutText>{{ appMenuShortcutLabel('view-rulers') }}</AppShortcutText>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="offersMinimap"
+            :class="itemCls"
+            data-test-id="zoom-menu-minimap"
+            @select.prevent="setMinimapShown(!appPreferences.navigation.showMinimap)"
+          >
+            <icon-lucide-check
+              v-if="appPreferences.navigation.showMinimap"
+              class="absolute inset-s-2 size-3.5"
+            />
+            <span class="flex-1">{{ menuText.minimap }}</span>
           </DropdownMenuItem>
           <DropdownMenuItem :class="itemCls" @select.prevent="toggleRemoteCursors">
             <icon-lucide-check

@@ -1,7 +1,5 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 export const aiMessageDefaults = {
   jumpToLatest: 'Jump to latest',
   chatSettings: 'Chat',
@@ -292,6 +290,9 @@ export const aiMessageDefaults = {
   aiSetupWelcomeAITitle: 'Design with AI',
   aiSetupWelcomeAIDescription:
     'Connect the AI you already use to edit the canvas and review designs. You can change it later in Settings.',
+  aiSetupWelcomeCloudReadyTitle: 'AI is ready',
+  aiSetupWelcomeCloudReadyDescription:
+    'Your OpenPencil Cloud plan includes AI, so the chat works now with the models it recommends. You can change them later in Settings.',
   aiSetupWelcomeTourTitle: 'Take the tour',
   aiSetupWelcomeTourDescription:
     'A short file that walks through components and slots, working controls, modes, shaders, code, and lint, with a card on each that says what to try.',
@@ -582,5 +583,3 @@ export const aiMessageDefaults = {
   skillErrorNoDescription: 'The SKILL.md frontmatter has no description.',
   skillErrorNoName: 'The SKILL.md frontmatter has no name.'
 } as const
-
-export const aiMessages = i18n('ai', aiMessageDefaults)
