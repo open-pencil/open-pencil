@@ -104,8 +104,22 @@ export function matchLibraryResources(
     styles: new Map(),
     local: new Set()
   }
+  // A transfer can bring one library asset twice, as a file 0.17 saved can hold it: the first
+  // copy is the library's, and the others become the document's own.
+  const claimed = new Set<string>()
+  const firstCopy = (item: LibraryIdentity & { id: string }): boolean => {
+    if (!item.key) return true
+    const identity = `${item.key}\u0000${item.version ?? ''}`
+    if (claimed.has(identity)) {
+      reuse.local.add(item.id)
+      return false
+    }
+    claimed.add(identity)
+    return true
+  }
   const collections = [...target.variableCollections.values()]
   for (const collection of source.collections) {
+    if (!firstCopy(collection)) continue
     const copy = collections.find((candidate) => sameAsset(candidate, collection))
     if (!copy) continue
     const modes = copy.deleted ? undefined : pairedModes(collection, copy)
@@ -118,6 +132,7 @@ export function matchLibraryResources(
   }
   const variables = [...target.variables.values()]
   for (const variable of source.variables) {
+    if (!firstCopy(variable)) continue
     const copy = variables.find((candidate) => sameAsset(candidate, variable))
     if (!copy) continue
     if (reuse.collections.get(variable.collectionId) === copy.collectionId && !copy.deleted)

@@ -158,3 +158,62 @@ test('a library copy whose modes do not pair becomes the document’s own instea
   expect(collections.filter((collection) => collection.key === 'collection-key')).toHaveLength(1)
   expect([...target.variables.values()].filter((variable) => variable.key)).toHaveLength(1)
 })
+
+/** A fragment from a document 0.17 saved: two copies of one library collection and variable. */
+function pasteTwoCopies(target: SceneGraph) {
+  const source = new SceneGraph()
+  const layers = [0, 1].map((index) => {
+    source.addCollection({
+      id: `library:brand:${index}`,
+      name: 'Brand',
+      key: 'collection-key',
+      version: '1:1',
+      modes: [{ modeId: `library:light:${index}`, name: 'Light', libraryModeId: 'library:light' }],
+      defaultModeId: `library:light:${index}`,
+      variableIds: []
+    })
+    source.addVariable({
+      id: `library:Red:${index}`,
+      name: 'Brand/Red',
+      type: 'COLOR',
+      collectionId: `library:brand:${index}`,
+      key: 'Red-key',
+      version: '1:2',
+      description: '',
+      hiddenFromPublishing: false,
+      valuesByMode: { [`library:light:${index}`]: RED }
+    })
+    return source.createNode('RECTANGLE', source.getPages()[0].id, {
+      fills: solidFill(RED),
+      boundVariables: { 'fills/0/color': `library:Red:${index}` }
+    }).id
+  })
+  applyGraphTransfer(
+    target,
+    prepareGraphTransfer({
+      source,
+      target,
+      rootIds: layers,
+      dependencyPageIds: [],
+      parentId: target.getPages()[0].id
+    })
+  )
+}
+
+const keyedCollections = (graph: SceneGraph) =>
+  [...graph.variableCollections.values()].filter((collection) => collection.key)
+const keyedVariables = (graph: SceneGraph) =>
+  [...graph.variables.values()].filter((variable) => variable.key)
+
+test('a paste bringing two copies of a library collection keeps one as the library’s', () => {
+  const fresh = new SceneGraph()
+  pasteTwoCopies(fresh)
+  expect(keyedCollections(fresh)).toHaveLength(1)
+  expect(keyedVariables(fresh)).toHaveLength(1)
+
+  const holding = new SceneGraph()
+  paste(holding)
+  pasteTwoCopies(holding)
+  expect(keyedCollections(holding)).toHaveLength(1)
+  expect(keyedVariables(holding)).toHaveLength(1)
+})
