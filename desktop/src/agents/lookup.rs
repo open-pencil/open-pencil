@@ -71,7 +71,7 @@ fn run_for_output(
     timeout: Duration,
 ) -> Option<String> {
     let mut command = Command::new(executable);
-    command
+    crate::system::env::use_host_env(&mut command)
         .args(args)
         .env("PATH", search_path)
         .stdin(Stdio::null())
@@ -182,7 +182,11 @@ fn lookup_with(
 #[tauri::command]
 pub async fn agent_lookup() -> Result<AgentLookup, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let current = std::env::var("PATH").unwrap_or_default();
+        // Outside the AppImage's own folders, so a found program runs as from a terminal.
+        let current = crate::system::env::host_env_overrides()
+            .remove("PATH")
+            .or_else(|| std::env::var("PATH").ok())
+            .unwrap_or_default();
         let search_path = super::path::augment_path(&current, &super::path::candidate_dirs());
         let cwd = std::env::current_dir().unwrap_or_else(|_| Path::new("/").to_path_buf());
         lookup_with(

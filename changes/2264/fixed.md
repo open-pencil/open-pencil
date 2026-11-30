@@ -1,1 +1,1 @@
-- The Linux AppImage starts its MCP server instead of failing when a host binary the server spawns loads the AppImage's bundled libraries.
+- The Linux AppImage starts its MCP server, coding agents, and their installers with the host's libraries, so host programs they run no longer fail on the AppImage's bundled ones.

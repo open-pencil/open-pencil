@@ -296,8 +296,8 @@ describe('Tauri MCP spawning', () => {
 
     expect(handle?.authToken).toBe('discovery-token')
     expect(calls.some((c) => c.cmd === 'plugin:shell|spawn')).toBe(true)
-    // With no AppImage mount entries to strip, the lookup carries no
-    // LD_LIBRARY_PATH and the spawn leaves the child's variable alone.
+    // Outside an AppImage the host environment changes nothing, so the spawn leaves the
+    // child's LD_LIBRARY_PATH alone.
     const spawnCall = calls.find((c) => c.cmd === 'plugin:shell|spawn')
     const spawnEnv = (spawnCall?.args as { options?: { env?: Record<string, string> } } | undefined)
       ?.options?.env
@@ -312,7 +312,7 @@ describe('Tauri MCP spawning', () => {
     expect(calls.at(-1)).toEqual({ cmd: 'plugin:shell|kill', args: { cmd: 'killChild', pid: 77 } })
   })
 
-  test('passes the lookup sanitized LD_LIBRARY_PATH to the spawned MCP server', async () => {
+  test('starts the MCP server with the host environment, under its own settings', async () => {
     installTauriMockWindow()
     Object.assign(globalThis.window, { location: { origin: 'tauri://localhost' } })
     Object.defineProperty(globalThis, 'navigator', {
@@ -342,14 +342,10 @@ describe('Tauri MCP spawning', () => {
     await mockTauriIPC((cmd, args) => {
       calls.push({ cmd, args })
       if (cmd === 'mcp_lookup')
-        return {
-          available: true,
-          path: '/mock/bin/openpencil-mcp-http',
-          searched: ['/mock/bin'],
-          // The AppImage mount entries are already stripped by the lookup;
-          // the spawn must hand this value to the child verbatim.
-          ldLibraryPath: '/usr/lib:/opt/lib'
-        }
+        return { available: true, path: '/mock/bin/openpencil-mcp-http', searched: ['/mock/bin'] }
+      // As in the AppImage: its mount stripped from the library path, and a port in the
+      // environment that the server's own setting must override.
+      if (cmd === 'host_process_env') return { LD_LIBRARY_PATH: '/usr/lib:/opt/lib', PORT: '1' }
       if (cmd === 'plugin:shell|spawn') {
         expect(args).toMatchObject({
           program: 'openpencil-mcp-http',
