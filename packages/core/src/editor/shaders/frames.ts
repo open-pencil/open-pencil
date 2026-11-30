@@ -106,10 +106,14 @@ export function createShaderFrames(
     return isShaderFrameCurrent(shader, node) && ctx.graph.images.has(shader.image)
   }
 
-  /** Marks what `id` and every layer around it with a Shader effect draw as changed. */
+  /**
+   * Marks what `id` and every layer around it with a Shader effect draw as changed. The walk visits
+   * at most as many layers as the graph holds, as `closest` does, so a parent cycle cannot hang it.
+   */
   function changedWithin(id: string | null, self = true) {
     const graph = ctx.graph
-    for (let node = id ? graph.getNode(id) : undefined; node;) {
+    let node = id ? graph.getNode(id) : undefined
+    for (let steps = 0; node && steps < graph.nodes.size; steps++) {
       if ((self || node.id !== id) && hasShaderEffect(node)) {
         versions.set(node.id, (versions.get(node.id) ?? 0) + 1)
         schedule(node.id)
