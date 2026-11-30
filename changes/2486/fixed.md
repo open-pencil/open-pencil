@@ -1,0 +1,1 @@
+- Pen points land on the half-pixel grid while Snap to pixel grid is on, and Shift holds the direction from the last point to 15° steps, as in Figma (#2486).
