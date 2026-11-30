@@ -157,7 +157,7 @@ describe('where a pen path goes', () => {
     click(20, 20)
     click(150, 150)
     editor.penCommit(false)
-    expect(editor.graph.getChildren(frame.id)).toEqual([])
+    expect(editor.graph.getChildren(frame.id)).toHaveLength(0)
     expect(editor.graph.getChildren(page).map((node) => node.type)).toEqual(['FRAME', 'VECTOR'])
   })
 })

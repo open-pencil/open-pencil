@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 import { counterAxisSpacingOf } from '@open-pencil/scene-graph/layout'
 import { expectDefined } from '@open-pencil/test-support/assert'
+import { messageDefaults } from '@open-pencil/vue/i18n'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { propertyField, propertySection } from '#tests/helpers/properties'
@@ -161,14 +162,17 @@ test('padding controls set horizontal and vertical padding pairs', async () => {
 test('padding fields are named by the padding they set', async () => {
   await selectFrame()
 
+  const { panels } = messageDefaults
   const layout = propertySection(page, 'Auto layout')
-  for (const name of ['Horizontal padding', 'Vertical padding'])
-    await expect(layout.getByRole('spinbutton', { name, exact: true })).toBeVisible()
-  await layout.getByRole('button', { name: 'Individual padding' }).click()
-  for (const side of ['Top', 'Right', 'Bottom', 'Left'])
-    await expect(
-      layout.getByRole('spinbutton', { name: `${side} padding`, exact: true })
-    ).toBeVisible()
+  const field = (property: string) =>
+    layout.locator(`[role="spinbutton"][data-property="${property}"]`)
+  await expect(field('paddingLeft')).toHaveAccessibleName(panels.horizontalPadding)
+  await expect(field('paddingTop')).toHaveAccessibleName(panels.verticalPadding)
+  await layout.getByRole('button', { name: panels.individualPadding }).click()
+  await expect(field('paddingTop')).toHaveAccessibleName(panels.topPadding)
+  await expect(field('paddingRight')).toHaveAccessibleName(panels.rightPadding)
+  await expect(field('paddingBottom')).toHaveAccessibleName(panels.bottomPadding)
+  await expect(field('paddingLeft')).toHaveAccessibleName(panels.leftPadding)
   canvas.assertNoErrors()
 })
 
