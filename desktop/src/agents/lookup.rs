@@ -259,14 +259,14 @@ mod tests {
 
     #[test]
     fn probes_write_access_to_the_global_package_folder() {
-        let prefix = std::env::temp_dir().join(format!("open-pencil-npm-{}", std::process::id()));
+        let home = tempfile::tempdir().expect("create prefix");
+        let prefix = home.path().to_path_buf();
         let packages = if cfg!(windows) {
             prefix.join("node_modules")
         } else {
             prefix.join("lib").join("node_modules")
         };
         // A fresh user prefix has no package folder yet; npm creates it, so the prefix decides.
-        std::fs::create_dir_all(&prefix).expect("create prefix");
         assert_eq!(npm_global_packages(&prefix), packages);
         assert_eq!(nearest_existing(&packages), Some(prefix.as_path()));
         std::fs::create_dir_all(&packages).expect("create package folder");
@@ -278,7 +278,6 @@ mod tests {
             0
         );
         assert!(!can_write(&prefix.join("missing")));
-        std::fs::remove_dir_all(&prefix).expect("clean up");
     }
 
     #[test]
@@ -298,20 +297,20 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn script(name: &str, body: &str) -> PathBuf {
+    /// An executable script in a temporary directory, removed when the directory drops.
+    fn script(name: &str, body: &str) -> (tempfile::TempDir, PathBuf) {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("openpencil-agents-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(name);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(name);
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
+        (dir, path)
     }
 
     #[cfg(unix)]
     #[test]
     fn asks_a_companion_for_its_version() {
-        let current = script("current", "echo 0.15.1");
+        let (_dir, current) = script("current", "echo 0.15.1");
         let path = std::env::var("PATH").unwrap_or_default();
         assert_eq!(
             companion_version(&current, &path, VERSION_TIMEOUT),
@@ -322,7 +321,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn stops_a_companion_that_ignores_the_flags() {
-        let stuck = script("stuck", "sleep 30");
+        let (_dir, stuck) = script("stuck", "sleep 30");
         let path = std::env::var("PATH").unwrap_or_default();
         let started = Instant::now();
         assert_eq!(

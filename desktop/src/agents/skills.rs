@@ -234,37 +234,29 @@ pub async fn skill_folder_file(dir: PathBuf, path: String) -> Result<String, Ski
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-
-    struct Scratch(PathBuf);
+    /// A `.agents/skills` folder in a temporary directory, removed when it drops.
+    struct Scratch(
+        PathBuf,
+        #[expect(
+            dead_code,
+            reason = "kept only to remove the directory when the scratch drops"
+        )]
+        tempfile::TempDir,
+    );
 
     impl Scratch {
         fn new() -> Self {
-            let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let base =
-                std::env::temp_dir().join(format!("openpencil-skills-{}-{id}", std::process::id()));
-            let _ = fs::remove_dir_all(&base);
-            let dir = base.join(".agents").join("skills");
+            let base = tempfile::tempdir().unwrap();
+            let dir = base.path().join(".agents").join("skills");
             fs::create_dir_all(&dir).unwrap();
-            Self(dir)
+            Self(dir, base)
         }
 
         fn write(&self, path: &str, text: &str) {
             let path = self.0.join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = self
-                .0
-                .parent()
-                .and_then(Path::parent)
-                .map(fs::remove_dir_all);
         }
     }
 

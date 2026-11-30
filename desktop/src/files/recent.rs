@@ -33,14 +33,11 @@ mod tests {
 
     #[test]
     fn reports_only_paths_that_are_not_found() {
-        let dir = std::env::temp_dir().join(format!("op-recent-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let kept = dir.join("kept.fig");
+        let dir = tempfile::tempdir().unwrap();
+        let kept = dir.path().join("kept.fig");
         std::fs::write(&kept, b"").unwrap();
 
         assert!(!is_missing(&kept));
-        assert!(is_missing(&dir.join("deleted.fig")));
-
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(is_missing(&dir.path().join("deleted.fig")));
     }
 }
