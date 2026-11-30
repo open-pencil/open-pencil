@@ -147,7 +147,7 @@ fn expand(root: Root) -> i32 {
                 (guid >> 32) as u32,
                 guid as u32,
                 occurrence.parent,
-                occurrence.flags,
+                occurrence.flags.bits(),
             ]);
         }
         let count = expansion.occurrences.len() as i32;

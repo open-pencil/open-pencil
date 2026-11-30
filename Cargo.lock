@@ -3762,8 +3762,10 @@ dependencies = [
 name = "open-pencil-fig"
 version = "0.1.0"
 dependencies = [
+ "bitflags 2.13.2",
  "miniz_oxide 0.9.1",
  "rawzip",
+ "rustc-hash",
  "serde",
  "serde_bytes",
  "serde_json",

@@ -6,7 +6,7 @@
 use serde::Deserialize;
 
 use super::{Properties, keeps};
-use crate::expand::{MODES, SCALED, SIZE, Source, Step};
+use crate::expand::{FieldFilter, Source, Step};
 use crate::model::{ConstraintType, Matrix, NodeField, StackMode, StackPositioning, Vector};
 
 /// A layer's size and position, from its `size` and `transform`.
@@ -88,7 +88,7 @@ impl Properties<'_> {
                     };
                     let at = layer.target as usize;
                     if matches!(layer.source, Source::Record(_))
-                        && layer.only & (SCALED | SIZE | MODES) == 0
+                        && !layer.only.intersects(FieldFilter::PLACED)
                     {
                         before[at] = geometry[at].size;
                     }

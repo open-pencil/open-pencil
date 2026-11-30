@@ -30,10 +30,8 @@ use std::rc::Rc;
 use serde::Deserialize;
 
 use crate::Error;
-use crate::expand::{
-    Expansion, INHERITED, Layer, MODES, SCALED, SIZE, SWAPPED_PAINT, Source, Step,
-};
-use crate::index::{Index, NO_GUID, NONE, STYLE};
+use crate::expand::{Expansion, FieldFilter, Layer, Source, Step};
+use crate::index::{Index, NO_GUID, NONE, RecordFlags};
 use crate::kiwi::{Schema, Span, from_message, from_message_where};
 use crate::model::{
     ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, StyleId, Vector,
@@ -132,12 +130,12 @@ const PREPARED_FIELDS: &[NodeField] = &[
 /// Whether a layer applies a field of its entry.
 fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
-    let kept = (only & INHERITED == 0 || !UNINHERITED.contains(&field))
-        && (only & SWAPPED_PAINT == 0
+    let kept = (!only.contains(FieldFilter::INHERITED) || !UNINHERITED.contains(&field))
+        && (!only.contains(FieldFilter::SWAPPED_PAINT)
             || !matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
-        && (only & SCALED == 0 || SCALED_FIELDS.contains(&field))
-        && (only & SIZE == 0 || field == NodeField::Size)
-        && (only & MODES == 0 || field == NodeField::VariableModeBySetMap);
+        && (!only.contains(FieldFilter::SCALED) || SCALED_FIELDS.contains(&field))
+        && (!only.contains(FieldFilter::SIZE) || field == NodeField::Size)
+        && (!only.contains(FieldFilter::MODES) || field == NodeField::VariableModeBySetMap);
     kept && match layer.source {
         Source::Override(_) => !STRUCTURAL_FIELDS.contains(&field),
         Source::Derived(_) => DERIVED_FIELDS.contains(&field),
@@ -365,7 +363,10 @@ impl<'a> Properties<'a> {
             Some(guid) => self.index.find(guid_of(guid))?,
             None => self.assets.style(reference.asset_ref.as_deref()?)?,
         };
-        if self.index.records[record as usize].flags & STYLE == 0 {
+        if !self.index.records[record as usize]
+            .flags
+            .contains(RecordFlags::STYLE)
+        {
             return None;
         }
         self.prepared(record).ok().flatten()

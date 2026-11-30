@@ -130,7 +130,10 @@ impl Document {
     /// for the layers that used it and expands to nothing.
     pub fn expand_record(&self, guid: u64) -> Option<Expansion<'_>> {
         let record = self.index.find(guid)?;
-        if self.index.records[record as usize].flags & index::DELETED_STYLE != 0 {
+        if self.index.records[record as usize]
+            .flags
+            .contains(index::RecordFlags::DELETED_STYLE)
+        {
             return None;
         }
         Some(Expansion::record(&self.index, self.left_out(), record))

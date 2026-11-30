@@ -11,19 +11,24 @@
     reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
 )]
 
-use crate::index::{
-    DELETED_STYLE, GuidMap, GuidSet, Index, NO_GUID, NONE, Run, SLOT_CONTENT, STATE_GROUP, Value,
-};
+use crate::index::{GuidMap, GuidSet, Index, NO_GUID, NONE, RecordFlags, Run, Value};
 use crate::kiwi::Span;
 
-/// The occurrence expanded a component.
-pub const INSTANCE: u32 = 1;
-/// The occurrence's component is missing or would contain itself, so it has no children.
-pub const DANGLING: u32 = 2;
-/// The occurrence placed slot content.
-pub const SLOT: u32 = 4;
-/// A swap replaced the component the instance record names.
-pub const SWAPPED: u32 = 8;
+bitflags::bitflags! {
+    /// What an occurrence is.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    #[repr(transparent)]
+    pub struct OccurrenceFlags: u32 {
+        /// The occurrence expanded a component.
+        const INSTANCE = 1;
+        /// The occurrence's component is missing or would contain itself, so it has no children.
+        const DANGLING = 2;
+        /// The occurrence placed slot content.
+        const SLOT = 4;
+        /// A swap replaced the component the instance record names.
+        const SWAPPED = 8;
+    }
+}
 
 /// One layer of the expanded page.
 #[derive(Debug, Clone, Copy)]
@@ -35,7 +40,7 @@ pub struct Occurrence {
     pub first_child: u32,
     pub last_child: u32,
     pub next_sibling: u32,
-    pub flags: u32,
+    pub flags: OccurrenceFlags,
     /// The component record it expanded, or `NONE`.
     pub component: u32,
     /// The GUID of the component it expands once bindings and swaps chose it, also where the
@@ -64,18 +69,26 @@ pub enum Source {
     Assignments(u32),
 }
 
-/// Leaves out a component's identity and how it sits in its parent, which an instance of it
-/// does not take (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
-pub const INHERITED: u8 = 1;
-/// Leaves out the paint of a component a swap replaced.
-pub const SWAPPED_PAINT: u8 = 2;
-/// Only the distances a uniform scale multiplies, which an instance record keeps placed.
-pub const SCALED: u8 = 4;
-/// Only the size the file keeps for an instance.
-pub const SIZE: u8 = 8;
-/// Only an instance's variable modes, which it claims on its own root as an owner claims a
-/// layer's fields (`ownLayers` in `instance-overrides/layers.ts`).
-pub const MODES: u8 = 16;
+bitflags::bitflags! {
+    /// Which of an entry's fields a layer applies: every one when empty.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    pub struct FieldFilter: u8 {
+        /// Leaves out a component's identity and how it sits in its parent, which an instance
+        /// of it does not take (`UNINHERITED_COMPONENT_FIELDS` in `instance-overrides/fields.ts`).
+        const INHERITED = 1;
+        /// Leaves out the paint of a component a swap replaced.
+        const SWAPPED_PAINT = 2;
+        /// Only the distances a uniform scale multiplies, which an instance record keeps placed.
+        const SCALED = 4;
+        /// Only the size the file keeps for an instance.
+        const SIZE = 8;
+        /// Only an instance's variable modes, which it claims on its own root as an owner
+        /// claims a layer's fields (`ownLayers` in `instance-overrides/layers.ts`).
+        const MODES = 16;
+        /// Only what the instance record keeps placed itself, not the component's own fields.
+        const PLACED = Self::SCALED.bits() | Self::SIZE.bits() | Self::MODES.bits();
+    }
+}
 
 /// An entry's fields applied to an occurrence.
 #[derive(Debug, Clone, Copy)]
@@ -87,8 +100,7 @@ pub struct Layer {
     /// The depth of the owner that applied it: deeper owners are inner ones.
     pub rank: u32,
     pub source: Source,
-    /// Which of the entry's fields apply: every one, or those the flags above keep.
-    pub only: u8,
+    pub only: FieldFilter,
 }
 
 /// What owners do to the expanded page, in the order they do it.
@@ -241,7 +253,7 @@ impl<'a> Expansion<'a> {
         expansion
     }
 
-    fn layer(&mut self, target: u32, record: u32, rank: u32, source: Source, only: u8) {
+    fn layer(&mut self, target: u32, record: u32, rank: u32, source: Source, only: FieldFilter) {
         self.steps.push(Step::Layer(Layer {
             target,
             record,
@@ -259,7 +271,7 @@ impl<'a> Expansion<'a> {
             first_child: NONE,
             last_child: NONE,
             next_sibling: NONE,
-            flags: 0,
+            flags: OccurrenceFlags::empty(),
             component: NONE,
             expands: NO_GUID,
             end: 0,
@@ -526,16 +538,16 @@ impl<'a> Expansion<'a> {
                 if merge.is_none() {
                     self.occurrences[me as usize].component = index.find(effective).unwrap_or(NONE);
                     if r.component != effective && r.ty == ids.instance {
-                        self.occurrences[me as usize].flags |= SWAPPED;
+                        self.occurrences[me as usize].flags |= OccurrenceFlags::SWAPPED;
                     }
                 }
-                self.occurrences[me as usize].flags |= INSTANCE;
+                self.occurrences[me as usize].flags |= OccurrenceFlags::INSTANCE;
             } else {
                 dangling = true;
-                self.occurrences[me as usize].flags |= DANGLING;
+                self.occurrences[me as usize].flags |= OccurrenceFlags::DANGLING;
             }
         } else if slot != NO_GUID {
-            self.occurrences[me as usize].flags |= SLOT;
+            self.occurrences[me as usize].flags |= OccurrenceFlags::SLOT;
             let content = index.find(slot).unwrap_or(NONE);
             self.expand_children(content, &[], descendant, rank, me);
         } else if r.ty == ids.symbol {
@@ -582,15 +594,15 @@ impl<'a> Expansion<'a> {
 
         // The record is the top layer of its own root; a component standing in as a base gives
         // the instance only what an instance takes from its component.
-        let inherited = if merge.is_some() { INHERITED } else { 0 };
+        let inherited = if merge.is_some() {
+            FieldFilter::INHERITED
+        } else {
+            FieldFilter::empty()
+        };
         let swapped_root = has_base && r.component != effective && r.ty == ids.instance;
-        self.layer(
-            me,
-            record,
-            rank,
-            Source::Record(record),
-            inherited | if swapped_root { SWAPPED_PAINT } else { 0 },
-        );
+        let mut own = inherited;
+        own.set(FieldFilter::SWAPPED_PAINT, swapped_root);
+        self.layer(me, record, rank, Source::Record(record), own);
         if merge.is_none() && (bound.visible.is_some() || bound.text.is_some()) {
             self.bound.push(bound);
             self.layer(
@@ -598,14 +610,20 @@ impl<'a> Expansion<'a> {
                 record,
                 rank,
                 Source::Bound(self.bound.len() as u32 - 1),
-                0,
+                FieldFilter::empty(),
             );
         }
         if merge.is_none() && r.ty == ids.instance {
             self.assignment_lists
                 .push(groups.iter().map(|group| group.entry).collect());
             let list = self.assignment_lists.len() as u32 - 1;
-            self.layer(me, record, rank, Source::Assignments(list), 0);
+            self.layer(
+                me,
+                record,
+                rank,
+                Source::Assignments(list),
+                FieldFilter::empty(),
+            );
         }
         // A swapped instance without a name of its own takes its replacement's default name.
         if has_base && replaced {
@@ -614,14 +632,16 @@ impl<'a> Expansion<'a> {
             let set = index.find(index.records[base as usize].parent);
             let named = set.filter(|&set| {
                 index.records[base as usize].ty != ids.instance
-                    && index.records[set as usize].flags & STATE_GROUP != 0
+                    && index.records[set as usize]
+                        .flags
+                        .contains(RecordFlags::STATE_GROUP)
             });
             self.layer(
                 me,
                 record,
                 rank,
                 Source::DefaultName(named.unwrap_or(NONE)),
-                0,
+                FieldFilter::empty(),
             );
         }
 
@@ -636,7 +656,13 @@ impl<'a> Expansion<'a> {
         }
         // The modes an instance record sets are its claim on its own root.
         if r.ty == ids.instance && r.component != NO_GUID {
-            self.layer(me, record, rank, Source::Record(record), inherited | MODES);
+            self.layer(
+                me,
+                record,
+                rank,
+                Source::Record(record),
+                inherited | FieldFilter::MODES,
+            );
         }
         for at in r.overrides.range() {
             let entry = &index.overrides[at];
@@ -655,7 +681,13 @@ impl<'a> Expansion<'a> {
                 }
                 Some(target) => {
                     let lands_on = self.occurrences[target as usize].record;
-                    self.layer(target, lands_on, rank, Source::Override(at as u32), 0);
+                    self.layer(
+                        target,
+                        lands_on,
+                        rank,
+                        Source::Override(at as u32),
+                        FieldFilter::empty(),
+                    );
                 }
                 None => self.unresolved.properties += 1,
             }
@@ -666,14 +698,26 @@ impl<'a> Expansion<'a> {
                 owner: me,
                 factor: f64::from(r.scale),
             });
-            self.layer(me, record, rank, Source::Record(record), inherited | SCALED);
+            self.layer(
+                me,
+                record,
+                rank,
+                Source::Record(record),
+                inherited | FieldFilter::SCALED,
+            );
         }
         if has_base {
             self.steps.push(Step::Resize { owner: me, record });
         }
         // The size the file keeps for an instance is its own content laid out.
         if r.ty == ids.instance {
-            self.layer(me, record, rank, Source::Record(record), inherited | SIZE);
+            self.layer(
+                me,
+                record,
+                rank,
+                Source::Record(record),
+                inherited | FieldFilter::SIZE,
+            );
         }
         if !dangling {
             for at in r.derived.range() {
@@ -683,7 +727,13 @@ impl<'a> Expansion<'a> {
                     Some(target) if target == me => {}
                     Some(target) => {
                         let lands_on = self.occurrences[target as usize].record;
-                        self.layer(target, lands_on, rank, Source::Derived(at as u32), 0);
+                        self.layer(
+                            target,
+                            lands_on,
+                            rank,
+                            Source::Derived(at as u32),
+                            FieldFilter::empty(),
+                        );
                     }
                     None => self.unresolved.derived += 1,
                 }
@@ -734,11 +784,11 @@ impl<'a> Expansion<'a> {
         for &child in index.children(parent) {
             // Slot content is placed through the instance assigning it, never as a page's layer.
             let flags = index.records[child as usize].flags;
-            if at_page && flags & SLOT_CONTENT != 0 {
+            if at_page && flags.contains(RecordFlags::SLOT_CONTENT) {
                 continue;
             }
             // A deleted style stays in the file for the layers that used it, never as a layer.
-            if flags & DELETED_STYLE != 0 {
+            if flags.contains(RecordFlags::DELETED_STYLE) {
                 continue;
             }
             if self.left_out.contains(&index.records[child as usize].guid) {
@@ -806,7 +856,7 @@ impl<'a> Expansion<'a> {
                 found = Some(node);
                 continue;
             }
-            if occurrence.flags & INSTANCE != 0 {
+            if occurrence.flags.contains(OccurrenceFlags::INSTANCE) {
                 continue;
             }
             stack.extend(self.children_of(node));

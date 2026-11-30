@@ -7,9 +7,6 @@
     reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
 )]
 
-use std::collections::{HashMap, HashSet};
-use std::hash::{BuildHasherDefault, Hasher};
-
 use crate::kiwi::{Reader, Result, Schema, Span};
 
 /// No record, occurrence, or entry.
@@ -22,29 +19,10 @@ pub fn guid_string(guid: u64) -> String {
     format!("{}:{}", guid >> 32, guid & u64::from(u32::MAX))
 }
 
-/// A multiplicative hash for GUIDs, which are already well spread.
-#[derive(Default)]
-pub struct GuidHasher(u64);
-
-impl Hasher for GuidHasher {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for &byte in bytes {
-            self.write_u64(u64::from(byte));
-        }
-    }
-    fn write_u64(&mut self, value: u64) {
-        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x517c_c1b7_2722_0a95);
-    }
-    fn write_u32(&mut self, value: u32) {
-        self.write_u64(u64::from(value));
-    }
-}
-
-pub type GuidMap<K, V> = HashMap<K, V, BuildHasherDefault<GuidHasher>>;
-pub type GuidSet = HashSet<u64, BuildHasherDefault<GuidHasher>>;
+/// Maps and sets keyed by GUIDs or record positions, which are already well spread, with a fast
+/// non-cryptographic hash: a file's records are not chosen to collide.
+pub type GuidMap<K, V> = rustc_hash::FxHashMap<K, V>;
+pub type GuidSet = rustc_hash::FxHashSet<u64>;
 
 /// A run of entries in one of the index's pools.
 #[derive(Debug, Clone, Copy, Default)]
@@ -74,15 +52,22 @@ impl Run {
     }
 }
 
-/// A frame the document keeps as slot content, placed only through the instance assigning it.
-pub const SLOT_CONTENT: u8 = 1;
-/// A variant set, whose name an instance of one of its variants takes by default.
-pub const STATE_GROUP: u8 = 2;
-/// A style Figma deleted: it keeps the record for the layers that used it, which show detached,
-/// but it is no layer (`isDeletedStyle`).
-pub const DELETED_STYLE: u8 = 4;
-/// A style: a record with a `styleType`, which a layer's style reference can name.
-pub const STYLE: u8 = 8;
+bitflags::bitflags! {
+    /// What the index knows of a record besides its fields.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    pub struct RecordFlags: u8 {
+        /// A frame the document keeps as slot content, placed only through the instance
+        /// assigning it.
+        const SLOT_CONTENT = 1;
+        /// A variant set, whose name an instance of one of its variants takes by default.
+        const STATE_GROUP = 2;
+        /// A style Figma deleted: it keeps the record for the layers that used it, which show
+        /// detached, but it is no layer (`isDeletedStyle`).
+        const DELETED_STYLE = 4;
+        /// A style: a record with a `styleType`, which a layer's style reference can name.
+        const STYLE = 8;
+    }
+}
 
 /// One live record.
 pub struct Record {
@@ -98,7 +83,7 @@ pub struct Record {
     pub span: Span,
     /// Its `NodeType` value.
     pub ty: u32,
-    pub flags: u8,
+    pub flags: RecordFlags,
     /// The uniform scale an instance is placed at (`symbolData.uniformScaleFactor`), else 1.
     pub scale: f32,
     /// The library key and version a variable, collection, or style is published under, which
@@ -490,6 +475,17 @@ struct Parsed {
     definitions: Run,
     references: Run,
     derived: Run,
+}
+
+impl Parsed {
+    fn flags(&self) -> RecordFlags {
+        let mut flags = RecordFlags::empty();
+        flags.set(RecordFlags::SLOT_CONTENT, self.slot_content);
+        flags.set(RecordFlags::STATE_GROUP, self.state_group);
+        flags.set(RecordFlags::STYLE, self.style);
+        flags.set(RecordFlags::DELETED_STYLE, self.style && self.soft_deleted);
+        flags
+    }
 }
 
 /// Reads the records of one message with the schema's ids.
@@ -909,14 +905,7 @@ impl Index {
                             length: (reader.position - start) as u32,
                         },
                         ty: parsed.ty,
-                        flags: if parsed.slot_content { SLOT_CONTENT } else { 0 }
-                            | if parsed.state_group { STATE_GROUP } else { 0 }
-                            | if parsed.style { STYLE } else { 0 }
-                            | if parsed.style && parsed.soft_deleted {
-                                DELETED_STYLE
-                            } else {
-                                0
-                            },
+                        flags: parsed.flags(),
                         scale: parsed.scale,
                         key: parsed.key,
                         version: parsed.version,
