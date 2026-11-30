@@ -83,6 +83,13 @@ describe('standardStyleName', () => {
     expect(standardStyleName(400, true)).toBe('Italic')
     expect(standardStyleName(450)).toBe('Medium')
   })
+
+  test('names weights beyond the standard range by the nearest end', () => {
+    expect(standardStyleName(950)).toBe('Black')
+    expect(standardStyleName(1000, true)).toBe('Black Italic')
+    expect(standardStyleName(40)).toBe('Thin')
+    expect(faceLoadKey(950)).toBe('Black')
+  })
 })
 
 describe('normalizeFontFamily', () => {

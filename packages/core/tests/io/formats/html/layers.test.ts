@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
+import { UNNAMED_HTML_PAGE } from '@open-pencil/core/io/formats/html/naming'
 
 async function layers(html: string) {
   const { graph } = await readHTMLDocument(html)
@@ -69,6 +70,6 @@ describe('what CSS draws', () => {
 
   test('a reset that gives borders a style and no width makes no boxes', async () => {
     const layer = await layers('<style>*{border:0 solid}</style><p>Words</p>')
-    expect(layer('Words').parentId).toBe(layer('DesignDOM').id)
+    expect(layer('Words').parentId).toBe(layer(UNNAMED_HTML_PAGE).id)
   })
 })

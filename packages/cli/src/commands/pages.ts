@@ -1,10 +1,10 @@
 import { defineCommand } from 'citty'
 
-import type { PageItem } from '@open-pencil/core/rpc'
+import type { ListPagesResult } from '@open-pencil/core/tools'
 
 import { appTargetOptions } from '#cli/app/target'
 import { bold, fmtList, entity } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { loadToolResult } from '#cli/tool-data'
 
 export default defineCommand({
   meta: { description: 'List pages in a document' },
@@ -18,21 +18,21 @@ export default defineCommand({
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
-    const pages = await loadRPCData<PageItem[]>(args.file, 'pages', undefined, args)
+    const data = await loadToolResult<ListPagesResult>(args.file, 'list_pages', {}, args)
 
     if (args.json) {
-      console.log(JSON.stringify(pages, null, 2))
+      console.log(JSON.stringify(data, null, 2))
       return
     }
 
+    const { pages } = data
     console.log('')
     console.log(bold(`  ${pages.length} page${pages.length !== 1 ? 's' : ''}`))
     console.log('')
     console.log(
       fmtList(
         pages.map((page) => ({
-          header: entity('page', page.name, page.id),
-          details: { nodes: page.nodes }
+          header: entity('page', page.name, page.id)
         })),
         { compact: true }
       )

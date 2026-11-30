@@ -467,3 +467,22 @@ describe('analyze overlaps', () => {
     expect(result.summary.overlapCount).toBeGreaterThan(0)
   })
 })
+
+describe('analyze_overlaps arguments', () => {
+  test('refuse a category, ratio, or limit the analysis cannot take', async () => {
+    const api = new FigmaAPI(new SceneGraph())
+    for (const args of [
+      { category: 'overlay,sideways' },
+      { min_ratio: 1.5 },
+      { min_area: -1 },
+      { limit: 0 },
+      { limit: 2.5 }
+    ]) {
+      expect(() => analyzeOverlaps.execute(api, args)).toThrow('analyze_overlaps')
+    }
+    const result = (await analyzeOverlaps.execute(api, {
+      category: 'overlay, sibling-overlap'
+    })) as AnalyzeOverlapsResult
+    expect(result.summary.overlapCount).toBe(0)
+  })
+})
