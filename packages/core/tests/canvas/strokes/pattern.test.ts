@@ -225,6 +225,27 @@ describe('pattern strokes', () => {
     expect(at(21, 40)).toEqual([255, 255, 255, 255])
   })
 
+  test('redraws the stroke when a copy of the source is pasted after it drew the fallback', () => {
+    const at = renderWithPatternSource(
+      (graph, pageId) => squareDrawnThroughNodePicture(graph, pageId, 'library:dot'),
+      [
+        (graph, renderer) => {
+          const page = expectDefined(graph.getPages()[0], 'page')
+          const copy = graph.createNode('RECTANGLE', page.id, {
+            x: 300,
+            y: 300,
+            width: 10,
+            height: 10,
+            fills: [solid(RED)]
+          })
+          graph.updateNode(copy.id, { source: { ...copy.source, id: 'library:dot' } })
+          renderer.invalidateNodePicture(copy.id)
+        }
+      ]
+    )
+    expect(at(21, 40)).toEqual([255, 0, 0, 255])
+  })
+
   test('draws the arrowhead of a line in the source layer', () => {
     const at = renderWithPatternSource((graph, pageId, sourceId) => {
       graph.createNode('LINE', pageId, {
