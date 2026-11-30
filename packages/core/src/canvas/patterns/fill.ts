@@ -2,6 +2,7 @@ import type { Canvas, Shader } from '@open-pencil/canvaskit'
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { patternTileLayout, type PatternTileLayout } from '@open-pencil/scene-graph/paints'
 
+import { drawingPictureRasterizedByExport } from '#core/canvas/images/exporting'
 import { drawOffOutputGrid } from '#core/canvas/images/sampling'
 import { withWorldViewport } from '#core/canvas/renderer/picture'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -45,17 +46,19 @@ function recordPatternTile(
   const recorder = new r.ck.PictureRecorder()
   try {
     const canvas = recorder.beginRecording(tile)
-    for (const position of layout.positions) {
-      canvas.save()
-      canvas.translate(position.x, position.y)
-      canvas.scale(layout.scale, layout.scale)
-      if (drawsAsLayer(source)) {
-        drawSourceLayer(r, canvas, source, graph)
-      } else {
-        drawSourceFills(r, canvas, source, graph)
+    drawingPictureRasterizedByExport(r.images, canvas, () => {
+      for (const position of layout.positions) {
+        canvas.save()
+        canvas.translate(position.x, position.y)
+        canvas.scale(layout.scale, layout.scale)
+        if (drawsAsLayer(source)) {
+          drawSourceLayer(r, canvas, source, graph)
+        } else {
+          drawSourceFills(r, canvas, source, graph)
+        }
+        canvas.restore()
       }
-      canvas.restore()
-    }
+    })
     const picture = recorder.finishRecordingAsPicture()
     const shader = picture.makeShader(
       r.ck.TileMode.Repeat,
