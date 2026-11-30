@@ -126,5 +126,8 @@ export function shareOfImageColours(output: Uint8Array, image: TestImage): numbe
     opaque++
     matching += colours.has(colourKey(output, offset)) ? 1 : 0
   }
-  return opaque === 0 ? 0 : matching / opaque
+  if (opaque === 0) {
+    throw new Error('the output has no opaque pixel to compare with the image')
+  }
+  return matching / opaque
 }
