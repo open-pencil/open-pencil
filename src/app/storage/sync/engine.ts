@@ -20,8 +20,8 @@ import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import { getOutbox } from '@/app/storage/sync/outbox'
 import { setUploadProgress } from '@/app/storage/sync/progress'
-import { setPendingSyncCount, setSyncUI } from '@/app/storage/sync/status'
-import { PARKED_ATTEMPT_AT, type OutboxJob } from '@/app/storage/sync/types'
+import { setPendingSyncCount, setSyncUI, syncUIState } from '@/app/storage/sync/status'
+import { isParkedJob, PARKED_ATTEMPT_AT, type OutboxJob } from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 const MAX_ATTEMPTS = 8
@@ -151,7 +151,9 @@ async function pumpOnce(): Promise<void> {
   // Single-flight globally for simplicity (large figs)
   const job = jobs.find((j) => j.nextAttemptAt <= now)
   if (!job) {
-    // Nothing is due, so the state stays as the last job left it, such as a save waiting in Trash.
+    // Nothing is due, so the state stays as the last job left it, such as a save waiting in Trash;
+    // once only work waiting for the person is left, the queue has settled on those failures.
+    if (jobs.every(isParkedJob) && syncUIState.value === 'syncing') setSyncUI('error')
     const delay = nextSyncWakeDelay(jobs, now)
     if (delay != null) scheduleWake(delay)
     return

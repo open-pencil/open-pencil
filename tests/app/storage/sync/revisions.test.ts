@@ -203,6 +203,9 @@ describe('storage revisions', () => {
     const parked = (await getOutbox().list()).filter((job) => job.canvasId === 'canvas-1')
     expect(parked.map((job) => job.nextAttemptAt)).toEqual([Number.MAX_SAFE_INTEGER])
     expect(provider.writes.filter((write) => write.id === 'canvas-1')).toHaveLength(1)
+    // Another file's save does not leave the queue looking busy over the one in Trash.
+    await kickSyncEngine()
+    expect(syncUIState.value).toBe('error')
 
     provider.trashed.delete('canvas-1')
     await resumeStorageSync()
