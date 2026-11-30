@@ -11,8 +11,8 @@ export class StorageRevisionConflictError extends Error {
 }
 
 /**
- * The provider cannot be reached with what this device has now, such as a signed-out Cloud
- * account. Work waits until the person fixes it rather than counting as failed attempts.
+ * The provider cannot take the work as things stand, such as for a signed-out Cloud account or a
+ * file in Cloud Trash. Work waits until the person fixes it rather than counting as failed attempts.
  */
 export class StorageUnavailableError extends Error {
   override readonly name = 'StorageUnavailableError'

@@ -13,7 +13,11 @@ import {
   canEditDocument,
   resolveDocumentAccess
 } from '#cloud/server/documents/access'
-import { DocumentForbiddenError, DocumentNotFoundError } from '#cloud/server/documents/errors'
+import {
+  DocumentForbiddenError,
+  DocumentInTrashError,
+  DocumentNotFoundError
+} from '#cloud/server/documents/errors'
 import {
   createDocumentImages,
   currentImageUsage,
@@ -55,6 +59,26 @@ export type DocumentServiceOptions = {
   trash?: DocumentTrashOptions
   /** Where cleanup the service runs itself, such as of expired uploads, reports a failure. */
   reportError?: CloudErrorReporter
+}
+
+/**
+ * Answers a create whose id a document already holds: nothing when that document lives in the
+ * workspace, so the create returns it; in Trash there, or anywhere else, it is refused.
+ */
+async function takenDocumentId(
+  database: Kysely<CloudDatabase>,
+  workspaceId: string,
+  documentId: string
+): Promise<void> {
+  const taken = await database
+    .selectFrom('document')
+    .select(['workspaceId', 'deletedAt', 'disabledAt'])
+    .where('id', '=', documentId)
+    .executeTakeFirst()
+  if (!taken || taken.workspaceId !== workspaceId || taken.disabledAt) {
+    throw new DocumentForbiddenError()
+  }
+  if (taken.deletedAt) throw new DocumentInTrashError()
 }
 
 export function createDocumentService(
@@ -246,13 +270,16 @@ export function createDocumentService(
         throw new StorageQuotaExceededError('The owner holds their whole storage allowance')
       }
       const documentId = input.id ?? crypto.randomUUID()
-      await insertDocument(database, {
+      const inserted = await insertDocument(database, {
         id: documentId,
         workspaceId,
         name: input.name,
         kind: input.kind,
         createdBy: userId
       })
+      // An editor names the document it first saves, so a taken id is that editor asking again:
+      // the document is its own if it lives in this workspace, and in Trash it takes no saves.
+      if (!inserted) await takenDocumentId(database, workspaceId, documentId)
       const document = await findDocument(database, userId, documentId)
       if (!document) throw new DocumentNotFoundError()
       return document

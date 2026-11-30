@@ -126,7 +126,15 @@ export function createCloudStorageAdapter(
       const kind = figArchiveKind(bytes) ?? 'design'
       // Without a revision this is the first save; the document may not exist on the server yet.
       if (!baseRevision && !(await listed(id))) {
-        await cloud.createDocument(workspaceId(), { id, name, kind })
+        await cloud.createDocument(workspaceId(), { id, name, kind }).catch((error: unknown) => {
+          // Someone moved the file to Trash before its first save landed; saves wait for a restore.
+          if (error instanceof CloudAPIError && error.code === 'document_in_trash') {
+            throw new StorageUnavailableError(
+              'This file is in Cloud Trash. Restore it to keep saving'
+            )
+          }
+          throw error
+        })
       }
       // The workspace keeps images once; the stored file names them and uploads only those it lacks.
       const document = await prepareCloudDocument(bytes)
