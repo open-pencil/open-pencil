@@ -264,9 +264,15 @@ collected; the relay adds whatever it holds that the copy lacks, deletions inclu
 result when it is smaller. Each ask costs a few passes over the whole room, about a second of CPU
 for a 30 MB room, so a room that only grows, as an import does, is never asked.
 A save logs what changed since the last one in PostgreSQL as a single update, a few bytes for a
-typical edit, rather than rewriting the room. Once the log reaches 500 updates, or both 4 MiB and a
-quarter of the snapshot, or a compaction shrank the room, a fresh snapshot replaces it; a closing
-room writes one only when at least a quarter of its snapshot changed. Rooms are saved as V1
+typical edit, rather than rewriting the room. Once the log reaches 500 updates, or its bytes with
+the save at hand reach both 4 MiB and a quarter of the snapshot, or a compaction shrank the room, a fresh
+snapshot replaces it, so an editor's whole document arriving in one save becomes the snapshot rather
+than a log row every load reads again; a closing room writes one only when at least a quarter of
+its snapshot changed. On Cloudflare, the relay marks each room load in its object's storage
+before reading the room and clears the mark once it handled a message or a save on the loaded
+room. An object reset mid-load, as one out of memory is, keeps the mark, and a room whose last two
+loads left theirs is refused with a final close, so a room the relay cannot open is not read again
+for every reconnect. A read that fails while the relay goes on takes its own mark back. Marks lapse an hour after the room's latest load began, so one a failing store left behind refuses a healthy room for an hour at most. Rooms are saved as V1
 updates, as they always were. Snapshots are files in the object store beside the
 documents' revisions, which a room's row names, so the database holds only the updates since the
 last one. A compaction records its file before writing it and points the room at it last, so a

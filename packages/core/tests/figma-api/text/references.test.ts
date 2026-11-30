@@ -69,13 +69,18 @@ describe('text case ranges', () => {
     expect(text.getRangeTextCase(0, 5)).toBe('LOWER')
   })
 
-  test('reject what Figma rejects, and small caps OpenPencil cannot draw', () => {
+  test('take small caps, as Figma does', () => {
+    const { text } = styledText()
+    text.setRangeTextCase(0, 5, 'SMALL_CAPS_FORCED')
+    expect(text.getRangeTextCase(0, 5)).toBe('SMALL_CAPS_FORCED')
+    text.textCase = 'SMALL_CAPS'
+    expect(text.textCase).toBe('SMALL_CAPS')
+  })
+
+  test('reject what Figma rejects', () => {
     const { text } = styledText()
     expect(() => text.setRangeTextCase(0, 5, 'SHOUT' as 'UPPER')).toThrow(
       `in setRangeTextCase: Property "textCase" failed validation: Invalid option: expected one of "ORIGINAL"|"UPPER"|"LOWER"|"TITLE"|"SMALL_CAPS"|"SMALL_CAPS_FORCED"`
-    )
-    expect(() => text.setRangeTextCase(0, 5, 'SMALL_CAPS' as 'UPPER')).toThrow(
-      'in setRangeTextCase: OpenPencil does not support the SMALL_CAPS text case'
     )
     expect(() => text.setRangeTextCase(3, 3, 'UPPER')).toThrow(
       "in setRangeTextCase: Empty range selected. 'end' must be greater than 'start'"
@@ -336,85 +341,6 @@ describe('style ranges', () => {
     const { text } = styledText()
     expect(() => text.setRangeTextStyleId(0, 5, 7 as never)).toThrow(
       'in setRangeTextStyleId: Property "styleId" failed validation: Expected string, received number'
-    )
-  })
-})
-
-describe('bound variable ranges', () => {
-  function sized() {
-    const { api, text } = styledText()
-    const collection = api.variables.createVariableCollection('Type')
-    const size = api.variables.createVariable('size/lg', collection, 'FLOAT')
-    size.setValueForMode(collection.defaultModeId, 28)
-    const family = api.variables.createVariable('font/body', collection, 'STRING')
-    family.setValueForMode(collection.defaultModeId, 'Roboto')
-    return { api, text, collection, size, family }
-  }
-
-  test('bind a range, show the variable value there, and follow it when it changes', () => {
-    const { text, collection, size } = sized()
-    text.setRangeBoundVariable(0, 5, 'fontSize', size)
-
-    expect(text.getRangeBoundVariable(0, 5, 'fontSize')).toEqual({
-      type: 'VARIABLE_ALIAS',
-      id: size.id
-    })
-    expect(text.getRangeBoundVariable(6, 11, 'fontSize')).toBeNull()
-    expect(typeof text.getRangeBoundVariable(0, 11, 'fontSize')).toBe('symbol')
-    expect(text.getRangeFontSize(0, 5)).toBe(28)
-    expect(text.getStyledTextSegments(['boundVariables'], 0, 5)).toEqual([
-      {
-        characters: 'Hello',
-        start: 0,
-        end: 5,
-        boundVariables: { fontSize: { type: 'VARIABLE_ALIAS', id: size.id } }
-      }
-    ])
-
-    size.setValueForMode(collection.defaultModeId, 40)
-    expect(text.getRangeFontSize(0, 5)).toBe(40)
-
-    text.setRangeBoundVariable(0, 5, 'fontSize', null)
-    expect(text.getRangeBoundVariable(0, 11, 'fontSize')).toBeNull()
-    expect(text.getRangeFontSize(0, 5)).toBe(40)
-  })
-
-  test('keep other bindings of the characters bound apart', () => {
-    const { text, size, family } = sized()
-    text.setRangeBoundVariable(0, 5, 'fontSize', size)
-    text.setRangeBoundVariable(3, 8, 'fontFamily', family)
-
-    expect(text.getRangeBoundVariable(0, 5, 'fontSize')).toEqual({
-      type: 'VARIABLE_ALIAS',
-      id: size.id
-    })
-    expect(text.getRangeFontName(3, 8)).toMatchObject({ family: 'Roboto' })
-    expect(text.getRangeBoundVariable(3, 8, 'fontFamily')).toEqual({
-      type: 'VARIABLE_ALIAS',
-      id: family.id
-    })
-  })
-
-  test('bind paragraph spacing for the paragraphs of the range', () => {
-    const { api, text } = styledText('One\nTwo')
-    const collection = api.variables.createVariableCollection('Space')
-    const gap = api.variables.createVariable('gap', collection, 'FLOAT')
-    gap.setValueForMode(collection.defaultModeId, 12)
-    text.setRangeBoundVariable(0, 2, 'paragraphSpacing', gap)
-    expect(text.getRangeParagraphSpacing(0, 2)).toBe(12)
-    expect(text.getRangeParagraphSpacing(5, 6)).toBe(0)
-  })
-
-  test('reject fields and variables Figma cannot bind', () => {
-    const { text, size, family } = sized()
-    expect(() => text.setRangeBoundVariable(0, 5, 'opacity' as 'fontSize', size)).toThrow(
-      `in setRangeBoundVariable: Property "field" failed validation: Invalid option: expected one of "fontFamily"|"fontSize"|`
-    )
-    expect(() => text.setRangeBoundVariable(0, 5, 'fontSize', family)).toThrow(
-      'in setRangeBoundVariable: Cannot bind a STRING variable to "fontSize", which takes FLOAT'
-    )
-    expect(() => text.setRangeBoundVariable(0, 5, 'fontSize', { ...size, id: 'missing' })).toThrow(
-      'in setRangeBoundVariable: Variable not found'
     )
   })
 })

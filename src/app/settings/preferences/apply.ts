@@ -5,12 +5,14 @@ import { getTabsSnapshot } from '@/app/tabs'
 import {
   syncNativeCommentsMenu,
   syncNativeDesignIssuesMenu,
+  syncNativeMinimapMenu,
   syncNativeSnappingMenu
 } from './native-menu'
 import {
   appPreferences,
   updateCommentPreferences,
   updateDesignCheckPreferences,
+  updateNavigationPreferences,
   updateSnappingPreferences,
   type DesignCheckPreset
 } from './store'
@@ -60,5 +62,13 @@ export function setCommentsOnCanvas(showOnCanvas: boolean): void {
   updateCommentPreferences({ showOnCanvas })
   void syncNativeCommentsMenu(showOnCanvas).catch((error: unknown) => {
     console.error('[Settings] Failed to synchronize the native comments menu:', error)
+  })
+}
+
+/** View → Minimap: an overview of the page in each canvas's corner, here and in the native menu. */
+export function setMinimapShown(showMinimap: boolean): void {
+  updateNavigationPreferences({ showMinimap })
+  void syncNativeMinimapMenu(showMinimap).catch((error: unknown) => {
+    console.error('[Settings] Failed to synchronize the native minimap menu:', error)
   })
 }

@@ -62,7 +62,7 @@ pub struct Schema {
 }
 
 impl Schema {
-    pub fn parse(bytes: &[u8]) -> Result<Schema> {
+    pub fn parse(bytes: &[u8]) -> Result<Self> {
         let mut reader = Reader::new(bytes);
         let count = reader.varuint()?;
         let mut definitions = Vec::new();
@@ -99,7 +99,7 @@ impl Schema {
                 }
                 let mut by_id = vec![0; largest as usize + 1];
                 for (index, field) in fields.iter().enumerate() {
-                    by_id[field.id as usize] = index as u32 + 1;
+                    by_id[field.id as usize] = u32::try_from(index + 1).map_err(|_| Malformed)?;
                 }
                 by_id
             } else {
@@ -113,7 +113,7 @@ impl Schema {
             });
         }
         // Every field type names a primitive or a definition; enum members carry none.
-        let count = definitions.len() as i32;
+        let count = i32::try_from(definitions.len()).map_err(|_| Malformed)?;
         let typed = definitions
             .iter()
             .filter(|definition| definition.kind != DefinitionKind::Enum)
@@ -123,7 +123,7 @@ impl Schema {
                 return Err(Malformed);
             }
         }
-        let schema = Schema { definitions };
+        let schema = Self { definitions };
         if schema.has_struct_cycle() || schema.has_empty_struct() {
             return Err(Malformed);
         }
@@ -269,9 +269,9 @@ impl<'a> Reader<'a> {
     pub fn varint(&mut self) -> Result<i32> {
         let value = self.varuint()?;
         Ok(if value & 1 == 0 {
-            (value >> 1) as i32
+            (value >> 1).cast_signed()
         } else {
-            !(value >> 1) as i32
+            (!(value >> 1)).cast_signed()
         })
     }
 
@@ -322,8 +322,8 @@ impl<'a> Reader<'a> {
         let length = length.ok_or(Malformed)?;
         self.position = start + length + 1;
         Ok(Span {
-            start: start as u32,
-            length: length as u32,
+            start: u32::try_from(start).map_err(|_| Malformed)?,
+            length: u32::try_from(length).map_err(|_| Malformed)?,
         })
     }
 
@@ -358,7 +358,8 @@ impl<'a> Reader<'a> {
                 self.varuint64()?;
             }
             _ => {
-                let definition = schema.definitions.get(ty as usize).ok_or(Malformed)?;
+                let at = usize::try_from(ty).map_err(|_| Malformed)?;
+                let definition = schema.definitions.get(at).ok_or(Malformed)?;
                 match definition.kind {
                     DefinitionKind::Enum => {
                         self.varuint()?;
@@ -374,7 +375,7 @@ impl<'a> Reader<'a> {
                         skipped?;
                     }
                     DefinitionKind::Message => {
-                        self.message(schema, ty as usize, |_, _| Ok(false))?
+                        self.message(schema, at, |_, _| Ok(false))?;
                     }
                 }
             }
@@ -426,7 +427,7 @@ impl<'a> Reader<'a> {
         &mut self,
         schema: &Schema,
         definition: usize,
-        mut visit: impl FnMut(&mut Reader<'a>, usize) -> Result<bool>,
+        mut visit: impl FnMut(&mut Self, usize) -> Result<bool>,
     ) -> Result<()> {
         let definition = &schema.definitions[definition];
         self.enter()?;
@@ -445,7 +446,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads an array of values, handing the cursor to `each` once per element.
-    pub fn array(&mut self, mut each: impl FnMut(&mut Reader<'a>) -> Result<()>) -> Result<()> {
+    pub fn array(&mut self, mut each: impl FnMut(&mut Self) -> Result<()>) -> Result<()> {
         for _ in 0..self.varuint()? {
             each(self)?;
         }
@@ -510,10 +511,10 @@ mod tests {
             .unwrap();
         assert_eq!(seen, [5]);
         let mut reader = Reader::new(&message);
-        reader.skip(&schema, point as i32).unwrap();
+        reader.skip(&schema, i32::try_from(point).unwrap()).unwrap();
         assert_eq!(reader.position, message.len());
         assert_eq!(
-            Reader::new(&message[..4]).skip(&schema, point as i32),
+            Reader::new(&message[..4]).skip(&schema, i32::try_from(point).unwrap()),
             Err(Malformed)
         );
     }

@@ -56,7 +56,7 @@ Some pages show the shortcuts for your keyboard, which you can change at the end
 ## About OpenPencil
 
 - [Features](/overview/features) — what OpenPencil can do
-- [Comparison](/overview/comparison) — how it compares with other design tools
+- [Comparison](/overview/comparison/) — how it compares with other design tools
 - [Privacy](/overview/privacy) — what OpenPencil sends over the network, and how to turn it off
 
 ## Reference

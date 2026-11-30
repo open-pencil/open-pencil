@@ -12,32 +12,59 @@ fn entries(map: Option<&VariableDataMap>) -> &[VariableDataMapEntry] {
 }
 
 /// The field a binding binds, or `None` for one the file's schema does not name.
-fn field_of(entry: &VariableDataMapEntry) -> Option<&VariableField> {
+pub(super) fn field_of(entry: &VariableDataMapEntry) -> Option<&VariableField> {
     entry
         .variable_field
         .as_ref()
         .filter(|field| !matches!(field, VariableField::Unlisted(name) if name.is_empty()))
 }
 
-/// A layer's variable bindings: its legacy map's entries, then its parameter map's, one per
-/// bound field, the later winning in the earlier one's place (`variableConsumptionEntries`).
-pub fn consumption(node: &NodeChange) -> Vec<&VariableDataMapEntry> {
+/// Where a binding is kept: in a layer's parameter map or its legacy map, at an entry.
+#[derive(Clone, Copy)]
+pub struct Binding {
+    pub parameters: bool,
+    pub entry: usize,
+}
+
+/// Where a layer's variable bindings are kept: its legacy map's entries, then its parameter
+/// map's, one per bound field, the later winning in the earlier one's place
+/// (`variableConsumptionEntries`).
+pub fn bindings(node: &NodeChange) -> Vec<Binding> {
     let mut unkeyed = Vec::new();
-    let mut keyed: Vec<(&VariableField, &VariableDataMapEntry)> = Vec::new();
-    let all = entries(node.variable_consumption_map.as_deref())
-        .iter()
-        .chain(entries(node.parameter_consumption_map.as_deref()));
-    for entry in all {
-        match field_of(entry) {
-            Some(field) => match keyed.iter_mut().find(|(key, _)| *key == field) {
-                Some((_, existing)) => *existing = entry,
-                None => keyed.push((field, entry)),
-            },
-            None => unkeyed.push(entry),
+    let mut keyed: Vec<(&VariableField, Binding)> = Vec::new();
+    let maps = [
+        (false, node.variable_consumption_map()),
+        (true, node.parameter_consumption_map()),
+    ];
+    for (parameters, map) in maps {
+        for (entry, value) in entries(map).iter().enumerate() {
+            let at = Binding { parameters, entry };
+            match field_of(value) {
+                Some(field) => match keyed.iter_mut().find(|(key, _)| *key == field) {
+                    Some((_, existing)) => *existing = at,
+                    None => keyed.push((field, at)),
+                },
+                None => unkeyed.push(at),
+            }
         }
     }
-    unkeyed.extend(keyed.into_iter().map(|(_, entry)| entry));
+    unkeyed.extend(keyed.into_iter().map(|(_, at)| at));
     unkeyed
+}
+
+/// A layer's variable bindings, as `bindings` finds them.
+pub fn consumption(node: &NodeChange) -> Vec<&VariableDataMapEntry> {
+    bindings(node)
+        .into_iter()
+        .map(|Binding { parameters, entry }| {
+            let map = if parameters {
+                node.parameter_consumption_map()
+            } else {
+                node.variable_consumption_map()
+            };
+            &entries(map)[entry]
+        })
+        .collect()
 }
 
 /// The parameter map a layer leaves on what it lands on: the bindings below it with its own
@@ -68,13 +95,13 @@ pub fn merge_consumption(base: &NodeChange, patch: &NodeChange) -> Option<Variab
 /// claim without a mode clearing its collection, and entries naming no local collection kept
 /// after the rest (`mergeVariableModeMaps`).
 pub fn merge_modes(base: &NodeChange, patch: &NodeChange) -> Option<VariableModeBySetMap> {
-    let incoming = patch.variable_mode_by_set_map.as_deref()?;
+    let incoming = patch.variable_mode_by_set_map()?;
     let listed = |map: Option<&VariableModeBySetMap>| {
         map.and_then(|map| map.entries.clone()).unwrap_or_default()
     };
     let mut unresolved: Vec<VariableModeBySetMapEntry> = Vec::new();
     let mut by_collection: Vec<(GUID, VariableModeBySetMapEntry)> = Vec::new();
-    let all = listed(base.variable_mode_by_set_map.as_deref())
+    let all = listed(base.variable_mode_by_set_map())
         .into_iter()
         .chain(listed(Some(incoming)));
     for entry in all {
