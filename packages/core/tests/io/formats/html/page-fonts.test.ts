@@ -268,6 +268,13 @@ describe('a page’s font split into subsets, read with the HTML engine', () => 
     ).toEqual(whole)
   })
 
+  test('lays out with a subset a later page loads for a face an earlier page loaded', async () => {
+    const family = 'OpenPencil Later Subset'
+    const whole = await wordWidth('OpenPencil Latin Alone', ['fonts/latin.ttf'])
+    await wordWidth(family, ['fonts/arabic.ttf'])
+    expect(await wordWidth(family, ['fonts/arabic.ttf', 'fonts/latin.ttf'])).toEqual(whole)
+  })
+
   test('takes its first rule’s file as its own, though another of its files loads first', async () => {
     const family = 'OpenPencil Arabic Late'
     const whole = await wordWidth('OpenPencil Latin Only', ['fonts/latin.ttf'])

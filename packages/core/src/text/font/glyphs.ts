@@ -40,9 +40,18 @@ const shardFontCache = new WeakMap<ArrayBuffer, HarfBuzzFont | null>()
 
 /** Whether a shard of a style, one of `FontManager.shardData`'s files, maps `character`. */
 export function shardCovers(data: ArrayBuffer, character: string): boolean {
-  if (!isHarfBuzzLoaded()) return false
-  const parsed = shardFont(data)
-  return parsed !== null && glyphIndex(parsed, character) !== 0
+  return shardGlyph(data, character) !== null
+}
+
+/** The glyph a shard of a style maps `character` to, with the shard as HarfBuzz reads it. */
+function shardGlyph(
+  data: ArrayBuffer,
+  character: string
+): { shard: HarfBuzzFont; glyph: number } | null {
+  if (!isHarfBuzzLoaded()) return null
+  const shard = shardFont(data)
+  const glyph = shard ? glyphIndex(shard, character) : 0
+  return shard && glyph !== 0 ? { shard, glyph } : null
 }
 
 function shardFont(data: ArrayBuffer): HarfBuzzFont | null {
@@ -95,9 +104,8 @@ function glyphAdvanceUnits(parsed: HarfBuzzFont, glyphId: number): number {
  */
 function shardAdvance(shards: readonly ArrayBuffer[], character: string): number | null {
   for (const data of shards) {
-    const shard = shardFont(data)
-    const glyph = shard ? glyphIndex(shard, character) : 0
-    if (shard && glyph !== 0) return glyphAdvanceUnits(shard, glyph) / shard.face.upem
+    const found = shardGlyph(data, character)
+    if (found) return glyphAdvanceUnits(found.shard, found.glyph) / found.shard.face.upem
   }
   return null
 }

@@ -51,13 +51,13 @@ export function pageFaceFiles() {
       const face = key(family, style)
       const first = own.get(face)
       if (first !== undefined && first <= order) {
-        await fontManager.addFaceShard(family, style, data)
+        await fontManager.addFaceShard(family, style, data, order)
         return
       }
       own.set(face, order)
       // A file that loaded first from a later rule stays one of the face's other files.
       if (first === undefined) await fontManager.markLoaded(family, style, data)
-      else await fontManager.markLoadedAhead(family, style, data)
+      else await fontManager.markLoadedAhead(family, style, data, first)
     }
   }
 }

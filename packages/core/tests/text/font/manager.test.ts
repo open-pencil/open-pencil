@@ -441,10 +441,22 @@ test('a split face’s file pushed behind its first rule’s stays a subset of t
   await manager.markLoaded(family, 'SemiBold', installed, 'local')
   // The file of the page's later rule loads first, and its first rule's after it.
   await manager.markLoaded(family, 'Regular', later)
-  await manager.markLoadedAhead(family, 'Regular', first)
+  await manager.markLoadedAhead(family, 'Regular', first, 1)
 
   expect(manager.loadedData(family, 'Regular')).toBe(first)
   expect(await manager.loadFont(family, 'Medium')).toBe(first)
   // A weight drawn after it draws the later file's characters too, whichever face it came from.
   expect(manager.shardData(family, 'Medium')).toContain(later)
+})
+
+test('keeps a split face’s subsets in its rules’ order, whichever loads first', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Shard Order'
+  const own = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const second = await Bun.file(join(FIXTURES, 'fonts', 'InterRegular-Faces.ttf')).arrayBuffer()
+  const third = await Bun.file(join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')).arrayBuffer()
+  await manager.markLoaded(family, 'Regular', own)
+  await manager.addFaceShard(family, 'Regular', third, 2)
+  await manager.addFaceShard(family, 'Regular', second, 1)
+  expect(manager.shardData(family, 'Regular')).toEqual([second, third])
 })
