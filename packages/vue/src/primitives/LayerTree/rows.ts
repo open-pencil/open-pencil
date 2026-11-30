@@ -8,6 +8,7 @@ import { LAYER_OUTLINE_FIELDS } from '#vue/primitives/LayerTree/context'
 import type { LayerNode } from '#vue/primitives/LayerTree/context'
 import {
   createLayerTreeModel,
+  hasBuiltChildren,
   listsChildren,
   patchLayerNode,
   visibleLayerRows
@@ -94,10 +95,6 @@ export function useLayerTreeRows(editor: Editor) {
     return !!row && (!!row.children || togglesChildren(row))
   }
 
-  function hasBuiltRows(id: string) {
-    return !!model.byId.get(id)?.children?.length
-  }
-
   function onNodeCreated(node: SceneNode) {
     const parent = node.parentId ? model.byId.get(node.parentId) : undefined
     const joinsUnbuiltRows = !!parent && !parent.children && model.hasChildren(parent)
@@ -138,7 +135,8 @@ export function useLayerTreeRows(editor: Editor) {
   }
 
   function patchTreeNode(id: string, changes: Partial<SceneNode>) {
-    const flipsRowOrder = 'layoutMode' in changes && hasBuiltRows(id)
+    const row = model.byId.get(id)
+    const flipsRowOrder = 'layoutMode' in changes && !!row && hasBuiltChildren(row)
     const restructures = 'childIds' in changes && changesListedChildren(id)
     const movesListedRow =
       'parentId' in changes && (model.byId.has(id) || holdsRows(changes.parentId))
@@ -163,7 +161,7 @@ export function useLayerTreeRows(editor: Editor) {
 
   function expandSelectionAncestors(ids: readonly string[]) {
     const next = new Set(expanded.value)
-    const root = canvasRootId(editor.graph, editor.state)
+    const root = canvasRoot()
     for (const id of ids) {
       let node = editor.graph.getNode(id)
       while (node?.parentId && node.id !== root && node.parentId !== root) {

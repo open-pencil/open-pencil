@@ -184,7 +184,7 @@ export function patchLayerNode(target: LayerNode, source: SceneNode): boolean {
   return true
 }
 
-function hasBuiltChildren(node: LayerNode): boolean {
+export function hasBuiltChildren(node: LayerNode): boolean {
   return (node.children?.length ?? 0) > 0
 }
 
