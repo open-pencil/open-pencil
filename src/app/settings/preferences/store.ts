@@ -29,6 +29,12 @@ export type InterfaceScale = (typeof INTERFACE_SCALES)[number]
 
 export const ANIMATION_PREFERENCES = ['system', 'off'] as const
 export type AnimationPreference = (typeof ANIMATION_PREFERENCES)[number]
+/**
+ * How a Linux desktop window is framed: `compact` makes the tab bar its title bar, with the app's
+ * own window buttons; `system` leaves the window manager's title bar above it.
+ */
+export const WINDOW_FRAMES = ['system', 'compact'] as const
+export type WindowFrame = (typeof WINDOW_FRAMES)[number]
 
 export const REASONING_DISPLAYS = ['collapsed', 'while-thinking', 'expanded'] as const
 export type ReasoningDisplay = (typeof REASONING_DISPLAYS)[number]
@@ -157,6 +163,8 @@ export interface AppPreferences {
     interfaceScale: InterfaceScale
     /** Whether a right-to-left language mirrors the interface; left-to-right languages ignore it. */
     mirrorInterface: boolean
+    /** Read only on Linux: macOS and Windows always use the tab bar as the title bar. */
+    windowFrame: WindowFrame
   }
   chat: {
     reasoningDisplay: ReasoningDisplay
@@ -210,7 +218,8 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     animations: 'system',
     accent: { ...DEFAULT_ACCENT },
     interfaceScale: 100,
-    mirrorInterface: true
+    mirrorInterface: true,
+    windowFrame: 'system'
   },
   chat: {
     reasoningDisplay: 'collapsed',
@@ -275,6 +284,7 @@ const appPreferencesSchema = section({
     interfaceScale: v.fallback(v.picklist(INTERFACE_SCALES), defaults.appearance.interfaceScale),
     mirrorInterface: v.fallback(v.boolean(), defaults.appearance.mirrorInterface),
     animations: v.fallback(v.picklist(ANIMATION_PREFERENCES), defaults.appearance.animations),
+    windowFrame: v.fallback(v.picklist(WINDOW_FRAMES), defaults.appearance.windowFrame),
     accent: v.fallback(accentPreferenceSchema, () => ({ ...DEFAULT_ACCENT }))
   }),
   chat: section({
@@ -531,6 +541,13 @@ export function updateMirrorInterface(mirrorInterface: boolean): void {
   appPreferences.value = {
     ...stored(),
     appearance: { ...stored().appearance, mirrorInterface }
+  }
+}
+
+export function updateWindowFrame(windowFrame: WindowFrame): void {
+  appPreferences.value = {
+    ...stored(),
+    appearance: { ...stored().appearance, windowFrame }
   }
 }
 

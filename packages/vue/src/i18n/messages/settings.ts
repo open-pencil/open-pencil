@@ -10,6 +10,11 @@ export const settingsMessageDefaults = {
   animations: 'Animations',
   animationsSystem: 'Follow system',
   animationsOff: 'Off',
+  windowFrame: 'Title bar',
+  windowFrameDescription:
+    'Compact puts the tabs in the title bar, with OpenPencil’s own window buttons.',
+  windowFrameCompact: 'Compact',
+  windowFrameSystem: 'System',
   accentColor: 'Accent color',
   accentBlue: 'Blue',
   accentPurple: 'Purple',

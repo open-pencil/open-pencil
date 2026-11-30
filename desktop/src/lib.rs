@@ -123,6 +123,8 @@ pub fn run() {
             #[cfg(feature = "native-test")]
             launch::native_test_open_deep_link,
             system::opener::open_external_url,
+            #[cfg(windows)]
+            system::snap_layouts::set_maximize_button_bounds,
             #[cfg(feature = "native-test")]
             system::opener::take_native_test_opened_urls,
             launch::paths::path_matches_suffix,
@@ -184,7 +186,7 @@ pub fn run() {
                     app.handle().clone(),
                 ));
             // On macOS the tab bar is the title bar: the page runs under it and the traffic
-            // lights sit centred in the bar's 38 px row (`src/app/shell/title-bar.ts`). The y
+            // lights sit centred in the bar's 38 px row (`src/app/shell/title-bar`). The y
             // is not their top or centre: tao makes AppKit's title-bar container 14 + y tall and
             // the buttons stay about 9 pt above its bottom, so their centre lands near y - 2.25.
             #[cfg(target_os = "macos")]
@@ -192,7 +194,13 @@ pub fn run() {
                 .title_bar_style(tauri::TitleBarStyle::Overlay)
                 .hidden_title(true)
                 .traffic_light_position(tauri::LogicalPosition::new(14.0, 21.0));
+            // On Windows it is too, ending in the page's own window buttons; Linux keeps the
+            // window manager's decorations until the page's setting removes them.
+            #[cfg(windows)]
+            let builder = builder.decorations(false);
             let window = builder.build()?;
+            #[cfg(windows)]
+            app.manage(system::snap_layouts::SnapLayouts::default());
             #[cfg(target_os = "linux")]
             pinch::install(&window)?;
             fonts::watch::start(app.handle(), &window);
