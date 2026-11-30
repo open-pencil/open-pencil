@@ -55,6 +55,11 @@ export function usePermissionWindow(
         if (toValue(question) !== id) return
         await win.unminimize()
         await win.show()
+        // Settled while it was showing: nothing else would hide it again.
+        if (toValue(question) === null) {
+          await win.hide()
+          return
+        }
         await win.setFocus()
       } catch (error) {
         report(error)
