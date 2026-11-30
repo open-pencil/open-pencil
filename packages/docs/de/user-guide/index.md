@@ -56,7 +56,7 @@ Einige Seiten zeigen die Tastenkürzel für deine Tastatur, die du am Ende der S
 ## Über OpenPencil
 
 - [Funktionen](/de/overview/features) — was OpenPencil kann
-- [Vergleich](/de/overview/comparison) — wie es sich mit anderen Design-Werkzeugen vergleicht
+- [Vergleich](/de/overview/comparison/) — wie es sich mit anderen Design-Werkzeugen vergleicht
 - [Datenschutz](/de/overview/privacy) — was OpenPencil über das Netzwerk sendet und wie du es ausschaltest
 
 ## Referenz

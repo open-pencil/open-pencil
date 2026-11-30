@@ -75,5 +75,14 @@ test('a deck has no minimap: it moves slide by slide from its filmstrip', async 
   await driver.makeDeck()
   await expect(driver.minimap()).toHaveCount(0)
 
+  // Nor does it offer one to turn on, in the View menu or the zoom menu.
+  const view = await openAppMenu(page, 'View')
+  await expect(view.getByRole('menuitemcheckbox', { name: 'Rulers' })).toBeVisible()
+  await expect(view.getByRole('menuitemcheckbox', { name: 'Minimap' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('zoom-dropdown-trigger').click()
+  await expect(page.getByRole('menuitem', { name: /Zoom to fit/ })).toBeVisible()
+  await expect(page.getByTestId('zoom-menu-minimap')).toHaveCount(0)
+
   canvas.assertNoErrors()
 })

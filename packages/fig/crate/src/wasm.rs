@@ -2,6 +2,13 @@
 //! memory from `alloc`, opens it, and reads results as typed arrays or JSON over the module's
 //! memory. One document and the last result of each kind are held at a time.
 
+#![expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "the host reads counts as `i32`, with -1 for an error, and GUIDs as two `u32` halves; \
+              counts stay far below 2^31 in a message under 4 GiB"
+)]
+
 use std::cell::RefCell;
 
 use crate::Document;
@@ -105,8 +112,8 @@ enum Root {
 impl Root {
     fn expand(self, document: &Document) -> Option<Expansion<'_>> {
         match self {
-            Root::Page(page) => document.expand_page(page as usize),
-            Root::Record(guid) => document.expand_record(guid),
+            Self::Page(page) => document.expand_page(page as usize),
+            Self::Record(guid) => document.expand_record(guid),
         }
     }
 }

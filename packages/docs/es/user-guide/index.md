@@ -56,7 +56,7 @@ Algunas páginas muestran los atajos de tu teclado, que puedes cambiar al final 
 ## Acerca de OpenPencil
 
 - [Características](/es/overview/features) — qué puede hacer OpenPencil
-- [Comparación](/es/overview/comparison) — cómo se compara con otras herramientas de diseño
+- [Comparación](/es/overview/comparison/) — cómo se compara con otras herramientas de diseño
 - [Privacidad](/es/overview/privacy) — qué envía OpenPencil por la red y cómo desactivarlo
 
 ## Referencia

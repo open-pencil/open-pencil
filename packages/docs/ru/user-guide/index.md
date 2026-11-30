@@ -56,7 +56,7 @@ description: Как работать в OpenPencil — интерфейс, ри�
 ## Об OpenPencil
 
 - [Возможности](/ru/overview/features) — что умеет OpenPencil
-- [Сравнение](/ru/overview/comparison) — чем он отличается от других инструментов дизайна
+- [Сравнение](/ru/overview/comparison/) — чем он отличается от других инструментов дизайна
 - [Конфиденциальность](/ru/overview/privacy) — что OpenPencil отправляет по сети и как это отключить
 
 ## Справочник
