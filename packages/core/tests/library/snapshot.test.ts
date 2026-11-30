@@ -113,7 +113,7 @@ test('a component that instances a variant publishes under the component set key
   })
 })
 
-test('publishing only the host keeps a keyless variant under its component set', async () => {
+test('publishing only the host brings the whole component set of a variant it uses', async () => {
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
   const set = graph.createNode('COMPONENT_SET', page, { name: 'Badge', componentKey: 'badge' })
@@ -152,6 +152,8 @@ test('publishing only the host keeps a keyless variant under its component set',
 
   expect(parent?.type).toBe('COMPONENT_SET')
   expect(parent?.componentKey).toBe('badge')
+  const variants = hostOnly.graph.getChildren(parent?.id ?? '').map((node) => node.name)
+  expect(variants).toEqual(['Variant=default', 'Variant=outline'])
   expect(canonicalLibraryNode(hostOnly.graph, placed)).toMatchObject({
     componentKey: 'badge',
     componentDependency: { componentPropertyValues: { Variant: 'outline' } }
