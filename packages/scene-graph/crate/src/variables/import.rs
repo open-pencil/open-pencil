@@ -501,15 +501,10 @@ fn listed_modes(resource: &NodeChange) -> Vec<&model::VariableSetMode> {
         .into_iter()
         .flatten()
         .collect();
-    modes.sort_by(|a, b| {
-        (
-            a.sort_position.is_none(),
-            a.sort_position.as_deref().unwrap_or_default(),
-        )
-            .cmp(&(
-                b.sort_position.is_none(),
-                b.sort_position.as_deref().unwrap_or_default(),
-            ))
+    // An empty position is none, as the reader's `!mode.sortPosition` reads it.
+    modes.sort_by_key(|mode| {
+        let position = mode.sort_position.as_deref().unwrap_or_default();
+        (position.is_empty(), position)
     });
     modes
 }
@@ -693,5 +688,37 @@ impl Variables {
             Self::new(collections.into_values(), variables),
             reader.diagnostics,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mode(id: u32, position: Option<&str>) -> model::VariableSetMode {
+        model::VariableSetMode {
+            id: Some(model::GUID {
+                session_id: 1,
+                local_id: id,
+            }),
+            sort_position: position.map(str::to_owned),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn lists_modes_with_an_empty_sort_position_after_positioned_ones() {
+        let mut collection = NodeChange::default();
+        collection.set_variable_set_modes(Some(vec![
+            mode(10, Some("")),
+            mode(11, None),
+            mode(12, Some("b")),
+            mode(13, Some("a")),
+        ]));
+        let listed: Vec<u32> = listed_modes(&collection)
+            .iter()
+            .filter_map(|mode| mode.id.as_ref().map(|id| id.local_id))
+            .collect();
+        assert_eq!(listed, [13, 12, 10, 11]);
     }
 }
