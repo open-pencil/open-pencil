@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { buildKitGraph } from '#kits/build'
+import { roundTrip } from '#kits/round-trip/index'
 import { SHADCN_KIT } from '#kits/shadcn/kit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -113,6 +114,16 @@ describe('the shadcn/ui kit', () => {
     )
     for (const name of ['Button', 'Input']) expect(used).toContain(name)
   })
+
+  // What each component generated from the kit draws, compared with the kit's own, and what
+  // its code writes out by hand. A fix to the export or the kit shows here as numbers falling.
+  test(
+    'round-trips each component through React code',
+    async () => {
+      expect(await roundTrip(SHADCN_KIT, graph)).toMatchSnapshot()
+    },
+    INSTALL_TIMEOUT
+  )
 
   test('leaves components without a Radix root as they are', () => {
     expect(readBehaviour(set('Button'))).toBeNull()
