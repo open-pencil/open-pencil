@@ -169,7 +169,7 @@ Endpoints are available over both active transports:
 3. **Read** — `get_page_tree`, `find_nodes`, `get_node`, `list_pages`
 4. **Create** — `create_shape`, `render` (JSX)
 5. **Modify** — `set_fill`, `set_stroke`, `set_layout`, `update_node`, `set_effects`
-6. **Structure** — `reparent_node`, `group_nodes`, `clone_nodes`, `delete_nodes`
+6. **Structure** — `reparent_node`, `group_nodes`, `clone_nodes`, `delete_nodes`, `move_page`
 7. **Save** — `save_document` to write back to `.fig`
 8. **Close** — `close_document` to close an open document tab. With unsaved changes it fails unless `unsaved` is `"save"` or `"discard"`; it never prompts in the app.
 
@@ -177,7 +177,7 @@ Endpoints are available over both active transports:
 
 Each MCP session shows in the app as an agent with a callsign, like the built-in chat: its cursor and outline sit on the layers each tool reads or changes, it rests after a quiet spell and leaves when the session ends, and people can follow it from their avatar. Collaborators in a shared room see it too.
 
-Most tools accept optional `document_id` and `page_id` fields. Pass them explicitly for agent workflows. A call that names no document works on the one the session last worked on: the active tab at its first call that works on a document, then whichever document it last named, opened, created, or activated, so another tab coming to the front does not move it. `list_documents` does not choose one. Once that document closes, such calls fail until one names a document. An app chat's agent works on the chat's document unless a call names another. `create_page` only creates a page; call `switch_page` separately when the workflow should change the active page.
+Most tools accept optional `document_id` and `page_id` fields. Pass them explicitly for agent workflows. A call that names no document works on the one the session last worked on: the active tab at its first call that works on a document, then whichever document it last named, opened, created, or activated, so another tab coming to the front does not move it. `list_documents` does not choose one. Once that document closes, such calls fail until one names a document. An app chat's agent works on the chat's document unless a call names another. `create_page` only creates a page; call `switch_page` separately when the workflow should change the active page. Use `move_page { target_page_id, index }` to reorder a page. The `target_page_id` identifies the page to move, while `page_id` routes the call.
 
 ## AI Agent Skill
 
@@ -286,6 +286,7 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | --------------- | ----------------------------------------------------------------- |
 | `delete_nodes`  | Delete nodes                                                      |
 | `clone_nodes`   | Duplicate nodes                                                   |
+| `move_page`     | Move a page to a zero-based index and persist its order            |
 | `reparent_node` | Move a node into a different parent                               |
 | `set_selection` | Select nodes by ID                                                |
 | `group_nodes`   | Group nodes                                                       |

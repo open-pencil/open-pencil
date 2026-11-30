@@ -97,7 +97,7 @@ When the conversation is nearly full, the AI compacts it: it writes a summary th
 
 ## Choose What the AI Can Do
 
-**Settings → Tool access** lists the tools the AI can use, such as changing layers, exporting, or running scripts. Turn tools or whole groups off to keep the AI from using them. The change applies from the next message. A script tool can still do what the turned-off tools do, so these switches aren't a sandbox.
+**Settings → Tool access** lists the tools the AI can use, such as changing layers, exporting, or running scripts. Turn tools or whole groups off to keep the AI from using them. The change applies from the next message. Enable `move_page` to let the AI reorder pages. A script tool can still do what the turned-off tools do, so these switches aren't a sandbox.
 
 The **Local MCP** tab sets the tools for [coding agents and other MCP clients](../developers/mcp-server).
 

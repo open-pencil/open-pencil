@@ -51,6 +51,7 @@ async function server(
 ) {
   const root = await mkdtemp(join(tmpdir(), 'op-mcp-root-'))
   const sent: Record<string, unknown>[] = []
+  const rpcCalls: unknown[] = []
   const manager = createMCPSessionManager({
     serverVersion: '0.0.0',
     registerTools: (mcpServer, agentSession, onToolSettled) =>
@@ -63,6 +64,7 @@ async function server(
           // A session asks which documents are open when it starts; no tool is called then.
           if (body.command === 'list_documents')
             return { ok: true, result: { documents: open.map((kind) => ({ kind })) } }
+          rpcCalls.push(body)
           const { args } = body as { args: { name: string; args: Record<string, unknown> } }
           sent.push(args.args)
           const answer = results[args.name]
@@ -114,7 +116,7 @@ async function server(
       (tool) => tool.name
     )
   }
-  return { root, sent, call, list }
+  return { root, sent, call, list, rpcCalls }
 }
 
 const zigzag = `M0 0${Array.from({ length: 64 }, (_, i) => ` L${(i + 1) * 3} ${(i % 2) * 20}`).join('')}`
@@ -266,6 +268,42 @@ describe('MCP tool file input', () => {
     })
     expect(both.content[0].text).toContain('not both')
     expect(sent).toEqual([])
+  })
+})
+
+describe('MCP page tools', () => {
+  test('move_page keeps its target page ID separate from the active page routing field', async () => {
+    const { call, rpcCalls } = await server({
+      move_page: { id: 'page-to-move', name: 'Moved', index: 1 }
+    })
+
+    const result = await call('move_page', {
+      document_id: 'document-target',
+      page_id: 'active-page',
+      target_page_id: 'page-to-move',
+      index: 1
+    })
+
+    expect(result.isError).toBeFalsy()
+    const rpc = rpcCalls[0] as {
+      command: string
+      args: {
+        document_id: string
+        page_id: string
+        name: string
+        args: Record<string, unknown>
+      }
+    }
+    expect(rpc).toMatchObject({
+      command: 'tool',
+      args: {
+        document_id: 'document-target',
+        page_id: 'active-page',
+        name: 'move_page',
+        args: { target_page_id: 'page-to-move', index: 1 }
+      }
+    })
+    expect(rpc.args.args.page_id).toBeUndefined()
   })
 })
 
