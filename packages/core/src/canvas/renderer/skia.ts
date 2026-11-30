@@ -220,6 +220,7 @@ export class SkiaRenderer {
   /** WebGL has built the programs of progressive blurs and glass (`warmUpEffectPrograms`). */
   effectProgramsWarm = false
   recordingPictures = 0
+  readonly backdropFreeLayers: boolean[] = []
   /**
    * The page and document version last found without effects worth warming up, so a page is
    * scanned again only once the document changes.
@@ -471,7 +472,9 @@ export class SkiaRenderer {
     for (const hash of this.images.decodedPreviewHashes) {
       for (const nodeId of this.images.fillUsers.get(hash) ?? []) this.redrawNode(nodeId, graph)
     }
+    this.tiledScene.startRecordingPassForPreviews(this.images.decodedPreviewKeys)
     this.images.decodedPreviewHashes.clear()
+    this.images.decodedPreviewKeys.clear()
   }
 
   /** Redraws the text that just gained its fonts; tiles keep everything else. */
