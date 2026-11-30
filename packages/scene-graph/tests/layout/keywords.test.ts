@@ -24,6 +24,9 @@ describe('auto layout keywords', () => {
     expect(parsePrimaryAxisAlign('space-between')).toBe('SPACE_BETWEEN')
     expect(parsePrimaryAxisAlign('between')).toBe('SPACE_BETWEEN')
     expect(parsePrimaryAxisAlign('flex-end')).toBe('MAX')
+    // What `flex-start` and `flex-end` compute to.
+    expect(parsePrimaryAxisAlign('flow-end')).toBe('MAX')
+    expect(parsePrimaryAxisAlign('flow-start')).toBe('MIN')
     expect(parsePrimaryAxisAlign(' Center ')).toBe('CENTER')
     // Auto layout cannot distribute space around or evenly.
     expect(parsePrimaryAxisAlign('space-around')).toBeUndefined()
@@ -34,6 +37,7 @@ describe('auto layout keywords', () => {
     expect(parseCounterAxisAlign('baseline')).toBe('BASELINE')
     expect(parseCounterAxisAlign('stretch')).toBe('STRETCH')
     expect(parseCounterAxisAlign('flex-start')).toBe('MIN')
+    expect(parseCounterAxisAlign('flow-start')).toBe('MIN')
     expect(parseCounterAxisAlign('auto')).toBeUndefined()
     expect(parseLayoutAlignSelf('auto')).toBe('AUTO')
     expect(parseLayoutAlignSelf('end')).toBe('MAX')

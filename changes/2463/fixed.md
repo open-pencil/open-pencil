@@ -1,0 +1,1 @@
+- Typing a vector's width or height in the properties panel now scales its path with its box, as dragging a handle does.

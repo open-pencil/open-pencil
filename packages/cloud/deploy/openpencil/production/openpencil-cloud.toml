@@ -135,3 +135,9 @@ tour = "9116c412-c106-4cf0-9821-6013cdb587ca"
 [error_tracking]
 provider = "posthog"
 include_ids = true
+
+# OAuth stays off for now. When it goes on, apps can create documents through the API, and those
+# have no file until an editor saves one: editors before the first release with hosted MCP (#2330)
+# cannot open them. So turn on [oauth] together with `minimum_editor_version` under [deployment],
+# set to that release, which asks older desktop apps to update. Browser editors come from the
+# server and are always current.

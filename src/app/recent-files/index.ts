@@ -1,5 +1,6 @@
 export {
   clearRecentFiles,
+  forgetMissingRecentFiles,
   forgetRecentDocument,
   forgetRecentFile,
   forgetRecentStorageDocument,

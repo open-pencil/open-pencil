@@ -6,7 +6,14 @@
 //! do to it is kept as steps, each naming the entry whose fields it applies, which stay in the
 //! message until [`crate::properties`] reads them.
 
-use crate::index::{GuidMap, Index, NO_GUID, NONE, Run, SLOT_CONTENT, STATE_GROUP, Value};
+#![expect(
+    clippy::cast_possible_truncation,
+    reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
+)]
+
+use crate::index::{
+    DELETED_STYLE, GuidMap, Index, NO_GUID, NONE, Run, SLOT_CONTENT, STATE_GROUP, Value,
+};
 use crate::kiwi::Span;
 
 /// The occurrence expanded a component.
@@ -163,6 +170,8 @@ struct Group {
 
 pub struct Expansion<'a> {
     index: &'a Index,
+    /// The page expanded, whose slot content frames are not its layers; `NONE` for a component
+    /// or an instance.
     page: u32,
     pub occurrences: Vec<Occurrence>,
     pub steps: Vec<Step>,
@@ -180,7 +189,19 @@ impl<'a> Expansion<'a> {
         self.index
     }
 
-    pub fn page(index: &'a Index, page: u32) -> Expansion<'a> {
+    /// Expands a page: its layers, leaving out the slot content frames kept on it.
+    pub fn page(index: &'a Index, page: u32) -> Self {
+        Expansion::from(index, page, page)
+    }
+
+    /// Expands a component or an instance on its own, as the reader's `interpretComponent` and
+    /// `interpretInstance` do. `record` must be a position in `index`, as
+    /// `Document::expand_record` checks.
+    pub(crate) fn record(index: &'a Index, record: u32) -> Self {
+        Expansion::from(index, record, NONE)
+    }
+
+    fn from(index: &'a Index, root: u32, page: u32) -> Self {
         let mut expansion = Expansion {
             index,
             page,
@@ -191,7 +212,7 @@ impl<'a> Expansion<'a> {
             unresolved: Unresolved::default(),
             entered: Vec::new(),
         };
-        expansion.expand(page, &[], Vec::new(), 0, None, NONE, None);
+        expansion.expand(root, &[], Vec::new(), 0, None, NONE, None);
         expansion
     }
 
@@ -286,7 +307,10 @@ impl<'a> Expansion<'a> {
     /// Expands one record. Returns false for an instance left out because its component would
     /// contain itself. With `merge`, the record is a component standing in as an instance's
     /// base, whose children become that occurrence's children.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one recursive step carries the whole occurrence it expands"
+    )]
     fn expand(
         &mut self,
         record: u32,
@@ -666,7 +690,12 @@ impl<'a> Expansion<'a> {
         let at_page = parent == self.page;
         for &child in index.children(parent) {
             // Slot content is placed through the instance assigning it, never as a page's layer.
-            if at_page && index.records[child as usize].flags & SLOT_CONTENT != 0 {
+            let flags = index.records[child as usize].flags;
+            if at_page && flags & SLOT_CONTENT != 0 {
+                continue;
+            }
+            // A deleted style stays in the file for the layers that used it, never as a layer.
+            if flags & DELETED_STYLE != 0 {
                 continue;
             }
             let own = routed.remove(&child).unwrap_or_default();

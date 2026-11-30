@@ -50,6 +50,7 @@ type DocumentBehaviour = Pick<
   | 'lint'
   | 'rulers'
   | 'filmstrip'
+  | 'minimap'
   | 'panelsOpen'
 >
 
@@ -70,13 +71,14 @@ const DESIGN_BEHAVIOUR: DocumentBehaviour = {
   lint: true,
   rulers: true,
   filmstrip: false,
+  minimap: true,
   panelsOpen: true
 }
 
 const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
   design: DESIGN_BEHAVIOUR,
   // A slide is drawn with everything a design is.
-  slides: { ...DESIGN_BEHAVIOUR, toolKeys: DECK_TOOL_SHORTCUTS, filmstrip: true },
+  slides: { ...DESIGN_BEHAVIOUR, toolKeys: DECK_TOOL_SHORTCUTS, filmstrip: true, minimap: false },
   board: {
     edits: true,
     tools: BOARD_TOOLS,
@@ -91,6 +93,7 @@ const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
     lint: false,
     rulers: false,
     filmstrip: false,
+    minimap: true,
     panelsOpen: false
   }
 }

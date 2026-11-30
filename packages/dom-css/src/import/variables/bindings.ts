@@ -1,4 +1,4 @@
-import type { DesignElement, DesignElementMode } from '#dom-css/types'
+import type { DesignElement, DesignElementMode, DesignStyleDeclaration } from '#dom-css/types'
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { Fill, SceneGraph, SceneNode, Variable } from '@open-pencil/scene-graph'
@@ -94,6 +94,20 @@ function isSameNumber(value: number | undefined, other: number | null): boolean 
   return value !== undefined && other !== null && Math.abs(value - other) <= NUMBER_TOLERANCE
 }
 
+const SIZE_EDGES = {
+  width: ['padding-left', 'padding-right', 'border-left-width', 'border-right-width'],
+  height: ['padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width']
+} as const
+
+/**
+ * Whether a style's `width` or `height` is the size of the layer it draws: with `border-box`, or
+ * with nothing between the content and the border's outer edge on that axis.
+ */
+function sizesAsLayer(style: DesignStyleDeclaration, field: 'width' | 'height'): boolean {
+  if (style['box-sizing']?.trim() === 'border-box') return true
+  return SIZE_EDGES[field].every((property) => !parseCSSNumber(style[property]))
+}
+
 class Binder {
   readonly #graph: SceneGraph
   readonly #theme: HTMLTheme
@@ -157,6 +171,12 @@ class Binder {
       // `var(--x)` and `var(--x, 0)` name the same variable.
       const key = (each: string | undefined) => (each && referencedProperty(each)) ?? each
       if (!text || written.some((each) => key(each) !== key(text))) continue
+      // A content box's size leaves out its padding and border, which a mode may change.
+      if (
+        (field === 'width' || field === 'height') &&
+        !modes.every(({ computedStyle }) => sizesAsLayer(computedStyle, field))
+      )
+        continue
       const others = modes.slice(1).map((other) => parseCSSNumber(other.computedStyle[property]))
       const variable = this.#numberVariable(text, field, [numberIn(node, field), ...others])
       if (variable) this.#graph.bindVariable(node.id, field, variable.id)

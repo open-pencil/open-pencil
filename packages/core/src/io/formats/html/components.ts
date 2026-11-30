@@ -132,7 +132,8 @@ function createSet(graph: SceneGraph, { node, name }: Marked): void {
     graph.updateNode(id, { x: x + set.x - node.x, y: y + set.y - node.y })
   }
   const look = pick(node, SET_LOOK)
-  graph.updateNode(set.id, { ...structuredClone(look), name })
+  // Hidden where the page marks the element hidden, which the set replaces.
+  graph.updateNode(set.id, { ...structuredClone(look), name, visible: node.visible })
   const kept = new Set<string>(SET_LOOK)
   for (const [field, variableId] of Object.entries(node.boundVariables)) {
     // `fills/0/color` is of `fills`.
@@ -142,6 +143,19 @@ function createSet(graph: SceneGraph, { node, name }: Marked): void {
 }
 
 /** Refuses a marked element that became no layer of its own, such as a word inside a sentence. */
+/**
+ * Hides the layers the page marks `hidden`, once the page's layout has placed them, so the layout
+ * that follows gives them no room; a text layer shares its box's element.
+ */
+function hideMarkedLayers(graph: SceneGraph, sources: LayerSources): void {
+  for (const [nodeId, element] of sources) {
+    if (!Object.hasOwn(element.attrs, COMPONENT_ATTRIBUTES.hidden)) continue
+    const node = graph.getNode(nodeId)
+    const parent = node?.parentId ? sources.get(node.parentId) : undefined
+    if (node && parent !== element) graph.updateNode(node.id, { visible: false })
+  }
+}
+
 function requireLayers(sources: LayerSources, page: DesignDocument): void {
   const layered = new Set(sources.values())
   const visit = (parent: DesignDocument | DesignElement) => {
@@ -171,6 +185,7 @@ export function createMarkedComponents(
   page: DesignDocument
 ): void {
   requireLayers(sources, page)
+  hideMarkedLayers(graph, sources)
   const sets = marked(graph, sources, COMPONENT_ATTRIBUTES.set)
   // Inner components first, so an outer one takes them as they end up.
   const components = marked(graph, sources, COMPONENT_ATTRIBUTES.component).toReversed()
@@ -200,6 +215,7 @@ export function createMarkedComponents(
   for (const { node, name } of marked(graph, sources, COMPONENT_ATTRIBUTES.slot)) {
     bindSlot(graph, node, name)
   }
-  applyMarkedBehaviours(graph, sources)
-  createMarkedInstances(graph, sources)
+  // A group control's items are instances of the control they each are, made once the parts
+  // they copy are bound.
+  applyMarkedBehaviours(graph, sources, () => createMarkedInstances(graph, sources))
 }

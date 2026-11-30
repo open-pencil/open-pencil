@@ -114,6 +114,8 @@ export interface EditorProfile {
   rulers: boolean
   /** Whether the document is a deck, worked on slide by slide from a filmstrip in place of pages. */
   filmstrip: boolean
+  /** Whether the canvas offers a minimap of the page; a deck moves slide by slide instead. */
+  minimap: boolean
   /**
    * Whether the side panels start open: a design's do, while a board starts on the canvas alone,
    * as FigJam shows it, with the panels a click away.
