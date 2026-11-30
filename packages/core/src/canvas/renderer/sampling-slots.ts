@@ -1,5 +1,4 @@
-import { partition } from 'es-toolkit'
-
+import { ResourceCache } from '#core/cache/resource'
 import { samplesAlikeAt, type SamplingDetailRange } from '#core/canvas/images/sampling'
 
 export interface SampledPicture {
@@ -14,45 +13,39 @@ function overlaps(a: SamplingDetailRange, b: SamplingDetailRange): boolean {
 }
 
 export class SamplingSlots<T extends SampledPicture> {
-  private entries: T[] = []
+  private readonly entries = new ResourceCache<T, T>({
+    maxEntries: MAX_SAMPLING_REGIMES,
+    dispose: (entry) => entry.picture.delete()
+  })
 
   at(detail: number): T | undefined {
-    const entry = this.entries.find((candidate) => samplesAlikeAt(candidate.samplingDetail, detail))
-    if (entry) {
-      this.entries = [entry, ...this.entries.filter((other) => other !== entry)]
+    for (const entry of this.entries.values()) {
+      if (samplesAlikeAt(entry.samplingDetail, detail)) {
+        return this.entries.get(entry)
+      }
     }
-    return entry
+    return undefined
   }
 
   put(entry: T): void {
-    const [replaced, kept] = partition(this.entries, (other) =>
-      overlaps(other.samplingDetail, entry.samplingDetail)
-    )
-    const evicted = kept.splice(MAX_SAMPLING_REGIMES - 1)
-    for (const old of [...replaced, ...evicted]) {
-      old.picture.delete()
-    }
-    this.entries = [entry, ...kept]
+    this.entries.deleteWhere((other) => overlaps(other.samplingDetail, entry.samplingDetail))
+    this.entries.set(entry, entry)
   }
 
   drop(entry: T): void {
-    entry.picture.delete()
-    this.entries = this.entries.filter((other) => other !== entry)
+    this.entries.delete(entry)
   }
 
   release(): void {
-    for (const entry of this.entries) {
-      entry.picture.delete()
-    }
-    this.entries = []
+    this.entries.clear()
   }
 
   get latest(): T | undefined {
-    return this.entries[0]
+    return this.entries.peekNewest()
   }
 
   get size(): number {
-    return this.entries.length
+    return this.entries.size
   }
 }
 
