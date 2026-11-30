@@ -74,7 +74,11 @@ export function nodeProxyToJSON(
   if (n.effects.length > 0) obj.effects = n.effects
   if (n.opacity !== 1) obj.opacity = n.opacity
   if (n.cornerRadius > 0) obj.cornerRadius = n.cornerRadius
+  // As Figma's plugin API reads it: counterclockwise, about the top-left corner.
+  const rotation = api.wrapNode(nodeId).rotation
+  if (rotation !== 0) obj.rotation = rotation
   if (!n.visible) obj.visible = false
+  if (n.locked) obj.locked = true
   if (n.text) obj.characters = n.text
   appendComponentProperties(obj, n)
   if (n.type === 'TEXT') {

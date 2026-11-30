@@ -180,6 +180,33 @@ function facesForCharacters(result: ResolveFontResult, characters: string): Font
   return covering.length > 0 ? covering : result.fonts.slice(0, 1)
 }
 
+/** The subsets Google serves as one file each, which a text in their script downloads whole. */
+const LANGUAGE_FILE_SUBSETS: ReadonlySet<string> = new Set([...DEFAULT_WEB_FONT_SUBSETS, 'arabic'])
+
+/**
+ * The faces of `result` that are such a file: a named subset with its `unicode-range`. CJK comes
+ * in numbered shards instead, a hundred or more, and a whole static file has no range at all.
+ */
+function languageFiles(result: ResolveFontResult): ResolveFontResult {
+  return {
+    ...result,
+    fonts: result.fonts.filter(
+      (face) =>
+        face.unicodeRange !== undefined && LANGUAGE_FILE_SUBSETS.has(String(face.meta?.subset))
+    )
+  }
+}
+
+/** The characters among `characters` that none of `files` holds. */
+function charactersOutside(files: ResolveFontResult, characters: string): string {
+  return Array.from(characters)
+    .filter((character) => {
+      const codePoint = character.codePointAt(0) ?? 0
+      return !files.fonts.some((face) => inUnicodeRange(face.unicodeRange ?? [], codePoint))
+    })
+    .join('')
+}
+
 function resolvedRemoteFaces(
   result: ResolveFontResult,
   characters: string
@@ -520,15 +547,31 @@ export class WebFontResolver {
         subsets: webFontSubsetsForText(characters),
         variableAxis
       }
-      if (provider === 'google' && characters) {
-        options.options = { google: { experimental: { glyphs: [characters] } } }
-      }
-      const result = await this.withFetchProxy<ResolveFontResult>(
-        () => unifont.resolveFont(family, options),
-        signal
-      )
+      const resolve = (request: WebFontResolveOptions) =>
+        this.withFetchProxy<ResolveFontResult>(() => unifont.resolveFont(family, request), signal)
+      const result = await resolve(options)
       signal?.throwIfAborted()
-      const faces = resolvedRemoteFaces(result, characters)
+      let faces = resolvedRemoteFaces(result, characters)
+      if (provider === 'google' && characters) {
+        // A language file keeps the font's features, which a file Google cuts to some characters
+        // drops, so Google cuts one only for the characters no language file holds.
+        const files = languageFiles(result)
+        const cutCharacters = charactersOutside(files, characters)
+        const held = Array.from(characters)
+          .filter((character) => !cutCharacters.includes(character))
+          .join('')
+        const cut = cutCharacters
+          ? await resolve({
+              ...options,
+              options: { google: { experimental: { glyphs: [cutCharacters] } } }
+            })
+          : null
+        signal?.throwIfAborted()
+        faces = [
+          ...(held ? resolvedRemoteFaces(files, held) : []),
+          ...(cut ? resolvedRemoteFaces(cut, cutCharacters) : [])
+        ]
+      }
       const buffers = await Promise.all(
         faces.map(async ({ source, init }) => {
           const response = await this.fetchRemote(source.url, { ...init, signal })

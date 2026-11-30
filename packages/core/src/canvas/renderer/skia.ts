@@ -8,7 +8,6 @@ import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import { createImageFilterCache, createMaskFilterCache } from '#core/canvas/effects'
-import { PatternTargets } from '#core/canvas/fills/pattern-targets'
 import { createGlassMapCache } from '#core/canvas/glass/map'
 import { createRendererImages } from '#core/canvas/images/state'
 import { LabelCache } from '#core/canvas/labels/cache'
@@ -17,6 +16,7 @@ import { LabelParagraphCache } from '#core/canvas/labels/paragraphs'
 import { labelHitOptions } from '#core/canvas/labels/style'
 import { createDashEffectCache } from '#core/canvas/overlays/outline'
 import { NodePathCaches } from '#core/canvas/paths/cache'
+import { forgetPatternTarget, invalidatePatternTargets } from '#core/canvas/patterns/tiles'
 import * as RenderText from '#core/canvas/text'
 import { createTextCaches } from '#core/canvas/text/caches'
 import { savedTextInk } from '#core/canvas/text/ink-bounds'
@@ -211,7 +211,6 @@ export class SkiaRenderer {
   readonly nodePictures = new Map<string, NodePictureEntry>()
   /** What each node and its subtree put on screen, which the layers it opens are bounded by. */
   readonly renderedBounds = new RenderedBoundsCache()
-  readonly patternTargets = new PatternTargets()
   /** The one picture of the whole page a single-canvas consumer draws from. */
   readonly wholeScene = createWholeScenePicture()
   readonly tiledScene = new TiledSceneController()
@@ -561,11 +560,16 @@ export class SkiaRenderer {
     this.textFonts.pending.delete(nodeId)
     this.textFonts.pictureGenerations.delete(nodeId)
     this.invalidateNodePicture(nodeId)
+    forgetPatternTarget(this, nodeId)
   }
 
   /** Drops `nodeId`'s cached drawing; `changedKeys`, when known, lets text keep its glyph coverage. */
   invalidateNodePicture(nodeId: string, changedKeys?: readonly (keyof SceneNode)[]): void {
     RendererState.invalidateNodePicture(this, nodeId, changedKeys)
+  }
+
+  redrawPatternTargetsAround(nodeId: string): void {
+    invalidatePatternTargets(this, nodeId)
   }
 
   /** Draws `nodeId` afresh next frame: its picture and the tiles that hold it are dropped. */

@@ -4,7 +4,6 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import type { Fill, SceneNode } from '@open-pencil/scene-graph'
 
 import { applyFill } from '#core/canvas/fills/paint'
-import { PatternTargets } from '#core/canvas/fills/pattern-targets'
 
 import { asRenderer } from './helpers'
 
@@ -29,6 +28,11 @@ function createRenderer() {
   }
 
   return asRenderer({
+    fontGeneration: 0,
+    viewportImageRendering: false,
+    renderingSceneBacking: false,
+    worldViewport: { x: 0, y: 0, w: 0, h: 0 },
+    renderNode: mock(() => undefined),
     fillPaint: {
       setShader: mock(() => undefined),
       setColor: mock(() => undefined),
@@ -45,8 +49,7 @@ function createRenderer() {
       TileMode: { Repeat: 'repeat' }
     },
     images: { supersampledOutput: null },
-    makeRRect: mock(() => 'rrect'),
-    patternTargets: new PatternTargets()
+    makeRRect: mock(() => 'rrect')
   })
 }
 
@@ -84,7 +87,6 @@ describe('schema fill fallback rendering', () => {
       expect.objectContaining({ id: 'pattern-shader' })
     )
     expect(renderer.fillPaint.setColorComponents).not.toHaveBeenCalledWith(0.2, 0.3, 0.4, 0.8)
-    expect(renderer.patternTargets.take(source.id)).toEqual([node.id])
   })
 
   test.each(['PATTERN', 'NOISE'] as const)('renders %s fills as solid fallback', (type) => {

@@ -18,7 +18,7 @@ import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import {
   applyGradientFill,
   applyImageFill,
-  applyPatternFill,
+  applyPatternStroke,
   clearFillShader,
   clearStrokeShader
 } from '#core/canvas/fills/paint'
@@ -280,7 +280,7 @@ export function applyStrokeShader(
     return applied
   }
   if (stroke.type === 'PATTERN') {
-    applyPatternFill(r, stroke, node, graph, new Set(), [r.strokePaint, r.fillPaint])
+    applyPatternStroke(r, stroke, node, graph)
   }
   return !isFigmaShaderPaint(stroke)
 }

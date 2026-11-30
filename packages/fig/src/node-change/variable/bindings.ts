@@ -1,4 +1,5 @@
 import { effectiveFigmaRawNodeFields } from '#fig/source-metadata'
+import { isPlainObject } from 'es-toolkit'
 import { uniqBy } from 'es-toolkit/array'
 import { invert } from 'es-toolkit/object'
 
@@ -186,15 +187,20 @@ export function entryNamesVariable(entry: VariableConsumptionEntry, variableId: 
   return named
 }
 
-function archivedVariableType(node: SceneNode, variableId: string): VariableType | undefined {
+function archivedVariableType(
+  sources: readonly VariableConsumptionSource[],
+  variableId: string
+): VariableType | undefined {
   const types: Array<string | undefined> = []
   const collect = (reference: { guid?: GUID }, data: { resolvedDataType?: string }) => {
     if (reference.guid !== undefined && guidToString(reference.guid) === variableId) {
       types.push(data.resolvedDataType)
     }
   }
-  for (const entry of variableConsumptionEntries(effectiveFigmaRawNodeFields(node))) {
-    visitVariableReferences(entry.variableData, collect)
+  for (const source of sources) {
+    for (const entry of variableConsumptionEntries(source)) {
+      visitVariableReferences(entry.variableData, collect)
+    }
   }
   return types.find(isVariableType)
 }
@@ -219,7 +225,9 @@ function boundVariable(
   if (held) {
     return held
   }
-  const type = archivedVariableType(node, variableId) ?? singleTypeOfField(field)
+  const type =
+    archivedVariableType([effectiveFigmaRawNodeFields(node)], variableId) ??
+    singleTypeOfField(field)
   return type && { id: variableId, type }
 }
 
@@ -258,18 +266,48 @@ const TEXT_RUN_BINDING_FIELDS_INVERSE: Partial<Record<string, TextBindableField>
   invert(TEXT_RUN_BINDING_FIELDS)
 
 /** The entries a range of characters' bindings are written with, in its style override. */
+/** The type each text run field's variable holds; a face bound by weight shows in the record. */
+const TEXT_RUN_FIELD_TYPES: Readonly<Record<keyof typeof TEXT_RUN_BINDING_FIELDS, VariableType>> = {
+  fontFamily: 'STRING',
+  fontStyle: 'STRING',
+  fontSize: 'FLOAT',
+  letterSpacing: 'FLOAT',
+  lineHeight: 'FLOAT',
+  paragraphSpacing: 'FLOAT',
+  paragraphIndent: 'FLOAT'
+}
+
+function isTextRunBindingField(field: string): field is keyof typeof TEXT_RUN_BINDING_FIELDS {
+  return Object.hasOwn(TEXT_RUN_BINDING_FIELDS, field)
+}
+
+/**
+ * The style overrides of the text a layer was read with. They stay in its record after the text
+ * is rewritten, and name the type of each variable its ranges bound.
+ */
+function savedTextRuns(node: SceneNode): VariableConsumptionSource[] {
+  const textData = node.source.fig.rawNodeFields.textData
+  const table = isPlainObject(textData) ? textData.styleOverrideTable : undefined
+  return Array.isArray(table) ? table.filter(isPlainObject) : []
+}
+
+/**
+ * A range's bindings as Figma writes them. A variable the file does not hold, such as one of a
+ * library, keeps its binding with the type the record saved or the field holds.
+ */
 export function textRunVariableEntries(
+  node: SceneNode,
   bound: TextBoundVariables,
   graph: SceneGraph,
   ids?: Map<string, GUID>
 ): VariableConsumptionEntry[] {
   return Object.entries(bound).flatMap(([field, variableId]) => {
-    const variableField = (TEXT_RUN_BINDING_FIELDS as Partial<Record<string, string>>)[field]
-    const variable = variableId ? graph.variables.get(variableId) : undefined
-    if (!variableField || !variable) {
-      return []
+    if (!variableId || !isTextRunBindingField(field)) return []
+    const variable = graph.variables.get(variableId) ?? {
+      id: variableId,
+      type: archivedVariableType(savedTextRuns(node), variableId) ?? TEXT_RUN_FIELD_TYPES[field]
     }
-    return [consumptionEntry(variableField, variable, graph, ids)]
+    return [consumptionEntry(TEXT_RUN_BINDING_FIELDS[field], variable, graph, ids)]
   })
 }
 

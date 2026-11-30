@@ -9,7 +9,7 @@ type EmittedGraphEventName = keyof SceneGraphEvents
 /** The renderer surface graph events invalidate; tests provide a double of just this. */
 export type GraphEventRenderer = Pick<
   SkiaRenderer,
-  'invalidateVectorPath' | 'invalidateNodePicture' | 'forgetNode'
+  'invalidateVectorPath' | 'invalidateNodePicture' | 'forgetNode' | 'redrawPatternTargetsAround'
 > & {
   tiledScene: Pick<SkiaRenderer['tiledScene'], 'invalidateNode' | 'invalidateStructure'>
 }
@@ -159,14 +159,12 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
   /** Tells the renderers a layer was added, removed, or moved under `parentId`. */
   function invalidateStructure(nodeId: string, parentId?: string | null) {
     const graph = options.getGraph()
-    const node = graph.getNode(nodeId)
-    const parent = parentId ?? node?.parentId ?? null
-    const copiedLayerId = node?.source.id !== nodeId ? node?.source.id : null
+    const parent = parentId ?? graph.getNode(nodeId)?.parentId ?? null
     invalidateBooleanAncestors(graph, options.getRenderers(), parent)
     for (const renderer of options.getRenderers()) {
       renderer.invalidateNodePicture(nodeId)
-      if (copiedLayerId) {
-        renderer.invalidateNodePicture(copiedLayerId)
+      if (parent) {
+        renderer.redrawPatternTargetsAround(parent)
       }
       renderer.tiledScene.invalidateStructure(nodeId, parent)
     }
