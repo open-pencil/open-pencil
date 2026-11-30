@@ -257,8 +257,9 @@ function resolveBoundNumbersInPlace(
 }
 
 /**
- * Bound text and visibility the sync writes take the value they resolve to where the copy sits,
- * as bound numbers do, rather than the one the component holds in its own mode.
+ * Bound text and visibility the sync writes, or whose binding it changes, take the value they
+ * resolve to where the copy sits, as bound numbers do, rather than the one the component holds
+ * in its own mode.
  */
 function resolveBoundValuesInPlace(
   graph: SceneGraph,
@@ -267,8 +268,10 @@ function resolveBoundValuesInPlace(
   kept: (field: string) => boolean
 ): void {
   const bound = updates.boundVariables ?? target.boundVariables
+  const rebound = updates.boundVariables ? changedBindings(target.boundVariables, bound) : []
   const synced = (['text', 'visible'] as const).filter(
-    (field) => updates[field] !== undefined && bound[field] && !kept(field)
+    (field) =>
+      (updates[field] !== undefined || rebound.includes(field)) && bound[field] && !kept(field)
   )
   if (synced.length === 0) return
   applySyncedModes(graph, target, updates)

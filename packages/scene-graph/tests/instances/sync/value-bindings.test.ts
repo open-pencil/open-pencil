@@ -25,7 +25,7 @@ function instanceInAnotherMode() {
   recordInstanceOverride(graph, placed.id, ['variableModes'])
   reconcileVariableBindings(graph)
   const layer = expectDefined(graph.getNode(placed.childIds[0]))
-  return { graph, header, text, layer }
+  return { graph, header, text, layer, viewport, wide, label }
 }
 
 test('a component sync keeps bound text and visibility in the mode of the instance', () => {
@@ -33,6 +33,21 @@ test('a component sync keeps bound text and visibility in the mode of the instan
   expect([layer.visible, layer.text]).toEqual([false, 'Menu'])
 
   graph.updateNode(header.id, { cornerRadius: 8 })
+  graph.syncInstances(header.id)
+
+  expect([layer.visible, layer.text]).toEqual([false, 'Menu'])
+})
+
+test('a component sync resolves rebound text and visibility in the mode of the instance', () => {
+  const { graph, header, text, layer, viewport, wide, label } = instanceInAnotherMode()
+  const shown = graph.createVariable('Shown', 'BOOLEAN', viewport.id, true)
+  const title = graph.createVariable('Title', 'STRING', viewport.id, 'Navigation')
+  graph.updateNode(text.id, { boundVariables: { text: title.id, visible: shown.id } })
+  graph.syncInstances(header.id)
+  expect([layer.visible, layer.text]).toEqual([true, 'Navigation'])
+
+  // The component's values stay the same, so only the new bindings tell the copy to change.
+  graph.updateNode(text.id, { boundVariables: { text: label.id, visible: wide.id } })
   graph.syncInstances(header.id)
 
   expect([layer.visible, layer.text]).toEqual([false, 'Menu'])
