@@ -1,7 +1,13 @@
 import type { Editor, NodeEditState } from '@open-pencil/core'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
+import { placePathPoint } from '#vue/shared/input/snap/point'
 import type { DragState } from '#vue/shared/input/types'
+
+/** Figma: a Bend drag of 4 screen pixels or less from the press is a click. */
+const BEND_DRAG_START_PX = 5
+/** Figma: a handle tip nearer its point than this, in screen pixels, takes the handles away. */
+const BEND_COLLAPSE_PX = 8
 
 /** What picking a bend's handle reads from the edit session. */
 export type CanvasNodeEditState = Pick<NodeEditState, 'segments' | 'vertices'>
@@ -60,6 +66,11 @@ export function resolveBendTargetHandle(
   return best
 }
 
+/**
+ * Bends the point toward the cursor, as Figma's Bend tool does: the handle reaches the cursor,
+ * lined up with the path's other points or on the half-pixel grid, the opposite handle mirrors
+ * it, and a cursor close to the point takes both away.
+ */
 export function handleBendHandleMove(
   d: Extract<DragState, { type: 'bend-handle' }>,
   cx: number,
@@ -68,10 +79,9 @@ export function handleBendHandleMove(
   editor: Editor
 ): void {
   const nodeEditState = editor.getNodeEditState()
-  const dx = cx - d.startX
-  const dy = cy - d.startY
-  if (Math.hypot(dx, dy) < 2) return
+  const zoom = editor.state.zoom
   if (d.lockedMode === null) {
+    if (Math.hypot(cx - d.pressX, cy - d.pressY) * zoom < BEND_DRAG_START_PX) return
     d.lockedMode = event.altKey ? 'independent' : 'symmetric'
   }
   if (d.dragSamples.length < 3) {
@@ -85,10 +95,16 @@ export function handleBendHandleMove(
     }
   }
   if (d.targetSegmentIndex === null || d.targetTangentField === null) return
+  const collapsed = Math.hypot(cx - d.startX, cy - d.startY) * zoom < BEND_COLLAPSE_PX
+  const others = (nodeEditState?.vertices ?? []).filter((_, index) => index !== d.vertexIndex)
+  const tip = collapsed
+    ? { point: { x: d.startX, y: d.startY }, guides: [] }
+    : placePathPoint({ x: cx, y: cy }, others, editor)
+  editor.setSnapGuides(tip.guides)
   editor.nodeEditBendHandle(
     d.vertexIndex,
-    dx,
-    dy,
+    tip.point.x - d.startX,
+    tip.point.y - d.startY,
     d.lockedMode === 'independent',
     d.targetSegmentIndex,
     d.targetTangentField

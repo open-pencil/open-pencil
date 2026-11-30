@@ -75,6 +75,8 @@ export function handleNodeEditDown(
         vertexIndex: vi,
         startX: es.vertices[vi].x,
         startY: es.vertices[vi].y,
+        pressX: cx,
+        pressY: cy,
         lockedMode: null,
         dragSamples: [],
         targetSegmentIndex: null,

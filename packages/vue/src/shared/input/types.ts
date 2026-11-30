@@ -327,8 +327,12 @@ export interface DragEditMarquee {
 export interface DragBendHandle {
   type: 'bend-handle'
   vertexIndex: number
+  /** The bent point. */
   startX: number
   startY: number
+  /** Where the press was, which the drag counts its distance from. */
+  pressX: number
+  pressY: number
   lockedMode: 'symmetric' | 'independent' | null
   dragSamples: Vector[]
   targetSegmentIndex: number | null
