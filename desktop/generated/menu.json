@@ -312,7 +312,13 @@
         "label": "Rulers",
         "accelerator": "Shift+R",
         "checkbox": true,
-        "feature": "document"
+        "feature": "rulers"
+      },
+      {
+        "id": "view-minimap",
+        "label": "Minimap",
+        "checkbox": true,
+        "feature": "minimap"
       },
       {
         "id": "view-pixel-grid",
@@ -591,6 +597,10 @@
         "id": "text.underline",
         "label": "Underline",
         "accelerator": "CmdOrCtrl+U"
+      },
+      {
+        "id": "text.link",
+        "label": "Add link"
       }
     ]
   },

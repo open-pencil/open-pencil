@@ -6,7 +6,7 @@ import type {
   SceneGraph,
   SceneNode
 } from '@open-pencil/scene-graph'
-import { parseAutoLayoutDirection } from '@open-pencil/scene-graph/layout'
+import { flowChildren, parseAutoLayoutDirection } from '@open-pencil/scene-graph/layout'
 
 import type { PenNode, PenNumber } from './schema'
 import { bindIfVar, isVarRef, resolveNumber, type VarContext } from './variables'
@@ -132,12 +132,6 @@ export function mapJustifyContent(value: string | undefined): LayoutAlign {
 
 export function mapAlignItems(value: string | undefined): LayoutCounterAlign {
   return ALIGN_ITEMS[value ?? 'start'] ?? 'MIN'
-}
-
-function flowChildren(graph: SceneGraph, frame: SceneNode): SceneNode[] {
-  return graph
-    .getChildren(frame.id)
-    .filter((child) => child.visible && child.layoutPositioning !== 'ABSOLUTE')
 }
 
 /**

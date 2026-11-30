@@ -8,7 +8,6 @@ import {
 } from '@open-pencil/core/constants'
 import { createSceneGeometry } from '@open-pencil/core/geometry'
 import {
-  flowChildren,
   flowGaps,
   gapTick,
   paddingOf,
@@ -18,6 +17,7 @@ import {
 } from '@open-pencil/core/layout'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import { flowChildren } from '@open-pencil/scene-graph/layout'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 type AutoLayoutHover = NonNullable<Editor['state']['autoLayoutHover']>
@@ -119,7 +119,7 @@ export function resolveAutoLayoutHover(
   return (
     resolveSpacingHover(node, flowGaps(node, editor.graph), point) ??
     resolvePaddingHover(node, point) ??
-    resolveChildrenHover(node, flowChildren(node, editor.graph), point.x, point.y) ?? {
+    resolveChildrenHover(node, flowChildren(editor.graph, node), point.x, point.y) ?? {
       nodeId: node.id,
       kind: 'frame'
     }

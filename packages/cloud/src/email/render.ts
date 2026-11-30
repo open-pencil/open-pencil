@@ -24,7 +24,6 @@ import DocumentRestored from './templates/DocumentRestored.vue'
 import EmailChangeRequested from './templates/EmailChangeRequested.vue'
 import EmailRoot from './templates/EmailRoot.vue'
 import EmailVerification from './templates/EmailVerification.vue'
-import EnrollmentInvitation from './templates/EnrollmentInvitation.vue'
 import EnrollmentNotification from './templates/EnrollmentNotification.vue'
 import EnrollmentUpdate from './templates/EnrollmentUpdate.vue'
 import NewSignIn from './templates/NewSignIn.vue'
@@ -32,7 +31,6 @@ import PasswordChanged from './templates/PasswordChanged.vue'
 import PasswordReset from './templates/PasswordReset.vue'
 import StorageLimitReached from './templates/StorageLimitReached.vue'
 import TwoStepChanged from './templates/TwoStepChanged.vue'
-import WaitlistConfirmation from './templates/WaitlistConfirmation.vue'
 import WorkspaceInvitation from './templates/WorkspaceInvitation.vue'
 
 /** One kind of email: the component that draws it from its payload, and its subject line. */
@@ -81,10 +79,6 @@ const EMAILS: {
     component: EnrollmentUpdate,
     props: { kind: 'revoked' },
     subject: (_payload, t) => t.enrollmentRevokedSubject
-  },
-  'enrollment-invited': {
-    component: EnrollmentInvitation,
-    subject: (payload, t) => (payload.waitlist ? t.invitationWaitlistSubject : t.invitationSubject)
   },
   'admin-enrollment-notification': {
     component: EnrollmentNotification,
@@ -174,13 +168,4 @@ export async function renderTransactionalEmail(
   locale: EmailLocale
 ): Promise<RenderedTransactionalEmail> {
   return renderKind(content.kind, content.payload, emailLocalization(locale))
-}
-
-/** The waitlist's confirmation email, which the feedback service sends rather than Cloud. */
-export async function renderWaitlistConfirmation(
-  links: { confirmURL: string; leaveURL: string },
-  locale: EmailLocale
-): Promise<RenderedTransactionalEmail> {
-  const localization = emailLocalization(locale)
-  return renderComponent(WaitlistConfirmation, links, localization.t.waitlistSubject, localization)
 }

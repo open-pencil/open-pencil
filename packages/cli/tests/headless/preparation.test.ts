@@ -72,30 +72,17 @@ function pageInstance(graph: SceneGraph, pageName: string) {
 }
 
 describe('headless CLI lazy .fig preparation', () => {
-  test('populates only the requested tree page', async () => {
+  test('populates all pages for document-wide counts', async () => {
     const graph = await createLazyFixture()
-    const page1Instance = pageInstance(graph, 'Page 1')
-
-    expect(page1Instance ? graph.getChildren(page1Instance.id) : []).toHaveLength(1)
     expect(pageInstance(graph, 'Page 2')).toBeUndefined()
-
-    prepareDocumentForRPC(graph, 'tree', { page: 'Page 2' })
-
+    prepareDocumentForRPC(graph, 'info', {})
     const page2Instance = pageInstance(graph, 'Page 2')
     expect(page2Instance ? graph.getChildren(page2Instance.id) : []).toHaveLength(1)
   })
 
-  test('populates all pages for document-wide searches', async () => {
+  test('keeps variable listings lazy', async () => {
     const graph = await createLazyFixture()
-    expect(pageInstance(graph, 'Page 2')).toBeUndefined()
-    prepareDocumentForRPC(graph, 'find', {})
-    const page2Instance = pageInstance(graph, 'Page 2')
-    expect(page2Instance ? graph.getChildren(page2Instance.id) : []).toHaveLength(1)
-  })
-
-  test('keeps page listings lazy', async () => {
-    const graph = await createLazyFixture()
-    prepareDocumentForRPC(graph, 'pages')
+    prepareDocumentForRPC(graph, 'variables')
     expect(pageInstance(graph, 'Page 2')).toBeUndefined()
   })
 

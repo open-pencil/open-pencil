@@ -1,97 +1,134 @@
 ---
+pageClass: guide
 title: Variablen
-description: Designvariablen, Sammlungen, Modi und Farbbindungen in OpenPencil.
+description: Farben, Größen und andere Werte an einem Ort verwalten, mit Modi umschalten und als CSS oder Design-Tokens in den Code übernehmen.
 ---
 
 # Variablen
 
-Variablen speichern wiederverwendbare Designtoken wie Farben, Abstände und andere Eigenschaften, die an Objekte gebunden werden können. Ändert sich ein Variablenwert, werden alle Objekte aktualisiert, die ihn verwenden.
+Eine Variable ist ein benannter Wert, etwa eine Markenfarbe oder ein Eckenradius, den Ebenen statt einer eigenen Zahl verwenden. Änderst du die Variable, ändert sich jede Ebene, die sie verwendet. Modi geben denselben Variablen andere Werte, etwa für ein dunkles Thema.
 
-## Variablen-Dialog öffnen
+## Variablen öffnen
 
-Der Dialog öffnet sich über **Ansicht → Variablen…**, über die Suche nach „Variablen“ in der Befehlspalette oder, wenn kein Objekt ausgewählt ist, im Bereich Variablen des Bereichs Design. **Erweitern** in der Ecke des Dialogs gibt ihm den größten Teil des Fensters.
+Wähle **Ansicht → Variablen…** oder klicke auf eine leere Stelle der Arbeitsfläche und öffne im Design-Panel **Variablen**.
 
-Der Dialog listet links die Variablen der aktiven Sammlung auf, bearbeitet rechts die ausgewählte Variable oder die Sammlung und zeigt darunter das daraus entstehende Stylesheet. In einem schmalen Fenster oder auf dem Smartphone zeigt er jeweils einen Modus an. Eine Variable, die Sammlungseinstellungen oder das Stylesheet öffnen sich dann über der Liste mit einer Zurück-Schaltfläche.
+<GuideImage name="variables/dialog" alt="Das Fenster Variablen mit der Sammlung Theme, vier Variablen in Light und Dark, den Sammlungseinstellungen und dem Stylesheet" />
 
-## Sammlungen
+1. **Sammlungen** gruppieren Variablen, etwa Farben oder Abstände.
+2. Jede **Variable** hat in jedem Modus einen Wert, in Spalten.
+3. **Einstellungen** für die ausgewählte Variable oder, wenn keine ausgewählt ist, für die Sammlung.
+4. Das **Stylesheet** zeigt die Sammlung als CSS.
 
-Variablen sind in Sammlungen organisiert. In einem breiten Dialog stehen sie in einer Seitenleiste mit der Anzahl der Variablen je Sammlung; schmaler erscheinen sie als Registerkarten, auf dem Smartphone als Menü.
+**Erweitern** in der Ecke des Fensters gibt ihm den Großteil des Bildschirms. In einem schmalen Fenster oder auf einem Smartphone zeigt es jeweils einen Modus.
 
-- **Sammlung wechseln:** in der Seitenleiste oder auf der Registerkarte darauf klicken
-- **Sammlung erstellen:** neben **Sammlungen** auf **+** oder in der Werkzeugleiste auf die Ordner-Schaltfläche (**Sammlung erstellen**) klicken
-- **Umbenennen oder löschen:** Ist keine Variable ausgewählt, bearbeitet die rechte Seite die Sammlung: Dort lässt sich der Name ändern oder die Sammlung über das Menü **⋯** neben dem Namen löschen (**Sammlung löschen**)
-- **Umschalt-Attribut:** das Attribut, das manuell umgeschaltete Modi aktiviert, standardmäßig `data-theme` für eine Sammlung namens Theme; ein anderer Name wie `data-color-scheme` passt es an eine bestehende Codebasis an
+## Eine Variable erstellen
 
-## Modi
+1. Klicke auf **Variable erstellen** und wähle einen Typ: Farbe, Zahl, Text, Wahr/Falsch, Easing oder Timing.
+2. Gib einen Namen ein. Schrägstriche legen sie in eine Gruppe: `Brand/Primary` erscheint als **Primary** unter **Brand**.
+3. Lege ihren Wert in jedem Modus fest.
 
-Jede Sammlung kann mehrere Modi enthalten (z. B. Hell und Dunkel). Die Modi erscheinen als Wertespalten in der Liste, und eine Variable hat für jeden Modus einen Wert. Verwaltet werden sie in den **Sammlungseinstellungen**:
+Rechts kannst du außerdem einstellen:
 
-- **Modus hinzufügen:** auf **+** neben **Modi** klicken
-- **Umbenennen:** den Namen des Modus bearbeiten
-- **Duplizieren, als Standard festlegen, löschen:** das Menü **⋯** neben dem Modus verwenden (**Modus duplizieren**, **Als Standard festlegen**, **Modus löschen**)
+- **CSS-Name**, den das Stylesheet verwendet. Bleibt er leer, ergibt er sich aus dem Namen, etwa `--color-brand-primary`.
+- **Einheit** für Zahlen: `px`, `rem`, `%`, `ms`, `s`, `deg` oder keine.
+- **Geltungsbereiche**, also die Einstellungen, die die Variable anbieten.
+- **Beschreibung** und **Von Veröffentlichung ausblenden**, um sie aus [Bibliotheken](./component-libraries) herauszuhalten.
 
-Der Standardmodus ist **Immer aktiv** und steht in `:root`. Jeder andere Modus hat **Gilt wenn**; das legt fest, wann der Modus im exportierten Stylesheet greift, und das CSS, das daraus entsteht, steht darunter:
+Damit eine Variable einer anderen folgt, klicke auf den Variablen-Button neben ihrem Wert und wähle die andere aus. **Variable lösen** macht daraus wieder einen einfachen Wert.
+
+## Eine Variable verwenden
+
+<GuideLegend>
+
+<GuideImage name="variables/apply" alt="Die Zeile Füllung einer ausgewählten Ebene mit geöffnetem Button Variable anwenden, der die Theme-Farben auflistet" />
+
+1. Wähle eine Ebene aus.
+2. Klicke neben einer Einstellung auf **Variable anwenden**, etwa bei einer Füllfarbe, einem Eckenradius oder einem Abstand.
+3. Wähle eine Variable.
+
+</GuideLegend>
+
+Die Einstellung zeigt dann den Namen der Variablen. Um wieder einen einfachen Wert zu verwenden, klicke auf **Variable anwenden** und wähle **Variable lösen**.
+
+## Modi verwenden
+
+Eine Sammlung kann mehrere Modi haben, etwa **Light** und **Dark**. Jede Variable darin hat in jedem Modus einen Wert.
+
+- Um einen Modus hinzuzufügen, klicke in den Einstellungen der Sammlung neben **Modi** auf **+**.
+- Um einen umzubenennen, bearbeite seinen Namen. Über das Menü **⋯** daneben duplizierst du ihn, machst ihn zum Standard oder löschst ihn.
+
+<GuideLegend>
+
+<GuideImage name="variables/mode" alt="Die geöffnete Einstellung Theme unter Darstellung mit Automatisch, Light und Dark" />
+
+Um einen Rahmen in einem anderen Modus zu zeigen, wähle ihn aus und wähle den Modus unter **Darstellung**. Die Ebenen darin folgen, außer sie haben einen eigenen Modus. **Automatisch** übernimmt den Modus der umgebenden Ebene.
+
+</GuideLegend>
+
+Für den Code legt **Gilt wenn** fest, wann ein Modus greift. Darunter steht das CSS, das daraus entsteht:
 
 | Gilt wenn | CSS |
 | --- | --- |
-| **manuell umgeschaltet wird** | das Umschalt-Attribut der Sammlung mit dem Modus als Wert, etwa `[data-theme="dark"]` für den Modus Dunkel einer Sammlung Theme |
-| **das System im Dunkelmodus ist** / **das System im Hellmodus ist** | `@media (prefers-color-scheme: dark)` / `light` |
+| **manuell umgeschaltet wird** | ein Attribut an einem Element, etwa `[data-theme="dark"]` |
+| **das System im Dunkelmodus ist** | `@media (prefers-color-scheme: dark)` |
+| **das System im Hellmodus ist** | `@media (prefers-color-scheme: light)` |
 | **hoher Kontrast aktiv ist** | `@media (prefers-contrast: more)` |
 | **reduzierte Bewegung aktiv ist** | `@media (prefers-reduced-motion: reduce)` |
-| **der Bildschirm schmaler ist als** / **der Bildschirm breiter ist als** eine Breite | `@media (max-width: 640px)` / `min-width` |
-| **der Container schmaler ist als** / **der Container breiter ist als** eine Breite | `@container (max-width: 640px)` / `min-width` |
-| **Benutzerdefiniertes CSS** | ein beliebiger Selektor oder eine Abfrage mit `@media`, `@supports` oder `@container` |
+| **der Bildschirm schmaler ist als** eine Breite | `@media (max-width: 640px)` |
+| **der Bildschirm breiter ist als** eine Breite | `@media (min-width: 640px)` |
+| **der Container schmaler ist als** eine Breite | `@container (max-width: 640px)` |
+| **der Container breiter ist als** eine Breite | `@container (min-width: 640px)` |
+| **Benutzerdefiniertes CSS** | ein beliebiger Selektor oder eine `@media`-, `@supports`- oder `@container`-Abfrage |
 
-Auf der Arbeitsfläche zeigt eine Ebene einen Modus, sobald sie auf ihn gesetzt ist, unabhängig von der Bedingung. Im exportierten Code wird ein manuell umgeschalteter Modus aktiviert, indem sein Attribut an ein Element gesetzt wird; Ebenen, die auf ihn gesetzt sind, werden daher mit diesem Attribut exportiert. Ebenen, die auf einen Modus mit einer anderen Bedingung gesetzt sind, auch mit benutzerdefinierten Selektoren, werden mit festen Werten statt Tokens exportiert, weil das Stylesheet und nicht die Ebene entscheidet, wann dieser Modus gilt.
+Der Standardmodus ist immer aktiv und landet in `:root`. Das **Umschalt-Attribut** einer Sammlung, standardmäßig `data-theme`, ist das Attribut, das ihre manuellen Modi einschaltet. Passe es an deinen Code an, etwa auf `data-color-scheme`.
 
-## Variablen verwalten
+Ebenen mit einem manuellen Modus werden mit dessen Attribut exportiert. Ebenen mit einem Modus, der an eine andere Bedingung geknüpft ist, werden mit einfachen Werten exportiert, weil das Stylesheet entscheidet, wann dieser Modus gilt.
 
-Variablen sind nach den Ordnern in ihren Namen gruppiert (`Brand/Primary` erscheint als *Primary* unter *Brand*) und zeigen ihren CSS-Namen sowie einen Wert pro Modus.
+## Variablen organisieren
 
-- **Variable erstellen:** auf **Variable erstellen** (oder **+**) klicken und einen Typ wählen; die neue Variable wird zur Bearbeitung geöffnet
-- **Auswählen:** auf eine Zeile klicken oder mit den Pfeiltasten navigieren und die Eingabetaste drücken. Shift-Klick wählt einen Bereich aus, Cmd-Klick (Strg-Klick unter Windows und Linux) fügt eine Zeile hinzu oder entfernt sie
-- **Filtern:** in das Suchfeld tippen, um nach Namen, CSS-Name, Beschreibung oder Wert zu filtern, etwa `--color-brand`, einer Hex-Farbe oder der Variable, auf die ein Alias verweist, mit derselben fehlertoleranten Suche wie die Befehlspalette; in der Seitenleiste auf eine Gruppe klicken, um nur diese Gruppe und die darin enthaltenen Gruppen anzuzeigen, oder über die Filter-Schaltfläche (**Nach Typ filtern**) nur bestimmte Typen anzeigen
-- **Umbenennen oder direkt bearbeiten:** auf einen Namen oder einen Zahlen- oder Textwert in der Liste doppelklicken
-- **Rechtsklick:** die ausgewählten Variablen umbenennen, duplizieren (**Duplizieren**), in eine Gruppe oder eine neue Gruppe verschieben (**In Gruppe verschieben**, **Neue Gruppe…**) oder löschen (**Variablen löschen**); auch Delete oder Backspace löscht sie
-- **Neu anordnen:** eine Zeile ziehen; die Reihenfolge wird in der Datei gespeichert
-- **Mehrere ausgewählt:** die rechte Seite verschiebt sie in eine Gruppe, dupliziert sie oder löscht sie
-- **Rückgängig und Wiederholen:** Cmd+Z und Cmd+Shift+Z oder Cmd+Y (Strg unter Windows und Linux) wirken im Dialog wie auf der Arbeitsfläche, ein Schritt pro Änderung. Die Eingabetaste übernimmt ein Feld und kehrt zur Liste zurück; solange ein Feld noch nicht übernommenen Text enthält, macht Cmd+Z das Tippen rückgängig
+- **Sammlungen:** Klicke neben **Sammlungen** auf **+**, um eine hinzuzufügen. Ist keine Variable ausgewählt, benennst du rechts die Sammlung um, und über ihr Menü **⋯** löschst du sie.
+- **Finden:** Tippe ins Suchfeld, um nach Name, CSS-Name, Beschreibung oder Wert zu filtern. Klicke auf eine Gruppe, um nur diese Gruppe zu zeigen, oder nutze den Filter-Button, um nur bestimmte Typen zu sehen.
+- **Auswählen:** Klicke auf eine Zeile oder nutze die Pfeiltasten. <Keys mac="⇧" other="Shift" />-Klick wählt einen Bereich aus, <Keys mac="⌘" other="Ctrl" />-Klick fügt eine Zeile hinzu.
+- **Direkt bearbeiten:** Doppelklicke in der Liste auf einen Namen, eine Zahl oder einen Text.
+- **Verschieben und löschen:** Klicke mit der rechten Maustaste, um umzubenennen, zu duplizieren, in eine Gruppe zu verschieben oder zu löschen. Zieh Zeilen, um ihre Reihenfolge zu ändern.
+- **Rückgängig:** <Keys mac="⌘ Z" other="Ctrl Z" /> funktioniert hier genauso wie auf der Arbeitsfläche.
 
-Die Auswahl einer Variable bearbeitet:
+## Eine Formel schreiben
 
-- **Name** und **CSS-Name:** den CSS-Namen leer lassen, damit er aus Name und Geltungsbereichen abgeleitet wird, etwa `--color-brand-primary`. Den Namen ohne `--` eingeben; ein Name, den CSS nicht verwenden kann, wird markiert und nicht gespeichert
-- **Einheit:** bei Zahlen `px`, `rem`, `%`, `ms`, `s`, `deg` oder keine; Werte werden in dieser Einheit eingegeben
-- **Wert** oder **Werte:** einer pro Modus; eine Farbe öffnet die Farbauswahl. Die Variablen-Schaltfläche (**Variable verwenden**) neben einem Wert lässt ihn auf eine andere Variable desselben Typs verweisen, ein Alias, der dieser Variable folgt; **Variable lösen** macht daraus wieder den Wert, den er zeigte
-- **CSS-Ausdruck:** bei Zahlen ein Wert wie `clamp(1rem, 4vw, 1.5rem)`, der in CSS anstelle der Zahl geschrieben wird, während die Arbeitsfläche weiterhin die Zahl zeichnet
-- **Geltungsbereiche:** für welche Eigenschaften die Variable angeboten wird
-- **Beschreibung**
-- **Von Veröffentlichung ausblenden:** Dateien, die diese Datei als Bibliothek verwenden, sehen die Variable nicht
+Der Wert einer Zahl kann eine Formel über andere Variablen sein, etwa `space/base * 4`. Fang an, den Namen einer Variablen zu tippen, und wähle sie aus, oder wähle **Variable verwenden**. Das Feld zeigt das Ergebnis, etwa `= 16px`. Bei anderen Typen wählst du neben dem Wert **Formel verwenden**.
 
-## Stylesheet
+- Zahlen verwenden `+`, `-`, `*`, `/` und Klammern.
+- Wahr/Falsch-Werte verwenden `and`, `or` und `not` und vergleichen mit `==`, `!=`, `<`, `<=`, `>` und `>=`: `viewport > 1024 and not loading`.
+- Text steht in doppelten Anführungszeichen, und `+` hängt ihn zusammen: `"Hello, " + name`. `text(count)` schreibt eine Zahl so, wie Figma es tut.
+- `if(condition, then, otherwise)` wählt zwischen zwei Werten: `if(dark, gray/900, #FFFFFF)`.
+- `truthy(value)` ist falsch für `0`, leeren Text, `false`, `no` und `off`.
 
-Unten im Dialog wird die aktive Sammlung als CSS-Custom-Properties angezeigt. Die Kopieren-Schaltfläche (**Alle Variablen als CSS kopieren**) kopiert die Variablen des gesamten Dokuments als CSS oder als Tailwind-v4-Theme (**Alle Variablen als Tailwind-Theme kopieren**), sodass Aliase auf andere Sammlungen aufgelöst werden.
+Fehler, etwa ein unbekannter Name oder eine Schleife, werden angezeigt, wenn du das Feld verlässt, und der alte Wert bleibt erhalten. Benennst du eine Variable um, funktionieren die Formeln, die sie verwenden, weiter.
+
+Im Stylesheet wird eine Zahlenformel zu `calc()`. Formeln mit `if()`, Text oder Wahr/Falsch-Werten lassen sich nicht als CSS schreiben und werden weggelassen.
+
+Eine Zahl kann außerdem einen **CSS-Ausdruck** haben, der sie nur im Code ersetzt, etwa `clamp(1rem, 4vw, var(--spacing-md))`. Füge ihn über das Menü **⋯** des Werts hinzu.
+
+## Easing- und Timing-Variablen
+
+Easing- und Timing-Variablen beschreiben Bewegung: wie lange eine Änderung dauert und wie sie beschleunigt und abbremst. [Übergänge von Komponenten](./components#eine-komponente-wie-ein-bedienelement-funktionieren-lassen) können ihnen folgen, sodass ein Modus **Reduced motion** jeden Übergang auf einmal verkürzen kann.
+
+- **Timing** ist eine Dauer, angegeben in Millisekunden, etwa `250ms`, oder in Sekunden, etwa `0.25s`.
+- **Easing** ist eine Kurve oder eine Feder. Klicke darauf, um den Editor zu öffnen:
+  - **Kurve:** Wähle ein Easing oder **Eigene Bézierkurve**, zieh dann die beiden Griffe oder gib die Zahlen ein. **Kurve spiegeln** spielt sie rückwärts ab.
+  - **Feder:** Wähle Sanft, Schnell, Federnd, Langsam oder **Eigene Feder**. Zieh den ersten Überschwinger unter **Zeit** oder stelle Steifigkeit, Dämpfung und Masse unter **Physik** ein.
+
+In CSS wird ein Timing in Millisekunden geschrieben und eine Kurve als Timing-Funktion, etwa `cubic-bezier(0.45, 1.45, 0.8, 1)`. Federn haben dort keine CSS-Form und werden weggelassen.
+
+## Variablen als Code kopieren
+
+Der Kopieren-Button über dem Stylesheet kopiert jede Sammlung als CSS oder als Tailwind-v4-Theme.
 
 ## Design-Tokens importieren und exportieren
 
-Variablen und Stile wandern als [W3C-Design-Tokens](https://www.designtokens.org/) zwischen OpenPencil, Figma und Code:
+Variablen und Stile wandern als [Design-Tokens](https://www.designtokens.org/) zwischen OpenPencil, Figma und Code.
 
-- **Exportieren:** Wähle im Kopiermenü des Stylesheets **Als Design-Tokens exportieren**. Das ZIP enthält je Modus einer Sammlung eine Datei, die Figma als Modus importiert, Text- und Effektstile als Typografie- und Schatten-Tokens sowie einen Resolver, der alles für Werkzeuge wie Style Dictionary zusammenführt
-- **Importieren:** Klicke in der Werkzeugleiste auf **Design-Tokens importieren** und wähle Token-Dateien oder ein ZIP. Dateien aus Figma, ein Resolver mit den Dateien, die er nennt, und Tokens-Studio-Themes funktionieren
-- **Ziel wählen:** Bevor sich etwas ändert, zeigt der Dialog jede gefundene Sammlung und jeden Modus und wohin sie gehen: in eine neue Sammlung oder einen neuen Modus, in einen vorhandenen oder nirgendwohin. Variablen und Stile mit demselben Namen werden aktualisiert, der Rest wird hinzugefügt; nichts wird gelöscht. Er zählt, was hinzugefügt, aktualisiert und übersprungen wird, und nennt für jedes übersprungene Token den Grund
-- Der Import ist ein Schritt: **Rückgängig** nimmt ihn ganz zurück
+- **Export:** Wähle im Kopieren-Menü des Stylesheets **Als Design-Tokens exportieren**. Du bekommst ein ZIP mit einer Datei pro Modus, die Figma jeweils als Modus importiert, sowie den Text- und Effektstilen.
+- **Import:** Klicke oben im Fenster auf **Design-Tokens importieren** und wähle Token-Dateien oder ein ZIP. Dateien aus Figma und Tokens Studio funktionieren.
 
-## Variablen an Füllungen binden
-
-Mit der Variablenauswahl im Bereich Füllung des Eigenschaftenbereichs lässt sich eine Farbvariable an die Füllung eines Objekts binden.
-
-- **Binden:** eine Farbvariable in der Auswahl wählen. Die Füllung zeigt ein violettes Etikett mit dem Variablennamen.
-- **Lösen:** auf die Schaltfläche zum Lösen am Etikett klicken, um die Bindung zu entfernen. Die Füllung kehrt zum aufgelösten Farbwert zurück.
-
-Ändert sich der Wert der Variable (oder wird der Modus gewechselt), werden alle gebundenen Füllungen automatisch aktualisiert.
-
-## Hinweise
-
-- Sammlungen gruppieren zusammengehörige Token, etwa `Primitives` für Ausgangsfarben, `Semantic` für rollenbezogene Aliase und `Spacing` für Layoutwerte.
-- Modi eignen sich für Themen: Hell- und Dunkel-Werte lassen sich in derselben Sammlung definieren.
-- Variablen unterstützen Aliase: Eine Sammlung `Semantic` kann auf Werte einer Sammlung `Primitives` verweisen.
-- Wie Füllungen und die Farbauswahl funktionieren, steht unter [Formen zeichnen](./drawing-shapes).
+Vor dem Import zeigt das Fenster, wohin jede Sammlung und jeder Modus geht: in eine neue, in eine bestehende oder nirgendwohin. Variablen mit demselben Namen werden aktualisiert, die übrigen hinzugefügt, und nichts wird gelöscht. **Rückgängig** nimmt den ganzen Import zurück.

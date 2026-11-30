@@ -1,36 +1,60 @@
 ---
+pageClass: guide
 title: Exportar
-description: Exportar la selección como PNG, JPG, WEBP o SVG y guardar archivos `.fig`.
+description: Guarda capas como imágenes, PDF o diapositivas, o cópialas en otra app.
 ---
 
 # Exportar
 
-## Exportación de imágenes
+Guarda una capa como archivo, o cópiala directamente en otra app. Para seguir trabajando en un diseño más adelante, [guarda el documento](./files).
 
-Selecciona un objeto y abre **Exportar** en el panel de propiedades. Cada ajuste define:
+## Exportar una capa
 
-- formato: PNG, JPG, WEBP o SVG;
-- escala o anchura explícita;
-- sufijo del nombre;
-- calidad para JPG y WEBP.
+1. Selecciona una o varias capas. Sin nada seleccionado, exportas la página.
+2. En el panel Diseño, haz clic en **+** junto a **Exportar**.
+3. Elige un tamaño y un formato.
+4. Haz clic en **Exportar**.
 
-Un objeto puede tener varios ajustes. La vista previa aparece sobre un fondo de tablero que permite comprobar la transparencia.
+<GuideLegend>
 
-También puedes abrir **Exportar…** desde el menú contextual.
+<GuideImage name="exporting/panel" alt="Los ajustes de Exportar con cuatro controles numerados" />
 
-## Copiar como
+1. **Escala de exportación** define el tamaño de la imagen. Elige uno o escribe el tuyo, como `2.5`.
+2. **Formato de exportación** define el tipo de archivo.
+3. **Exportar** guarda cada fila como un archivo. Si son varios archivos, llegan en un ZIP.
+4. **Vista previa** muestra lo que obtendrás.
 
-El menú contextual copia la selección al portapapeles como texto, SVG, PNG o JSX.
+</GuideLegend>
 
-## Guardar documentos
+Para obtener una capa en varios tamaños, vuelve a hacer clic en **+**. Cada fila nueva duplica la escala de la anterior.
 
-**Guardar** actualiza el archivo actual. **Guardar como…** permite elegir una ubicación nueva. En Tauri se usan diálogos nativos; Chrome y Edge pueden usar File System Access API; otros navegadores descargan el archivo.
+## Elegir un formato
 
-Los archivos `.fig` exportados incluyen datos Kiwi, compresión Zstandard y miniatura. Los componentes y conjuntos se conservan para poder volver a abrir el archivo en Figma.
+| Para | Usa |
+| --- | --- |
+| Capturas de pantalla e imágenes con transparencia | PNG |
+| Fotos, cuando la transparencia no importa | JPG |
+| Imágenes más ligeras para la web | WEBP |
+| Iconos e ilustraciones que se mantienen nítidos a cualquier tamaño | SVG |
+| Imprimir y compartir páginas | PDF |
+| Presentaciones | PPTX |
+| Diagramas | draw.io |
 
-## Elegir formato
+La escala solo se aplica a PNG, JPG y WEBP.
 
-- PNG conserva transparencia y resulta apropiado para interfaces.
-- JPG reduce el tamaño de fotografías.
-- WEBP ofrece buena compresión para la web.
-- SVG mantiene vectores editables y es adecuado para iconos y código.
+**Archivo → Exportar selección** también guarda un archivo `.fig` solo con las capas seleccionadas.
+
+## Copiar en otra app
+
+Haz clic derecho en una capa y elige **Copiar/Pegar como**.
+
+<GuideLegend>
+
+<GuideImage name="exporting/copy-as" other="exporting/copy-as-other" alt="El menú Copiar/Pegar como" />
+
+- **Copiar como PNG** sirve para chats y documentos. Pulsa <Keys mac="⇧ ⌘ C" other="Ctrl Shift C" />.
+- **Copiar como SVG** sirve para el código y los editores vectoriales.
+- **Copiar como JSX** sirve para el código.
+- **Copiar como texto** copia el texto de una capa de texto.
+
+</GuideLegend>

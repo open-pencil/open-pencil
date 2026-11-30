@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { panelNumber } from '@open-pencil/core/geometry'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { useLayoutControlsContext } from '@open-pencil/vue/primitives/LayoutControls'
 
 import type { PaddingProp } from '@/components/properties/layout/types'
@@ -8,13 +8,17 @@ import VariableNumberField from '@/components/properties/VariableNumberField.vue
 import IconButton from '@/components/ui/button/IconButton.vue'
 
 const ctx = useLayoutControlsContext()
-const { panels } = useI18n()
+const panels = useMessages('panels')
 
-const paddingSides: Array<{ prop: PaddingProp; icon: string }> = [
-  { prop: 'paddingTop', icon: 'top' },
-  { prop: 'paddingRight', icon: 'right' },
-  { prop: 'paddingBottom', icon: 'bottom' },
-  { prop: 'paddingLeft', icon: 'left' }
+const paddingSides: Array<{
+  prop: PaddingProp
+  icon: string
+  label: 'topPadding' | 'rightPadding' | 'bottomPadding' | 'leftPadding'
+}> = [
+  { prop: 'paddingTop', icon: 'top', label: 'topPadding' },
+  { prop: 'paddingRight', icon: 'right', label: 'rightPadding' },
+  { prop: 'paddingBottom', icon: 'bottom', label: 'bottomPadding' },
+  { prop: 'paddingLeft', icon: 'left', label: 'leftPadding' }
 ]
 </script>
 
@@ -28,6 +32,7 @@ const paddingSides: Array<{ prop: PaddingProp; icon: string }> = [
         <VariableNumberField
           :round="panelNumber"
           data-test-id="layout-horizontal-padding-input"
+          :aria-label="panels.horizontalPadding"
           :model-value="panelNumber(ctx.node.paddingLeft)"
           :min="0"
           :node-id="ctx.node.id"
@@ -43,6 +48,7 @@ const paddingSides: Array<{ prop: PaddingProp; icon: string }> = [
         <VariableNumberField
           :round="panelNumber"
           data-test-id="layout-vertical-padding-input"
+          :aria-label="panels.verticalPadding"
           :model-value="panelNumber(ctx.node.paddingTop)"
           :min="0"
           :node-id="ctx.node.id"
@@ -62,6 +68,7 @@ const paddingSides: Array<{ prop: PaddingProp; icon: string }> = [
           :round="panelNumber"
           v-for="side in paddingSides"
           :key="side.prop"
+          :aria-label="panels[side.label]"
           :model-value="panelNumber(ctx.node[side.prop])"
           :min="0"
           :node-id="ctx.node.id"

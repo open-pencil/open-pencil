@@ -1,61 +1,51 @@
 ---
+pageClass: guide
 title: Współpraca
-description: Jednoczesna edycja bezpośrednio między uczestnikami przez WebRTC, bez osobnego serwera i konta.
+description: Wspólna edycja pliku w czasie rzeczywistym, rozmowy głosowe i obserwowanie innych osób oraz ich agentów AI. Bez zakładania konta.
 ---
 
 # Współpraca
 
-Kilka osób może jednocześnie edytować jeden dokument. Uczestnicy łączą się bezpośrednio, dlatego centralny serwer nie przekazuje danych, a konto nie jest wymagane.
+Udostępnij plik, a każdy, kto ma link, będzie go edytować razem z tobą w tym samym czasie. Widzicie nawzajem swoje kursory i zaznaczenia oraz agentów AI, których każde z was uruchamia. Osoby łączą się ze sobą bezpośrednio, bez konta.
 
-## Udostępnianie pokoju
+Do plików przechowywanych na serwerze, z logowaniem, udostępnianiem i historią wersji, używaj [OpenPencil Cloud](/cloud/).
 
-1. Kliknij przycisk „Udostępnij” w prawym górnym rogu.
-2. Kliknij **Udostępnij ten plik** — odnośnik `app.openpencil.dev/rooms/<room-id>` zostanie skopiowany.
-3. Wyślij go innym uczestnikom.
+## Udostępnianie pliku
 
-Tylko udostępnienie umieszcza dokument w pokoju: karta, z której udostępniasz, staje się kartą pokoju i pozostaje powiązana ze swoim plikiem. Dołączyć może każda osoba znająca odnośnik.
+1. Kliknij **Udostępnij** w prawym górnym rogu.
+2. Kliknij **Udostępnij ten plik**. Link do pokoju pliku zostanie skopiowany.
+3. Wyślij link osobom, z którymi chcesz pracować.
 
-## Dołączanie do pokoju
+Dołączyć może każdy, kto ma link, także osoby, którym ktoś go przekazał, więc udostępniaj go tylko tym, którym możesz powierzyć edycję pliku.
 
-Otwórz odnośnik albo wklej go (lub sam identyfikator pokoju) w polu **Dołącz** w panelu udostępniania lub w **Dołącz do pokoju…** na ekranie startowym. Pokój otwiera się we własnej karcie, więc dokumenty, które masz już otwarte, się nie zmieniają. Na komputerze przeglądarka oferuje też **Otwórz w aplikacji na komputer**, co otwiera pokój w OpenPencil przez odnośnik `openpencil://join`.
+## Dołączanie do udostępnionego pliku
 
-Dołączasz od razu pod wygenerowaną nazwą, na przykład *Teal Fox*. Własną nazwę ustawisz w panelu udostępniania lub w ustawieniach; będzie używana w każdym pokoju.
+Otwórz link. Możesz też wkleić link albo sam identyfikator pokoju w pole **Dołącz** w panelu udostępniania lub w **Dołącz do pokoju…** na **Stronie głównej**. Plik otworzy się w nowej karcie, więc pliki, które masz już otwarte, się nie zmienią. W przeglądarce na komputerze przycisk **Otwórz w aplikacji na komputer** otwiera go w aplikacji.
 
-Pokoje nie są przechowywane na serwerze: plik znajduje się na urządzeniach osób, które były w pokoju, więc karta pokoju otwiera dokument tylko wtedy, gdy któraś z nich jest online. Do tego czasu karta informuje, że czeka, wyjaśnia, dlaczego i otwiera plik, gdy tylko dołączy ktoś, kto go ma. Pokój, w którym już byłeś, otwiera się od razu z kopii na tym urządzeniu, a Twoje zmiany synchronizują się, gdy inni wrócą.
+Dołączasz pod wymyśloną nazwą, na przykład *Teal Fox*. Możesz ją zmienić w panelu udostępniania lub w **Ustawieniach** i będzie używana we wszystkich pokojach.
 
-**Opuść pokój** w panelu udostępniania kończy Twój udział w pokoju. Karta, która udostępniła swój dokument, znów staje się tym dokumentem; karta, która dołączyła, zachowuje plik pokoju jako lokalną, niezapisaną kopię, którą możesz zapisać. Każda karta pokoju ma własne połączenie, więc możesz być w kilku pokojach jednocześnie.
+## Gdzie jest przechowywany plik
 
-## Synchronizowane dane
+Żaden serwer nie przechowuje pliku: jest on na komputerach osób, które były w pokoju. Dlatego pokój otwiera się tylko wtedy, gdy któraś z nich jest online. Do tego czasu karta pokazuje, że czeka, a plik otwiera się, gdy tylko dołączy ktoś, kto go ma. Pokój, w którym już byłeś, otwiera się od razu z twojej własnej kopii, a twoje zmiany synchronizują się, gdy inni wrócą.
 
-- **Dokument:** figury, tekst, właściwości i układ są aktualizowane po każdej zmianie.
-- **Kursory:** widoczne są położenie, nazwa i kolor każdego uczestnika.
-- **Zaznaczenie:** obiekty wybrane przez innych są widoczne dla wszystkich.
-- **Agenci:** wbudowany czat AI, czaty ACP i Pi harness oraz każdy połączony klient MCP pojawiają się jako kursory przy warstwach, które czytają lub edytują, a ich obrysowana etykieta zawiera iskrę i kryptonim, na przykład *Fern*. Gdy czat strumieniuje JSX, jego kursor przechodzi przez elementy w miarę ich pojawiania się i je obrysowuje. Kursor i obrys mają kolor osoby, która uruchomiła agenta, więc widać, czyj to agent. Udostępniane są tylko nazwa, rodzaj, model, stan, strona, położenie i edytowane warstwy agenta, nigdy prompty ani odpowiedzi.
+Zmiany różnych osób są scalane, także wtedy, gdy dwie osoby jednocześnie przesuwają warstwy lub zmieniają ich kolejność. Aby być w tym samym pokoju, wszyscy potrzebują aktualnej wersji OpenPencil.
 
-## Tryb śledzenia
+**Opuść pokój** w panelu udostępniania kończy twój udział w pokoju. Plik pozostaje otwarty jako kopia, którą możesz zapisać.
 
-Kliknij awatar uczestnika na górnym pasku, aby śledzić jego widok. Położenie i skala obszaru roboczego będą odpowiadać jego widokowi, a ramka w kolorze uczestnika z paskiem „Obserwujesz: …” pokazuje, kogo śledzisz. Aby przestać, kliknij awatar ponownie, naciśnij <kbd>Esc</kbd> albo sam kliknij, przewiń, zmień powiększenie lub przełącz stronę.
+## Rozmowa głosowa
 
-Twoi agenci, czat AI i klienci MCP, tacy jak Claude Code czy Cursor, są śledzeni automatycznie podczas pracy, więc to, co edytują, pozostaje w widoku. Wyłączysz to przyciskiem z celownikiem u góry panelu AI. Jeśli przestaniesz śledzić agenta w trakcie jego pracy, nie będzie śledzony do jej końca, a przy następnym uruchomieniu znów będzie.
+W pokoju przycisk **Rozpocznij rozmowę głosową** u góry okna rozpoczyna rozmowę, a pozostali widzą **Dołącz do rozmowy głosowej**. Jego menu pozwala wyciszyć mikrofon oraz wybrać mikrofon i głośniki. Przeglądarka lub system raz poprosi o dostęp do mikrofonu.
 
-Awatar pokazuje liczbę agentów uruchomionych przez daną osobę. Najedź na niego, aby zobaczyć każdego agenta, jego bieżące działanie i stronę, a następnie kliknij **Obserwuj** przy agencie, aby mieć w widoku stronę i warstwy, które edytuje; śledzenie trwa między jego odpowiedziami i kończy się, gdy agent odejdzie. Przycisk za awatarami wyświetla wszystkich uczestników pokoju wraz z ich agentami i działa z klawiatury. Twój awatar wyświetla Twoich agentów — kliknij jednego, aby zmienić jego nazwę — i zawiera polecenie **Opuść pokój**.
+## Obserwowanie innej osoby
 
-Panel udostępniania wyświetla wszystkich uczestników pokoju wraz z ich agentami, tym, co każdy z nich robi, i stroną, na której pracuje. Agenta śledzisz tak samo: strona i warstwy, które edytuje, pozostają w widoku; śledzenie trwa między jego odpowiedziami i kończy się, gdy agent odejdzie. Kliknij dwukrotnie własnego agenta, aby zmienić jego nazwę.
+Kliknij awatar osoby u góry okna, aby zobaczyć to, co ona widzi. Twój widok podąża za jej widokiem i jest obramowany jej kolorem. Aby przestać, kliknij awatar ponownie, naciśnij <Keys mac="Esc" other="Esc" /> albo sam przesuń widok.
 
-## Jak to działa
+## Podgląd pracy agentów AI
 
-Uczestnicy łączą się bezpośrednio przez WebRTC, dlatego dane dokumentu są przesyłane między przeglądarkami bez centralnego serwera.
+Każdy agent AI jest widoczny jako kursor na warstwach, które odczytuje i edytuje, z nazwą taką jak *Fern*. W pokoju kursor agenta ma kolor osoby, która go uruchomiła.
 
-Stan dokumentu jest synchronizowany przez Yjs CRDT, który automatycznie łączy równoczesne zmiany.
+- Awatar osoby pokazuje, ilu agentów uruchamia. Najedź na niego, aby zobaczyć, co i gdzie robi każdy z nich, i kliknij **Obserwuj**, aby mieć jego pracę stale w widoku.
+- Twoi agenci są obserwowani, gdy pracują. Wyłączysz to przyciskiem z celownikiem u góry czatu AI.
+- Kliknij jednego ze swoich agentów na liście przy własnym awatarze, aby zmienić jego nazwę.
 
-Przenoszenie i zmiana kolejności warstw również się scalają. Każda warstwa pamięta każdego rodzica, do którego została przeniesiona, i swoje miejsce wśród rodzeństwa, a każdy uczestnik wyznacza z tej historii to samo drzewo warstw ([CRDT drzewa Evana Wallace’a](https://madebyevan.com/algos/crdt-mutable-tree-hierarchy/)). Przeniesienia, zmiany kolejności i nowe warstwy od różnych osób są stosowane; jeśli dwie osoby jednocześnie przeniosą tę samą warstwę, u wszystkich wygrywa to samo przeniesienie. Gdy równoczesne przeniesienia umieściłyby dwie warstwy jedna w drugiej, późniejsze przeniesienie jest cofane, a warstwa, której nowy rodzic został w międzyczasie usunięty, wraca na swoje miejsce.
-
-Wszyscy w pokoju potrzebują wersji OpenPencil, która zapisuje drzewo warstw w ten sam sposób; wersje zapisujące je inaczej nie widzą nawzajem swoich pokojów.
-
-IndexedDB przechowuje stan lokalny: po odświeżeniu strony automatycznie wracasz do pokoju z tym samym stanem.
-
-## Wskazówki
-
-- Współpraca działa w przeglądarce i aplikacji komputerowej.
-- Identyfikatory pokojów są tworzone z kryptograficznie bezpiecznych wartości losowych.
-- Kursory i informacje o obecności rozłączonych uczestników są automatycznie usuwane.
+Udostępniane są tylko nazwa agenta, model, to, co robi, i miejsce, w którym pracuje — nigdy twoje wiadomości ani jego odpowiedzi.

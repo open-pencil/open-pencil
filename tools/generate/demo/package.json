@@ -7,7 +7,12 @@
   },
   "exports": {
     ".": "./src/build.ts",
-    "./chapters": "./src/document/chapters/names.ts"
+    "./chapters": "./src/document/chapters/names.ts",
+    "./board": "./src/board/build.ts",
+    "./board/names": "./src/board/names.ts",
+    "./deck": "./src/deck/build.ts",
+    "./deck/names": "./src/deck/names.ts",
+    "./recorded-turn": "./src/landing/recorded-turn.ts"
   },
   "scripts": {
     "test": "bun test tests"

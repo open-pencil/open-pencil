@@ -7,7 +7,7 @@ import {
   cloudDocumentURL,
   parseCloudLinkPath
 } from '@open-pencil/cloud/contract'
-import { cloudMessages } from '@open-pencil/vue/i18n'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import { useComments } from '@/app/comments/use'
 import type { EditorStore } from '@/app/editor/session'
@@ -107,7 +107,7 @@ export function cloudVersionLinkURL(store: EditorStore, versionId: string): stri
  * never used is only named, not added, so a link alone never connects it anywhere new.
  */
 export async function openCloudDocumentLink(link: CloudDocumentLink): Promise<void> {
-  const messages = cloudMessages.get()
+  const messages = messageStores['cloud/editor'].get()
   const url = normalizeCloudServerURL(link.server)
   if (!url) {
     toast.error(messages.documentLinkFailed)
@@ -130,17 +130,18 @@ export async function openCloudDocumentLink(link: CloudDocumentLink): Promise<vo
   }
   stored.value = null
   const client = cloudAPIClient(server, connection.discovery)
-  const download = await client.getDocument(link.documentId).catch(() => null)
-  if (!download) {
+  // Its summary, not its file: one an app just created has no file until an editor saves it.
+  const document = await client.getDocumentSummary(link.documentId).catch(() => null)
+  if (!document) {
     toast.error(messages.documentLinkFailed)
     return
   }
-  const { document } = download
   // Opening reports its own failure.
   const store = await openStorageDocumentInNewTab(
     {
       id: document.id,
       name: document.name,
+      kind: document.kind,
       updatedAt: document.updatedAt,
       revision: document.currentRevisionId
     },
@@ -167,7 +168,7 @@ async function openThread(threadId: string): Promise<void> {
     comments.threads.value.some((thread) => thread.id === threadId)
   ).toBe(true, { timeout: THREAD_WAIT_MS })
   if (arrived) await comments.focusThread(threadId)
-  else toast.error(cloudMessages.get().commentLinkFailed)
+  else toast.error(messageStores['cloud/editor'].get().commentLinkFailed)
 }
 
 /** Drops a link kept while signing in, as when the tab opens with another one. */
