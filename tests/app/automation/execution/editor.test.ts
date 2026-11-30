@@ -3,10 +3,10 @@ import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
 
 import { fontManager } from '@open-pencil/core/text'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createDeferred } from '@open-pencil/std/async'
 
 import { executeWithDocumentUndo } from '@/app/automation/execution/editor'
 import { createEditorStore, type EditorStore } from '@/app/editor/session/create'
-import { createDeferred } from '@/app/runtime/deferred'
 
 let store: EditorStore
 
