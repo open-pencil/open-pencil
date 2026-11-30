@@ -1115,6 +1115,7 @@
         "@open-pencil/vue": "workspace:*",
         "@playwright/test": "^1.63.0",
         "sharp": "0.34.5",
+        "valibot": "^1.5.0",
         "yaml": "^2.9.0",
       },
       "devDependencies": {
