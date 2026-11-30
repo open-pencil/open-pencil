@@ -173,7 +173,8 @@ test('the wrapper takes the slot of the topmost selected layer', () => {
   }
 })
 
-// Recorded from Figma's Shift+A: the axis with the larger smallest gap between neighbours wins.
+// Recorded from Figma's Shift+A: layers sorted by their centres, the axis with the larger smallest
+// gap between neighbours wins.
 describe('the direction of a new auto layout', () => {
   const cases: [string, [number, number, number, number][], 'HORIZONTAL' | 'VERTICAL', number[]][] =
     [
@@ -250,6 +251,42 @@ describe('the direction of a new auto layout', () => {
         ],
         'VERTICAL',
         [0, 1, 2]
+      ],
+      [
+        'a narrow layer on the left edge of a wide one',
+        [
+          [0, 0, 100, 100],
+          [0, 30, 10, 100]
+        ],
+        'HORIZONTAL',
+        [1, 0]
+      ],
+      [
+        'the same, selected the other way round',
+        [
+          [0, 30, 10, 100],
+          [0, 0, 100, 100]
+        ],
+        'HORIZONTAL',
+        [0, 1]
+      ],
+      [
+        'a narrow layer inside a wide one',
+        [
+          [0, 0, 100, 100],
+          [10, 30, 20, 100]
+        ],
+        'HORIZONTAL',
+        [1, 0]
+      ],
+      [
+        'a short layer on the top edge of a tall one',
+        [
+          [0, 0, 100, 100],
+          [30, 0, 100, 10]
+        ],
+        'VERTICAL',
+        [1, 0]
       ]
     ]
   for (const [name, boxes, direction, order] of cases)

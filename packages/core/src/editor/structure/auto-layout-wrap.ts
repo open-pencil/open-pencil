@@ -22,9 +22,23 @@ type Axis = { start: 'x' | 'y'; size: 'width' | 'height' }
 const ROW: Axis = { start: 'x', size: 'width' }
 const COLUMN: Axis = { start: 'y', size: 'height' }
 
+const centre = (box: Rect, axis: Axis) => box[axis.start] + box[axis.size] / 2
+
+/**
+ * Layers in Figma's order along the axis: by their centres on it, then on the other axis, so the
+ * order of the selection never matters.
+ */
+function alongAxis<T>(items: T[], axis: Axis, box: (item: T) => Rect): T[] {
+  const cross = axis === ROW ? COLUMN : ROW
+  return items.toSorted(
+    (a, b) =>
+      centre(box(a), axis) - centre(box(b), axis) || centre(box(a), cross) - centre(box(b), cross)
+  )
+}
+
 /** The smallest gap between neighbours along the axis; negative when they overlap on it. */
 function smallestGap(boxes: Rect[], axis: Axis): number {
-  const sorted = boxes.toSorted((a, b) => a[axis.start] - b[axis.start])
+  const sorted = alongAxis(boxes, axis, (box) => box)
   return minOf(
     sorted
       .slice(1)
@@ -74,11 +88,9 @@ export function wrapInAutoLayout(ctx: EditorContext, selectedNodes: SceneNode[])
     counterAxisAlign: 'MIN',
     fills: []
   }
-  // Along the layout's axis, as Figma orders them.
-  const [main, cross] = direction === 'HORIZONTAL' ? (['x', 'y'] as const) : (['y', 'x'] as const)
-  const sortedIds = boxes
-    .toSorted((a, b) => a.box[main] - b.box[main] || a.box[cross] - b.box[cross])
-    .map((entry) => entry.id)
+  const sortedIds = alongAxis(boxes, direction === 'HORIZONTAL' ? ROW : COLUMN, (e) => e.box).map(
+    (entry) => entry.id
+  )
   // Just above the topmost selected layer, before the selected layers move into the frame.
   const slot = maxOf(selectedNodes.map((n) => order.indexOf(n.id))) + 1
 
