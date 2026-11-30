@@ -209,6 +209,8 @@ async function pumpOnce(): Promise<void> {
         })
       }
       setSyncUI('error', message)
+      // Other work carries on: the next pump finds the queue's next due job and wakes for it.
+      scheduleWake(50)
       return
     }
     if (error instanceof StorageUnavailableError) {
