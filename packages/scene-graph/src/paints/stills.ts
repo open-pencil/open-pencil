@@ -6,6 +6,7 @@ import { randomHex } from '@open-pencil/std/random'
 import { TRANSPARENT } from '../constants'
 import { imagePaintHashes } from '../images'
 import { readAllPluginData, withAllPluginData, type PluginDataField } from '../plugin-data/field'
+import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import type { Size } from '../primitives'
 import type { Fill, SceneNode } from '../types'
 
@@ -112,6 +113,39 @@ export function isStillFrameCurrent(
     Math.round(frame.width) === Math.round(size.width) &&
     Math.round(frame.height) === Math.round(size.height)
   )
+}
+
+/** Renames the image a stored entry of `field` names, or says it names none. */
+function stillPaintRenamer<T extends StillPaint>(field: PluginDataField<T>) {
+  return {
+    key: field.key,
+    rename(value: string, rename: (image: string) => string | null): string | null {
+      const paint = field.decode(value)
+      const renamed = paint ? rename(paint.image) : null
+      return paint && renamed && renamed !== paint.image
+        ? field.encode({ ...paint, image: renamed })
+        : null
+    }
+  }
+}
+
+/** The plugin-data fields whose entries name a paint's still frame: shaders and meshes. */
+const STILL_PAINT_RENAMERS = [
+  stillPaintRenamer(OPEN_PENCIL_PLUGIN_DATA.shader),
+  stillPaintRenamer(OPEN_PENCIL_PLUGIN_DATA.mesh)
+]
+
+/**
+ * The stored value of OpenPencil plugin-data entry `key` with the still frame it names renamed by
+ * `rename`, so the paint is found under its image's new name; null when the entry names no still
+ * frame or its name stays.
+ */
+export function renameStillPaintImage(
+  key: string,
+  value: string,
+  rename: (image: string) => string | null
+): string | null {
+  return STILL_PAINT_RENAMERS.find((renamer) => renamer.key === key)?.rename(value, rename) ?? null
 }
 
 /** Frames are drawn at twice the layer's size, for sharp high-density displays. */
