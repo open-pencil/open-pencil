@@ -32,11 +32,13 @@ test.each([0, 1])('installs the selected adapter and handles exit code %i', asyn
   const commands: string[] = []
   await mockTauriIPC((command, args) => {
     commands.push(command)
+    // As in the AppImage: the host library path, and a PATH the lookup's must override.
+    if (command === 'host_process_env') return { LD_LIBRARY_PATH: '/usr/lib', PATH: '/usr/bin' }
     expect(command).toBe('plugin:shell|spawn')
     const spawn = args as {
       program: string
       args: string[]
-      options: { env: { PATH: string } }
+      options: { env: { PATH: string; LD_LIBRARY_PATH: string } }
       onEvent: Channel
     }
     expect(spawn.program).toBe('npm')
@@ -47,6 +49,7 @@ test.each([0, 1])('installs the selected adapter and handles exit code %i', asyn
       '--registry=https://registry.npmjs.org'
     ])
     expect(spawn.options.env.PATH).toBe('/agents/bin')
+    expect(spawn.options.env.LD_LIBRARY_PATH).toBe('/usr/lib')
     queueMicrotask(() =>
       spawn.onEvent.onmessage({ event: 'Terminated', payload: { code, signal: null } })
     )
@@ -59,7 +62,7 @@ test.each([0, 1])('installs the selected adapter and handles exit code %i', asyn
   const installation = installAgentAdapter(codex, '/agents/bin')
   if (code === 0) await installation
   else await expect(installation).rejects.toThrow('Adapter installation failed.')
-  expect(commands).toEqual(['plugin:shell|spawn'])
+  expect(commands).toEqual(['host_process_env', 'plugin:shell|spawn'])
 })
 
 test('rejects native agents before attempting an adapter install', async () => {
@@ -81,6 +84,7 @@ test('cleans up an installer that reports an error before its process handle arr
       killed.resolve(undefined)
       return
     }
+    if (command === 'host_process_env') return {}
     expect(command).toBe('plugin:shell|spawn')
     const { onEvent } = args as { onEvent: Channel }
     queueMicrotask(() => onEvent.onmessage({ event: 'Error', payload: 'private npm details' }))

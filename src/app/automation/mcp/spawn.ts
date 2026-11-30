@@ -11,7 +11,7 @@ import { randomHex } from '@open-pencil/std/random'
 
 import { decodeTauriStderr } from '@/app/shell/ui'
 import { canRunHostProcesses } from '@/app/tauri/capabilities'
-import { resolvePlatformCommand } from '@/app/tauri/command'
+import { hostProcessEnv, resolvePlatformCommand } from '@/app/tauri/command'
 import { isTauri } from '@/app/tauri/env'
 
 import { DEV_MCP_RESTART_PATH, type DevMCPConfiguration } from './dev-control'
@@ -263,6 +263,7 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
   const resolved = resolvePlatformCommand(MCP_EXECUTABLE)
   const command = Command.create(resolved.command, resolved.args, {
     env: {
+      ...(await hostProcessEnv()),
       PORT: String(AUTOMATION_HTTP_PORT),
       OPENPENCIL_MCP_AUTH_TOKEN: authToken ?? '',
       OPENPENCIL_MCP_CORS_ORIGIN: window.location.origin,

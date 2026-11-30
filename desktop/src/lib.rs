@@ -146,6 +146,7 @@ pub fn run() {
             system::crash::take_last_panic,
             updates::check_for_update,
             launch::take_pending_cloud_links,
+            system::env::host_process_env,
             system::env::webview_version
         ])
         .plugin(tauri_plugin_opener::init())

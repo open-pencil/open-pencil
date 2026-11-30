@@ -7,7 +7,7 @@ import { MINUTE_MS } from '@open-pencil/std/timing'
 
 import { HARNESS_INSTALL_TARGET } from '@/app/ai/agents/pi/companion'
 import { MCP_INSTALL_TARGET } from '@/app/automation/mcp/failure'
-import { resolvePlatformCommand } from '@/app/tauri/command'
+import { hostProcessEnv, resolvePlatformCommand } from '@/app/tauri/command'
 
 import type { PackageManager } from './companions'
 
@@ -75,7 +75,7 @@ async function installPackage(
     manager === 'bun' ? bunInstallArgs(packageName) : npmInstallArgs(packageName)
   )
   const command = Command.create(resolved.command, resolved.args, {
-    env: { PATH: searchPath }
+    env: { ...(await hostProcessEnv()), PATH: searchPath }
   })
   let child: Awaited<ReturnType<typeof command.spawn>> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
