@@ -46,7 +46,7 @@ Der [KI-Assistent](/de/user-guide/ai-chat) von OpenPencil arbeitet mit einem eig
 - **Reife und Feinschliff.** Figma wurde über viele Jahre von einem großen Team verfeinert; OpenPencil ist jünger und hat noch Ecken und Kanten.
 - **Prototyping und Dev Mode.** Figma bietet vollständiges Prototyping, Präsentation und Übergabe an die Entwicklung. OpenPencil hat Live-Verhalten von Komponenten und Codeexport, aber noch keine Prototyp-Abläufe.
 - **Plugins und Community.** Figma hat einen großen Plugin-Katalog und Community-Dateien.
-- **Produkte über Design hinaus.** Figma bietet außerdem Slides, Sites und Make. OpenPencil hat Designdateien und Boards.
+- **Produkte über Design hinaus.** Figma bietet außerdem Sites und Make. OpenPencil hat Designdateien, Boards und [Präsentationen](/user-guide/slides), die Figma-Slides-Dateien öffnen und speichern.
 
 ## Was passt
 

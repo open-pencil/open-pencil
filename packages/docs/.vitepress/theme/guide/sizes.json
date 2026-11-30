@@ -215,6 +215,26 @@
     "width": 284,
     "height": 180
   },
+  "slides/animate": {
+    "width": 1312,
+    "height": 740
+  },
+  "slides/grid": {
+    "width": 1312,
+    "height": 740
+  },
+  "slides/present-menu": {
+    "width": 216,
+    "height": 112
+  },
+  "slides/slide-menu": {
+    "width": 206,
+    "height": 178
+  },
+  "slides/slide-view": {
+    "width": 1312,
+    "height": 740
+  },
   "text-editing/typography": {
     "width": 348,
     "height": 462

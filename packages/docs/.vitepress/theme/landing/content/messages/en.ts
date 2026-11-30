@@ -132,7 +132,8 @@ export const en: LandingMessages = {
         { title: 'A faster canvas' },
         { title: 'Comments and voice calls in shared rooms' },
         { title: 'Interactive components and preview' },
-        { title: 'Linting with one-click fixes' }
+        { title: 'Linting with one-click fixes' },
+        { title: 'Slide decks with a presenter’s window' }
       ]
     },
     now: {
@@ -180,19 +181,19 @@ export const en: LandingMessages = {
         },
         {
           title: 'Presentations',
-          detail: 'Slide decks beside designs and boards, built from your design system.',
+          detail: 'Templates, live presenting in a room, and decks drafted by AI.',
           features: [
             {
-              title: 'Your components',
-              detail: 'Decks use the same components, variables, and libraries as your designs.'
+              title: 'Templates and themes',
+              detail: 'Start a deck from a template and keep it in a theme.'
             },
             {
-              title: 'Presenter view',
-              detail: 'Speaker notes, full-screen presenting, and an audience that follows live.'
+              title: 'Present in a room',
+              detail: 'Present live in a Cloud room, with an audience that follows.'
             },
             {
-              title: 'Figma Slides files',
-              detail: 'Open and save .deck files, and export to PDF and PowerPoint.'
+              title: 'Present from a link',
+              detail: 'Open a deck from a link and present it in the browser.'
             },
             {
               title: 'Decks from AI',

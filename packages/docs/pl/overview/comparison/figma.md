@@ -46,7 +46,7 @@ Funkcje AI w Figmie korzystają z modeli udostępnianych przez Figmę i zużywaj
 - **Dojrzałość i dopracowanie.** Figma była przez wiele lat dopracowywana przez duży zespół; OpenPencil jest młodszy i wciąż ma niedopracowane miejsca.
 - **Prototypowanie i Dev Mode.** Figma ma pełne prototypowanie, prezentacje i przekazywanie projektów programistom. OpenPencil ma działające zachowania komponentów i eksport kodu, ale jeszcze bez przepływów prototypu.
 - **Wtyczki i społeczność.** Figma ma duży katalog wtyczek i pliki społeczności.
-- **Produkty poza projektowaniem.** Figma ma też Slides, Sites i Make. OpenPencil ma pliki projektowe i tablice.
+- **Produkty poza projektowaniem.** Figma ma też Sites i Make. OpenPencil ma pliki projektowe, tablice i [prezentacje](/user-guide/slides), które otwierają i zapisują pliki Figma Slides.
 
 ## Co wybrać
 
