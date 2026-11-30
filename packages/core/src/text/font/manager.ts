@@ -704,10 +704,13 @@ export class FontManager {
    * lacks from: a split web font's first subset that loads after another of its subsets.
    */
   async markLoadedAhead(family: string, style: string, data: ArrayBuffer): Promise<void> {
-    const key = `${family}|${style}`
-    const previous = this.loadedFamilies.get(key)
+    const previous = this.loadedFamilies.get(`${family}|${style}`)
     await this.markLoaded(family, style, data)
-    if (previous) this.replacedFileData.get(key)?.delete(previous)
+    if (!previous) return
+    // So do the weights drawn from it, which took the new file in its place.
+    for (const [key, replaced] of this.replacedFileData) {
+      if (key.startsWith(`${family}|`)) replaced.delete(previous)
+    }
   }
 
   /**

@@ -90,23 +90,16 @@ function glyphAdvanceUnits(parsed: HarfBuzzFont, glyphId: number): number {
 }
 
 /**
- * A character's advance in ems, from the file of its face that maps it: the face's own, or a
- * shard of a web font split by `unicode-range` that holds what the own file lacks.
+ * A character's advance in ems from the first shard of a face that maps it, the subsets a web
+ * font split by `unicode-range` holds beside the face's own file; null when none does.
  */
-function characterAdvance(
-  parsed: HarfBuzzFont,
-  shards: readonly ArrayBuffer[],
-  character: string
-): number {
-  const own = glyphIndex(parsed, character)
-  if (own === 0) {
-    for (const data of shards) {
-      const shard = shardFont(data)
-      const glyph = shard ? glyphIndex(shard, character) : 0
-      if (shard && glyph !== 0) return glyphAdvanceUnits(shard, glyph) / shard.face.upem
-    }
+function shardAdvance(shards: readonly ArrayBuffer[], character: string): number | null {
+  for (const data of shards) {
+    const shard = shardFont(data)
+    const glyph = shard ? glyphIndex(shard, character) : 0
+    if (shard && glyph !== 0) return glyphAdvanceUnits(shard, glyph) / shard.face.upem
   }
-  return glyphAdvanceUnits(parsed, own) / parsed.face.upem
+  return null
 }
 
 /** A glyph's advance in the font's default instance, at `fontSize`. */
@@ -173,11 +166,17 @@ export function measureTextWithFont(
   const { ascender, descender, lineGap } = lineMetrics(parsed)
   const lineH = lineHeight ?? Math.ceil((ascender - descender + lineGap) * scale)
 
+  // The face's own glyphs in its units, scaled once; a character only a shard holds, in ems.
   const shards = fontManager.shardData(family, style)
-  let singleLineWidth = 0
+  let units = 0
+  let shardEms = 0
   for (const character of text) {
-    singleLineWidth += characterAdvance(parsed, shards, character) * fontSize
+    const own = glyphIndex(parsed, character)
+    const shard = own === 0 ? shardAdvance(shards, character) : null
+    if (shard === null) units += glyphAdvanceUnits(parsed, own)
+    else shardEms += shard
   }
+  const singleLineWidth = units * scale + shardEms * fontSize
 
   if (maxWidth && maxWidth > 0 && singleLineWidth > maxWidth) {
     const lines = Math.ceil(singleLineWidth / maxWidth)

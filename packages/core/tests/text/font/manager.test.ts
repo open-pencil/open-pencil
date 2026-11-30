@@ -429,3 +429,22 @@ test('keeps the file it has when the same font is read or downloaded again', asy
   expect(manager.renderFamily(family, 'Regular')).toBe(family)
   expect(manager.renderShardFamilies(family, 'Regular')).toEqual([])
 })
+
+test('a split face’s file pushed behind its first rule’s stays a subset of the weights drawn from it', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Split Ahead'
+  const installed = await Bun.file(join(FIXTURES, 'fonts', 'InterRegular-Faces.ttf')).arrayBuffer()
+  const later = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const first = later.slice(0)
+  new Uint8Array(first)[first.byteLength - 1] ^= 1
+  // An installed SemiBold, which the page's variable files draw from as they load.
+  await manager.markLoaded(family, 'SemiBold', installed, 'local')
+  // The file of the page's later rule loads first, and its first rule's after it.
+  await manager.markLoaded(family, 'Regular', later)
+  await manager.markLoadedAhead(family, 'Regular', first)
+
+  expect(manager.loadedData(family, 'Regular')).toBe(first)
+  expect(await manager.loadFont(family, 'Medium')).toBe(first)
+  // A weight drawn after it draws the later file's characters too, whichever face it came from.
+  expect(manager.shardData(family, 'Medium')).toContain(later)
+})
