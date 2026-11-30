@@ -24,6 +24,7 @@ import { drawConnectorTarget } from '#core/canvas/overlays/connectors'
 import { drawDropTarget, drawEditingText } from '#core/canvas/overlays/feedback'
 import { drawBlurRampHandles } from '#core/canvas/overlays/handles/blur-ramp'
 import { drawGradientHandles } from '#core/canvas/overlays/handles/gradient'
+import { drawShaderHandles } from '#core/canvas/overlays/handles/shader'
 import { drawShapeHandles } from '#core/canvas/overlays/handles/shape'
 import { drawLayoutOutlines } from '#core/canvas/overlays/layout-outlines'
 import { drawMeasurementSegment } from '#core/canvas/overlays/measurement'
@@ -37,6 +38,7 @@ import { drawRulers } from '#core/canvas/rulers'
 import { RULER_SIZE } from '#core/constants'
 import { editedBlurRamp } from '#core/editor/handles/blur-ramp'
 import { editedGradient } from '#core/editor/handles/gradient'
+import { hasShaderHandles } from '#core/editor/handles/shader'
 
 function measurementVisible(overlays: RenderOverlays): boolean {
   return (
@@ -91,6 +93,10 @@ function drawSelectionOrEditHandles(
   }
   if (!overlays.playing && editedBlurRamp(graph, overlays.blurRampEdit)) {
     drawBlurRampHandles(r, canvas, graph, overlays.blurRampEdit, overlays.rotationPreview)
+    return
+  }
+  if (!overlays.playing && hasShaderHandles(graph, overlays.shaderEdit)) {
+    drawShaderHandles(r, canvas, graph, overlays.shaderEdit, overlays.rotationPreview)
     return
   }
   drawSelection(r, canvas, graph, selectedIds, overlays)

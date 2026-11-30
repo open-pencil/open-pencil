@@ -21,6 +21,7 @@ import ColorPickerPanel from '@/components/color-picker-panel/ColorPickerPanel.v
 import { useEyedropperKeepOpen } from '@/components/color-picker-panel/eyedropper'
 import GradientEditor from '@/components/fill-picker/GradientEditor.vue'
 import ImageFillPicker from '@/components/fill-picker/ImageFillPicker.vue'
+import type { ShaderTarget } from '@/components/fill-picker/shader/shader-edit'
 import ShaderFillPicker from '@/components/fill-picker/shader/ShaderFillPicker.vue'
 import { useInlineSide } from '@/components/ui/direction/inline-side'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
@@ -44,11 +45,14 @@ const {
   swatchBackground,
   keepOpen,
   shader = null,
+  shaderTarget = null,
   layerSize = null
 } = defineProps<{
   fill: Fill
   /** The shader the paint draws, when it is a shader's frame; the picker then edits the shader. */
   shader?: ShaderPaint | null
+  /** Which paint of the selected layer it is, whose shader's handles the canvas shows. */
+  shaderTarget?: ShaderTarget | null
   okhcl?: OkHCLControls | null
   swatchBackground?: string
   /** Names the trigger for a paint that is not a fill, such as a stroke. */
@@ -225,6 +229,7 @@ const outside = pickerOutsideHandlers(() => keepPickerOpen)
               v-if="shader"
               :preset="shader.preset"
               :preview="image.url.value"
+              :target="shaderTarget"
               @update="updateShader"
             />
 

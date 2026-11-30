@@ -292,6 +292,7 @@ export function createEditor(options?: EditorOptions) {
       shapes.pencilCancel()
       state.gradientEdit = null
       state.blurRampEdit = null
+      state.shaderEdit = null
     },
     endPathContinuation: () => {
       if (state.penState?.resumingNodeId) shapes.penCommit(false)

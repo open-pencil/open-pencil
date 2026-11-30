@@ -1,6 +1,7 @@
 import {
   canvasRootId,
   editedBlurRamp,
+  hasShaderHandles,
   editedGradient,
   resolveEditorProfile,
   type Editor
@@ -22,6 +23,7 @@ import {
   pressSelects,
   selectionIsLocked
 } from '#vue/shared/input/select/move'
+import { tryStartShaderDrag } from '#vue/shared/input/shader'
 import { tryStartShapeHandleDrag } from '#vue/shared/input/shape-handles'
 import { createSlidesDrag, selectionIsSlides } from '#vue/shared/input/slides/drag'
 import { tryStartStickyScale } from '#vue/shared/input/sticky/scale'
@@ -71,10 +73,12 @@ function tryStartHandleDrag(
   if (resolveEditorProfile(editor.state).layerEdits !== 'all') return false
   if (tryStartGradientDrag(editor, sx, sy, setDrag)) return true
   if (tryStartBlurRampDrag(editor, sx, sy, setDrag)) return true
-  // An open gradient's or blur's handles replace the layer's selection handles, which then do not
-  // respond.
+  if (tryStartShaderDrag(editor, sx, sy, setDrag)) return true
+  // An open gradient's, blur's, or shader's handles replace the layer's selection handles, which
+  // then do not respond.
   if (editedGradient(editor.graph, editor.state.gradientEdit)) return false
   if (editedBlurRamp(editor.graph, editor.state.blurRampEdit)) return false
+  if (hasShaderHandles(editor.graph, editor.state.shaderEdit)) return false
   if (tryStartShapeHandleDrag(editor, sx, sy, altKey, setDrag)) return true
   if (tryStartConnectorEndDrag(editor, sx, sy, setDrag)) return true
   if (tryStartConnectorLineDrag(editor, cx, cy, sx, sy, setDrag)) return true

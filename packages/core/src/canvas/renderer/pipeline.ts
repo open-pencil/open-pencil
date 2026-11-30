@@ -165,6 +165,7 @@ export function renderFromEditorState(
       showSizeLabels: state.showSizeLabels,
       gradientEdit: state.gradientEdit,
       blurRampEdit: state.blurRampEdit,
+      shaderEdit: state.shaderEdit,
       transforming: state.transforming,
       measurementMode: state.measurementMode,
       editingTextId: state.editingTextId,

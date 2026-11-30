@@ -14,6 +14,7 @@ import {
 
 import { useEditorStore } from '@/app/editor/active-store'
 import FillPicker from '@/components/fill-picker/FillPicker.vue'
+import { useShaderHandlePress } from '@/components/fill-picker/shader/shader-edit'
 import PaintField from '@/components/inputs/PaintField.vue'
 import VariableBindingPicker from '@/components/properties/binding/VariableBindingPicker.vue'
 import {
@@ -43,6 +44,10 @@ const fillCtx = useFillControls()
 const store = useEditorStore()
 const okhcl = useOkHCL()
 const gradients = useGradientEditing()
+const pressesShaderHandle = useShaderHandlePress()
+/** A press on a gradient's or a shader's canvas handle leaves the picker open. */
+const keepPickerOpen = (event: PointerEvent) =>
+  gradients.pressesHandle(event) || pressesShaderHandle(event)
 
 /** Opening a paint's picker shows its gradient handles on the canvas; closing commits the edit. */
 function onPickerOpenChange(
@@ -178,8 +183,9 @@ function updateSolidColor(
                     )
                   "
                   :shader="fillShader(activeNode, fill)"
+                  :shader-target="{ list: 'fills', index }"
                   :layer-size="selectedNodeIds.length === 1 ? activeNode : null"
-                  :keep-open="gradients.pressesHandle"
+                  :keep-open="keepPickerOpen"
                   :active-stop="gradients.stop(gradients.target(selectedNodeIds, 'fills', index))"
                   @update:active-stop="
                     gradients.setStop(gradients.target(selectedNodeIds, 'fills', index), $event)

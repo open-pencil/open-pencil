@@ -575,6 +575,7 @@ function effectPreview(effect: Effect): Fill {
             v-else-if="effectShaderPreset(activeNode, effect)"
             :preset="effectShaderPreset(activeNode, effect) ?? DEFAULT_SHADER_FILTER_PRESET"
             filters
+            :target="{ list: 'effects', index }"
             data-property="effect-shader"
             @update="store.setShaderEffect(selectedNodeIds, index, $event)"
           />

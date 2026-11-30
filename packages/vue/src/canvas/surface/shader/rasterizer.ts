@@ -22,6 +22,40 @@ export function withShaderInput(preset: ShaderPreset, url: string): ShaderPreset
   }
 }
 
+/** How often, and how far apart, a frame over an input is drawn again while the input loads. */
+const INPUT_ATTEMPTS = 30
+const INPUT_RETRY_MS = 16
+
+/** Whether nothing shows on `canvas` yet, read through a 2D copy, as WebGPU canvases have none. */
+function isBlank(canvas: HTMLCanvasElement): boolean {
+  const copy = document.createElement('canvas')
+  copy.width = canvas.width
+  copy.height = canvas.height
+  const context = copy.getContext('2d')
+  if (!context) return false
+  context.drawImage(canvas, 0, 0)
+  const { data } = context.getImageData(0, 0, copy.width, copy.height)
+  for (let index = 3; index < data.length; index += 4) if (data[index] !== 0) return false
+  return true
+}
+
+/** Draws `renderer`'s still again, a frame apart, until `canvas` shows something or time is up. */
+async function redrawUntilShown(
+  renderer: {
+    renderFrame: (options: { deltaSeconds: number; waitForGpu: boolean }) => Promise<void>
+  },
+  canvas: HTMLCanvasElement,
+  isDestroyed: () => boolean
+): Promise<void> {
+  for (let attempt = 0; attempt < INPUT_ATTEMPTS && isBlank(canvas); attempt++) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, INPUT_RETRY_MS)
+    })
+    if (isDestroyed()) return
+    await renderer.renderFrame({ deltaSeconds: 0, waitForGpu: false })
+  }
+}
+
 /**
  * The drawn frame on `canvas`, encoded as its pixels call for. A WebGPU canvas has no pixels to
  * read, so the frame is copied to a 2D canvas first, and encoded from there.
@@ -72,6 +106,10 @@ export function createShaderRasterizer(): ShaderRasterizer | null {
         // pipelines, so the one kept is the second; reading the canvas waits for the GPU.
         await renderer.renderFrame({ deltaSeconds: 0, waitForGpu: false })
         await renderer.renderFrame({ deltaSeconds: 0, waitForGpu: false })
+        // The library loads an input image in the background and says nothing when it has, so a
+        // frame over one is drawn again until it shows something, for a while at most.
+        if (inputURL) await redrawUntilShown(renderer, canvas, isDestroyed)
+        if (isDestroyed()) return null
         // Without a usable GPU the renderer draws nothing and says so only here; keeping that
         // empty canvas would save a blank frame over the paint's own.
         if (renderer.getFailureReason() !== null) return null
