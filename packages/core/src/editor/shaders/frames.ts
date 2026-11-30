@@ -1,8 +1,8 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
-import type { Size } from '@open-pencil/scene-graph/primitives'
 import { stillFramePixels } from '@open-pencil/scene-graph/paints'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 import {
   isShaderFrameCurrent,
   readShaderPaints,

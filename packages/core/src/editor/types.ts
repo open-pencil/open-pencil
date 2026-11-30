@@ -64,6 +64,20 @@ export interface GradientEdit {
   stop: number
 }
 
+/**
+ * The mesh gradient whose points the canvas shows while its paint picker is open. Like a
+ * selected stop, the selected point is shared by the canvas and the picker.
+ */
+export interface MeshEdit {
+  nodeId: string
+  paint: 'fills' | 'strokes'
+  index: number
+  /** The selected point, whose handles the canvas shows and whose colour the picker edits. */
+  point: number | null
+  /** Whether dragging a handle turns the handle across the point with it. */
+  mirror: boolean
+}
+
 /** The progressive blur whose start and end handles the canvas shows while its settings are open. */
 export interface BlurRampEdit {
   nodeId: string
@@ -129,6 +143,8 @@ export interface EditorSharedState {
   gradientEdit?: GradientEdit | null
   /** The progressive blur being edited, whose start and end the canvas draws and drags. */
   blurRampEdit?: BlurRampEdit | null
+  /** The mesh gradient being edited, whose points and handles the canvas draws and drags. */
+  meshEdit?: MeshEdit | null
   presenceCursors: PresenceCursor[]
   documentName: string
   /** Design check markers and highlight, shared by every canvas pane. */

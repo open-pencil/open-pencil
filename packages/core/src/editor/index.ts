@@ -17,6 +17,7 @@ export { gridNudge } from './nudge'
 export { figJamColoredLayers, figJamToolbarKind, type FigJamToolbarKind } from './figjam/toolbar'
 export { createDefaultEditorSharedState } from './state/shared'
 export { editedGradient, editedGradientLayout } from './handles/gradient'
+export { editedMesh, editedMeshLayout } from './handles/mesh'
 export {
   blurRampHandleAt,
   BLUR_RAMP_HANDLE,
@@ -135,5 +136,6 @@ export type {
   ShapeHandleHover,
   BlurRampEdit,
   GradientEdit,
+  MeshEdit,
   Tool
 } from './types'

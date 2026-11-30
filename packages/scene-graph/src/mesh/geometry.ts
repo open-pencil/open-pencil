@@ -341,3 +341,64 @@ export function constrainMeshPoint(
   }
   return constrained
 }
+
+function withPoint(mesh: MeshGradient, index: number, point: MeshPoint): MeshGradient {
+  return {
+    ...mesh,
+    points: mesh.points.map((existing, at) =>
+      at === index ? constrainMeshPoint(mesh, index, point) : existing
+    )
+  }
+}
+
+/** `mesh` with point `index` at `position`, kept on its edge as `constrainMeshPoint` keeps it. */
+export function withMeshPointAt(mesh: MeshGradient, index: number, position: Vector): MeshGradient {
+  return withPoint(mesh, index, { ...mesh.points[index], position })
+}
+
+/**
+ * `mesh` with the handle of point `index` towards `side` at `offset`. With `mirror`, the handle on
+ * the other side turns to point the opposite way and keeps its own length, as a smooth point's
+ * handles do in vector editing.
+ */
+export function withMeshHandle(
+  mesh: MeshGradient,
+  index: number,
+  side: MeshSide,
+  offset: Vector,
+  mirror: boolean
+): MeshGradient {
+  const point: MeshPoint = { ...mesh.points[index], [side]: offset }
+  const opposite = OPPOSITE[side]
+  const length = Math.hypot(offset.x, offset.y)
+  if (mirror && length > 1e-9 && meshPointSides(mesh, index).includes(opposite)) {
+    const current = meshHandle(mesh, index, opposite)
+    const keep = Math.hypot(current.x, current.y) / length
+    point[opposite] = { x: -offset.x * keep, y: -offset.y * keep }
+  }
+  return withPoint(mesh, index, point)
+}
+
+/** `mesh` with point `index` coloured `color`. */
+export function withMeshColor(mesh: MeshGradient, index: number, color: Color): MeshGradient {
+  return { ...mesh, colors: mesh.colors.map((existing, at) => (at === index ? color : existing)) }
+}
+
+/** `mesh` with point `index` back where a uniform grid puts it, keeping its handles. */
+export function withMeshPositionReset(mesh: MeshGradient, index: number): MeshGradient {
+  const { column, row } = meshCell(mesh, index)
+  return withMeshPointAt(mesh, index, {
+    x: column / (mesh.columns - 1),
+    y: row / (mesh.rows - 1)
+  })
+}
+
+/** `mesh` with point `index`'s handles back to automatic. */
+export function withMeshCurveReset(mesh: MeshGradient, index: number): MeshGradient {
+  return withPoint(mesh, index, { position: mesh.points[index].position })
+}
+
+/** Where the handle of point `index` towards `side` ends, in the layer's unit square. */
+export function meshHandleEnd(mesh: MeshGradient, index: number, side: MeshSide): Vector {
+  return plus(mesh.points[index].position, meshHandle(mesh, index, side))
+}

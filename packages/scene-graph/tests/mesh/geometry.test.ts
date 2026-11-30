@@ -8,6 +8,10 @@ import {
   resampleMesh,
   tessellateMesh,
   uniformMesh,
+  withMeshCurveReset,
+  withMeshHandle,
+  withMeshPointAt,
+  withMeshPositionReset,
   type MeshGradient,
   type MeshPoint
 } from '@open-pencil/scene-graph/mesh'
@@ -175,5 +179,38 @@ describe('resampling a mesh', () => {
     expect(centre.x).toBeCloseTo(0.3, 5)
     expect(centre.y).toBeCloseTo(0.3, 5)
     expect(resampled.colors[12].r).toBeCloseTo(1, 5)
+  })
+})
+
+describe('editing a mesh', () => {
+  const mesh = uniformMesh(3, 3, () => BLACK)
+
+  test('a mirrored handle turns its opposite and keeps that one’s length', () => {
+    const edited = withMeshHandle(mesh, 4, 'right', { x: 0, y: 0.5 }, true)
+    expect(edited.points[4].right).toEqual({ x: 0, y: 0.5 })
+    expect(edited.points[4].left?.x).toBeCloseTo(0)
+    expect(edited.points[4].left?.y).toBeCloseTo(-0.125)
+    expect(withMeshHandle(mesh, 4, 'right', { x: 0, y: 0.5 }, false).points[4].left).toBeUndefined()
+  })
+
+  test('an edge point’s handles stay along its edge', () => {
+    const edited = withMeshHandle(mesh, 1, 'right', { x: 0.2, y: 0.3 }, true)
+    expect(edited.points[1].right).toEqual({ x: 0.2, y: 0 })
+    expect(edited.points[1].left?.y).toBe(0)
+  })
+
+  test('resetting puts a point and its curve back', () => {
+    const moved = withMeshHandle(
+      withMeshPointAt(mesh, 4, { x: 0.2, y: 0.7 }),
+      4,
+      'top',
+      { x: 0.1, y: -0.2 },
+      false
+    )
+    expect(withMeshPositionReset(moved, 4).points[4]).toEqual({
+      position: { x: 0.5, y: 0.5 },
+      top: { x: 0.1, y: -0.2 }
+    })
+    expect(withMeshCurveReset(moved, 4).points[4]).toEqual({ position: { x: 0.2, y: 0.7 } })
   })
 })

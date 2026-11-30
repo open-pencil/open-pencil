@@ -42,6 +42,8 @@ import { createGuideActions } from './guides'
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
 import { createLineEndActions } from './line-ends'
+import { createMeshActions } from './mesh/actions'
+import { createMeshFrames } from './mesh/frames'
 import { createMovePolicy } from './move-policy'
 import { createNodeActions } from './nodes/actions'
 import { createPageActions } from './pages'
@@ -201,6 +203,7 @@ export function createEditor(options?: EditorOptions) {
   const viewport = createViewportActions(ctx)
   const selection = createSelectionActions(ctx)
   const shaderFrames = createShaderFrames(ctx, options)
+  const meshFrames = createMeshFrames(ctx)
   const pages = createPageActions(ctx, shaderFrames)
   const guides = createGuideActions(ctx)
   const designIssues = createDesignIssueActions(ctx)
@@ -245,6 +248,7 @@ export function createEditor(options?: EditorOptions) {
   const connectorStyles = createConnectorStyleActions(ctx, nodes)
   const lineEnds = createLineEndActions(ctx, nodes.beginNodePreview)
   const shaders = createShaderActions(ctx, nodes)
+  const meshes = createMeshActions(ctx, nodes)
   const alignment = createAlignmentActions(ctx)
   const canvasViews = createCanvasViewActions(ctx)
   const presenting = createPresentActions(ctx)
@@ -292,6 +296,7 @@ export function createEditor(options?: EditorOptions) {
       shapes.pencilCancel()
       state.gradientEdit = null
       state.blurRampEdit = null
+      state.meshEdit = null
     },
     endPathContinuation: () => {
       if (state.penState?.resumingNodeId) shapes.penCommit(false)
@@ -508,7 +513,9 @@ export function createEditor(options?: EditorOptions) {
     ...lineEnds,
     ...connectorStyles,
     ...shaders,
+    ...meshes,
     ...shaderFrames,
+    ...meshFrames,
 
     // Variables
     ...variables,
