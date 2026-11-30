@@ -4,7 +4,7 @@
  */
 import { compact } from 'es-toolkit'
 
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 /** How far a layer may land from where the kit drew it, in pixels. */
 const TOLERANCE = 1
@@ -21,18 +21,21 @@ interface Seen {
   text: string | null
 }
 
-/** The first visible solid fill's color, as hex with its opacity; a transparent one is none. */
+/**
+ * The first visible solid fill's color, as hex with the opacity it draws at, as the renderer
+ * draws it: a shape at its fill's opacity whatever alpha the color keeps, text at the color's
+ * alpha times that opacity. A transparent one is none.
+ */
 function colorOf(node: SceneNode): string | null {
-  const fill = node.fills.find(
-    (each) => each.visible && each.type === 'SOLID' && each.color.a * (each.opacity ?? 1) > 0
-  )
+  const alpha = (fill: Fill) => (node.type === 'TEXT' ? fill.color.a : 1) * fill.opacity
+  const fill = node.fills.find((each) => each.visible && each.type === 'SOLID' && alpha(each) > 0)
   if (!fill || fill.type !== 'SOLID') return null
-  const { r, g, b, a } = fill.color
+  const { r, g, b } = fill.color
   const channel = (value: number) =>
     Math.round(value * 255)
       .toString(16)
       .padStart(2, '0')
-  return `#${channel(r)}${channel(g)}${channel(b)}@${Math.round(a * (fill.opacity ?? 1) * 100)}`
+  return `#${channel(r)}${channel(g)}${channel(b)}@${Math.round(alpha(fill) * 100)}`
 }
 
 /** The variant's visible layers in drawing order, each placed relative to the variant. */
