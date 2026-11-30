@@ -188,8 +188,7 @@ function setFills(
   })
   if (fills.length === 0) return
   o.fills = fills
-  if (shaders.length > 0)
-    o.pluginData = withLayerShaders(o, shaders)
+  if (shaders.length > 0) o.pluginData = withLayerShaders(o, shaders)
 }
 
 function applyFillOverride(

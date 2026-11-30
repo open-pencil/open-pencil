@@ -27,7 +27,7 @@ import {
   wrongKind,
   type FigmaShaderPropertyDefinition
 } from './properties'
-import type { FigmaShader, ShaderSite } from './types'
+import type { FigmaShader, ShaderFieldSite, ShaderSite } from './types'
 
 /** A Figma shader's id in the plugin API: its library key and version. */
 const heldShaderId = ({ key, version }: Pick<HeldShaderDefinition, 'key' | 'version'>) =>
@@ -106,7 +106,7 @@ function heldAssignments(
   graph: SceneGraph,
   id: string,
   properties: unknown,
-  site: ShaderSite & { property: string }
+  site: ShaderFieldSite
 ) {
   const values = Object.entries(v.parse(propertiesSchema, properties ?? {})).map(
     ([key, value]) =>
@@ -143,7 +143,7 @@ export function heldShaderPaint(
   graph: SceneGraph,
   paint: { id: string; properties?: unknown },
   base: Pick<Fill, 'visible' | 'opacity' | 'blendMode'>,
-  site: ShaderSite & { property: string }
+  site: ShaderFieldSite
 ): Fill {
   const { definition, assignments } = heldAssignments(graph, paint.id, paint.properties, site)
   return {

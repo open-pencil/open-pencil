@@ -28,6 +28,7 @@ import type {
   FigmaShaderEffect,
   FigmaShaderPaint,
   ShaderEffectTarget,
+  ShaderFieldSite,
   ShaderSite,
   ShaderWrites
 } from './types'
@@ -71,7 +72,7 @@ export interface ShaderPaintTarget {
 export function sceneShaderPaint(
   paint: { id: string; properties?: unknown },
   base: Pick<Fill, 'visible' | 'opacity' | 'blendMode'>,
-  site: ShaderSite & { property: string },
+  site: ShaderFieldSite,
   target: ShaderPaintTarget
 ): Fill {
   if (!isLibraryShaderId(paint.id)) return heldShaderPaint(target.writes.graph, paint, base, site)

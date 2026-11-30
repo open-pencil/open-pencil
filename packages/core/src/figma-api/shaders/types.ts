@@ -43,6 +43,11 @@ export interface ShaderSite {
   kind: 'fill' | 'effect'
 }
 
+/** Where a shader is applied with the field a script sets, which Figma's messages name. */
+export interface ShaderFieldSite extends ShaderSite {
+  property: string
+}
+
 /**
  * The document a list of paints or effects a script sets goes into, and the entries of OpenPencil's
  * shaders it brings with it.

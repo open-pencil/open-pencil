@@ -4,7 +4,7 @@ import { archiveOfRecords } from '#core-tests/helpers/fig/archive'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
-import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { initCodec, type NodeChange, type Paint } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
@@ -63,7 +63,7 @@ const prop = (session: number, local: number, name: string, type: string, varVal
 })
 
 /** A Figma shader paint of the mesh gradient, setting `assignments`. */
-function shaderPaint(componentPropAssignments: object[] = []) {
+function shaderPaint(componentPropAssignments: object[] = []): Paint {
   return {
     type: 'CUSTOM',
     opacity: 1,
@@ -160,6 +160,8 @@ async function opened(layer: Partial<NodeChange> = {}) {
 
 /** Sets a value as a script does: untyped, checked at runtime. */
 const assign = (target: object, field: string, value: unknown) => Reflect.set(target, field, value)
+/** A field read as a script reads it, whatever the typings say it holds. */
+const read = (target: object, field: string): unknown => Reflect.get(target, field)
 
 async function savedPlate(graph: SceneGraph) {
   const saved = parseFigBuffer((await exportFigFile(graph)).slice().buffer as ArrayBuffer)
@@ -199,19 +201,20 @@ describe('Figma shaders the document holds', () => {
         ])
       ]
     })
-    const [paint] = Reflect.get(rectangle, 'fills')
-    expect(paint).toEqual({
-      type: 'SHADER',
-      id: FILL_ID,
-      properties: { [TESSELLATION]: 32, [CORNER]: { x: 0, y: 0, color: RED } },
-      propertyMetadata: {
-        [TESSELLATION]: { name: 'tessellation', type: 'NUMBER', defaultValue: 128 },
-        [CORNER]: { name: 'p00', type: 'COLOR_POINT', defaultValue: { x: 0, y: 0, color: RED } }
-      },
-      visible: true,
-      opacity: 1,
-      blendMode: 'NORMAL'
-    })
+    expect(read(rectangle, 'fills')).toEqual([
+      {
+        type: 'SHADER',
+        id: FILL_ID,
+        properties: { [TESSELLATION]: 32, [CORNER]: { x: 0, y: 0, color: RED } },
+        propertyMetadata: {
+          [TESSELLATION]: { name: 'tessellation', type: 'NUMBER', defaultValue: 128 },
+          [CORNER]: { name: 'p00', type: 'COLOR_POINT', defaultValue: { x: 0, y: 0, color: RED } }
+        },
+        visible: true,
+        opacity: 1,
+        blendMode: 'NORMAL'
+      }
+    ])
   })
 
   test('a written shader paint keeps the defaults it leaves out and saves as Figma writes it', async () => {
@@ -220,10 +223,9 @@ describe('Figma shaders the document holds', () => {
     assign(rectangle, 'fills', [
       { type: 'SHADER', id: FILL_ID, properties: { [CORNER]: corner, [TESSELLATION]: 32 } }
     ])
-    expect(Reflect.get(rectangle, 'fills')[0].properties).toEqual({
-      [TESSELLATION]: 32,
-      [CORNER]: corner
-    })
+    expect(read(rectangle, 'fills')).toEqual([
+      expect.objectContaining({ properties: { [TESSELLATION]: 32, [CORNER]: corner } })
+    ])
     const [saved] = expectDefined((await savedPlate(graph)).fillPaints, 'saved paints')
     expect(saved.type).toBe('CUSTOM')
     expect(saved.customEffectId).toEqual({ assetRef: FILL })
@@ -277,7 +279,11 @@ describe('Figma shaders the document holds', () => {
         properties: { [CENTER]: { x: 1, y: 2, color: { r: 0, g: 0, b: 0 } } }
       }
     ])
-    expect(Reflect.get(rectangle, 'effects')[0].properties[CENTER]).toEqual({ x: 1, y: 2 })
+    expect(read(rectangle, 'effects')).toEqual([
+      expect.objectContaining({
+        properties: expect.objectContaining({ [CENTER]: { x: 1, y: 2 } })
+      })
+    ])
   })
 
   test('a shader effect reads back with its properties and is saved as Figma writes it', async () => {
@@ -285,7 +291,7 @@ describe('Figma shaders the document holds', () => {
     assign(rectangle, 'effects', [
       { type: 'SHADER', id: EFFECT_ID, visible: false, properties: { [CLIP]: true } }
     ])
-    expect(Reflect.get(rectangle, 'effects')).toMatchObject([
+    expect(read(rectangle, 'effects')).toMatchObject([
       {
         type: 'SHADER',
         id: EFFECT_ID,
@@ -304,7 +310,7 @@ describe('Figma shaders the document holds', () => {
   test('strokes take a shader paint', async () => {
     const { rectangle } = await opened()
     assign(rectangle, 'strokes', [{ type: 'SHADER', id: FILL_ID }])
-    expect(Reflect.get(rectangle, 'strokes')[0]).toMatchObject({ type: 'SHADER', id: FILL_ID })
+    expect(read(rectangle, 'strokes')).toMatchObject([{ type: 'SHADER', id: FILL_ID }])
   })
 
   test('refuse shaders and properties the document does not hold, as Figma does', async () => {

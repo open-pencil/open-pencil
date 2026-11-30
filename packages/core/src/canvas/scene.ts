@@ -28,6 +28,7 @@ import {
   subtreeVisualRectInParent,
   visibleLayerBlur
 } from './renderer/visual-bounds'
+import { drawShaderEffectFrame } from './shader-effect'
 import { isolatesInnerShadows, renderLayerShadows } from './shadows/render'
 import {
   drawFigmaDashes,
@@ -50,7 +51,6 @@ import {
   renderText
 } from './text/draw/text'
 import { stickyPlaceholderNode } from './text/placeholder'
-import { drawShaderEffectFrame } from './shader-effect'
 import { beginTexture, endTexture, visibleTexture } from './texture/render'
 
 function drawVisibleFills(
