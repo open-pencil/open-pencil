@@ -291,17 +291,23 @@ async function fill(context: BrowserContext, alex: APIRequestContext, workspace:
     for (const [name, jsx] of Object.entries(DOCUMENTS)) {
       if (existing.some((document) => document.name === name)) continue
       const document = await createDocument(alex, workspace, name)
-      await openDocument(page, document.id)
-      if (name === MAIN_DOCUMENT) {
-        for (const version of VERSIONS) {
-          await buildScene(page, board(playlist(version.songs)))
-          await saved(page)
-          await saveVersion(page, version.title, version.description)
+      try {
+        await openDocument(page, document.id)
+        if (name === MAIN_DOCUMENT) {
+          for (const version of VERSIONS) {
+            await buildScene(page, board(playlist(version.songs)))
+            await saved(page)
+            await saveVersion(page, version.title, version.description)
+          }
+        } else {
+          await buildScene(page, jsx)
         }
-      } else {
-        await buildScene(page, jsx)
+        await saved(page)
+      } catch (error) {
+        // A document is skipped by name next time, so one left half made would stay that way.
+        await deleteForGood(alex, document.id)
+        throw error
       }
-      await saved(page)
     }
   } finally {
     await page.close()
@@ -312,12 +318,24 @@ async function fill(context: BrowserContext, alex: APIRequestContext, workspace:
   )
   if (main) await shareDocument(alex, main, JORDAN)
 
+  const { documents: trashed } = await read(
+    await alex.get('/api/trash'),
+    v.object({ documents: v.array(v.object({ name: v.string(), workspaceId: v.string() })) })
+  )
   for (const name of DELETED) {
-    if (existing.some((document) => document.name === name)) continue
+    const inTrash = trashed.some(
+      (document) => document.workspaceId === workspace.id && document.name === name
+    )
+    if (inTrash) continue
     const document = await createDocument(alex, workspace, name)
-    const removed = await alex.delete(`/api/documents/${document.id}`)
-    if (!removed.ok()) throw new Error(`Could not delete ${name}: ${await removed.text()}`)
+    await succeeded(await alex.delete(`/api/documents/${document.id}`))
   }
+}
+
+/** Deletes a document and empties it from Trash, so nothing of it is left. */
+async function deleteForGood(alex: APIRequestContext, id: string) {
+  await succeeded(await alex.delete(`/api/documents/${id}`))
+  await succeeded(await alex.delete(`/api/trash/${id}`))
 }
 
 /** The address the pictures give the server, as a team's own one would read. */
