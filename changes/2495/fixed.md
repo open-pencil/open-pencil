@@ -1,1 +1,2 @@
 - Tailwind export sets a font size, font family, or border, outline, stroke, or decoration width from a variable with the class Tailwind reads as that property, such as `text-(length:--text-sm)`, rather than as a color or a font weight (#2495).
+- Token export writes a number an imported page's CSS keeps unitless, such as a line height of 1.5, without a unit, rather than in pixels (#2495).
