@@ -225,6 +225,12 @@
       "import": "./dist/matrix.js",
       "default": "./dist/matrix.js"
     },
+    "./mesh": {
+      "types": "./dist/mesh/index.d.ts",
+      "bun": "./src/mesh/index.ts",
+      "import": "./dist/mesh/index.js",
+      "default": "./dist/mesh/index.js"
+    },
     "./mutation-impact": {
       "types": "./dist/mutation-impact.d.ts",
       "bun": "./src/mutation-impact.ts",
