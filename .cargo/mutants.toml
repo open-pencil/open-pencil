@@ -15,4 +15,6 @@ exclude_re = [
   # The HTTP proxy's streaming loop and its channel, which need a server and a webview channel.
   "network/http\\.rs:.*replace (run|end_body) with \\(\\)",
   "replace ProxyHttpRequests::requests ",
+  # Rendering a web page, which drives the hidden render webview.
+  "network/page\\.rs:.*replace (evaluate|render_web_page|render_in_window) ",
 ]

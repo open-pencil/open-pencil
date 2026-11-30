@@ -29,7 +29,21 @@ fn is_missing(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_missing;
+    use super::{is_missing, missing_recent_files};
+
+    #[test]
+    fn lists_only_the_recent_files_that_are_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let kept = dir.path().join("kept.fig");
+        std::fs::write(&kept, b"").unwrap();
+        let deleted = dir.path().join("deleted.fig");
+        let path = |file: &std::path::Path| file.to_string_lossy().into_owned();
+
+        let missing =
+            tauri::async_runtime::block_on(missing_recent_files(vec![path(&kept), path(&deleted)]))
+                .unwrap();
+        assert_eq!(missing, [path(&deleted)]);
+    }
 
     #[test]
     fn reports_only_paths_that_are_not_found() {

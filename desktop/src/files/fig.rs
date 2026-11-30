@@ -39,21 +39,14 @@ pub async fn compress_fig_canvas(request: Request<'_>) -> Result<Response, Compr
     };
     let headers = request.headers();
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
-    let schema_len: usize = header("x-fig-schema-length")
-        .ok_or(CompressError::NoSchemaLength)?
-        .parse()
-        .map_err(|_| CompressError::InvalidSchemaLength)?;
-    if schema_len > body.len() {
-        return Err(CompressError::SchemaPastBody);
-    }
+    let (schema, kiwi) = split_body(body, header("x-fig-schema-length"))?;
     let version = header("x-fig-version")
         .and_then(|value| value.parse::<u32>().ok())
         .unwrap_or(DEFAULT_FIG_KIWI_VERSION);
     let compression_level =
         header("x-fig-compression-level").and_then(|value| value.parse::<i32>().ok());
     let kind_header = canvas_header(header("x-fig-kind"))?;
-    let schema_deflated = body[..schema_len].to_vec();
-    let kiwi_data = body[schema_len..].to_vec();
+    let (schema_deflated, kiwi_data) = (schema.to_vec(), kiwi.to_vec());
 
     tauri::async_runtime::spawn_blocking(move || {
         write_fig_canvas(
@@ -66,6 +59,20 @@ pub async fn compress_fig_canvas(request: Request<'_>) -> Result<Response, Compr
     })
     .await?
     .map(Response::new)
+}
+
+/// The deflated schema and the Kiwi data a request body holds, split where its
+/// `x-fig-schema-length` says the schema ends.
+fn split_body<'b>(
+    body: &'b [u8],
+    schema_length: Option<&str>,
+) -> Result<(&'b [u8], &'b [u8]), CompressError> {
+    let at: usize = schema_length
+        .ok_or(CompressError::NoSchemaLength)?
+        .parse()
+        .map_err(|_| CompressError::InvalidSchemaLength)?;
+    body.split_at_checked(at)
+        .ok_or(CompressError::SchemaPastBody)
 }
 
 /// The header a canvas of this kind starts with; a `.fig`, `.jam` and `.deck` differ only in it.
@@ -115,7 +122,31 @@ fn chunk_length(chunk: &[u8]) -> Result<u32, CompressError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{canvas_header, write_fig_canvas};
+    use super::{canvas_header, split_body, write_fig_canvas, CompressError};
+
+    #[test]
+    fn splits_the_body_where_the_schema_ends() {
+        let body = [1, 2, 3, 4];
+        assert_eq!(
+            split_body(&body, Some("1")).unwrap(),
+            (&body[..1], &body[1..])
+        );
+        // A schema may fill the body, leaving no Kiwi data, or be empty.
+        assert_eq!(split_body(&body, Some("4")).unwrap(), (&body[..], &[][..]));
+        assert_eq!(split_body(&body, Some("0")).unwrap(), (&[][..], &body[..]));
+        assert!(matches!(
+            split_body(&body, Some("5")),
+            Err(CompressError::SchemaPastBody)
+        ));
+        assert!(matches!(
+            split_body(&body, Some("four")),
+            Err(CompressError::InvalidSchemaLength)
+        ));
+        assert!(matches!(
+            split_body(&body, None),
+            Err(CompressError::NoSchemaLength)
+        ));
+    }
 
     #[test]
     fn names_the_document_kind_in_its_header() {

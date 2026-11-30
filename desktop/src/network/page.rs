@@ -79,6 +79,16 @@ fn is_web(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
 }
 
+/// The address a render opens: a web page's, never a file or another app's scheme.
+fn web_address(url: &str) -> Result<Url, RenderError> {
+    let url = Url::parse(url)?;
+    if is_web(&url) {
+        Ok(url)
+    } else {
+        Err(RenderError::NotWeb)
+    }
+}
+
 /// Runs `script` in the page and parses what it returns, or fails when it does not answer within
 /// `limit`.
 async fn evaluate<R: Runtime>(
@@ -197,10 +207,7 @@ pub async fn render_web_page(
     app: AppHandle,
     request: RenderRequest,
 ) -> Result<serde_json::Value, RenderError> {
-    let url = Url::parse(&request.url)?;
-    if !is_web(&url) {
-        return Err(RenderError::NotWeb);
-    }
+    let url = web_address(&request.url)?;
     // Registered before the render waits its turn, so a cancel that arrives meanwhile is not lost.
     let (cancel_sender, cancelled) = oneshot::channel::<()>();
     if let Ok(mut renders) = RENDERS.lock() {
@@ -299,10 +306,19 @@ mod tests {
 
     #[test]
     fn renders_only_web_addresses() {
-        assert!(is_web(&Url::parse("https://example.com/").unwrap()));
-        assert!(is_web(&Url::parse("http://localhost:3000/app").unwrap()));
-        assert!(!is_web(&Url::parse("file:///etc/passwd").unwrap()));
-        assert!(!is_web(&Url::parse("tauri://localhost/").unwrap()));
-        assert!(!is_web(&Url::parse("javascript:alert(1)").unwrap()));
+        for page in ["https://example.com/", "http://localhost:3000/app"] {
+            assert_eq!(web_address(page).unwrap().as_str(), page);
+        }
+        for other in [
+            "file:///etc/passwd",
+            "tauri://localhost/",
+            "javascript:alert(1)",
+        ] {
+            assert!(matches!(web_address(other), Err(RenderError::NotWeb)));
+        }
+        assert!(matches!(
+            web_address("not an address"),
+            Err(RenderError::NotAnAddress(_))
+        ));
     }
 }
