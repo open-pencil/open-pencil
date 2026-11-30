@@ -21,18 +21,20 @@ interface Seen {
   text: string | null
 }
 
-/** The first visible solid fill's color, as hex with its opacity; a transparent one is none. */
+/**
+ * The first visible solid fill's color, as hex with the opacity it draws at, which is the fill's
+ * own: the renderer and the CSS export draw a solid fill at its opacity whatever alpha its color
+ * keeps. A transparent one is none.
+ */
 function colorOf(node: SceneNode): string | null {
-  const fill = node.fills.find(
-    (each) => each.visible && each.type === 'SOLID' && each.color.a * (each.opacity ?? 1) > 0
-  )
+  const fill = node.fills.find((each) => each.visible && each.type === 'SOLID' && each.opacity > 0)
   if (!fill || fill.type !== 'SOLID') return null
-  const { r, g, b, a } = fill.color
+  const { r, g, b } = fill.color
   const channel = (value: number) =>
     Math.round(value * 255)
       .toString(16)
       .padStart(2, '0')
-  return `#${channel(r)}${channel(g)}${channel(b)}@${Math.round(a * (fill.opacity ?? 1) * 100)}`
+  return `#${channel(r)}${channel(g)}${channel(b)}@${Math.round(fill.opacity * 100)}`
 }
 
 /** The variant's visible layers in drawing order, each placed relative to the variant. */
