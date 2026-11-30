@@ -128,19 +128,23 @@ const otherAllowOptions = computed(() => allowOptions.value.slice(1))
           >
             {{ option.name }}
           </AppButton>
-          <AppButton
+          <!-- The tooltip wraps the button, so keyboard focus on it shows a cut-off rule. -->
+          <Tip
             v-for="option in otherAllowOptions"
             :key="option.optionId"
-            v-test-id="acpPermissionOptionTestId(option.kind)"
-            color="neutral"
-            variant="outline"
-            :class="ui.option()"
-            @click="emit('answer', option.optionId)"
+            truncated
+            :label="option.name"
           >
-            <Tip as-child truncated :label="option.name">
+            <AppButton
+              v-test-id="acpPermissionOptionTestId(option.kind)"
+              color="neutral"
+              variant="outline"
+              :class="ui.option()"
+              @click="emit('answer', option.optionId)"
+            >
               <span :class="ui.optionLabel()">{{ option.name }}</span>
-            </Tip>
-          </AppButton>
+            </AppButton>
+          </Tip>
           <AppButton
             v-if="mainOption"
             v-test-id="acpPermissionOptionTestId(mainOption.kind)"
