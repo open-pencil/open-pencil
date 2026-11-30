@@ -118,6 +118,8 @@ export interface Effect {
   seed?: number
   /** A shader effect's definition, as a shader paint names its own. */
   customEffectId?: CodeComponentId
+  /** The values a shader effect sets on its definition's properties, as a shader paint's. */
+  componentPropAssignments?: unknown[]
   colorVar?: VariableDataEntry
   radiusVar?: VariableDataEntry
   spreadVar?: VariableDataEntry

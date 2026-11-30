@@ -19,6 +19,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
 import type { Color, GUID, Matrix } from '@open-pencil/scene-graph/primitives'
+import { isFigmaShaderEffect } from '@open-pencil/scene-graph/shaders'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import {
   EFFECT_BINDING_PROPERTIES,
@@ -26,7 +27,7 @@ import {
   type TextStyleLookup
 } from '@open-pencil/scene-graph/variables'
 
-import { modeledEffectIndexes } from '../paint'
+import { kiwiFigmaShaderFields, modeledEffectIndexes } from '../paint'
 import { variableAlias } from '../variable/bindings'
 import { EFFECT_VARIABLE_FIELDS, kiwiEffectWithBindings } from '../variable/effects'
 
@@ -360,9 +361,9 @@ export function bindKiwiEffects(
  * texture a grain.
  */
 export function createEffects(context: SceneNodeToKiwiContext, node: SceneNode): KiwiEffect[] {
-  // A Shader effect has no Figma form; its frame stands in for the layer instead
+  // OpenPencil's Shader effect has no Figma form; its frame stands in for the layer instead
   // (`shaderEffectFrameRecord`). Effects bind by their place in the layer's own list, so they
-  // are bound before it is left out.
+  // are bound before it is left out. Figma's own shader effects are written back as they came.
   const bound = bindKiwiEffects(
     context,
     node,
@@ -378,7 +379,10 @@ export function createEffects(context: SceneNodeToKiwiContext, node: SceneNode):
       ...kiwiEffectKindFields(effect)
     }))
   )
-  return bound.filter((_, index) => node.effects[index]?.type !== 'SHADER')
+  return bound.filter((_, index) => {
+    const effect = node.effects[index]
+    return effect.type !== 'SHADER' || isFigmaShaderEffect(effect)
+  })
 }
 
 /** The `.fig` name of each effect type. */
@@ -391,7 +395,7 @@ const KIWI_EFFECT_TYPE: Record<Effect['type'], KiwiEffect['type']> = {
   GLASS: 'GLASS',
   NOISE: 'NOISE',
   TEXTURE: 'GRAIN',
-  // Never written: `createEffects` leaves Shader effects out.
+  // Written for Figma's shader effects only: `createEffects` leaves OpenPencil's out.
   SHADER: 'CUSTOM'
 }
 
@@ -403,6 +407,7 @@ function kiwiEffectKindFields(effect: Effect): Partial<KiwiEffect> {
   if (effect.type === 'GLASS') return kiwiGlassFields(effect.glass ?? UNSET_GLASS)
   if (effect.type === 'NOISE') return kiwiNoiseFields(effect.noise ?? UNSET_NOISE, effect.color)
   if (effect.type === 'TEXTURE') return kiwiTextureFields(effect.texture ?? UNSET_TEXTURE)
+  if (effect.type === 'SHADER') return kiwiFigmaShaderFields(effect)
   if (!effect.progressive) return {}
   return {
     blurOpType: 'PROGRESSIVE',

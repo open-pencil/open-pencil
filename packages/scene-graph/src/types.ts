@@ -209,6 +209,17 @@ export interface LibraryAssetRef {
   version?: string
 }
 
+/**
+ * The Figma shader a paint or effect applies: its definition, by the Figma ID of the definition's
+ * node in the file or by its library key and version, and the values set on its properties, as
+ * `.fig` writes them. OpenPencil keeps them for Figma and draws none.
+ */
+export interface FigmaShaderFields {
+  customEffectId?: string
+  customEffectAssetRef?: LibraryAssetRef
+  componentPropAssignments?: unknown[]
+}
+
 /** Figma's adjustments of an image paint, each from -1 to 1; 0 leaves the image as it is. */
 export interface ImageFilters {
   exposure?: number
@@ -220,7 +231,7 @@ export interface ImageFilters {
   shadows?: number
 }
 
-export interface Fill {
+export interface Fill extends FigmaShaderFields {
   type: FillType
   color: Color
   opacity: number
@@ -249,9 +260,6 @@ export interface Fill {
   noiseType?: NoiseType
   density?: number
   noiseSize?: Vector
-  customEffectId?: string
-  customEffectAssetRef?: LibraryAssetRef
-  componentPropAssignments?: unknown[]
 }
 
 export type StrokeCap =
@@ -361,7 +369,11 @@ export interface ShaderEffectParams {
   image: string
 }
 
-export interface Effect {
+/**
+ * An effect. A `SHADER` effect is OpenPencil's, its frame in `shader`, or Figma's, which names its
+ * shader with the `FigmaShaderFields` and draws the layer as it is.
+ */
+export interface Effect extends FigmaShaderFields {
   type:
     | 'DROP_SHADOW'
     | 'INNER_SHADOW'

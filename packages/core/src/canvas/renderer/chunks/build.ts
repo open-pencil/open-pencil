@@ -83,7 +83,7 @@ export function nodeRequiresAtomicChunk(graph: SceneGraph, node: SceneNode): boo
           effect.type === 'TEXTURE' ||
           effect.type === 'NOISE' ||
           // A shader's frame stands in for everything the layer and its children draw.
-          effect.type === 'SHADER')
+          (effect.type === 'SHADER' && effect.shader !== undefined))
     )
   const hasMasks = node.childIds.some((childId) => {
     const child = graph.getNode(childId)

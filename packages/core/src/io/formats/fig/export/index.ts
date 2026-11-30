@@ -157,7 +157,7 @@ export async function exportFigFileStream(
 
 function hasShaderEffects(graph: SceneGraph): boolean {
   for (const node of graph.nodes.values())
-    if (node.effects.some((effect) => effect.type === 'SHADER')) return true
+    if (node.effects.some((effect) => effect.type === 'SHADER' && effect.shader)) return true
   return false
 }
 

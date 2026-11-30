@@ -17,6 +17,7 @@ import {
 } from '@open-pencil/scene-graph/constants'
 import { copyEffects } from '@open-pencil/scene-graph/copy'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { isFigmaShaderEffect } from '@open-pencil/scene-graph/shaders'
 
 import { messageStores } from '#vue/i18n'
 
@@ -62,6 +63,14 @@ export function effectOptions() {
 const ONE_PER_LAYER: ReadonlySet<EffectType> = new Set<EffectType>(['GLASS', 'TEXTURE', 'SHADER'])
 
 /**
+ * Whether `effect` takes the one place its type has on a layer. Figma's shader effects never do:
+ * Figma lets a layer hold several, and they draw nothing here.
+ */
+function takesOnly(effect: Effect): boolean {
+  return ONE_PER_LAYER.has(effect.type) && !isFigmaShaderEffect(effect)
+}
+
+/**
  * The effect types the row at `index` can switch to: a layer holds one glass and one texture at
  * most, as in Figma, so each is offered only to a row that has it or when no other row does. A
  * layer that scripts or files gave several keeps the type in each of those rows, so none shows a
@@ -71,7 +80,7 @@ export function effectOptionsFor(effects: readonly Effect[], index: number) {
   const current = effects.at(index)?.type
   const taken = new Set(
     effects.flatMap((effect, i) =>
-      i !== index && ONE_PER_LAYER.has(effect.type) && effect.type !== current ? [effect.type] : []
+      i !== index && takesOnly(effect) && effect.type !== current ? [effect.type] : []
     )
   )
   return effectOptions().filter((option) => !taken.has(option.value))
@@ -231,7 +240,12 @@ export function createEffectControlActions(expandedIndex: Ref<number | null>) {
     } else if (was.type === 'NOISE') changes.noise = undefined
     if (type === 'TEXTURE') changes.texture = structuredClone(DEFAULT_TEXTURE)
     else if (was.type === 'TEXTURE') changes.texture = undefined
-    if (was.type === 'SHADER') changes.shader = undefined
+    if (was.type === 'SHADER') {
+      changes.shader = undefined
+      changes.customEffectId = undefined
+      changes.customEffectAssetRef = undefined
+      changes.componentPropAssignments = undefined
+    }
     // Only a blur can be progressive; a blur changed to the other kind keeps its ramp.
     if (!isBlur(type) && was.progressive) changes.progressive = undefined
     if (!isShadow(type)) {

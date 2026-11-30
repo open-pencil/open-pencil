@@ -41,6 +41,14 @@ export function shaderOfEffect(
   return readShaderPaints(node).find((shader) => shader.image === image) ?? null
 }
 
+/** Whether `effect` is a Figma shader effect, which OpenPencil keeps for Figma and draws none of. */
+export function isFigmaShaderEffect(effect: Effect): boolean {
+  return (
+    effect.type === 'SHADER' &&
+    (effect.customEffectId !== undefined || effect.customEffectAssetRef !== undefined)
+  )
+}
+
 /**
  * The frame of `node`'s first visible Shader effect as an image fill of its box, which the
  * renderer draws in place of the layer; null without one.

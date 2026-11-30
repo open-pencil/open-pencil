@@ -1,17 +1,7 @@
-import * as v from 'valibot'
-
 import { effectiveFigmaRawNodeFields } from '@open-pencil/fig'
-import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
-
-const shaderEffectSchema = v.object({
-  type: v.literal('CUSTOM'),
-  customEffectId: v.object({
-    guid: v.optional(v.object({ sessionID: v.number(), localID: v.number() })),
-    assetRef: v.optional(v.object({ key: v.string(), version: v.optional(v.string()) }))
-  })
-})
+import { isFigmaShaderEffect } from '@open-pencil/scene-graph/shaders'
 
 interface ShaderReference {
   id?: string
@@ -44,31 +34,25 @@ export function heldShaderAssets(graph: SceneGraph): Set<string> {
 
 /**
  * The shaders a layer names: in its fills and strokes, its text decorations' fills, its text
- * ranges' and vector regions' fills, and its kept Figma effects.
+ * ranges' and vector regions' fills, and its Figma shader effects.
  */
 function shaderReferences(node: SceneNode): ShaderReference[] {
   const references: ShaderReference[] = []
-  for (const paint of [
-    ...node.fills,
-    ...node.strokes,
-    ...node.textDecorationFills,
-    ...node.styleRuns.flatMap((run) => [
-      ...(run.style.fills ?? []),
-      ...(run.style.textDecorationFills ?? [])
-    ]),
-    ...(node.vectorNetwork?.regions.flatMap((region) => region.fills ?? []) ?? [])
+  for (const shader of [
+    ...[
+      ...node.fills,
+      ...node.strokes,
+      ...node.textDecorationFills,
+      ...node.styleRuns.flatMap((run) => [
+        ...(run.style.fills ?? []),
+        ...(run.style.textDecorationFills ?? [])
+      ]),
+      ...(node.vectorNetwork?.regions.flatMap((region) => region.fills ?? []) ?? [])
+    ].filter(isFigmaShaderPaint),
+    ...node.effects.filter(isFigmaShaderEffect)
   ]) {
-    if (!isFigmaShaderPaint(paint)) continue
-    if (paint.customEffectAssetRef) references.push(paint.customEffectAssetRef)
-    else if (paint.customEffectId) references.push({ id: paint.customEffectId })
-  }
-  const effects = effectiveFigmaRawNodeFields(node).effects
-  for (const effect of Array.isArray(effects) ? effects : []) {
-    const parsed = v.safeParse(shaderEffectSchema, effect)
-    if (!parsed.success) continue
-    const { guid, assetRef } = parsed.output.customEffectId
-    if (assetRef) references.push(assetRef)
-    else if (guid) references.push({ id: guidToString(guid) })
+    if (shader.customEffectAssetRef) references.push(shader.customEffectAssetRef)
+    else if (shader.customEffectId) references.push({ id: shader.customEffectId })
   }
   return references
 }
