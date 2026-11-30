@@ -1,64 +1,43 @@
 import * as v from 'valibot'
 
+import type { DesignResourceFetch } from '@open-pencil/dom-css'
+import { createMutex } from '@open-pencil/std/async'
+import { DEADLINE_MS, untilAborted } from '@open-pencil/std/timing'
+
+import { EXPORTS } from './exports'
 import { imageStandIn, rasterImageSize } from './images'
 import { captureSchema, requestsSchema, type HTMLEngineCapture } from './schema'
-
-/**
- * The module's exports: strings and bytes cross as (pointer, length), and results land in one
- * output buffer whose length the call returns.
- */
-const EXPORTS = [
-  'alloc',
-  'dealloc',
-  'output_ptr',
-  'fonts_reset',
-  'font_decode',
-  'font_add',
-  'font_generic',
-  'open',
-  'pump',
-  'provide',
-  'fail',
-  'capture'
-] as const
 
 type EngineExports = Record<(typeof EXPORTS)[number], (...args: number[]) => number> & {
   memory: WebAssembly.Memory
 }
 
 /** A resource the document asked for, as the host fetched it: its final URL and its bytes. */
-export interface HTMLEngineResource {
-  url: string
-  bytes: Uint8Array
-  /** The resource's media type, such as `text/css`, when the host knows it. */
-  contentType?: string
-}
-
-/**
- * Fetches a stylesheet, font, or image the document refers to; null when it cannot. `signal`
- * aborts when the request runs out of time, and the layout goes on without it.
- */
-export type HTMLEngineFetch = (
-  url: string,
-  signal: AbortSignal
-) => Promise<HTMLEngineResource | null>
-
 export interface HTMLEngineLayoutOptions {
   /** The document's URL, which relative URLs in it resolve against. */
   baseURL?: string
   /** In whole CSS pixels. */
   viewport: { width: number; height: number }
   /** Answers the document's requests; without one, every request fails. */
-  fetch?: HTMLEngineFetch
+  fetch?: DesignResourceFetch
   /** How long one request may take before the layout goes on without it. */
   requestTimeoutMs?: number
+  /** Report which of the root's custom properties each element's styles come from. */
+  references?: boolean
+  /** Attributes of the root element, such as the class a theme is switched with. */
+  rootAttributes?: Readonly<Record<string, string>>
+  /** The root attributes of further modes to restyle the laid-out document in and capture again. */
+  modes?: readonly Record<string, string>[]
 }
+
+/** A capture, with one per further mode the layout was asked for. */
+export type HTMLEngineLayout = HTMLEngineCapture & { modes: HTMLEngineCapture[] }
 
 /**
  * How long a request may take by default: as long as the browser runtime waits for an image, so
  * one request that never ends cannot hold this layout, or the ones queued behind it, forever.
  */
-const REQUEST_TIMEOUT_MS = 10_000
+const REQUEST_TIMEOUT_MS = DEADLINE_MS.request
 
 /** The largest viewport side the module takes, as a signed 32-bit length. */
 const MAX_VIEWPORT = 0x7fffffff
@@ -71,12 +50,9 @@ function checkViewport({ width, height }: HTMLEngineLayoutOptions['viewport']): 
   }
 }
 
-/** A fetch that gives up, answering null, once `signal` aborts. */
+/** A fetch that gives up, answering null, once it fails or `signal` aborts. */
 function withDeadline<T>(request: Promise<T>, signal: AbortSignal): Promise<T | null> {
-  const expired = new Promise<null>((resolve) => {
-    signal.addEventListener('abort', () => resolve(null), { once: true })
-  })
-  return Promise.race([request.catch(() => null), expired])
+  return untilAborted(request, signal).catch(() => null)
 }
 
 /** Blitz's wasm-bindgen imports, which no capture calls: they trap with their name instead. */
@@ -142,7 +118,7 @@ export class HTMLEngine {
   readonly #exports: EngineExports
   readonly #encoder = new TextEncoder()
   readonly #decoder = new TextDecoder()
-  #queue: Promise<unknown> = Promise.resolve()
+  #layouts = createMutex()
 
   private constructor(exports: EngineExports) {
     this.#exports = exports
@@ -248,7 +224,7 @@ export class HTMLEngine {
     return size ? [[url, resource.url], `raster ${size[0]}x${size[1]}`] : null
   }
 
-  async #layout(html: string, options: HTMLEngineLayoutOptions): Promise<HTMLEngineCapture> {
+  async #layout(html: string, options: HTMLEngineLayoutOptions): Promise<HTMLEngineLayout> {
     checkViewport(options.viewport)
     const { width, height } = options.viewport
     this.#withText(html, (htmlPointer, htmlLength) =>
@@ -256,6 +232,7 @@ export class HTMLEngine {
         this.#exports.open(htmlPointer, htmlLength, urlPointer, urlLength, width, height)
       )
     )
+    if (options.rootAttributes) this.#restyle(options.rootAttributes)
     // Answers can ask for more, such as a stylesheet's fonts, so pump until nothing is waiting.
     const rasters = new Map<string, string>()
     for (let requests = this.#pump(); requests.length > 0; requests = this.#pump()) {
@@ -264,19 +241,33 @@ export class HTMLEngine {
         for (const key of urls) rasters.set(key, kind)
       }
     }
+    const capture = this.#capture(options)
+    restoreImageKinds(capture, rasters, options.baseURL)
+    const modes = (options.modes ?? []).map((attributes) => {
+      this.#restyle(attributes)
+      return this.#capture(options)
+    })
+    return { ...capture, modes }
+  }
+
+  /** Gives the root element exactly these attributes and restyles the document. */
+  #restyle(attributes: Readonly<Record<string, string>>): void {
+    this.#withText(JSON.stringify(attributes), (pointer, length) =>
+      this.#exports.restyle(pointer, length)
+    )
+  }
+
+  #capture(options: HTMLEngineLayoutOptions): HTMLEngineCapture {
     const parsed = v.safeParse(
       v.pipe(v.string(), v.parseJson(), captureSchema),
-      this.#output(this.#exports.capture())
+      this.#output(this.#exports.capture(options.references ? 1 : 0))
     )
     if (!parsed.success) throw new Error('The HTML engine captured a document in an unknown shape')
-    restoreImageKinds(parsed.output, rasters, options.baseURL)
     return parsed.output
   }
 
   /** Lays the document out once every resource it asks for is answered, and captures it. */
-  layout(html: string, options: HTMLEngineLayoutOptions): Promise<HTMLEngineCapture> {
-    const run = this.#queue.then(() => this.#layout(html, options))
-    this.#queue = run.catch(() => undefined)
-    return run
+  layout(html: string, options: HTMLEngineLayoutOptions): Promise<HTMLEngineLayout> {
+    return this.#layouts.run(() => this.#layout(html, options))
   }
 }

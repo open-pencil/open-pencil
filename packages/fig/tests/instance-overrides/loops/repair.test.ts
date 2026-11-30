@@ -246,57 +246,65 @@ describe('a repair that matches the definitions, whatever a read expands', () =>
     })
   })
 
-  test('ignores an override that reaches the left-out instance through slot content', () => {
-    // Outer holds a frame with an instance of Outer in it, and a placed card assigns that frame
-    // to its slot; an override on the card addresses the instance the repair leaves out. The
-    // slot's binding is written as a read prepares it, as a property reference.
-    const [CARD, SLOT, SLOT_PROPERTY, CONTENT] = [3, 4, 5, 60]
-    const slotValue = (target: GUID) => ({
-      value: { slotContentIdValue: { guid: target } },
-      dataType: 'SLOT_CONTENT_ID',
-      resolvedDataType: 'SLOT_CONTENT_ID'
-    })
-    const reader = read([
-      record(DOCUMENT, 'DOCUMENT', undefined, ''),
-      record(PAGE, 'CANVAS', DOCUMENT, '!'),
-      record(CARD, 'SYMBOL', PAGE, '!', {
-        componentPropDefs: [
-          {
-            id: guid(SLOT_PROPERTY),
-            name: 'Content',
-            type: 'SLOT',
-            varValue: slotValue(DEFAULT_SLOT_CONTENT)
-          }
-        ]
-      } as Partial<NodeChange>),
-      record(SLOT, 'FRAME', CARD, '!', {
-        componentPropRefs: [
-          { defID: guid(SLOT_PROPERTY), componentPropNodeField: 'SLOT_CONTENT_ID' }
-        ]
-      } as Partial<NodeChange>),
-      record(OUTER, 'SYMBOL', PAGE, '"'),
-      record(CONTENT, 'FRAME', OUTER, '!'),
-      instance(NESTED, CONTENT, '!', OUTER),
-      record(61, 'RECTANGLE', CONTENT, '"'),
-      instance(OUTER_INSTANCE, PAGE, '#', CARD, {
-        symbolData: {
-          symbolID: guid(CARD),
-          symbolOverrides: [{ guidPath: { guids: [guid(NESTED)] }, visible: false }]
-        },
-        componentPropAssignments: [
-          { defID: guid(SLOT_PROPERTY), varValue: slotValue(guid(CONTENT)) }
-        ]
-      } as Partial<NodeChange>)
-    ])
-    reader.component(OUTER)
+  test.each([
+    { first: 'a read of Outer', readsOuter: true },
+    { first: 'nothing', readsOuter: false }
+  ])(
+    'ignores an override that reaches the left-out instance through slot content, after $first',
+    ({ readsOuter }) => {
+      // Outer holds a frame with an instance of Outer in it, and a placed card assigns that frame
+      // to its slot; an override on the card addresses the instance the repair leaves out. The
+      // slot's binding is written as a read prepares it, as a property reference.
+      const [CARD, SLOT, SLOT_PROPERTY, CONTENT] = [3, 4, 5, 60]
+      const slotValue = (target: GUID) => ({
+        value: { slotContentIdValue: { guid: target } },
+        dataType: 'SLOT_CONTENT_ID',
+        resolvedDataType: 'SLOT_CONTENT_ID'
+      })
+      const reader = read([
+        record(DOCUMENT, 'DOCUMENT', undefined, ''),
+        record(PAGE, 'CANVAS', DOCUMENT, '!'),
+        record(CARD, 'SYMBOL', PAGE, '!', {
+          componentPropDefs: [
+            {
+              id: guid(SLOT_PROPERTY),
+              name: 'Content',
+              type: 'SLOT',
+              varValue: slotValue(DEFAULT_SLOT_CONTENT)
+            }
+          ]
+        } as Partial<NodeChange>),
+        record(SLOT, 'FRAME', CARD, '!', {
+          componentPropRefs: [
+            { defID: guid(SLOT_PROPERTY), componentPropNodeField: 'SLOT_CONTENT_ID' }
+          ]
+        } as Partial<NodeChange>),
+        record(OUTER, 'SYMBOL', PAGE, '"'),
+        record(CONTENT, 'FRAME', OUTER, '!'),
+        instance(NESTED, CONTENT, '!', OUTER),
+        record(61, 'RECTANGLE', CONTENT, '"'),
+        instance(OUTER_INSTANCE, PAGE, '#', CARD, {
+          symbolData: {
+            symbolID: guid(CARD),
+            symbolOverrides: [{ guidPath: { guids: [guid(NESTED)] }, visible: false }]
+          },
+          componentPropAssignments: [
+            { defID: guid(SLOT_PROPERTY), varValue: slotValue(guid(CONTENT)) }
+          ]
+        } as Partial<NodeChange>)
+      ])
+      // The instance reaches the loop only through the content its slot shows, which a read of it
+      // lists before choosing anything inside; the repair must run first all the same.
+      if (readsOuter) reader.component(OUTER)
 
-    expect(reader.instance(OUTER_INSTANCE)).toEqual({
-      id: id(OUTER_INSTANCE),
-      main: id(CARD),
-      children: [{ id: id(SLOT), children: [{ id: id(61), children: [] }] }]
-    })
-    expect(reader.leftOut()).toEqual([id(NESTED)])
-  })
+      expect(reader.instance(OUTER_INSTANCE)).toEqual({
+        id: id(OUTER_INSTANCE),
+        main: id(CARD),
+        children: [{ id: id(SLOT), children: [{ id: id(61), children: [] }] }]
+      })
+      expect(reader.leftOut()).toEqual([id(NESTED)])
+    }
+  )
 
   test('leaves out the instance whose slot content leads back into its component', () => {
     // Measured in Figma: Outer holds a Card whose assigned slot content holds an instance of

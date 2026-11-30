@@ -2,6 +2,7 @@ import compareVersions from 'semver/functions/compare.js'
 import parseVersion from 'semver/functions/parse.js'
 import * as v from 'valibot'
 
+import { isKnownSocialProvider } from './account'
 import { cloudBillingDiscoverySchema } from './billing'
 import { cloudServicesDiscoverySchema } from './services'
 
@@ -10,13 +11,6 @@ export const CLOUD_DISCOVERY_PATH = '/.well-known/openpencil' as const
 
 export const cloudDeploymentSchema = v.picklist(['official', 'self-hosted'])
 export type CloudDeployment = v.InferOutput<typeof cloudDeploymentSchema>
-
-/** The sign-in providers this editor offers buttons for. */
-const SOCIAL_PROVIDERS = ['apple', 'google'] as const
-
-function isKnownSocialProvider(value: string): value is (typeof SOCIAL_PROVIDERS)[number] {
-  return (SOCIAL_PROVIDERS as readonly string[]).includes(value)
-}
 
 /**
  * The server's sign-in providers that this editor knows. A newer server may offer one this editor
@@ -58,7 +52,19 @@ export type CloudAuthentication = v.InferOutput<typeof cloudAuthenticationSchema
 export const cloudCapabilitiesSchema = v.object({
   documents: v.boolean(),
   workspaces: v.boolean(),
-  collaboration: v.boolean()
+  collaboration: v.boolean(),
+  /**
+   * Whether other sites may show this server's shared and community documents in a frame, at
+   * `/embed/…`; servers from before embeds leave it out.
+   */
+  embedding: v.optional(v.boolean(), false),
+  /** Whether people may connect apps such as ChatGPT through OAuth; servers before it accept none. */
+  apps: v.optional(v.boolean(), false),
+  /**
+   * Whether the server's editor may pair a tab with a coding agent, without an account
+   * (`agent-pairing.ts`); servers before it pair none.
+   */
+  agents: v.optional(v.boolean(), false)
 })
 export type CloudCapabilities = v.InferOutput<typeof cloudCapabilitiesSchema>
 
@@ -150,8 +156,12 @@ export type CloudBranding = v.InferOutput<typeof cloudBrandingSchema>
 /**
  * The server's community gallery: the workspace whose documents anyone may open read-only.
  * Saving to it publishes, so editors never choose it for anyone and say so when it is chosen.
+ * `tourDocumentId` is the gallery document editors open as their tour.
  */
-export const cloudCommunityDiscoverySchema = v.object({ workspaceId: v.pipe(v.string(), v.uuid()) })
+export const cloudCommunityDiscoverySchema = v.object({
+  workspaceId: v.pipe(v.string(), v.uuid()),
+  tourDocumentId: v.optional(v.pipe(v.string(), v.uuid()))
+})
 export type CloudCommunityDiscovery = v.InferOutput<typeof cloudCommunityDiscoverySchema>
 
 export const cloudDiscoverySchema = v.object({

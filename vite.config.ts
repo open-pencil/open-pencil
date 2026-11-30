@@ -10,7 +10,6 @@ import { defineConfig, loadEnv } from 'vite'
 
 import { ensureBrandAssets } from '@open-pencil/brand-tools'
 import { openPencil } from '@open-pencil/core/node/vite'
-import { ensureDemoDocument } from '@open-pencil/demo-tools'
 
 import packageJson from './package.json'
 import { viteBuildTarget } from './src/app/shell/support/baseline'
@@ -36,9 +35,9 @@ const automationRoute = localAutomationRoute(host)
 
 export default defineConfig(async ({ command, mode }) => {
   // `--mode cloud` builds what a Cloud server serves on its own address: the editor and the
-  // server's own pages (`cloud.html`).
+  // server's own pages (`pages/cloud.html`).
   const cloudSite = mode === 'cloud'
-  // `--mode metrics` builds only the metrics dashboard (`metrics.html`) for the feedback Worker,
+  // `--mode metrics` builds only the metrics dashboard (`pages/metrics.html`) for the feedback Worker,
   // which serves it under /admin behind Cloudflare Access.
   const metrics = mode === 'metrics'
   const env = loadEnv(mode, __dirname, 'VITE_')
@@ -46,7 +45,7 @@ export default defineConfig(async ({ command, mode }) => {
   const cloud = env.VITE_OPENPENCIL_CLOUD !== 'off'
   // Agents automate the editor's own development server; a Cloud site, built or served, has none.
   const automation = !metrics && !cloudSite
-  await Promise.all([ensureBrandAssets(['web']), metrics ? undefined : ensureDemoDocument()])
+  await ensureBrandAssets(['web'])
   const outDir = metrics ? 'dist-metrics/admin' : cloudSite ? 'dist-cloud' : 'dist'
   return {
     resolve: {
@@ -54,6 +53,7 @@ export default defineConfig(async ({ command, mode }) => {
     },
     define: {
       __OPENPENCIL_APP_VERSION__: JSON.stringify(packageJson.version),
+      __OPENPENCIL_CLOUD__: JSON.stringify(cloud),
       __OPENPENCIL_CLOUD_SITE__: JSON.stringify(cloudSite),
       ...donationDefine(__dirname),
       __OPENPENCIL_OFFICIAL_CLOUD_URL__: JSON.stringify(
@@ -108,15 +108,21 @@ export default defineConfig(async ({ command, mode }) => {
       sourcemap: !metrics && env.VITE_OPENPENCIL_FEEDBACK === 'on' ? 'hidden' : false,
       outDir,
       rolldownOptions: {
-        // The desktop Software Update window is its own page; a Cloud server adds its own
-        // pages beside the editor, and the metrics dashboard builds alone.
+        // The desktop Software Update window and a deck's presenter window are their own pages;
+        // a Cloud server adds its own pages beside the editor, and the metrics dashboard builds
+        // alone.
         input: metrics
-          ? { metrics: resolve(__dirname, 'metrics.html') }
+          ? { metrics: resolve(__dirname, 'pages/metrics.html') }
           : cloudSite
-            ? { main: resolve(__dirname, 'index.html'), cloud: resolve(__dirname, 'cloud.html') }
+            ? {
+                main: resolve(__dirname, 'index.html'),
+                cloud: resolve(__dirname, 'pages/cloud.html'),
+                presenter: resolve(__dirname, 'pages/presenter.html')
+              }
             : {
                 main: resolve(__dirname, 'index.html'),
-                updater: resolve(__dirname, 'updater.html')
+                updater: resolve(__dirname, 'pages/updater.html'),
+                presenter: resolve(__dirname, 'pages/presenter.html')
               },
         output: { chunkFileNames }
       }

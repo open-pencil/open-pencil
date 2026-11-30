@@ -1,7 +1,11 @@
 export * from './account'
 export * from './locale'
+export * from './agent-tools'
+export * from './api'
+export * from './oauth'
 export {
   SERVICE_ERROR_STATUS,
+  roleModelsSchema,
   serviceCatalogSchema,
   creditBucketSchema,
   serviceErrorCodeSchema,
@@ -28,6 +32,7 @@ export {
   parseUsageQuery,
   parseSearchRequest,
   parseCreateServicesToken,
+  type RoleModels,
   type ServiceCatalog,
   type CreditBucket,
   type ServiceError,
@@ -46,8 +51,6 @@ export {
   type SearchResponse,
   type CloudServicesDiscovery,
   type CreateServicesTokenInput,
-  type CloudServicesAPI,
-  type CloudServicesSchema,
   sendsTokenSafely
 } from './services'
 export {
@@ -58,12 +61,14 @@ export {
   CLOUD_BILLING_PAGE_PATHS,
   CLOUD_BILLING_CONTRACT_VERSION,
   CLOUD_BILLING_TOKEN_AUDIENCE,
+  CLOUD_BILLING_TOKEN_PATH,
   billingAccountSchema,
   billingCatalogSchema,
   billingErrorCodeSchema,
   billingErrorSchema,
   billingFreePlanSchema,
   billingPlanSchema,
+  billingSeatPricingSchema,
   billingRedirectSchema,
   billingTokenClaimsSchema,
   billingTokenSchema,
@@ -76,13 +81,12 @@ export {
   type BillingErrorCode,
   type BillingFreePlan,
   type BillingPlan,
+  type BillingSeatPricing,
   type BillingRedirect,
   type BillingToken,
   type BillingTokenClaims,
   type CheckoutRequest,
-  type CloudBillingAPI,
   type CloudBillingDiscovery,
-  type CloudBillingSchema,
   type CreditPack
 } from './billing'
 export * from './admin'
@@ -98,8 +102,10 @@ export * from './relay'
 export {
   accountEntitlementsResponseSchema,
   accountEntitlementsSchema,
+  staticEntitlementsSchema,
   workspaceEntitlementsSchema,
   type AccountEntitlements,
+  type StaticEntitlements,
   type WorkspaceEntitlements
 } from './entitlements'
 export {
@@ -128,6 +134,9 @@ export {
   type CloudListing
 } from './discovery'
 export {
+  CLOUD_COVER_MAX_BYTES,
+  CLOUD_COVER_SIZE,
+  CLOUD_DOCUMENT_DESCRIPTION_MAX_LENGTH,
   CLOUD_DOCUMENT_NAME_MAX_LENGTH,
   CLOUD_IMAGE_NAME_PATTERN,
   CLOUD_API_MAX_BODY_BYTES,
@@ -147,12 +156,15 @@ export {
   documentPermissionSchema,
   imageUploadOfferSchema,
   objectUploadSchema,
+  documentKindSchema,
   documentSummarySchema,
   sharedDocumentSchema,
   type SharedDocument,
   trashSchema,
   trashedDocumentSchema,
   type TrashedDocument,
+  updateDocumentSchema,
+  type UpdateDocumentInput,
   workspaceUsageSchema,
   isCloudChecksum,
   parseCommitImageUploads,
@@ -267,6 +279,11 @@ export {
   parseCloudLinkPath,
   cloudCommunityPath,
   cloudCommunityURL,
+  CLOUD_EMBED_PATH,
+  cloudEmbedCommunityURL,
+  cloudEmbedShareURL,
+  parseCloudEmbedPath,
+  type CloudEmbedKind,
   type CloudLinkKind,
   type CloudLinkPathKind
 } from './links'

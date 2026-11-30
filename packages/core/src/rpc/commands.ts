@@ -1,27 +1,14 @@
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { DocumentKind, SceneGraph } from '@open-pencil/scene-graph'
 
-import {
-  analyzeClustersCommand,
-  analyzeColorsCommand,
-  analyzeOverlapsCommand,
-  analyzeSpacingCommand,
-  analyzeTypographyCommand
-} from './analyze-commands'
-import {
-  findCommand,
-  fontStatusCommand,
-  infoCommand,
-  nodeCommand,
-  pagesCommand,
-  queryCommand,
-  treeCommand
-} from './read-commands'
+import { fontStatusCommand, infoCommand } from './document-commands'
 import type { RPCCommand } from './types'
 import { tokensCommand, variablesCommand } from './variables-command'
 
 export type AutomationDocumentSummary = {
   id: string
   name: string
+  /** What the document is: a design, a FigJam board, or a slides deck. */
+  kind: DocumentKind
   path?: string
   active: boolean
   current_page_id: string
@@ -30,25 +17,18 @@ export type AutomationDocumentSummary = {
 }
 
 export type { RPCCommand } from './types'
-export * from './read-commands'
+export * from './document-commands'
 export * from './variables-command'
-export * from './analyze-commands'
 
+/**
+ * Document-wide reads with no Core tool of their own. Everything that works on a page is a tool
+ * in `#core/tools`, which the CLI, MCP, and the app's AI run alike.
+ */
 export const ALL_RPC_COMMANDS = [
   infoCommand,
   fontStatusCommand,
-  pagesCommand,
-  treeCommand,
-  findCommand,
-  queryCommand,
-  nodeCommand,
   variablesCommand,
-  tokensCommand,
-  analyzeColorsCommand,
-  analyzeTypographyCommand,
-  analyzeSpacingCommand,
-  analyzeClustersCommand,
-  analyzeOverlapsCommand
+  tokensCommand
 ] as RPCCommand[]
 
 export function executeRPCCommand(graph: SceneGraph, name: string, args: unknown): unknown {

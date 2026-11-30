@@ -39,9 +39,21 @@ export {
 } from './behaviours/elements'
 
 export {
+  bindPart,
+  createScope,
+  finishBehaviour,
+  REKA_ELEMENTS,
+  rekaRole,
+  type RekaRole,
+  type RekaScope
+} from './behaviours'
+
+export {
   type TreeNode,
   type BaseProps,
   type EllipseProps,
+  type PolygonProps,
+  type StarProps,
   type VectorProps,
   type ComponentProps,
   type InstanceProps,

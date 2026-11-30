@@ -6,11 +6,12 @@ import { compact } from 'es-toolkit/array'
 
 import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
 import { serializeDisabledTools } from '@open-pencil/mcp/tools'
-import { randomHex } from '@open-pencil/scene-graph/random'
+import { errorMessage, toError } from '@open-pencil/std/errors'
+import { randomHex } from '@open-pencil/std/random'
 
 import { decodeTauriStderr } from '@/app/shell/ui'
 import { canRunHostProcesses } from '@/app/tauri/capabilities'
-import { resolvePlatformCommand } from '@/app/tauri/command'
+import { hostProcessEnv, resolvePlatformCommand } from '@/app/tauri/command'
 import { isTauri } from '@/app/tauri/env'
 
 import { DEV_MCP_RESTART_PATH, type DevMCPConfiguration } from './dev-control'
@@ -101,10 +102,6 @@ export function getAutomationStartupError(): Error | null {
 
 export function getAutomationStartupFailure(): MCPFailure | null {
   return runtimeAutomationStartupFailure
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }
 
 function missingMCPError(searched: string[] = []): Error {
@@ -266,6 +263,7 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
   const resolved = resolvePlatformCommand(MCP_EXECUTABLE)
   const command = Command.create(resolved.command, resolved.args, {
     env: {
+      ...(await hostProcessEnv()),
       PORT: String(AUTOMATION_HTTP_PORT),
       OPENPENCIL_MCP_AUTH_TOKEN: authToken ?? '',
       OPENPENCIL_MCP_CORS_ORIGIN: window.location.origin,
@@ -400,7 +398,7 @@ async function resolveTauriHomeDir(): Promise<string> {
     throw new Error(
       'Failed to resolve home directory for MCP root. ' +
         'The MCP server requires a home directory to scope file operations. ' +
-        (e instanceof Error ? e.message : String(e))
+        errorMessage(e)
     )
   }
 }

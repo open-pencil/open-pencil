@@ -131,6 +131,7 @@
     "@open-pencil/data/no-hand-rolled-color": "error",
     "@open-pencil/data/no-raw-runtime-effect": "error",
     "@open-pencil/data/no-hand-rolled-data-url": "error",
+    "@open-pencil/data/no-hand-rolled-std-helpers": "error",
     "@open-pencil/data/no-provider-id-checks": "error",
     "@open-pencil/runtime/no-raw-console-format": "off",
     "@open-pencil/runtime/no-typeof-window-check": "error",
@@ -230,6 +231,18 @@
           {
             "minDepth": 1,
             "alias": "#mcp/*"
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/theme/src/**"],
+      "rules": {
+        "@open-pencil/imports/no-deep-parent-relative-imports": [
+          "error",
+          {
+            "minDepth": 1,
+            "alias": "#theme/*"
           }
         ]
       }
@@ -391,7 +404,7 @@
     {
       "files": [
         "src/**/*.{ts,vue}",
-        "packages/{scene-graph,pen,kiwi,fig,core,dom-css,vue}/src/**/*.{ts,vue}",
+        "packages/{std,scene-graph,pen,kiwi,fig,core,dom-css,theme,vue}/src/**/*.{ts,vue}",
         "packages/cloud/src/{client,contract}/**/*.ts"
       ],
       "rules": {
@@ -478,7 +491,9 @@
         "packages/core/src/io/formats/fig/export/worker.ts",
         "packages/core/src/kiwi/fig/parse/worker.ts",
         "src/app/code/sandbox/frame.ts",
-        "src/app/code/sandbox/worker/index.ts"
+        "src/app/code/sandbox/worker/index.ts",
+        "src/app/editor/present/link.ts",
+        "src/app/editor/present/presenter.ts"
       ],
       "rules": {
         "unicorn/require-post-message-target-origin": "off"

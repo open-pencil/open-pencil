@@ -2,6 +2,8 @@ import { staticEntitlementsFromTOML } from '#cloud/server/policy/static'
 import { parse as parseTOML } from 'smol-toml'
 import * as v from 'valibot'
 
+import { DAY_MS } from '@open-pencil/std/timing'
+
 import { parseCloudServerConfig, type CloudServerConfig } from './schema'
 import {
   cloudDeploymentConfigSchema,
@@ -69,6 +71,7 @@ function emailConfig(config: CloudDeploymentConfig, environment: CloudEnvironmen
 function authenticationConfig(config: CloudDeploymentConfig, environment: CloudEnvironment) {
   const google = config.authentication.providers.google
   const apple = config.authentication.providers.apple
+  const github = config.authentication.providers.github
   return {
     googleClientId: google ? configuredText(environment, google.client_id) : undefined,
     googleClientSecret: google ? requiredSecret(environment, google.client_secret) : undefined,
@@ -76,7 +79,9 @@ function authenticationConfig(config: CloudDeploymentConfig, environment: CloudE
     appleTeamId: apple?.team_id,
     appleKeyId: apple?.key_id,
     applePrivateKey: apple ? requiredSecret(environment, apple.private_key) : undefined,
-    appleAppBundleIdentifier: apple?.app_bundle_identifier
+    appleAppBundleIdentifier: apple?.app_bundle_identifier,
+    githubClientId: github ? configuredText(environment, github.client_id) : undefined,
+    githubClientSecret: github ? requiredSecret(environment, github.client_secret) : undefined
   }
 }
 
@@ -92,8 +97,8 @@ function workerConfig(config: CloudDeploymentConfig) {
     cleanupBatchSize: cleanup?.batch_size,
     cleanupIntervalMs: cleanup?.interval_ms,
     cleanupLeaseDurationMs: cleanup?.lease_ms,
-    documentRetentionMs: config.documents.retention_days * 86_400_000,
-    documentPurgeGraceMs: config.documents.purge_grace_days * 86_400_000
+    documentRetentionMs: config.documents.retention_days * DAY_MS,
+    documentPurgeGraceMs: config.documents.purge_grace_days * DAY_MS
   }
 }
 
@@ -109,6 +114,9 @@ function serviceConfig(config: CloudDeploymentConfig, environment: CloudEnvironm
     billingEndpoint: config.billing?.endpoint,
     internalServiceToken: config.internal_api
       ? requiredSecret(environment, config.internal_api.service_token)
+      : undefined,
+    usageReportToken: config.usage_report
+      ? requiredSecret(environment, config.usage_report.token)
       : undefined
   }
 }
@@ -157,6 +165,9 @@ export function parseCloudDeploymentConfig(
     indexingPolicy: config.deployment.indexing,
     trustedOrigins: config.deployment.trusted_origins,
     localEditor: config.deployment.local_editor,
+    embeddingEnabled: config.deployment.embedding.enabled,
+    embeddingOrigins: config.deployment.embedding.allowed_origins,
+    agentPairing: config.deployment.agent_pairing,
     listingMinimumEditorVersion: config.deployment.listing?.minimum_editor_version,
     minimumEditorVersion: config.deployment.minimum_editor_version,
     databaseURL: requiredSecret(environment, config.database.url),
@@ -208,7 +219,10 @@ export function parseCloudDeploymentConfig(
     ...workerConfig(config),
     ...serviceConfig(config, environment),
     legal: legalConfig(config),
-    community: config.community ? { workspaceId: config.community.workspace } : undefined,
+    oauthEnabled: config.oauth?.enabled ?? false,
+    community: config.community
+      ? { workspaceId: config.community.workspace, tourDocumentId: config.community.tour }
+      : undefined,
     branding: config.deployment.branding && {
       name: config.deployment.branding.name,
       logoURL: config.deployment.branding.logo_url,

@@ -220,6 +220,7 @@ describe('reading HTML', () => {
       `<div style="display:flex;gap:8px;color:#cc0000">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 4h16v16H4z"/></svg>
         <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>
+        <svg id="brand" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 4h16v16H4z"/></svg>
       </div>`,
       {
         matchIcon: async (svgs) =>
@@ -227,9 +228,11 @@ describe('reading HTML', () => {
       }
     )
     const [row] = graph.getChildren(graph.getPages()[0].id)
-    const [matched, artwork] = graph.getChildren(row.id)
+    const [matched, artwork, brand] = graph.getChildren(row.id)
 
     expect(readIcon(matched)?.name).toBe('lucide:square')
+    // Named as an icon placed from the picker is, unless the page named it.
+    expect([matched.name, brand.name]).toEqual(['square', 'brand'])
     expect(iconColor(graph, matched)).toEqual({ r: 0.8, g: 0, b: 0, a: 1 })
     expect(graph.getChildren(matched.id)).toHaveLength(1)
     expect(readIcon(artwork)).toBeNull()
@@ -458,6 +461,26 @@ describe('reading HTML', () => {
     const [image] = graph.getChildren(graph.getPages()[0].id)
 
     expect(image).toMatchObject({ width: view.getUint32(16), height: view.getUint32(20) })
+  })
+
+  test('lays a list of inline-block items out in a row, without markers', async () => {
+    const { graph } = await readHTMLDocument(
+      `<ul style="margin:0;padding:0;font-family:'${TEST_FAMILY}'">
+        <li style="display:inline-block">Status</li>
+        <li style="display:inline-block;margin-left:10px">API</li>
+      </ul>`
+    )
+    const [list] = graph.getChildren(graph.getPages()[0].id)
+    const items = graph.getChildren(list.id)
+    const texts = graph
+      .flattenTree(graph.getPages()[0].id)
+      .flatMap(({ node }) => (node.type === 'TEXT' ? [node.text] : []))
+
+    // Each link is a layer of its own, side by side, as a browser lays the row out.
+    expect(texts).toEqual(['Status', 'API'])
+    expect(items).toHaveLength(2)
+    expect(items[1].y).toBe(items[0].y)
+    expect(items[1].x).toBeGreaterThan(items[0].x + items[0].width)
   })
 
   test('draws text in the font its page loads with @font-face', async () => {

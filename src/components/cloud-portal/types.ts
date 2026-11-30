@@ -1,9 +1,11 @@
 import type { Component } from 'vue'
 
 import type {
+  CloudAccessTokenAccess,
   CloudAdminDocument,
   CloudAdminReportStatus,
   CloudSignInMethod,
+  CloudSocialProvider,
   DocumentReportReason,
   WorkspaceRole
 } from '@open-pencil/cloud/contract'
@@ -16,7 +18,7 @@ export type PortalSection = {
   count?: number
 }
 
-export type PortalSignInMethod = 'google' | 'apple'
+export type PortalSignInMethod = CloudSocialProvider
 
 export type AccessRequestStatus = 'pending' | 'approved' | 'rejected' | 'revoked'
 
@@ -63,6 +65,7 @@ export type PortalPersonAction =
   | 'remove-picture'
   | 'suspend'
   | 'restore'
+  | 'delete'
 
 /** What the server read about the browser or app a session or sign-in came from. */
 export type PortalDevice = {
@@ -90,6 +93,20 @@ export type PortalAccessToken = {
   lastUsed: string | null
   expires: string
   expired: boolean
+  /** Whether it only reads documents, or also changes them. */
+  access: CloudAccessTokenAccess
+}
+
+/** An app connected to the account through OAuth, and the workspace it reaches. */
+export type PortalAppConnection = {
+  id: string
+  name: string
+  /** The host of the address the app gave for itself, or null when it gave none. */
+  host: string | null
+  workspace: string
+  /** Whether it only reads documents, or also changes them. */
+  access: CloudAccessTokenAccess
+  connected: string
 }
 
 export type PortalSignIn = PortalDevice & {

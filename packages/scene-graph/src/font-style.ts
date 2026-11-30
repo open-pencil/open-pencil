@@ -100,9 +100,14 @@ export function normalizeFontFamily(family: string): string {
   return family.replace(/\s+(Variable|\d+(?:pt|px|em))$/i, '')
 }
 
+/** The name of the standard weight nearest `weight`, from Thin at 100 to Black at 900. */
+function weightName(weight: number): string {
+  const nearest = Math.min(900, Math.max(100, Math.round(weight / 100) * 100))
+  return FONT_WEIGHT_NAMES[nearest] ?? 'Regular'
+}
+
 export function faceLoadKey(weight: number, italic = false): string {
-  const rounded = Math.round(weight / 100) * 100
-  const label = FONT_WEIGHT_NAMES[rounded] ?? 'Regular'
+  const label = weightName(weight)
   return italic ? `${label} Italic` : label
 }
 
@@ -111,7 +116,7 @@ export function faceLoadKey(weight: number, italic = false): string {
  * for the regular weight), for a face whose font has not said its own.
  */
 export function standardStyleName(weight: number, italic = false): string {
-  const label = FONT_WEIGHT_NAMES[Math.round(weight / 100) * 100] ?? 'Regular'
+  const label = weightName(weight)
   if (!italic) return label
   return label === 'Regular' ? 'Italic' : `${label} Italic`
 }

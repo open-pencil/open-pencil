@@ -2,7 +2,7 @@ import { Command } from '@tauri-apps/plugin-shell'
 
 import { decodeTauriStderr } from '@/app/shell/ui'
 import { spawnAgentChild } from '@/app/tauri/children'
-import { resolvePlatformCommand } from '@/app/tauri/command'
+import { hostProcessEnv, resolvePlatformCommand } from '@/app/tauri/command'
 
 /** A running agent process, as plugin-shell gives it: its stdin and its end. */
 export interface AgentChild {
@@ -49,7 +49,11 @@ export async function spawnAgentProcess({
   onClose
 }: AgentProcessOptions): Promise<AgentProcess> {
   const resolved = resolvePlatformCommand(program, args)
-  const command = Command.create(resolved.command, resolved.args, { encoding: 'raw', env, cwd })
+  const command = Command.create(resolved.command, resolved.args, {
+    encoding: 'raw',
+    env: { ...(await hostProcessEnv()), ...env },
+    cwd
+  })
 
   // The process's output, queued by the stream until it is read. It closes when the process
   // does; an exit with an error fails the stream only after what was queued is read, since

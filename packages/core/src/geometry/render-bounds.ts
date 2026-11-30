@@ -1,7 +1,6 @@
 import { compact } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { maxOf, minOf } from '@open-pencil/scene-graph/arrays'
 import { getNodeLocalMatrix, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import {
   blurReach,
@@ -24,6 +23,7 @@ import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import { paintShows } from '@open-pencil/scene-graph/paints'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { textLinesReach } from '@open-pencil/scene-graph/text'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import { mayHoldEmoji } from '#core/text/emoji'
 import { measureTextInk } from '#core/text/ink'
@@ -37,6 +37,19 @@ import type { RotationPreview } from './types'
  * reaches, which a canvas must hold so it clips none of a blur.
  */
 export type EffectReach = 'figma' | 'drawn'
+
+export function isFiniteVisualBounds(bounds: VisualBounds): boolean {
+  return (
+    Number.isFinite(bounds.minX) &&
+    Number.isFinite(bounds.minY) &&
+    Number.isFinite(bounds.maxX) &&
+    Number.isFinite(bounds.maxY)
+  )
+}
+
+function finiteOrNull(bounds: VisualBounds | null): VisualBounds | null {
+  return bounds && isFiniteVisualBounds(bounds) ? bounds : null
+}
 
 /**
  * What a subtree draws in each node's own axes, already measured: a walk with `drawn` reach takes
@@ -55,7 +68,14 @@ interface RenderBoundsOptions {
   measured?: MeasuredSubtrees
 }
 
-const PAINTING_CONTAINERS = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'SECTION'])
+const PAINTING_CONTAINERS = new Set([
+  'FRAME',
+  'COMPONENT',
+  'COMPONENT_SET',
+  'INSTANCE',
+  'SECTION',
+  'SLIDE'
+])
 
 /** The axis-aligned box around `bounds` once `matrix` maps it. */
 export function mapVisualBounds(matrix: Mat3, bounds: VisualBounds): VisualBounds {
@@ -418,7 +438,7 @@ function drawnSubtree(
 ): VisualBounds | null {
   const { reach } = options
   const own = ownPaint(node, reach)
-  let content = own && mapVisualBounds(matrix, own)
+  let content = finiteOrNull(own && mapVisualBounds(matrix, own))
   if (!(reach === 'drawn' && clipsChildren(node))) {
     const box = clipsChildren(node)
       ? mapVisualBounds(matrix, { minX: 0, minY: 0, maxX: node.width, maxY: node.height })
@@ -431,7 +451,7 @@ function drawnSubtree(
     }
   }
   const drawn = content && withEffects(node, content, matrix, reach)
-  return clipped(withBox(node, drawn, matrix, reach), clip)
+  return finiteOrNull(clipped(withBox(node, drawn, matrix, reach), clip))
 }
 
 function childSubtree(
@@ -459,7 +479,7 @@ function measuredSubtree(
     own = drawnSubtree(graph, node, Matrix.identity(), null, options)
     measured.set(node, own)
   }
-  return own && mapVisualBounds(matrix, own)
+  return finiteOrNull(own && mapVisualBounds(matrix, own))
 }
 
 /**
@@ -474,7 +494,7 @@ function withBox(
 ): VisualBounds | null {
   if (reach === 'drawn' || !PAINTING_CONTAINERS.has(node.type)) return bounds
   const box = mapVisualBounds(matrix, { minX: 0, minY: 0, maxX: node.width, maxY: node.height })
-  return unionVisualBounds(bounds, box)
+  return unionVisualBounds(bounds, finiteOrNull(box))
 }
 
 /**

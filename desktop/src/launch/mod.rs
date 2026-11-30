@@ -4,6 +4,8 @@
 pub mod args;
 pub mod links;
 pub mod paths;
+#[cfg(test)]
+mod temp_tree;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -46,9 +48,9 @@ pub fn take_pending_cloud_links(state: tauri::State<PendingCloudLinks>) -> Vec<l
 /// Native-test builds take a link through the same path a launch or an opened URL does.
 #[cfg(feature = "native-test")]
 #[tauri::command]
-pub fn native_test_open_deep_link(app: tauri::AppHandle, url: String) -> Result<(), String> {
-    let url = url::Url::parse(&url).map_err(|error| error.to_string())?;
-    queue_deep_links(&app, vec![url]);
+pub fn native_test_open_deep_link(app: tauri::AppHandle, url: String) -> tauri::Result<()> {
+    let url = url::Url::parse(&url).map_err(tauri::Error::InvalidUrl)?;
+    queue_deep_links(&app, std::slice::from_ref(&url));
     Ok(())
 }
 
@@ -108,7 +110,7 @@ pub fn queue_open_paths<R: tauri::Runtime>(app: &tauri::AppHandle<R>, paths: Vec
 /// Relative paths from a link are deliberately not passed through
 /// `fs_scope().allow_file`: the frontend resolves them against open tabs or the
 /// file picker and allows the resolved absolute path there.
-pub fn queue_deep_links<R: tauri::Runtime>(app: &tauri::AppHandle<R>, urls: Vec<url::Url>) {
+pub fn queue_deep_links<R: tauri::Runtime>(app: &tauri::AppHandle<R>, urls: &[url::Url]) {
     let mut files = Vec::new();
     let mut rooms = Vec::new();
     let mut cloud_links = Vec::new();

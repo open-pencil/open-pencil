@@ -23,6 +23,17 @@ Turn on **Share only the selection** in **Settings → MCP → Local server** to
 
 The server enforces this on every call it sends to the app, including `POST /rpc` and stdio clients, so a client cannot widen it. Restart the MCP server to apply the change. For a server you start yourself, set `OPENPENCIL_MCP_SCOPE=selection`; a stdio client can also set it to limit itself while the server shares the whole document.
 
+## Pair your agent with the browser editor {#agent-pairing}
+
+On a Cloud server that allows it, a coding agent can design in OpenPencil in your browser with nothing installed and no account:
+
+1. Add the server's `/mcp` address to your agent, for example `claude mcp add --transport http openpencil https://cloud.example.com/mcp`.
+2. Sign in from the agent, as with `/mcp` in Claude Code. In the browser, choose **Use without an account**, then **Allow**. OpenPencil opens beside it, paired with the agent.
+
+This takes a server that accepts [connected apps](/cloud/apps) too, and an agent that registers without a client secret, as command-line agents do. For any other agent, open **Settings → MCP → Agent in this browser** and choose **Connect an agent**: it gives a pairing token three ways, as instructions to paste into the agent, a `claude mcp add` command, and an `mcpServers` entry.
+
+The agent gets the design tools of the [MCP server](#tools) and can list, create, and switch the documents open in that browser; files and settings stay out of its reach. Designs stay on your device: save them, or sign in and use **Save to** to keep them in Cloud. The server carries the agent's calls and keeps no design. Closing OpenPencil pauses the agent until you open it again in that browser; **Disconnect** ends it. Anyone with the token can change what you have open, so treat it as a password.
+
 ## Browser-native WebMCP (experimental) {#webmcp}
 
 WebMCP is **off by default**. Open **Settings → MCP → WebMCP** and choose **Inspect** for read-only access or **Edit** to also allow scoped, undoable changes. **Off** unregisters all browser tools; changing modes revokes the previous registrations immediately. This preference is independent of local MCP authentication, tool switches, and outbound connections.
@@ -42,6 +53,10 @@ This surface does **not** expose structural creation/deletion, arbitrary JavaScr
 ```sh
 npm install -g @open-pencil/mcp
 ```
+
+Or run it without installing: `npx -y @open-pencil/mcp` starts the stdio server. MCP clients that install servers from the [MCP Registry](https://registry.modelcontextprotocol.io) list it as `dev.openpencil/mcp`.
+
+The package is also listed in the [Glama MCP server directory](https://glama.ai/mcp/servers/open-pencil/open-pencil).
 
 ## Stdio (Claude Code, Cursor, etc.)
 
@@ -135,6 +150,7 @@ Security defaults:
 - Unix socket and discovery files are created with owner-only permissions on macOS and Linux.
 - TCP binds to `127.0.0.1` and uses port 7600 by default.
 - Authentication is enabled by default with a generated token stored in the private discovery file.
+- The discovery file holds two tokens. `authToken` is the server's own: the app, the CLI, and the stdio server use it, and it also opens `/rpc` and `/files`, which the tool settings do not limit. `clientToken` opens `/mcp` only, and other routes answer it with `403 insufficient_scope`. Give an MCP client you connect over HTTP the `clientToken`, so it gets the tools as configured and nothing else; the app does the same for the coding agents it starts.
 - `eval` is disabled.
 - File operations are limited to `OPENPENCIL_MCP_ROOT` (defaults to the current working directory) and reject symlink escapes.
 - The browser app reaches those files through the server: `open_document` reads one, and `save_document` or `create_document` with a path writes a copy, so a document opened in the browser keeps saving where it did before.
@@ -144,9 +160,9 @@ Set `PORT=0` to disable TCP on macOS and Linux. Windows requires TCP. Set `OPENP
 
 Endpoints are available over both active transports:
 
-- `GET /health` — server and app connection status; never returns the auth token.
-- `POST /rpc` — authenticated live-app automation.
-- `POST /mcp` — MCP Streamable HTTP. Sessions use the `mcp-session-id` header.
+- `GET /health` — server and app connection status; never returns a token.
+- `POST /rpc` — live-app automation for the CLI and the stdio server. Takes the server's token only, and runs raw commands, `eval` among them, whatever tools are enabled.
+- `POST /mcp` — MCP Streamable HTTP. Takes the client token or the server's. Sessions use the `mcp-session-id` header.
 
 ## Workflow
 
@@ -323,7 +339,7 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 
 | Tool                 | Description                                                                |
 | -------------------- | -------------------------------------------------------------------------- |
-| `analyze_colors`     | Analyze color palette usage across the document                            |
+| `analyze_colors`     | Analyze color palette usage across the current page                        |
 | `analyze_typography` | Analyze font/size/weight distribution                                      |
 | `analyze_spacing`    | Analyze gap and padding values                                             |
 | `analyze_clusters`   | Detect repeated patterns (potential components)                            |
@@ -354,6 +370,18 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `list_statuses` | List the document's statuses and the sections, frames, components, and instances that show one, optionally only one status |
 | `set_status`    | Give a layer one of the document's statuses by name, or clear it                                                           |
+
+### Slides
+
+These are listed while a deck is open: `list_documents` reports each document's kind, and the tool list changes when a deck opens or closes.
+
+| Tool             | Description                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `get_deck`       | Outline the deck on the current page: sections, slides with numbers, notes, text, transitions, and animated layers |
+| `create_slides`  | Add empty slides after a slide or at the end, optionally as a new section                                           |
+| `move_slides`    | Move slides after another, to the start, or into a section of their own                                             |
+| `set_slides`     | Set speaker notes, skipping, and the transition, whose duration and easing may follow variables                     |
+| `set_animations` | Animate layers as steps of their slide's build, or stop animating them                                              |
 
 ### Navigation
 

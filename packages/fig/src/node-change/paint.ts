@@ -1,6 +1,15 @@
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { clamp } from 'es-toolkit/math'
+import { invert, mapValues, pickBy } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
 
-import type { Effect as KiwiEffect, Paint, VariableAliasValue } from '@open-pencil/kiwi/fig/codec'
+import type { PaintFilter } from '@open-pencil/kiwi/fig'
+import type {
+  CodeComponentId,
+  Effect as KiwiEffect,
+  Paint,
+  VariableAliasValue
+} from '@open-pencil/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type {
   Fill,
@@ -11,15 +20,48 @@ import type {
   ProgressiveBlur,
   TextureEffectParams,
   BlendMode,
+  ImageFilters,
   ImageScaleMode,
   GradientTransform,
   StrokeCap,
   StrokeJoin
 } from '@open-pencil/scene-graph'
 import { BLACK, UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
+import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Matrix, Vector } from '@open-pencil/scene-graph/primitives'
 
-import { hexToBytes } from './bytes'
+/**
+ * Figma's image adjustments by the archive's names. The schema has no `saturation`; `vibrance` is
+ * its one saturation adjustment. `detail`, `vignette` and `brightness` have no plugin API name, so
+ * a paint written from its fill leaves them out.
+ */
+const PAINT_FILTER_FIELDS = {
+  exposure: 'exposure',
+  contrast: 'contrast',
+  saturation: 'vibrance',
+  temperature: 'temperature',
+  tint: 'tint',
+  highlights: 'highlights',
+  shadows: 'shadows'
+} as const satisfies Record<keyof ImageFilters, keyof PaintFilter>
+
+const IMAGE_FILTER_FIELDS = invert(PAINT_FILTER_FIELDS)
+
+/** Figma keeps contrast at 0.3 of the plugin API's value, linear over -1 to 1; the rest as they are. */
+const PAINT_FILTER_CONTRAST = 0.3
+
+/** `adjustments` renamed by `names`, leaving out those at 0; undefined when every one is. */
+function renameAdjustments<To extends string, From extends string>(
+  names: Readonly<Record<To, From>>,
+  adjustments: Partial<Record<From, number>> | undefined
+): Partial<Record<To, number>> | undefined {
+  if (!adjustments) return undefined
+  const renamed = pickBy(
+    mapValues(names, (name) => adjustments[name]),
+    Boolean
+  )
+  return isEmptyObject(renamed) ? undefined : renamed
+}
 
 export function safeColor(color: Color | Omit<Color, 'a'>): Color {
   return { r: color.r, g: color.g, b: color.b, a: 'a' in color ? color.a : 1 }
@@ -41,15 +83,38 @@ function writeMediaPaintFields(paint: Paint, fill: Fill): void {
   if (fill.imageRotation) {
     paint.rotation = fill.imageRotation
   }
+  const paintFilter = renameAdjustments(IMAGE_FILTER_FIELDS, fill.filters)
+  if (paintFilter?.contrast) paintFilter.contrast *= PAINT_FILTER_CONTRAST
+  if (paintFilter) paint.paintFilter = paintFilter
+}
+
+function codeComponentId(fill: Fill): CodeComponentId | undefined {
+  if (fill.customEffectId) {
+    return { guid: stringToGuid(fill.customEffectId) }
+  }
+  if (fill.customEffectAssetRef) {
+    return { assetRef: { ...fill.customEffectAssetRef } }
+  }
+  return undefined
+}
+
+function applyCustomEffectId(fill: Fill, id: CodeComponentId | undefined): void {
+  if (id?.guid) {
+    fill.customEffectId = guidToString(id.guid)
+  } else if (id?.assetRef) {
+    fill.customEffectAssetRef = { ...id.assetRef }
+  }
 }
 
 export function fillToKiwiPaint(fill: Fill): Paint {
   const paint: Paint = {
     type: fill.type,
-    color: safeColor(fill.color),
     opacity: fill.opacity,
     visible: fill.visible,
     blendMode: fill.blendMode ?? 'NORMAL'
+  }
+  if (!isFigmaShaderPaint(fill)) {
+    paint.color = safeColor(fill.color)
   }
   if (fill.gradientStops) {
     paint.stops = fill.gradientStops.map((stop) => ({
@@ -69,7 +134,13 @@ export function fillToKiwiPaint(fill: Fill): Paint {
   if (fill.noiseType) paint.noiseType = fill.noiseType
   if (fill.density !== undefined) paint.density = fill.density
   if (fill.noiseSize) paint.noiseSize = fill.noiseSize
-  if (fill.customEffectId) paint.customEffectId = { guid: stringToGuid(fill.customEffectId) }
+  const customEffectId = codeComponentId(fill)
+  if (customEffectId) {
+    paint.customEffectId = customEffectId
+  }
+  if (fill.componentPropAssignments) {
+    paint.componentPropAssignments = structuredClone(fill.componentPropAssignments)
+  }
   return paint
 }
 
@@ -81,9 +152,7 @@ function convertColor(color?: Partial<Color>): Color {
 type MediaHash = string | Uint8Array | Record<string, number>
 
 function bytesHashToString(hash: Exclude<MediaHash, string>): string {
-  return Object.values(hash)
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('')
+  return bytesToHex(hash instanceof Uint8Array ? hash : Uint8Array.from(Object.values(hash)))
 }
 
 function mediaHash(source: { hash?: MediaHash } | undefined): string | undefined {
@@ -162,6 +231,9 @@ function applyImagePaintFields(fill: Fill, p: Paint): void {
   if (p.transform && fill.imageScaleMode === 'CROP')
     fill.imageTransform = convertGradientTransform(p.transform)
   if (p.rotation) fill.imageRotation = p.rotation
+  const filters = renameAdjustments(PAINT_FILTER_FIELDS, p.paintFilter)
+  if (filters?.contrast) filters.contrast /= PAINT_FILTER_CONTRAST
+  if (filters) fill.filters = filters
 }
 
 function applySchemaPaintFields(fill: Fill, p: Paint): void {
@@ -176,7 +248,10 @@ function applySchemaPaintFields(fill: Fill, p: Paint): void {
   if (p.noiseType) fill.noiseType = p.noiseType as Fill['noiseType']
   if (p.density !== undefined) fill.density = p.density
   if (p.noiseSize) fill.noiseSize = p.noiseSize
-  if (p.customEffectId?.guid) fill.customEffectId = guidToString(p.customEffectId.guid)
+  applyCustomEffectId(fill, p.customEffectId)
+  if (p.componentPropAssignments) {
+    fill.componentPropAssignments = p.componentPropAssignments
+  }
 }
 
 /** One Figma paint as a Scene Graph paint, whether it ends up a fill or a stroke. */

@@ -13,7 +13,14 @@ export type HomeCloudAccount = {
 }
 
 /** Where a Cloud document stands between this device and the server. */
-export type CloudSyncState = 'synced' | 'uploading' | 'pending' | 'offline' | 'conflict' | 'error'
+export type CloudSyncState =
+  | 'synced'
+  | 'uploading'
+  | 'pending'
+  | 'offline'
+  | 'conflict'
+  | 'error'
+  | 'trashed'
 
 export type CloudDocumentRow = {
   id: string

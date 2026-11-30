@@ -2,6 +2,7 @@ import { zipObject } from 'es-toolkit'
 import * as v from 'valibot'
 
 import {
+  CLOUD_SOCIAL_PROVIDERS,
   cloudIdentitySchema,
   cloudAccountSessionSchema,
   cloudPersonSchema,
@@ -11,7 +12,14 @@ import { documentKindSchema } from '../documents'
 import { documentReportReasonSchema } from '../reports'
 import { workspaceRoleSchema } from '../workspaces'
 
-const timestampSchema = v.pipe(v.string(), v.isoTimestamp())
+/**
+ * A moment as the API sends it, an ISO timestamp. The server's own records hold dates, which it
+ * sends the same way, so a server's answer may give either.
+ */
+const timestampSchema = v.pipe(
+  v.union([v.date(), v.pipe(v.string(), v.isoTimestamp())]),
+  v.transform((moment) => (moment instanceof Date ? moment.toISOString() : moment))
+)
 const nullableTimestampSchema = v.nullable(timestampSchema)
 const countSchema = v.pipe(v.number(), v.integer(), v.minValue(0))
 
@@ -42,6 +50,8 @@ export const adminErrorCodeSchema = v.picklist([
   'self_admin_action_forbidden',
   // The sign-in method is the account's last, so removing it would lock its owner out.
   'last_authentication_method',
+  // Only an account whose request was never approved can be deleted from the console.
+  'account_approved',
   'email_regeneration_unavailable',
   'mfa_required',
   // Two-step is on, but this session has not proved it lately; confirming it lets it back in.
@@ -76,10 +86,6 @@ export const enrollmentsResponseSchema = v.object({
   ...listTotals(enrollmentStatusSchema.options)
 })
 export const enrollmentReviewResponseSchema = v.object({ enrollment: enrollmentSchema })
-/** How many waiting requests were approved with the official deployment's invitation letter. */
-export const enrollmentInviteResponseSchema = v.object({
-  invited: v.pipe(v.number(), v.integer(), v.minValue(0))
-})
 
 export const cloudAdminSessionResponseSchema = v.object({ user: cloudIdentitySchema })
 
@@ -111,7 +117,7 @@ export const cloudAdminUserFilterSchema = v.picklist([
   'without-two-step'
 ])
 /** Narrows a list of people, under any filter, to those who sign in a given way. */
-export const cloudAdminUserMethodSchema = v.picklist(['password', 'google', 'apple'])
+export const cloudAdminUserMethodSchema = v.picklist(['password', ...CLOUD_SOCIAL_PROVIDERS])
 export const cloudAdminUsersResponseSchema = v.object({
   users: v.array(cloudAdminUserSchema),
   ...listTotals(cloudAdminUserFilterSchema.options)

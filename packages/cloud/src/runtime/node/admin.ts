@@ -31,8 +31,13 @@ try {
     )
   }
   if (operation === 'request') {
-    await createEnrollmentService(database).request({ email, name: nameWords.join(' ') })
-    console.log(JSON.stringify({ requested: email }))
+    const outcome = await createEnrollmentService(database).request({
+      email,
+      name: nameWords.join(' ')
+    })
+    console.log(
+      JSON.stringify(outcome === 'recorded' ? { requested: email } : { unchanged: email })
+    )
   } else {
     console.log(
       JSON.stringify(

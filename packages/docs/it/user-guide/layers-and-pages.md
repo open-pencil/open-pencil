@@ -1,31 +1,51 @@
 ---
+pageClass: guide
 title: Livelli e pagine
-description: Gestire l’albero dei livelli, le pagine e il pannello delle proprietà.
+description: Trova, rinomina, riordina, nascondi e blocca i livelli, e dividi un file in pagine.
 ---
 
 # Livelli e pagine
 
-Il pannello sinistro mostra livelli e pagine, l’area di lavoro occupa il centro e le proprietà appaiono a destra. I pannelli laterali sono ridimensionabili.
+Tutto ciò che disegni è un livello: cornici, forme, testo e immagini. Il pannello a sinistra elenca i livelli della pagina corrente e, sopra, le pagine del file.
 
-## Livelli
+## Trovare un livello
 
-Ogni oggetto appare nell’albero. Frame, gruppi e componenti possono essere espansi per mostrare i figli.
+<GuideLegend>
 
-- Trascina un livello per cambiarne ordine o contenitore.
-- Usa l’occhio per modificarne la visibilità.
-- Usa il lucchetto per evitare modifiche accidentali.
-- Fai doppio clic sul nome per modificarlo; conferma con <kbd>Enter</kbd> o annulla con <kbd>Escape</kbd>.
+<GuideImage name="layers-and-pages/panel" alt="Gli elenchi Pagine e Livelli con quattro parti numerate" />
 
-La selezione nell’albero e nell’area di lavoro resta sincronizzata. <kbd>Shift</kbd> permette di selezionare più livelli.
+1. Le **pagine** del file. Fai clic su una pagina per aprirla, o su **+** per aggiungerne una.
+2. Fai clic sulla **freccia** per mostrare i livelli dentro una cornice.
+3. L’**icona** indica che cos’è un livello: una cornice, una cornice con auto-layout, un testo o una forma.
+4. Punta un livello per vedere i pulsanti per **bloccarlo** e **nasconderlo**.
 
-## Pagine
+</GuideLegend>
 
-L’elenco consente di creare, aprire, rinominare ed eliminare pagine. Ogni pagina conserva posizione e livello di zoom della vista.
+Fai clic su un livello nell’elenco per selezionarlo sulla tela. Selezionando sulla tela, il livello viene evidenziato nell’elenco e le cornici che lo contengono si aprono.
 
-Il menu contestuale sposta la selezione in un’altra pagina. Al cambio di pagina OpenPencil ripristina vista e selezione.
+## Rinominare un livello
 
-## Proprietà
+Fai doppio clic sul nome, scrivi e premi <Keys mac="Enter" other="Enter" />. Premi <Keys mac="Esc" other="Esc" /> per mantenere il vecchio nome.
 
-Il pannello destro mostra i controlli applicabili alla selezione: posizione, dimensioni, aspetto, riempimenti, contorni, effetti, tipografia, disposizione ed esportazione.
+Per rinominare più livelli insieme, selezionali e premi <Keys mac="⌘ R" other="Ctrl R" />.
 
-Senza selezione mostra sfondo e variabili della pagina corrente.
+## Riordinare i livelli
+
+Trascina un livello in su o in giù nell’elenco. I livelli più in alto nell’elenco coprono quelli sotto di loro sulla tela. Rilascia un livello su una cornice per inserirlo al suo interno.
+
+## Nascondere o bloccare un livello
+
+Punta il livello e fai clic sull’occhio per nasconderlo, o sul lucchetto per bloccarlo. Fai di nuovo clic per annullare.
+
+Un livello nascosto non viene disegnato, e uno bloccato non si può selezionare né spostare sulla tela. Entrambi restano nell’elenco.
+
+## Lavorare con le pagine
+
+Usa le pagine per tenere separate le diverse parti di un progetto, come schermate, componenti e idee.
+
+- **Aggiungi una pagina** con **+** accanto a **Pagine**.
+- **Rinomina una pagina** facendo doppio clic sul nome, oppure facendo clic destro e scegliendo **Rinomina**.
+- **Elimina una pagina** facendo clic destro e scegliendo **Elimina**.
+- **Sposta livelli in un’altra pagina**: fai clic destro su di essi sulla tela e scegli **Sposta nella pagina**.
+
+Ogni pagina ricorda dove ti trovavi l’ultima volta che l’hai vista. Per aprire una pagina per nome, premi <Keys mac="⌘ K" other="Ctrl K" /> e scrivilo.

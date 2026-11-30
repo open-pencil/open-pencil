@@ -3,7 +3,7 @@ import { PopoverContent, PopoverPortal, PopoverTrigger } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, ref } from 'vue'
 
-import { useCloudMessages } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import type { CloudSyncState } from '@/components/home/cloud/types'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -65,13 +65,15 @@ function act(action: 'share' | 'openWorkspace' | 'resolve' | 'retry' | 'rejoin' 
   else if (action === 'rejoin') emit('rejoin')
   else emit('retry')
 }
-const showsNotLive = computed(() => notLive && state !== 'conflict' && state !== 'error')
+const showsNotLive = computed(
+  () => notLive && state !== 'conflict' && state !== 'error' && state !== 'trashed'
+)
 const syncAttribute = computed(() => {
   if (showsNotLive.value) return 'not-live'
   return viewOnly ? 'view' : state
 })
 const popover = usePopoverUI({ content: 'w-72 p-3' })
-const t = useCloudMessages()
+const t = useMessages('cloud/editor')
 const summary = computed(() => {
   const m = t.value
   if (showsNotLive.value) return { label: m.statusNotLive, detail: m.statusNotLiveDetail }
@@ -88,7 +90,8 @@ const summary = computed(() => {
     pending: { label: m.statusSavedOnDevice, detail: m.statusUploadsSoon },
     offline: { label: m.statusSavedOnDevice, detail: m.statusOfflineDetail },
     conflict: { label: m.statusConflict, detail: m.statusConflictDetail },
-    error: { label: m.saveFailedHeading, detail: m.statusErrorDetail }
+    error: { label: m.saveFailedHeading, detail: m.statusErrorDetail },
+    trashed: { label: m.statusTrashed, detail: m.statusTrashedDetail }
   }
   return summaries[state]
 })
@@ -113,6 +116,7 @@ const summary = computed(() => {
         <icon-lucide-cloud-off v-else-if="state === 'offline'" class="size-3.5" />
         <icon-lucide-cloud-upload v-else-if="state === 'pending'" class="size-3.5" />
         <icon-lucide-git-compare-arrows v-else-if="state === 'conflict'" class="size-3.5" />
+        <icon-lucide-trash-2 v-else-if="state === 'trashed'" class="size-3.5" />
         <icon-lucide-circle-alert v-else class="size-3.5" />
         <span v-if="showsNotLive" :class="ui.triggerLabel()">{{ t.statusNotLive }}</span>
         <span v-else-if="viewOnly || state === 'conflict'" :class="ui.triggerLabel()">
@@ -129,6 +133,7 @@ const summary = computed(() => {
             <icon-lucide-eye v-else-if="viewOnly" class="size-4" />
             <icon-lucide-git-compare-arrows v-else-if="state === 'conflict'" class="size-4" />
             <icon-lucide-circle-alert v-else-if="state === 'error'" class="size-4" />
+            <icon-lucide-trash-2 v-else-if="state === 'trashed'" class="size-4" />
             <icon-lucide-cloud-off v-else-if="state === 'offline'" class="size-4" />
             <icon-lucide-cloud class="size-4" v-else />
           </span>
@@ -176,7 +181,7 @@ const summary = computed(() => {
             {{ t.statusRejoin }}
           </AppButton>
           <AppButton
-            v-else-if="state === 'error' && !viewOnly"
+            v-else-if="(state === 'error' || state === 'trashed') && !viewOnly"
             size="sm"
             variant="outline"
             @click="act('retry')"

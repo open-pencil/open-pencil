@@ -1,10 +1,13 @@
 import { lstat, remove, rename, writeFile as tauriWrite } from '@tauri-apps/plugin-fs'
 
-import { randomHex } from '@open-pencil/scene-graph/random'
+import { createMutex } from '@open-pencil/std/async'
+import { randomHex } from '@open-pencil/std/random'
 
 import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
+import type { DocumentKeeper } from '@/app/document/io/types'
 import { storageLocationOf } from '@/app/integrations/storage/location'
-import type { StorageDocumentBinding } from '@/app/integrations/storage/types'
+import { storageCoverDrawer } from '@/app/integrations/storage/providers'
+import type { StorageCoverDrawer, StorageDocumentBinding } from '@/app/integrations/storage/types'
 import { persistStorageCanvasLocally } from '@/app/storage/sync/persist'
 import { isTauri } from '@/app/tauri/env'
 
@@ -15,8 +18,13 @@ type DocumentWriterOptions = {
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
   getStorageBinding: () => StorageDocumentBinding | null
+  getDocumentKeeper: () => DocumentKeeper | null
+  /** The file name a keeper is handed. */
+  getDownloadName: () => string | null
   setSavedVersion: (version: number) => void
   setLastWriteTime: (time: number) => void
+  /** Draws the cover storage shows of the document as it is saved, with the provider's `draw`. */
+  buildCover?: (draw: StorageCoverDrawer) => Uint8Array | null
   /** A desktop save replaced the file, which a watcher on the old one may no longer see. */
   onFileReplaced?: () => void
   onWriteSuccess?: (version: number) => void | Promise<void>
@@ -25,6 +33,8 @@ type DocumentWriterOptions = {
 /** Where a save goes, taken when it is asked for, so a later retarget does not redirect it. */
 interface WriteTarget {
   storage: StorageDocumentBinding | null
+  keeper: DocumentKeeper | null
+  fileName: string
   filePath: string | null
   fileHandle: FileSystemFileHandle | null
 }
@@ -89,8 +99,11 @@ export function createDocumentWriter({
   getFilePath,
   getFileHandle,
   getStorageBinding,
+  getDocumentKeeper,
+  getDownloadName,
   setSavedVersion,
   setLastWriteTime,
+  buildCover,
   onFileReplaced,
   onWriteSuccess
 }: DocumentWriterOptions) {
@@ -111,16 +124,28 @@ export function createDocumentWriter({
   async function writeNow(
     stream: ReadableStream<Uint8Array>,
     version: number,
-    { storage, filePath, fileHandle }: WriteTarget
+    { storage, keeper, fileName, filePath, fileHandle }: WriteTarget
   ): Promise<boolean> {
     try {
       if (storage) {
+        // Drawn before the file is read out, from the same state the file holds.
+        const draw = storageCoverDrawer(storage.providerId)
+        const coverBytes = draw ? (buildCover?.(draw) ?? null) : null
         await persistStorageCanvasLocally({
           ...storageLocationOf(storage),
           canvasId: storage.documentId,
           name: state.documentName || 'Untitled',
-          figBytes: await new Response(stream).blob()
+          figBytes: await new Response(stream).blob(),
+          coverBytes
         })
+        return await finishWrite(version)
+      }
+      if (keeper) {
+        // Saved only once the keeper answers, so a page that could not store the file leaves it unsaved.
+        const file = new File([await new Response(stream).blob()], fileName, {
+          type: 'application/octet-stream'
+        })
+        await keeper.keep(file)
         return await finishWrite(version)
       }
       if (filePath && isTauri()) {
@@ -151,7 +176,7 @@ export function createDocumentWriter({
   }
 
   /** A save waits for the one before it, so two never write the same file at once. */
-  let queue: Promise<unknown> = Promise.resolve()
+  const writes = createMutex()
 
   /**
    * Writes the `.fig` as `stream` produces it: the archive is never held whole, and a failure
@@ -160,11 +185,11 @@ export function createDocumentWriter({
   return function writeFile(stream: ReadableStream<Uint8Array>, version: number): Promise<boolean> {
     const target: WriteTarget = {
       storage: getStorageBinding(),
+      keeper: getDocumentKeeper(),
+      fileName: getDownloadName() ?? `${state.documentName || 'Untitled'}.fig`,
       filePath: getFilePath(),
       fileHandle: getFileHandle()
     }
-    const run = queue.catch(() => undefined).then(() => writeNow(stream, version, target))
-    queue = run
-    return run
+    return writes.run(() => writeNow(stream, version, target))
   }
 }

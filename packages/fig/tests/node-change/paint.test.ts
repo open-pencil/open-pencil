@@ -1,6 +1,63 @@
 import { describe, expect, test } from 'bun:test'
 
-import { convertEffects } from '#fig/node-change/paint'
+import {
+  convertEffects,
+  convertFills,
+  convertStrokes,
+  fillToKiwiPaint
+} from '#fig/node-change/paint'
+
+import type { Paint } from '@open-pencil/kiwi/fig/codec'
+import type { Fill } from '@open-pencil/scene-graph'
+
+/** Every adjustment Figma's image panel offers, as the archive names and scales them. */
+const PAINT_FILTER = {
+  exposure: 0.5,
+  contrast: -0.075,
+  vibrance: 0.75,
+  temperature: -0.5,
+  tint: 0.125,
+  highlights: -0.75,
+  shadows: 0.25
+}
+
+/** The same adjustments by the plugin API's names. */
+const FILTERS = {
+  exposure: 0.5,
+  contrast: -0.25,
+  saturation: 0.75,
+  temperature: -0.5,
+  tint: 0.125,
+  highlights: -0.75,
+  shadows: 0.25
+}
+
+const IMAGE: Fill = {
+  type: 'IMAGE',
+  color: { r: 0, g: 0, b: 0, a: 1 },
+  opacity: 1,
+  visible: true,
+  imageHash: 'ab'.repeat(20),
+  imageScaleMode: 'FILL'
+}
+
+describe("an image paint's adjustments", () => {
+  test("read by the plugin API's names, on fills and strokes, and not at all when every one is 0", () => {
+    const paint: Paint = { type: 'IMAGE', imageScaleMode: 'FILL', paintFilter: PAINT_FILTER }
+
+    expect(convertFills([paint])[0].filters).toEqual(FILTERS)
+    expect(convertStrokes([paint], 2, 'INSIDE')[0].filters).toEqual(FILTERS)
+    const unadjusted = { ...paint, paintFilter: { exposure: 0, vibrance: 0 } }
+    expect(convertFills([unadjusted])[0].filters).toBeUndefined()
+  })
+
+  test('write back as the paint filter, leaving out the ones at 0', () => {
+    expect(fillToKiwiPaint({ ...IMAGE, filters: FILTERS }).paintFilter).toEqual(PAINT_FILTER)
+    expect(fillToKiwiPaint({ ...IMAGE, filters: { saturation: -1, tint: 0 } }).paintFilter).toEqual(
+      { vibrance: -1 }
+    )
+  })
+})
 
 describe('convertEffects', () => {
   test('reads noise and grain effects under the names Figma copies them with', () => {
@@ -93,5 +150,45 @@ describe('convertEffects', () => {
       { type: 'NOISE', visible: true, color: red, noiseType: 'DUOTONE', density: 1 }
     ])
     expect(duotone.noise?.secondaryColor).toEqual(red)
+  })
+})
+
+describe('Figma shader paints', () => {
+  const ASSIGNMENTS = [
+    { defID: { sessionID: 7, localID: 8 }, varValue: { value: { floatValue: 0.25 } } }
+  ]
+  const LIBRARY: Paint = {
+    type: 'CUSTOM',
+    opacity: 0.5,
+    visible: true,
+    blendMode: 'NORMAL',
+    customEffectId: { assetRef: { key: 'abc', version: 'v1' } },
+    componentPropAssignments: ASSIGNMENTS
+  }
+  const LOCAL: Paint = { ...LIBRARY, customEffectId: { guid: { sessionID: 5, localID: 6 } } }
+
+  test('reads a library shader by its key and version, and its parameters', () => {
+    expect(convertFills([LIBRARY])[0]).toMatchObject({
+      type: 'CUSTOM',
+      customEffectAssetRef: { key: 'abc', version: 'v1' },
+      componentPropAssignments: ASSIGNMENTS
+    })
+  })
+
+  test('reads a shader in the file by its node ID', () => {
+    expect(convertFills([LOCAL])[0].customEffectId).toBe('5:6')
+  })
+
+  test('writes either reference back as it was read, with no colour', () => {
+    for (const paint of [LIBRARY, LOCAL]) {
+      expect(fillToKiwiPaint(convertFills([paint])[0])).toEqual(paint)
+    }
+  })
+  test('writes the node ID when a paint names both forms', () => {
+    const both: Fill = {
+      ...convertFills([LIBRARY])[0],
+      customEffectId: '5:6'
+    }
+    expect(fillToKiwiPaint(both).customEffectId).toEqual({ guid: { sessionID: 5, localID: 6 } })
   })
 })

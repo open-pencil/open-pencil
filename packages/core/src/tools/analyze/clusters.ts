@@ -2,7 +2,7 @@ import { orderBy, sortBy } from 'es-toolkit/array'
 import { meanBy } from 'es-toolkit/math'
 import * as v from 'valibot'
 
-import { maxOf, minOf } from '@open-pencil/scene-graph/arrays'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import { graphOf } from '#core/figma-api/graph'
 import { toolNumber, defineTool } from '#core/tools/schema'
@@ -26,6 +26,25 @@ export function calcClusterConfidence(nodes: SizedItem[]): number {
     else score += 0.4
   }
   return Math.round((score / (nodes.length - 1)) * 100)
+}
+
+/** Layers of one structural signature: type, size to 10 px, and child types. */
+export interface LayerCluster {
+  signature: string
+  count: number
+  avgWidth: number
+  avgHeight: number
+  widthRange: number
+  heightRange: number
+  /** How alike the layers are, 0 to 100. */
+  confidence: number
+  examples: { id: string; name: string }[]
+}
+
+/** `analyze_clusters`: repeated structures on the page, most repeated first. */
+export interface AnalyzeClustersResult {
+  totalNodes: number
+  clusters: LayerCluster[]
 }
 
 export const analyzeClusters = defineTool({
@@ -124,6 +143,7 @@ export const analyzeClusters = defineTool({
       ['desc']
     ).slice(0, limit)
 
-    return { totalNodes, clusters }
+    const result: AnalyzeClustersResult = { totalNodes, clusters }
+    return result
   }
 })

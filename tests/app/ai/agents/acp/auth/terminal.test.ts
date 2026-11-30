@@ -54,6 +54,8 @@ async function mockLogin() {
         searchPath: '/lookup/bin'
       }
     }
+    // As in the AppImage: the host library path, and a PATH the lookup's must override.
+    if (cmd === 'host_process_env') return { LD_LIBRARY_PATH: '/usr/lib', PATH: '/usr/bin' }
     calls.push({ cmd, args })
     if (cmd === 'plugin:shell|spawn') {
       emit = shellEvents(args)
@@ -72,7 +74,7 @@ describe('startTerminalSignIn', () => {
     expect(shell.calls[0]?.args).toMatchObject({
       program: 'claude-agent-acp-sign-in',
       args: LOGIN_ARGS,
-      options: { env: { PATH: '/lookup/bin' } }
+      options: { env: { PATH: '/lookup/bin', LD_LIBRARY_PATH: '/usr/lib' } }
     })
     shell.emit({ event: 'Stdout', payload: 'Opening browser to sign in…' })
     shell.emit({ event: 'Stdout', payload: `If the browser didn't open, visit: ${PAGE}` })

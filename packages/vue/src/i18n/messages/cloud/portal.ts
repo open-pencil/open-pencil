@@ -1,12 +1,5 @@
 import { count, params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-import { communityPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/community'
-import { personPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/person'
-import { planPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/plan'
-import { requestPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/requests'
-import { accessTokenPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/tokens'
-
 /** Copy for the pages a Cloud server shows on its own address. */
 export const cloudPortalMessageDefaults = {
   productName: 'OpenPencil Cloud',
@@ -27,8 +20,8 @@ export const cloudPortalMessageDefaults = {
   returnsTo: params('Then you go back to {destination}.'),
   returnsToDesktop: 'the OpenPencil app',
   returnsToEditor: 'the editor',
-  continueWithGoogle: 'Continue with Google',
-  continueWithApple: 'Continue with Apple',
+  /** A sign-in provider's button; `provider` is its name, such as Google. */
+  continueWith: params('Continue with {provider}'),
   or: 'or',
   name: 'Name',
   email: 'Email',
@@ -129,7 +122,7 @@ export const cloudPortalMessageDefaults = {
 
   deviceTitle: 'Sign in to the OpenPencil app?',
   deviceDescription: params('The OpenPencil app asks to use your account, {email}.'),
-  deviceEnterCode: 'Enter the code the app shows',
+  deviceCheckCode: 'Check that the app shows this code',
   deviceWarningTitle: 'Only approve a sign-in you started',
   deviceWarningDescription:
     'If you didn’t just sign in to OpenPencil on a computer, deny this request.',
@@ -165,11 +158,6 @@ export const cloudPortalMessageDefaults = {
   commentEmailsOffDescription:
     'No email about comments. You still see them, and new ones, in the editor.',
   notificationsSaved: 'Notification settings saved',
-  ...accessTokenPortalMessageDefaults,
-  ...requestPortalMessageDefaults,
-  ...communityPortalMessageDefaults,
-  ...planPortalMessageDefaults,
-  ...personPortalMessageDefaults,
   overview: 'Overview',
   accessRequests: 'Access requests',
   accessRequestsDescription:
@@ -269,8 +257,8 @@ export const cloudPortalMessageDefaults = {
   noSignIns: 'No sign-ins recorded yet.',
   signedInWith: params('With {method}'),
   methodPassword: 'password',
-  methodGoogle: 'Google',
-  methodApple: 'Apple',
+  /** A sign-in provider, as `signedInWith` names it; `provider` is its name, such as Google. */
+  methodProvider: params('{provider}'),
   methodPasskey: 'a passkey',
   methodTwoStep: 'two-step sign-in',
   methodEmailLink: 'an email link',
@@ -279,8 +267,6 @@ export const cloudPortalMessageDefaults = {
 
   waysToSignIn: 'Ways to sign in',
   waysToSignInDescription: 'Keep at least one, so you can always get back in.',
-  providerGoogle: 'Google',
-  providerApple: 'Apple',
   linkedOn: params('Linked {date}'),
   notLinked: 'Not linked',
   link: 'Link',
@@ -486,6 +472,7 @@ export const cloudPortalMessageDefaults = {
   activityEmailRetried: 'retried an email to',
   activityTwoStepReset: 'reset two-step sign-in for',
   activityPictureRemoved: 'removed the picture of',
+  activityAccountDeleted: 'deleted the account of',
   activitySignInMethodRemoved: 'removed a way to sign in from',
   activityReason: params('Reason: {reason}'),
   activityChanged: 'changed',
@@ -568,6 +555,7 @@ export const cloudPortalMessageDefaults = {
   errorAccountSoleAdmin:
     'You’re still the only admin of a workspace other people use. Make someone else an admin first.',
   errorSelfAction: 'You can’t do that to your own account.',
+  errorAccountApproved: 'This account was approved, so only its owner can delete it.',
   errorTwoStepRequired: 'Turn on two-step sign-in first.',
   errorTwoStepUnconfirmed: 'Confirm it’s you with your second step, then try again.',
   errorNotAllowed: 'You don’t have permission to do that.',
@@ -582,5 +570,3 @@ export const cloudPortalMessageDefaults = {
   errorPictureInvalid: 'The server can’t use this picture. Choose another image.',
   passwordResetSent: 'We emailed you a link to set a password.'
 } as const
-
-export const cloudPortalMessages = i18n('cloudPortal', cloudPortalMessageDefaults)
