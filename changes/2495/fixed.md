@@ -1,0 +1,1 @@
+- Tailwind export sets a font size, font family, or border, outline, stroke, or decoration width from a variable with the class Tailwind reads as that property, such as `text-(length:--text-sm)`, rather than as a color or a font weight (#2495).
