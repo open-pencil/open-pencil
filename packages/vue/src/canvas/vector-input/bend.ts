@@ -1,13 +1,14 @@
 import type { Editor, NodeEditState } from '@open-pencil/core'
+import { SNAP_THRESHOLD_SCREEN_PX } from '@open-pencil/core/constants'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { placePathPoint } from '#vue/shared/input/snap/point'
 import type { DragState } from '#vue/shared/input/types'
 
-/** Figma: a Bend drag of 4 screen pixels or less from the press is a click. */
-const BEND_DRAG_START_PX = 5
-/** Figma: a handle tip nearer its point than this, in screen pixels, takes the handles away. */
-const BEND_COLLAPSE_PX = 8
+/** Figma: a Bend press that moves this many screen pixels or less is a click. */
+const BEND_CLICK_PX = 4
+/** Figma: the bend starts once the cursor is this many screen pixels from the press. */
+const BEND_START_PX = 8
 
 /** What picking a bend's handle reads from the edit session. */
 export type CanvasNodeEditState = Pick<NodeEditState, 'segments' | 'vertices'>
@@ -68,8 +69,9 @@ export function resolveBendTargetHandle(
 
 /**
  * Bends the point toward the cursor, as Figma's Bend tool does: the handle reaches the cursor,
- * lined up with the path's other points or on the half-pixel grid, the opposite handle mirrors
- * it, and a cursor close to the point takes both away.
+ * lined up with the path's other points or on the half-pixel grid, and the opposite handle
+ * mirrors it unless Alt holds it. A handle that reaches back onto the point snaps to it, which
+ * takes it away.
  */
 export function handleBendHandleMove(
   d: Extract<DragState, { type: 'bend-handle' }>,
@@ -80,12 +82,15 @@ export function handleBendHandleMove(
 ): void {
   const nodeEditState = editor.getNodeEditState()
   const zoom = editor.state.zoom
+  const fromPress = Math.hypot(cx - d.pressX, cy - d.pressY) * zoom
+  if (fromPress > BEND_CLICK_PX) d.moved = true
   if (d.lockedMode === null) {
-    if (Math.hypot(cx - d.pressX, cy - d.pressY) * zoom < BEND_DRAG_START_PX) return
+    if (fromPress < BEND_START_PX) return
     d.lockedMode = event.altKey ? 'independent' : 'symmetric'
   }
-  if (d.dragSamples.length < 3) {
-    d.dragSamples.push({ x: cx, y: cy })
+  // The last few positions pick the handle; while they point nowhere, newer ones replace them.
+  if (d.targetSegmentIndex === null) {
+    d.dragSamples = [...d.dragSamples, { x: cx, y: cy }].slice(-3)
   }
   if (d.targetSegmentIndex === null && d.dragSamples.length >= 3) {
     const target = resolveBendTargetHandle(nodeEditState, d.vertexIndex, d.dragSamples)
@@ -95,9 +100,9 @@ export function handleBendHandleMove(
     }
   }
   if (d.targetSegmentIndex === null || d.targetTangentField === null) return
-  const collapsed = Math.hypot(cx - d.startX, cy - d.startY) * zoom < BEND_COLLAPSE_PX
+  const onPoint = Math.hypot(cx - d.startX, cy - d.startY) * zoom < SNAP_THRESHOLD_SCREEN_PX
   const others = (nodeEditState?.vertices ?? []).filter((_, index) => index !== d.vertexIndex)
-  const tip = collapsed
+  const tip = onPoint
     ? { point: { x: d.startX, y: d.startY }, guides: [] }
     : placePathPoint({ x: cx, y: cy }, others, editor)
   editor.setSnapGuides(tip.guides)

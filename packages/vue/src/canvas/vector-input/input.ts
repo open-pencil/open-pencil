@@ -49,7 +49,10 @@ export function handleNodeEditPointerUp(drag: Ref<DragState | null>, editor: Edi
   if (!current) return false
   if (current.type === 'bend-handle') {
     editor.setSnapGuides([])
-    if (current.lockedMode === null) editor.nodeEditZeroVertexHandles(current.vertexIndex)
+    // A click takes the handles away; a drag that never started the bend leaves them, as in Figma.
+    if (current.lockedMode === null && !current.moved) {
+      editor.nodeEditZeroVertexHandles(current.vertexIndex)
+    }
     editor.commitNodeEditChanges()
     drag.value = null
     return true

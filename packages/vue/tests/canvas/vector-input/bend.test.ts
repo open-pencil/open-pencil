@@ -37,15 +37,20 @@ function setup(zoom: number) {
   editor.enterNodeEditMode(path.id)
 }
 
-/** A Ctrl-drag from the middle point to `x`, `y`; the handles it leaves, into and out of it. */
-function bend(x: number, y: number) {
+/**
+ * A Ctrl-drag from the middle point through `cursors`, with each repeated so the drag picks a
+ * side; the handles it leaves, into and out of the point.
+ */
+function bend(...cursors: [number, number][]) {
   const started: { drag: DragState | null } = { drag: null }
   handleNodeEditDown({ ctrlKey: true } as MouseEvent, 10, 10, editor, (d) => {
     started.drag = d
   })
   const drag = started.drag
   if (drag?.type !== 'bend-handle') throw new Error('expected a bend')
-  for (let step = 0; step < 3; step++) handleBendHandleMove(drag, x, y, {} as MouseEvent, editor)
+  for (const [x, y] of cursors) {
+    for (let step = 0; step < 3; step++) handleBendHandleMove(drag, x, y, {} as MouseEvent, editor)
+  }
   handleNodeEditPointerUp(ref(drag), editor)
   const [into, out] = editor.getNodeEditState()?.segments ?? []
   return [into.tangentEnd, out.tangentStart].map(({ x, y }) => [x + 0, y + 0])
@@ -61,7 +66,7 @@ describe('bending a point', () => {
       [12.5, 10, 2.5, 0]
     ]) {
       setup(8)
-      const [into, out] = bend(x, y)
+      const [into, out] = bend([x, y])
       // The handle toward the drag is whichever side faces it; the sideways drag faces the first.
       const toward = hy === 0 ? into : out
       const away = hy === 0 ? out : into
@@ -73,31 +78,66 @@ describe('bending a point', () => {
     editor = createEditor()
   })
 
-  test('a cursor within 8 screen pixels of the point takes the handles away', () => {
+  test('the bend starts 8 screen pixels from the press; a shorter drag leaves the handles', () => {
     setup(8)
-    expect(bend(10, 10.875)).toEqual([
-      [0, 0],
-      [0, 0]
+    expect(bend([10, 15])).toEqual([
+      [0, -5],
+      [0, 5]
     ])
-    editor.dispose()
-    setup(8)
-    expect(bend(10, 11)).toEqual([
+    expect(bend([10, 10.875])).toEqual([
+      [0, -5],
+      [0, 5]
+    ])
+    expect(bend([10, 11])).toEqual([
       [0, -1],
       [0, 1]
     ])
   })
 
+  test('once started, the handle follows the cursor back and snaps onto the point', () => {
+    setup(8)
+    expect(bend([13, 16], [10, 10.75])).toEqual([
+      [0, -1],
+      [0, 1]
+    ])
+    expect(bend([13, 16], [10, 10.25])).toEqual([
+      [0, 0],
+      [0, 0]
+    ])
+  })
+
   test('a drag of a few screen pixels bends, however far in at the zoom', () => {
     setup(32)
-    expect(bend(10, 10.25)).toEqual([
+    expect(bend([10, 10.25])).toEqual([
       [0, -0.5],
       [0, 0.5]
     ])
   })
 
+  test('moves that cancel out before the drag picks a side do not stop it', () => {
+    setup(32)
+    const started: { drag: DragState | null } = { drag: null }
+    handleNodeEditDown({ ctrlKey: true } as MouseEvent, 10, 10, editor, (d) => {
+      started.drag = d
+    })
+    const drag = started.drag
+    if (drag?.type !== 'bend-handle') throw new Error('expected a bend')
+    for (const [x, y] of [
+      [10.25, 10],
+      [10, 10.25],
+      [9.75, 9.75],
+      [10, 11],
+      [10, 11],
+      [10, 11]
+    ])
+      handleBendHandleMove(drag, x, y, {} as MouseEvent, editor)
+    handleNodeEditPointerUp(ref(drag), editor)
+    expect(editor.getNodeEditState()?.segments[1].tangentStart).toEqual({ x: 0, y: 1 })
+  })
+
   test('the handle lines up with the path’s other points', () => {
     setup(1)
-    expect(bend(13, 23)).toEqual([
+    expect(bend([13, 23])).toEqual([
       [-3, -10],
       [3, 10]
     ])

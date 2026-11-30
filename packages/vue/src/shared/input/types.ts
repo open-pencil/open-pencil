@@ -333,6 +333,8 @@ export interface DragBendHandle {
   /** Where the press was, which the drag counts its distance from. */
   pressX: number
   pressY: number
+  /** Whether the cursor has gone further from the press than a click does. */
+  moved: boolean
   lockedMode: 'symmetric' | 'independent' | null
   dragSamples: Vector[]
   targetSegmentIndex: number | null
