@@ -29,7 +29,7 @@ export interface ComponentTrip {
   /** Variants drawn with more or fewer layers than the kit's. */
   otherLayers: number
   code: CodeSmells
-  /** What differs first in the first variant that differs, as a reader would check it. */
+  /** What differs first in the first variant that differs, named after it, as a reader checks it. */
   first: string | null
 }
 
@@ -136,7 +136,10 @@ export async function roundTrip(kit: KitDefinition, graph: SceneGraph): Promise<
     const diffs: VariantDiff[] = variants.flatMap(({ variantId }) => {
       const original = graph.getNode(variantId)
       const rendered = byName.get(`${VARIANT_PREFIX}${variantId}`)
-      return original && rendered ? [compareVariant(graph, original, drawn, rendered)] : []
+      if (!original || !rendered) return []
+      const diff = compareVariant(graph, original, drawn, rendered)
+      // Named after the variant, as a set of many tells which one to look at.
+      return [{ ...diff, first: diff.first && `${original.name}: ${diff.first}` }]
     })
     report[name] = {
       variants: variants.length,
