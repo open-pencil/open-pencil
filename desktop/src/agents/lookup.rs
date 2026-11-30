@@ -179,25 +179,18 @@ fn lookup_with(
     }
 }
 
-/// Why the agents or their workspace could not be found, as the chat shows it.
+/// Why the agents could not be found, as the chat shows it.
 #[derive(Debug, thiserror::Error, serde_with::SerializeDisplay)]
 pub enum LookupError {
     #[error("Could not discover local agents.")]
     Discovering,
-    #[error("Could not find the app data folder: {0}")]
-    DataFolder(tauri::Error),
-    #[error("Could not create the agent workspace: {0}")]
-    Workspace(std::io::Error),
 }
 
 #[tauri::command]
 pub async fn agent_lookup() -> Result<AgentLookup, LookupError> {
     tauri::async_runtime::spawn_blocking(|| {
         // Outside the AppImage's own folders, so a found program runs as from a terminal.
-        let current = crate::system::env::host_env_overrides()
-            .remove("PATH")
-            .or_else(|| std::env::var("PATH").ok())
-            .unwrap_or_default();
+        let current = crate::system::env::host_path();
         let search_path = super::path::augment_path(&current, &super::path::candidate_dirs());
         let cwd = std::env::current_dir().unwrap_or_else(|_| Path::new("/").to_path_buf());
         lookup_with(
@@ -211,18 +204,12 @@ pub async fn agent_lookup() -> Result<AgentLookup, LookupError> {
     .map_err(|_| LookupError::Discovering)
 }
 
-/// The folder coding agents start in. Starting them in the home folder lets them read its
-/// project settings (Codex reads `.codex` there) and, sandboxed, write anywhere in it.
+/// The folder coding agents start in (`crate::host::agent_workspace_dir`).
 #[tauri::command]
-pub fn agent_workspace(app: tauri::AppHandle) -> Result<String, LookupError> {
-    use tauri::Manager;
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(LookupError::DataFolder)?
-        .join("agent-workspace");
-    std::fs::create_dir_all(&dir).map_err(LookupError::Workspace)?;
-    Ok(dir.to_string_lossy().into_owned())
+pub fn agent_workspace(app: tauri::AppHandle) -> Result<String, String> {
+    Ok(crate::host::agent_workspace_dir(&app)?
+        .to_string_lossy()
+        .into_owned())
 }
 
 #[cfg(test)]

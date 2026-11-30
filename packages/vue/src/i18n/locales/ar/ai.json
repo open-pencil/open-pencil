@@ -141,8 +141,6 @@
   "changePreviewMedium": "متوسط (480 px)",
   "changePreviewLarge": "كبير (960 px)",
   "unknownTool": "أداة غير معروفة",
-  "permissionRequestTitle": "طلب إذن",
-  "permissionRequest": "تطلب {tool} إذنًا.",
   "baseURLPlaceholder": "URL الأساسي (مثل http://localhost:11434/v1)",
   "modelIDPlaceholder": "معرّف النموذج (مثل llama-3.3-70b)",
   "provider": "مزوّد الذكاء الاصطناعي",

@@ -141,8 +141,6 @@
   "changePreviewMedium": "中（480 像素）",
   "changePreviewLarge": "大（960 像素）",
   "unknownTool": "未知工具",
-  "permissionRequestTitle": "权限请求",
-  "permissionRequest": "{tool} 正在请求权限。",
   "baseURLPlaceholder": "基础 URL（例如 http://localhost:11434/v1）",
   "modelIDPlaceholder": "模型 ID（例如 llama-3.3-70b）",
   "provider": "AI 提供商",

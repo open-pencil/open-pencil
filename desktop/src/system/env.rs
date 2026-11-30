@@ -88,11 +88,34 @@ pub fn use_host_env(command: &mut Command) -> &mut Command {
     command
 }
 
-/// `host_env_overrides` for the programs the webview starts through the shell plugin, which can
-/// only set a variable, so one to be removed comes as an empty value.
-#[tauri::command]
-pub fn host_process_env() -> HashMap<String, String> {
+/// The app's whole environment as a host program gets it, `host_env_overrides` applied, for a
+/// command that can only set variables, such as the shell plugin's, after `env_clear`.
+pub fn host_env() -> Vec<(OsString, OsString)> {
+    with_overrides(std::env::vars_os(), &host_env_overrides())
+}
+
+/// The `PATH` a host program searches, outside the AppImage's own folders.
+pub fn host_path() -> String {
     host_env_overrides()
+        .remove("PATH")
+        .or_else(|| std::env::var("PATH").ok())
+        .unwrap_or_default()
+}
+
+/// `vars` with each overridden variable changed, and dropped when its override is empty.
+fn with_overrides(
+    vars: impl IntoIterator<Item = (OsString, OsString)>,
+    overrides: &HashMap<String, String>,
+) -> Vec<(OsString, OsString)> {
+    vars.into_iter()
+        .filter_map(
+            |(name, value)| match name.to_str().and_then(|key| overrides.get(key)) {
+                Some(changed) if changed.is_empty() => None,
+                Some(changed) => Some((name, OsString::from(changed))),
+                None => Some((name, value)),
+            },
+        )
+        .collect()
 }
 
 #[cfg(test)]
@@ -136,6 +159,26 @@ mod tests {
         ]);
         assert_eq!(changed["GIO_MODULE_DIR"], "");
         assert_eq!(changed["APPDIR"], "");
+    }
+
+    #[test]
+    fn gives_a_host_program_the_app_environment_without_the_mount() {
+        let vars = [
+            ("HOME", "/home/me"),
+            ("PATH", "/tmp/.mount_OpenPe1234/usr/bin:/usr/bin"),
+            ("APPDIR", MOUNT),
+        ];
+        let env = with_overrides(
+            vars.map(|(name, value)| (OsString::from(name), OsString::from(value))),
+            &overrides(&vars),
+        );
+        assert_eq!(
+            env,
+            [
+                (OsString::from("HOME"), OsString::from("/home/me")),
+                (OsString::from("PATH"), OsString::from("/usr/bin")),
+            ]
+        );
     }
 
     #[test]
