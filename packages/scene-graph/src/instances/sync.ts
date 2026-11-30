@@ -19,7 +19,8 @@ import type { SceneNode } from '../types'
 import {
   resolvedNumericBindings,
   resolvedRunBindings,
-  resolvesToNumber
+  resolvesToNumber,
+  resolvedValueBindings
 } from '../variables/bindings'
 import {
   applyBoundPaintColorsIn,
@@ -165,6 +166,7 @@ export function updateSyncedProps(
   kept: (field: string) => boolean = () => false
 ): void {
   resolveBoundNumbersInPlace(graph, target, updates, kept)
+  resolveBoundValuesInPlace(graph, target, updates, kept)
   if (updates.fills || updates.strokes || updates.boundVariables) {
     applySyncedModes(graph, target, updates)
     keepCopyBoundPaints(graph, target, updates)
@@ -252,6 +254,26 @@ function resolveBoundNumbersInPlace(
   applySyncedModes(graph, target, updates)
   const resolved = resolvedNumericBindings(graph, { ...target, ...updates }, styles)
   Object.assign(updates, pick(resolved, synced as (keyof SceneNode)[]))
+}
+
+/**
+ * Bound text and visibility the sync writes take the value they resolve to where the copy sits,
+ * as bound numbers do, rather than the one the component holds in its own mode.
+ */
+function resolveBoundValuesInPlace(
+  graph: SceneGraph,
+  target: SceneNode,
+  updates: Partial<SceneNode>,
+  kept: (field: string) => boolean
+): void {
+  const bound = updates.boundVariables ?? target.boundVariables
+  const synced = (['text', 'visible'] as const).filter(
+    (field) => updates[field] !== undefined && bound[field] && !kept(field)
+  )
+  if (synced.length === 0) return
+  applySyncedModes(graph, target, updates)
+  const resolved = resolvedValueBindings(graph, { ...target, ...updates })
+  Object.assign(updates, pick(resolved, synced))
 }
 
 function changedBindings(before: Record<string, string>, after: Record<string, string>): string[] {
