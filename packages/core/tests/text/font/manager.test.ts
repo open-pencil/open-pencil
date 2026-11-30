@@ -495,3 +495,36 @@ test('keeps a file an earlier page replaced as a subset once a later page pushes
     arabic.byteLength
   )
 })
+
+test('keeps a file an earlier page replaced as a subset once a later page declares it one', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Declared Again'
+  const latin = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const arabic = await Bun.file(
+    join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')
+  ).arrayBuffer()
+  await manager.markLoaded(family, 'Regular', arabic)
+  await manager.markLoaded(family, 'Regular', latin)
+  // A later page splits the face into both, its Latin file first.
+  await manager.markLoaded(family, 'Regular', latin.slice(0))
+  await manager.addFaceShard(family, 'Regular', arabic.slice(0), 1)
+  await manager.loadFont(family, 'Medium')
+  expect(manager.shardData(family, 'Medium').map((file) => file.byteLength)).toContain(
+    arabic.byteLength
+  )
+})
+
+test('gives a pushed-behind file to a weight drawn from an equal copy of the new one', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Equal Copy'
+  const variable = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const fixed = await Bun.file(join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')).arrayBuffer()
+  await manager.markLoaded(family, 'Regular', variable)
+  expect(await manager.loadFont(family, 'Medium')).toBe(variable)
+  await manager.markLoaded(family, 'Regular', fixed)
+  // A page whose first rule is the variable file, loaded after the other.
+  await manager.markLoadedAhead(family, 'Regular', variable.slice(0), 1)
+  expect(manager.shardData(family, 'Medium').map((file) => file.byteLength)).toContain(
+    fixed.byteLength
+  )
+})
