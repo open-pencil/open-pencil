@@ -13,8 +13,12 @@ import {
 } from '@open-pencil/kiwi/schema-runtime'
 
 import { readFigArchiveParts, streamFigArchive, type FigImageEntry } from '../archive'
-import { createResourceResolver } from '../document/resource-reference'
-import { isModeledVariableType, variableCollectionId } from '../document/variables'
+import { createResourceResolver, duplicateResourceIds } from '../document/resource-reference'
+import {
+  collectionModeIds,
+  isModeledVariableType,
+  variableCollectionId
+} from '../document/variables'
 import { mapBlobIndices } from '../node-change/blobs'
 import { guidKey } from './entry'
 import { mergeRecords, type FigRecordPatch } from './merge'
@@ -56,6 +60,11 @@ export interface FigArchiveRecordInfo {
    * not model; a save writes them back as they are.
    */
   unreadVariables: FigUnreadVariable[]
+  /**
+   * Styles, variables, and collections past the first of a library key and version, which the
+   * document makes its own on opening (`duplicateResourceIds`). Remove in 0.19.
+   */
+  duplicateResources: string[]
   /**
    * The slot content frames the file keeps and the records below them, for a save that writes
    * an instance's slot assignment without the layers to show its content.
@@ -123,7 +132,8 @@ export function figArchiveRecordInfo(archive: {
     imageHashes: [...archive.imageHashes],
     documentId: guidKey(archive.records.find((record) => record.type === 'DOCUMENT')?.guid) ?? null,
     slotContent: withCitedBlobs(archive.slotContent, archive.blobs),
-    unreadVariables: unreadVariables(archive.resources)
+    unreadVariables: unreadVariables(archive.resources),
+    duplicateResources: duplicateResourceIds(archive.records)
   }
 }
 
@@ -148,12 +158,13 @@ function withCitedBlobs(
 
 function unreadVariables(resources: readonly NodeChange[]): FigUnreadVariable[] {
   const resolve = createResourceResolver(resources)
+  const modesOf = collectionModeIds(resources)
   return resources
     .filter(
       (record) => record.type === 'VARIABLE' && !isModeledVariableType(record.variableResolvedType)
     )
     .map((record) => {
-      const collectionId = variableCollectionId(record, resolve)
+      const collectionId = variableCollectionId(record, resolve, modesOf)
       return collectionId ? { record, collectionId } : { record }
     })
 }

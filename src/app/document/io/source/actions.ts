@@ -1,7 +1,11 @@
 import { createEventHook } from '@vueuse/core'
 
 import type { Editor, EditorState } from '@open-pencil/core'
-import { exportFigFile, exportFigFileStream } from '@open-pencil/core/io/formats/fig'
+import {
+  exportFigFile,
+  exportFigFileStream,
+  madeDuplicateResourcesLocal
+} from '@open-pencil/core/io/formats/fig'
 
 import { createAutosave } from '@/app/document/autosave'
 import { createDocumentChanges } from '@/app/document/io/changes'
@@ -181,6 +185,16 @@ export function createDocumentSourceActions({
     setSavedVersion(changes.revision())
   }
 
+  /**
+   * Marks a document just opened as saved, unless opening repaired it, as a file OpenPencil 0.17
+   * saved with a library resource pasted twice: that repair is a change the file does not have
+   * yet, which an autosave or the next save writes. Remove the repair check in 0.19.
+   */
+  function markDocumentOpened() {
+    markDocumentSaved()
+    if (madeDuplicateResourcesLocal(editor.graph)) changes.markChanged()
+  }
+
   // Only names the person gives; a save's provisional name and the room's own are no rename.
   const renamed = createEventHook<string>()
 
@@ -207,7 +221,7 @@ export function createDocumentSourceActions({
     setFilePath(isFig ? (path ?? null) : null)
     setDownloadName(figDownloadName(fileName, sourceFormat))
     setSourceIdentity({ handle: handle ?? null, path: path ?? null })
-    markDocumentSaved()
+    markDocumentOpened()
     void recovery.markProtectedVersion(changes.revision())
     trackDocumentFormat('document_opened', sourceFormat)
     if (isFig && (handle || path)) {
@@ -225,7 +239,7 @@ export function createDocumentSourceActions({
     setStorageBinding(binding)
     state.documentName = documentName
     state.autosaveEnabled = true
-    markDocumentSaved()
+    markDocumentOpened()
     void recovery.markProtectedVersion(changes.revision())
   }
 

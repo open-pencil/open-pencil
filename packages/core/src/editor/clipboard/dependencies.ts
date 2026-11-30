@@ -1,4 +1,5 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { matchLibraryResources } from '@open-pencil/scene-graph/transfer'
 
 import type { EditorContext } from '#core/editor/types'
 
@@ -57,11 +58,16 @@ export function importClipboardDependencies(
       styleSnapshots: []
     }
   }
-  const styleIds = new Map<string, string>()
+  // A library style or variable the document already holds is the one the copy's layers take.
+  const reuse = matchLibraryResources(ctx.graph, {
+    ...snapshot.variableDependencies,
+    styles: snapshot.styleDefinitions
+  })
+  const styleIds = new Map(reuse.styles)
   const styleSnapshots: SceneNode[] = []
   for (const definition of snapshot.styleDefinitions) {
     const sourceStyleId = definition.source.id
-    if (!sourceStyleId) continue
+    if (!sourceStyleId || styleIds.has(sourceStyleId)) continue
     const pastedStyleId = crypto.randomUUID()
     let pasted: SceneNode | undefined
     ctx.graph.preserveSourceMetadataDuring(() => {
@@ -77,7 +83,7 @@ export function importClipboardDependencies(
     styleIds.set(sourceStyleId, pastedStyleId)
     styleSnapshots.push(structuredClone(pasted))
   }
-  const variables = importClipboardVariables(ctx.graph, snapshot.variableDependencies)
+  const variables = importClipboardVariables(ctx.graph, snapshot.variableDependencies, reuse)
   function remap(node: ClipboardSnapshot['nodes'][number]) {
     remapClipboardVariableBindings(
       node,
