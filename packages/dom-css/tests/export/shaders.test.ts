@@ -5,7 +5,11 @@ import { sceneNodeToDesignDocument } from '#dom-css/export/projection'
 import { sceneNodesToTailwindJSXWithLayers } from '#dom-css/export/tailwind-jsx'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { createShaderPaint, withShaderPaints } from '@open-pencil/scene-graph/shaders'
+import {
+  createShaderEffect,
+  createShaderPaint,
+  withShaderPaints
+} from '@open-pencil/scene-graph/shaders'
 
 const PRESET = {
   components: [{ type: 'Aurora', props: { colorA: '#ff3300', speed: 2 } }, { type: 'FilmGrain' }]
@@ -62,5 +66,46 @@ describe('shader fills in DOM exports', () => {
     const html = serializeHTML(sceneNodeToDesignDocument(graph, id))
 
     expect(html).toContain('<img src="data:image/jpeg;base64,')
+  })
+})
+
+/** A card with a label, drawn through a Shader effect whose frame is saved. */
+function shaderEffectCard() {
+  const graph = new SceneGraph()
+  const { effect, shader } = createShaderEffect({ components: [{ type: 'WaveDistortion' }] })
+  graph.images.set(shader.image, FRAME)
+  const card = graph.createNode('FRAME', graph.getPages()[0].id, {
+    name: 'Card',
+    width: 200,
+    height: 120,
+    opacity: 0.5,
+    fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+    effects: [effect]
+  })
+  graph.updateNode(card.id, { pluginData: withShaderPaints(card, [], [shader], [effect]) })
+  graph.createNode('TEXT', card.id, { name: 'Label', text: 'Hello' })
+  return { graph, id: card.id }
+}
+
+describe('Shader effects in DOM exports', () => {
+  test('static HTML shows the frame the effect drew in place of the layer', () => {
+    const { graph, id } = shaderEffectCard()
+    const html = serializeHTML(sceneNodeToDesignDocument(graph, id))
+
+    expect(html).toMatch(/^<img [^>]*src="data:image\/png;base64,[^"]+"/)
+    expect(html).toContain('opacity: 0.5')
+    expect(html).toContain('width: 200px')
+    expect(html).not.toContain('Hello')
+    expect(html).not.toContain('background')
+  })
+
+  test('Tailwind JSX shows the frame too, since the shaders library draws over no content', () => {
+    const { graph, id } = shaderEffectCard()
+    const { code, layerIds } = sceneNodesToTailwindJSXWithLayers(graph, [id])
+
+    expect(code).toContain('<img')
+    expect(code).toContain('data:image/png')
+    expect(code).not.toContain('Hello')
+    expect(layerIds).toEqual([id])
   })
 })

@@ -114,3 +114,11 @@ function addConstrainedPlacement(
     }
   }
 }
+
+/** What a box draws itself, which a layer drawn as an image or an SVG draws instead. */
+const BOX_PAINT = /^(background|border|box-shadow|outline|filter)/
+
+/** `style` without what the box draws: where the box is, its size, opacity, and transform. */
+export function boxPlacement(style: DesignStyleDeclaration): DesignStyleDeclaration {
+  return Object.fromEntries(Object.entries(style).filter(([property]) => !BOX_PAINT.test(property)))
+}

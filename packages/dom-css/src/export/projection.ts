@@ -25,7 +25,8 @@ import {
   strokeShadows,
   type FieldCSS
 } from './paint-style'
-import { addPositioning, constraintSizes, placement } from './position'
+import { addPositioning, boxPlacement, constraintSizes, placement } from './position'
+import { layerShader, withShaderEffectFrame } from './shaders'
 import {
   addFlexGap,
   addOverlapMargin,
@@ -76,9 +77,6 @@ export interface CanvasMetrics {
 
 /** Layers whose shape only paths describe, which CSS boxes cannot draw. */
 const VECTOR_SHAPES = new Set<SceneNode['type']>(['VECTOR', 'BOOLEAN_OPERATION', 'STAR', 'POLYGON'])
-
-/** What a box draws itself, which the SVG of a vector layer draws instead. */
-const BOX_PAINT = /^(background|border|box-shadow|outline|filter)/
 
 const px = (value: number) => `${value}px`
 
@@ -189,19 +187,6 @@ function addCornerRadii(style: DesignStyleDeclaration, node: SceneNode, css: Fie
   }
 
   if (node.cornerRadius > 0) style['border-radius'] = css('cornerRadius', px(node.cornerRadius))
-}
-
-/**
- * The shader a layer's fill draws, which the projection keeps as the shader rather than the
- * image of its still frame: the shader of its first fill, as the projection reads one fill.
- */
-function layerShader(graph: SceneGraph, node: SceneNode): DesignElement['shader'] {
-  const fill = node.fills.at(0)
-  const shader = fill?.visible ? shaderOfPaint(node, fill) : null
-  if (!shader) return undefined
-  const bytes = graph.images.get(shader.image)
-  const frame = bytes ? imageDataURL(bytes) : undefined
-  return { preset: shader.preset, frame }
 }
 
 const POSITIONED = new Set(['relative', 'absolute', 'fixed', 'sticky'])
@@ -435,13 +420,10 @@ function vectorDesignNode(
 ): DesignElement | null {
   const drawn = context.vectorElement?.(context.graph, node)
   if (!drawn) return null
-  const placement = Object.fromEntries(
-    Object.entries(style).filter(([property]) => !BOX_PAINT.test(property))
-  )
   return {
     ...drawn,
     attrs: { ...drawn.attrs, ...attrs },
-    inlineStyle: { ...drawn.inlineStyle, ...placement },
+    inlineStyle: { ...drawn.inlineStyle, ...boxPlacement(style) },
     sourceSceneNodeId: node.id,
     sourceSceneNode: node
   }
@@ -454,6 +436,15 @@ function sceneNodeToDesignNode(
   root: boolean
 ): DesignNode | null {
   if ((!node.visible && !context.shown?.has(node.id)) || node.internalOnly) return null
+  return withShaderEffectFrame(context.graph, node, layerDesignNode(context, node, inherited, root))
+}
+
+function layerDesignNode(
+  context: ProjectionContext,
+  node: SceneNode,
+  inherited: CSSModes,
+  root: boolean
+): DesignNode | null {
   const { graph, includeSourceIds, tokens, canvasMetrics: metrics } = context
   // A root its host places is projected alone, as a page's top-level layer is.
   const placed = (!root || context.placeRoots) && node.parentId
