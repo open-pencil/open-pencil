@@ -2,14 +2,11 @@ import { Buffer } from 'node:buffer'
 
 import type { Page } from '@playwright/test'
 
-interface BlockSize {
-  width: number
-  height: number
-}
+import type { Size } from '@open-pencil/scene-graph/primitives'
 
 export function contrastingBlocksPNG(
   page: Page,
-  block: BlockSize = { width: 4, height: 6 }
+  block: Size = { width: 4, height: 6 }
 ): Promise<number[]> {
   return page.evaluate(async ({ width, height }) => {
     const blocks = ['#e01b24', '#2ec27e', '#1c71d8', '#f6d32d', '#ffffff', '#000000']
