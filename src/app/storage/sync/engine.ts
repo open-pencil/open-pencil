@@ -147,15 +147,16 @@ async function pumpOnce(): Promise<void> {
     return
   }
 
-  setSyncUI('syncing')
   const now = Date.now()
   // Single-flight globally for simplicity (large figs)
   const job = jobs.find((j) => j.nextAttemptAt <= now)
   if (!job) {
+    // Nothing is due, so the state stays as the last job left it, such as a save waiting in Trash.
     const delay = nextSyncWakeDelay(jobs, now)
     if (delay != null) scheduleWake(delay)
     return
   }
+  setSyncUI('syncing')
 
   try {
     await runJob(job)
@@ -302,13 +303,13 @@ export async function kickSyncEngine(): Promise<void> {
   } finally {
     pumping = false
   }
-  // A job enqueued mid-pump can slip past the loop's exit check while its
-  // kick was swallowed by the pumping guard — re-wake if work is already due.
+  // A wake or an enqueue's kick can land mid-pump and be swallowed by the pumping guard, so wake
+  // for the queue's next deadline: soon for work already due, later for work on backoff.
   // (Skip offline — pumpOnce owns those wakes — and errors, which keep their
   // 5s backoff; re-waking would clobber it into a tight retry loop.)
   if (pumpFailed || !isOnline()) return
-  const jobs = await getOutbox().list()
-  if (jobs.some((job) => job.nextAttemptAt <= Date.now())) scheduleWake(250)
+  const delay = nextSyncWakeDelay(await getOutbox().list())
+  if (delay != null) scheduleWake(delay)
 }
 
 export async function enqueuePutCanvas(canvasId: string, revision: number): Promise<void> {

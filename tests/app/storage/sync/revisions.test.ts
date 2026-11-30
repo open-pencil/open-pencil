@@ -19,6 +19,7 @@ import {
   replaceStoredVersion,
   resetOutboxForTests,
   resumeStorageSync,
+  syncUIState,
   takeStoredVersion
 } from '@/app/storage/sync'
 
@@ -192,6 +193,9 @@ describe('storage revisions', () => {
   test('waits for a file in Trash to be restored, then saves it on a retry', async () => {
     provider.trashed.add('canvas-1')
     await save('canvas-1', [1])
+    // A later pump with nothing due leaves the failure showing.
+    await kickSyncEngine()
+    expect(syncUIState.value).toBe('error')
     await save('canvas-2', [5])
 
     expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'trashed' })
