@@ -124,3 +124,40 @@ describe('host hooks on the pen', () => {
     expect(editor.state.penState?.vertices.at(-1)).toMatchObject({ x: 300, y: 40 })
   })
 })
+
+// Figma puts a drawn layer into the frame under its first point, wherever the path goes after.
+describe('where a pen path goes', () => {
+  test('into the frame under its first point, even when it leaves the frame', () => {
+    setup()
+    const page = editor.state.currentPageId
+    const frame = editor.graph.createNode('FRAME', page, {
+      x: 100,
+      y: 100,
+      width: 200,
+      height: 200
+    })
+    click(150, 150)
+    click(400, 160)
+    editor.penCommit(false)
+    const [path] = editor.graph.getChildren(frame.id)
+    expect(path?.type).toBe('VECTOR')
+    expect([path?.x, path?.y]).toEqual([50, 50])
+    expect(editor.graph.getChildren(page).map((node) => node.id)).toEqual([frame.id])
+  })
+
+  test('onto the page when it starts outside every frame', () => {
+    setup()
+    const page = editor.state.currentPageId
+    const frame = editor.graph.createNode('FRAME', page, {
+      x: 100,
+      y: 100,
+      width: 200,
+      height: 200
+    })
+    click(20, 20)
+    click(150, 150)
+    editor.penCommit(false)
+    expect(editor.graph.getChildren(frame.id)).toHaveLength(0)
+    expect(editor.graph.getChildren(page).map((node) => node.type)).toEqual(['FRAME', 'VECTOR'])
+  })
+})

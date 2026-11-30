@@ -29,7 +29,7 @@ Las pestañas Diseño, Código, IA y Revisar se adaptan a la selección:
 - **Disposición:** controles de la disposición automática.
 - **Exportación:** escala, PNG/JPG/WEBP/SVG y vista previa.
 - **Código:** Design JSX y Tailwind JSX de la selección, con edición bidireccional en vivo de Design JSX que actualiza tu código a medida que cambian las capas; el elemento bajo el cursor resalta su capa en el lienzo y los problemas de diseño se subrayan en la propiedad que los causa.
-- **Revisar:** revisión de diseño en vivo de la página o la selección (bajo contraste, áreas táctiles pequeñas, colores sin variable, espaciados fuera de escala), con marcadores de problemas en el lienzo y enlace a variables con un clic ([Revisar diseños](/user-guide/checking-designs)).
+- **Revisar:** revisión de diseño en vivo de la página o la selección (bajo contraste, áreas táctiles pequeñas, colores sin variable, espaciados fuera de escala), con marcadores de problemas en el lienzo y enlace a variables con un clic ([Revisar diseños](/es/user-guide/checking-designs)).
 
 ## Renderizado
 
@@ -42,6 +42,7 @@ OpenPencil usa Skia mediante CanvasKit WASM, el mismo motor gráfico de Figma:
 - exclusión de objetos fuera de la vista y reutilización de herramientas de pintura;
 - guías de ajuste que tienen en cuenta la rotación;
 - reglas con el rango de la selección;
+- un minimapa de la página en la esquina del lienzo, dibujado con miniaturas de capas en caché;
 - resaltado que sigue la geometría real.
 
 ## Deshacer y rehacer
@@ -65,13 +66,13 @@ openpencil export design.fig -f jsx --style tailwind
 
 ## Chat con AI
 
-<kbd>⌘</kbd><kbd>J</kbd> abre el asistente. Más de 90 herramientas crean formas, modifican estilos y disposiciones, trabajan con componentes y variables, ejecutan operaciones booleanas, analizan variables de diseño y exportan recursos. Admite Anthropic, OpenAI, Google AI, OpenRouter y extremos compatibles.
+<kbd>⌘</kbd><kbd>J</kbd> abre el asistente. Más de 100 herramientas crean formas, modifican estilos y disposiciones, trabajan con componentes y variables, ejecutan operaciones booleanas, analizan variables de diseño y exportan recursos. Admite Anthropic, OpenAI, Google AI, OpenRouter y extremos compatibles. Un conjunto básico de herramientas está activado por defecto; activa el resto en **Ajustes → Acceso a herramientas**.
 
 Las llamadas a herramientas aparecen en una cronología plegable. Para verificar visualmente los cambios, el asistente renderiza el resultado y lo compara con la solicitud. Todas las modificaciones realizadas por AI se pueden deshacer.
 
 ## Servidor MCP
 
-Claude Code, Cursor, Windsurf y otros clientes MCP pueden leer y modificar archivos `.fig` con más de 90 herramientas. Están disponibles stdio y HTTP.
+Claude Code, Cursor, Windsurf y otros clientes MCP se conectan a la aplicación abierta para leer y modificar el documento con más de 100 herramientas. Están disponibles stdio y HTTP. Para trabajar con archivos `.fig` sin la aplicación, usa la [CLI](/es/developers/cli/inspecting).
 
 ```sh
 npm install -g @open-pencil/mcp
@@ -98,9 +99,9 @@ La colaboración funciona directamente entre participantes mediante WebRTC y no 
 
 ## Escritorio y web
 
-**Escritorio:** Tauri v2, unos 7 MB, para macOS, Windows y Linux, con menús nativos, uso sin conexión y guardado automático.
+**Escritorio:** Tauri v2, con instaladores de unos 20 MB (la AppImage de Linux incluye más componentes y ocupa más), para macOS, Windows y Linux, con menús nativos, uso sin conexión y guardado automático.
 
-**Web:** [app.openpencil.dev](https://app.openpencil.dev), instalable como PWA y adaptado a pantallas táctiles.
+**Web:** [cloud.openpencil.dev](https://cloud.openpencil.dev), instalable como PWA y adaptado a pantallas táctiles.
 
 ## Carga alternativa desde Google Fonts
 

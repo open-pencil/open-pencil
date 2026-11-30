@@ -37,14 +37,17 @@ openpencil fonts --document-id tab-123 --page-id 0:1
 
 File mode checks all document pages using the CLI host's available fonts without downloading online fonts. Live mode reports the targeted app document/page, whose loaded fonts may differ from the CLI host. Faces are reported as `available`, `substituted`, or `unresolved`; JSON output includes `faithful`, `faces`, and `issues`.
 
+Commands that read a document file draw with the fonts installed on the machine, as the desktop app does, before bundled and online fonts: the system and user font folders on macOS, Windows, and Linux (`~/.fonts` and the `fonts` folder of each XDG data directory). Set `OPENPENCIL_FONT_DIRS` to a list of folders, separated as in `PATH`, to read fonts from those instead, or to an empty value to read none, so a CI export does not depend on the machine's fonts. Faces are matched by name, then by the weight and slant the font itself declares.
+
 Use [export font policies](./exporting#font-substitution-policy) to warn about or reject substitutions during file-backed raster and PDF exports.
 
 ## Node Tree
 
-Print the full node hierarchy:
+Print the node hierarchy of a page:
 
 ```sh
 openpencil tree design.fig
+openpencil tree design.fig --depth 2   # top-level layers and their children
 ```
 
 ```
@@ -147,7 +150,7 @@ List all pages in the document:
 openpencil pages design.fig
 ```
 
-Commands that work on one page — `tree`, `find`, `query`, `analyze overlaps`, `export`, `eval`, `tool call`, and the `diff` commands that compare layers — take it as `--page` with its name or `--page-id` with its ID from `openpencil pages`, but not both. Both mean the same with a file and with the running app:
+Commands that work on one page — `tree`, `find`, `query`, the `analyze` commands, `export`, `eval`, `tool call`, and the `diff` commands that compare layers — take it as `--page` with its name or `--page-id` with its ID from `openpencil pages`, but not both. Without either, they work on the page a file opens on, its first, or the app's current page; `export` takes the first page in both, so the same command exports the same page from a file and from the running app. `tree`, `find`, `query`, `node`, `pages`, and `analyze` run the same tools as MCP, and their `--json` output is the tool's result:
 
 ```sh
 openpencil tree design.fig --page "Components"
@@ -194,5 +197,5 @@ Use `--json` for machine-readable output; each message carries its `fix` and `su
 All commands support `--json` for machine-readable output — pipe into `jq`, feed to CI scripts, or process with other tools:
 
 ```sh
-openpencil tree design.fig --json | jq '.[] | .name'
+openpencil tree design.fig --json | jq '.children[] | .name'
 ```

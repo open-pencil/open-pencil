@@ -1,4 +1,4 @@
-import { focusStyles } from '../focus/styles'
+import { focusStyles } from '@open-pencil/theme'
 
 /** The metrics dashboard: a bar like Cloud's console, then cards on a grid. */
 export const metricsDashboardTheme = {
@@ -42,19 +42,6 @@ export const metricsTileTheme = {
     detail: 'flex flex-wrap items-center gap-x-1 text-2xs text-muted tabular-nums',
     change: 'font-medium data-[direction=up]:text-success data-[direction=down]:text-error',
     trend: 'mt-2 h-8'
-  }
-} as const
-
-/** Recent sign-ups, drawn like the Cloud console's lists. */
-export const metricsWaitlistTheme = {
-  slots: {
-    list: 'flex flex-col',
-    row: 'flex min-h-9 items-center gap-3 border-b border-border py-1.5 text-xs last:border-b-0',
-    domain: 'min-w-0 flex-1 truncate font-medium',
-    time: 'shrink-0 text-2xs text-muted tabular-nums',
-    more: 'mt-2',
-    status:
-      'shrink-0 rounded px-1.5 py-px text-3xs font-medium data-[confirmed=false]:bg-panel-field data-[confirmed=false]:text-muted data-[confirmed=true]:bg-success/10 data-[confirmed=true]:text-success'
   }
 } as const
 

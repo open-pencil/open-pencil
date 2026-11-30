@@ -22,6 +22,9 @@ import {
   type BoundsEntry
 } from './helpers'
 import {
+  VALID_OVERLAP_CATEGORIES,
+  VALID_OVERLAP_SCOPES,
+  VALID_OVERLAP_SEVERITIES,
   parseOverlapCategories as parseCategoryFilter,
   parseOverlapScope as toScope,
   parseOverlapSeverity as parseSeverity
@@ -330,6 +333,10 @@ export function computeOverlaps(
   }
 }
 
+/** A comma-separated list of overlap categories, as a pattern JSON Schema can state too. */
+const CATEGORY = `(?:${VALID_OVERLAP_CATEGORIES.join('|')})`
+const CATEGORY_LIST = new RegExp(`^\\s*${CATEGORY}(?:\\s*,\\s*${CATEGORY})*\\s*$`)
+
 export const analyzeOverlaps = defineTool({
   name: 'analyze_overlaps',
   description:
@@ -338,36 +345,40 @@ export const analyzeOverlaps = defineTool({
   exposure: { webmcp: false },
   input: v.strictObject({
     scope: v.optional(
-      v.pipe(
-        v.picklist(['all', 'same-parent', 'cross-parent', 'top-level', 'inside-parent']),
-        v.description('Which pairs to inspect')
-      ),
+      v.pipe(v.picklist(VALID_OVERLAP_SCOPES), v.description('Which pairs to inspect')),
       'all'
     ),
     category: v.optional(
       v.pipe(
         v.string(),
+        v.regex(
+          CATEGORY_LIST,
+          `Use one or more of ${VALID_OVERLAP_CATEGORIES.join(', ')}, separated by commas`
+        ),
         v.description(
           'Comma-separated categories: sibling-overlap, parent-overflow, overlay (default: all)'
         )
       )
     ),
     severity: v.optional(
-      v.pipe(
-        v.picklist(['critical', 'major', 'minor', 'info']),
-        v.description('Minimum severity to include')
-      ),
+      v.pipe(v.picklist(VALID_OVERLAP_SEVERITIES), v.description('Minimum severity to include')),
       'info'
     ),
     min_area: v.optional(
       toolNumber(
-        v.pipe(v.number(), v.description('Minimum overlap area in square pixels (default: 0)'))
+        v.pipe(
+          v.number(),
+          v.minValue(0),
+          v.description('Minimum overlap area in square pixels (default: 0)')
+        )
       )
     ),
     min_ratio: v.optional(
       toolNumber(
         v.pipe(
           v.number(),
+          v.minValue(0),
+          v.maxValue(1),
           v.description('Minimum overlap ratio relative to the smaller node, 0.0–1.0 (default: 0)')
         )
       )
@@ -397,7 +408,12 @@ export const analyzeOverlaps = defineTool({
     ),
     limit: v.optional(
       toolNumber(
-        v.pipe(v.number(), v.description('Maximum overlap findings to return (default: 100)'))
+        v.pipe(
+          v.number(),
+          v.integer(),
+          v.minValue(1),
+          v.description('Maximum overlap findings to return (default: 100)')
+        )
       ),
       100
     )

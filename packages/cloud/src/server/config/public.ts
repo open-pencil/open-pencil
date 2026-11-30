@@ -63,7 +63,10 @@ export function cloudDiscoveryFromConfig(config: CloudServerConfig): CloudDiscov
     capabilities: {
       documents: true,
       workspaces: true,
-      collaboration: true
+      collaboration: true,
+      embedding: config.embeddingEnabled,
+      apps: config.oauthEnabled,
+      agents: config.agentPairing
     },
     listing: config.listingMinimumEditorVersion
       ? { minimumEditorVersion: config.listingMinimumEditorVersion }

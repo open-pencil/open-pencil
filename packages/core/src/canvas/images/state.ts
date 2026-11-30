@@ -1,7 +1,10 @@
-import type { Image, Surface } from '@open-pencil/canvaskit'
+import type { Canvas, Image, Surface } from '@open-pencil/canvaskit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 
+import type { ResourceCache } from '#core/cache/resource'
+
+import type { SourceScan } from './baked'
 import { createImageCache } from './cache'
 import { ImagePreviewCache } from './previews'
 import { EVERY_DETAIL, type SamplingDetailRange } from './sampling'
@@ -9,6 +12,26 @@ import { EVERY_DETAIL, type SamplingDetailRange } from './sampling'
 /** A raster export drawn finer than its pixels, and where world space lands on those pixels. */
 export interface SupersampledOutput {
   readonly outputFromWorld: Mat3
+}
+
+export interface ExportTarget {
+  readonly canvas: Canvas
+  readonly rasterPixelsPerDeviceUnit: number
+}
+
+export interface ExportSource {
+  readonly width: number
+  readonly height: number
+  readonly bakesExactly: boolean
+  distinctColors: number | null
+}
+
+export interface ExportImages {
+  readonly adjusted: ResourceCache<string, Image>
+  readonly unbakeable: Set<string>
+  readonly sources: Map<string, ExportSource>
+  readonly scans: ResourceCache<string, SourceScan>
+  target: ExportTarget | null
 }
 
 /** The images a renderer holds decoded, live, or as previews, and what they were drawn for. */
@@ -36,7 +59,9 @@ export interface RendererImages {
   readonly fillUsers: Map<string, Set<string>>
   /** Images whose sharper preview has decoded since the last frame. */
   readonly decodedPreviewHashes: Set<string>
+  readonly decodedPreviewKeys: Set<string>
   supersampledOutput: SupersampledOutput | null
+  exporting: ExportImages | null
   laidOutByShader: boolean
   samplingDetail: SamplingDetailRange
 }
@@ -48,15 +73,18 @@ export function createRendererImages(): RendererImages {
     memoryGraph: null,
     memoryPage: null,
     onPreviewReady: null,
-    previews: new ImagePreviewCache((hash) => {
+    previews: new ImagePreviewCache((hash, key) => {
       images.decodedPreviewHashes.add(hash)
+      images.decodedPreviewKeys.add(key)
       images.onPreviewReady?.(hash)
     }),
     detailScale: 1,
     previewsDrawn: false,
     fillUsers: new Map(),
     decodedPreviewHashes: new Set(),
+    decodedPreviewKeys: new Set(),
     supersampledOutput: null,
+    exporting: null,
     laidOutByShader: false,
     samplingDetail: EVERY_DETAIL
   }

@@ -1,8 +1,11 @@
-import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 
 import {
+  changeStaysWithinLayer,
   nodeRequiresAtomicChunk,
   RenderChunkIndex,
+  type RenderChunk,
   type RenderChunkPictureCache
 } from '#core/canvas/renderer/chunks'
 
@@ -14,6 +17,11 @@ import {
   type PendingInvalidation,
   type PendingStructureChange
 } from './structure'
+
+interface ContentResets {
+  pageSwitched: () => void
+  tooManyStructureChanges: () => void
+}
 
 /**
  * The page the tiles show: its chunk index, the content generation the tiles were built for,
@@ -67,10 +75,31 @@ export class TilePageContent {
       this.invalidateStructure(nodeId, node.parentId)
       return
     }
+    const drawn = graph && node ? this.drawnLayerBounds(graph, node, chunks) : undefined
     this.pendingInvalidations.push({
       nodeId,
-      previousBounds: chunks.map(({ minX, minY, maxX, maxY }) => ({ minX, minY, maxX, maxY }))
+      previousBounds:
+        drawn ?? chunks.map(({ minX, minY, maxX, maxY }) => ({ minX, minY, maxX, maxY })),
+      layerOnly: drawn !== undefined
     })
+  }
+
+  /**
+   * Where the tiles show `node`, when it lies inside one subtree chunk whose picture recorded it
+   * and its change draws only where it does: its bounds, or none when it drew nothing. Undefined
+   * otherwise, and the whole chunk is drawn again.
+   */
+  private drawnLayerBounds(
+    graph: SceneGraph,
+    node: SceneNode,
+    chunks: readonly RenderChunk[]
+  ): VisualBounds[] | undefined {
+    const chunk = chunks.length === 1 ? chunks.at(0) : undefined
+    if (chunk?.kind !== 'subtree') return undefined
+    if (!changeStaysWithinLayer(graph, node, chunk.nodeId)) return undefined
+    const drawn = this.pictureCache.drawnBounds(chunk.id, node.id)
+    if (drawn === undefined) return undefined
+    return drawn ? [drawn] : []
   }
 
   /** Records that `nodeId` was added, removed, or moved under another parent. */
@@ -86,21 +115,21 @@ export class TilePageContent {
 
   /**
    * Brings the index up to the frame: applies the recorded changes to the page it was built
-   * for, and builds it for `pageId` when there is none. `invalidate` drops every tile, as when
-   * the page changed or its structure changed too much to apply a subtree at a time.
+   * for, and builds it for `pageId` when there is none. Each reset drops every tile: when the
+   * page changed, or when its structure changed too much to apply a subtree at a time.
    */
   sync(
     graph: SceneGraph,
     pageId: string | null,
     contentGeneration: number,
-    invalidate: () => void
+    resets: ContentResets
   ): void {
     // Node changes arrive through invalidateNode() and structural ones through
     // invalidateStructure(), so a new content generation on its own is a redraw request (every
     // requestRender() bumps it) and the rendered tiles stay valid. Invalidations also arrive
     // without a new generation, as when an image preview decodes.
     if (this.chunkIndex && this.page === pageId && this.pendingStructure.length > 0) {
-      this.applyPendingStructure(graph, contentGeneration, invalidate)
+      this.applyPendingStructure(graph, contentGeneration, resets.tooManyStructureChanges)
     }
     if (
       this.chunkIndex &&
@@ -109,7 +138,7 @@ export class TilePageContent {
     ) {
       this.applyPendingInvalidations(graph, contentGeneration)
     }
-    if (this.chunkIndex && this.page !== pageId) invalidate()
+    if (this.chunkIndex && this.page !== pageId) resets.pageSwitched()
     // Without an index nothing can be shown, so a page that arrives mid-gesture builds its index
     // at once; its tiles then fill in under the moving budget rather than after the gesture.
     if (this.chunkIndex === null && pageId) {

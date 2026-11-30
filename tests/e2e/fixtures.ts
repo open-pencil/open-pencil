@@ -1,6 +1,28 @@
-import { test, expect, type Locator, type Page } from '@playwright/test'
+import { test as base, expect, type Locator, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { fetchTour } from '#tests/helpers/demo'
+
+/** Downloading the tour has its own budget: it runs once per worker, not inside one test. */
+const TOUR_DOWNLOAD_TIMEOUT_MS = 60_000
+
+type WorkerFixtures = {
+  /** The Cloud gallery's tour, fetched once per worker; open it with `openTour`. */
+  tour: number[]
+}
+
+const test = base.extend<object, WorkerFixtures>({
+  tour: [
+    async ({ browser }, use) => {
+      const page = await browser.newPage()
+      await page.goto('/?test')
+      const tour = await fetchTour(page)
+      await page.close()
+      await use(tour)
+    },
+    { scope: 'worker', timeout: TOUR_DOWNLOAD_TIMEOUT_MS }
+  ]
+})
 
 export function useEditorSetup(url = '/?test') {
   let page: Page

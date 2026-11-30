@@ -1,0 +1,1 @@
+- The layers panel no longer rebuilds every row while a large page loads, and builds the rows inside a layer only once it is expanded (#2472).

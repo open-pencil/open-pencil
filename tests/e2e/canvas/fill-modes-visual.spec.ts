@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { readFile } from 'node:fs/promises'
 
 import type * as FigNodeChange from '@open-pencil/fig/node-change'
@@ -6,6 +7,7 @@ import { shaderPresetKey } from '@open-pencil/scene-graph/shaders'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import type * as FigmaShaderScenes from '#tests/helpers/canvas/figma-shader-paints/scene'
 import type * as ImageAdjustmentScenes from '#tests/helpers/canvas/image-adjustments/scene'
 import { pageScene, showView } from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
@@ -386,6 +388,22 @@ test('a shader paint draws its saved frame, and its live frame while one plays',
   await expectCanvas('shader-saved-frame')
 })
 
+test('a Figma shader paint adds no pixels to the paints beside it', async () => {
+  await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
+  const { tileProbes, backgroundProbe } = await pageScene<typeof FigmaShaderScenes>(
+    () => editor.page,
+    '/tests/helpers/canvas/figma-shader-paints/scene.ts'
+  ).build('createFigmaShaderTilesScene')
+  const [solid, underShader, shaderOnly, shaderStroke, background] = await readScenePixels(
+    editor.page,
+    [...tileProbes, backgroundProbe]
+  )
+  expect(underShader).toEqual(solid)
+  expect(shaderStroke).toEqual(solid)
+  expect(shaderOnly).toEqual(background)
+  await expectCanvas('figma-shader-paints')
+})
+
 test('image adjustments', async () => {
   const bytes = await readFile(repoPath('tests/fixtures/vectorize/pilot_avatar.png'))
   await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
@@ -394,4 +412,43 @@ test('image adjustments', async () => {
     '/tests/helpers/canvas/image-adjustments/scene.ts'
   ).build('createImageAdjustmentsScene', [...bytes])
   await expectCanvas('image-adjustments')
+})
+
+async function contrastingBlocksPNG(): Promise<number[]> {
+  return editor.page.evaluate(async () => {
+    const blocks = ['#e01b24', '#2ec27e', '#1c71d8', '#f6d32d', '#ffffff', '#000000']
+    const canvas = new OffscreenCanvas(12, 12)
+    const context = canvas.getContext('2d')
+    if (!context) {
+      throw new Error('2D context unavailable')
+    }
+    blocks.forEach((color, index) => {
+      context.fillStyle = color
+      context.fillRect((index % 3) * 4, Math.floor(index / 3) * 6, 4, 6)
+    })
+    const blob = await canvas.convertToBlob({ type: 'image/png' })
+    return [...new Uint8Array(await blob.arrayBuffer())]
+  })
+}
+
+test('image adjustments in a PNG export at 1.5x', async () => {
+  const ids = await pageScene<typeof ImageAdjustmentScenes>(
+    () => editor.page,
+    '/tests/helpers/canvas/image-adjustments/scene.ts'
+  ).build('createImageAdjustmentsScene', await contrastingBlocksPNG())
+  const exported = await editor.page.evaluate(async (nodeIds) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) {
+      throw new Error('OpenPencil store not initialized')
+    }
+    const png = await store.renderExportImage(nodeIds, 1.5, 'PNG')
+    if (!png) {
+      throw new Error('Export failed')
+    }
+    return [...png]
+  }, ids)
+  expect(Buffer.from(exported)).toMatchSnapshot('image-adjustments-export.png', {
+    maxDiffPixelRatio: 0,
+    threshold: 0
+  })
 })

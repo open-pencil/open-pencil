@@ -1,14 +1,15 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { waitForSettledScene } from '#tests/helpers/canvas/page-scene'
-import { waitForDemo } from '#tests/helpers/demo'
+import { openTour } from '#tests/helpers/demo'
 
-async function openDemo(page: Page) {
+async function openDemo(page: Page, tour: readonly number[]) {
   const canvas = new CanvasHelper(page)
-  await page.goto('/demo?no-chrome&no-rulers')
+  await page.goto('/demo?test&no-chrome&no-rulers')
   await canvas.waitForInit()
-  await waitForDemo(page)
+  await openTour(page, tour)
   return canvas
 }
 
@@ -48,8 +49,8 @@ test.use({
   }
 })
 
-test('the tour opens on its first chapter, the rest below it', async ({ page }) => {
-  const canvas = await openDemo(page)
+test('the tour opens on its first chapter, the rest below it', async ({ page, tour }) => {
+  const canvas = await openDemo(page, tour)
   const opened = await page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Editor unavailable')
@@ -100,8 +101,8 @@ test('the tour opens on its first chapter, the rest below it', async ({ page }) 
   })
 })
 
-test('the tour follows the app theme without becoming an edit', async ({ page }) => {
-  const canvas = await openDemo(page)
+test('the tour follows the app theme without becoming an edit', async ({ page, tour }) => {
+  const canvas = await openDemo(page, tour)
   const read = () =>
     page.evaluate(() => {
       const store = window.openPencil?.getStore?.()
@@ -137,8 +138,8 @@ test('the tour follows the app theme without becoming an edit', async ({ page })
   expect((await read()).page.r).toBeLessThan(0.1)
 })
 
-test('tour tokens and main-component edits survive undo', async ({ page }) => {
-  await openDemo(page)
+test('tour tokens and main-component edits survive undo', async ({ page, tour }) => {
+  await openDemo(page, tour)
   const result = await page.evaluate(async () => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('Editor unavailable')
@@ -173,7 +174,9 @@ test('tour tokens and main-component edits survive undo', async ({ page }) => {
         node.componentId === component.id &&
         Object.keys(node.componentPropertyAssignments).length === 0
     )
-    const artists = () => following.map((instance) => artist(instance.id)?.text)
+    // The edit renames the layer, since its name follows its text, so read the layers by id.
+    const artistIds = following.map((instance) => artist(instance.id)?.id)
+    const artists = () => artistIds.map((id) => (id ? graph.getNode(id)?.text : undefined))
     store.updateNodeWithUndo(headline.id, { text: 'Lumen & friends' }, 'Edit tour artist')
     await store.loadFontsForNodes([component.id])
     const edited = artists()

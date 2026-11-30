@@ -1,6 +1,7 @@
 import type { SkPicture } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
+import { clearPatternTiles, invalidatePatternTargets } from '#core/canvas/patterns/tiles'
 import { type SampledPicture, SamplingSlots } from '#core/canvas/renderer/sampling-slots'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { changesShaping } from '#core/canvas/text/paragraph/inputs'
@@ -69,6 +70,7 @@ export function invalidateAllPictures(r: SkiaRenderer): void {
   r.tiledScene.invalidateStructure()
   clearNodePictures(r)
   r.renderedBounds.clear()
+  clearPatternTiles(r)
 }
 
 export function invalidateNodePicture(
@@ -80,6 +82,7 @@ export function invalidateNodePicture(
     keepShaping: changedKeys !== undefined && !changesShaping(changedKeys)
   })
   r.textFonts.readiness.delete(nodeId)
+  invalidatePatternTargets(r, nodeId)
   r.renderedBounds.forget(nodeId)
   r.nodePictures.get(nodeId)?.release()
   r.nodePictures.delete(nodeId)
