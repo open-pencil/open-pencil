@@ -44,7 +44,8 @@ describe('the shadcn/ui kit', () => {
     ['Accordion Item', 'collapsible'],
     ['Accordion', 'accordion'],
     ['Tab', 'tab'],
-    ['Tabs', 'tabs']
+    ['Tabs', 'tabs'],
+    ['Collapsible', 'collapsible']
   ] as const)('makes %s behave as a %s, with nothing left to bind', (name, kind) => {
     const owner = set(name)
     const behaviour = readBehaviour(owner)
@@ -68,11 +69,49 @@ describe('the shadcn/ui kit', () => {
     expect(open.height).toBeGreaterThan(closed.height)
 
     const [tabs] = graph.getChildren(set('Tabs').id)
+    const list = graph.getChildren(tabs.id).find(({ name }) => name === 'List')
+    // The list, as wide as its tabs, keeps them in auto layout, and the tabs it in theirs.
+    expect([tabs.layoutMode, list?.layoutMode]).toEqual(['VERTICAL', 'HORIZONTAL'])
     const panels = graph.getChildren(tabs.id).find(({ name }) => name === 'Panels')
     expect(panels && graph.getChildren(panels.id).map(({ visible }) => visible)).toEqual([
       true,
       false
     ])
+  })
+
+  test('draws overlays open where the page writes them, as they rest once open', () => {
+    for (const name of ['Tooltip', 'Popover', 'Hover Card', 'Dropdown Menu', 'Select Content']) {
+      const [variant] = graph.getChildren(set(name).id)
+      const drawn = graph.flattenTree(variant.id).some(({ node }) => node.type === 'TEXT')
+      expect([name, variant.visible, variant.opacity, variant.height > 0, drawn]).toEqual([
+        name,
+        true,
+        1,
+        true,
+        true
+      ])
+    }
+    // A dialog without the backdrop that dims the page around it.
+    const [dialog] = graph.getChildren(set('Dialog').id)
+    const texts = graph
+      .flattenTree(dialog.id)
+      .flatMap(({ node }) => (node.type === 'TEXT' ? [node.text] : []))
+    expect(texts).toContain('Edit profile')
+    expect(dialog.opacity).toBe(1)
+  })
+
+  test("draws blocks as screens built from instances of the kit's components", () => {
+    const page = graph.getPages().find(({ name }) => name === 'Blocks')
+    if (!page) throw new Error('No Blocks page')
+    const used = new Set(
+      graph.flattenTree(page.id).flatMap(({ node }) => {
+        const main = node.type === 'INSTANCE' ? graph.getNode(node.componentId ?? '') : undefined
+        if (!main) return []
+        const owner = main.parentId ? graph.getNode(main.parentId) : undefined
+        return [owner?.type === 'COMPONENT_SET' ? owner.name : main.name]
+      })
+    )
+    for (const name of ['Button', 'Input']) expect(used).toContain(name)
   })
 
   test('leaves components without a Radix root as they are', () => {
@@ -82,7 +121,7 @@ describe('the shadcn/ui kit', () => {
   test('puts each component on a page of its own, after a cover', () => {
     const pages = graph.getPages().map(({ name }) => name)
     expect(pages.slice(0, 4)).toEqual(['Cover', 'Foundations', 'Button', 'Badge'])
-    expect(pages).toHaveLength(22)
+    expect(pages).toHaveLength(40)
     const switchPage = graph.getPages().find(({ name }) => name === 'Switch')
     const texts = switchPage
       ? graph

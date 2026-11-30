@@ -41,21 +41,23 @@ export {
   fmtSummary
 }
 
+/** Lists found layers; `total` counts the matches when only the first of them were returned. */
 export function printNodeResults(
   results: Array<{ type: string; name: string; id: string }>,
-  formatLabel: (n: { type: string; name: string; id: string }) => string = (n) => n.name
+  total = results.length
 ): void {
   if (results.length === 0) {
     console.log('No nodes found.')
     return
   }
+  const shown = total > results.length ? ` (${results.length} shown)` : ''
   console.log('')
-  console.log(bold(`  Found ${results.length} node${results.length > 1 ? 's' : ''}`))
+  console.log(bold(`  Found ${total} node${total > 1 ? 's' : ''}${shown}`))
   console.log('')
   console.log(
     fmtList(
       results.map((n) => ({
-        header: entity(formatType(n.type), formatLabel(n), n.id)
+        header: entity(formatType(n.type), n.name, n.id)
       }))
     )
   )

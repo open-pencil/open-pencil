@@ -1,3 +1,4 @@
+import type { RoomLoadRecord } from './loads'
 import type { CollaborationStateStore } from './persistence'
 
 /**
@@ -40,6 +41,11 @@ export type CollaborationRelayOptions = {
    */
   compactAfterUpdates?: number
   compactAfterBytes?: number
+  /**
+   * Where the runtime keeps marks of room loads that outlast a relay it ended mid-load; a room
+   * whose loads keep ending the relay is refused (`loads.ts`). Without it every load is tried.
+   */
+  loads?: RoomLoadRecord
   /** How long a room whose last save failed waits before saving again. */
   persistRetryMs?: number
   /** How long a socket may stay open without presenting a ticket. */

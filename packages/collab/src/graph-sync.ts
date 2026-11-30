@@ -149,8 +149,9 @@ export function registerYjsObservers({
     if (getSuppressYjsEvents()) return
     setSuppressGraphSync(true)
     try {
-      // A collaborator's change is never an edit in progress here, such as an agent's.
-      editor.graph.runOutsideEdits(() => applyYjsToGraph(events))
+      // A collaborator's change is never an edit in progress here, such as an agent's, and it
+      // carries what its edit derived, such as the layers instances gained from a component.
+      editor.graph.applyPeerChangesDuring(() => applyYjsToGraph(events))
       editor.requestRender()
     } catch (error) {
       logCollabSyncError('Failed to apply remote graph changes', error)

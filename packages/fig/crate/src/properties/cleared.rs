@@ -44,11 +44,11 @@ const GOVERNED: &[(NodeField, &[NodeField])] = &[
 
 fn reference(node: &NodeChange, field: NodeField) -> Option<&StyleId> {
     match field {
-        NodeField::StyleIdForFill => node.style_id_for_fill.as_deref(),
-        NodeField::StyleIdForStrokeFill => node.style_id_for_stroke_fill.as_deref(),
-        NodeField::StyleIdForText => node.style_id_for_text.as_deref(),
-        NodeField::StyleIdForEffect => node.style_id_for_effect.as_deref(),
-        NodeField::StyleIdForGrid => node.style_id_for_grid.as_deref(),
+        NodeField::StyleIdForFill => node.style_id_for_fill(),
+        NodeField::StyleIdForStrokeFill => node.style_id_for_stroke_fill(),
+        NodeField::StyleIdForText => node.style_id_for_text(),
+        NodeField::StyleIdForEffect => node.style_id_for_effect(),
+        NodeField::StyleIdForGrid => node.style_id_for_grid(),
         _ => None,
     }
 }
@@ -72,16 +72,16 @@ pub fn clears_a_style(claim: &NodeChange) -> bool {
 fn set_absent(node: &mut NodeChange, field: NodeField) -> bool {
     match field {
         NodeField::LineHeight => {
-            node.line_height = Some(Number {
+            node.set_line_height(Some(Number {
                 value: 100.0,
                 units: NumberUnits::Percent,
-            });
+            }));
         }
-        NodeField::TextDecoration => node.text_decoration = Some(TextDecoration::None),
-        NodeField::TextCase => node.text_case = Some(TextCase::Original),
-        NodeField::ParagraphSpacing => node.paragraph_spacing = Some(0.0),
-        NodeField::Effects => node.effects = Some(Vec::new()),
-        NodeField::LayoutGrids => node.layout_grids = Some(Vec::new()),
+        NodeField::TextDecoration => node.set_text_decoration(Some(TextDecoration::None)),
+        NodeField::TextCase => node.set_text_case(Some(TextCase::Original)),
+        NodeField::ParagraphSpacing => node.set_paragraph_spacing(Some(0.0)),
+        NodeField::Effects => node.set_effects(Some(Vec::new())),
+        NodeField::LayoutGrids => node.set_layout_grids(Some(Vec::new())),
         _ => return false,
     }
     true

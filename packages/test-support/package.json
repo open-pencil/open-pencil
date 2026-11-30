@@ -10,6 +10,7 @@
     "./assert": "./src/assert.ts",
     "./collab/memory-transport": "./src/collab/memory-transport.ts",
     "./dom-css": "./src/dom-css.ts",
+    "./embed/windows": "./src/embed/windows.ts",
     "./doubles": "./src/doubles.ts",
     "./fetch": "./src/fetch.ts",
     "./fig/absolute-constraints": "./src/fig/absolute-constraints.ts",

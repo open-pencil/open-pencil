@@ -41,6 +41,12 @@ export async function renderKitPage(
 }
 
 /**
+ * A drawn page is a still: every component as it rests, not the first frame of how it enters, as
+ * an open dialog fades in from transparent.
+ */
+const STILL = '*, ::before, ::after { animation: none !important; transition: none !important; }'
+
+/**
  * The kit's stylesheet compiled for the classes it uses, as Tailwind builds it for a site: the
  * candidates in the files its sources name (its own folder unless it says otherwise, with any
  * `@source`) and in the page module, and those the rendered page holds. Markup escapes quotes,
@@ -53,7 +59,7 @@ export async function compileKitStylesheet(
 ): Promise<string> {
   const stylesheet = await Bun.file(sources.stylesheet).text()
   const base = dirname(sources.stylesheet)
-  const compiler = await compile(`${stylesheet}\n${kit.css ?? ''}`, {
+  const compiler = await compile(`${stylesheet}\n${kit.css ?? ''}\n${STILL}`, {
     base,
     // The kit is built once, so nothing watches the files the stylesheet reads.
     onDependency: () => undefined,

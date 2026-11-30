@@ -115,6 +115,7 @@ export {
   type CollaborationRoomIdentity,
   type CollaborationStateStore,
   type SavedRoom,
+  type RoomLoadRecord,
   readRelayPeerState,
   type RelayPeerState,
   type RelayAuthorization,

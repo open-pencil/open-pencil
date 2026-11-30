@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import type { UIMessage } from 'ai'
-import { expect } from 'storybook/test'
+import { expect, waitFor } from 'storybook/test'
 
 import ChatMessage from './ChatMessage.vue'
 
@@ -85,8 +85,12 @@ type ChatMessageStoryArgs = {
   canRegenerate?: boolean
 }
 
-/** The usage parts on the one line a reply's corner shows; parts that do not fit wrap below it. */
-function shownUsage(canvas: HTMLElement): string[] {
+/**
+ * The usage parts on the one line a reply's corner shows; parts that do not fit wrap below it. The
+ * reply's text renders inside a Suspense after the first paint, and the line is measured beside it.
+ */
+async function shownUsage(canvas: HTMLElement): Promise<string[]> {
+  await waitFor(() => expect(canvas.querySelector('[data-markdown-mode]')).not.toBeNull())
   const usage = canvas.querySelector('[data-slot="chat-reply-usage"]')
   if (!(usage instanceof HTMLElement)) throw new Error('No usage in the reply')
   const { bottom } = usage.getBoundingClientRect()
@@ -161,7 +165,7 @@ export const WithUsage: Story = {
     canRegenerate: true
   },
   play: async ({ canvasElement }) => {
-    await expect(shownUsage(canvasElement)).toEqual(['28.7K in · 609 out'])
+    await expect(await shownUsage(canvasElement)).toEqual(['28.7K in · 609 out'])
   }
 }
 
@@ -199,7 +203,7 @@ export const WithCachedUsageInNarrowChat: Story = {
   args: { message: cachedUsageMessage, canRegenerate: true },
   render: narrowChat('w-64'),
   play: async ({ canvasElement }) => {
-    await expect(shownUsage(canvasElement)).toEqual(['88K in · 883 out', '· 87.1K cached'])
+    await expect(await shownUsage(canvasElement)).toEqual(['88K in · 883 out', '· 87.1K cached'])
   }
 }
 
@@ -208,6 +212,6 @@ export const WithCachedUsageInNarrowerChat: Story = {
   args: { message: cachedUsageMessage, canRegenerate: true },
   render: narrowChat('w-48'),
   play: async ({ canvasElement }) => {
-    await expect(shownUsage(canvasElement)).toEqual(['88K in · 883 out'])
+    await expect(await shownUsage(canvasElement)).toEqual(['88K in · 883 out'])
   }
 }

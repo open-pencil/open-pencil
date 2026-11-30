@@ -54,6 +54,8 @@ This surface does **not** expose structural creation/deletion, arbitrary JavaScr
 npm install -g @open-pencil/mcp
 ```
 
+The package is also listed in the [Glama MCP server directory](https://glama.ai/mcp/servers/open-pencil/open-pencil).
+
 ## Stdio (Claude Code, Cursor, etc.)
 
 The stdio server discovers the running OpenPencil app automatically. It prefers the app's Unix domain socket on macOS and Linux and falls back to localhost TCP when needed. Make sure the desktop app is open with a document loaded.
@@ -335,7 +337,7 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 
 | Tool                 | Description                                                                |
 | -------------------- | -------------------------------------------------------------------------- |
-| `analyze_colors`     | Analyze color palette usage across the document                            |
+| `analyze_colors`     | Analyze color palette usage across the current page                        |
 | `analyze_typography` | Analyze font/size/weight distribution                                      |
 | `analyze_spacing`    | Analyze gap and padding values                                             |
 | `analyze_clusters`   | Detect repeated patterns (potential components)                            |
