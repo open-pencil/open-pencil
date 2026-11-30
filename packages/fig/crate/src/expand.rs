@@ -12,7 +12,7 @@
 )]
 
 use crate::index::{
-    DELETED_STYLE, GuidMap, Index, NO_GUID, NONE, Run, SLOT_CONTENT, STATE_GROUP, Value,
+    DELETED_STYLE, GuidMap, GuidSet, Index, NO_GUID, NONE, Run, SLOT_CONTENT, STATE_GROUP, Value,
 };
 use crate::kiwi::Span;
 
@@ -151,6 +151,18 @@ struct Binding {
     value: Value,
     /// The rank of the owner whose assignment set it; `NONE` for a default.
     rank: u32,
+    /// The record whose assignment set it; `NONE` for a default.
+    owner: u32,
+}
+
+/// A component an expansion entered, and the record whose layer or default chose it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Choice {
+    pub owner: u64,
+    pub component: u64,
+    /// A component defined inside the definition being repaired, which holds it rather than
+    /// choosing it (`crate::loops`).
+    pub held: bool,
 }
 
 /// A component being expanded, for the loop rule.
@@ -181,6 +193,10 @@ pub struct Expansion<'a> {
     pub assignment_lists: Vec<Vec<Source>>,
     pub unresolved: Unresolved,
     entered: Vec<Entered>,
+    /// Instances the document's loop repair left out of their definitions (`crate::loops`).
+    left_out: &'a GuidSet,
+    /// Every component chosen, while a repair discovers a definition's choices.
+    choices: Option<Vec<Choice>>,
 }
 
 impl<'a> Expansion<'a> {
@@ -190,18 +206,25 @@ impl<'a> Expansion<'a> {
     }
 
     /// Expands a page: its layers, leaving out the slot content frames kept on it.
-    pub fn page(index: &'a Index, page: u32) -> Self {
-        Expansion::from(index, page, page)
+    pub(crate) fn page(index: &'a Index, left_out: &'a GuidSet, page: u32) -> Self {
+        Expansion::from(index, left_out, page, page, false)
     }
 
     /// Expands a component or an instance on its own, as the reader's `interpretComponent` and
     /// `interpretInstance` do. `record` must be a position in `index`, as
     /// `Document::expand_record` checks.
-    pub(crate) fn record(index: &'a Index, record: u32) -> Self {
-        Expansion::from(index, record, NONE)
+    pub(crate) fn record(index: &'a Index, left_out: &'a GuidSet, record: u32) -> Self {
+        Expansion::from(index, left_out, record, NONE, false)
     }
 
-    fn from(index: &'a Index, root: u32, page: u32) -> Self {
+    /// The components a definition's expansion enters, with the record that chose each.
+    pub(crate) fn choices(index: &'a Index, left_out: &'a GuidSet, record: u32) -> Vec<Choice> {
+        Expansion::from(index, left_out, record, NONE, true)
+            .choices
+            .unwrap_or_default()
+    }
+
+    fn from(index: &'a Index, left_out: &'a GuidSet, root: u32, page: u32, discover: bool) -> Self {
         let mut expansion = Expansion {
             index,
             page,
@@ -211,6 +234,8 @@ impl<'a> Expansion<'a> {
             assignment_lists: Vec::new(),
             unresolved: Unresolved::default(),
             entered: Vec::new(),
+            left_out,
+            choices: discover.then(Vec::new),
         };
         expansion.expand(root, &[], Vec::new(), 0, None, NONE, None);
         expansion
@@ -327,7 +352,8 @@ impl<'a> Expansion<'a> {
 
         // The component and slot content the enclosing scope's properties bind.
         let mut component = r.component;
-        let mut component_chosen_at: Option<u32> = None;
+        // The rank and record of the owner whose assignment chose the component.
+        let mut component_chosen_at: Option<(u32, u32)> = None;
         let mut slot = NO_GUID;
         let mut bound = Bound::default();
         for reference in &index.references[r.references.range()] {
@@ -340,7 +366,7 @@ impl<'a> Expansion<'a> {
             if reference.field == ids.field_symbol && binding.value.component != NO_GUID {
                 component = binding.value.component;
                 if binding.rank != NONE {
-                    component_chosen_at = Some(binding.rank);
+                    component_chosen_at = Some((binding.rank, binding.owner));
                 }
             } else if reference.field == ids.field_slot && binding.value.slot != NO_GUID {
                 slot = binding.value.slot;
@@ -397,7 +423,8 @@ impl<'a> Expansion<'a> {
             entry: Source::Record(record),
         }];
         let mut descendant: Vec<Structural> = Vec::new();
-        let mut swapped_at: Option<u32> = None;
+        // The rank and record of the owner whose swap chose the component.
+        let mut swapped_at: Option<(u32, u32)> = None;
         // Whether an outer decision replaced a component on the way to the one it expands.
         let mut replaced = component != r.component && r.component != NO_GUID;
         for layer in structural {
@@ -420,7 +447,7 @@ impl<'a> Expansion<'a> {
                 } else {
                     replaced |= effective != layer.swap;
                     effective = layer.swap;
-                    swapped_at = Some(layer.rank);
+                    swapped_at = Some((layer.rank, layer.owner));
                     self.component_keys(effective, &mut keys);
                 }
             }
@@ -434,7 +461,16 @@ impl<'a> Expansion<'a> {
             }
         }
 
-        let choice_rank = swapped_at.or(component_chosen_at).unwrap_or(rank);
+        let (choice_rank, chooser) = swapped_at.or(component_chosen_at).unwrap_or((rank, record));
+        if effective != NO_GUID
+            && let Some(choices) = &mut self.choices
+        {
+            choices.push(Choice {
+                owner: index.records[chooser as usize].guid,
+                component: effective,
+                held: false,
+            });
+        }
         if effective != NO_GUID && self.closes_loop(effective, choice_rank) {
             self.unresolved.loops += 1;
             if entered {
@@ -450,7 +486,12 @@ impl<'a> Expansion<'a> {
         let mut dangling = false;
         let mut has_base = false;
         if effective != NO_GUID {
-            let expanded = match index.find(effective) {
+            // An instance standing in for a component that the repair left out reads as gone, as
+            // it is once the repair is saved.
+            let base = index
+                .find(effective)
+                .filter(|_| !self.left_out.contains(&effective));
+            let expanded = match base {
                 Some(base) => {
                     let mut routed: Vec<Structural> = groups
                         .iter()
@@ -507,6 +548,7 @@ impl<'a> Expansion<'a> {
                         definition: definition.id,
                         value: definition.initial?,
                         rank: NONE,
+                        owner: NONE,
                     })
                 })
                 .collect();
@@ -522,6 +564,7 @@ impl<'a> Expansion<'a> {
                         definition: assignment.definition,
                         value,
                         rank: group.rank,
+                        owner: group.owner,
                     };
                     match scope
                         .iter_mut()
@@ -696,6 +739,10 @@ impl<'a> Expansion<'a> {
             }
             // A deleted style stays in the file for the layers that used it, never as a layer.
             if flags & DELETED_STYLE != 0 {
+                continue;
+            }
+            if self.left_out.contains(&index.records[child as usize].guid) {
+                self.unresolved.loops += 1;
                 continue;
             }
             let own = routed.remove(&child).unwrap_or_default();
