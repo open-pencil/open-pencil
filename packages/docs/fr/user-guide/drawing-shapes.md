@@ -50,6 +50,7 @@ Cliquez sur le carré de couleur sous **Remplissage**. Les boutons en haut du s�
 - **Dégradé** : linéaire, radial, angulaire ou diamant. Tant que le sélecteur est ouvert, le canevas affiche les poignées du dégradé. Faites glisser une extrémité pour la déplacer, avec <Keys mac="⇧" other="Shift" /> pour la faire pivoter par pas de 15°, et faites glisser le carré d’un arrêt pour le faire coulisser.
 - **Image** : une image de votre ordinateur ou une [photo de stock](./photos). Elle peut remplir la forme avec **Fill**, **Fit**, **Crop** ou **Tile**, et les curseurs règlent l’exposition, le contraste et d’autres réglages.
 - **Shader** : un effet animé, comme **Aurora**. Le canevas en affiche une image fixe, et il s’anime en aperçu : cliquez sur **▷** en haut à droite de la fenêtre, ou appuyez sur <Keys mac="⌘ ⌥ Enter" other="Ctrl Alt Enter" />. Cliquez sur **{ }** pour coller un preset copié depuis shaders.com.
+- **Maillage** : des couleurs aux points d’une grille, qui se fondent doucement les unes dans les autres. Choisissez le nombre de colonnes et de lignes, et cliquez sur la pastille d’un point pour changer sa couleur. Tant que le sélecteur est ouvert, le canevas affiche les points : faites-en glisser un pour déplacer sa couleur, et faites glisser une poignée pour courber la grille autour de lui. Les points du bord glissent le long de celui-ci.
 
 </GuideLegend>
 
