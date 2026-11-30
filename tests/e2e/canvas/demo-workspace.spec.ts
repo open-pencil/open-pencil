@@ -174,7 +174,9 @@ test('tour tokens and main-component edits survive undo', async ({ page, tour })
         node.componentId === component.id &&
         Object.keys(node.componentPropertyAssignments).length === 0
     )
-    const artists = () => following.map((instance) => artist(instance.id)?.text)
+    // The edit renames the layer, since its name follows its text, so read the layers by id.
+    const artistIds = following.map((instance) => artist(instance.id)?.id)
+    const artists = () => artistIds.map((id) => (id ? graph.getNode(id)?.text : undefined))
     store.updateNodeWithUndo(headline.id, { text: 'Lumen & friends' }, 'Edit tour artist')
     await store.loadFontsForNodes([component.id])
     const edited = artists()
