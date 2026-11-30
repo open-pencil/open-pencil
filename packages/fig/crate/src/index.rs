@@ -7,10 +7,34 @@
     reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
 )]
 
+use typed_index_collections::TiVec;
+
 use crate::kiwi::{Reader, Result, Schema, Span};
 
-/// No record, occurrence, or entry.
+/// No entry.
 pub const NONE: u32 = u32::MAX;
+
+/// A record's position in the index's records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(transparent)]
+pub struct RecordId(pub u32);
+
+impl RecordId {
+    /// No record.
+    pub const NONE: Self = Self(u32::MAX);
+}
+
+impl From<usize> for RecordId {
+    fn from(at: usize) -> Self {
+        Self(at as u32)
+    }
+}
+
+impl From<RecordId> for usize {
+    fn from(id: RecordId) -> Self {
+        id.0 as Self
+    }
+}
 /// Figma's unset GUID is all ones, which also stands for "no GUID" here.
 pub const NO_GUID: u64 = u64::MAX;
 
@@ -397,9 +421,9 @@ impl Ids {
 
 pub struct Index {
     pub ids: Ids,
-    pub records: Vec<Record>,
-    pub by_guid: GuidMap<u64, u32>,
-    child_list: Vec<u32>,
+    pub records: TiVec<RecordId, Record>,
+    pub by_guid: GuidMap<u64, RecordId>,
+    child_list: Vec<RecordId>,
     pub overrides: Vec<Override>,
     pub guids: Vec<u64>,
     pub assignments: Vec<Assignment>,
@@ -407,7 +431,7 @@ pub struct Index {
     pub references: Vec<Reference>,
     pub derived: Vec<Derived>,
     /// Pages, in their saved order.
-    pub pages: Vec<u32>,
+    pub pages: Vec<RecordId>,
     /// Records left out because an earlier record has their GUID.
     pub duplicates: u32,
 }
@@ -835,24 +859,24 @@ impl<'a> Walk<'a> {
 }
 
 /// Whether a record is its own ancestor, which would make expanding it endless.
-fn has_parent_cycle(records: &[Record], by_guid: &GuidMap<u64, u32>) -> bool {
+fn has_parent_cycle(records: &TiVec<RecordId, Record>, by_guid: &GuidMap<u64, RecordId>) -> bool {
     // 0 not seen, 1 on the chain being walked, 2 known to reach a root.
-    let mut state = vec![0u8; records.len()];
-    let mut chain: Vec<u32> = Vec::new();
-    for start in 0..records.len() as u32 {
+    let mut state: TiVec<RecordId, u8> = vec![0u8; records.len()].into();
+    let mut chain: Vec<RecordId> = Vec::new();
+    for start in records.keys() {
         let mut at = Some(start);
         while let Some(record) = at {
-            match state[record as usize] {
+            match state[record] {
                 1 => return true,
                 2 => break,
                 _ => {}
             }
-            state[record as usize] = 1;
+            state[record] = 1;
             chain.push(record);
-            at = by_guid.get(&records[record as usize].parent).copied();
+            at = by_guid.get(&records[record].parent).copied();
         }
         for record in chain.drain(..) {
-            state[record as usize] = 2;
+            state[record] = 2;
         }
     }
     false
@@ -870,8 +894,8 @@ impl Index {
             ids: &ids,
             pools: Pools::default(),
         };
-        let mut records: Vec<Record> = Vec::new();
-        let mut by_guid: GuidMap<u64, u32> = GuidMap::default();
+        let mut records: TiVec<RecordId, Record> = TiVec::new();
+        let mut by_guid: GuidMap<u64, RecordId> = GuidMap::default();
         let mut duplicates = 0;
         let mut reader = Reader::new(message);
         reader
@@ -893,7 +917,7 @@ impl Index {
                         duplicates += 1;
                         return Ok(());
                     }
-                    by_guid.insert(parsed.guid, records.len() as u32);
+                    by_guid.insert(parsed.guid, records.next_key());
                     records.push(Record {
                         guid: parsed.guid,
                         parent: parsed.parent,
@@ -922,18 +946,19 @@ impl Index {
             })
             .map_err(|_| crate::Error::Message)?;
         let pools = walk.pools;
-        let position =
-            |records: &[Record], record: u32| &message[records[record as usize].position.range()];
+        let position = |records: &TiVec<RecordId, Record>, record: RecordId| {
+            &message[records[record].position.range()]
+        };
 
         // Children in saved order: positions compared as text, ties in record order. Variables
         // and their collections are resources, not layers.
-        let mut links: Vec<(u32, u32)> = Vec::with_capacity(records.len());
-        for (index, record) in records.iter().enumerate() {
+        let mut links: Vec<(RecordId, RecordId)> = Vec::with_capacity(records.len());
+        for (index, record) in records.iter_enumerated() {
             if record.ty == ids.variable || record.ty == ids.variable_set {
                 continue;
             }
             if let Some(&parent) = by_guid.get(&record.parent) {
-                links.push((parent, index as u32));
+                links.push((parent, index));
             }
         }
         links.sort_by(|a, b| {
@@ -941,21 +966,23 @@ impl Index {
                 .then_with(|| position(&records, a.1).cmp(position(&records, b.1)))
                 .then(a.1.cmp(&b.1))
         });
-        let child_list: Vec<u32> = links.iter().map(|link| link.1).collect();
+        let child_list: Vec<RecordId> = links.iter().map(|link| link.1).collect();
         let mut at = 0;
         while at < links.len() {
             let start = at;
             while at < links.len() && links[at].0 == links[start].0 {
                 at += 1;
             }
-            records[links[start].0 as usize].children = Run::between(start, at);
+            records[links[start].0].children = Run::between(start, at);
         }
         if has_parent_cycle(&records, &by_guid) {
             return Err(crate::Error::ParentCycle);
         }
 
-        let mut pages: Vec<u32> = (0..records.len() as u32)
-            .filter(|&record| records[record as usize].ty == ids.canvas)
+        let mut pages: Vec<RecordId> = records
+            .iter_enumerated()
+            .filter(|(_, record)| record.ty == ids.canvas)
+            .map(|(id, _)| id)
             .collect();
         pages.sort_by(|&a, &b| {
             position(&records, a)
@@ -999,7 +1026,7 @@ impl Index {
                     if steps > 10_000 {
                         break;
                     }
-                    let holder = &self.records[holder as usize];
+                    let holder = &self.records[holder];
                     let found = self.definitions[holder.definitions.range()]
                         .iter()
                         .find(|candidate| candidate.id == wanted);
@@ -1022,11 +1049,11 @@ impl Index {
         }
     }
 
-    pub fn children(&self, record: u32) -> &[u32] {
-        &self.child_list[self.records[record as usize].children.range()]
+    pub fn children(&self, record: RecordId) -> &[RecordId] {
+        &self.child_list[self.records[record].children.range()]
     }
 
-    pub fn find(&self, guid: u64) -> Option<u32> {
+    pub fn find(&self, guid: u64) -> Option<RecordId> {
         if guid == NO_GUID {
             None
         } else {

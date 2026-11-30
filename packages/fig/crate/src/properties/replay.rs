@@ -3,7 +3,6 @@
 
 use super::{Named, Properties, cleared, maps, records, styles};
 use crate::expand::{Bound, FieldFilter, Layer, Source};
-use crate::index::NONE;
 use crate::kiwi::Span;
 use crate::model::{NodeChange, NodeField, TextData};
 
@@ -57,12 +56,13 @@ impl Replay {
                 }
                 // The variant set's name, else the replacement's own; a replacement without a
                 // name leaves the layer none.
-                let set = if record == NONE {
-                    None
-                } else {
-                    let named: Named =
-                        properties.decode(properties.index.records[record as usize].span)?;
-                    named.name
+                let set = match record {
+                    Some(record) => {
+                        let named: Named =
+                            properties.decode(properties.index.records[record].span)?;
+                        named.name
+                    }
+                    None => None,
                 };
                 self.props
                     .set_name(set.or_else(|| self.name_before.clone()));

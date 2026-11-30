@@ -18,7 +18,7 @@ pub struct References {
 /// A record's parent, where the record is in the document.
 pub fn parent_of(index: &Index, guid: u64) -> Option<u64> {
     let record = index.find(guid)?;
-    let parent = index.records[record as usize].parent;
+    let parent = index.records[record].parent;
     (parent != NO_GUID).then_some(parent)
 }
 

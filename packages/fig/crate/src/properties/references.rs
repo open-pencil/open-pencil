@@ -3,30 +3,25 @@
 //! (`document/bindings/references.ts` and `document/resource-reference.ts` in `packages/fig/src/`),
 //! and looks styles up the same way (`node-change/style/lookup.ts`).
 
-#![expect(
-    clippy::cast_possible_truncation,
-    reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
-)]
-
 use std::collections::HashMap;
 
 use super::{guid_value, maps, records};
-use crate::index::Index;
+use crate::index::{Index, RecordId};
 use crate::model::{AssetRef, GUID, NodeChange, NodeValue, VariableData};
 
 /// How deeply a variable expression may nest (`MAX_EXPRESSION_DEPTH`).
 const MAX_EXPRESSION_DEPTH: u32 = 64;
 
 /// A key's records by version (empty for none): one record, or `None` where two share a version.
-type Versions<'a> = Vec<(&'a [u8], Option<u32>)>;
+type Versions<'a> = Vec<(&'a [u8], Option<RecordId>)>;
 
 /// The records a file publishes under a library key.
 pub struct Assets<'a> {
     /// Records by key, then by version; the reader refuses a version two records share.
     versions: HashMap<&'a [u8], Versions<'a>>,
     /// The last record with each key, and each key and version, as styles are looked up.
-    by_key: HashMap<&'a [u8], u32>,
-    by_key_version: HashMap<(&'a [u8], &'a [u8]), u32>,
+    by_key: HashMap<&'a [u8], RecordId>,
+    by_key_version: HashMap<(&'a [u8], &'a [u8]), RecordId>,
 }
 
 impl<'a> Assets<'a> {
@@ -36,11 +31,10 @@ impl<'a> Assets<'a> {
             by_key: HashMap::new(),
             by_key_version: HashMap::new(),
         };
-        for (at, record) in index.records.iter().enumerate() {
+        for (at, record) in index.records.iter_enumerated() {
             let Some(key) = record.key else {
                 continue;
             };
-            let at = at as u32;
             let key = &message[key.range()];
             let version = record.version.map(|version| &message[version.range()]);
             let versions = assets.versions.entry(key).or_default();
@@ -60,7 +54,7 @@ impl<'a> Assets<'a> {
 
     /// The record an asset reference names, for a binding (`createResourceResolver`): its exact
     /// version, else the one without a version, else the only one.
-    fn resolve(&self, asset: &AssetRef) -> Option<u32> {
+    fn resolve(&self, asset: &AssetRef) -> Option<RecordId> {
         let versions = self.versions.get(asset.key.as_deref()?.as_bytes())?;
         let version = asset.version.as_deref().unwrap_or_default().as_bytes();
         let find = |wanted: &[u8]| {
@@ -81,7 +75,7 @@ impl<'a> Assets<'a> {
 
     /// The record a style reference names by key (`referencedStyle`): its exact version, else the
     /// last record with its key.
-    pub fn style(&self, asset: &AssetRef) -> Option<u32> {
+    pub fn style(&self, asset: &AssetRef) -> Option<RecordId> {
         let key = asset.key.as_deref()?.as_bytes();
         let version = asset
             .version
@@ -107,7 +101,7 @@ impl Resolver<'_, '_> {
             return;
         }
         if let Some(record) = asset.and_then(|asset| self.assets.resolve(asset)) {
-            *guid = Some(guid_value(self.index.records[record as usize].guid));
+            *guid = Some(guid_value(self.index.records[record].guid));
         }
     }
 

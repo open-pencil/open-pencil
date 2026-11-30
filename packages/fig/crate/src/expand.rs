@@ -11,8 +11,32 @@
     reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
 )]
 
-use crate::index::{GuidMap, GuidSet, Index, NO_GUID, NONE, RecordFlags, Run, Value};
+use typed_index_collections::TiVec;
+
+use crate::index::{GuidMap, GuidSet, Index, NO_GUID, NONE, RecordFlags, RecordId, Run, Value};
 use crate::kiwi::Span;
+
+/// An occurrence's position in its expansion's occurrences.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(transparent)]
+pub struct OccurrenceId(pub u32);
+
+impl OccurrenceId {
+    /// No occurrence.
+    pub const NONE: Self = Self(u32::MAX);
+}
+
+impl From<usize> for OccurrenceId {
+    fn from(at: usize) -> Self {
+        Self(at as u32)
+    }
+}
+
+impl From<OccurrenceId> for usize {
+    fn from(id: OccurrenceId) -> Self {
+        id.0 as Self
+    }
+}
 
 bitflags::bitflags! {
     /// What an occurrence is.
@@ -35,26 +59,26 @@ bitflags::bitflags! {
 #[repr(C)]
 pub struct Occurrence {
     /// The record it places.
-    pub record: u32,
-    pub parent: u32,
-    pub first_child: u32,
-    pub last_child: u32,
-    pub next_sibling: u32,
+    pub record: RecordId,
+    pub parent: OccurrenceId,
+    pub first_child: OccurrenceId,
+    pub last_child: OccurrenceId,
+    pub next_sibling: OccurrenceId,
     pub flags: OccurrenceFlags,
-    /// The component record it expanded, or `NONE`.
-    pub component: u32,
+    /// The component record it expanded, or `RecordId::NONE`.
+    pub component: RecordId,
     /// The GUID of the component it expands once bindings and swaps chose it, also where the
     /// file lacks that component, or `NO_GUID`.
     pub expands: u64,
     /// One past the last occurrence below it.
-    pub end: u32,
+    pub end: OccurrenceId,
 }
 
 /// The entry whose fields a layer applies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     /// A record: the one the occurrence places, or a component it expanded.
-    Record(u32),
+    Record(RecordId),
     /// A property layer, by its index into the index's overrides.
     Override(u32),
     /// Saved derived data, by its index into the index's derived entries.
@@ -62,8 +86,8 @@ pub enum Source {
     /// The values the occurrence's component properties bind, by index into `bound`.
     Bound(u32),
     /// The name a swapped instance takes from its replacement: the variant set's, by its
-    /// record, or with `NONE` the name the replacement already gave it.
-    DefaultName(u32),
+    /// record, or without one the name the replacement already gave it.
+    DefaultName(Option<RecordId>),
     /// An instance's complete assignment list: its record's, then those its owners address to
     /// it, by index into `assignment_lists`.
     Assignments(u32),
@@ -93,10 +117,10 @@ bitflags::bitflags! {
 /// An entry's fields applied to an occurrence.
 #[derive(Debug, Clone, Copy)]
 pub struct Layer {
-    pub target: u32,
+    pub target: OccurrenceId,
     /// The record the target stands for where the layer lands: a component it expanded, while
     /// that component's own layers apply, else its own.
-    pub record: u32,
+    pub record: RecordId,
     /// The depth of the owner that applied it: deeper owners are inner ones.
     pub rank: u32,
     pub source: Source,
@@ -109,14 +133,14 @@ pub enum Step {
     Layer(Layer),
     /// An instance placed at a uniform scale multiplies the distances of everything it expanded.
     Scale {
-        owner: u32,
+        owner: OccurrenceId,
         factor: f64,
     },
     /// An instance placed at another size than its component moves and resizes its layers by
     /// their constraints, from the component's size to the size its record keeps.
     Resize {
-        owner: u32,
-        record: u32,
+        owner: OccurrenceId,
+        record: RecordId,
     },
 }
 
@@ -149,7 +173,7 @@ pub struct Unresolved {
 #[derive(Clone, Copy)]
 struct Structural {
     rank: u32,
-    owner: u32,
+    owner: RecordId,
     path: Run,
     swap: u64,
     assignments: Run,
@@ -163,8 +187,8 @@ struct Binding {
     value: Value,
     /// The rank of the owner whose assignment set it; `NONE` for a default.
     rank: u32,
-    /// The record whose assignment set it; `NONE` for a default.
-    owner: u32,
+    /// The record whose assignment set it; `RecordId::NONE` for a default.
+    owner: RecordId,
 }
 
 /// A component an expansion entered, and the record whose layer or default chose it.
@@ -187,17 +211,17 @@ struct Entered {
 struct Group {
     assignments: Run,
     rank: u32,
-    owner: u32,
+    owner: RecordId,
     /// The entry that holds the assignments.
     entry: Source,
 }
 
 pub struct Expansion<'a> {
     index: &'a Index,
-    /// The page expanded, whose slot content frames are not its layers; `NONE` for a component
-    /// or an instance.
-    page: u32,
-    pub occurrences: Vec<Occurrence>,
+    /// The page expanded, whose slot content frames are not its layers; none for a component or
+    /// an instance.
+    page: Option<RecordId>,
+    pub occurrences: TiVec<OccurrenceId, Occurrence>,
     pub steps: Vec<Step>,
     pub bound: Vec<Bound>,
     /// The entries whose `componentPropAssignments` make up an instance's assignment list, in
@@ -218,29 +242,39 @@ impl<'a> Expansion<'a> {
     }
 
     /// Expands a page: its layers, leaving out the slot content frames kept on it.
-    pub(crate) fn page(index: &'a Index, left_out: &'a GuidSet, page: u32) -> Self {
-        Expansion::from(index, left_out, page, page, false)
+    pub(crate) fn page(index: &'a Index, left_out: &'a GuidSet, page: RecordId) -> Self {
+        Expansion::from(index, left_out, page, Some(page), false)
     }
 
     /// Expands a component or an instance on its own, as the reader's `interpretComponent` and
     /// `interpretInstance` do. `record` must be a position in `index`, as
     /// `Document::expand_record` checks.
-    pub(crate) fn record(index: &'a Index, left_out: &'a GuidSet, record: u32) -> Self {
-        Expansion::from(index, left_out, record, NONE, false)
+    pub(crate) fn record(index: &'a Index, left_out: &'a GuidSet, record: RecordId) -> Self {
+        Expansion::from(index, left_out, record, None, false)
     }
 
     /// The components a definition's expansion enters, with the record that chose each.
-    pub(crate) fn choices(index: &'a Index, left_out: &'a GuidSet, record: u32) -> Vec<Choice> {
-        Expansion::from(index, left_out, record, NONE, true)
+    pub(crate) fn choices(
+        index: &'a Index,
+        left_out: &'a GuidSet,
+        record: RecordId,
+    ) -> Vec<Choice> {
+        Expansion::from(index, left_out, record, None, true)
             .choices
             .unwrap_or_default()
     }
 
-    fn from(index: &'a Index, left_out: &'a GuidSet, root: u32, page: u32, discover: bool) -> Self {
+    fn from(
+        index: &'a Index,
+        left_out: &'a GuidSet,
+        root: RecordId,
+        page: Option<RecordId>,
+        discover: bool,
+    ) -> Self {
         let mut expansion = Expansion {
             index,
             page,
-            occurrences: Vec::new(),
+            occurrences: TiVec::new(),
             steps: Vec::new(),
             bound: Vec::new(),
             assignment_lists: Vec::new(),
@@ -249,11 +283,18 @@ impl<'a> Expansion<'a> {
             left_out,
             choices: discover.then(Vec::new),
         };
-        expansion.expand(root, &[], Vec::new(), 0, None, NONE, None);
+        expansion.expand(root, &[], Vec::new(), 0, None, OccurrenceId::NONE, None);
         expansion
     }
 
-    fn layer(&mut self, target: u32, record: u32, rank: u32, source: Source, only: FieldFilter) {
+    fn layer(
+        &mut self,
+        target: OccurrenceId,
+        record: RecordId,
+        rank: u32,
+        source: Source,
+        only: FieldFilter,
+    ) {
         self.steps.push(Step::Layer(Layer {
             target,
             record,
@@ -263,27 +304,26 @@ impl<'a> Expansion<'a> {
         }));
     }
 
-    fn push(&mut self, record: u32, parent: u32) -> u32 {
-        let at = self.occurrences.len() as u32;
-        self.occurrences.push(Occurrence {
+    fn push(&mut self, record: RecordId, parent: OccurrenceId) -> OccurrenceId {
+        let at = self.occurrences.push_and_get_key(Occurrence {
             record,
             parent,
-            first_child: NONE,
-            last_child: NONE,
-            next_sibling: NONE,
+            first_child: OccurrenceId::NONE,
+            last_child: OccurrenceId::NONE,
+            next_sibling: OccurrenceId::NONE,
             flags: OccurrenceFlags::empty(),
-            component: NONE,
+            component: RecordId::NONE,
             expands: NO_GUID,
-            end: 0,
+            end: OccurrenceId(0),
         });
-        if parent != NONE {
-            let last = self.occurrences[parent as usize].last_child;
-            if last == NONE {
-                self.occurrences[parent as usize].first_child = at;
+        if parent != OccurrenceId::NONE {
+            let last = self.occurrences[parent].last_child;
+            if last == OccurrenceId::NONE {
+                self.occurrences[parent].first_child = at;
             } else {
-                self.occurrences[last as usize].next_sibling = at;
+                self.occurrences[last].next_sibling = at;
             }
-            self.occurrences[parent as usize].last_child = at;
+            self.occurrences[parent].last_child = at;
         }
         at
     }
@@ -297,7 +337,7 @@ impl<'a> Expansion<'a> {
             keys.push(guid);
         }
         if let Some(component) = self.index.find(guid) {
-            let key = self.index.records[component as usize].override_key;
+            let key = self.index.records[component].override_key;
             if key != NO_GUID && !keys.contains(&key) {
                 keys.push(key);
             }
@@ -311,7 +351,7 @@ impl<'a> Expansion<'a> {
         let mut record = self.index.find(component)?;
         // A chain of instances ends at a component; a damaged one may loop.
         for _ in 0..64 {
-            let current = &self.index.records[record as usize];
+            let current = &self.index.records[record];
             if current.ty != self.index.ids.instance {
                 break;
             }
@@ -320,7 +360,7 @@ impl<'a> Expansion<'a> {
                 None => break,
             }
         }
-        let key = self.index.records[record as usize].override_key;
+        let key = self.index.records[record].override_key;
         (key != NO_GUID).then_some(key)
     }
 
@@ -350,22 +390,22 @@ impl<'a> Expansion<'a> {
     )]
     fn expand(
         &mut self,
-        record: u32,
+        record: RecordId,
         bindings: &[Binding],
         layers: Vec<Structural>,
         rank: u32,
         chosen_at: Option<u32>,
-        parent: u32,
-        merge: Option<u32>,
+        parent: OccurrenceId,
+        merge: Option<OccurrenceId>,
     ) -> bool {
         let index = self.index;
-        let r = &index.records[record as usize];
+        let r = &index.records[record];
         let ids = &index.ids;
 
         // The component and slot content the enclosing scope's properties bind.
         let mut component = r.component;
         // The rank and record of the owner whose assignment chose the component.
-        let mut component_chosen_at: Option<(u32, u32)> = None;
+        let mut component_chosen_at: Option<(u32, RecordId)> = None;
         let mut slot = NO_GUID;
         let mut bound = Bound::default();
         for reference in &index.references[r.references.range()] {
@@ -436,7 +476,7 @@ impl<'a> Expansion<'a> {
         }];
         let mut descendant: Vec<Structural> = Vec::new();
         // The rank and record of the owner whose swap chose the component.
-        let mut swapped_at: Option<(u32, u32)> = None;
+        let mut swapped_at: Option<(u32, RecordId)> = None;
         // Whether an outer decision replaced a component on the way to the one it expands.
         let mut replaced = component != r.component && r.component != NO_GUID;
         for layer in structural {
@@ -478,7 +518,7 @@ impl<'a> Expansion<'a> {
             && let Some(choices) = &mut self.choices
         {
             choices.push(Choice {
-                owner: index.records[chooser as usize].guid,
+                owner: index.records[chooser].guid,
                 component: effective,
                 held: false,
             });
@@ -493,7 +533,7 @@ impl<'a> Expansion<'a> {
 
         let me = merge.unwrap_or_else(|| self.push(record, parent));
         if merge.is_none() {
-            self.occurrences[me as usize].expands = effective;
+            self.occurrences[me].expands = effective;
         }
         let mut dangling = false;
         let mut has_base = false;
@@ -524,7 +564,7 @@ impl<'a> Expansion<'a> {
                         routed,
                         rank + 1,
                         Some(choice_rank),
-                        NONE,
+                        OccurrenceId::NONE,
                         Some(me),
                     )
                 }
@@ -536,20 +576,22 @@ impl<'a> Expansion<'a> {
             if expanded {
                 has_base = true;
                 if merge.is_none() {
-                    self.occurrences[me as usize].component = index.find(effective).unwrap_or(NONE);
+                    self.occurrences[me].component =
+                        index.find(effective).unwrap_or(RecordId::NONE);
                     if r.component != effective && r.ty == ids.instance {
-                        self.occurrences[me as usize].flags |= OccurrenceFlags::SWAPPED;
+                        self.occurrences[me].flags |= OccurrenceFlags::SWAPPED;
                     }
                 }
-                self.occurrences[me as usize].flags |= OccurrenceFlags::INSTANCE;
+                self.occurrences[me].flags |= OccurrenceFlags::INSTANCE;
             } else {
                 dangling = true;
-                self.occurrences[me as usize].flags |= OccurrenceFlags::DANGLING;
+                self.occurrences[me].flags |= OccurrenceFlags::DANGLING;
             }
         } else if slot != NO_GUID {
-            self.occurrences[me as usize].flags |= OccurrenceFlags::SLOT;
-            let content = index.find(slot).unwrap_or(NONE);
-            self.expand_children(content, &[], descendant, rank, me);
+            self.occurrences[me].flags |= OccurrenceFlags::SLOT;
+            if let Some(content) = index.find(slot) {
+                self.expand_children(content, &[], descendant, rank, me);
+            }
         } else if r.ty == ids.symbol {
             // A component definition starts a binding scope: its defaults, then assignments.
             let mut scope: Vec<Binding> = index.definitions[r.definitions.range()]
@@ -560,7 +602,7 @@ impl<'a> Expansion<'a> {
                         definition: definition.id,
                         value: definition.initial?,
                         rank: NONE,
-                        owner: NONE,
+                        owner: RecordId::NONE,
                     })
                 })
                 .collect();
@@ -628,19 +670,18 @@ impl<'a> Expansion<'a> {
         // A swapped instance without a name of its own takes its replacement's default name.
         if has_base && replaced {
             // A variant takes its set's name; an instance standing in as a component keeps its own.
-            let base = index.find(effective).unwrap_or(NONE);
-            let set = index.find(index.records[base as usize].parent);
-            let named = set.filter(|&set| {
-                index.records[base as usize].ty != ids.instance
-                    && index.records[set as usize]
-                        .flags
-                        .contains(RecordFlags::STATE_GROUP)
+            let named = index.find(effective).and_then(|base| {
+                let base = &index.records[base];
+                let set = index.find(base.parent)?;
+                (base.ty != ids.instance
+                    && index.records[set].flags.contains(RecordFlags::STATE_GROUP))
+                .then_some(set)
             });
             self.layer(
                 me,
                 record,
                 rank,
-                Source::DefaultName(named.unwrap_or(NONE)),
+                Source::DefaultName(named),
                 FieldFilter::empty(),
             );
         }
@@ -680,7 +721,7 @@ impl<'a> Expansion<'a> {
                     self.layer(me, record, rank, Source::Override(at as u32), inherited);
                 }
                 Some(target) => {
-                    let lands_on = self.occurrences[target as usize].record;
+                    let lands_on = self.occurrences[target].record;
                     self.layer(
                         target,
                         lands_on,
@@ -726,7 +767,7 @@ impl<'a> Expansion<'a> {
                     // The placed root's bounds belong to the record itself.
                     Some(target) if target == me => {}
                     Some(target) => {
-                        let lands_on = self.occurrences[target as usize].record;
+                        let lands_on = self.occurrences[target].record;
                         self.layer(
                             target,
                             lands_on,
@@ -741,7 +782,7 @@ impl<'a> Expansion<'a> {
         }
 
         if merge.is_none() {
-            self.occurrences[me as usize].end = self.occurrences.len() as u32;
+            self.occurrences[me].end = self.occurrences.next_key();
         }
         if entered {
             self.entered.pop();
@@ -752,17 +793,14 @@ impl<'a> Expansion<'a> {
     /// Expands a record's children, each with the structural layers routed to it.
     fn expand_children(
         &mut self,
-        parent: u32,
+        parent: RecordId,
         bindings: &[Binding],
         layers: Vec<Structural>,
         rank: u32,
-        me: u32,
+        me: OccurrenceId,
     ) {
-        if parent == NONE {
-            return;
-        }
         let index = self.index;
-        let mut routed: GuidMap<u32, Vec<Structural>> = GuidMap::default();
+        let mut routed: GuidMap<RecordId, Vec<Structural>> = GuidMap::default();
         for layer in layers {
             let segment = index.guids[layer.path.start as usize];
             match self.find_static(parent, segment) {
@@ -780,10 +818,10 @@ impl<'a> Expansion<'a> {
                 None => self.unresolved.structural += 1,
             }
         }
-        let at_page = parent == self.page;
+        let at_page = Some(parent) == self.page;
         for &child in index.children(parent) {
             // Slot content is placed through the instance assigning it, never as a page's layer.
-            let flags = index.records[child as usize].flags;
+            let flags = index.records[child].flags;
             if at_page && flags.contains(RecordFlags::SLOT_CONTENT) {
                 continue;
             }
@@ -791,7 +829,7 @@ impl<'a> Expansion<'a> {
             if flags.contains(RecordFlags::DELETED_STYLE) {
                 continue;
             }
-            if self.left_out.contains(&index.records[child as usize].guid) {
+            if self.left_out.contains(&index.records[child].guid) {
                 self.unresolved.loops += 1;
                 continue;
             }
@@ -800,19 +838,19 @@ impl<'a> Expansion<'a> {
         }
     }
 
-    fn matches(&self, record: u32, guid: u64) -> bool {
-        let record = &self.index.records[record as usize];
+    fn matches(&self, record: RecordId, guid: u64) -> bool {
+        let record = &self.index.records[record];
         guid != NO_GUID && (record.guid == guid || record.override_key == guid)
     }
 
     /// Finds a path segment among a record's static descendants, through ordinary containers but
     /// never into an instance. Returns the child holding the single match, and whether that child
     /// is the match.
-    fn find_static(&self, parent: u32, guid: u64) -> Option<(u32, bool)> {
+    fn find_static(&self, parent: RecordId, guid: u64) -> Option<(RecordId, bool)> {
         let index = self.index;
         let mut found = None;
         let mut count = 0;
-        let mut stack: Vec<(u32, u32)> = index
+        let mut stack: Vec<(RecordId, RecordId)> = index
             .children(parent)
             .iter()
             .rev()
@@ -824,7 +862,7 @@ impl<'a> Expansion<'a> {
                 found = Some((top, node == top));
                 continue;
             }
-            if index.records[node as usize].component != NO_GUID {
+            if index.records[node].component != NO_GUID {
                 continue;
             }
             stack.extend(index.children(node).iter().rev().map(|&child| (child, top)));
@@ -833,7 +871,12 @@ impl<'a> Expansion<'a> {
     }
 
     /// Resolves a property layer's path from its owner to the occurrence it addresses.
-    fn resolve(&self, owner: u32, path: &[u64], root_keys: &[u64]) -> Option<u32> {
+    fn resolve(
+        &self,
+        owner: OccurrenceId,
+        path: &[u64],
+        root_keys: &[u64],
+    ) -> Option<OccurrenceId> {
         let mut target = owner;
         for (at, &guid) in path.iter().enumerate() {
             if at == 0 && root_keys.contains(&guid) {
@@ -845,12 +888,12 @@ impl<'a> Expansion<'a> {
     }
 
     /// Finds a segment among an occurrence's descendants, never inside a nested instance.
-    fn find_segment(&self, root: u32, guid: u64) -> Option<u32> {
+    fn find_segment(&self, root: OccurrenceId, guid: u64) -> Option<OccurrenceId> {
         let mut found = None;
         let mut count = 0;
-        let mut stack: Vec<u32> = self.children_of(root).collect();
+        let mut stack: Vec<OccurrenceId> = self.children_of(root).collect();
         while let Some(node) = stack.pop() {
-            let occurrence = &self.occurrences[node as usize];
+            let occurrence = &self.occurrences[node];
             if self.matches(occurrence.record, guid) {
                 count += 1;
                 found = Some(node);
@@ -865,14 +908,14 @@ impl<'a> Expansion<'a> {
     }
 
     /// An occurrence's children in order.
-    pub fn children_of(&self, occurrence: u32) -> impl Iterator<Item = u32> + '_ {
-        let mut child = self.occurrences[occurrence as usize].first_child;
+    pub fn children_of(&self, occurrence: OccurrenceId) -> impl Iterator<Item = OccurrenceId> + '_ {
+        let mut child = self.occurrences[occurrence].first_child;
         core::iter::from_fn(move || {
             let current = child;
-            if current == NONE {
+            if current == OccurrenceId::NONE {
                 return None;
             }
-            child = self.occurrences[current as usize].next_sibling;
+            child = self.occurrences[current].next_sibling;
             Some(current)
         })
     }
