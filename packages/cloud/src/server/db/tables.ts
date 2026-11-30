@@ -247,9 +247,16 @@ export interface DocumentVersionTable {
   createdBy: string
   restoredFromVersionId: string | null
   createdAt: TimestampColumn
+  /** The library the document was published as at this version, which the file below holds. */
+  libraryId: string | null
+  libraryRevisionId: string | null
+  libraryName: string | null
+  libraryAssetCount: number | null
+  libraryPublishedAt: TimestampColumn | null
+  libraryObjectId: string | null
 }
 
-export type UploadKind = 'revision' | 'image'
+export type UploadKind = 'revision' | 'image' | 'library'
 
 export interface UploadTable {
   id: string

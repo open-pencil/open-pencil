@@ -10,6 +10,7 @@ export {
 } from './services'
 export { cloudEditorReturnURL, cloudRedirectPath, cloudSignInURL } from './auth/navigation'
 export * from './files'
+export { downloadCloudLibrary, publishCloudLibrary } from './libraries'
 export {
   fetchCommunityExample,
   fetchCommunityTour,

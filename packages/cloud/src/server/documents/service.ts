@@ -25,6 +25,7 @@ import {
   documentImageLinks,
   revisionImageDownloads
 } from '#cloud/server/documents/images'
+import { createDocumentLibraries } from '#cloud/server/documents/libraries/service'
 import {
   findDocument,
   insertDocument,
@@ -90,7 +91,16 @@ export function createDocumentService(
   const quota = createStorageQuotaService(database)
   const images = createDocumentImages(database, objects, quota)
   const trash = createDocumentTrash(database, objects, options.trash ?? DEFAULT_TRASH_OPTIONS)
-  const uploads = createDocumentUploads(database, objects, { quota, images, options })
+  const { objectUploads, ...uploads } = createDocumentUploads(database, objects, {
+    quota,
+    images,
+    options
+  })
+  const libraries = createDocumentLibraries(database, objects, {
+    uploads: objectUploads,
+    quota,
+    options
+  })
   /** Links for images a live room names, by checksum. */
   async function imageLinksOf(documentId: string, checksums: string[]) {
     const expiresAt = new Date(Date.now() + DOWNLOAD_LIFETIME_MS)
@@ -135,6 +145,7 @@ export function createDocumentService(
   }
 
   return {
+    libraries,
     async cleanupExpiredUploads(now = new Date()): Promise<number> {
       const result = await cleanup.cleanupExpiredUploads({
         batchSize: 100,

@@ -2,6 +2,7 @@ import {
   commentsContract,
   documentToolsContract,
   documentsContract,
+  librariesContract,
   sessionContract,
   sharingContract,
   versionsContract,
@@ -54,6 +55,13 @@ export const versionTokenRoutes = {
   restore: write.document,
   duplicate: write.document
 } satisfies TokenRoutesOf<typeof versionsContract>
+
+export const libraryTokenRoutes = {
+  list: read.workspace,
+  download: read.workspace,
+  createUpload: write.document,
+  publish: write.document
+} satisfies TokenRoutesOf<typeof librariesContract>
 
 export const commentTokenRoutes = {
   people: read.document,
@@ -128,6 +136,7 @@ export const declaredContractTokenRoute = contractTokenRoutes([
   ...declared(documentsContract, documentTokenRoutes, '/api'),
   ...declared(documentToolsContract, documentToolTokenRoutes, '/api'),
   ...declared(versionsContract, versionTokenRoutes, '/api'),
+  ...declared(librariesContract, libraryTokenRoutes, '/api'),
   ...declared(commentsContract, commentTokenRoutes, '/api'),
   ...declared(sharingContract, sharingTokenRoutes, '/api'),
   ...declared(workspacesContract, workspaceTokenRoutes, '/api'),
