@@ -17,6 +17,13 @@ export const TOGGLE_STYLES = ['default', 'outline']
 export const BADGE_STYLES = ['default', 'secondary', 'destructive', 'outline', 'ghost', 'link']
 export const AVATAR_SIZES = ['sm', 'default', 'lg']
 export const ALERT_STYLES = ['default', 'destructive']
+export const ITEM_STYLES = ['default', 'outline', 'muted']
+/** The spinner's sizes as shadcn's examples draw it, by the classes that size it. */
+export const SPINNER_SIZES = [
+  ['Small', 'size-4'],
+  ['Medium', 'size-6'],
+  ['Large', 'size-8']
+] as const
 
 type Props = Record<string, unknown>
 
@@ -92,6 +99,45 @@ export const INSTANCES: KitInstances = {
   },
   textarea: {
     Textarea: (props) => (unlike(props) ? null : instance('Textarea', { State: state(props) }))
+  },
+  // A group's item is on as the group's value says, which its rendered `data-state` shows.
+  'radio-group': {
+    RadioGroupItem: (props) =>
+      unlike(props)
+        ? null
+        : {
+            of: 'Radio',
+            variant: {
+              Checked: { attribute: 'data-state', values: { checked: 'On', unchecked: 'Off' } },
+              State: state(props)
+            }
+          }
+  },
+  'toggle-group': {
+    ToggleGroupItem: (props) =>
+      unlike(props)
+        ? null
+        : {
+            of: 'Toggle Group Item',
+            variant: {
+              Pressed: { attribute: 'data-state', values: { on: 'On', off: 'Off' } },
+              State: state(props)
+            }
+          }
+  },
+  // A tab is chosen as its rendered `data-state` says. An accordion's item draws a border as
+  // its place in the accordion does, which a use cannot tell, so examples' items stay layers.
+  tabs: {
+    TabsTrigger: (props) =>
+      unlike(props)
+        ? null
+        : {
+            of: 'Tab',
+            variant: {
+              Selected: { attribute: 'data-state', values: { active: 'On', inactive: 'Off' } },
+              State: state(props)
+            }
+          }
   },
   label: { Label: () => instance('Label', { Type: 'Default' }) },
   kbd: { Kbd: () => instance('Kbd', { Type: 'Default' }) },

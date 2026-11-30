@@ -124,3 +124,6 @@ jobs:
 
       - name: Compile native-test Tauri feature
         run: cargo check --manifest-path desktop/Cargo.toml --features native-test
+
+      - name: Check the desktop crate's formatting, lints, and unit tests
+        run: bun run check:rust:desktop

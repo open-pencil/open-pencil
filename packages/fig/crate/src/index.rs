@@ -2,6 +2,11 @@
 //! instance expansion reads (override paths, swaps, property assignments, definitions, and
 //! property references). Every other field stays in the message bytes.
 
+#![expect(
+    clippy::cast_possible_truncation,
+    reason = "positions and counts within a message, which `Index::build` keeps under 4 GiB"
+)]
+
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
@@ -48,8 +53,8 @@ pub struct Run {
 }
 
 impl Run {
-    fn between(start: usize, end: usize) -> Run {
-        Run {
+    fn between(start: usize, end: usize) -> Self {
+        Self {
             start: start as u32,
             length: (end - start) as u32,
         }
@@ -60,8 +65,8 @@ impl Run {
     }
 
     /// The run without its first entry.
-    pub fn tail(self) -> Run {
-        Run {
+    pub fn tail(self) -> Self {
+        Self {
             start: self.start + 1,
             length: self.length - 1,
         }
@@ -72,6 +77,11 @@ impl Run {
 pub const SLOT_CONTENT: u8 = 1;
 /// A variant set, whose name an instance of one of its variants takes by default.
 pub const STATE_GROUP: u8 = 2;
+/// A style Figma deleted: it keeps the record for the layers that used it, which show detached,
+/// but it is no layer (`isDeletedStyle`).
+pub const DELETED_STYLE: u8 = 4;
+/// A style: a record with a `styleType`, which a layer's style reference can name.
+pub const STYLE: u8 = 8;
 
 /// One live record.
 pub struct Record {
@@ -90,6 +100,10 @@ pub struct Record {
     pub flags: u8,
     /// The uniform scale an instance is placed at (`symbolData.uniformScaleFactor`), else 1.
     pub scale: f32,
+    /// The library key and version a variable, collection, or style is published under, which
+    /// references from other files name it by.
+    pub key: Option<Span>,
+    pub version: Option<Span>,
     pub overrides: Run,
     pub assignments: Run,
     pub definitions: Run,
@@ -130,7 +144,7 @@ pub struct Value {
 }
 
 impl Value {
-    const EMPTY: Value = Value {
+    const EMPTY: Self = Self {
         boolean: None,
         component: NO_GUID,
         slot: NO_GUID,
@@ -145,38 +159,38 @@ impl Value {
     /// An assignment's variable value as the reader takes it: one kind, a component first, then
     /// a boolean, then text, then slot content (`assignmentValue` in
     /// `packages/fig/src/instance-overrides/bindings/properties.ts`).
-    fn one_kind(self) -> Value {
+    fn one_kind(self) -> Self {
         if self.component != NO_GUID {
-            Value {
+            Self {
                 component: self.component,
-                ..Value::EMPTY
+                ..Self::EMPTY
             }
         } else if self.boolean.is_some() {
-            Value {
+            Self {
                 boolean: self.boolean,
-                ..Value::EMPTY
+                ..Self::EMPTY
             }
         } else if self.has_text {
-            Value {
+            Self {
                 has_text: true,
                 text: self.text,
-                ..Value::EMPTY
+                ..Self::EMPTY
             }
         } else {
-            Value {
+            Self {
                 slot: self.slot,
-                ..Value::EMPTY
+                ..Self::EMPTY
             }
         }
     }
 
     /// A definition's typed default as the reader takes it: a component alone, or every other
     /// kind it holds (`normalizeDefaults` in `packages/fig/src/document/property-records.ts`).
-    fn as_default(self) -> Value {
+    fn as_default(self) -> Self {
         if self.component != NO_GUID {
-            Value {
+            Self {
                 component: self.component,
-                ..Value::EMPTY
+                ..Self::EMPTY
             }
         } else {
             self
@@ -224,6 +238,10 @@ pub struct Ids {
     nc_swap: usize,
     nc_slot_content: usize,
     nc_state_group: usize,
+    nc_key: usize,
+    nc_version: usize,
+    nc_style_type: usize,
+    nc_soft_deleted: usize,
     symbol_data: usize,
     sd_symbol: usize,
     sd_overrides: usize,
@@ -286,7 +304,7 @@ fn needed<T>(value: Option<T>, what: &'static str) -> core::result::Result<T, &'
 
 impl Ids {
     /// Every name this reads. A schema without one is not a Figma schema this reader knows.
-    pub fn resolve(s: &Schema) -> core::result::Result<Ids, &'static str> {
+    pub fn resolve(s: &Schema) -> core::result::Result<Self, &'static str> {
         let def = |name: &'static str| needed(s.definition(name), name);
         let field =
             |definition: usize, name: &'static str| needed(s.field(Some(definition), name), name);
@@ -310,7 +328,7 @@ impl Ids {
         let map_entry = def("VariableDataMapEntry")?;
         let node_type = def("NodeType")?;
         let variable_field = def("VariableField")?;
-        Ok(Ids {
+        Ok(Self {
             message,
             node_changes: field(message, "nodeChanges")?,
             node_change,
@@ -328,6 +346,10 @@ impl Ids {
             nc_swap: field(node_change, "overriddenSymbolID")?,
             nc_slot_content: field(node_change, "isSlotContent")?,
             nc_state_group: field(node_change, "isStateGroup")?,
+            nc_key: field(node_change, "key")?,
+            nc_version: field(node_change, "version")?,
+            nc_style_type: field(node_change, "styleType")?,
+            nc_soft_deleted: field(node_change, "isSoftDeleted")?,
             symbol_data,
             sd_symbol: field(symbol_data, "symbolID")?,
             sd_overrides: field(symbol_data, "symbolOverrides")?,
@@ -455,6 +477,10 @@ struct Parsed {
     removed: bool,
     slot_content: bool,
     state_group: bool,
+    key: Option<Span>,
+    version: Option<Span>,
+    style: bool,
+    soft_deleted: bool,
     scale: f32,
     overrides: Run,
     assignments: Run,
@@ -724,6 +750,10 @@ impl<'a> Walk<'a> {
             removed: false,
             slot_content: false,
             state_group: false,
+            key: None,
+            version: None,
+            style: false,
+            soft_deleted: false,
             scale: 1.0,
             overrides: Run::default(),
             assignments: Run::default(),
@@ -748,6 +778,15 @@ impl<'a> Walk<'a> {
                 out.slot_content = reader.bool()?;
             } else if field == ids.nc_state_group {
                 out.state_group = reader.bool()?;
+            } else if field == ids.nc_key {
+                out.key = Some(reader.span()?);
+            } else if field == ids.nc_version {
+                out.version = Some(reader.span()?);
+            } else if field == ids.nc_style_type {
+                reader.varuint()?;
+                out.style = true;
+            } else if field == ids.nc_soft_deleted {
+                out.soft_deleted = reader.bool()?;
             } else if field == ids.nc_symbol_data {
                 reader.message(self.schema, ids.symbol_data, |reader, field| {
                     if field == ids.sd_symbol {
@@ -821,7 +860,11 @@ fn has_parent_cycle(records: &[Record], by_guid: &GuidMap<u64, u32>) -> bool {
 }
 
 impl Index {
-    pub fn build(schema: &Schema, message: &[u8]) -> crate::Result<Index> {
+    pub fn build(schema: &Schema, message: &[u8]) -> crate::Result<Self> {
+        // Spans and record positions are `u32`s.
+        if u32::try_from(message.len()).is_err() {
+            return Err(crate::Error::TooLarge);
+        }
         let ids = Ids::resolve(schema).map_err(crate::Error::Schema)?;
         let mut walk = Walk {
             schema,
@@ -864,8 +907,16 @@ impl Index {
                         },
                         ty: parsed.ty,
                         flags: if parsed.slot_content { SLOT_CONTENT } else { 0 }
-                            | if parsed.state_group { STATE_GROUP } else { 0 },
+                            | if parsed.state_group { STATE_GROUP } else { 0 }
+                            | if parsed.style { STYLE } else { 0 }
+                            | if parsed.style && parsed.soft_deleted {
+                                DELETED_STYLE
+                            } else {
+                                0
+                            },
                         scale: parsed.scale,
+                        key: parsed.key,
+                        version: parsed.version,
                         overrides: parsed.overrides,
                         assignments: parsed.assignments,
                         definitions: parsed.definitions,
@@ -920,7 +971,7 @@ impl Index {
                 .then(a.cmp(&b))
         });
 
-        let mut index = Index {
+        let mut index = Self {
             ids,
             records,
             by_guid,

@@ -115,6 +115,7 @@ const DEFAULT_COMPUTED_PROPERTIES = [
   'left',
   'letter-spacing',
   'line-height',
+  'list-style-position',
   'list-style-type',
   'margin-bottom',
   'margin-left',

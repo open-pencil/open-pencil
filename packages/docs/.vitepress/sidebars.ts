@@ -117,7 +117,22 @@ export const docsSidebar = (
     text: labels.about,
     items: [
       { text: labels.features, link: `${prefix}/overview/features` },
-      { text: labels.comparison, link: `${prefix}/overview/comparison` },
+      {
+        text: labels.comparison,
+        link: `${prefix}/overview/comparison/`,
+        collapsed: true,
+        // Product names read the same in every locale.
+        items: [
+          ['Figma', 'figma'],
+          ['Penpot', 'penpot'],
+          ['pen.dev', 'pen-dev'],
+          ['Lunacy', 'lunacy'],
+          ['Paper', 'paper']
+        ].map(([product, page]) => ({
+          text: product,
+          link: `${prefix}/overview/comparison/${page}`
+        }))
+      },
       { text: labels.privacy, link: `${prefix}/overview/privacy` }
     ]
   },

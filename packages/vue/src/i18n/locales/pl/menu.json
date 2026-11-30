@@ -76,6 +76,8 @@
   "snapToPixelGrid": "Przyciągaj do siatki pikseli",
   "renameSelection": "Zmień nazwę zaznaczenia…",
   "rulers": "Linijki",
+  "minimap": "Minimapa",
+  "hideMinimap": "Ukryj minimapę",
   "pixelGrid": "Siatka pikseli",
   "settings": "Ustawienia…",
   "variables": "Zmienne…",

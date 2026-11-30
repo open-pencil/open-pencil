@@ -1,18 +1,31 @@
 //! An expanded page's field values, following how the TypeScript reader builds an occurrence's
 //! properties (`packages/fig/src/instance-overrides/occurrence/create.ts`, `occurrence/claims.ts`,
 //! `scale/`, `resize.ts`, and `derived-symbol-data.ts`): the expansion's steps replayed in order,
-//! each layer's fields over the ones before it, as typed [`NodeChange`] records.
+//! each layer's fields over the ones before it, as typed [`NodeChange`] records. Each entry is
+//! read as the reader prepares a record (`packages/fig/src/document/read.ts`): property records
+//! normalized, library references resolved, and the fields of the styles it names copied in.
 //!
 //! Sizes and positions are replayed for the whole page at once, since an instance's resize
 //! moves its layers by their own constraints and sizes. Every other field is replayed for one
 //! occurrence when it is asked for.
 
+#![expect(
+    clippy::cast_possible_truncation,
+    reason = "positions within an expansion, and a GUID's halves"
+)]
+
 mod cleared;
 mod geometry;
 mod maps;
 mod records;
+mod references;
 mod replay;
 mod scale;
+mod styles;
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 use serde::Deserialize;
 
@@ -20,10 +33,10 @@ use crate::Error;
 use crate::expand::{
     Expansion, INHERITED, Layer, MODES, SCALED, SIZE, SWAPPED_PAINT, Source, Step,
 };
-use crate::index::{Index, NO_GUID, NONE};
+use crate::index::{Index, NO_GUID, NONE, STYLE};
 use crate::kiwi::{Schema, Span, from_message, from_message_where};
 use crate::model::{
-    ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, Vector,
+    ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, StyleId, Vector,
 };
 pub use geometry::Geometry;
 use replay::Replay;
@@ -95,12 +108,33 @@ const STRUCTURAL_FIELDS: &[NodeField] = &[
     NodeField::ComponentPropAssignments,
 ];
 
+/// The fields preparing a record writes besides its style references: what the styles it names
+/// give it, the bindings a deleted text style leaves it, and property references from its map.
+const PREPARED_FIELDS: &[NodeField] = &[
+    NodeField::FillPaints,
+    NodeField::StrokePaints,
+    NodeField::Effects,
+    NodeField::LayoutGrids,
+    NodeField::FontSize,
+    NodeField::FontName,
+    NodeField::LineHeight,
+    NodeField::LetterSpacing,
+    NodeField::TextDecoration,
+    NodeField::TextCase,
+    NodeField::ParagraphSpacing,
+    NodeField::ParagraphIndent,
+    NodeField::ListSpacing,
+    NodeField::LeadingTrim,
+    NodeField::ParameterConsumptionMap,
+    NodeField::ComponentPropRefs,
+];
+
 /// Whether a layer applies a field of its entry.
 fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
-    let kept = !(only & INHERITED != 0 && UNINHERITED.contains(&field))
-        && !(only & SWAPPED_PAINT != 0
-            && matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
+    let kept = (only & INHERITED == 0 || !UNINHERITED.contains(&field))
+        && (only & SWAPPED_PAINT == 0
+            || !matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
         && (only & SCALED == 0 || SCALED_FIELDS.contains(&field))
         && (only & SIZE == 0 || field == NodeField::Size)
         && (only & MODES == 0 || field == NodeField::VariableModeBySetMap);
@@ -148,6 +182,14 @@ pub struct Properties<'a> {
     scale_start: Vec<u32>,
     scales: Vec<u32>,
     pub geometry: Vec<Geometry>,
+    assets: references::Assets<'a>,
+    /// The model's field for each field of the file's `NodeChange`, by position.
+    node_fields: Vec<Option<NodeField>>,
+    /// Whole records prepared as the reader prepares them, by record: styles, and the records
+    /// a claim clearing a style is completed from.
+    prepared: RefCell<HashMap<u32, Rc<NodeChange>>>,
+    /// Records being prepared, so a style reached again while it is prepared names nothing.
+    preparing: RefCell<Vec<u32>>,
 }
 
 impl<'a> Properties<'a> {
@@ -156,7 +198,7 @@ impl<'a> Properties<'a> {
         index: &'a Index,
         schema: &'a Schema,
         message: &'a [u8],
-    ) -> crate::Result<Properties<'a>> {
+    ) -> crate::Result<Self> {
         let count = expansion.occurrences.len();
         let group = |key: &dyn Fn(&Step) -> Option<u32>| {
             let mut start = vec![0u32; count + 1];
@@ -196,6 +238,14 @@ impl<'a> Properties<'a> {
             scale_start,
             scales,
             geometry: Vec::new(),
+            assets: references::Assets::new(index, message),
+            node_fields: schema.definitions[index.ids.node_change]
+                .fields
+                .iter()
+                .map(|field| NodeField::from_name(&field.name))
+                .collect(),
+            prepared: RefCell::new(HashMap::new()),
+            preparing: RefCell::new(Vec::new()),
         };
         properties.geometry = properties.replay_geometry()?;
         Ok(properties)
@@ -226,21 +276,99 @@ impl<'a> Properties<'a> {
         .map_err(|_| Error::Message)
     }
 
-    /// The fields of the `NodeChange` at `span` a layer applies, the rest skipped in the bytes.
-    fn layer_fields(&self, span: Span, layer: &Layer) -> crate::Result<NodeChange> {
-        from_message_where(
+    /// The fields of the `NodeChange` at `span` a layer applies, prepared, the rest skipped in the
+    /// bytes. Its style references are read too, since the record the reader layers takes their
+    /// values before the layer picks its fields; `cleared` gets the fields it clears below it.
+    fn layer_fields(
+        &self,
+        span: Span,
+        layer: &Layer,
+        cleared: &mut styles::Cleared,
+    ) -> crate::Result<NodeChange> {
+        let derived = matches!(layer.source, Source::Derived(_));
+        let mut fields: NodeChange = from_message_where(
             self.schema,
             self.message,
             span.start as usize,
             self.index.ids.node_change,
-            &|name| NodeField::from_name(name).is_some_and(|field| keeps(layer, field)),
+            &|at| {
+                self.node_fields[at].is_some_and(|field| {
+                    keeps(layer, field) || (!derived && styles::REFERENCES.contains(&field))
+                })
+            },
         )
-        .map_err(|_| Error::Message)
+        .map_err(|_| Error::Message)?;
+        self.prepare(&mut fields, derived, Some(cleared));
+        // Only the fields preparing reads or writes can be ones the layer does not apply.
+        for &field in styles::REFERENCES.iter().chain(PREPARED_FIELDS) {
+            if !keeps(layer, field) {
+                fields.clear(field);
+            }
+        }
+        cleared.retain(|&field| keeps(layer, field));
+        Ok(fields)
     }
 
     /// A record whole.
     fn record(&self, record: u32) -> crate::Result<NodeChange> {
         self.decode(self.index.records[record as usize].span)
+    }
+
+    /// Readies an entry's fields as the reader readies a record: property records normalized,
+    /// library references resolved, and, outside saved derived data, the fields of the styles it
+    /// names. A layer's entry passes `cleared` for the fields it clears below it.
+    fn prepare(
+        &self,
+        entry: &mut NodeChange,
+        derived: bool,
+        cleared: Option<&mut styles::Cleared>,
+    ) {
+        if !derived {
+            records::normalize(entry);
+        }
+        references::Resolver {
+            assets: &self.assets,
+            index: self.index,
+        }
+        .resolve(entry);
+        if !derived {
+            styles::resolve(entry, &|reference| self.style(reference), cleared);
+        }
+    }
+
+    /// A record whole and prepared, once per record; `None` while it is being prepared, as a
+    /// style reached again through its own references.
+    fn prepared(&self, record: u32) -> crate::Result<Option<Rc<NodeChange>>> {
+        if let Some(found) = self.prepared.borrow().get(&record) {
+            return Ok(Some(found.clone()));
+        }
+        if self.preparing.borrow().contains(&record) {
+            return Ok(None);
+        }
+        self.preparing.borrow_mut().push(record);
+        let read = self.record(record).map(|mut whole| {
+            self.prepare(&mut whole, false, None);
+            whole
+        });
+        self.preparing.borrow_mut().pop();
+        let prepared = Rc::new(read?);
+        self.prepared.borrow_mut().insert(record, prepared.clone());
+        Ok(Some(prepared))
+    }
+
+    /// The style a reference names, by its GUID or else its library key, prepared
+    /// (`referencedStyle`). A style the file cannot decode names nothing, and neither does a
+    /// record that is no style, which is never prepared: a chain of layers naming each other
+    /// would otherwise nest a preparation per layer.
+    fn style(&self, reference: &StyleId) -> Option<Rc<NodeChange>> {
+        let record = match &reference.guid {
+            Some(guid) => self.index.find(guid_of(guid))?,
+            None => self.assets.style(reference.asset_ref.as_deref()?)?,
+        };
+        if self.index.records[record as usize].flags & STYLE == 0 {
+            return None;
+        }
+        self.prepared(record).ok().flatten()
     }
 
     /// An instance's complete assignment list, leaving out assignments of slot content the file
@@ -323,21 +451,23 @@ impl<'a> Properties<'a> {
 
         // Sizes and positions come from the page-wide replay.
         let geometry = self.geometry[at];
-        props.size = geometry.size.map(|[x, y]| Vector { x, y });
-        props.transform = geometry
-            .transform
-            .map(|[m00, m01, m02, m10, m11, m12]| Matrix {
-                m00,
-                m01,
-                m02,
-                m10,
-                m11,
-                m12,
-            });
+        props.set_size(geometry.size.map(|[x, y]| Vector { x, y }));
+        props.set_transform(
+            geometry
+                .transform
+                .map(|[m00, m01, m02, m10, m11, m12]| Matrix {
+                    m00,
+                    m01,
+                    m02,
+                    m10,
+                    m11,
+                    m12,
+                }),
+        );
         // An instance names the component it finally expands, though the file may lack it.
         let guid = expansion.occurrences[at].expands;
         if guid != NO_GUID
-            && let Some(data) = props.symbol_data.as_mut()
+            && let Some(data) = props.symbol_data_mut()
         {
             data.symbol_id = Some(guid_value(guid));
         }

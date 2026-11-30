@@ -56,7 +56,7 @@ Certaines pages affichent les raccourcis de votre clavier, que vous pouvez chang
 ## À propos d’OpenPencil
 
 - [Fonctionnalités](/fr/overview/features) — ce que fait OpenPencil
-- [Comparaison](/fr/overview/comparison) — comment il se compare aux autres outils de design
+- [Comparaison](/fr/overview/comparison/) — comment il se compare aux autres outils de design
 - [Confidentialité](/fr/overview/privacy) — ce qu’OpenPencil envoie sur le réseau, et comment le désactiver
 
 ## Référence

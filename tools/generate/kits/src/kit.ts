@@ -29,12 +29,28 @@ export const PAGE_PREFIX = 'page:'
 /** The id that marks an element as shown in another mode of the kit's variables, likewise. */
 export const MODE_PREFIX = 'mode:'
 
+/**
+ * A variant property's value for a use of a kit component: the value, or the value an attribute
+ * of what the use renders maps to once it has mounted, as a radio's `data-state` says whether
+ * its group checks it.
+ */
+export type KitVariantValue = string | { attribute: string; values: Record<string, string> }
+
 /** What one use of a kit component is: an instance of the page's component or set `of`. */
 export interface KitInstance {
   of: string
   /** The variant of the set it is, by its properties. */
-  variant?: Record<string, string>
+  variant?: Record<string, KitVariantValue>
 }
+
+/**
+ * The attribute of a part its control shows and hides, which is drawn hidden in its place while
+ * closed, as a browser lays it out once open.
+ */
+export const REVEALED = 'data-kit-revealed'
+
+/** The attribute a use writes its variant in while it depends on what the use renders. */
+export const VARIANT_FROM = 'data-kit-variant-from'
 
 /** For each of the kit's modules, which instance a use of each export is, if any, by its props. */
 export type KitInstances = Record<
@@ -68,6 +84,8 @@ export interface SetProps {
 export interface KitMarks {
   /** Props for an element that becomes a page of the document of its own, named `name`. */
   page: (name: string) => { id: string }
+  /** Props that make a component an instance of the page's component or set `of`, of `variant`. */
+  instance: (of: string, variant?: Readonly<Record<string, string>>) => VariantProps
   /** Props for an element whose layer shows the mode `name` of the kit's variables. */
   mode: (name: string) => { id: string }
   /**
@@ -77,11 +95,13 @@ export interface KitMarks {
   set: (name: string, options?: { columns?: number; cell?: KitCell }) => SetProps
   /**
    * Props that make a component a variant with these properties, in `state` when it is one of
-   * them, behaving as the control its Radix root is when `behaviour` binds it.
+   * them, behaving as the control its Radix root is when `behaviour` binds it. `element` names
+   * the Reka UI element it is where its Radix part is drawn as another: a tab trigger with a
+   * selected look of its own is a `Tabs.Tab`.
    */
   variant: (
     properties: Readonly<Record<string, string>>,
-    options?: { state?: KitState; behaviour?: KitBehaviour }
+    options?: { state?: KitState; behaviour?: KitBehaviour; element?: string }
   ) => VariantProps
 }
 
@@ -95,6 +115,11 @@ export interface KitSources {
   modules: Record<string, string>
   /** Import aliases the kit's modules use, such as a project's `@`, as folders. */
   aliases: Record<string, string>
+  /**
+   * Modules the kit's examples import that its installer leaves out, by name, each as the source
+   * of what stands in for it, such as a framework's link rendering as a plain `<a>`.
+   */
+  standIns: Record<string, string>
   /** What installed them, such as `shadcn@4.23.1`, which the document records. */
   installer: string
   /** What the kit's documentation says about each of its components, by module name. */
@@ -145,9 +170,16 @@ export interface KitDefinition {
 export function createKitMarks(attributes: {
   set: string
   component: string
+  reka: string
   behaviour: string
+  instance: string
+  variant: string
 }): KitMarks {
   return {
+    instance: (of, variant) => ({
+      [attributes.instance]: of,
+      ...(variant ? { [attributes.variant]: variantName(variant) } : {})
+    }),
     page: (name) => ({ id: `${PAGE_PREFIX}${name}` }),
     mode: (name) => ({ id: `${MODE_PREFIX}${name}` }),
     set: (name, { columns, cell } = {}): SetProps => ({
@@ -170,8 +202,9 @@ export function createKitMarks(attributes: {
               padding: '16px'
             }
     }),
-    variant(properties, { state, behaviour } = {}) {
+    variant(properties, { state, behaviour, element } = {}) {
       const props: VariantProps = { [attributes.component]: variantName(properties) }
+      if (element) props[attributes.reka] = element
       const forced = state && FORCED[state]
       if (forced) props['data-force-state'] = forced
       if (state === 'Disabled') props.disabled = true

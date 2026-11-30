@@ -152,6 +152,7 @@ const PROPERTIES: &[&str] = &[
     "text-wrap-style",
     "text-overflow",
     "vertical-align",
+    "list-style-position",
     "list-style-type",
     "content",
     "border-collapse",
@@ -200,10 +201,17 @@ struct QueueNet {
     queued: Mutex<Vec<Pending>>,
 }
 
+/// The waiting requests. A push cannot panic, so a poisoned lock still holds a whole list.
+fn queue(queued: &Mutex<Vec<Pending>>) -> std::sync::MutexGuard<'_, Vec<Pending>> {
+    queued
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 impl NetProvider for QueueNet {
     fn fetch(&self, _doc_id: usize, request: Request, handler: Box<dyn NetHandler>) {
         let url = request.url.to_string();
-        self.queued.lock().unwrap().push(Pending { url, handler });
+        queue(&self.queued).push(Pending { url, handler });
     }
 }
 
@@ -335,6 +343,10 @@ pub fn restyle(attributes: &Map<String, Value>) {
     });
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "`HTMLEngine` opens a document before any other export (`src/engine.ts`)"
+)]
 fn with_session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
     SESSION.with_borrow_mut(|session| f(session.as_mut().expect("no open document")))
 }
@@ -343,7 +355,7 @@ fn with_session<R>(f: impl FnOnce(&mut Session) -> R) -> R {
 pub fn pump() -> Vec<(u32, String)> {
     with_session(|s| {
         s.doc.handle_messages();
-        let queued: Vec<Pending> = std::mem::take(&mut *s.net.queued.lock().unwrap());
+        let queued: Vec<Pending> = std::mem::take(&mut *queue(&s.net.queued));
         queued
             .into_iter()
             .map(|p| {
@@ -867,7 +879,8 @@ const GENERATED_IDS: u64 = 1 << 40;
 /// The text a text field shows: its value, or, while it is empty, its placeholder. Blitz lays
 /// neither out as a node of the document, so the field holds a block of its own for it: a
 /// `::placeholder` styled by the rules that target it, or a `::value` in the field's text style.
-/// The block has the field's content box, one line high in a textarea, and no lines.
+/// The block has the width of the field's content box and one line's height: centered in an
+/// input, at the top of a textarea. It holds no lines.
 fn capture_field_text(
     doc: &BaseDocument,
     context: &Context,
@@ -915,10 +928,11 @@ fn capture_field_text(
     let content_height =
         layout.size.height - border.top - border.bottom - padding.top - padding.bottom;
     // One line centered in an input, and lines from the top of a textarea, which wrap there.
-    let height = if multiline {
-        line_height(&style).min(content_height)
+    let height = line_height(&style).min(content_height);
+    let top = if multiline {
+        0.0
     } else {
-        content_height
+        (content_height - height) / 2.0
     };
     let mut entry = Map::new();
     entry.insert("id".into(), id.into());
@@ -928,7 +942,7 @@ fn capture_field_text(
         "box".into(),
         rect(
             at.x + border.left + padding.left,
-            at.y + border.top + padding.top,
+            at.y + border.top + padding.top + top,
             layout.size.width - border.left - border.right - padding.left - padding.right,
             height,
         ),
@@ -1063,6 +1077,10 @@ pub fn capture(references: bool) -> String {
 // ---------------------------------------------------------------------------------------------
 // WASM ABI: strings and bytes cross as (pointer, length); results go through one output buffer.
 
+//
+// The host's contract: every (pointer, length) an export takes is a buffer the host got from
+// `alloc` with that length and filled, and frees with `dealloc` after the call returns
+// (`#withBytes` in `src/engine.ts`). An export reads it only during the call.
 #[cfg(target_arch = "wasm32")]
 mod abi {
     use std::alloc::{Layout, alloc as raw_alloc, dealloc as raw_dealloc};
@@ -1078,26 +1096,50 @@ mod abi {
         len
     }
 
+    /// The bytes of a buffer the host passes.
+    ///
+    /// # Safety
+    ///
+    /// `ptr` and `len` follow the host's contract above, and the slice is not kept past the call.
     unsafe fn bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
         if len == 0 {
             &[]
         } else {
+            // SAFETY: by the contract, `ptr` points at `len` initialized bytes `alloc` returned.
             unsafe { std::slice::from_raw_parts(ptr, len) }
         }
     }
 
+    /// The UTF-8 text of a buffer the host passes, or `""` when it is not UTF-8.
+    ///
+    /// # Safety
+    ///
+    /// As for `bytes`.
     unsafe fn text<'a>(ptr: *const u8, len: usize) -> &'a str {
+        // SAFETY: the caller holds `bytes`' contract.
         std::str::from_utf8(unsafe { bytes(ptr, len) }).unwrap_or_default()
+    }
+
+    /// One byte per byte, at least one, so no allocation is zero-sized. A length no layout holds
+    /// traps: the host writes into what `alloc` returns without checking it.
+    #[expect(
+        clippy::expect_used,
+        reason = "a trap is the only answer the host reads for a buffer it cannot have"
+    )]
+    fn layout(len: usize) -> Layout {
+        Layout::from_size_align(len.max(1), 1).expect("a buffer length within `isize::MAX`")
     }
 
     #[unsafe(no_mangle)]
     pub extern "C" fn alloc(len: usize) -> *mut u8 {
-        unsafe { raw_alloc(Layout::from_size_align(len.max(1), 1).unwrap()) }
+        // SAFETY: `layout` has a nonzero size.
+        unsafe { raw_alloc(layout(len)) }
     }
 
     #[unsafe(no_mangle)]
     pub extern "C" fn dealloc(ptr: *mut u8, len: usize) {
-        unsafe { raw_dealloc(ptr, Layout::from_size_align(len.max(1), 1).unwrap()) }
+        // SAFETY: the host frees a buffer `alloc` returned for the same `len`, so the same layout.
+        unsafe { raw_dealloc(ptr, layout(len)) }
     }
 
     #[unsafe(no_mangle)]
@@ -1108,6 +1150,7 @@ mod abi {
     /// The decoded font in the output buffer; returns its length.
     #[unsafe(no_mangle)]
     pub extern "C" fn font_decode(ptr: *const u8, len: usize) -> usize {
+        // SAFETY: the host passes its buffers by the contract above.
         set_output(super::font_decode(unsafe { bytes(ptr, len) }))
     }
 
@@ -1123,8 +1166,10 @@ mod abi {
         alias: *const u8,
         alias_len: usize,
     ) -> usize {
+        // SAFETY: the host passes its buffers by the contract above.
         let alias = unsafe { text(alias, alias_len) };
         super::font_add(
+            // SAFETY: the host passes its buffers by the contract above.
             unsafe { bytes(ptr, len) },
             (!alias.is_empty()).then_some(alias),
         )
@@ -1133,7 +1178,9 @@ mod abi {
     /// `families` is a newline-separated list.
     #[unsafe(no_mangle)]
     pub extern "C" fn font_generic(g: *const u8, g_len: usize, f: *const u8, f_len: usize) -> bool {
+        // SAFETY: the host passes its buffers by the contract above.
         let families: Vec<&str> = unsafe { text(f, f_len) }.lines().collect();
+        // SAFETY: the host passes its buffers by the contract above.
         super::font_generic(unsafe { text(g, g_len) }, &families)
     }
 
@@ -1146,8 +1193,10 @@ mod abi {
         w: u32,
         h: u32,
     ) {
+        // SAFETY: the host passes its buffers by the contract above.
         let url = unsafe { text(url, url_len) };
         super::open(
+            // SAFETY: the host passes its buffers by the contract above.
             unsafe { text(html, html_len) },
             (!url.is_empty()).then_some(url),
             w,
@@ -1171,7 +1220,9 @@ mod abi {
     ) {
         super::provide(
             id,
+            // SAFETY: the host passes its buffers by the contract above.
             unsafe { text(url, url_len) },
+            // SAFETY: the host passes its buffers by the contract above.
             unsafe { bytes(data, data_len) }.to_vec(),
         );
     }
@@ -1184,6 +1235,7 @@ mod abi {
     /// Takes the root element's attributes as a JSON object of strings.
     #[unsafe(no_mangle)]
     pub extern "C" fn restyle(ptr: *const u8, len: usize) {
+        // SAFETY: the host passes its buffers by the contract above.
         let text = unsafe { text(ptr, len) };
         if let Ok(serde_json::Value::Object(attributes)) = serde_json::from_str(text) {
             super::restyle(&attributes);
