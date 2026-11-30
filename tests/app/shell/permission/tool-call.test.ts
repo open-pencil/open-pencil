@@ -44,6 +44,15 @@ describe('summarizeToolCall', () => {
     ).toEqual({ kind: 'plan', plan: '1. Draw' })
   })
 
+  test('shows a command ahead of a plan the call also carries', () => {
+    expect(
+      summarizeToolCall({
+        kind: 'execute',
+        rawInput: { command: 'touch /tmp/example', plan: 'Inspect the document' }
+      }).subject
+    ).toEqual({ kind: 'command', command: 'touch /tmp/example' })
+  })
+
   test('lists any other tool by its fields, leaving the description to the reason', () => {
     expect(
       summarizeToolCall({

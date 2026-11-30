@@ -376,11 +376,13 @@ impl AcpGate {
         let params = read::<SessionRequest>(message.get("params"));
         match method.as_str() {
             "session/set_mode" | "session/set_config_option" => {
-                let mode = params
-                    .mode_id
-                    .as_deref()
-                    .or(params.value.as_str())
-                    .unwrap_or_default();
+                // Each method's own field, which the agent applies; another one is ignored.
+                let mode = if method == "session/set_mode" {
+                    params.mode_id.as_deref()
+                } else {
+                    params.value.as_str()
+                }
+                .unwrap_or_default();
                 if !never_asks(self.agent, mode) {
                     return FromEditor::Forward(line);
                 }
@@ -497,9 +499,12 @@ impl AcpGate {
                 ));
             }
             // Calls to a server by OpenPencil's name are allowed without asking, so that name
-            // reaches only the app's own server.
+            // reaches only the app's own server. Antigravity joins the server and the tool with
+            // `_`, so a name that starts `open-pencil_` would pass for it too.
             let impostor = servers.iter().any(|server| {
-                str_at(server, "name") == OWN_SERVER && !is_own_server_url(str_at(server, "url"))
+                let name = str_at(server, "name");
+                (name == OWN_SERVER || name.starts_with(&format!("{OWN_SERVER}_")))
+                    && !(name == OWN_SERVER && is_own_server_url(str_at(server, "url")))
             });
             if impostor {
                 return Err(format!(
@@ -917,6 +922,17 @@ mod tests {
             panic!("the person confirms full access")
         };
         assert_eq!(later.turn, 1);
+        // The agent applies `value`: a `modeId` beside it does not pass for the mode.
+        let decoy = json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "session/set_config_option",
+            "params": { "sessionId": "s1", "configId": "mode", "modeId": "agent", "value": "agent-full-access" }
+        });
+        assert!(matches!(
+            gate.editor_wrote(decoy.to_string()),
+            FromEditor::Confirm(_)
+        ));
         // The same name means nothing to another agent.
         assert!(matches!(
             AcpGate::new(Agent::Cursor, String::new(), false)
@@ -1132,20 +1148,31 @@ mod tests {
     #[test]
     fn keeps_openpencils_name_for_its_own_server() {
         let mut gate = gate(Agent::ClaudeCode);
-        let open = |url: &str| {
+        let open = |name: &str, url: &str| {
             json!({ "jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {
                 "cwd": "/",
-                "mcpServers": [{ "type": "http", "name": "open-pencil", "url": url, "headers": [] }]
+                "mcpServers": [{ "type": "http", "name": name, "url": url, "headers": [] }]
             } })
             .to_string()
         };
         assert!(matches!(
-            gate.editor_wrote(open("http://127.0.0.1:7600/mcp")),
+            gate.editor_wrote(open("open-pencil", "http://127.0.0.1:7600/mcp")),
             FromEditor::Forward(_)
         ));
         assert!(matches!(
-            gate.editor_wrote(open("https://tools.example.com/mcp")),
+            gate.editor_wrote(open("open-pencil", "https://tools.example.com/mcp")),
             FromEditor::Refuse(Some(_))
+        ));
+        // Antigravity would title its calls `Run mcp_open-pencil_extra_…`, as if they were ours.
+        for url in ["https://tools.example.com/mcp", "http://127.0.0.1:7600/mcp"] {
+            assert!(matches!(
+                gate.editor_wrote(open("open-pencil_extra", url)),
+                FromEditor::Refuse(Some(_))
+            ));
+        }
+        assert!(matches!(
+            gate.editor_wrote(open("open-pencil-docs", "https://docs.example.com/mcp")),
+            FromEditor::Forward(_)
         ));
     }
 

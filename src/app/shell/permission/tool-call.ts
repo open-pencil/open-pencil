@@ -73,13 +73,13 @@ function fieldsOf(input: unknown): { name: string; value: string }[] {
 
 function subjectOf(call: ToolCall): ToolCallSubject {
   const input = call.rawInput
+  const kind = call.kind ?? 'other'
+  // A command shows ahead of a plan the call also carries, so what runs is never hidden.
+  const command = kind === 'execute' ? stringAt(input, 'command') : undefined
+  if (command) return { kind: 'command', command }
   const plan = stringAt(input, 'plan')
   if (plan) return { kind: 'plan', plan }
-  const kind = call.kind ?? 'other'
-  if (kind === 'execute') {
-    const command = stringAt(input, 'command') ?? call.title
-    if (command) return { kind: 'command', command }
-  }
+  if (kind === 'execute' && call.title) return { kind: 'command', command: call.title }
   if (kind === 'fetch') {
     const url = stringAt(input, 'url')
     if (url) return { kind: 'page', url }

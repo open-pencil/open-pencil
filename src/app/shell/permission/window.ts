@@ -51,6 +51,8 @@ export function usePermissionWindow(
         await nextTick()
         const element = toValue(target)
         if (element) await fit(element.getBoundingClientRect().height)
+        // Answered or cancelled while it was fitted: the app has hidden the window already.
+        if (toValue(question) !== id) return
         await win.unminimize()
         await win.show()
         await win.setFocus()
