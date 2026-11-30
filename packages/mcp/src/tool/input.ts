@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises'
+
 import { fromUint8Array } from 'js-base64'
 import * as v from 'valibot'
 
@@ -57,6 +59,10 @@ export async function readFileInput(
   if (hasData) throw new Error(`Pass ${input.path} or ${input.data}, not both`)
   // The file read is the one asked about, even if a link inside the root changes meanwhile.
   const { realPath } = await resolveSafePath(path, root)
+  const { dev, ino } = await stat(realPath)
   await consent?.(realPath)
-  return { ...rest, [input.data]: fromUint8Array(await readInsideRoot(realPath, root)) }
+  return {
+    ...rest,
+    [input.data]: fromUint8Array(await readInsideRoot(realPath, root, { dev, ino }))
+  }
 }

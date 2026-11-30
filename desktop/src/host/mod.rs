@@ -152,13 +152,14 @@ fn stop(running: &Running) {
 
 fn kill_pid(pid: u32) {
     #[cfg(unix)]
-    let _ = std::process::Command::new("kill")
-        .args(["-9", &pid.to_string()])
-        .status();
+    let mut command = std::process::Command::new("kill");
+    #[cfg(unix)]
+    command.args(["-9", &pid.to_string()]);
     #[cfg(windows)]
-    let _ = std::process::Command::new("taskkill")
-        .args(["/PID", &pid.to_string(), "/T", "/F"])
-        .status();
+    let mut command = std::process::Command::new("taskkill");
+    #[cfg(windows)]
+    command.args(["/PID", &pid.to_string(), "/T", "/F"]);
+    let _ = crate::system::env::use_host_env(&mut command).status();
 }
 
 /// The editor's origin, which the MCP server lets call it. A `tauri://localhost` page has an
@@ -253,8 +254,10 @@ pub async fn host_start<R: Runtime>(
     let cwd = launch.cwd.clone().unwrap_or_else(|| workspace.clone());
     // Found here, by its full path, so a program left in the working folder never runs in its
     // place, as `cmd` would find one there first on Windows.
+    // Absolute, since a relative `PATH` entry would otherwise resolve against the program's folder.
     let executable = which::which_in(launch.program, Some(&search_path), &cwd)
-        .map_err(|_| format!("{} is not installed.", launch.program))?;
+        .map_err(|_| format!("{} is not installed.", launch.program))
+        .and_then(|found| std::path::absolute(found).map_err(|e| e.to_string()))?;
     let tokens = if is_mcp {
         Some(mcp::McpTokens::generate()?)
     } else {

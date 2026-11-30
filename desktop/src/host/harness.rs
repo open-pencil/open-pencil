@@ -43,7 +43,8 @@ impl McpServer {
             && self
                 .url
                 .as_deref()
-                .is_some_and(|url| url.starts_with("http://") || url.starts_with("https://"))
+                .and_then(|url| url::Url::parse(url).ok())
+                .is_some_and(|url| matches!(url.scheme(), "http" | "https"))
     }
 }
 
@@ -112,6 +113,9 @@ mod tests {
         assert_eq!(from_editor("not json".to_owned()), Err(None));
         // Only a server reached over HTTP: another scheme is refused, HTTPS passes.
         assert!(from_editor(create(json!({ "files": { "url": "ftp://host/mcp" } }))).is_err());
+        // A scheme is case-insensitive.
+        let upper = create(json!({ "remote": { "url": "HTTPS://mcp.example.com/mcp" } }));
+        assert_eq!(from_editor(upper.clone()), Ok(upper));
         let https = create(json!({ "remote": { "url": "https://mcp.example.com/mcp" } }));
         assert_eq!(from_editor(https.clone()), Ok(https));
         // Servers in a shape the harness does not take are refused too.

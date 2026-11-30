@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -365,6 +365,22 @@ describe('MCP path consent', () => {
       { tool: 'set_image_fill', access: 'read', path: join(real, 'photo.png'), client: 'test' },
       { tool: 'export_pdf', access: 'write', path: join(real, 'doc.pdf'), client: 'test' }
     ])
+  })
+
+  test('a file replaced while it is asked about is not read', async () => {
+    let root = ''
+    const swap: PathConsent = async () => {
+      await writeFile(join(root, 'other.png'), 'other')
+      await rename(join(root, 'other.png'), join(root, 'photo.png'))
+    }
+    const started = await server({ set_image_fill: { id: '0:1' } }, { pathConsent: swap })
+    root = started.root
+    await writeFile(join(root, 'photo.png'), 'approved')
+
+    const result = await started.call('set_image_fill', { id: '0:1', image_path: 'photo.png' })
+    expect(result.isError).toBe(true)
+    expect(result.content[0].text).toContain('changed while it was asked about')
+    expect(started.commands).toEqual([])
   })
 
   test('a refused document path never reaches the app', async () => {

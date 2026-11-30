@@ -64,6 +64,16 @@ describe('startTerminalSignIn', () => {
     expect(urls).toEqual([PAGE])
   })
 
+  test('reports a page printed on the line that waits for a code', async () => {
+    const host = await mockLogin()
+    const urls: string[] = []
+    await startTerminalSignIn(claude, (url) => urls.push(url))
+    host.emit({ type: 'stdout', data: `Visit ${PAGE.slice(0, 20)}` })
+    expect(urls).toEqual([])
+    host.emit({ type: 'stdout', data: `${PAGE.slice(20)} and paste the code: ` })
+    expect(urls).toEqual([PAGE])
+  })
+
   test('sends a pasted code to the login as a line', async () => {
     const host = await mockLogin()
     const login = await startTerminalSignIn(claude, () => undefined)

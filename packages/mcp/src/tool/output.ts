@@ -339,9 +339,17 @@ async function readBounded(handle: FileHandle, name: string): Promise<Uint8Array
 }
 
 /** Read a file inside `root`, refusing one larger than `MAX_REMOTE_FILE_BYTES`. */
+/** Which file a path named when it was checked: its device and inode. */
+export interface FileIdentity {
+  dev: number
+  ino: number
+}
+
 export async function readInsideRoot(
   filePath: string,
-  root: string
+  root: string,
+  /** The file approved earlier; a different one at the path now is refused. */
+  expected?: FileIdentity
 ): Promise<Uint8Array<ArrayBuffer>> {
   const { realPath } = await resolveSafePath(filePath, root)
   // One descriptor for the checks and the read, so the file cannot be swapped between them; a
@@ -351,6 +359,9 @@ export async function readInsideRoot(
   try {
     const stats = await handle.stat()
     if (!stats.isFile()) throw new Error(`"${basename(realPath)}" is not a file`)
+    if (expected && (stats.dev !== expected.dev || stats.ino !== expected.ino)) {
+      throw new Error(`"${basename(realPath)}" changed while it was asked about`)
+    }
     if (stats.size > MAX_REMOTE_FILE_BYTES) {
       throw new Error(`"${basename(realPath)}" is larger than ${MAX_REMOTE_FILE_BYTES} bytes`)
     }

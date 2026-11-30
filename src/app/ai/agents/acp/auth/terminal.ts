@@ -24,6 +24,11 @@ export function findSignInURL(line: string): string | null {
   return /https:\/\/\S+/.exec(stripTerminalCodes(line))?.[0] ?? null
 }
 
+/** The first web address in unfinished output that something after it ends. */
+function findEndedURL(text: string): string | null {
+  return /https:\/\/\S+(?=\s)/.exec(stripTerminalCodes(text))?.[0] ?? null
+}
+
 export interface TerminalSignIn {
   /** Settles when the login exits: resolved when it signed in, rejected otherwise. */
   done: Promise<void>
@@ -55,7 +60,10 @@ export async function startTerminalSignIn(
         pending += data
         const lines = pending.split('\n')
         pending = lines.pop() ?? ''
-        const url = lines.map(findSignInURL).find((found) => found !== null)
+        // A login may print the address and wait for a code on the same line; an address the
+        // output has not ended yet may still be cut, so the rest of the line waits for more.
+        const url =
+          lines.map(findSignInURL).find((found) => found !== null) ?? findEndedURL(pending)
         if (!url) return
         urlSeen = true
         onURL(url)
