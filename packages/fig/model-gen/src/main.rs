@@ -14,8 +14,9 @@ use std::process::ExitCode;
 
 use quote::quote;
 
-const SCHEMA: &str = "../../kiwi/src/fig/schema/fig.kiwi";
-const OUTPUT: &str = "../crate/src/model.rs";
+/// Repository paths, resolved from `WORKSPACE_DIR` (`.cargo/config.toml`).
+const SCHEMA: &str = "packages/kiwi/src/fig/schema/fig.kiwi";
+const OUTPUT: &str = "packages/fig/crate/src/model.rs";
 
 /// The model's source, laid out by `prettyplease`; `cargo fmt` leaves it alone (`#[rustfmt::skip]`
 /// on `mod model` in the crate).
@@ -37,11 +38,11 @@ fn generate(schema: &str) -> Result<String, String> {
 }
 
 fn run() -> Result<String, String> {
-    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = Path::new(env!("WORKSPACE_DIR"));
     let schema =
-        std::fs::read_to_string(here.join(SCHEMA)).map_err(|error| format!("{SCHEMA}: {error}"))?;
+        std::fs::read_to_string(root.join(SCHEMA)).map_err(|error| format!("{SCHEMA}: {error}"))?;
     let source = generate(&schema)?;
-    let output = here.join(OUTPUT);
+    let output = root.join(OUTPUT);
     if std::env::args().any(|arg| arg == "--check") {
         // A checkout may turn the model's line endings into CRLF.
         let current = std::fs::read_to_string(&output)

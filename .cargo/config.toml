@@ -1,0 +1,4 @@
+# The repository root, for tools that read or write files by their repository path
+# (`packages/fig/model-gen`); Cargo has no workspace-root variable of its own yet.
+[env]
+WORKSPACE_DIR = { value = "", relative = true }
