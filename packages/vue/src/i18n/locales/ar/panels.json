@@ -1,6 +1,12 @@
 {
   "untitled": "بلا عنوان",
   "individualPadding": "حشوة منفصلة",
+  "horizontalPadding": "الحشوة الأفقية",
+  "verticalPadding": "الحشوة العمودية",
+  "topPadding": "الحشوة العلوية",
+  "rightPadding": "الحشوة اليمنى",
+  "bottomPadding": "الحشوة السفلية",
+  "leftPadding": "الحشوة اليسرى",
   "layers": "الطبقات",
   "pages": "الصفحات",
   "design": "التصميم",
