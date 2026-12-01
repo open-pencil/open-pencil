@@ -47,11 +47,22 @@ describe('readSketchArchive', () => {
     )
   })
 
-  test('refuses an archive that declares more than it may unpack, before inflating it', () => {
+  test('refuses an entry that declares more than the archive may unpack, before inflating it', () => {
     const archive = withDeclaredSizes(
       sketchArchive([], { files: { 'images/a.png': new Uint8Array(64) } }),
-      { packed: undefined, unpacked: MAX_UNPACKED_BYTES / 2 }
+      { packed: undefined, unpacked: MAX_UNPACKED_BYTES + 1 }
     )
+    expect(() => readSketchArchive(archive)).toThrow(TOO_LARGE)
+  })
+
+  test('adds up what the entries declare', () => {
+    // Stored entries copy only their few packed bytes, so the entries let through stay small.
+    const payload = new Uint8Array(64)
+    const stored = zipSync({ a: payload, b: payload, c: payload }, { level: 0 })
+    const archive = withDeclaredSizes(stored, {
+      packed: undefined,
+      unpacked: MAX_UNPACKED_BYTES / 2
+    })
     expect(() => readSketchArchive(archive)).toThrow(TOO_LARGE)
   })
 
