@@ -230,8 +230,13 @@ export async function buildWasmModule(
         'install rustup, or build it where Rust is and bring wasm/ along'
     )
   }
+  // The crate builds as a WebAssembly module only here, so a crate depending on it gets its
+  // library alone rather than a shared library of it besides.
   await cargo(packageDir, [
-    'build',
+    'rustc',
+    '--lib',
+    '--crate-type',
+    'cdylib',
     '--profile',
     'wasm',
     '--target',
