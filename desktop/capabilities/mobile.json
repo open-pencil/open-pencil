@@ -6,6 +6,10 @@
   "platforms": ["android"],
   "permissions": [
     "core:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:event:allow-emit",
+    "core:event:allow-emit-to",
     "core:window:allow-destroy",
     "core:webview:allow-create-webview-window",
     "core:window:allow-set-focus",
