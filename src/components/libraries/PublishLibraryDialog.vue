@@ -9,7 +9,7 @@ import {
 } from '@open-pencil/core/library'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { followWorkspaceLibraries } from '@/app/cloud/libraries'
+import { followWorkspaceLibraries } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
 import { publishLibraryDialogOpen, useLibraryService } from '@/app/libraries'
 import AppButton from '@/components/ui/button/AppButton.vue'

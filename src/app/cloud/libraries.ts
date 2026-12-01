@@ -1,3 +1,5 @@
+import type { LibraryCatalog } from '@open-pencil/core/library'
+
 import type { EditorStore } from '@/app/editor/session'
 import { storageFetch } from '@/app/integrations/storage/s3/fetch'
 import { CloudLibraryCatalog } from '@/app/libraries/catalog/cloud'
@@ -11,7 +13,7 @@ import { saveVersion } from './versions/actions'
  * The libraries of the workspace the document is in, which it publishes to; none for a document
  * that is not on a signed-in Cloud server.
  */
-export function workspaceLibraryCatalog(editor: EditorStore): CloudLibraryCatalog | null {
+export function workspaceLibraryCatalog(editor: EditorStore): LibraryCatalog | null {
   const binding = editor.getStorageBinding()
   const target = binding && cloudShareTarget(binding)
   if (!target?.workspaceId) return null

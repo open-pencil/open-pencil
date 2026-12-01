@@ -4,7 +4,7 @@ import { maxOf } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
 import { messageStores } from '@open-pencil/vue/i18n'
 
-import { followWorkspaceLibraries, workspaceLibraryCatalog } from '@/app/cloud/libraries'
+import { followWorkspaceLibraries, workspaceLibraryCatalog } from '@/app/cloud/integration'
 import type { EditorStore } from '@/app/editor/session'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { createActiveStorageAdapter, storagePreferencesComplete } from '@/app/integrations/storage'

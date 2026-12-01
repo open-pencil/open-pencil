@@ -1,3 +1,5 @@
+import { useLibraryService } from '@/app/libraries/service'
+
 import { watchCloudComments } from '../comments/sync'
 import { watchCloudDocumentNotices } from '../documents/notifications'
 /**
@@ -6,6 +8,7 @@ import { watchCloudDocumentNotices } from '../documents/notifications'
  * stays out of that build; app code outside Cloud's folders imports Cloud only from here.
  */
 import type { SaveToCloud } from '../drafts/save'
+import { followWorkspaceLibraries } from '../libraries'
 import type { HandleAutomationRequest } from '../pairing/run'
 import { watchCloudRooms } from '../rooms/live'
 import { watchCloudAccountSwitches } from '../sessions/forget'
@@ -26,6 +29,7 @@ export {
 export { fetchOfficialTour } from '../community/tour'
 export { cloudDocumentAddress } from '../documents/link'
 export { isCloudBinding } from '../documents/status'
+export { followWorkspaceLibraries, workspaceLibraryCatalog } from '../libraries'
 export { saveDocument } from '../drafts/save'
 export { openCloudShare } from '../sharing/dialog'
 export { cloudSaveDestinations, cloudUploadFailure, signInToSaveTo } from '../documents/save'
@@ -59,6 +63,7 @@ export function startCloud(options: {
   const stopComments = watchCloudComments()
   const stopAccountSwitches = watchCloudAccountSwitches()
   const stopNotices = watchCloudDocumentNotices()
+  useLibraryService().followWorkspacesWith(followWorkspaceLibraries)
   void startCloudSessions(options)
   return () => {
     stopRooms()
