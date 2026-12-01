@@ -170,6 +170,19 @@ describe('a Bend click', () => {
     ])
   })
 
+  test('curves a corner of any size', () => {
+    const big = click(
+      path([
+        [-2_000_000, 0],
+        [0, 0],
+        [0, 2_000_000]
+      ]),
+      1
+    )?.segments
+    expect(big?.[0][1][0]).toBeCloseTo(-552_284.7, 0)
+    expect(big?.[0][1][1]).toBeCloseTo(-552_284.7, 0)
+  })
+
   test('leaves a point in a straight line', () => {
     expect(
       click(

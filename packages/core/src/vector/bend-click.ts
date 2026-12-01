@@ -5,6 +5,7 @@ import { findAllHandles } from './bezier'
 
 /** Figma: a handle a Bend click adds is this share of the distance to the point it faces (κ/√2). */
 const BEND_CLICK_SHARE = ((4 / 3) * (Math.SQRT2 - 1)) / Math.SQRT2
+/** Below this a length or a unitless direction counts as zero. */
 const EPSILON = 1e-6
 
 export type BendClickHandle = {
@@ -75,9 +76,14 @@ function smoothCorner(
   const cross = (toA.x * toB.y - toA.y * toB.x) / (lengthA * lengthB)
   const dot = (toA.x * toB.x + toA.y * toB.y) / (lengthA * lengthB)
   if (Math.abs(cross) < EPSILON && dot < 0) return null
+  // Across the corner: toB / lengthB² − toA / lengthA², scaled by lengthA·lengthB / (lengthA +
+  // lengthB) so it has no units and the cutoff holds at any size. It is zero only when both
+  // neighbours sit at the same place.
+  const unitA = { x: toA.x / lengthA, y: toA.y / lengthA }
+  const unitB = { x: toB.x / lengthB, y: toB.y / lengthB }
   const across = {
-    x: toB.x / (lengthB * lengthB) - toA.x / (lengthA * lengthA),
-    y: toB.y / (lengthB * lengthB) - toA.y / (lengthA * lengthA)
+    x: (unitB.x * lengthA - unitA.x * lengthB) / (lengthA + lengthB),
+    y: (unitB.y * lengthA - unitA.y * lengthB) / (lengthA + lengthB)
   }
   const acrossLength = Math.hypot(across.x, across.y)
   if (acrossLength < EPSILON) return null
