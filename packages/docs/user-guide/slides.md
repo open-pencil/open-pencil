@@ -28,7 +28,7 @@ The filmstrip, where a design shows its pages, lists the slides in order.
 
 **Skip slide** keeps the slide in the deck but leaves it out of the presentation and the PDF. Skipped slides lose their number in the filmstrip. **Move to new section** starts a section with the selected slides, and the arrow beside a section's first slide folds it.
 
-Select several slides with <kbd>⇧</kbd> or <kbd>⌘</kbd> to duplicate, skip, move, or delete them together.
+Select several slides with <Keys mac="⇧" other="Shift" /> or <Keys mac="⌘" other="Ctrl" /> to duplicate, skip, move, or delete them together.
 
 ## Work on One Slide
 
@@ -55,7 +55,7 @@ Put a slide in Slide view, then open the **Animate** tab, the wand beside **Desi
 
 <GuideImage name="slides/animate" alt="The Animate tab: the agenda slide's Push transition, and its steps with the second one's settings open" />
 
-**Slide transition** sets how the presentation moves on to this slide. Click **+** to add one, then choose its style: Dissolve, Smart animate, Push, Slide in, Slide out, Move in, or Move out. Set its direction, its duration and easing, and whether it waits for a click or moves on by itself after a delay.
+**Slide transition** sets how the presentation moves on to this slide. Click **+** to add one, then choose its style: Dissolve, Smart animate, Push, Slide in, Slide out, Move in, or Move out. Smart animate plays as Dissolve for now, and keeps its setting in Figma Slides files. Set its direction, its duration and easing, and whether it waits for a click or moves on by itself after a delay.
 
 **Animations** brings the slide's layers in, or takes them away, one step at a time:
 
