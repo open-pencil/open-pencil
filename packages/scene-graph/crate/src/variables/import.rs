@@ -91,11 +91,12 @@ fn name_of(value: &impl Serialize) -> String {
 
 /// Resources by library key and version: an exact version, else the unversioned one, else the
 /// only one (`createResourceResolver`).
-struct Resolver {
+#[derive(Debug, Clone, Default)]
+pub struct Library {
     keys: HashMap<String, Vec<(String, Id)>>,
 }
 
-impl Resolver {
+impl Library {
     fn new(resources: &[NodeChange]) -> Result<Self, ReadError> {
         let mut keys: HashMap<String, Vec<(String, Id)>> = HashMap::new();
         for resource in resources {
@@ -140,7 +141,7 @@ impl Resolver {
         }
     }
 
-    fn alias(&self, alias: Option<&model::VariableID>) -> Option<Id> {
+    pub fn alias(&self, alias: Option<&model::VariableID>) -> Option<Id> {
         let alias = alias?;
         self.resolve(alias.guid.as_ref(), alias.asset_ref.as_deref())
     }
@@ -261,7 +262,7 @@ fn function_name(data: &VariableData) -> Option<String> {
         .map(name_of)
 }
 
-impl Resolver {
+impl Library {
     /// One value as the scene graph holds it (`valueOf`).
     fn value(&self, data: &VariableData, depth: usize) -> Read<Value> {
         if depth > MAX_FORMULA_DEPTH {
@@ -511,7 +512,7 @@ fn listed_modes(resource: &NodeChange) -> Vec<&model::VariableSetMode> {
 
 /// What reading one document's variables builds up.
 struct Reader<'r> {
-    resolver: &'r Resolver,
+    resolver: &'r Library,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -657,6 +658,12 @@ impl Reader<'_> {
 }
 
 impl Variables {
+    /// The variable a reference names: by its GUID, else by its library key and version among
+    /// the variables the document publishes (`variableIdOf`).
+    pub fn reference(&self, alias: &model::VariableID) -> Option<Id> {
+        self.library.alias(Some(alias))
+    }
+
     /// A document's collections and variables (`materializeVariableResources`), and what it
     /// leaves out of them or reads only in part.
     pub fn read(document: &Document) -> Result<(Self, Vec<Diagnostic>), ReadError> {
@@ -668,7 +675,7 @@ impl Variables {
             .filter(|(_, record)| record.ty == ids.variable || record.ty == ids.variable_set)
             .map(|(id, _)| document.record(id))
             .collect::<Result<Vec<NodeChange>, _>>()?;
-        let resolver = Resolver::new(&resources)?;
+        let resolver = Library::new(&resources)?;
         let mut reader = Reader {
             resolver: &resolver,
             diagnostics: Vec::new(),
@@ -685,7 +692,10 @@ impl Variables {
             .filter_map(|resource| reader.variable(resource, &collections))
             .collect();
         Ok((
-            Self::new(collections.into_values(), variables),
+            Self {
+                library: resolver.clone(),
+                ..Self::new(collections.into_values(), variables)
+            },
             reader.diagnostics,
         ))
     }

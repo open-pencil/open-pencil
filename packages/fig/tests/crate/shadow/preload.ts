@@ -8,10 +8,14 @@ import { afterAll, afterEach, spyOn } from 'bun:test'
 import { compareLayers, LENIENT, openWithCrate } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
+  bindingDifferences,
+  readBindingsWithCrate,
+  readerBindings,
   readerVariables,
   readVariablesWithCrate,
   variableDifferences
 } from '#fig-tests/helpers/variables-crate'
+import * as materializeModule from '#fig/document/materialize'
 import * as readModule from '#fig/document/read'
 import * as variablesModule from '#fig/document/variables'
 import * as interpretModule from '#fig/instance-overrides/interpret'
@@ -24,9 +28,12 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 /** What a read was given: records, or a `.fig` file's bytes. */
 type Input = { records: NodeChange[] } | { file: Uint8Array }
 
-/** A read of a page, a component, or an instance, or of a document's variables. */
-type Kind = 'page' | 'component' | 'instance' | 'variables'
-type LayerKind = Exclude<Kind, 'variables'>
+/**
+ * A read of a page, a component, or an instance; of a document's variables; or of what its
+ * layers take from the variables they bind, once materialized.
+ */
+type Kind = 'page' | 'component' | 'instance' | 'variables' | 'bindings'
+type LayerKind = Exclude<Kind, 'variables' | 'bindings'>
 
 interface Read {
   input: Input
@@ -50,6 +57,7 @@ export interface ShadowResult {
 const read = { ...readModule }
 const interpret = { ...interpretModule }
 const variables = { ...variablesModule }
+const materialize = { ...materializeModule }
 
 const pending: Read[] = []
 const results: ShadowResult[] = []
@@ -155,6 +163,16 @@ spyOn(variablesModule, 'materializeVariableResources').mockImplementation(
   }
 )
 
+spyOn(materializeModule, 'materializeDocument').mockImplementation((records, ...rest) => {
+  capture(snapshot(records), 'bindings', 'document')
+  return materialize.materializeDocument(records, ...rest)
+})
+spyOn(materializeModule, 'materializeFigArchive').mockImplementation((bytes, options) => {
+  const file = new Uint8Array(bytes.slice(0))
+  capture(() => ({ file }), 'bindings', 'archive')
+  return materialize.materializeFigArchive(bytes, options)
+})
+
 /** The differences a read's report lists. */
 const REPORTED = 5
 
@@ -217,6 +235,7 @@ async function compare({ kind, id, at, input }: Read): Promise<ShadowResult> {
     return result('skipped', `encoding: ${String(cause)}`)
   }
   if (kind === 'variables') return compareVariables(file, result)
+  if (kind === 'bindings') return compareBindings(file, result)
   let expected: InstanceOccurrence
   try {
     expected = readerRead(file, kind, id)
@@ -255,6 +274,29 @@ async function compareVariables(
     const { values, differences } = variableDifferences(expected, crate, REPORTED)
     if (!differences.length) return result('same', undefined, values)
     return result('different', differences.join('\n'), values)
+  } catch (cause) {
+    return result('different', `crate: ${String(cause)}`)
+  }
+}
+
+/** What a document's layers take from their variables, as the reader and the crate give it. */
+async function compareBindings(
+  file: Uint8Array,
+  result: (outcome: ShadowResult['outcome'], detail?: string, values?: number) => ShadowResult
+): Promise<ShadowResult> {
+  let expected: ReturnType<typeof readerBindings>
+  try {
+    expected = readerBindings(file)
+  } catch (cause) {
+    return result('skipped', `reader: ${String(cause)}`)
+  }
+  try {
+    const { compared, differences } = bindingDifferences(
+      expected,
+      await readBindingsWithCrate(file)
+    )
+    if (!differences.length) return result('same', undefined, compared)
+    return result('different', differences.slice(0, REPORTED).join('\n'), compared)
   } catch (cause) {
     return result('different', `crate: ${String(cause)}`)
   }

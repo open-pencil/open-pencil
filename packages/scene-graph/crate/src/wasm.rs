@@ -15,6 +15,7 @@ use open_pencil_fig::Document;
 use serde::Serialize;
 use serde_json::{Value as Json, json};
 
+use crate::bindings::bound_values;
 use crate::variables::{Code, Diagnostic, Error, Literal, Memo, Variables};
 
 thread_local! {
@@ -99,16 +100,50 @@ fn read(file: &[u8]) -> Result<Json, String> {
     }))
 }
 
-/// Reads the variables of the `.fig` file the host wrote at `pointer`. Returns the length of the
-/// JSON at `result`, or -1 with `result` holding why the file could not be read.
-///
-/// # Safety
-/// `pointer` and `length` must come from one `alloc` call, and the host must not use them after.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn read_variables(pointer: *mut u8, length: usize) -> i32 {
-    // SAFETY: the caller passes back the slice `alloc` leaked.
-    let file = unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(pointer, length)) };
-    let (text, status) = match read(&file) {
+/// Every layer of every page with the values its bindings give it, by the scene graph's key
+/// for each binding, and its name, so a host can pair the layers with its own.
+fn bindings(file: &[u8]) -> Result<Json, String> {
+    let document = Document::open(file).map_err(|error| error.to_string())?;
+    let (variables, _) = Variables::read(&document).map_err(|error| error.to_string())?;
+    let mut pages = Vec::new();
+    for page in 0..document.index.pages.len() {
+        let Some(expansion) = document.expand_page(page) else {
+            continue;
+        };
+        let properties = document
+            .properties(&expansion)
+            .map_err(|error| error.to_string())?;
+        let mut layers: Vec<Json> = Vec::with_capacity(expansion.occurrences.len());
+        for occurrence in expansion.occurrences.keys() {
+            let name = properties
+                .of(occurrence)
+                .map_err(|error| error.to_string())?
+                .name()
+                .cloned();
+            layers.push(json!({ "name": name, "values": {} }));
+        }
+        let bound =
+            bound_values(&document, &expansion, &variables).map_err(|error| error.to_string())?;
+        for layer in bound {
+            if let Some(Json::Object(values)) = layers
+                .get_mut(usize::from(layer.occurrence))
+                .and_then(|entry| entry.get_mut("values"))
+            {
+                for (target, value) in layer.values {
+                    values.insert(target.key(), to_json(&value));
+                }
+            }
+        }
+        let record = document.index.pages[page];
+        let id = open_pencil_fig::index::guid_string(document.index.records[record].guid);
+        pages.push(json!({ "id": id, "layers": layers }));
+    }
+    Ok(json!({ "pages": pages }))
+}
+
+/// Writes `result` as `read_variables` does and gives its status.
+fn finish(result: Result<Json, String>) -> i32 {
+    let (text, status) = match result {
         Ok(json) => {
             let text = json.to_string();
             let length = text.len() as i32;
@@ -118,6 +153,30 @@ pub unsafe extern "C" fn read_variables(pointer: *mut u8, length: usize) -> i32 
     };
     RESULT.with_borrow_mut(|result| *result = text);
     status
+}
+
+/// Reads what each layer of the `.fig` file the host wrote at `pointer` takes from its
+/// variables. Returns the length of the JSON at `result`, or -1 with `result` holding why.
+///
+/// # Safety
+/// `pointer` and `length` must come from one `alloc` call, and the host must not use them after.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn read_bindings(pointer: *mut u8, length: usize) -> i32 {
+    // SAFETY: the caller passes back the slice `alloc` leaked.
+    let file = unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(pointer, length)) };
+    finish(bindings(&file))
+}
+
+/// Reads the variables of the `.fig` file the host wrote at `pointer`. Returns the length of the
+/// JSON at `result`, or -1 with `result` holding why the file could not be read.
+///
+/// # Safety
+/// `pointer` and `length` must come from one `alloc` call, and the host must not use them after.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn read_variables(pointer: *mut u8, length: usize) -> i32 {
+    // SAFETY: the caller passes back the slice `alloc` leaked.
+    let file = unsafe { Box::from_raw(core::ptr::slice_from_raw_parts_mut(pointer, length)) };
+    finish(read(&file))
 }
 
 /// The length of `result` after a failed `read_variables`.

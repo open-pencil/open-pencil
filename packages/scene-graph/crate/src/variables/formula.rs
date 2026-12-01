@@ -73,6 +73,21 @@ impl Serialize for FormulaNode {
     }
 }
 
+impl FormulaNode {
+    /// The variables the formula names, in the order it names them.
+    pub fn references(&self, found: &mut Vec<Id>) {
+        match self {
+            Self::Literal(_) => {}
+            Self::Reference(id) => found.push(id.clone()),
+            Self::Operation { operands, .. } => {
+                for operand in operands {
+                    operand.references(found);
+                }
+            }
+        }
+    }
+}
+
 /// Why a formula does not compute, as the scene graph's `VariableFormulaError` says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormulaError(pub String);

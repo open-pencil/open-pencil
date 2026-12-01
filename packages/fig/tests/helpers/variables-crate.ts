@@ -1,10 +1,16 @@
+import { spyOn } from 'bun:test'
+
+import { LENIENT } from '#fig-tests/helpers/fig-crate'
+
+import * as layoutModule from '#fig/document/bindings/layout'
+import { materializeFigArchive } from '#fig/document/materialize'
 import type { materializeVariableResources } from '#fig/document/variables'
 import { isEqual, mapValues, sortBy } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
-import { SceneGraph, type VariableValue } from '@open-pencil/scene-graph'
+import { SceneGraph, type SceneNode, type VariableValue } from '@open-pencil/scene-graph'
 import {
   resolveVariable,
   resolveVariableInModes,
@@ -17,6 +23,7 @@ interface VariablesCrateExports {
   memory: WebAssembly.Memory
   alloc(length: number): number
   read_variables(pointer: number, length: number): number
+  read_bindings(pointer: number, length: number): number
   result(): number
   result_length(): number
 }
@@ -55,21 +62,48 @@ function isExports(
   return value.memory instanceof WebAssembly.Memory && typeof value.read_variables === 'function'
 }
 
-/** Reads a `.fig` file's variables with the scene graph crate, in an instance of its own. */
-export async function readVariablesWithCrate(file: Uint8Array): Promise<CrateVariables> {
+/** Calls one of the crate's readers on a `.fig` file, in an instance of its own. */
+async function readWithCrate<T>(
+  file: Uint8Array,
+  reader: 'read_variables' | 'read_bindings',
+  schema: v.GenericSchema<unknown, T>
+): Promise<T> {
   const instance = await WebAssembly.instantiate(await module(), {})
   const crate = instance.exports
   if (!isExports(crate)) throw new Error('scene-graph.wasm does not export the variables reader')
   const pointer = crate.alloc(file.length)
   new Uint8Array(crate.memory.buffer, pointer, file.length).set(file)
-  const length = crate.read_variables(pointer, file.length)
+  const length = crate[reader](pointer, file.length)
   const text = new TextDecoder().decode(
     new Uint8Array(crate.memory.buffer, crate.result(), length < 0 ? crate.result_length() : length)
   )
   if (length < 0) throw new Error(text)
-  const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), crateVariablesSchema), text)
-  if (!parsed.success) throw new Error('read_variables wrote an unexpected shape')
+  const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), schema), text)
+  if (!parsed.success) throw new Error(`${reader} wrote an unexpected shape`)
   return parsed.output
+}
+
+/** Reads a `.fig` file's variables with the scene graph crate. */
+export function readVariablesWithCrate(file: Uint8Array): Promise<CrateVariables> {
+  return readWithCrate(file, 'read_variables', crateVariablesSchema)
+}
+
+/** Each page's layers in depth-first order, with the values their bindings give them by key. */
+export const crateBindingsSchema = v.object({
+  pages: v.array(
+    v.object({
+      id: v.string(),
+      layers: v.array(
+        v.object({ name: v.nullable(v.string()), values: v.record(v.string(), v.unknown()) })
+      )
+    })
+  )
+})
+export type CrateBindings = v.InferOutput<typeof crateBindingsSchema>
+
+/** What each layer of a `.fig` file takes from its variables, as the scene graph crate reads it. */
+export function readBindingsWithCrate(file: Uint8Array): Promise<CrateBindings> {
+  return readWithCrate(file, 'read_bindings', crateBindingsSchema)
 }
 
 type Materialize = typeof materializeVariableResources
@@ -181,4 +215,110 @@ export function variableDifferences(
     Object.keys(crate.resolved).sort()
   )
   return { values, differences }
+}
+
+/** A bound field's value as the scene graph holds it: a paint's color and opacity for a paint. */
+function boundValue(node: SceneNode, key: string): unknown {
+  const paint = /^(fills|strokes)\/(\d+)\/color$/.exec(key)
+  if (paint) {
+    const list = paint[1] === 'fills' ? node.fills : node.strokes
+    const bound = list.at(Number(paint[2]))
+    return bound && { color: bound.color, opacity: bound.opacity }
+  }
+  return Reflect.get(node, key)
+}
+
+const boundValues = (node: SceneNode) =>
+  Object.fromEntries(
+    Object.keys(node.boundVariables).map((key) => [key, structuredClone(boundValue(node, key))])
+  )
+
+/** A page's layers in depth-first order, the page first, as the crate lists its occurrences. */
+function layersOf(graph: SceneGraph, page: SceneNode): SceneNode[] {
+  const layers = [page]
+  for (const id of page.childIds) {
+    const child = graph.getNode(id)
+    if (child) layers.push(...layersOf(graph, child))
+  }
+  return layers
+}
+
+const ignore = () => undefined
+
+/**
+ * How an editor load reads a file, reporting what it cannot read rather than refusing the file,
+ * and applying the bounds Figma saved for instance layers, as the crate does.
+ */
+const READ_AS_EDITOR = {
+  ...LENIENT,
+  onUnsupportedResource: ignore,
+  onUnsupportedVariableExpression: ignore,
+  onUnsupportedVariableType: ignore,
+  onUnresolvedBinding: ignore
+}
+
+/**
+ * Each page's layers as the reader materializes them, with their bound fields' values before
+ * the document binding passes run and after.
+ */
+export function readerBindings(file: Uint8Array) {
+  const before = new Map<string, Record<string, unknown>>()
+  const layout = layoutModule.applyDocumentLayoutBindings
+  const spy = spyOn(layoutModule, 'applyDocumentLayoutBindings').mockImplementation(
+    (graph, savedSizes, materialized, layoutScales) => {
+      for (const node of materialized) before.set(node.id, boundValues(node))
+      return layout(graph, savedSizes, materialized, layoutScales)
+    }
+  )
+  let graph: SceneGraph
+  try {
+    ;({ graph } = materializeFigArchive(new Uint8Array(file).buffer, READ_AS_EDITOR))
+  } finally {
+    spy.mockRestore()
+  }
+  return graph.getPages().map((page) => ({
+    id: page.id,
+    layers: layersOf(graph, page).map((node) => ({
+      name: node.name,
+      before: before.get(node.id) ?? {},
+      after: boundValues(node)
+    }))
+  }))
+}
+
+/**
+ * Where the crate's bound values differ from the layers the reader materialized, and how many
+ * bound values were compared. Pages pair by their GUID: the reader leaves out Figma's internal page.
+ */
+export function bindingDifferences(
+  reader: ReturnType<typeof readerBindings>,
+  crate: CrateBindings
+): { compared: number; differences: string[] } {
+  const differences: string[] = []
+  let compared = 0
+  for (const [at, { id, layers }] of reader.entries()) {
+    const crateLayers = crate.pages.find((page) => page.id === id)?.layers ?? []
+    const aligned = layers.length === crateLayers.length
+    for (const [index, layer] of layers.entries()) {
+      const theirs = crateLayers[index]
+      // A record without a name takes a default one in the reader and none in the crate.
+      if (!aligned || (theirs?.name != null && theirs.name !== layer.name)) {
+        differences.push(
+          `page ${at} layer ${index}: reader ${layer.name} (${layers.length} layers), ` +
+            `crate ${theirs?.name} (${crateLayers.length} layers)`
+        )
+        break
+      }
+      compared += Object.keys(layer.after).length
+      for (const [key, value] of Object.entries(theirs.values))
+        if (!isEqual(layer.after[key], value))
+          differences.push(
+            `${layer.name} ${key}: reader ${JSON.stringify(layer.after[key])}, crate ${JSON.stringify(value)}`
+          )
+      for (const key of Object.keys(layer.after))
+        if (!isEqual(layer.before[key], layer.after[key]) && !(key in theirs.values))
+          differences.push(`${layer.name} ${key}: the reader changes it, the crate does not`)
+    }
+  }
+  return { compared, differences }
 }
