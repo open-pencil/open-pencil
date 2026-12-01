@@ -8,7 +8,7 @@ import {
   TRANSPARENT
 } from '@open-pencil/scene-graph/constants'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
-import { hasLayoutGridAlignment } from '@open-pencil/scene-graph/layout'
+import { enforcedAspectRatio, hasLayoutGridAlignment } from '@open-pencil/scene-graph/layout'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { POINT_COUNT_RANGE } from '@open-pencil/scene-graph/polygon'
@@ -231,7 +231,7 @@ export function mapAlignSelf(align?: string): LayoutAlignSelf {
   }
 }
 
-function mapConstraint(c?: string): ConstraintType {
+export function mapConstraint(c?: string): ConstraintType {
   switch (c) {
     case 'CENTER':
       return 'CENTER'
@@ -491,7 +491,7 @@ function convertTextProps(nc: NodeChange, blobs: Uint8Array[]): TextProps {
       | 'RIGHT'
       | 'JUSTIFIED',
     textAlignVertical: (nc.textAlignVertical ?? 'TOP') as TextAlignVertical,
-    textAutoResize: (nc.textAutoResize ?? 'NONE') as TextAutoResize,
+    textAutoResize: mapTextAutoResize(nc),
     textCase: (nc.textCase ?? 'ORIGINAL') as TextCase,
     ...convertTextDecorationProps(nc),
     leadingTrim: (nc.leadingTrim ?? 'NONE') as SceneNode['leadingTrim'],
@@ -587,6 +587,22 @@ function targetAspectRatio(nc: NodeChange): SceneNode['targetAspectRatio'] {
   const value = nc.targetAspectRatio?.value
   if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.y)) return null
   return { x: value.x, y: value.y }
+}
+
+function mapTextAutoResize(nc: NodeChange): TextAutoResize {
+  return (nc.textAutoResize ?? 'NONE') as TextAutoResize
+}
+
+export function recordAspectRatio(nc: NodeChange): number | null {
+  const type = mapNodeType(nc.type)
+  if (type === 'DOCUMENT' || type === 'VARIABLE' || isGroupRecord(nc)) {
+    return null
+  }
+  return enforcedAspectRatio({
+    type,
+    targetAspectRatio: targetAspectRatio(nc),
+    textAutoResize: mapTextAutoResize(nc)
+  })
 }
 
 function convertLayoutProps(
@@ -753,19 +769,23 @@ function resolveNodeType(nc: NodeChange): NodeType | 'DOCUMENT' | 'VARIABLE' {
     readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType) === 'SPEC'
   )
     return 'SPEC'
-  // Figma stores plain groups as FRAME node-changes flagged with resizeToFit.
-  // Auto-layout "hug" frames instead use stackPrimarySizing/stackCounterSizing and
-  // always carry a stackMode, so guard on the absence of auto-layout — a real group
-  // never has one. This keeps component-sets and auto-layout frames from being
-  // misclassified as groups.
-  if (
-    nodeType === 'FRAME' &&
-    nc.resizeToFit === true &&
-    (nc.stackMode === undefined || nc.stackMode === 'NONE')
-  ) {
+  if (isFrameStoredGroup(nc)) {
     return 'GROUP'
   }
   return nodeType
+}
+
+// Figma saves a plain group as a FRAME with resizeToFit; a hugging auto-layout frame has a stackMode.
+function isFrameStoredGroup(nc: NodeChange): boolean {
+  return (
+    mapNodeType(nc.type) === 'FRAME' &&
+    nc.resizeToFit === true &&
+    (nc.stackMode === undefined || nc.stackMode === 'NONE')
+  )
+}
+
+function isGroupRecord(nc: NodeChange): boolean {
+  return mapNodeType(nc.type) === 'GROUP' || isFrameStoredGroup(nc)
 }
 
 /** Fields whose saved NaN means something: wrapped lines spaced as the items are. */
