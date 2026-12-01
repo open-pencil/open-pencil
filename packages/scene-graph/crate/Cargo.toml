@@ -1,6 +1,6 @@
 [package]
 name = "open-pencil-scene-graph"
-version = "0.1.0"
+version = "0.2.0"
 description = "OpenPencil's scene graph semantics over .fig documents: variables, their modes, aliases, and formulas, and the values layers bind."
 edition.workspace = true
 license.workspace = true
