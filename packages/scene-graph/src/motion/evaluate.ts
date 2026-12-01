@@ -26,6 +26,10 @@ function segmentSpringPosition(easing: Easing, seconds: number, duration: number
   const spring = easingSpring(easing)
   if (!spring) return seconds / duration
   const ratio = 1 - springBounce(spring)
+  // An undamped spring never settles, so there is no span to fit: it swings at its own
+  // frequency, without growing, and the segment ends on its value.
+  if (!(ratio > 0))
+    return springPosition({ ...spring, damping: Math.max(0, spring.damping) }, seconds)
   // Fitted, the spring settles as the segment ends: its span at a frequency of 1, over the time.
   const frequency = settleSpan(ratio) / duration
   return springPosition(

@@ -54,7 +54,18 @@ const DEFAULTS: Record<string, MotionPresetSetting> = {
 
 const KIND_DEFAULTS: Record<MotionPresetKind, Record<string, MotionPresetSetting>> = {
   position: { type: 'slide_in', direction: 'left' },
-  scale: { type: 'scaleIn', amount: 120 },
+  // A custom scale's ends, as Figma's preset catalogue gives them (2026-12-01).
+  scale: {
+    type: 'scaleIn',
+    amount: 120,
+    axis: 'whCombined',
+    wStartWithDivider: 120,
+    hStartWithDivider: 120,
+    hStartWithoutDivider: 120,
+    wEndWithDivider: 100,
+    wEndWithoutDivider: 100,
+    hEndWithoutDivider: 100
+  },
   rotation: { type: 'rotateIn', direction: 'clockwise', amount: 180 },
   size: { type: 'resize_in', amount: 50 },
   opacity: { type: 'fadeIn', amount: 0 },

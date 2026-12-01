@@ -100,6 +100,17 @@ describe('Figma’s motion presets', () => {
     })
   })
 
+  test('a custom scale takes Figma’s ends for those it leaves out: 120% to 100%', () => {
+    const scale = (settings: MotionPreset['settings'], time: number) =>
+      at(time, preset('scale', { type: 'custom', ...settings }))['motion/scale']
+    expect(scale({}, 0)).toEqual({ type: 'VECTOR', value: { x: 1.2, y: 1.2 } })
+    expect(scale({}, 0.5)).toEqual({ type: 'VECTOR', value: { x: 1, y: 1 } })
+    expect(scale({ axis: 'w', wEndWithoutDivider: 50 }, 0)).toEqual({
+      type: 'VECTOR',
+      value: { x: 1.2, y: 1 }
+    })
+  })
+
   test('rotation turns in clockwise from 180°, counterclockwise when set, and out the same way', () => {
     // Figma's angles are counterclockwise: a clockwise turn in starts at +180.
     expect(at(0, preset('rotation'))['motion/rotation']).toEqual({ type: 'FLOAT', value: 180 })

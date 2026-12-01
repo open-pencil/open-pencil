@@ -183,3 +183,14 @@ describe('a spring fitted into a segment settles as Figma’s do', () => {
     )
   })
 })
+
+test('an undamped spring swings without settling and stays a number', () => {
+  const undamped = {
+    easing: 'CUSTOM_SPRING' as const,
+    spring: { stiffness: 100, damping: 0, mass: 1 }
+  }
+  const values = [0.1, 0.25, 0.5, 0.75, 0.9].map((seconds) => segmentProgress(undamped, seconds, 1))
+  expect(values.every(Number.isFinite)).toBe(true)
+  expect(values.every((value) => value >= 0 && value <= 2)).toBe(true)
+  expect(segmentProgress(undamped, 1, 1)).toBe(1)
+})
