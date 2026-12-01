@@ -50,6 +50,20 @@ describe('a Fill layer with no room', () => {
     expect(nodes[0].width).toBe(1)
   })
 
+  test('in a grid cell, its own minimum takes the place of 1 px, even a smaller one', () => {
+    const fill = { layoutAlignSelf: 'STRETCH', layoutGrow: 1 } as const
+    expect(squeezed('GRID', [{ ...fill, minWidth: 50 }]).nodes[0].width).toBe(50)
+    expect(squeezed('GRID', [{ ...fill, minWidth: 0.5 }]).nodes[0].width).toBe(0.5)
+  })
+
+  test('in a grid cell, its own maximum caps the width it fills', () => {
+    const { nodes, widen } = squeezed('GRID', [
+      { layoutAlignSelf: 'STRETCH', layoutGrow: 1, maxWidth: 100 }
+    ])
+    widen()
+    expect(nodes[0].width).toBe(100)
+  })
+
   test('each of two Fill siblings keeps 1 px, past the parent’s room', () => {
     const { nodes } = squeezed('HORIZONTAL', [{ layoutGrow: 1 }, { layoutGrow: 1 }])
     expect(nodes.map((node) => [node.x, node.width])).toEqual([
