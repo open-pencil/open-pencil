@@ -88,17 +88,7 @@ export function createTextEditInput(options: TextEditInputOptions) {
     cy: number,
     selection: 'all' | 'caret' = 'all'
   ) {
-    editor.select([hit.id])
-    editor.startTextEditing(hit.id)
-    // Text the editor refuses, such as path text without its font, stays selected only.
-    if (editor.state.editingTextId !== hit.id) return
-    const textEd = editor.textEditor
-    if (textEd) {
-      const { lx, ly } = canvasToLocalPoint(cx, cy, hit.id, editor)
-      if (selection === 'caret') textEd.setCursorAt(lx, ly, false)
-      else textEd.selectAll()
-      editor.textSelectionChanged()
-    }
+    editTextOf(hit.id, hit, cx, cy, selection)
   }
 
   /**
@@ -113,15 +103,31 @@ export function createTextEditInput(options: TextEditInputOptions) {
   ) {
     const body = generatedFrameText(editor.graph, frame, sublayer)
     if (!body) return
-    editor.select([frame.id])
-    editor.startTextEditing(body.id)
-    if (editor.state.editingTextId !== body.id) return
+    editTextOf(frame.id, body, cx, cy, generatedFrameKind(frame)?.textSelection ?? 'all')
+  }
+
+  /**
+   * Selects `selectedId` and edits `text`, all of it selected or the caret where the click
+   * landed: the text itself, or a generated frame's that stays selected while its text is edited.
+   */
+  function editTextOf(
+    selectedId: string,
+    text: SceneNode,
+    cx: number,
+    cy: number,
+    selection: 'all' | 'caret'
+  ) {
+    editor.select([selectedId])
+    editor.startTextEditing(text.id)
+    // Text the editor refuses, such as path text without its font, stays selected only.
+    if (editor.state.editingTextId !== text.id) return
     const textEd = editor.textEditor
-    if (generatedFrameKind(frame)?.textSelection === 'caret') {
-      const { lx, ly } = canvasToLocalPoint(cx, cy, body.id, editor)
-      textEd?.setCursorAt(lx, ly, false)
+    if (!textEd) return
+    if (selection === 'caret') {
+      const { lx, ly } = canvasToLocalPoint(cx, cy, text.id, editor)
+      textEd.setCursorAt(lx, ly, false)
     } else {
-      textEd?.selectAll()
+      textEd.selectAll()
     }
     editor.textSelectionChanged()
   }
