@@ -51,7 +51,11 @@ const CANONICAL = [
   '1. first\n2. second',
   '- [ ] open\n- [x] done',
   '> quoted words',
-  '```ts\nconst a = 1\n\nconst b = 2\n```'
+  '```ts\nconst a = 1\n\nconst b = 2\n```',
+  'Some **`bold code`** here.',
+  '### A **bold** word',
+  '- item\n  1. one\n  2. two\n  - other',
+  '- First\n\n  Continuation\n- Second'
 ]
 
 describe('a spec draws its Markdown as one layer per block', () => {
@@ -137,6 +141,11 @@ describe('a spec draws its Markdown as one layer per block', () => {
       renderSpecMarkdown(graph, node.id, 'C\n')
     ])
     expect(graph.getChildren(node.id).map((layer) => layer.text)).toEqual(['C'])
+  })
+
+  test('a paragraph with an image is kept as written', async () => {
+    const { graph, node } = await spec('Before ![plot](chart.png) after.\n')
+    expect(kinds(graph, node)).toEqual([['TEXT', 'raw']])
   })
 
   test('an ::instance block is an instance of the component it names', async () => {

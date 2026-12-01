@@ -25,8 +25,6 @@ export type SpecTextBase = Pick<SceneNode, 'fontFamily' | 'fontWeight' | 'italic
 export type SpecTextLayer = SpecText & SpecTextBase
 
 const BOLD = 700
-/** The weight from which characters read as bold. */
-const BOLD_FROM = 600
 
 /**
  * An unchecked and a checked task as a spec's text shows them, where Markdown writes `[ ]` and
@@ -185,8 +183,8 @@ function marksOf(style: Style, text: SpecTextLayer): Marks {
     (style.fontFamily ?? text.fontFamily) === SPEC_CODE_FONT_FAMILY &&
     text.fontFamily !== SPEC_CODE_FONT_FAMILY
   return {
-    bold:
-      !code && (style.fontWeight ?? text.fontWeight) >= BOLD_FROM && text.fontWeight < BOLD_FROM,
+    // Bold is heavier than the text's own weight, so a semibold heading keeps its bold words.
+    bold: (style.fontWeight ?? text.fontWeight) > text.fontWeight,
     italic: (style.italic ?? text.italic) && !text.italic,
     strike: style.textDecoration === 'STRIKETHROUGH',
     code,
@@ -268,25 +266,55 @@ function listItem(nodes: Node[]): ElementNode {
 }
 
 function listElement(paragraph: TextParagraphStyle): ElementNode {
-  return [paragraph.listType === 'ORDERED' ? 'ol' : 'ul', {}]
+  return [listTag(paragraph), {}]
 }
 
 /** A list's items, nested by their levels, as Comark's tree. */
+function listTag(paragraph: TextParagraphStyle): string {
+  return paragraph.listType === 'ORDERED' ? 'ol' : 'ul'
+}
+
+/** A list item's words as a paragraph of their own, as an item holding several paragraphs does. */
+function asParagraph(item: ElementNode): void {
+  const words = childrenOf(item).filter((child) => !isElement(child) || !BLOCK_TAGS.has(child[0]))
+  if (words.length === 0) return
+  item.splice(2, words.length, ['p', {}, ...words])
+}
+
+/**
+ * A list's items as Comark's tree: nested by their levels, a change of list type at one level
+ * starting a list beside the last, and a paragraph that is no item kept in the item before it.
+ */
 function listTree(lines: readonly { nodes: Node[]; paragraph: TextParagraphStyle }[]): ElementNode {
   const root = listElement(lines[0]?.paragraph ?? PLAIN_PARAGRAPH)
-  const stack: { list: ElementNode; level: number }[] = [{ list: root, level: 1 }]
+  const stack: { list: ElementNode; level: number; owner: ElementNode | null }[] = [
+    { list: root, level: 1, owner: null }
+  ]
   for (const { nodes, paragraph } of lines) {
-    const level = Math.max(paragraph.indentation, 1)
-    while (stack.length > 1 && (stack.at(-1)?.level ?? 1) > level) stack.pop()
-    const current = stack.at(-1) ?? stack[0]
-    if (level > current.level) {
-      const parent = childrenOf(current.list).at(-1)
-      const nested = listElement(paragraph)
-      if (isElement(parent)) parent.push(nested)
-      else current.list.push(['li', {}, nested])
-      stack.push({ list: nested, level })
+    const current = () => stack.at(-1) ?? stack[0]
+    const last = childrenOf(current().list).at(-1)
+    if (paragraph.listType === 'NONE' && isElement(last)) {
+      asParagraph(last)
+      last.push(['p', {}, ...nodes])
+      continue
     }
-    const list = (stack.at(-1) ?? stack[0]).list
+    const level = Math.max(paragraph.indentation, 1)
+    while (stack.length > 1 && current().level > level) stack.pop()
+    const top = current()
+    if (level > top.level) {
+      const parent = childrenOf(top.list).at(-1)
+      const owner: ElementNode = isElement(parent) ? parent : ['li', {}]
+      if (!isElement(parent)) top.list.push(owner)
+      const nested = listElement(paragraph)
+      owner.push(nested)
+      stack.push({ list: nested, level, owner })
+    } else if (top.owner && top.list[0] !== listTag(paragraph)) {
+      // Another kind of list at the same level is a list of its own beside it.
+      const sibling = listElement(paragraph)
+      top.owner.push(sibling)
+      stack[stack.length - 1] = { ...top, list: sibling }
+    }
+    const list = current().list
     const item = listItem(nodes)
     if (item[1].class) Object.assign(list[1], TASK_LIST)
     list.push(item)

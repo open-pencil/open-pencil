@@ -1,12 +1,17 @@
+import { isEqual } from 'es-toolkit'
+
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { slotScope } from '@open-pencil/scene-graph/slots'
 
 import { layoutAuthoredNodes } from '#core/layout'
 import {
   createSpecNode,
+  drawSpecBlocks,
+  parseSpecBlocks,
   readSpecMarkdown,
   renderSpecMarkdown,
-  replaceInMarkdown
+  replaceInMarkdown,
+  specBlockText
 } from '#core/specs'
 import { prepareGraphFonts } from '#core/text/prepare'
 
@@ -26,11 +31,16 @@ function specOf(graph: SceneGraph, ref: NodeRef): SceneNode {
   return node
 }
 
-/** Draws a spec's Markdown and lays it out once the fonts its blocks use are loaded. */
-async function draw(graph: SceneGraph, spec: SceneNode, markdown: string): Promise<void> {
-  await renderSpecMarkdown(graph, spec.id, markdown)
+/** Lays a spec out once the fonts its blocks use are loaded. */
+async function layOut(graph: SceneGraph, spec: SceneNode): Promise<void> {
   await prepareGraphFonts(graph, [spec.id])
   layoutAuthoredNodes(graph, [spec.id])
+}
+
+/** Draws a spec's Markdown and lays it out. */
+async function draw(graph: SceneGraph, spec: SceneNode, markdown: string): Promise<void> {
+  await renderSpecMarkdown(graph, spec.id, markdown)
+  await layOut(graph, spec)
 }
 
 export async function createSpec(
@@ -75,7 +85,19 @@ export async function replaceSpecMarkdown(
   newText: string
 ): Promise<string> {
   const spec = specOf(graph, ref)
+  const typed = blocksText(graph, spec)
   const markdown = replaceInMarkdown(await readSpecMarkdown(graph, spec), oldText, newText)
-  await draw(graph, spec, markdown)
+  const blocks = await parseSpecBlocks(markdown)
+  // Someone typed into the spec while Comark read and parsed it: drawing the replacement would
+  // undo what they typed.
+  if (!isEqual(blocksText(graph, spec), typed))
+    throw new Error('The spec changed while it was edited; read it again with get_spec')
+  await drawSpecBlocks(graph, spec.id, blocks)
+  await layOut(graph, spec)
   return markdown
+}
+
+/** The words and styles each block of a spec shows, to tell whether any changed. */
+function blocksText(graph: SceneGraph, spec: SceneNode) {
+  return graph.getChildren(spec.id).map((layer) => specBlockText(graph, layer))
 }

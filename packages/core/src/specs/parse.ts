@@ -52,11 +52,9 @@ export function childrenOf(node: ElementNode): Node[] {
 function blockKind(node: ElementNode | null): SpecBlockKind {
   if (!node) return 'raw'
   const kind = BLOCK_KINDS[node[0]] ?? 'raw'
-  // A paragraph of nothing but an image has no words to edit; it is kept as written.
-  const children = childrenOf(node)
-  const imageOnly =
-    children.length > 0 && children.every((child) => isElement(child) && child[0] === 'img')
-  return kind === 'paragraph' && imageOnly ? 'raw' : kind
+  // A paragraph with an image keeps it only as Markdown, so it is kept as written.
+  const image = childrenOf(node).some((child) => isElement(child) && child[0] === 'img')
+  return kind === 'paragraph' && image ? 'raw' : kind
 }
 
 /** A parser of the Markdown a spec is written in, which hands `capture` the tokens it read. */
