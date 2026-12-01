@@ -4,18 +4,9 @@ import { materializeDocument } from '@open-pencil/fig'
 import type { Matrix, Vector } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { ConstraintType, SceneNode } from '@open-pencil/scene-graph'
-import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 
 const guid = (localID: number) => ({ sessionID: 1, localID })
 const at = (x: number, y: number) => ({ m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y })
-const lineTurnedAlongXAt = (x: number, y: number) => ({
-  m00: 0,
-  m01: 1,
-  m02: x,
-  m10: -1,
-  m11: 0,
-  m12: y
-})
 
 const SYMBOL_SIZE = { x: 1920, y: 1080 }
 const FULL_SIZE_LAYER = { size: SYMBOL_SIZE, transform: at(0, 0) }
@@ -99,26 +90,15 @@ function placedLayer(changes: NodeChange[]) {
   return { x: layer.x, y: layer.y, width: layer.width, height: layer.height }
 }
 
-function turnedLayer(changes: NodeChange[]) {
-  const layer = materializedLayer(changes)
-  const [, , originX, , , originY] = getNodeLocalMatrix(layer)
-  return {
-    origin: { x: Math.round(originX), y: Math.round(originY) },
-    rotation: layer.rotation,
-    width: layer.width,
-    height: layer.height
-  }
-}
-
 const RESIZES = [
   { x: 1600, y: 900 },
   { x: 1920, y: 1080 },
   { x: 2560, y: 1440 },
   { x: 3840, y: 2160 }
 ]
-const CONSTRAINTS: ConstraintType[] = ['MIN', 'CENTER', 'MAX', 'STRETCH', 'SCALE']
+const CONSTRAINTS_KEEPING_THE_ORIGIN: ConstraintType[] = ['MIN', 'STRETCH', 'SCALE']
 
-for (const horizontal of CONSTRAINTS) {
+for (const horizontal of CONSTRAINTS_KEEPING_THE_ORIGIN) {
   for (const instance of RESIZES) {
     test(`a saved size without a transform keeps a full size layer at the origin (${horizontal}, ${instance.x})`, () => {
       const changes = layerInResizedInstance({ horizontal, instance, saved: { size: instance } })
@@ -126,45 +106,6 @@ for (const horizontal of CONSTRAINTS) {
     })
   }
 }
-
-test('a saved size without a transform keeps a turned line where the symbol put it', () => {
-  const instance = { x: 2560, y: 1440 }
-  const changes = layerInResizedInstance({
-    horizontal: 'STRETCH',
-    vertical: 'MAX',
-    instance,
-    saved: { size: { x: 1, y: instance.x } },
-    layer: { size: { x: 1, y: SYMBOL_SIZE.x }, transform: lineTurnedAlongXAt(0, SYMBOL_SIZE.y) }
-  })
-  expect(turnedLayer(changes)).toEqual({
-    origin: { x: 0, y: SYMBOL_SIZE.y },
-    rotation: -90,
-    width: 1,
-    height: instance.x
-  })
-})
-
-test('a saved size without a transform keeps a bottom pinned layer where the symbol put it', () => {
-  const instance = { x: 2560, y: 1000 }
-  const changes = layerInResizedInstance({
-    horizontal: 'STRETCH',
-    vertical: 'MAX',
-    instance,
-    saved: { size: { x: 2560, y: 1 } },
-    layer: { size: { x: 1920, y: 1 }, transform: at(0, 1079) }
-  })
-  expect(placedLayer(changes)).toEqual({ x: 0, y: 1079, width: 2560, height: 1 })
-})
-
-test('a saved size without a transform keeps a centered layer where the symbol put it', () => {
-  const changes = layerInResizedInstance({
-    horizontal: 'CENTER',
-    instance: { x: 2560, y: 1440 },
-    saved: { size: { x: 600, y: 1440 } },
-    layer: { size: { x: 400, y: 1080 }, transform: at(760, 0) }
-  })
-  expect(placedLayer(changes)).toEqual({ x: 760, y: 0, width: 600, height: 1440 })
-})
 
 test('a saved size without a transform keeps the position under a frame only its saved size grew', () => {
   const instance = { x: 2560, y: 1440 }
@@ -243,25 +184,25 @@ test('without saved bounds the constraint places the layer', () => {
   expect(placedLayer(changes)).toEqual({ x: 320, y: 0, width: 1920, height: 1440 })
 })
 
-test('a saved size without a transform keeps the position through nested resized instances', () => {
-  const inner = { x: 2560, y: 1440 }
-  const outer = { x: 3840, y: 2160 }
+test('a saved size without a transform keeps the position an inner instance saved for the layer', () => {
+  const inner = { x: 97, y: 30 }
+  const outer = { x: 120, y: 30 }
   const changes: NodeChange[] = [
     { guid: guid(0), type: 'DOCUMENT' },
     { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
     {
       guid: guid(2),
       type: 'SYMBOL',
-      size: { x: 1920, y: 1080 },
+      size: { x: 72, y: 32 },
       parentIndex: { guid: guid(1), position: '!' }
     },
     {
       guid: guid(4),
       type: 'ROUNDED_RECTANGLE',
-      size: { x: 1920, y: 1080 },
-      transform: at(0, 0),
-      horizontalConstraint: 'CENTER',
-      verticalConstraint: 'CENTER',
+      size: { x: 72, y: 1 },
+      transform: at(0, 31),
+      horizontalConstraint: 'STRETCH',
+      verticalConstraint: 'MAX',
       parentIndex: { guid: guid(2), position: '!' }
     },
     { guid: guid(10), type: 'SYMBOL', size: inner, parentIndex: { guid: guid(1), position: '"' } },
@@ -270,11 +211,13 @@ test('a saved size without a transform keeps the position through nested resized
       type: 'INSTANCE',
       size: inner,
       transform: at(0, 0),
-      horizontalConstraint: 'SCALE',
-      verticalConstraint: 'SCALE',
+      horizontalConstraint: 'STRETCH',
+      verticalConstraint: 'MIN',
       parentIndex: { guid: guid(10), position: '!' },
       symbolData: { symbolID: guid(2) },
-      derivedSymbolData: [{ guidPath: { guids: [guid(4)] }, size: inner }]
+      derivedSymbolData: [
+        { guidPath: { guids: [guid(4)] }, size: { x: inner.x, y: 1 }, transform: at(0, 29) }
+      ]
     },
     { guid: guid(5), type: 'FRAME', parentIndex: { guid: guid(1), position: '#' } },
     {
@@ -286,9 +229,9 @@ test('a saved size without a transform keeps the position through nested resized
       symbolData: { symbolID: guid(10) },
       derivedSymbolData: [
         { guidPath: { guids: [guid(11)] }, size: outer },
-        { guidPath: { guids: [guid(11), guid(4)] }, size: outer }
+        { guidPath: { guids: [guid(11), guid(4)] }, size: { x: outer.x, y: 1 } }
       ]
     }
   ]
-  expect(placedLayer(changes)).toEqual({ x: 0, y: 0, width: outer.x, height: outer.y })
+  expect(placedLayer(changes)).toEqual({ x: 0, y: 29, width: outer.x, height: 1 })
 })

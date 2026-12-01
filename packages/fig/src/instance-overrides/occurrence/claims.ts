@@ -7,7 +7,6 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { declareVariableBindingUnits } from '../bindings/variables'
 import { applyDerivedEntry } from '../derived-symbol-data'
 import type { PropertyLayer } from '../layers'
-import type { PreConstraintTransforms } from '../resize'
 import {
   parentIdOf,
   recordMatches,
@@ -214,14 +213,11 @@ export function applyPropertyClaims(
 export function applyDerivedBounds(
   context: ClaimContext,
   owner: InstanceOccurrence,
-  source: NodeChange,
-  preConstraint: PreConstraintTransforms
+  source: NodeChange
 ): void {
   if (!context.options.derivedBounds) {
     return
   }
-  const sizedWithoutTransform = new Set<InstanceOccurrence>()
-  const savedTransform = new Set<InstanceOccurrence>()
   const derived = source.derivedSymbolData as DerivedSymbolOverride[] | undefined
   for (const entry of derived ?? []) {
     const path = entry.guidPath?.guids
@@ -234,17 +230,5 @@ export function applyDerivedBounds(
       continue
     }
     applyDerivedEntry(target, entry)
-    if (entry.transform) {
-      savedTransform.add(target)
-    } else if (entry.size) {
-      sizedWithoutTransform.add(target)
-    }
-  }
-  // Figma omits a derived record's transform when the layer did not move from the level below.
-  for (const target of sizedWithoutTransform) {
-    const transform = preConstraint.get(target)
-    if (transform && !savedTransform.has(target)) {
-      target.properties.transform = structuredClone(transform)
-    }
   }
 }
