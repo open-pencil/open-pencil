@@ -9,7 +9,12 @@ import {
   type KeyframeTrack
 } from '@open-pencil/scene-graph/motion'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
-import { easingForBezier, easingPreset } from '@open-pencil/scene-graph/variables'
+import {
+  easingForBezier,
+  easingPreset,
+  settleSpan,
+  springWithBounce
+} from '@open-pencil/scene-graph/variables'
 
 const at = (time: number, value: number, curve: Parameters<typeof easingPreset>[0] = 'LINEAR') => ({
   time,
@@ -148,5 +153,33 @@ describe('a layer animates its fields', () => {
     })
     expect(motionTarget('x')).toBeNull()
     expect(motionTarget('motion/skew')).toBeNull()
+  })
+})
+
+describe('a spring fitted into a segment settles as Figma’s do', () => {
+  // ω × duration of springs Figma fitted into 0.5, 1 and 2 s segments, from its 60 fps export
+  // (2026-12-01): the same for every duration, so a function of bounce alone.
+  const FITTED: [number, number][] = [
+    [0, 11.18],
+    [0.1, 8.92],
+    [0.25, 10.22],
+    [0.5, 14.725],
+    [0.75, 28.55],
+    [0.9, 70.05],
+    [0.95, 139.15]
+  ]
+
+  test('its span at a natural frequency of 1 is Figma’s, bounce by bounce', () => {
+    for (const [bounce, measured] of FITTED)
+      expect(Math.abs(settleSpan(1 - bounce) / measured - 1)).toBeLessThan(0.001)
+  })
+
+  test('a spring of bounce 0.3 over one second follows Figma’s curve', () => {
+    // Figma's progress at 0.1 s steps (2026-12-01).
+    const figma = [0, 0.345, 0.78, 0.997, 1.046, 1.031, 1.011, 1, 0.998, 0.998, 1]
+    const spring = { easing: 'CUSTOM_SPRING' as const, spring: springWithBounce(0.3) }
+    figma.forEach((value, step) =>
+      expect(segmentProgress(spring, step / 10, 1)).toBeCloseTo(value, 2)
+    )
   })
 })

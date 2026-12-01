@@ -8,8 +8,8 @@ import {
   easingSpring,
   isEasing,
   springBounce,
-  springPosition,
-  springSettleTime
+  settleSpan,
+  springPosition
 } from '../variables/easing'
 import { liveVariable } from '../variables/motion'
 import { effectFieldValue } from './effects'
@@ -25,9 +25,8 @@ function segmentSpringPosition(easing: Easing, seconds: number, duration: number
   const spring = easingSpring(easing)
   if (!spring) return seconds / duration
   const ratio = 1 - springBounce(spring)
-  // The same spring at a natural frequency of 1; its settle time is ω·duration once fitted.
-  const unit = { stiffness: 1, damping: 2 * ratio, mass: 1 }
-  const frequency = springSettleTime(unit) / duration
+  // Fitted, the spring settles as the segment ends: its span at a frequency of 1, over the time.
+  const frequency = settleSpan(ratio) / duration
   return springPosition(
     { stiffness: frequency * frequency, damping: 2 * ratio * frequency, mass: 1 },
     seconds
