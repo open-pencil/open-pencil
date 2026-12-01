@@ -2,6 +2,7 @@ import { h, type VNode } from 'vue'
 
 import {
   BUTTON_RESET,
+  HEADING_RESET,
   type ControlModel,
   type ControlRole,
   type DesignElement,
@@ -33,6 +34,14 @@ export interface IslandRenderContext {
 }
 
 /** How a role's wrapper changes the element it wraps. */
+/** What a tag a part renders as styles of its own, cleared so the part keeps the design's look. */
+const TAG_RESETS: Readonly<Record<string, Record<string, string>>> = {
+  button: BUTTON_RESET,
+  h3: HEADING_RESET
+}
+
+const tagReset = (tag: string | undefined) => (tag ? TAG_RESETS[tag] : undefined)
+
 export interface ElementOverride {
   tag?: string
   style?: Record<string, string | undefined>
@@ -68,7 +77,7 @@ export function renderElement(
   const omitted = new Set(override.omit)
   const style = Object.fromEntries(
     Object.entries({
-      ...(override.tag === 'button' ? BUTTON_RESET : {}),
+      ...tagReset(override.tag),
       ...element.inlineStyle,
       // A layer keeps its element through a state change, so its new look eases in.
       ...layerTransition(context.transitions, path),

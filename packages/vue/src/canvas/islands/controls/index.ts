@@ -216,7 +216,9 @@ function disclosurePart(
   base: RoleContext['base']
 ): VNode {
   const inAccordion = groupOf(island.roles, role.control)?.kind === 'accordion'
-  if (role.part === 'header') return inAccordion ? asChild(AccordionHeader, {}, base) : base()
+  // Reka's header takes its child's element, so the drawn header is the heading itself.
+  if (role.part === 'header')
+    return inAccordion ? asChild(AccordionHeader, {}, () => base({ tag: 'h3' })) : base()
   if (role.part === 'trigger') {
     const trigger = () => base({ tag: 'button', props: { type: 'button' } })
     if (!inAccordion) return asChild(CollapsibleTrigger, {}, trigger)

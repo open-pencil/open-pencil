@@ -46,6 +46,17 @@ describe('preview island elements', () => {
     expect(style('Other')).not.toHaveProperty('transition-duration')
   })
 
+  test('an accordion header drawn as a heading keeps its look, not the heading’s margins', () => {
+    const header = renderElement(
+      context,
+      { ...element('div', {}), inlineStyle: { display: 'flex', 'font-size': '14px' } },
+      'Header',
+      { tag: 'h3' }
+    )
+    expect(header.type).toBe('h3')
+    expect(header.props?.style).toMatchObject({ margin: '0', display: 'flex', 'font-size': '14px' })
+  })
+
   test('other elements get no link attributes', () => {
     const frame = renderElement(context, element('div', {}), 'Frame')
     expect(frame.props?.target).toBeUndefined()
