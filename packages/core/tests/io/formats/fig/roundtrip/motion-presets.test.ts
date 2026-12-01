@@ -14,7 +14,7 @@ import { guid } from '@open-pencil/test-support/fig/guid'
 beforeAll(initCodec)
 
 const INTERNAL = guid(2, 20000001)
-const ASSET = { key: 'fe27a855e62104e12173fc35fd4e58aed5ad4bb7', version: '66:64' }
+const ASSET = { key: 'motion-preset-position', version: '66:64' }
 
 /** A layer sliding in by Figma's position preset, as Figma saves it (2026-12-01 capture). */
 function records(): NodeChange[] {
