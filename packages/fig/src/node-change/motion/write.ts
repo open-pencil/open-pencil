@@ -167,7 +167,22 @@ function unwrapSavedTracks(nc: KiwiNodeChange): void {
   for (const paint of [...listOf(nc.fillPaints), ...listOf(nc.strokePaints)])
     for (const key of Object.values(PAINT_MOTION_VARIABLE_FIELDS)) unwrapKey(paint, key)
   for (const effect of listOf(nc.effects))
-    for (const key of Object.values(EFFECT_MOTION_VARIABLE_FIELDS)) unwrapKey(effect, key)
+    for (const [field, key] of Object.entries(EFFECT_MOTION_VARIABLE_FIELDS)) {
+      if (key === `${field}Var`) keepSavedLiteral(effect, key, field)
+      unwrapKey(effect, key)
+    }
+}
+
+/**
+ * Keeps the static number a saved `KEYFRAME` expression on `key` holds as the effect's `plain`
+ * field when the record does not hold it itself, so a field the scene graph keeps nowhere, such as `splay`, is written back with
+ * the value its file gave rather than its first keyframe's.
+ */
+function keepSavedLiteral(effect: Fields, key: string, plain: string): void {
+  const data = effect[key]
+  if (!isKeyframeExpression(data)) return
+  const literal = staticVariableData(data as VariableDataEntry)?.value?.floatValue
+  if (typeof literal === 'number' && typeof effect[plain] !== 'number') effect[plain] = literal
 }
 
 /** A saved effect field's own value, for a field the scene graph keeps nowhere, such as `splay`. */

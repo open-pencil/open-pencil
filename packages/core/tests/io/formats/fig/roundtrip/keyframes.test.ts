@@ -1,12 +1,20 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { encodeArchive } from '#core-tests/helpers/fig/archive'
 import { recordsOf } from '#core-tests/helpers/fig/patch'
-import { deflateSync } from 'fflate'
+import { maxBy } from 'es-toolkit'
+import { deflateSync, inflateSync } from 'fflate'
 
 import { buildFigmaClipboardHTML, importClipboardNodes } from '@open-pencil/core/clipboard'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
+import { parseFigBuffer } from '@open-pencil/fig'
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
-import { getSchemaBytes, initCodec } from '@open-pencil/kiwi/fig/codec'
+import {
+  getSchemaBytes,
+  initCodec,
+  type Effect,
+  type VariableDataEntry
+} from '@open-pencil/kiwi/fig/codec'
 import { decodeBinarySchema, encodeBinarySchema } from '@open-pencil/kiwi/schema-runtime'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import type { KeyframeTrack } from '@open-pencil/scene-graph/motion'
@@ -111,10 +119,23 @@ test('a file saved before Figma Motion takes its tracks with a schema that can w
   for (const definition of schema.definitions)
     if (definition.name === 'NodeType')
       definition.fields = definition.fields.filter((field) => !field.name.startsWith('KEYFRAME'))
+  // It also has a field OpenPencil's lacks, which its records may hold.
+  const nodeChange = expectDefined(schema.definitions.find((d) => d.name === 'NodeChange'))
+  const fileOnly = {
+    ...expectDefined(nodeChange.fields.find((field) => field.type === 'string')),
+    name: 'fileOnlyNote',
+    value: expectDefined(maxBy(nodeChange.fields, (field) => field.value)).value + 1
+  }
+  nodeChange.fields.push(fileOnly)
   graph.figSchemaDeflated = deflateSync(encodeBinarySchema(schema))
   const bytes = (await exportFigFile(graph)).slice().buffer as ArrayBuffer
   const reopened = await parseFigFile(bytes, { populate: 'all' })
   expect(named(reopened, 'Box').keyframeTracks).toEqual(TRACKS)
+  const saved = decodeBinarySchema(inflateSync(expectDefined(reopened.figSchemaDeflated)))
+  const savedNodeChange = saved.definitions.find((definition) => definition.name === 'NodeChange')
+  expect(savedNodeChange?.fields.find((field) => field.name === 'fileOnlyNote')?.value).toBe(
+    fileOnly.value
+  )
 })
 
 /** How many `KEYFRAME` expressions the layers' records in a saved file hold. */
@@ -148,4 +169,65 @@ test('a saved file names each track once, and a removed track nowhere', async ()
     'opacity',
     'width'
   ])
+})
+
+/** A saved glass effect with the splay fields its record type leaves out. */
+type SavedGlass = Effect & { splay?: number; splayVar?: VariableDataEntry }
+
+/** The static value a saved record's `splayVar` expression holds beneath its track. */
+function savedSplay(bytes: Uint8Array): unknown {
+  for (const record of recordsOf(bytes).values()) {
+    const effect = record.effects?.[0] as SavedGlass | undefined
+    const base = effect?.splayVar?.value?.expressionValue?.expressionArguments?.[0]
+    if (base) return base.value?.floatValue
+  }
+  return undefined
+}
+
+test('a rewritten effect field the layer keeps nowhere keeps the static value its file gave', async () => {
+  const graph = new SceneGraph()
+  graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+    name: 'Glass',
+    width: 80,
+    height: 80,
+    effects: [
+      {
+        type: 'GLASS',
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        offset: { x: 0, y: 0 },
+        radius: 6,
+        spread: 0,
+        visible: true,
+        glass: {
+          refraction: 0.75,
+          depth: 22,
+          lightAngle: 33,
+          lightIntensity: 0.5,
+          dispersion: 0.25
+        }
+      }
+    ],
+    keyframeTracks: {
+      'effects/0/splay': {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: { type: 'FLOAT', value: 2 }, easing: easingPreset('LINEAR') },
+          { time: 1, value: { type: 'FLOAT', value: 4 }, easing: easingPreset('LINEAR') }
+        ]
+      }
+    }
+  })
+  // A file whose glass keeps its splay of 9 only beneath the track, as the expression's argument.
+  const parsed = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
+  for (const record of parsed.nodeChanges) {
+    const effect = record.effects?.[0] as SavedGlass | undefined
+    const base = effect?.splayVar?.value?.expressionValue?.expressionArguments?.[0]
+    if (!effect || !base?.value) continue
+    base.value.floatValue = 9
+    delete effect.splay
+  }
+  const opened = await parseFigFile(encodeArchive(parsed).slice().buffer, { populate: 'all' })
+  // An edit makes the save write the layer afresh rather than copy its record.
+  opened.updateNode(named(opened, 'Glass').id, { name: 'Lens' })
+  expect(savedSplay(await exportFigFile(opened))).toBe(9)
 })

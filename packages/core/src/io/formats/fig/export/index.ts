@@ -36,8 +36,8 @@ import { compressFigCanvas } from './compress'
 import { savedMotionPresetsFor } from './motion-presets'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from './patch'
 import { withFigExportRuntime } from './runtime'
+import { exportSchema } from './schema'
 import {
-  exportSchema,
   figExportRecordOptions,
   type FigExportSetup,
   figFileExtras,

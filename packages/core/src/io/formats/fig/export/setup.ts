@@ -1,5 +1,3 @@
-import { deflateSync, inflateSync } from 'fflate'
-
 import { figArchiveMetaJSON, type FigUnreadVariable } from '@open-pencil/fig'
 import {
   applyVariableModes,
@@ -13,9 +11,8 @@ import {
   makeDocumentNodeChange,
   savedPropertyCopyIds
 } from '@open-pencil/fig/node-change'
-import { getCompiledSchema, getSchemaBytes, type NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
-import { decodeBinarySchema, compileSchema, ByteBuffer } from '@open-pencil/kiwi/schema-runtime'
 import type { PluginDataEntry, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   mapTransitionVariables,
@@ -301,39 +298,6 @@ function buildCanvasEntries(
   }
 
   return { canvasEntries, internalCanvasGuid }
-}
-
-/**
- * When the document was imported from a .fig file, preserve the original kiwi schema for both
- * encoding and embedding. Figma's schema has more types and fields than ours, and encoding with
- * ours would produce field IDs that don't align with the embedded schema.
- */
-/** Whether a schema can write keyframe tracks: one saved before Figma Motion cannot. */
-function writesKeyframes(schema: ReturnType<typeof decodeBinarySchema>): boolean {
-  const nodeType = schema.definitions.find((definition) => definition.name === 'NodeType')
-  return nodeType?.fields.some((field) => field.name === 'KEYFRAME_TRACK') ?? false
-}
-
-/**
- * The schema a write encodes with: the file's own, so the records it keeps read as they were
- * saved, or OpenPencil's when the document has none or animates layers the file's predates.
- */
-export function exportSchema(graph: SceneGraph): {
-  compiled: ReturnType<typeof getCompiledSchema>
-  schemaDeflated: Uint8Array
-} {
-  if (graph.figSchemaDeflated) {
-    const schemaBytes = inflateSync(graph.figSchemaDeflated)
-    const figSchema = decodeBinarySchema(new ByteBuffer(schemaBytes))
-    const animates = [...graph.nodes.values()].some(hasKeyframes)
-    if (animates && !writesKeyframes(figSchema))
-      return { compiled: getCompiledSchema(), schemaDeflated: deflateSync(getSchemaBytes()) }
-    return {
-      compiled: compileSchema(figSchema) as ReturnType<typeof getCompiledSchema>,
-      schemaDeflated: graph.figSchemaDeflated
-    }
-  }
-  return { compiled: getCompiledSchema(), schemaDeflated: deflateSync(getSchemaBytes()) }
 }
 
 /** GUID maps, caches and canvases one write shares across every record it serializes. */
