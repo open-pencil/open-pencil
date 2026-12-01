@@ -8,9 +8,6 @@ repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [features]
 # The raw exports a WebAssembly host calls (`alloc`, `read_variables`, `result`), which
 # `packages/fig/tests/crate/` loads to compare variables with the TypeScript reader. Off by

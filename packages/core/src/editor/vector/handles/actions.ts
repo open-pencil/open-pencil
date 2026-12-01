@@ -4,7 +4,7 @@ import type { EditorContext } from '#core/editor/types'
 import type { VectorEditHistory } from '#core/editor/vector/history'
 import { getLiveNetwork } from '#core/editor/vector/network'
 import type { NodeEditState } from '#core/editor/vector/types'
-import { findAllHandles, findOppositeHandle, mirrorHandle } from '#core/vector'
+import { bendClickHandles, findAllHandles, findOppositeHandle, mirrorHandle } from '#core/vector'
 
 import { constrainContinuousTangent } from './continuous'
 
@@ -130,18 +130,17 @@ export function createVectorEditHandleActions(
     ctx.requestRepaint()
   }
 
-  function nodeEditZeroVertexHandles(vertexIndex: number) {
+  /** A click with the Bend tool: a corner gets smooth handles, a curved point becomes a corner. */
+  function nodeEditBendClick(vertexIndex: number) {
     const es = getNodeEditState()
     if (!es) return
+    const click = bendClickHandles(getLiveNetwork(es), vertexIndex)
+    if (!click) return
     history.begin(es)
-    const live = getLiveNetwork(es)
-    const handles = findAllHandles(live, vertexIndex)
-    for (const h of handles) {
-      es.segments[h.segmentIndex][h.tangentField] = { x: 0, y: 0 }
-    }
-    es.vertices[vertexIndex].handleMirroring = 'NONE'
+    for (const h of click.handles) es.segments[h.segmentIndex][h.tangentField] = h.tangent
+    es.vertices[vertexIndex].handleMirroring = click.mirroring
     ctx.requestRepaint()
   }
 
-  return { nodeEditSetHandle, nodeEditBendHandle, nodeEditZeroVertexHandles }
+  return { nodeEditSetHandle, nodeEditBendHandle, nodeEditBendClick }
 }
