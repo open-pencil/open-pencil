@@ -92,6 +92,24 @@ describe('Figma’s text stagger', () => {
   })
 })
 
+test('a stagger turning out clockwise turns clockwise, as turning in does', () => {
+  const turning = { positionEnabled: false, rotationEnabled: true, rotationAmount: 90 }
+  // The renderer's angles are clockwise: coming in from -90 and going out to +90 both turn that way.
+  expect(pieceAt(stagger(turning), 0).rotation).toBe(-90)
+  expect(pieceAt(stagger({ ...turning, animationDirection: 'out' }), 0.5).rotation).toBe(90)
+  expect(
+    pieceAt(
+      stagger({ ...turning, animationDirection: 'out', rotationDirection: 'counterClockwise' }),
+      0.5
+    ).rotation
+  ).toBe(-90)
+})
+
+test('a stagger with no duration has played at its start', () => {
+  expect(pieceAt(stagger({ duration: 0 }, 0.3), 0.3).y).toBe(0)
+  expect(pieceAt(stagger({ duration: 0 }, 0.3), 0.2).y).toBe(-40)
+})
+
 describe('the pieces of a staggered text', () => {
   const pieces = (text: string, grouping: Parameters<typeof staggerPieces>[1]) => {
     const { pieceOf, count } = staggerPieces(text, grouping)

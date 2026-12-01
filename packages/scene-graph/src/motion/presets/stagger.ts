@@ -164,8 +164,9 @@ function pieceProgress(preset: MotionPreset, step: number, steps: number, time: 
   const gap = 1 - clamp(numberOf(preset, 'presetStaggerOverlap') / 100, 0, 1)
   const each = numberOf(preset, 'duration') / (1 + Math.max(steps - 1, 0) * gap)
   const start = preset.offset + step * each * gap
-  if (time <= start) return 0
+  // A stagger with no duration has played at its start.
   if (time >= start + each) return 1
+  if (time <= start) return 0
   return segmentProgress(presetEasing(preset), time - start, each)
 }
 
@@ -181,11 +182,14 @@ export function staggerPieceAt(
   time: number
 ): StaggerPieceMotion {
   const progress = pieceProgress(preset, step, steps, time)
-  const away = textOf(preset, 'animationDirection') === 'out' ? progress : 1 - progress
+  const out = textOf(preset, 'animationDirection') === 'out'
+  const away = out ? progress : 1 - progress
   const way = presetDirection(textOf(preset, 'direction'))
   const distance = flagOf(preset, 'positionEnabled') ? numberOf(preset, 'distance') * away : 0
-  // A clockwise turn comes in from the other way round, as the rotation preset's does.
-  const turn = textOf(preset, 'rotationDirection') === 'counterClockwise' ? 1 : -1
+  // A clockwise turn comes in from the other way round and goes out the same way round, as the
+  // rotation preset's does.
+  const clockwise = textOf(preset, 'rotationDirection') !== 'counterClockwise'
+  const turn = clockwise === out ? 1 : -1
   const towards = (name: string, rest: number) =>
     flagOf(preset, `${name}Enabled`)
       ? rest + (numberOf(preset, `${name}Amount`) / 100 - rest) * away
