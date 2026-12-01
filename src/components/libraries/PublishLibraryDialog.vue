@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { LibraryAssetChange } from '@open-pencil/core/library'
 import {
@@ -44,6 +44,10 @@ const changeLabels = computed(() => ({
   removed: libraryMessages.value.libraryChangeRemoved
 }))
 const publication = computed(() => readSourceLibraryPublication(editor.graph))
+/** The library this file publishes, once checked against the catalog; its ID can't change. */
+const ownPublication = shallowRef<ReturnType<typeof readSourceLibraryPublication>>(null)
+/** The file holds the ID of a library another file publishes, as a copy of that file does. */
+const idTaken = ref(false)
 const destinationLabel = computed(
   () =>
     ({
@@ -72,14 +76,21 @@ watch(publishLibraryDialogOpen, async (open) => {
   error.value = ''
   query.value = ''
   loading.value = true
-  const existing = publication.value
-  libraryId.value = existing?.libraryId ?? libraryId.value
-  libraryName.value = existing?.name ?? editor.graph.getNode(editor.graph.rootId)?.name ?? ''
+  const recorded = publication.value
+  libraryId.value = recorded?.libraryId ?? libraryId.value
+  libraryName.value = recorded?.name ?? editor.graph.getNode(editor.graph.rootId)?.name ?? ''
+  idTaken.value = false
   try {
-    if (existing) {
-      const discovered = await service.discoverPublicationChanges(editor)
+    const discovered = recorded ? await service.discoverPublicationChanges(editor) : null
+    ownPublication.value = discovered?.publication ?? null
+    if (discovered?.publication) {
       changes.value = discovered.changes
     } else {
+      // A copy of a library's file holds that library's ID, which another file publishes.
+      if (recorded) {
+        idTaken.value = true
+        libraryId.value = ''
+      }
       ensureLibraryAssetKeys(editor.graph)
       changes.value = publishableLibraryAssets(editor.graph).map((asset) => ({
         kind: 'added' as const,
@@ -148,7 +159,8 @@ async function publish() {
       <div class="grid grid-cols-2 gap-3">
         <label class="flex flex-col gap-1.5 text-xs text-muted">
           {{ libraryMessages.libraryId }}
-          <AppInput v-model="libraryId" required size="md" :disabled="!!publication" />
+          <AppInput v-model="libraryId" required size="md" :disabled="!!ownPublication" />
+          <span v-if="idTaken">{{ libraryMessages.libraryIdTaken }}</span>
         </label>
         <label class="flex flex-col gap-1.5 text-xs text-muted">
           {{ libraryMessages.libraryName }}

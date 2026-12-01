@@ -1,20 +1,27 @@
 import { describe, expect, test } from 'bun:test'
 
+import 'fake-indexeddb/auto'
 import { uniq } from 'es-toolkit'
 
 import { cloudChecksum, type CloudObjectFetch } from '@open-pencil/cloud/client'
 import type { CloudLibrary } from '@open-pencil/cloud/contract'
 import {
   LibraryRevisionConflictError,
-  LibraryRevisionIntegrityError
+  LibraryRevisionIntegrityError,
+  readSourceLibraryPublication,
+  writeSourceLibraryPublication
 } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import { createEditorStore } from '@/app/editor/session'
 import {
   CloudLibraryCatalog,
   CloudLibraryTakenError,
   type CloudLibraryCatalogTarget
 } from '@/app/libraries/catalog/cloud'
+import { LocalLibraryCatalog } from '@/app/libraries/catalog/local'
+import { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
+import { LibraryService } from '@/app/libraries/service'
 
 const WORKSPACE = 'workspace'
 const EXPIRES = '2027-01-01T00:00:00.000Z'
@@ -181,5 +188,71 @@ describe('Cloud library catalog', () => {
     await expect(catalog.getRevision('design-system')).rejects.toBeInstanceOf(
       LibraryRevisionIntegrityError
     )
+  })
+})
+
+type CatalogDatabaseName = NonNullable<ConstructorParameters<typeof LocalLibraryCatalog>[0]>
+
+/** The library service publishing to the workspace from `documentId`, with a cache of its own. */
+function serviceFor(workspace: ReturnType<typeof memoryWorkspace>, documentId: string) {
+  // The local catalog names one database by default; each case opens its own.
+  const databaseName: string = `library-cache-${crypto.randomUUID()}`
+  const routed = new RoutedLibraryCatalog(
+    new LocalLibraryCatalog(databaseName as CatalogDatabaseName)
+  )
+  const { catalog } = catalogFor(workspace, documentId)
+  routed.useRemote('cloud', catalog)
+  return { service: new LibraryService(routed), catalog }
+}
+
+const library = { libraryId: 'design-system', name: 'Design system' }
+const everything = { ...library, selectedAssetKeys: new Set(['button']) }
+
+describe('publishing from a Cloud document', () => {
+  test('follows a revision whose publish answered nothing, so the next one is not refused', async () => {
+    const workspace = memoryWorkspace()
+    const { service, catalog } = serviceFor(workspace, 'brand-document')
+    const editor = createEditorStore(sourceGraph())
+    const first = await service.publishSelected(editor, everything)
+    // The workspace took this one, but the editor never heard back.
+    const landed = await catalog.publishRevision({
+      ...library,
+      graph: sourceGraph(),
+      previousRevisionId: first.manifest.revisionId
+    })
+
+    const button = [...editor.graph.getAllNodes()].find((node) => node.componentKey === 'button')
+    if (!button) throw new Error('The source has no button')
+    editor.graph.updateNode(button.id, { width: 200 })
+    const next = await service.publishSelected(editor, everything)
+    expect(next.manifest.previousRevisionId).toBe(landed.manifest.revisionId)
+    expect(workspace.published.map((item) => item.revisionId)).toEqual([
+      first.manifest.revisionId,
+      landed.manifest.revisionId,
+      next.manifest.revisionId
+    ])
+  })
+
+  test('publishes a copy of a library’s file as a library of its own', async () => {
+    const workspace = memoryWorkspace()
+    const original = createEditorStore(sourceGraph())
+    await serviceFor(workspace, 'brand-document').service.publishSelected(original, everything)
+    // A duplicate carries the original's record of what it publishes.
+    const copy = createEditorStore(sourceGraph())
+    const recorded = readSourceLibraryPublication(original.graph)
+    if (!recorded) throw new Error('The original recorded no publication')
+    writeSourceLibraryPublication(copy.graph, recorded)
+    const { service } = serviceFor(workspace, 'copy-of-brand')
+
+    expect(await service.reconcilePublication(copy)).toBeNull()
+    const published = await service.publishSelected(copy, {
+      ...everything,
+      libraryId: 'design-system-copy'
+    })
+    expect(published.manifest.previousRevisionId).toBeNull()
+    expect(workspace.published.map((item) => [item.libraryId, item.documentId])).toEqual([
+      ['design-system', 'brand-document'],
+      ['design-system-copy', 'copy-of-brand']
+    ])
   })
 })

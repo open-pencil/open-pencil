@@ -11,7 +11,10 @@
   "enableLibrary": "Bibliothek aktivieren",
   "disableLibrary": "Bibliothek deaktivieren",
   "noLibraries": "Keine veröffentlichten Bibliotheken",
-  "libraryAssetCount": "{count} Assets",
+  "libraryAssetCount": {
+    "one": "{count} Asset",
+    "many": "{count} Assets"
+  },
   "libraryInstanceCount": "Instanzen: {count}",
   "libraryUpdateAvailable": "Update verfügbar",
   "applyLibraryUpdate": "Update anwenden",
@@ -42,6 +45,7 @@
   "publishingLibrary": "Veröffentlichung…",
   "publishLibraryHelp": "Veröffentlichen Sie die Komponenten, Stile und Variablen dieser Datei als unveränderliche Revision.",
   "libraryId": "Bibliotheks-ID",
+  "libraryIdTaken": "Eine andere Datei veröffentlicht die Bibliothek dieser Datei. Gib ihr eine eigene ID.",
   "libraryName": "Bibliotheksname",
   "revisionDescription": "Revisionsbeschreibung",
   "libraryPublishFailed": "Bibliothek konnte nicht veröffentlicht werden",

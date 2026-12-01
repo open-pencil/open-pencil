@@ -380,11 +380,33 @@ export class LibraryService implements ComponentCatalog {
     await this.refresh(editor)
   }
 
+  /**
+   * The library the document is published as, brought up to date with a catalog that keeps one
+   * library per document, as a Cloud workspace does: a newer revision there is the document's own,
+   * from a publish whose answer was lost, so it becomes the one the next publish follows. Null when
+   * the library's ID belongs to another document, as it does for a copy of the library's file,
+   * which then publishes as a library of its own.
+   */
+  async reconcilePublication(
+    editor: EditorStore
+  ): Promise<ReturnType<typeof readSourceLibraryPublication>> {
+    const publication = readSourceLibraryPublication(editor.graph)
+    if (!publication) return null
+    const state = await this.#routedCatalog?.publicationState(publication.libraryId)
+    if (!state) return publication
+    if (state.owner === 'other') return null
+    if (state.owner === 'none' || !state.revisionId || state.revisionId === publication.revisionId)
+      return publication
+    const current = { ...publication, revisionId: state.revisionId }
+    writeSourceLibraryPublication(editor.graph, current)
+    return current
+  }
+
   async discoverPublicationChanges(editor: EditorStore): Promise<{
     publication: ReturnType<typeof readSourceLibraryPublication>
     changes: LibraryAssetChange[]
   }> {
-    const publication = readSourceLibraryPublication(editor.graph)
+    const publication = await this.reconcilePublication(editor)
     if (!publication) return { publication: null, changes: [] }
     const previous = await this.#getRevision(publication.libraryId, publication.revisionId)
     const { changes } = await discoverPublishableLibraryChanges(previous, editor.graph)
@@ -400,7 +422,9 @@ export class LibraryService implements ComponentCatalog {
       selectedAssetKeys: ReadonlySet<string>
     }
   ): Promise<ComponentLibraryRevision> {
-    const publication = readSourceLibraryPublication(editor.graph)
+    const reconciled = await this.reconcilePublication(editor)
+    // Published under another ID, as a copy of a library's file is, the document starts a library.
+    const publication = reconciled?.libraryId === input.libraryId ? reconciled : null
     let revision: ComponentLibraryRevision
     if (publication) {
       const previous = await this.#getRevision(publication.libraryId, publication.revisionId)
