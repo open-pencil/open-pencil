@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -119,4 +119,81 @@ test('a layer a timeline animates is drawn as each moment has it, not as it was 
   expect(colorAt(0)).toEqual([0, 0, 0])
   expect(colorAt(1)).toEqual([255, 0, 0])
   expect(colorAt(0)).toEqual([0, 0, 0])
+})
+
+describe('a trimmed stroke', () => {
+  const lineGraph = new SceneGraph()
+  const linePage = expectDefined(lineGraph.getPages()[0], 'page')
+  /** A 40 px vector line across the canvas, stroked 8 px black. */
+  const line = lineGraph.createNode('VECTOR', linePage.id, {
+    x: 12,
+    y: 30,
+    width: 40,
+    height: 0,
+    vectorNetwork: {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 40, y: 0 }
+      ],
+      segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+      regions: []
+    },
+    strokes: [
+      {
+        type: 'SOLID',
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        opacity: 1,
+        visible: true,
+        weight: 8,
+        align: 'CENTER'
+      }
+    ],
+    strokeWeight: 8
+  })
+
+  /** Which of the line's quarters a stroke trimmed from `start` to `end` draws. */
+  function quarters(start: number, end: number): boolean[] {
+    const canvas = renderer.surface.getCanvas()
+    canvas.clear(ck.WHITE)
+    renderer.renderSceneToCanvas(canvas, lineGraph, linePage.id, {
+      playing: true,
+      motion: new Map([
+        [
+          line.id,
+          {
+            fields: {},
+            transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+            trim: { start, end }
+          }
+        ]
+      ])
+    })
+    renderer.surface.flush()
+    const image = renderer.surface.makeImageSnapshot()
+    try {
+      return [17, 27, 37, 47].map((x) => {
+        const pixel = image.readPixels(x, 30, {
+          width: 1,
+          height: 1,
+          colorType: ck.ColorType.RGBA_8888,
+          alphaType: ck.AlphaType.Unpremul,
+          colorSpace: ck.ColorSpace.SRGB
+        })
+        return expectDefined(pixel, 'pixel')[0] < 128
+      })
+    } finally {
+      image.delete()
+    }
+  }
+
+  test('draws the part between its start and end of the path’s length', () => {
+    expect(quarters(0, 0.5)).toEqual([true, true, false, false])
+    expect(quarters(0.25, 1)).toEqual([false, true, true, true])
+    expect(quarters(0, 1)).toEqual([true, true, true, true])
+    expect(quarters(0.5, 0.5)).toEqual([false, false, false, false])
+  })
+
+  test('wraps round the path’s ends once its start passes its end', () => {
+    expect(quarters(0.75, 0.25)).toEqual([true, false, false, true])
+  })
 })

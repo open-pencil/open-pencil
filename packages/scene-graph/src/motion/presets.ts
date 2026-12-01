@@ -69,7 +69,18 @@ const KIND_DEFAULTS: Record<MotionPresetKind, Record<string, MotionPresetSetting
   rotation: { type: 'rotateIn', direction: 'clockwise', amount: 180 },
   size: { type: 'resize_in', amount: 50 },
   opacity: { type: 'fadeIn', amount: 0 },
-  path: {},
+  path: {
+    type: 'draw',
+    direction: 'forward',
+    axis: 'pathTrimStart',
+    segment: 10,
+    pathStartStartFrame: 100,
+    pathStartEndWithoutDivider: 0,
+    pathEndStartWithoutDivider: 20,
+    pathStartEndWithDivider: 80,
+    pathEndStartWithDivider: 0,
+    pathEndEndFrame: 100
+  },
   text_stagger: {}
 }
 
@@ -237,6 +248,65 @@ function sizeTracks(preset: MotionPreset): Record<string, KeyframeTrack> {
     : { width: grow(amount, none), height: grow(amount, none) }
 }
 
+/** The trims a custom path preset goes between, on the ends its axis names, in percent. */
+function customTrims(preset: MotionPreset): Record<string, KeyframeTrack> {
+  const percent = (name: string) => float(numberOf(preset, name) / 100)
+  const axis = textOf(preset, 'axis')
+  if (axis === 'pathTrimEnd')
+    return {
+      'motion/trimEnd': span(
+        preset,
+        'SET',
+        percent('pathEndStartWithDivider'),
+        percent('pathEndEndFrame')
+      )
+    }
+  if (axis === 'combined')
+    return {
+      'motion/trimStart': span(
+        preset,
+        'SET',
+        percent('pathStartStartFrame'),
+        percent('pathStartEndWithDivider')
+      ),
+      'motion/trimEnd': span(
+        preset,
+        'SET',
+        percent('pathEndStartWithoutDivider'),
+        percent('pathEndEndFrame')
+      )
+    }
+  return {
+    'motion/trimStart': span(
+      preset,
+      'SET',
+      percent('pathStartStartFrame'),
+      percent('pathStartEndWithoutDivider')
+    )
+  }
+}
+
+/**
+ * How a path preset trims a layer's strokes, as Figma's do (live 2026-12-01): drawing reveals
+ * the path from its start, or its end in reverse; erasing hides it the same ways; travelling
+ * moves a `segment` percent of it along.
+ */
+function pathTracks(preset: MotionPreset): Record<string, KeyframeTrack> {
+  const type = textOf(preset, 'type')
+  if (type === 'custom') return customTrims(preset)
+  const reverse = textOf(preset, 'direction') === 'reverse'
+  const move = (from: number, to: number) => span(preset, 'SET', float(from), float(to))
+  if (type === 'travel') {
+    const segment = numberOf(preset, 'segment') / 100
+    return reverse
+      ? { 'motion/trimStart': move(1 - segment, 0), 'motion/trimEnd': move(1, segment) }
+      : { 'motion/trimStart': move(0, 1 - segment), 'motion/trimEnd': move(segment, 1) }
+  }
+  if (type === 'erase')
+    return reverse ? { 'motion/trimEnd': move(1, 0) } : { 'motion/trimStart': move(0, 1) }
+  return reverse ? { 'motion/trimStart': move(1, 0) } : { 'motion/trimEnd': move(0, 1) }
+}
+
 const GENERATORS: Partial<
   Record<MotionPresetKind, (preset: MotionPreset) => Record<string, KeyframeTrack>>
 > = {
@@ -244,13 +314,14 @@ const GENERATORS: Partial<
   opacity: opacityTracks,
   scale: scaleTracks,
   rotation: rotationTracks,
-  size: sizeTracks
+  size: sizeTracks,
+  path: pathTracks
 }
 
 /**
  * The keyframe tracks a preset plays on a layer, by the address each animates, as Figma's
- * presets move, fade, scale, turn, and resize (live 2026-12-01). Path and text stagger presets
- * play nothing yet.
+ * presets move, fade, scale, turn, resize, and trim paths (live 2026-12-01). Text stagger
+ * presets play nothing yet.
  */
 export function presetTracks(preset: MotionPreset): Record<string, KeyframeTrack> {
   return GENERATORS[preset.kind]?.(preset) ?? {}

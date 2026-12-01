@@ -67,6 +67,7 @@ import type {
   TextureSource,
   TypefaceFontProvider
 } from '@open-pencil/canvaskit'
+import type { PathTrim } from '@open-pencil/scene-graph/motion'
 
 import * as Effects from '#core/canvas/effects'
 import * as Fills from '#core/canvas/fills/paint'
@@ -246,6 +247,8 @@ export class SkiaRenderer {
    * null for a canvas that draws only the document, such as an export.
    */
   stickyPlaceholder: string | null = null
+  /** How much of its path the layer being drawn strokes, while a timeline trims it. */
+  strokeTrim: PathTrim | null = null
   /**
    * The text being edited on this canvas, drawn from the live layout its caret and selection
    * come from rather than from its saved glyphs, which another font build may have shaped.

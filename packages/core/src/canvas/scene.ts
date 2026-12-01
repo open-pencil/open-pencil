@@ -458,7 +458,13 @@ export function renderNode(
         const drawContent = () => {
           const textureSaves = texture ? beginTexture(r, canvas, node, texture) : 0
           try {
-            renderNodeContent(r, canvas, graph, node, overlays)
+            const trim = r.strokeTrim
+            r.strokeTrim = overlays.motion?.get(node.id)?.trim ?? null
+            try {
+              renderNodeContent(r, canvas, graph, node, overlays)
+            } finally {
+              r.strokeTrim = trim
+            }
             drawLayoutGrids(r, canvas, node)
             renderChildren(
               r,
