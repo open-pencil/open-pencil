@@ -1,1 +1,1 @@
-- Boolean operations keep operands that have an image fill (#2455).
+- Boolean operations keep operands that have an image fill, and image-filled layers can be made into booleans, flattened, and outlined, as in Figma (#2455).
