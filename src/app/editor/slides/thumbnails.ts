@@ -17,6 +17,7 @@ export function useSlideThumbnails(editor: Editor): {
   const wanted = new Set<string>()
   const stale = new Set<string>()
   let timer: ReturnType<typeof setTimeout> | undefined
+  let disposed = false
 
   function setURL(id: string, url: string | null): void {
     const next = new Map(urls.value)
@@ -39,6 +40,14 @@ export function useSlideThumbnails(editor: Editor): {
     const { renderer, graph } = editor
     if (!renderer) {
       schedule(REST_MS)
+      return
+    }
+    // A canvas that just opened, such as the presentation's, draws text only once its fonts load.
+    if (!renderer.fontsLoaded) {
+      void renderer.whenFontsLoaded().then(() => {
+        if (!disposed) schedule(0)
+        return undefined
+      })
       return
     }
     stale.delete(id)
@@ -85,6 +94,7 @@ export function useSlideThumbnails(editor: Editor): {
   ]
 
   onScopeDispose(() => {
+    disposed = true
     clearTimeout(timer)
     for (const stop of stops) stop()
     for (const url of urls.value.values()) URL.revokeObjectURL(url)

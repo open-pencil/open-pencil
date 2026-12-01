@@ -131,6 +131,31 @@ export function deckDriver(page: () => Page) {
       }, order)
     },
 
+    /** Writes `text` large and black across a slide, and returns the text layer's ID. */
+    async addText(slideId: string, text: string): Promise<string> {
+      return page().evaluate(
+        ({ slideId, text }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          const layer = store.graph.createNode('TEXT', slideId, {
+            name: 'Title',
+            x: 100,
+            y: 100,
+            width: 1700,
+            height: 400,
+            text,
+            fontSize: 300,
+            fontFamily: 'Inter',
+            textAutoResize: 'NONE',
+            fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+          })
+          store.requestRender()
+          return layer.id
+        },
+        { slideId, text }
+      )
+    },
+
     /** Animates a new box onto a slide on a click, and returns its ID. */
     async addAnimatedBox(slideId: string, name = 'Box'): Promise<string> {
       return page().evaluate(
