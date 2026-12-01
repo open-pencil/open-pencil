@@ -7,11 +7,32 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { appliedMotionPresetIds } from '@open-pencil/fig/node-change'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 beforeAll(initCodec)
+
+/** A keyframe record's number. */
+const floatOf = (keyframe: NodeChange) =>
+  (keyframe.keyframeValue as { value?: { floatValue?: number } } | undefined)?.value?.floatValue
+
+interface TrackParameter {
+  type: string
+  value?: {
+    animationPreset?: { animationPresetId?: { guid: GUID }; keyframeTrackId?: { guid: GUID } }
+  }
+}
+
+/** The tracks a field's `KEYFRAME` expression names. */
+function parametersOf(data: unknown): TrackParameter[] | undefined {
+  const argument = (
+    data as { value?: { expressionValue?: { expressionArguments?: { value?: unknown }[] } } }
+  ).value?.expressionValue?.expressionArguments?.[1]
+  return (argument?.value as { keyframeTrackParameterValue?: { parameters?: TrackParameter[] } })
+    ?.keyframeTrackParameterValue?.parameters
+}
 
 const INTERNAL = guid(2, 20000001)
 const ASSET = { key: 'motion-preset-position', version: '66:64' }
@@ -162,7 +183,7 @@ async function expectPresetKept(saved: Uint8Array) {
   const values = tracks.map((track) =>
     childrenOf(records, track).map((keyframe) => [
       Number(keyframe.timelinePosition ?? 0n) / 1e6,
-      keyframe.keyframeValue?.value?.floatValue
+      floatOf(keyframe)
     ])
   )
   expect(values).toEqual([
@@ -178,9 +199,8 @@ async function expectPresetKept(saved: Uint8Array) {
   // The layer binds its move to the written tracks only, not to the ones its file had.
   const bound = (layer.parameterConsumptionMap?.entries ?? []).map((entry) => [
     entry.variableField,
-    entry.variableData?.value?.expressionValue?.expressionArguments?.[1]?.value?.keyframeTrackParameterValue?.parameters?.map(
-      (parameter) =>
-        id({ guid: parameter.value?.animationPreset?.keyframeTrackId?.guid } as NodeChange)
+    parametersOf(entry.variableData)?.map((parameter) =>
+      id({ guid: parameter.value?.animationPreset?.keyframeTrackId?.guid } as NodeChange)
     )
   ])
   expect(bound).toEqual([
@@ -189,9 +209,13 @@ async function expectPresetKept(saved: Uint8Array) {
   ])
   // Each animates the layer's resting value itself, with no expression left from the file.
   for (const entry of layer.parameterConsumptionMap?.entries ?? [])
-    expect(entry.variableData?.value?.expressionValue?.expressionArguments?.[0]?.value).toEqual({
-      floatValue: 0
-    })
+    expect(
+      (
+        entry.variableData as {
+          value?: { expressionValue?: { expressionArguments?: { value?: unknown }[] } }
+        }
+      ).value?.expressionValue?.expressionArguments?.[0]?.value
+    ).toEqual({ floatValue: 0 })
   // Opened again, the layer applies the same preset.
   const reopened = await parseFigFile(saved.slice().buffer, { populate: 'all' })
   const again = expectDefined([...reopened.getAllNodes()].find((node) => node.name === 'Slides in'))
