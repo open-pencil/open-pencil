@@ -51,6 +51,32 @@ describe('extracting page context', () => {
 })
 
 describe('export subgraph extraction', () => {
+  test('a selection drawn and dropped shares the layers it keeps as they are', () => {
+    const { graph, pageId, card, instance, off } = cardWithSwitch()
+    const label = graph.createNode('TEXT', card.id, { name: 'Label' })
+    const shared = extractExportGraph(
+      graph,
+      { scope: 'selection', nodeIds: [card.id] },
+      { shareNodes: true }
+    ).graph
+    // Layers kept whole are the source's own, components the card uses among them.
+    expect(shared.getNode(label.id)).toBe(expectDefined(graph.getNode(label.id)))
+    expect(shared.getNode(instance.id)).toBe(expectDefined(graph.getNode(instance.id)))
+    expect(shared.getNode(off.id)).toBeDefined()
+    // The selection and the trimmed page are copies, so placing them leaves the source alone.
+    const ownCard = expectDefined(shared.getNode(card.id))
+    expect(ownCard).not.toBe(graph.getNode(card.id))
+    ownCard.x = 500
+    expectDefined(shared.getNode(pageId)).childIds = []
+    expect(graph.getNode(card.id)?.x).toBe(0)
+    expect(graph.getChildren(pageId).map((node) => node.id)).toContain(card.id)
+
+    // Without the option, every layer is a copy.
+    const copied = extractExportGraph(graph, { scope: 'selection', nodeIds: [card.id] }).graph
+    expect(copied.getNode(label.id)).not.toBe(graph.getNode(label.id))
+    expect(copied.getNode(label.id)).toEqual(graph.getNode(label.id))
+  })
+
   test('page extraction keeps the source root and page descendants', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

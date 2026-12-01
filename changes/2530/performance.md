@@ -1,0 +1,1 @@
+- Large documents stay responsive while editing: the pages panel no longer redraws every page on each edit, layer thumbnails such as the minimap's draw in a tenth of the time after an edit inside a large frame, and recovery copies of large documents are written less often, so they no longer hold up the editor every few seconds (#2530).

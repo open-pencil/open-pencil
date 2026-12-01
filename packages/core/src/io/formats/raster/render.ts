@@ -307,8 +307,9 @@ function nodesRasterTarget(
   const { width: pixelW, height: pixelH } = rasterSize(bounds, options.scale)
   if (pixelW <= 0 || pixelH <= 0) return null
 
-  // Figma exports a layer by itself, without the page behind it, even when it blends.
-  const extracted = extractExportGraph(graph, { scope: 'selection', nodeIds })
+  // Figma exports a layer by itself, without the page behind it, even when it blends. The graph
+  // is drawn and dropped, so it shares the layers it keeps as they are.
+  const extracted = extractExportGraph(graph, { scope: 'selection', nodeIds }, { shareNodes: true })
   if (!extracted.pageId) return null
   prepareSelectionRenderGraph(graph, extracted.graph, extracted.pageId, nodeIds)
 
