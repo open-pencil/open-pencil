@@ -1,5 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { LAYOUT_OUTLINE_DASH, LAYOUT_OUTLINE_GAP } from '#core/constants'
@@ -11,7 +12,8 @@ import { dashEffect } from './outline'
 const DECK_LAYOUTS = new Set<SceneNode['type']>(['SLIDE_GRID', 'SLIDE_ROW'])
 
 function isFlowLayout(node: SceneNode | undefined): node is SceneNode {
-  if (!node || DECK_LAYOUTS.has(node.type)) return false
+  // A generated frame's sublayers, such as a spec's blocks, are its own to place, as a deck's are.
+  if (!node || DECK_LAYOUTS.has(node.type) || isGeneratedFrame(node)) return false
   return node.layoutMode === 'HORIZONTAL' || node.layoutMode === 'VERTICAL'
 }
 
