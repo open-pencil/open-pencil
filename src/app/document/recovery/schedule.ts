@@ -27,6 +27,15 @@ export interface RecoveryCopyCost {
   duration: number
 }
 
+/** How long from `now` the last copy's cost keeps the next one waiting. */
+export function recoveryCopySpacingLeft(
+  now: number,
+  last: RecoveryCopyCost | null,
+  timing: RecoveryCopyTiming = RECOVERY_COPY_TIMING
+): number {
+  return last ? Math.max(0, last.started + last.duration * timing.costSpacing - now) : 0
+}
+
 /**
  * How long from `now` until the next copy, for edits unsaved since `pendingSince`, the last one
  * made at `now`.
@@ -38,8 +47,7 @@ export function recoveryCopyDelay(
   timing: RecoveryCopyTiming = RECOVERY_COPY_TIMING
 ): number {
   const spacing = (last?.duration ?? 0) * timing.costSpacing
-  const earliest = last ? last.started + spacing : -Infinity
   const latest = pendingSince + Math.max(timing.maxWaitMs, spacing)
-  const due = Math.max(Math.min(now + timing.quietMs, latest), earliest)
-  return Math.max(0, due - now)
+  const due = Math.min(now + timing.quietMs, latest)
+  return Math.max(due - now, recoveryCopySpacingLeft(now, last, timing))
 }
