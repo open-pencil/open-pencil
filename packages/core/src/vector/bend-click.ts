@@ -1,10 +1,11 @@
 import type { HandleMirroring, VectorNetwork } from '@open-pencil/scene-graph'
+import { KAPPA } from '@open-pencil/scene-graph/geometry'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import { findAllHandles } from './bezier'
+import { findAllHandles, mirrorHandle } from './bezier'
 
 /** Figma: a handle a Bend click adds is this share of the distance to the point it faces (κ/√2). */
-const BEND_CLICK_SHARE = ((4 / 3) * (Math.SQRT2 - 1)) / Math.SQRT2
+const BEND_CLICK_SHARE = KAPPA / Math.SQRT2
 /** Below this a length or a unitless direction counts as zero. */
 const EPSILON = 1e-6
 
@@ -47,9 +48,10 @@ export function bendClickHandles(network: VectorNetwork, vertexIndex: number): B
     if (out.length === 1) {
       const [from] = out
       const missing = handles.find((h) => h !== from)
-      if (!missing) return null
+      const tangent = mirrorHandle(from.tangent, 'ANGLE_AND_LENGTH')
+      if (!missing || !tangent) return null
       return {
-        handles: [{ ...missing, tangent: { x: -from.tangent.x, y: -from.tangent.y } }],
+        handles: [{ ...missing, tangent }],
         mirroring: 'ANGLE_AND_LENGTH'
       }
     }

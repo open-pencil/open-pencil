@@ -1,1 +1,1 @@
-- A Ctrl/⌘-click on a point in vector edit mode works like Figma's Bend click: a corner gets smooth handles, a point with handles on both sides becomes a corner, and a point with one handle gets its mirror on the other side (#2525).
+- A Ctrl/⌘-click on a point in vector edit mode works like Figma's Bend click: a corner gets smooth handles, a point with handles on both sides becomes a corner, and a point with one handle gets its mirror on the other side. A point in a straight line, or one where three or more segments meet with a handle missing, stays as it is (#2525).
