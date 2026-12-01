@@ -1,3 +1,5 @@
+import { shallowRef } from 'vue'
+
 import { importLibraryAssets, type ComponentLibraryRevision } from '@open-pencil/core/library'
 import type { SceneGraph, SharedStyleKind, VariableType } from '@open-pencil/scene-graph'
 import { variableAssetKey } from '@open-pencil/scene-graph/asset-keys'
@@ -8,6 +10,8 @@ import type {
   LibraryVariableOption
 } from '@open-pencil/vue/controls/library-assets'
 
+import type { EditorStore } from '@/app/editor/session'
+
 /** A library the document uses, at the revision it uses. */
 export type EnabledLibraryRevision = { libraryId: string; revision: ComponentLibraryRevision }
 
@@ -17,6 +21,20 @@ export type LibraryAssetTarget = {
   enabled: readonly EnabledLibraryRevision[]
   /** Draws the document again once a library style or variable came in. */
   changed(): void
+}
+
+/**
+ * Of the revisions a read found, those `graph` still uses: a library disabled or moved to another
+ * revision since the read is offered no longer.
+ */
+export function stillEnabledRevisions(
+  graph: SceneGraph,
+  read: readonly EnabledLibraryRevision[]
+): EnabledLibraryRevision[] {
+  return read.filter(({ libraryId, revision }) => {
+    const binding = graph.enabledLibraries.get(libraryId)
+    return binding?.enabled === true && binding.revisionId === revision.manifest.revisionId
+  })
 }
 
 const SEPARATOR = '\u0000'
@@ -131,5 +149,31 @@ export function createLibraryAssetSource(
     },
     importStyle: (id) => bringIn(id, 'styles'),
     importVariable: (id) => bringIn(id, 'variables')
+  }
+}
+
+/**
+ * The revisions each document uses, as the last read of it found them, and what its pickers
+ * offer of them while it is the active document.
+ */
+export class DocumentLibraryAssets {
+  readonly #read = new WeakMap<EditorStore, EnabledLibraryRevision[]>()
+  /** Changes with `#read`, which pickers follow. */
+  readonly #version = shallowRef(0)
+
+  constructor(private readonly activeEditor: () => EditorStore | null) {}
+
+  readonly source: LibraryAssetSource = createLibraryAssetSource(() => {
+    void this.#version.value
+    const editor = this.activeEditor()
+    const read = editor && this.#read.get(editor)
+    if (!editor || !read) return null
+    const enabled = stillEnabledRevisions(editor.graph, read)
+    return { graph: editor.graph, enabled, changed: () => editor.requestRender() }
+  })
+
+  remember(editor: EditorStore, revisions: EnabledLibraryRevision[]): void {
+    this.#read.set(editor, revisions)
+    this.#version.value++
   }
 }

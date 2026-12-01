@@ -35,7 +35,7 @@ import type { LibraryAssetSource } from '@open-pencil/vue/controls/library-asset
 
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
-import { createLibraryAssetSource, type EnabledLibraryRevision } from '@/app/libraries/assets'
+import { DocumentLibraryAssets, type EnabledLibraryRevision } from '@/app/libraries/assets'
 import { LocalLibraryCatalog } from '@/app/libraries/catalog/local'
 import { RoutedLibraryCatalog, type LibraryCatalogSource } from '@/app/libraries/catalog/routed'
 import {
@@ -75,10 +75,7 @@ export class LibraryService implements ComponentCatalog {
   /** Where libraries come from now, kept reactive so labels and toggles follow a switch. */
   readonly #source = shallowRef<LibraryCatalogSource>('local')
   readonly #enabledAssets = shallowRef<EnabledLibraryAsset[]>([])
-  /** The revisions each document uses, as its last read found them, which its pickers offer. */
-  readonly #enabledRevisions = new WeakMap<EditorStore, EnabledLibraryRevision[]>()
-  /** Changes with `#enabledRevisions`, which pickers follow. */
-  readonly #enabledRevisionsVersion = shallowRef(0)
+  readonly #documentAssets = new DocumentLibraryAssets(getActiveEditorStoreOrNull)
   readonly #updates = shallowRef<LibraryUpdateSummary[]>([])
   readonly #watched = new WeakSet<EditorStore>()
   /** Counts reads of a document's libraries, so one finishing after a newer one is dropped. */
@@ -190,22 +187,10 @@ export class LibraryService implements ComponentCatalog {
     writeLibraryPriority(libraryId, priority)
   }
 
-  /**
-   * The styles and variables of the active document's libraries, as its pickers offer them; the
-   * libraries are those the last read of that document found.
-   */
-  readonly assetSource: LibraryAssetSource = createLibraryAssetSource(() => {
-    void this.#enabledRevisionsVersion.value
-    const editor = getActiveEditorStoreOrNull()
-    const read = editor && this.#enabledRevisions.get(editor)
-    if (!editor || !read) return null
-    // A library disabled or moved to another revision since the read is offered no longer.
-    const enabled = read.filter(({ libraryId, revision }) => {
-      const binding = editor.graph.enabledLibraries.get(libraryId)
-      return binding?.enabled && binding.revisionId === revision.manifest.revisionId
-    })
-    return { graph: editor.graph, enabled, changed: () => editor.requestRender() }
-  })
+  /** The styles and variables of the active document's libraries, as its pickers offer them. */
+  get assetSource(): LibraryAssetSource {
+    return this.#documentAssets.source
+  }
 
   bindEditor(editor: EditorStore): void {
     this.#followWorkspace?.(editor, this)
@@ -272,8 +257,7 @@ export class LibraryService implements ComponentCatalog {
     }
     if (read !== this.#reads) return false
     this.#enabledAssets.value = assets
-    this.#enabledRevisions.set(editor, revisions)
-    this.#enabledRevisionsVersion.value++
+    this.#documentAssets.remember(editor, revisions)
     return this.refreshUpdates(editor)
   }
 
