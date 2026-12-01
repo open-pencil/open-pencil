@@ -1,4 +1,4 @@
-import { isEqual } from 'es-toolkit'
+import { isEqual, pick } from 'es-toolkit'
 import { unzipSync } from 'fflate'
 
 import {
@@ -9,7 +9,7 @@ import {
   type CloudObjectFetch,
   type PreparedCloudDocument
 } from '@open-pencil/cloud/client'
-import type { DocumentSummary, DocumentVersion } from '@open-pencil/cloud/contract'
+import type { DocumentCredit, DocumentSummary, DocumentVersion } from '@open-pencil/cloud/contract'
 import { figArchiveKind } from '@open-pencil/fig'
 
 /** What publishing needs of the API client, so tests can pass a fake one. */
@@ -36,7 +36,7 @@ export type ExampleOutcome = {
   documentId: string
   created: boolean
   uploaded: boolean
-  /** Whether its description changed now. */
+  /** Whether its description, license, or credits changed now. */
   described: boolean
   /** Whether the release was named now, already was, or none was given. */
   version: 'named' | 'existing' | null
@@ -124,15 +124,19 @@ async function storedMatches(
 
 /**
  * Publishes one example to the gallery workspace as the editor saves a document: created on its
- * first run, a new revision only when the file or its cover changed, its description set when it differs, and,
- * for a release, its current state named after it once. Running it again with the same file,
- * description, and release changes nothing.
+ * first run, a new revision only when the file or its cover changed, its description, license,
+ * and credits set when they differ, and, for a release, its current state named after it once.
+ * Running it again with the same file, description, credits, and release changes nothing.
  */
 export async function publishExample(input: {
   cloud: GalleryClient
   workspaceId: string
   name: string
   description: string
+  /** The license the example is shared under, as an SPDX identifier; null for none said. */
+  license: string | null
+  /** The works it is made from, which its gallery page credits. */
+  credits: readonly DocumentCredit[]
   bytes: Uint8Array
   /** The cover the editor would draw for the file (`exampleCover`); null for none. */
   cover: Uint8Array | null
@@ -160,8 +164,13 @@ export async function publishExample(input: {
       objectFetch: input.objectFetch
     })
   }
-  const described = document.description !== input.description
-  if (described) await cloud.updateDocument(document.id, { description: input.description })
+  const about = {
+    description: input.description,
+    license: input.license,
+    credits: [...input.credits]
+  }
+  const described = !isEqual(pick(document, ['description', 'license', 'credits']), about)
+  if (described) await cloud.updateDocument(document.id, about)
   let version: ExampleOutcome['version'] = null
   let release: ExampleOutcome['release'] = null
   if (input.release) {

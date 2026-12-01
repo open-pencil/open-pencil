@@ -42,6 +42,8 @@ if (import.meta.main) {
       workspaceId: values.workspace,
       name: example.name,
       description: example.description,
+      license: example.licensing?.license ?? null,
+      credits: example.licensing?.credits ?? [],
       bytes,
       cover: await exampleCover(bytes),
       release,

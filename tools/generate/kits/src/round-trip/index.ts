@@ -121,6 +121,8 @@ export async function roundTrip(kit: KitDefinition, graph: SceneGraph): Promise<
   const html = await renderKitPage(tripKit, tripSources, {
     installer: sources.installer,
     docs: {},
+    license: kit.license,
+    credits: kit.credits,
     theme: { colors: [] }
   })
   const cssText = `${await compileKitStylesheet(tripKit, tripSources, html)}\n${tokens}`

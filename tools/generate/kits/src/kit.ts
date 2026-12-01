@@ -136,10 +136,23 @@ export interface KitDoc {
 }
 
 /**
- * What the page is told about the kit beside its modules: what installed it, its docs, and the
- * custom properties its theme declares on the root, with the colors among them.
+ * A work a kit is made from, which its document credits wherever it is shown: what it is, who
+ * made it, where it lives, and the license it is used under as an SPDX identifier.
  */
-export type KitAbout = Pick<KitSources, 'installer' | 'docs'> & { theme: KitTheme }
+export interface KitCredit {
+  name: string
+  author: string
+  url: string
+  license: string
+}
+
+/**
+ * What the page is told about the kit beside its modules: what installed it, its docs, the license
+ * the document is shared under and the works it credits, and the custom properties its theme
+ * declares on the root, with the colors among them.
+ */
+export type KitAbout = Pick<KitSources, 'installer' | 'docs'> &
+  Pick<KitDefinition, 'license' | 'credits'> & { theme: KitTheme }
 
 /** The custom properties a kit's theme declares on its root, by what they hold. */
 export interface KitTheme {
@@ -154,6 +167,10 @@ export type KitModules = Readonly<Record<string, Readonly<Record<string, unknown
 export interface KitDefinition {
   /** The document's name. */
   name: string
+  /** The license the document is shared under, as an SPDX identifier. */
+  license: string
+  /** The works the kit is made from, which the document credits, in the order it lists them. */
+  credits: readonly KitCredit[]
   /** The module whose default export draws the page: `(marks, modules, about) => element`. */
   page: string
   /** The ways the page is styled, each a mode of the kit's variables, as its themes switch. */

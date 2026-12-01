@@ -86,7 +86,13 @@ export async function compileKitStylesheet(
 export async function buildKitGraph(kit: KitDefinition): Promise<SceneGraph> {
   const sources = await kit.sources()
   const theme = kitTheme(await Bun.file(sources.stylesheet).text())
-  const about: KitAbout = { installer: sources.installer, docs: sources.docs, theme }
+  const about: KitAbout = {
+    installer: sources.installer,
+    docs: sources.docs,
+    license: kit.license,
+    credits: kit.credits,
+    theme
+  }
   const html = await renderKitPage(kit, sources, about)
   const cssText = await compileKitStylesheet(kit, sources, html)
   const { graph } = await readHTMLDocument(html, {

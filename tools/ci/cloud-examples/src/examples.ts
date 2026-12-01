@@ -1,3 +1,4 @@
+import type { DocumentCredit } from '@open-pencil/cloud/contract'
 import { buildDemoDocument } from '@open-pencil/demo-tools'
 import { buildDemoBoard } from '@open-pencil/demo-tools/board'
 import { BOARD_NAME } from '@open-pencil/demo-tools/board/names'
@@ -14,6 +15,11 @@ export type ExampleSource = {
   name: string
   description: string
   build(): Promise<Uint8Array>
+  /**
+   * The license it is shared under and the works it is made from, which its gallery page shows,
+   * for an example built from others' work.
+   */
+  licensing?: { license: string; credits: readonly DocumentCredit[] }
   /**
    * The library its components are published as on each release's version, which any workspace
    * can use from the gallery; its ID stays the same across releases, as updates follow it.
@@ -50,6 +56,7 @@ export const EXAMPLES: ExampleSource[] = [
     description:
       'The shadcn/ui components, generated from their source: every variant and state, light and dark from one Theme, and blocks built of them. Use it as a library from any workspace.',
     build: () => buildKit(SHADCN_KIT),
+    licensing: { license: SHADCN_KIT.license, credits: SHADCN_KIT.credits },
     library: { libraryId: 'shadcn-ui' }
   }
 ]
