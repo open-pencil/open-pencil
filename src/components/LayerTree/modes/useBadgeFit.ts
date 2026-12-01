@@ -1,8 +1,8 @@
 import { type MaybeComputedElementRef, unrefElement, useResizeObserver } from '@vueuse/core'
 import { type WatchSource, ref, watch } from 'vue'
 
-import { useLayerTreeGeometry } from './geometry'
-import { shortestNameWidth } from './width'
+import { useLayerTreeGeometry } from '../geometry'
+import { shortestNameWidth } from '../width'
 
 interface ModeBadgeElements {
   label: MaybeComputedElementRef

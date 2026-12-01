@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 
-import { collectionModeIds, layerAppliedModeCount } from '@/components/LayerTree/mode-names'
+import { collectionModeIds, layerAppliedModeCount } from '@/components/LayerTree/modes/names'
 
 describe('layer applied mode count', () => {
   test('count only modes whose collection and mode still exist', () => {

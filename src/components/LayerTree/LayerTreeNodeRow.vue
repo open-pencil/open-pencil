@@ -20,11 +20,11 @@ import LayerTreeActions from './LayerTreeActions.vue'
 import LayerTreeDisclosure from './LayerTreeDisclosure.vue'
 import LayerTreeDropIndicator from './LayerTreeDropIndicator.vue'
 import LayerTreeRowShell from './LayerTreeRowShell.vue'
-import { useFullModeBadgeFitsBesideName } from './mode-badge-fit'
-import { layerAppliedModes } from './mode-names'
-import { useLayerNameCut } from './name-cut'
+import { layerAppliedModes } from './modes/names'
+import { useFullModeBadgeFitsBesideName } from './modes/useBadgeFit'
 import type { LayerTreeChrome, LayerTreeItemActions } from './types'
 import { useLayerTreeUI } from './ui'
+import { useLayerNameCut } from './useNameCut'
 
 const { node, level, hasChildren, selected, padLeft, expanded, actions, chrome, issue } =
   defineProps<{
