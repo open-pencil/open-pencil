@@ -3,6 +3,7 @@ import { isEqual } from 'es-toolkit/predicate'
 import { copyFills, copyStrokes } from '../copy'
 import type { SceneGraph } from '../graph'
 import { hasInstanceOverride } from '../instances/overrides'
+import { solidPaintColor } from '../paints/solid'
 import type { Color } from '../primitives'
 import type { CharacterStyleOverride, Fill, SceneNode, Stroke } from '../types'
 import { paintBindingTarget, type PaintBindingList } from './fields'
@@ -167,8 +168,7 @@ function recordApplied(
 
 /** The variable's RGB at full alpha in the paint, and its alpha as the paint's opacity. */
 export function applyVariableColor(paint: Fill, color: Color): void {
-  paint.color = { ...color, a: 1 }
-  paint.opacity = color.a
+  Object.assign(paint, solidPaintColor(color))
 }
 
 /** Whether `paint` already shows `color` as a bound paint stores it. */

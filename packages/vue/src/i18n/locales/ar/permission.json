@@ -1,0 +1,20 @@
+{
+  "requestTitle": "طلب إذن",
+  "runCommand": "هل تسمح لـ {agent} بتشغيل هذا الأمر؟",
+  "changeFile": "هل تسمح لـ {agent} بتغيير هذا الملف؟",
+  "deleteFile": "هل تسمح لـ {agent} بحذف هذا الملف؟",
+  "readFile": "هل تسمح لـ {agent} بقراءة هذا الملف؟",
+  "openPage": "هل تسمح لـ {agent} بفتح هذه الصفحة؟",
+  "useTool": "هل تسمح لـ {agent} باستخدام {tool}؟",
+  "modeTitle": "تشغيل الأدوات دون سؤال؟",
+  "modeRequest": "في وضع {mode}، يشغّل {agent} الأوامر ويغيّر الملفات دون أن يسألك أولًا.",
+  "modeAllow": "تبديل الوضع",
+  "modeKeep": "مواصلة السؤال",
+  "moreWaiting": "{count} أخرى بالانتظار",
+  "fileTitle": "السماح لوكيل باستخدام ملف؟",
+  "fileRead": "يطلب {client} قراءة {path}.",
+  "fileWrite": "يطلب {client} الكتابة إلى {path}.",
+  "fileSomeAgent": "وكيل",
+  "fileAllow": "سماح",
+  "fileRefuse": "عدم السماح"
+}

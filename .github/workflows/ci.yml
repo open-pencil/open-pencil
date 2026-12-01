@@ -341,6 +341,10 @@ jobs:
         working-directory: packages/fig
         run: bun run check:rust
 
+      - name: Check the scene graph crate's formatting, lints, and tests
+        working-directory: packages/scene-graph
+        run: bun run check:rust
+
       - name: Check the open-pencil crate's formatting and lints
         run: cargo fmt -p open-pencil --check && cargo clippy -p open-pencil --all-targets -- -D warnings
 
@@ -353,6 +357,10 @@ jobs:
 
       - name: Check the .fig reader's dependencies
         working-directory: packages/fig
+        run: bun run check:crates
+
+      - name: Check the scene graph crate's dependencies
+        working-directory: packages/scene-graph
         run: bun run check:crates
 
       - name: Check the desktop app's dependencies
@@ -371,6 +379,10 @@ jobs:
 
       - name: Build the .fig reader's WebAssembly module
         working-directory: packages/fig
+        run: bun run build:wasm
+
+      - name: Build the scene graph crate's WebAssembly module
+        working-directory: packages/scene-graph
         run: bun run build:wasm
 
   unit-tests:

@@ -4,9 +4,10 @@
 //! (`scale/layout.ts`).
 
 use serde::Deserialize;
+use typed_index_collections::{TiSlice, TiVec};
 
 use super::{Properties, keeps};
-use crate::expand::{MODES, SCALED, SIZE, Source, Step};
+use crate::expand::{FieldFilter, OccurrenceId, Source, Step};
 use crate::model::{ConstraintType, Matrix, NodeField, StackMode, StackPositioning, Vector};
 
 /// A layer's size and position, from its `size` and `transform`.
@@ -71,12 +72,15 @@ fn matrix(m: &Matrix) -> [f64; 6] {
 
 impl Properties<'_> {
     /// Sizes and positions after every step, for every occurrence.
-    pub(super) fn replay_geometry(&self) -> crate::Result<Vec<Geometry>> {
+    pub(super) fn replay_geometry(&self) -> crate::Result<TiVec<OccurrenceId, Geometry>> {
         let occurrences = &self.expansion.occurrences;
-        let mut geometry = vec![Geometry::default(); occurrences.len()];
-        let mut placement = vec![Placement::default(); occurrences.len()];
+        let mut geometry: TiVec<OccurrenceId, Geometry> =
+            vec![Geometry::default(); occurrences.len()].into();
+        let mut placement: TiVec<OccurrenceId, Placement> =
+            vec![Placement::default(); occurrences.len()].into();
         // The size each occurrence had before its latest record layer: its component's size.
-        let mut before: Vec<Option<[f64; 2]>> = vec![None; occurrences.len()];
+        let mut before: TiVec<OccurrenceId, Option<[f64; 2]>> =
+            vec![None; occurrences.len()].into();
         for step in &self.expansion.steps {
             match *step {
                 Step::Layer(layer) => {
@@ -86,9 +90,9 @@ impl Properties<'_> {
                     let Some(span) = self.span(layer.source) else {
                         continue;
                     };
-                    let at = layer.target as usize;
+                    let at = layer.target;
                     if matches!(layer.source, Source::Record(_))
-                        && layer.only & (SCALED | SIZE | MODES) == 0
+                        && !layer.only.intersects(FieldFilter::PLACED)
                     {
                         before[at] = geometry[at].size;
                     }
@@ -126,8 +130,8 @@ impl Properties<'_> {
                     }
                 }
                 Step::Scale { owner, factor } => {
-                    let end = occurrences[owner as usize].end as usize;
-                    for shape in &mut geometry[owner as usize..end] {
+                    let end = occurrences[owner].end;
+                    for shape in &mut geometry[owner..end] {
                         if let Some(size) = &mut shape.size {
                             size[0] *= factor;
                             size[1] *= factor;
@@ -139,15 +143,15 @@ impl Properties<'_> {
                     }
                 }
                 Step::Resize { owner, record } => {
-                    let Some(base) = before[owner as usize] else {
+                    let Some(base) = before[owner] else {
                         continue;
                     };
-                    let placed: Placed = self.decode(self.index.records[record as usize].span)?;
+                    let placed: Placed = self.decode(self.index.records[record].span)?;
                     let Some(after) = placed.size else {
                         continue;
                     };
                     // An invalid scale is none, as expansion treats it.
-                    let scale = f64::from(self.index.records[record as usize].scale);
+                    let scale = f64::from(self.index.records[record].scale);
                     let scale = if scale.is_finite() && scale > 0.0 {
                         scale
                     } else {
@@ -165,19 +169,18 @@ impl Properties<'_> {
     /// following it in turn (`resizeFreeformOccurrence`).
     fn resize(
         &self,
-        geometry: &mut [Geometry],
-        placement: &[Placement],
-        root: u32,
+        geometry: &mut TiSlice<OccurrenceId, Geometry>,
+        placement: &TiSlice<OccurrenceId, Placement>,
+        root: OccurrenceId,
         before: [f64; 2],
         after: [f64; 2],
     ) {
         if before == after {
             return;
         }
-        let auto_layout = placement[root as usize].auto_layout;
-        let children: Vec<u32> = self.expansion.children_of(root).collect();
-        for child in children {
-            let at = child as usize;
+        let auto_layout = placement[root].auto_layout;
+        let children: Vec<OccurrenceId> = self.expansion.children_of(root).collect();
+        for at in children {
             if auto_layout && !placement[at].absolute {
                 continue;
             }
@@ -201,7 +204,7 @@ impl Properties<'_> {
                 after[1],
             );
             let resized = [width, height];
-            self.resize(geometry, placement, child, size, resized);
+            self.resize(geometry, placement, at, size, resized);
             geometry[at].size = Some(resized);
             let mut moved = transform;
             moved[2] = x;

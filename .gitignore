@@ -108,6 +108,7 @@ desktop/swift/*/.build/
 /target
 packages/fig/wasm/
 packages/html-engine/wasm/
+packages/scene-graph/wasm/
 
 # The release .deb a snap is packed from (packaging/snap/snapcraft.yaml)
 /packaging/snap/*.deb

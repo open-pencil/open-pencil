@@ -7,7 +7,13 @@ import { afterAll, afterEach, spyOn } from 'bun:test'
 
 import { compareLayers, LENIENT, openWithCrate } from '#fig-tests/helpers/fig-crate'
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
+import {
+  readerVariables,
+  readVariablesWithCrate,
+  variableDifferences
+} from '#fig-tests/helpers/variables-crate'
 import * as readModule from '#fig/document/read'
+import * as variablesModule from '#fig/document/variables'
 import * as interpretModule from '#fig/instance-overrides/interpret'
 import type { InstanceOccurrence } from '#fig/instance-overrides/occurrence/types'
 import { symbolOverridesOf } from '#fig/instance-overrides/types'
@@ -18,7 +24,9 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 /** What a read was given: records, or a `.fig` file's bytes. */
 type Input = { records: NodeChange[] } | { file: Uint8Array }
 
-type Kind = 'page' | 'component' | 'instance'
+/** A read of a page, a component, or an instance, or of a document's variables. */
+type Kind = 'page' | 'component' | 'instance' | 'variables'
+type LayerKind = Exclude<Kind, 'variables'>
 
 interface Read {
   input: Input
@@ -32,11 +40,7 @@ export interface ShadowResult {
   kind: Kind
   id: string
   at: string
-  /**
-   * `loops` for a read that differs where the reader repairs a component loop, which the crate
-   * does not port yet.
-   */
-  outcome: 'same' | 'different' | 'loops' | 'skipped'
+  outcome: 'same' | 'different' | 'skipped'
   /** For a difference, what differs; for a skipped read, why it could not be compared. */
   detail?: string
   values?: number
@@ -45,6 +49,7 @@ export interface ShadowResult {
 // The modules' own functions, kept before the spies below replace them where they are imported.
 const read = { ...readModule }
 const interpret = { ...interpretModule }
+const variables = { ...variablesModule }
 
 const pending: Read[] = []
 const results: ShadowResult[] = []
@@ -82,7 +87,7 @@ type Interpreter = ReturnType<typeof interpret.createOccurrenceInterpreter>
 function shadowInterpreter(interpreter: Interpreter, records: readonly NodeChange[]): Interpreter {
   const input = snapshot(records)
   const shadowed =
-    (kind: Kind): Interpreter[Kind] =>
+    (kind: LayerKind): Interpreter[LayerKind] =>
     (id, options) => {
       capture(input, kind, id)
       return interpreter[kind](id, options)
@@ -137,34 +142,35 @@ spyOn(readModule, 'createArchiveDocumentReader').mockImplementation((bytes, page
   return { ...opened, reader: shadowReader(opened.reader, () => ({ file })) }
 })
 
+/** The records a document's variables are read from; its other resources play no part. */
+const isVariableRecord = (record: NodeChange) =>
+  record.type === 'VARIABLE' || record.type === 'VARIABLE_SET'
+
+spyOn(variablesModule, 'materializeVariableResources').mockImplementation(
+  (graph, resources, reporters) => {
+    const records = resources.filter(isVariableRecord)
+    // A document without variables has nothing to compare.
+    if (records.length) capture(snapshot(records), 'variables', `${records.length} records`)
+    return variables.materializeVariableResources(graph, resources, reporters)
+  }
+)
+
 /** The differences a read's report lists. */
 const REPORTED = 5
-
-/** A read, and the layers its loop repair changed: instances left out and records dropped. */
-interface ReaderRead {
-  read: InstanceOccurrence
-  repaired: ReadonlySet<string>
-}
 
 /**
  * The read as the TypeScript reader makes it of the file both readers are given: the one read, or
  * one holding the records read, so records that do not survive encoding read the same in both.
  */
-function readerRead(file: Uint8Array, kind: Kind, id: string): ReaderRead {
+function readerRead(file: Uint8Array, kind: LayerKind, id: string): InstanceOccurrence {
   const { reader } = read.createArchiveDocumentReader(new Uint8Array(file).buffer, new Set())
-  const leftOut: string[] = []
-  const options = {
-    ...LENIENT,
-    onCyclicComponent: ({ instanceId }: { instanceId: string }) => void leftOut.push(instanceId)
-  }
-  const reads: Record<Kind, () => InstanceOccurrence> = {
-    page: () => reader.selectPages(new Set([id])).readPage(id, options),
-    component: () => reader.readComponent(id, options),
+  const reads: Record<LayerKind, () => InstanceOccurrence> = {
+    page: () => reader.selectPages(new Set([id])).readPage(id, LENIENT),
+    component: () => reader.readComponent(id, LENIENT),
     instance: () =>
-      interpret.createOccurrenceInterpreter(reader.sourceRecords).instance(id, options)
+      interpret.createOccurrenceInterpreter(reader.sourceRecords).instance(id, LENIENT)
   }
-  const occurrence = reads[kind]()
-  return { read: occurrence, repaired: new Set([...leftOut, ...reader.droppedRecords()]) }
+  return reads[kind]()
 }
 
 /**
@@ -210,7 +216,8 @@ async function compare({ kind, id, at, input }: Read): Promise<ShadowResult> {
   } catch (cause) {
     return result('skipped', `encoding: ${String(cause)}`)
   }
-  let expected: ReaderRead
+  if (kind === 'variables') return compareVariables(file, result)
+  let expected: InstanceOccurrence
   try {
     expected = readerRead(file, kind, id)
   } catch (cause) {
@@ -220,19 +227,34 @@ async function compare({ kind, id, at, input }: Read): Promise<ShadowResult> {
     const crate = await openWithCrate(file)
     const root = kind === 'page' ? crate.pageIds.indexOf(id) : id
     if (root === -1) return result('different', `the crate has no page ${id}`)
-    // Every difference, so one past the reported few still decides the outcome.
-    const { values, differences } = compareLayers(expected.read, crate, root, Infinity)
+    const { values, differences } = compareLayers(expected, crate, root, REPORTED)
     if (!differences.length) return result('same', undefined, values)
-    // The crate repairs no loops yet, so a difference on or below a layer the reader's repair
-    // changed is expected; any other one is a real difference.
-    const loops = differences.every(({ layers }) =>
-      layers.some((layer) => expected.repaired.has(layer))
-    )
-    const detail = differences
-      .slice(0, REPORTED)
-      .map(({ text }) => text)
-      .join('\n')
-    return result(loops ? 'loops' : 'different', detail, values)
+    return result('different', differences.join('\n'), values)
+  } catch (cause) {
+    return result('different', `crate: ${String(cause)}`)
+  }
+}
+
+/**
+ * A document's variables as the TypeScript reader and the scene graph crate read them from the
+ * same file, each resolved in every mode of its collection.
+ */
+async function compareVariables(
+  file: Uint8Array,
+  result: (outcome: ShadowResult['outcome'], detail?: string, values?: number) => ShadowResult
+): Promise<ShadowResult> {
+  let expected: ReturnType<typeof readerVariables>
+  try {
+    const { reader } = read.createArchiveDocumentReader(new Uint8Array(file).buffer, new Set())
+    expected = readerVariables(reader.resources, variables.materializeVariableResources)
+  } catch (cause) {
+    return result('skipped', `reader: ${String(cause)}`)
+  }
+  try {
+    const crate = await readVariablesWithCrate(file)
+    const { values, differences } = variableDifferences(expected, crate, REPORTED)
+    if (!differences.length) return result('same', undefined, values)
+    return result('different', differences.join('\n'), values)
   } catch (cause) {
     return result('different', `crate: ${String(cause)}`)
   }

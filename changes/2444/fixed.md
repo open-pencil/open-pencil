@@ -1,0 +1,1 @@
+- Documents with a library style or variable pasted more than once open again and save without the extra copies, and pasting a library style or variable the document already has reuses it (#2441).

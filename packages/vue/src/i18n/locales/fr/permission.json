@@ -1,0 +1,20 @@
+{
+  "requestTitle": "Demande d’autorisation",
+  "runCommand": "Autoriser {agent} à exécuter cette commande ?",
+  "changeFile": "Autoriser {agent} à modifier ce fichier ?",
+  "deleteFile": "Autoriser {agent} à supprimer ce fichier ?",
+  "readFile": "Autoriser {agent} à lire ce fichier ?",
+  "openPage": "Autoriser {agent} à ouvrir cette page ?",
+  "useTool": "Autoriser {agent} à utiliser {tool} ?",
+  "modeTitle": "Exécuter les outils sans demander ?",
+  "modeRequest": "En mode {mode}, {agent} exécute des commandes et modifie des fichiers sans vous demander d’abord.",
+  "modeAllow": "Changer de mode",
+  "modeKeep": "Continuer à demander",
+  "moreWaiting": "{count} autres en attente",
+  "fileTitle": "Autoriser un agent à utiliser un fichier ?",
+  "fileRead": "{client} demande à lire {path}.",
+  "fileWrite": "{client} demande à écrire dans {path}.",
+  "fileSomeAgent": "Un agent",
+  "fileAllow": "Autoriser",
+  "fileRefuse": "Ne pas autoriser"
+}

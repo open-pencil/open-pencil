@@ -68,7 +68,6 @@
         "@tauri-apps/plugin-opener": "^2.7.0",
         "@tauri-apps/plugin-os": "^2.3.2",
         "@tauri-apps/plugin-process": "^2.3.1",
-        "@tauri-apps/plugin-shell": "^2.4.0",
         "@tauri-apps/plugin-updater": "^2.13.1",
         "@trystero-p2p/mqtt": "^0.26.0",
         "@unhead/vue": "^2.1.17",
@@ -404,7 +403,7 @@
         "rbush": "^4.0.1",
         "sucrase": "^3.35.1",
         "svgpath": "^2.6.0",
-        "twirlwind": "^0.4.1",
+        "twirlwind": "^0.4.2",
         "ufo": "^1.6.4",
         "unifont": "1.0.3",
         "valibot": "^1.5.0",
@@ -513,7 +512,7 @@
         "parse5": "^8.0.1",
         "postcss-value-parser": "^4.2.0",
         "tailwindcss": "^4.3.3",
-        "twirlwind": "^0.4.1",
+        "twirlwind": "^0.4.2",
       },
       "devDependencies": {
         "@iconify/react": "^6.0.2",
@@ -1242,6 +1241,7 @@
         "@noble/hashes": "^2.4.0",
         "@open-pencil/package-artifacts-tools": "workspace:*",
         "@open-pencil/package-quality-tools": "workspace:*",
+        "@open-pencil/std": "workspace:*",
         "@posthog/cli": "0.18.12",
         "@sigstore/bundle": "^5.0.0",
         "citty": "^0.2.2",
@@ -2825,8 +2825,6 @@
     "@tauri-apps/plugin-os": ["@tauri-apps/plugin-os@2.3.2", "", { "dependencies": { "@tauri-apps/api": "^2.8.0" } }, "sha512-n+nXWeuSeF9wcEsSPmRnBEGrRgOy6jjkSU+UVCOV8YUGKb2erhDOxis7IqRXiRVHhY8XMKks00BJ0OAdkpf6+A=="],
 
     "@tauri-apps/plugin-process": ["@tauri-apps/plugin-process@2.3.1", "", { "dependencies": { "@tauri-apps/api": "^2.8.0" } }, "sha512-nCa4fGVaDL/B9ai03VyPOjfAHRHSBz5v6F/ObsB73r/dA3MHHhZtldaDMIc0V/pnUw9ehzr2iEG+XkSEyC0JJA=="],
-
-    "@tauri-apps/plugin-shell": ["@tauri-apps/plugin-shell@2.4.0", "", { "dependencies": { "@tauri-apps/api": "^2.12.0" } }, "sha512-kto+mIv8reX1iryIDdjfsdv3l3BtMN0tvQ6dhs3uMO1MgjvdHsD9zql4cBE6W44qnRw/GMtsiThWsgcQASd+ig=="],
 
     "@tauri-apps/plugin-updater": ["@tauri-apps/plugin-updater@2.13.1", "", { "dependencies": { "@tauri-apps/api": "^2.12.0" } }, "sha512-+STDzJ0sdQLImjc63zkv6Nncimqeo6jyCWoTQtbSwgGLNj1qbP9I6LC4p5R5ocBk3gNKAZs6i/AJz0jxysytiw=="],
 
@@ -5270,7 +5268,7 @@
 
     "tw-animate-css": ["tw-animate-css@1.4.0", "", {}, "sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ=="],
 
-    "twirlwind": ["twirlwind@0.4.1", "", { "dependencies": { "postcss-value-parser": "^4.2.0" } }, "sha512-Sc9z+IF3QCTAGPBRjpLKHIUROAsOnoyn3AaejpkAJrz1DFHsQKPd4Ic250gPRgRS5d7Jm5O4fLzu2Ip2IRp6Tg=="],
+    "twirlwind": ["twirlwind@0.4.2", "", { "dependencies": { "postcss-value-parser": "^4.2.0" } }, "sha512-mG6LGco4VfKjodzY28xQvcr8PU/HSFBwlOSRyigtW2Y7rqQlw6LoywXUMw1QAkLDokB7lk78XzRJnkolj6F+gQ=="],
 
     "twoslash": ["twoslash@0.3.9", "", { "dependencies": { "@typescript/vfs": "^1.6.4", "twoslash-protocol": "0.3.9" }, "peerDependencies": { "typescript": "^5.5.0 || ^6.0.0" } }, "sha512-rDclk+OtzuTX+tnea7DYLCkqGQ3eP0IyfD+kzUJ7t46X/NzlaxwrhecmEBNuSCuEn3V+n1PhcjUUQQ7gUJzX5Q=="],
 

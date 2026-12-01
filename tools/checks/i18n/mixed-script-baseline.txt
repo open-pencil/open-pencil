@@ -787,7 +787,9 @@ ja:settings.nameImportedIconsDescription
 zh-cn:settings.nameImportedIcons
 zh-cn:settings.nameImportedIconsDescription
 ja:settings.importingDescription
+ja:settings.windowFrameDescription
 zh-cn:settings.importingDescription
+zh-cn:settings.windowFrameDescription
 ja:cloud/portal.pendingHiddenEmail
 zh-cn:cloud/portal.pendingHiddenEmail
 ja:files.openURLHeading

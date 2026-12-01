@@ -1,37 +1,52 @@
 use std::io::Write;
 
+use serde_with::SerializeDisplay;
 use tauri::ipc::{InvokeBody, Request, Response};
 
 /// The zstd level Figma itself saves with.
 const DEFAULT_COMPRESSION_LEVEL: i32 = 3;
 const DEFAULT_FIG_KIWI_VERSION: u32 = 101;
 
+/// Why a save's document data could not be compressed.
+#[derive(Debug, thiserror::Error, SerializeDisplay)]
+pub enum CompressError {
+    #[error("compress_fig_canvas needs a raw request body")]
+    NotRaw,
+    #[error("missing x-fig-schema-length")]
+    NoSchemaLength,
+    #[error("invalid x-fig-schema-length")]
+    InvalidSchemaLength,
+    #[error("x-fig-schema-length is past the request body")]
+    SchemaPastBody,
+    #[error("missing or unknown x-fig-kind")]
+    UnknownKind,
+    #[error("a canvas chunk exceeds 4 GiB")]
+    ChunkTooLarge,
+    #[error(transparent)]
+    Zstd(#[from] std::io::Error),
+    #[error(transparent)]
+    Task(#[from] tauri::Error),
+}
+
 /// Compresses a save's document data into its `canvas.fig` entry on a blocking thread, since high
 /// zstd levels take seconds. `schemaDeflated` followed by `kiwiData` arrive as one raw request
 /// body, and `x-fig-schema-length` says where the first ends. The images stay in the webview,
 /// which writes the archive around the result, so they never cross IPC.
 #[tauri::command]
-pub async fn compress_fig_canvas(request: Request<'_>) -> Result<Response, String> {
+pub async fn compress_fig_canvas(request: Request<'_>) -> Result<Response, CompressError> {
     let InvokeBody::Raw(body) = request.body() else {
-        return Err("compress_fig_canvas needs a raw request body".into());
+        return Err(CompressError::NotRaw);
     };
     let headers = request.headers();
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
-    let schema_len: usize = header("x-fig-schema-length")
-        .ok_or("missing x-fig-schema-length")?
-        .parse()
-        .map_err(|_| "invalid x-fig-schema-length")?;
-    if schema_len > body.len() {
-        return Err("x-fig-schema-length is past the request body".into());
-    }
+    let (schema, kiwi) = split_body(body, header("x-fig-schema-length"))?;
     let version = header("x-fig-version")
         .and_then(|value| value.parse::<u32>().ok())
         .unwrap_or(DEFAULT_FIG_KIWI_VERSION);
     let compression_level =
         header("x-fig-compression-level").and_then(|value| value.parse::<i32>().ok());
     let kind_header = canvas_header(header("x-fig-kind"))?;
-    let schema_deflated = body[..schema_len].to_vec();
-    let kiwi_data = body[schema_len..].to_vec();
+    let (schema_deflated, kiwi_data) = (schema.to_vec(), kiwi.to_vec());
 
     tauri::async_runtime::spawn_blocking(move || {
         write_fig_canvas(
@@ -42,18 +57,31 @@ pub async fn compress_fig_canvas(request: Request<'_>) -> Result<Response, Strin
             kind_header,
         )
     })
-    .await
-    .map_err(|error| error.to_string())?
+    .await?
     .map(Response::new)
 }
 
+/// The deflated schema and the Kiwi data a request body holds, split where its
+/// `x-fig-schema-length` says the schema ends.
+fn split_body<'b>(
+    body: &'b [u8],
+    schema_length: Option<&str>,
+) -> Result<(&'b [u8], &'b [u8]), CompressError> {
+    let at: usize = schema_length
+        .ok_or(CompressError::NoSchemaLength)?
+        .parse()
+        .map_err(|_| CompressError::InvalidSchemaLength)?;
+    body.split_at_checked(at)
+        .ok_or(CompressError::SchemaPastBody)
+}
+
 /// The header a canvas of this kind starts with; a `.fig`, `.jam` and `.deck` differ only in it.
-fn canvas_header(kind: Option<&str>) -> Result<&'static [u8; 8], String> {
+fn canvas_header(kind: Option<&str>) -> Result<&'static [u8; 8], CompressError> {
     match kind {
         Some("design") => Ok(b"fig-kiwi"),
         Some("board") => Ok(b"fig-jam."),
         Some("slides") => Ok(b"fig-deck"),
-        _ => Err("missing or unknown x-fig-kind".into()),
+        _ => Err(CompressError::UnknownKind),
     }
 }
 
@@ -64,21 +92,17 @@ fn write_fig_canvas(
     version: u32,
     compression_level: Option<i32>,
     kind_header: &'static [u8; 8],
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, CompressError> {
     let levels = zstd::compression_level_range();
     let level = compression_level
         .unwrap_or(DEFAULT_COMPRESSION_LEVEL)
         .clamp(*levels.start(), *levels.end());
     // Figma rejects zstd frames that do not declare their decompressed size.
-    let mut encoder = zstd::Encoder::new(Vec::new(), level).map_err(|e| e.to_string())?;
-    encoder
-        .include_contentsize(true)
-        .map_err(|e| e.to_string())?;
-    encoder
-        .set_pledged_src_size(Some(kiwi_data.len() as u64))
-        .map_err(|e| e.to_string())?;
-    encoder.write_all(kiwi_data).map_err(|e| e.to_string())?;
-    let zstd_data = encoder.finish().map_err(|e| e.to_string())?;
+    let mut encoder = zstd::Encoder::new(Vec::new(), level)?;
+    encoder.include_contentsize(true)?;
+    encoder.set_pledged_src_size(Some(kiwi_data.len() as u64))?;
+    encoder.write_all(kiwi_data)?;
+    let zstd_data = encoder.finish()?;
 
     let fig_kiwi_len = 8 + 4 + 4 + schema_deflated.len() + 4 + zstd_data.len();
     let mut fig_kiwi = Vec::with_capacity(fig_kiwi_len);
@@ -92,13 +116,37 @@ fn write_fig_canvas(
 }
 
 /// A chunk's length as the container's `u32` field holds it.
-fn chunk_length(chunk: &[u8]) -> Result<u32, String> {
-    u32::try_from(chunk.len()).map_err(|_| "a canvas chunk exceeds 4 GiB".to_owned())
+fn chunk_length(chunk: &[u8]) -> Result<u32, CompressError> {
+    u32::try_from(chunk.len()).map_err(|_| CompressError::ChunkTooLarge)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{canvas_header, write_fig_canvas};
+    use super::{canvas_header, split_body, write_fig_canvas, CompressError};
+
+    #[test]
+    fn splits_the_body_where_the_schema_ends() {
+        let body = [1, 2, 3, 4];
+        assert_eq!(
+            split_body(&body, Some("1")).unwrap(),
+            (&body[..1], &body[1..])
+        );
+        // A schema may fill the body, leaving no Kiwi data, or be empty.
+        assert_eq!(split_body(&body, Some("4")).unwrap(), (&body[..], &[][..]));
+        assert_eq!(split_body(&body, Some("0")).unwrap(), (&[][..], &body[..]));
+        assert!(matches!(
+            split_body(&body, Some("5")),
+            Err(CompressError::SchemaPastBody)
+        ));
+        assert!(matches!(
+            split_body(&body, Some("four")),
+            Err(CompressError::InvalidSchemaLength)
+        ));
+        assert!(matches!(
+            split_body(&body, None),
+            Err(CompressError::NoSchemaLength)
+        ));
+    }
 
     #[test]
     fn names_the_document_kind_in_its_header() {
