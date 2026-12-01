@@ -1,7 +1,7 @@
-import type { ConstraintType, SceneNode } from '@open-pencil/scene-graph'
+import type { ConstraintType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import type { DesignStyleDeclaration } from '../types'
-import { borderWidths, strokeDrawsAsShadows } from './css'
+import { borderWidths, strokeIsShadows } from './css'
 
 const AXES = {
   width: { constraint: 'horizontalConstraint', start: 'left', end: 'right', at: 'x' },
@@ -27,7 +27,7 @@ function shifted(base: string, by: number): string {
  */
 function placedAxis(node: SceneNode, parent: SceneNode | undefined, axis: Axis, preview: boolean) {
   const { constraint, start, end, at } = AXES[axis]
-  const bordered = parent && !(preview && strokeDrawsAsShadows(parent))
+  const bordered = parent && !strokeIsShadows(parent, preview)
   const border = bordered ? borderWidths(parent) : undefined
   const inset = border?.[start] ?? 0
   const room = (parent?.[axis] ?? 0) - inset - (border?.[end] ?? 0)
@@ -65,11 +65,23 @@ export function placement(
 }
 
 /**
- * Place a layer by its constraints when its parent does not lay it out. A frame without auto
- * layout becomes the containing block of the children it places.
+ * Whether a frame places any of its children itself: every one without auto layout, else those
+ * taken out of it.
+ */
+function placesChildren(graph: SceneGraph, node: SceneNode): boolean {
+  if (node.type === 'TEXT') return false
+  if (node.layoutMode === 'NONE') return node.childIds.length > 0
+  return graph.getChildren(node.id).some((child) => child.layoutPositioning === 'ABSOLUTE')
+}
+
+/**
+ * Place a layer by its constraints when its parent does not lay it out. A frame that places its
+ * children, as one without auto layout does or one with a child out of it, becomes their
+ * containing block.
  */
 export function addPositioning(
   style: DesignStyleDeclaration,
+  graph: SceneGraph,
   node: SceneNode,
   parent: SceneNode | undefined,
   preview: boolean
@@ -78,7 +90,7 @@ export function addPositioning(
   if (placed) {
     style.position = 'absolute'
     addConstrainedPlacement(style, node, placed.parent, preview)
-  } else if (node.layoutMode === 'NONE' && node.type !== 'TEXT' && node.childIds.length > 0) {
+  } else if (placesChildren(graph, node)) {
     style.position = 'relative'
   }
 }
@@ -113,4 +125,21 @@ function addConstrainedPlacement(
       style[start] = length(before)
     }
   }
+}
+
+/**
+ * The axis a layer stretches across its flow up to a maximum size on, which then aligns as its
+ * parent aligns the rest, as on the canvas. CSS puts a stretched item that reaches its maximum
+ * at the start, so it fills the full size instead, which keeps the parent's alignment.
+ */
+export function cappedStretch(
+  node: SceneNode,
+  parent: SceneNode | undefined
+): 'width' | 'height' | null {
+  if (node.layoutAlignSelf !== 'STRETCH' || node.layoutPositioning === 'ABSOLUTE') return null
+  if (parent?.layoutMode === 'VERTICAL' && node.maxWidth !== null) return 'width'
+  // A percentage height resolves only against a row's own height, not one its content sets.
+  const tall = parent?.layoutMode === 'HORIZONTAL' && parent.counterAxisSizing === 'FIXED'
+  if (tall && node.maxHeight !== null) return 'height'
+  return null
 }
