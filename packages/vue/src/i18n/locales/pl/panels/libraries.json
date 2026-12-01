@@ -66,5 +66,7 @@
   "storageNotConfigured": "Magazyn nie jest skonfigurowany",
   "storageLibrariesUnavailable": "Ten dostawca pamięci masowej nie obsługuje bibliotek",
   "workspaceLibrariesUnavailable": "Otwórz dokument z obszaru roboczego Cloud, aby korzystać z jego bibliotek",
+  "communityLibraries": "Społeczność",
+  "communityLibrariesDescription": "Publikowane przez galerię OpenPencil Cloud do użytku w dowolnym dokumencie. Aktualizują się, gdy galeria publikuje nowe wersje.",
   "preferLibrary": "Preferuj tę bibliotekę"
 }

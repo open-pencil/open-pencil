@@ -148,6 +148,14 @@ Cloud names a version of the document and records that file on it (`document_ver
   rest of its own, and storage reconciliation counts them.
 - In the editor, **Workspace** in Manage libraries follows the open document's workspace; a
   document not on Cloud reads this browser's libraries while the choice stays for the next one.
+- The community gallery's documents publish libraries anyone may use read-only: `GET
+  /api/community/libraries` lists them at their newest revisions, without an account, and `GET
+  /api/community/libraries/:libraryId` downloads one, its newest or the one `revisionId` names.
+  Their files are read through the gallery's objects route, which answers any origin, with the
+  version that holds them. The editor lists the official server's gallery libraries under
+  **Community** in Manage libraries, beside whichever source is chosen
+  (`src/app/libraries/catalog/community.ts`); a chosen source's library keeps an ID both use, and
+  a gallery that can't be reached leaves documents reading the revisions they use from the cache.
 
 ### Comments
 

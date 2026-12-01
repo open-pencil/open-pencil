@@ -10,44 +10,12 @@ import {
 import { isBannedNow, userIdText, type CloudDatabase } from '#cloud/server/db'
 import { DocumentNotFoundError, type DocumentService } from '#cloud/server/documents'
 import { DOWNLOAD_LIFETIME_MS } from '#cloud/server/documents/images'
+import { LIBRARY_COLUMNS, libraryOf } from '#cloud/server/documents/libraries'
 import type { DocumentVersionService } from '#cloud/server/documents/versions'
 import type { ObjectStore } from '#cloud/server/objects'
 import type { Kysely } from 'kysely'
 
 import { extractFigThumbnailFromReader } from '@open-pencil/fig'
-
-type LibraryRow = {
-  documentId: string
-  versionId: string
-  libraryId: string | null
-  libraryRevisionId: string | null
-  libraryName: string | null
-  libraryAssetCount: number | null
-  libraryPublishedAt: Date | null
-}
-
-/** A gallery library as its version records it, or not found for a version that records none. */
-function libraryOf(row: LibraryRow): CloudLibrary {
-  const { libraryId, libraryRevisionId, libraryName, libraryAssetCount, libraryPublishedAt } = row
-  if (
-    libraryId === null ||
-    libraryRevisionId === null ||
-    libraryName === null ||
-    libraryAssetCount === null ||
-    libraryPublishedAt === null
-  ) {
-    throw new DocumentNotFoundError()
-  }
-  return {
-    libraryId,
-    revisionId: libraryRevisionId,
-    name: libraryName,
-    assetCount: libraryAssetCount,
-    publishedAt: libraryPublishedAt.toISOString(),
-    documentId: row.documentId,
-    versionId: row.versionId
-  }
-}
 
 const communityVersion = (version: DocumentVersion): CommunityVersion => ({
   id: version.id,
@@ -112,15 +80,7 @@ export function createCommunityService(
     return database
       .selectFrom('documentVersion')
       .innerJoin(documents.as('gallery'), 'gallery.galleryDocumentId', 'documentVersion.documentId')
-      .select([
-        'documentVersion.documentId',
-        'documentVersion.id as versionId',
-        'documentVersion.libraryId',
-        'documentVersion.libraryRevisionId',
-        'documentVersion.libraryName',
-        'documentVersion.libraryAssetCount',
-        'documentVersion.libraryPublishedAt'
-      ])
+      .select(LIBRARY_COLUMNS)
       .where('documentVersion.libraryObjectId', 'is not', null)
   }
 
@@ -174,7 +134,7 @@ export function createCommunityService(
         .orderBy('documentVersion.libraryId')
         .orderBy('documentVersion.libraryPublishedAt', 'desc')
         .execute()
-      return rows.map(libraryOf).sort((a, b) => a.name.localeCompare(b.name))
+      return rows.map((row) => libraryOf(row)).sort((a, b) => a.name.localeCompare(b.name))
     },
 
     /** A revision of a gallery library, its newest by default, with where to download its file. */

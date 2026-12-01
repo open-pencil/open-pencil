@@ -25,7 +25,8 @@ import { LibraryTakenError } from './errors'
 
 type ObjectUploads = ReturnType<typeof createDocumentUploads>['objectUploads']
 
-type LibraryRow = {
+/** A document version's library columns, as `LIBRARY_COLUMNS` selects them. */
+export type LibraryRow = {
   libraryId: string | null
   libraryRevisionId: string | null
   libraryName: string | null
@@ -35,7 +36,8 @@ type LibraryRow = {
   id: string
 }
 
-const LIBRARY_COLUMNS = [
+/** The columns of a version that say which library revision it holds. */
+export const LIBRARY_COLUMNS = [
   'documentVersion.id',
   'documentVersion.documentId',
   'documentVersion.libraryId',
@@ -45,7 +47,8 @@ const LIBRARY_COLUMNS = [
   'documentVersion.libraryPublishedAt'
 ] as const
 
-function libraryOf(row: LibraryRow, available = true): CloudLibrary {
+/** A version's library as Cloud lists it, or not found for a version that holds none. */
+export function libraryOf(row: LibraryRow, available = true): CloudLibrary {
   if (
     row.libraryId === null ||
     row.libraryRevisionId === null ||
