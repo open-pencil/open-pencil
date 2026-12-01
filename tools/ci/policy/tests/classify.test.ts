@@ -36,15 +36,15 @@ test('classifier reads real Git deletions and renames without losing the origina
     env: { ...process.env, CI_BASE_SHA: base, GITHUB_OUTPUT: output }
   })
   expect(result.exitCode).toBe(0)
-  // This repository has no manifests to read the Cloud inputs from, so every check runs.
-  expect(await readFile(output, 'utf8')).toBe('scope=cloud\n')
+  // This repository has no manifests to read the Cloud or Rust inputs from, so every check runs.
+  expect(await readFile(output, 'utf8')).toBe('scope=cloud\nrust=true\n')
 
   const failed = Bun.spawnSync([process.execPath, command], {
     cwd: root,
     env: { ...process.env, CI_BASE_SHA: 'invalid', GITHUB_OUTPUT: output }
   })
   expect(failed.exitCode).not.toBe(0)
-  expect(await readFile(output, 'utf8')).toBe('scope=cloud\n')
+  expect(await readFile(output, 'utf8')).toBe('scope=cloud\nrust=true\n')
 })
 
 test('a pull request is measured from the base its merge commit merges into', async () => {
@@ -73,8 +73,9 @@ test('a pull request is measured from the base its merge commit merges into', as
     })
 
   expect(classify('pull_request').exitCode).toBe(0)
-  expect(await readFile(output, 'utf8')).toBe('scope=docs\n')
+  // Docs-only changes run no Rust jobs.
+  expect(await readFile(output, 'utf8')).toBe('scope=docs\nrust=false\n')
   // The merge queue's base is exact, so it is used as given.
   expect(classify('merge_group').exitCode).toBe(0)
-  expect(await readFile(output, 'utf8')).toBe('scope=docs\nscope=cloud\n')
+  expect(await readFile(output, 'utf8')).toBe('scope=docs\nrust=false\nscope=cloud\nrust=true\n')
 })

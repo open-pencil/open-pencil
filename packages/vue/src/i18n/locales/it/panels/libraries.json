@@ -11,7 +11,10 @@
   "enableLibrary": "Abilita libreria",
   "disableLibrary": "Disabilita libreria",
   "noLibraries": "Nessuna libreria pubblicata",
-  "libraryAssetCount": "{count} risorse",
+  "libraryAssetCount": {
+    "one": "{count} risorsa",
+    "many": "{count} risorse"
+  },
   "libraryInstanceCount": "Istanze: {count}",
   "libraryUpdateAvailable": "Aggiornamento disponibile",
   "applyLibraryUpdate": "Applica aggiornamento",
@@ -42,6 +45,7 @@
   "publishingLibrary": "Pubblicazione...",
   "publishLibraryHelp": "Pubblica i componenti, gli stili e le variabili di questo file come revisione immutabile.",
   "libraryId": "Identificativo della libreria",
+  "libraryIdTaken": "Un altro file pubblica la libreria di questo file. Assegnagli un ID tutto suo.",
   "libraryName": "Nome della libreria",
   "revisionDescription": "Descrizione della revisione",
   "libraryPublishFailed": "Impossibile pubblicare la libreria",

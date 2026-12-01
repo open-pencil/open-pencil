@@ -47,7 +47,7 @@ Instances keep the changes you made to them, also on layers the library renamed.
 On Cloud, a library is a file of the workspace. Publishing it saves the file, adds a named version to its history, and publishes that version, so the library's versions are the file's.
 
 - Anyone in the workspace can use its libraries. Only people who can edit a library's file can publish it.
-- Each library ID belongs to one file of the workspace, the first published under it, and stays its own while the file is in Trash. Publishing another file under the same ID is refused.
+- Each library ID belongs to one file of the workspace, the first published under it, and stays its own while the file is in Trash. A copy of a library's file publishes as a library of its own: **Publish library** asks it for a new ID.
 - Moving the file to Trash takes the library out of the workspace's list. Files that use it keep the versions they have.
 - Versions a library was published at stay in the file's history, also on plans that keep 30 days of it, since files that use the library may still need them.
 

@@ -1,1 +1,0 @@
-- Libraries on OpenPencil Cloud: a workspace's documents can be published as libraries, which anyone in the workspace can use from **Manage libraries → Workspace** and only the document's editors can publish, each version kept in the document's history (#2500).

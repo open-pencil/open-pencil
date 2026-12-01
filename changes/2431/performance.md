@@ -1,1 +1,0 @@
-- The desktop app is smaller to download: release builds strip symbols and optimize across crates again (#2431).

@@ -6,6 +6,8 @@
 //! each mode, and resolving a variable through aliases, composed colors, and formulas in the
 //! modes a layer is in.
 
+pub mod bindings;
+mod records;
 pub mod variables;
 #[cfg(all(target_arch = "wasm32", feature = "exports"))]
 mod wasm;

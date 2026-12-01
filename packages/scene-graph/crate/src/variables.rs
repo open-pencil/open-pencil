@@ -163,6 +163,33 @@ pub enum Value {
     },
 }
 
+impl Value {
+    /// The variables a value names, its color's and opacity's and a formula's included
+    /// (`variableValueReferences`).
+    pub fn references(&self) -> Vec<Id> {
+        match self {
+            Self::Literal(_) => Vec::new(),
+            Self::Alias(id) => vec![id.clone()],
+            Self::ComposeColor { color, opacity } => {
+                let mut references = Vec::new();
+                if let Operand::Alias(id) = color {
+                    references.push(id.clone());
+                }
+                if let Operand::Alias(id) = opacity {
+                    references.push(id.clone());
+                }
+                references
+            }
+            Self::Formula { node, .. } => {
+                let mut references = Vec::new();
+                node.references(&mut references);
+                references
+            }
+            Self::Unsupported { references, .. } => references.iter().flatten().cloned().collect(),
+        }
+    }
+}
+
 /// `{"aliasId": id}`, as the scene graph writes an alias.
 struct AliasOf<'a>(&'a str);
 
@@ -271,6 +298,9 @@ fn values_by_mode<S: Serializer>(values: &[(Id, Value)], serializer: S) -> Resul
 pub struct Variables {
     collections: HashMap<Id, Collection>,
     variables: HashMap<Id, Variable>,
+    /// The resources a document publishes under library keys, which references from other
+    /// files name them by.
+    library: import::Library,
 }
 
 impl Variables {
@@ -287,6 +317,7 @@ impl Variables {
                 .into_iter()
                 .map(|variable| (variable.id.clone(), variable))
                 .collect(),
+            library: import::Library::default(),
         }
     }
 

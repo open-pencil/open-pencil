@@ -128,7 +128,7 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
             <div class="min-w-0 flex-1">
               <p class="truncate text-xs text-surface">{{ library.name }}</p>
               <p class="text-3xs text-muted">
-                {{ libraryMessages.libraryAssetCount({ count: library.assetCount }) }}
+                {{ libraryMessages.libraryAssetCount(library.assetCount) }}
               </p>
             </div>
             <IconButton

@@ -1,1 +1,0 @@
-- Google fonts in Latin, Cyrillic, Greek, Vietnamese, and Arabic text download as Google's whole language files instead of files cut to the text, so the type settings panel offers every OpenType feature Google serves for them, such as EB Garamond's fractions and tabular figures; CJK and characters no language file holds still load cut to the text (#2450).

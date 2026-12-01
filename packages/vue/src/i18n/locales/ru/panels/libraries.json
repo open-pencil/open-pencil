@@ -11,7 +11,11 @@
   "enableLibrary": "Включить библиотеку",
   "disableLibrary": "Отключить библиотеку",
   "noLibraries": "Нет опубликованных библиотек",
-  "libraryAssetCount": "Ресурсы: {count}",
+  "libraryAssetCount": {
+    "one": "{count} ресурс",
+    "few": "{count} ресурса",
+    "many": "{count} ресурсов"
+  },
   "libraryInstanceCount": "Экземпляры: {count}",
   "libraryUpdateAvailable": "Доступно обновление",
   "applyLibraryUpdate": "Применить обновление",
@@ -42,6 +46,7 @@
   "publishingLibrary": "Публикация…",
   "publishLibraryHelp": "Опубликуйте компоненты, стили и переменные этого файла как неизменяемую версию.",
   "libraryId": "Идентификатор библиотеки",
+  "libraryIdTaken": "Библиотеку этого файла публикует другой файл. Задайте ему собственный ID.",
   "libraryName": "Название библиотеки",
   "revisionDescription": "Описание редакции",
   "libraryPublishFailed": "Не удалось опубликовать библиотеку.",

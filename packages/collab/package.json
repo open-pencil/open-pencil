@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/collab",
-  "version": "0.17.0",
+  "version": "0.18.0-beta.1",
   "description": "How OpenPencil collaboration rooms work: the room's Yjs document mapped to and from a SceneGraph, the room protocol, and room sessions over any transport.",
   "license": "MIT",
   "repository": {

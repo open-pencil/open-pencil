@@ -4,6 +4,7 @@ import {
   type SVGSource
 } from '@open-pencil/design-jsx'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { parseSVGViewBoxValue } from '@open-pencil/scene-graph/parse-path'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 
@@ -15,7 +16,6 @@ import type { IconData } from '#core/icons/types'
 import { layoutAuthoredNodes } from '#core/layout'
 import { markdownText } from '#core/text/markdown'
 import { prepareGraphFonts } from '#core/text/prepare'
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 /** The set inline SVG artwork is reported in, which no icon provider has. */
 const INLINE_SVG = 'svg'

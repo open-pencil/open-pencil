@@ -1,1 +1,0 @@
-- Settings › MCP sets the port the desktop app's MCP server listens on, and `OPENPENCIL_MCP_PORT` overrides it. A server on another port than 7600 keeps its own socket and discovery file, so it runs beside one on 7600, and the CLI and the stdio server reach it through `OPENPENCIL_MCP_PORT` (#2504).

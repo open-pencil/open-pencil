@@ -218,6 +218,27 @@ impl Variables {
         None
     }
 
+    /// The collections whose modes decide what a variable resolves to: its own, and those of
+    /// the variables it names, at any depth and in any mode (`collectionsResolving`).
+    pub fn collections_resolving(&self, id: &str) -> HashSet<Id> {
+        let mut collections = HashSet::new();
+        let mut seen: HashSet<Id> = HashSet::new();
+        let mut pending = vec![id.to_owned()];
+        while let Some(id) = pending.pop() {
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let Some(variable) = self.variable(&id) else {
+                continue;
+            };
+            collections.insert(variable.collection_id.clone());
+            for (_, value) in &variable.values_by_mode {
+                pending.extend(value.references());
+            }
+        }
+        collections
+    }
+
     /// A variable's value in `mode` for its own collection, every other collection in its default
     /// (`resolveVariable`).
     pub fn resolve(&self, id: &str, mode: Option<&str>) -> Option<Literal> {
