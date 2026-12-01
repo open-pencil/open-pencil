@@ -31,10 +31,21 @@ export function classifyPaths(
   return paths.some((path) => touchesInput(path, cloudInputs)) ? 'cloud' : 'code'
 }
 
+/** Configuration Rust tools read, wherever it is: lints, formatting, and dependency policy. */
+const RUST_CONFIG = new Set([
+  'Cargo.toml',
+  'clippy.toml',
+  'rustfmt.toml',
+  '.rustfmt.toml',
+  'deny.toml',
+  'about.toml'
+])
+
 /**
  * Whether a change reaches what the Rust crates and native app contract jobs are built from
- * (`rustInputs` in `rust-inputs.ts`). Any Rust source or Cargo manifest counts wherever it is, an
- * empty diff runs them, and so does a list of inputs that couldn't be read.
+ * (`rustInputs` in `rust-inputs.ts`). Any Rust source, Cargo manifest, or Rust tool configuration
+ * counts wherever it is, an empty diff runs them, and so does a list of inputs that couldn't be
+ * read.
  */
 export function touchesRust(
   paths: readonly string[],
@@ -44,8 +55,7 @@ export function touchesRust(
   return paths.some(
     (path) =>
       path.endsWith('.rs') ||
-      path === 'Cargo.toml' ||
-      path.endsWith('/Cargo.toml') ||
+      RUST_CONFIG.has(path.slice(path.lastIndexOf('/') + 1)) ||
       touchesInput(path, rustInputs)
   )
 }

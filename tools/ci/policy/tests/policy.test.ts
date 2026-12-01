@@ -99,6 +99,10 @@ test('changes that reach the Rust inputs run the Rust jobs', () => {
   // Rust sources and Cargo manifests count wherever they are.
   expect(touchesRust(['packages/new/crate/src/lib.rs'], RUST_INPUTS)).toBe(true)
   expect(touchesRust(['packages/new/crate/Cargo.toml'], RUST_INPUTS)).toBe(true)
+  // So does the configuration Rust tools read.
+  expect(touchesRust(['clippy.toml'], RUST_INPUTS)).toBe(true)
+  expect(touchesRust(['packages/new/deny.toml'], RUST_INPUTS)).toBe(true)
+  expect(touchesRust(['desktop/rustfmt.toml'], RUST_INPUTS)).toBe(true)
 })
 test('changes outside the Rust inputs skip the Rust jobs', () => {
   expect(touchesRust(['src/editor.ts', 'packages/fig/src/read.ts'], RUST_INPUTS)).toBe(false)
