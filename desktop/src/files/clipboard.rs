@@ -9,18 +9,16 @@ use std::path::{Path, PathBuf};
 use tauri::{Runtime, Webview};
 
 use super::grants::from_editor;
+use super::is_image_extension;
 
-/// The extensions Paste places as pictures or SVG layers.
-const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg"];
+/// The largest copied image Paste reads; a bigger file is refused rather than held in memory and
+/// sent to the page whole.
+const MAX_IMAGE_BYTES: u64 = 256 * 1024 * 1024;
 
 fn is_image(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| {
-            IMAGE_EXTENSIONS
-                .iter()
-                .any(|known| known.eq_ignore_ascii_case(extension))
-        })
+        .is_some_and(is_image_extension)
 }
 
 /// The files on the system clipboard, none when it holds no file copy; an error when the
@@ -46,12 +44,18 @@ fn images(listed: Vec<PathBuf>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The bytes of `path` when it is an image file the clipboard lists.
-fn read_listed(path: &Path, listed: &[PathBuf]) -> Option<Vec<u8>> {
+/// The bytes of `path` when it is an image file the clipboard lists, no larger than `limit`.
+fn read_listed(path: &Path, listed: &[PathBuf], limit: u64) -> Result<Vec<u8>, String> {
     if !is_image(path) || !listed.iter().any(|copied| copied == path) {
-        return None;
+        return Err("The clipboard lists no such image file.".to_owned());
     }
-    std::fs::read(path).ok()
+    let size = std::fs::metadata(path)
+        .map_err(|error| error.to_string())?
+        .len();
+    if size > limit {
+        return Err(format!("The copied image is larger than {limit} bytes."));
+    }
+    std::fs::read(path).map_err(|error| error.to_string())
 }
 
 /// The image files the person copied, for Paste to read with `read_clipboard_image_file`.
@@ -72,14 +76,12 @@ pub async fn read_clipboard_image_file<R: Runtime>(
     path: PathBuf,
 ) -> Result<tauri::ipc::Response, String> {
     from_editor(webview.label())?;
-    let listed = tauri::async_runtime::spawn_blocking(copied_files)
-        .await
-        .map_err(|error| error.to_string())??;
-    tauri::async_runtime::spawn_blocking(move || read_listed(&path, &listed))
-        .await
-        .map_err(|error| error.to_string())?
-        .map(tauri::ipc::Response::new)
-        .ok_or_else(|| "The clipboard lists no such image file.".to_owned())
+    tauri::async_runtime::spawn_blocking(move || {
+        read_listed(&path, &copied_files()?, MAX_IMAGE_BYTES)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map(tauri::ipc::Response::new)
 }
 
 #[cfg(test)]
@@ -131,7 +133,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_only_listed_images() {
+    fn reads_only_listed_images_within_the_limit() {
         let folder = tempfile::tempdir().unwrap();
         let image = folder.path().join("photo.png");
         let other = folder.path().join("other.png");
@@ -141,10 +143,11 @@ mod tests {
         std::fs::write(&text, b"text").unwrap();
         let listed = vec![image.clone(), text.clone()];
 
-        assert_eq!(read_listed(&image, &listed), Some(b"image".to_vec()));
-        assert_eq!(read_listed(&other, &listed), None);
-        assert_eq!(read_listed(&text, &listed), None);
+        assert_eq!(read_listed(&image, &listed, 5), Ok(b"image".to_vec()));
+        assert!(read_listed(&image, &listed, 4).is_err());
+        assert!(read_listed(&other, &listed, 5).is_err());
+        assert!(read_listed(&text, &listed, 5).is_err());
         let gone = folder.path().join("gone.png");
-        assert_eq!(read_listed(&gone, std::slice::from_ref(&gone)), None);
+        assert!(read_listed(&gone, std::slice::from_ref(&gone), 5).is_err());
     }
 }

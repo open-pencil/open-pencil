@@ -8,6 +8,8 @@ use std::path::{Component, Path, PathBuf};
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_fs::FsExt;
 
+use super::is_image_extension;
+
 /// Where the grants are kept, in the app's data folder.
 const GRANTS_FILE: &str = "file-grants.json";
 /// How many grants are kept, newest first; older ones are given up.
@@ -15,13 +17,11 @@ const MAX_GRANTS: usize = 2000;
 /// The partial file a save writes before moving it over the document.
 const SAVING_SUFFIX: &str = ".saving";
 
-/// The files a document may name beside itself: a `.pen` document's images, fonts, and the
-/// documents it imports, and a page's pictures, stylesheets, and fonts. Anything else beside it
-/// stays out of reach.
-const ASSET_EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg", "ttf", "otf", "woff",
-    "woff2", "css", "pen",
-];
+/// The files besides images a document may name beside itself: a `.pen` document's fonts and the
+/// documents it imports, and a page's icons, stylesheets, and fonts. Anything else beside it stays
+/// out of reach.
+const OTHER_ASSET_EXTENSIONS: &[&str] =
+    &["bmp", "ico", "ttf", "otf", "woff", "woff2", "css", "pen"];
 
 #[derive(Default)]
 pub struct FileGrants {
@@ -185,8 +185,7 @@ fn asset_path(document: &Path, relative: &str) -> Option<PathBuf> {
         }
     }
     let extension = target.extension()?.to_string_lossy().to_ascii_lowercase();
-    ASSET_EXTENSIONS
-        .contains(&extension.as_str())
+    (is_image_extension(&extension) || OTHER_ASSET_EXTENSIONS.contains(&extension.as_str()))
         .then_some(target)
         .filter(|path| path.is_file())
 }
