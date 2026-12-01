@@ -238,6 +238,7 @@
     "@open-pencil/mermaid": "workspace:*",
     "@open-pencil/pen": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
+    "@open-pencil/sketch": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "@open-pencil/taffy": "workspace:*",
     "@tauri-apps/api": "^2.12.1",

@@ -72,6 +72,7 @@ Export writes the message chunk with Zstd at a level set per document, stored as
 |--------|-------------|--------------|--------|
 | `.fig` (Figma) | ✅ | ✅ | ✅ |
 | `.pen` (pen.dev) | ✅ | — | — |
+| `.sketch` (Sketch 43 and later) | ✅ | — | — |
 | `.png` | — | — | ✅ |
 | `.jpg` | — | — | ✅ |
 | `.webp` | — | — | ✅ |
