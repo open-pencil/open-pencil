@@ -1,0 +1,1 @@
+- ChatGPT sign-ins can be saved on Windows; they were too long for one Windows credential, and the failed save then paused access to every saved key.
