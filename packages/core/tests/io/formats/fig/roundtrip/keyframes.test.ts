@@ -1,9 +1,13 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { recordsOf } from '#core-tests/helpers/fig/patch'
+import { deflateSync } from 'fflate'
+
 import { buildFigmaClipboardHTML, importClipboardNodes } from '@open-pencil/core/clipboard'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
-import { initCodec } from '@open-pencil/kiwi/fig/codec'
+import { getSchemaBytes, initCodec } from '@open-pencil/kiwi/fig/codec'
+import { decodeBinarySchema, encodeBinarySchema } from '@open-pencil/kiwi/schema-runtime'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import type { KeyframeTrack } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
@@ -98,4 +102,50 @@ test('a copy pasted back keeps its keyframes', async () => {
   const target = new SceneGraph()
   importClipboardNodes(parsed.nodes, target, target.getPages()[0].id, 0, 0, parsed.blobs)
   expect(named(target, 'Box').keyframeTracks).toEqual(TRACKS)
+})
+
+test('a file saved before Figma Motion takes its tracks with a schema that can write them', async () => {
+  const { graph } = scene()
+  // The document's schema has no keyframe records, as one saved before Figma Motion.
+  const schema = decodeBinarySchema(getSchemaBytes())
+  for (const definition of schema.definitions)
+    if (definition.name === 'NodeType')
+      definition.fields = definition.fields.filter((field) => !field.name.startsWith('KEYFRAME'))
+  graph.figSchemaDeflated = deflateSync(encodeBinarySchema(schema))
+  const bytes = (await exportFigFile(graph)).slice().buffer as ArrayBuffer
+  const reopened = await parseFigFile(bytes, { populate: 'all' })
+  expect(named(reopened, 'Box').keyframeTracks).toEqual(TRACKS)
+})
+
+/** How many `KEYFRAME` expressions the layers' records in a saved file hold. */
+function keyframeExpressions(bytes: Uint8Array): number {
+  let count = 0
+  for (const record of recordsOf(bytes).values()) {
+    if (record.type === 'KEYFRAME' || record.type === 'KEYFRAME_TRACK') continue
+    const text = JSON.stringify(record, (_, value: unknown) =>
+      typeof value === 'bigint' ? String(value) : value
+    )
+    count += text.split('"expressionFunction":"KEYFRAME"').length - 1
+  }
+  return count
+}
+
+test('a saved file names each track once, and a removed track nowhere', async () => {
+  const { graph } = scene()
+  const once = await exportFigFile(graph)
+  // Four tracks, each wrapping its field once, though the reopened file kept its expressions.
+  const reopened = await parseFigFile(once.slice().buffer as ArrayBuffer, { populate: 'all' })
+  const twice = await exportFigFile(reopened)
+  expect(keyframeExpressions(twice)).toBe(4)
+  const box = named(reopened, 'Box')
+  const { 'fills/0/color': _removed, ...kept } = box.keyframeTracks
+  reopened.updateNode(box.id, { keyframeTracks: kept })
+  const saved = await exportFigFile(reopened)
+  expect(keyframeExpressions(saved)).toBe(3)
+  const again = await parseFigFile(saved.slice().buffer as ArrayBuffer, { populate: 'all' })
+  expect(Object.keys(named(again, 'Box').keyframeTracks).toSorted()).toEqual([
+    'motion/translation',
+    'opacity',
+    'width'
+  ])
 })

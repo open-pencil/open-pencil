@@ -308,6 +308,16 @@ function buildCanvasEntries(
  * encoding and embedding. Figma's schema has more types and fields than ours, and encoding with
  * ours would produce field IDs that don't align with the embedded schema.
  */
+/** Whether a schema can write keyframe tracks: one saved before Figma Motion cannot. */
+function writesKeyframes(schema: ReturnType<typeof decodeBinarySchema>): boolean {
+  const nodeType = schema.definitions.find((definition) => definition.name === 'NodeType')
+  return nodeType?.fields.some((field) => field.name === 'KEYFRAME_TRACK') ?? false
+}
+
+/**
+ * The schema a write encodes with: the file's own, so the records it keeps read as they were
+ * saved, or OpenPencil's when the document has none or animates layers the file's predates.
+ */
 export function exportSchema(graph: SceneGraph): {
   compiled: ReturnType<typeof getCompiledSchema>
   schemaDeflated: Uint8Array
@@ -315,6 +325,9 @@ export function exportSchema(graph: SceneGraph): {
   if (graph.figSchemaDeflated) {
     const schemaBytes = inflateSync(graph.figSchemaDeflated)
     const figSchema = decodeBinarySchema(new ByteBuffer(schemaBytes))
+    const animates = [...graph.nodes.values()].some(hasKeyframes)
+    if (animates && !writesKeyframes(figSchema))
+      return { compiled: getCompiledSchema(), schemaDeflated: deflateSync(getSchemaBytes()) }
     return {
       compiled: compileSchema(figSchema) as ReturnType<typeof getCompiledSchema>,
       schemaDeflated: graph.figSchemaDeflated

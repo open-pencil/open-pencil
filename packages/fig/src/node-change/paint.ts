@@ -30,6 +30,8 @@ import { BLACK, UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/sce
 import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Matrix, Vector } from '@open-pencil/scene-graph/primitives'
 
+import { staticVariableData } from './variable/expression'
+
 /**
  * Figma's image adjustments by the archive's names. The schema has no `saturation`; `vibrance` is
  * its one saturation adjustment. `detail`, `vignette` and `brightness` have no plugin API name, so
@@ -177,7 +179,7 @@ export function setVariableColorResolver(
 }
 
 function resolveColorVar(paint: Paint): Color | undefined {
-  const alias = paint.colorVar?.value?.alias
+  const alias = staticVariableData(paint.colorVar)?.value?.alias
   if (!alias || !variableColorResolver) return undefined
   return variableColorResolver(alias) ?? undefined
 }

@@ -303,6 +303,11 @@ function materializeReaderInto(
   const linked: Array<{ node: SceneNode; record: NodeChange }> = []
   /** Slides, whose records name the layers they animate. */
   const slides: NodeChange[] = []
+  /** The keyframe tracks a layer's record names, read from the track records apart from it. */
+  const motion = (record: NodeChange): Partial<SceneNode> => {
+    const keyframeTracks = keyframeTracksOf(record, state.keyframeTrack)
+    return Object.keys(keyframeTracks).length > 0 ? { keyframeTracks } : {}
+  }
   const createShells = (occurrence: InstanceOccurrence, parentId: string): void => {
     if (occurrence.mainComponentId !== null) return
     // Keyframes and presets are read into the layers they animate, never as layers.
@@ -313,8 +318,7 @@ function materializeReaderInto(
       return
     }
     const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
-    const keyframeTracks = keyframeTracksOf(occurrence.properties, state.keyframeTrack)
-    if (Object.keys(keyframeTracks).length > 0) props.keyframeTracks = keyframeTracks
+    Object.assign(props, motion(occurrence.properties))
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')
       throw new Error(`Unsupported scene type ${nodeType}`)
     const id = recordId(occurrence)
@@ -371,6 +375,7 @@ function materializeReaderInto(
     collectExisting(item.occurrence)
     const built = materializeInstance(graph, parentId, item.occurrence, componentIds, {
       blobs,
+      motion,
       sourceChildren: mapInstanceSourceChildren(item.occurrence, components),
       existingNodes,
       recordId
@@ -410,6 +415,7 @@ function materializeReaderInto(
         onProgress?.()
         const materialized = materializeInstance(graph, parentId, child, componentIds, {
           blobs,
+          motion,
           sourceChildren: mapInstanceSourceChildren(child, components),
           recordId
         })

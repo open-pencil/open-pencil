@@ -87,12 +87,21 @@ function expectPresetKept(saved: Uint8Array) {
   const layer = expectDefined([...byGuid.values()].find((record) => record.name === 'Slides in'))
   const [instanceId] = appliedMotionPresetIds(layer)
   const instance = expectDefined(byGuid.get(expectDefined(instanceId)))
-  expect(instance).toMatchObject({ type: 'ANIMATION_PRESET_INSTANCE', timelineOffset: 200_000n })
+  expect(instance).toMatchObject({
+    type: 'ANIMATION_PRESET_INSTANCE',
+    timelineOffset: 200_000n,
+    backingCodeComponentId: { assetRef: ASSET }
+  })
+  // The instance's definition is saved beside it, the one its asset reference names.
   expect(
-    [...byGuid.values()].some(
-      (record) => record.type === 'CODE_COMPONENT' && record.key === ASSET.key
+    [...byGuid.values()].filter(
+      (record) =>
+        record.type === 'CODE_COMPONENT' &&
+        record.key === ASSET.key &&
+        record.version === ASSET.version &&
+        record.codeObjectType === 'ANIMATION_PRESET'
     )
-  ).toBe(true)
+  ).toHaveLength(1)
 }
 
 test('a layer rewritten in its file keeps the motion preset it applies', async () => {

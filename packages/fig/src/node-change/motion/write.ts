@@ -13,12 +13,14 @@ import { appendAll } from '@open-pencil/std/arrays'
 import type { KiwiNodeChange, SceneNodeToKiwiContext } from '../export/context'
 import { modeledEffectIndexes } from '../paint'
 import { easingToKiwi } from '../variable/easing'
+import { staticVariableData } from '../variable/expression'
 import {
   EFFECT_MOTION_VARIABLE_FIELDS,
   PAINT_MOTION_VARIABLE_FIELDS,
   PERCENT_ADDRESSES,
   VARIABLE_FIELD_BY_ADDRESS
 } from './fields'
+import { keyframeTrackId } from './read'
 
 const MICROSECONDS = 1_000_000
 
@@ -123,27 +125,79 @@ const fieldsOf = (value: object): Fields => value as Fields
 const listOf = (value: unknown): Fields[] =>
   Array.isArray(value) ? value.filter((item): item is Fields => typeof item === 'object') : []
 
+const isKeyframeExpression = (data: unknown) =>
+  typeof data === 'object' &&
+  data !== null &&
+  fieldsOf(data).dataType === 'EXPRESSION' &&
+  keyframeTrackId(data) !== undefined
+
+/**
+ * What a field holds once the track around it is taken away: its static value or variable, as
+ * the `KEYFRAME` expression a saved record carries keeps it, or nothing when that was a plain
+ * value the layer's own fields already write.
+ */
+function unwrapped(data: unknown): VariableDataEntry | undefined {
+  if (!isKeyframeExpression(data)) return data as VariableDataEntry | undefined
+  const inner = staticVariableData(data as VariableDataEntry)
+  const value = inner?.value
+  return value?.alias || value?.expressionValue ? inner : undefined
+}
+
+function unwrapKey(record: Fields, key: string): void {
+  if (!(key in record) || !isKeyframeExpression(record[key])) return
+  const inner = unwrapped(record[key])
+  if (inner) record[key] = inner
+  else Reflect.deleteProperty(record, key)
+}
+
+/**
+ * Takes the `KEYFRAME` expressions a record kept from its file off every field, leaving what each
+ * held beneath: the layer's tracks are written afresh, and a track since removed leaves no
+ * expression naming it.
+ */
+function unwrapSavedTracks(nc: KiwiNodeChange): void {
+  const map = nc.parameterConsumptionMap as { entries?: Fields[] } | undefined
+  if (map?.entries) {
+    map.entries = map.entries.flatMap((entry) => {
+      if (!isKeyframeExpression(entry.variableData)) return [entry]
+      const inner = unwrapped(entry.variableData)
+      return inner ? [{ ...entry, variableData: inner }] : []
+    })
+  }
+  for (const paint of [...listOf(nc.fillPaints), ...listOf(nc.strokePaints)])
+    for (const key of Object.values(PAINT_MOTION_VARIABLE_FIELDS)) unwrapKey(paint, key)
+  for (const effect of listOf(nc.effects))
+    for (const key of Object.values(EFFECT_MOTION_VARIABLE_FIELDS)) unwrapKey(effect, key)
+}
+
+/** A saved effect field's own value, for a field the scene graph keeps nowhere, such as `splay`. */
+function recordValue(effect: Fields, key: string): KeyframeValue | null {
+  const value = effect[key.replace(/Var$/, '')]
+  if (typeof value === 'number') return { type: 'FLOAT', value }
+  return null
+}
+
 /** Wraps the field `target` names on the written record in the expression for its track. */
 function wrapField(
   node: SceneNode,
   nc: KiwiNodeChange,
   target: MotionTarget,
   address: string,
+  track: KeyframeTrack,
   trackGuid: GUID
 ): boolean {
-  const base = motionBaseValue(node, target)
-  if (!base) return false
+  const first = track.keyframes[0].value
   const percent = PERCENT_ADDRESSES.has(address)
-  const resolved = DATA_TYPES[base.type]
   if (target.kind === 'node' || target.kind === 'motion') {
     const variableField = VARIABLE_FIELD_BY_ADDRESS.get(address)
     if (!variableField) return false
+    const base = motionBaseValue(node, target) ?? first
     const map = (nc.parameterConsumptionMap ?? { entries: [] }) as { entries?: Fields[] }
     const entries = map.entries ?? []
     const bound = entries.find((entry) => entry.variableField === variableField)
     const data = animatedData(
       (bound?.variableData as VariableDataEntry | undefined) ?? valueData(base, percent),
-      resolved,
+      DATA_TYPES[base.type],
       trackGuid
     )
     nc.parameterConsumptionMap = {
@@ -157,9 +211,10 @@ function wrapField(
   if (target.kind === 'paint') {
     const paint = listOf(target.list === 'fills' ? nc.fillPaints : nc.strokePaints).at(target.index)
     if (!paint) return false
+    const base = motionBaseValue(node, target) ?? first
     const key = PAINT_MOTION_VARIABLE_FIELDS[target.field]
     const bound = paint[key] as VariableDataEntry | undefined
-    paint[key] = animatedData(bound ?? valueData(base, false), resolved, trackGuid)
+    paint[key] = animatedData(bound ?? valueData(base, false), DATA_TYPES[base.type], trackGuid)
     return true
   }
   const effects = nc.effects ?? []
@@ -167,8 +222,10 @@ function wrapField(
   if (!record) return false
   const effect = fieldsOf(record)
   const key = EFFECT_MOTION_VARIABLE_FIELDS[target.field]
+  // A field the scene graph keeps nowhere takes the saved effect's own value as its base.
+  const base = motionBaseValue(node, target) ?? recordValue(effect, key) ?? first
   const bound = effect[key] as VariableDataEntry | undefined
-  effect[key] = animatedData(bound ?? valueData(base, false), resolved, trackGuid)
+  effect[key] = animatedData(bound ?? valueData(base, false), DATA_TYPES[base.type], trackGuid)
   return true
 }
 
@@ -184,13 +241,14 @@ export function serializeKeyframeTracks(
   nc: KiwiNodeChange,
   localIdCounter: { value: number }
 ): void {
+  unwrapSavedTracks(nc)
   const sink = context.keyframeRecords
   if (!sink) return
   for (const [address, track] of Object.entries(node.keyframeTracks)) {
     const target = motionTarget(address)
     if (!target || track.keyframes.length === 0) continue
     const trackGuid = mintGuid(context, localIdCounter)
-    if (!wrapField(node, nc, target, address, trackGuid)) continue
+    if (!wrapField(node, nc, target, address, track, trackGuid)) continue
     appendAll(
       sink,
       trackRecords(context, trackGuid, track, PERCENT_ADDRESSES.has(address), localIdCounter)

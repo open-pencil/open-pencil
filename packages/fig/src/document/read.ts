@@ -77,6 +77,8 @@ export const RECORD_HEADER_FIELDS = [
   'styleType',
   'isSoftDeleted',
   'overrideKey',
+  // Tells a motion preset's definition from a shader's, so a save keeps the presets layers apply.
+  'codeObjectType',
   // A variant's copies of its set's properties are read for every variant a page links, which
   // would otherwise keep each variant's whole record decoded for the session.
   'componentPropDefs',
