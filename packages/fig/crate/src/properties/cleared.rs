@@ -1,7 +1,6 @@
 //! A claim that clears a style an intermediate component applied (`completeClearedStyleClaim` in
 //! `packages/fig/src/instance-overrides/style/cleared.ts`).
 
-use super::guid_of;
 use crate::index::NO_GUID;
 use crate::model::{NodeChange, NodeField, Number, NumberUnits, StyleId, TextCase, TextDecoration};
 
@@ -57,7 +56,7 @@ fn reference(node: &NodeChange, field: NodeField) -> Option<&StyleId> {
 fn is_cleared(node: &NodeChange, field: NodeField) -> bool {
     reference(node, field)
         .and_then(|style| style.guid.as_ref())
-        .is_some_and(|guid| guid_of(guid) == NO_GUID)
+        .is_some_and(|guid| guid.packed() == NO_GUID)
 }
 
 /// Whether a claim clears any style.
