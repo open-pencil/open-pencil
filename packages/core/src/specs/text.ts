@@ -161,6 +161,11 @@ function listElement(paragraph: TextParagraphStyle): ElementNode {
   return [listTag(paragraph), {}]
 }
 
+/** A to-do with no words yet, as a list of one unchecked task. */
+export function emptyTaskList(): ElementNode {
+  return ['ul', { ...TASK_LIST }, listItem([TASK_OPEN], true)]
+}
+
 /** A list's items, nested by their levels, as Comark's tree. */
 function listTag(paragraph: TextParagraphStyle): string {
   return paragraph.listType === 'ORDERED' ? 'ol' : 'ul'

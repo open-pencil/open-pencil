@@ -9,6 +9,8 @@ import type { SpecBlock, SpecBlockKind } from '@open-pencil/scene-graph/specs'
 
 import { isMarkdownElement, markdownChildren } from '#core/text/markdown/tree'
 
+import { emptyTaskList } from './text'
+
 /** The component name an `::instance` block is written with. */
 export const SPEC_INSTANCE_COMPONENT = 'instance'
 
@@ -145,10 +147,13 @@ export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock
     return Promise.all(
       sources.filter((source) => source.trim()).map((source) => parseSpecBlock(source))
     )
-  return sources.flatMap((source, index) => {
-    const node = nodes[index] ?? null
-    return source.trim() ? [{ kind: specBlockKind(node), source, node }] : []
-  })
+  const blocks = await Promise.all(
+    sources.map(async (source, index) => {
+      const node = await readBack(source, nodes[index] ?? null)
+      return { kind: specBlockKind(node), source, node }
+    })
+  )
+  return blocks.filter(({ source }) => source.trim())
 }
 
 /**
@@ -209,8 +214,20 @@ export async function recordedBlockTree(
 
 /** One block's kind and Comark tree, read from the Markdown it is written as. */
 export async function parseSpecBlock(source: string): Promise<ParsedSpecBlock> {
-  const node = await parseBlock(source)
+  const node = await readBack(source, await parseBlock(source))
   return { kind: specBlockKind(node), source, node }
+}
+
+/** The Markdown Comark writes for an empty to-do, read once. */
+let emptyTask: Promise<string> | undefined
+
+/**
+ * The tree a block's Markdown stands for: Comark's, but for an empty to-do, which Comark writes as
+ * `- [ ]` and reads back as a list holding an empty span, as a task needs words to be one.
+ */
+async function readBack(source: string, node: ElementNode | null): Promise<ElementNode | null> {
+  emptyTask ??= blockMarkdown(emptyTaskList())
+  return source.trim() === (await emptyTask) ? emptyTaskList() : node
 }
 
 /** A block's Markdown, written by Comark from its tree. */

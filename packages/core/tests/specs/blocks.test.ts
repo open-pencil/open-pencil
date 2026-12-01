@@ -228,3 +228,12 @@ test('a list left whole for a paragraph keeps the link definitions it carried', 
   type(graph, node, 0, 'Typed')
   expect(await readSpecMarkdown(graph, node)).toBe('[d]: /docs\n\nTyped\n\nSee [docs][d].\n')
 })
+
+test('an empty to-do from shorthand stays a to-do once it is typed into', async () => {
+  const { graph, node } = await spec('Placeholder\n')
+  type(graph, node, 0, '[] ')
+  await applied(graph, node, await shorthandSpecBlock(prose(graph, node, 0), 3))
+  const [list] = graph.getChildren(node.id)
+  graph.updateNode(list.id, { text: `${list.text}Ship it`, styleRuns: [] })
+  expect(await readSpecMarkdown(graph, node)).toBe('- [ ] Ship it\n')
+})
