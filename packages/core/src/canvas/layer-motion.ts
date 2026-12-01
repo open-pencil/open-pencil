@@ -1,5 +1,8 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import type { MotionTransform } from '@open-pencil/scene-graph/motion'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { RenderOverlays } from '#core/canvas/renderer/types'
@@ -9,20 +12,47 @@ export function heldBackByMotion(node: SceneNode, overlays: RenderOverlays): boo
   return overlays.layerMotion?.get(node.id)?.opacity === 0
 }
 
-/** Moves the canvas to where a presentation draws an animating layer, and gives its opacity. */
+/** A layer as a playing timeline draws it at the moment: with the fields its keyframes change. */
+export function animatedNode(node: SceneNode, overlays: RenderOverlays): SceneNode {
+  const animated = overlays.motion?.get(node.id)
+  return animated ? { ...node, ...animated.fields } : node
+}
+
+/**
+ * Moves the canvas to where a presentation or a playing timeline draws an animating layer,
+ * turned and scaled about its centre, and gives its opacity.
+ */
 export function applyLayerMotion(
   canvas: Canvas,
   node: SceneNode,
   overlays: RenderOverlays
 ): number {
   const motion = overlays.layerMotion?.get(node.id)
-  if (!motion) return node.opacity
-  canvas.translate(motion.x, motion.y)
-  return node.opacity * motion.opacity
+  if (motion) canvas.translate(motion.x, motion.y)
+  const transform = overlays.motion?.get(node.id)?.transform
+  if (transform) canvas.concat(motionMatrix(node, transform))
+  return motion ? node.opacity * motion.opacity : node.opacity
 }
 
-/** How far a presentation moves an animating layer from where it is. */
+/** A motion transform as a matrix in the layer's parent space, placed at the layer's corner. */
+function motionMatrix(node: SceneNode, transform: MotionTransform): Mat3 {
+  const center = Matrix.mapPoint(getNodeLocalMatrix(node, { x: 0, y: 0 }), {
+    x: node.width / 2,
+    y: node.height / 2
+  })
+  return Matrix.multiply(
+    Matrix.translated(transform.x, transform.y),
+    Matrix.rotated((transform.rotation * Math.PI) / 180, center.x, center.y),
+    Matrix.scaled(transform.scaleX, transform.scaleY, center.x, center.y)
+  )
+}
+
+/** How far a presentation or a playing timeline moves an animating layer from where it is. */
 export function layerMotionOffset(node: SceneNode, overlays: RenderOverlays): Vector {
   const motion = overlays.layerMotion?.get(node.id)
-  return motion ? { x: motion.x, y: motion.y } : { x: 0, y: 0 }
+  const transform = overlays.motion?.get(node.id)?.transform
+  return {
+    x: (motion?.x ?? 0) + (transform?.x ?? 0),
+    y: (motion?.y ?? 0) + (transform?.y ?? 0)
+  }
 }

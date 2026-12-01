@@ -1,3 +1,4 @@
+import type { AnimatedLayer } from '@open-pencil/scene-graph/motion'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { SnapGuide } from '@open-pencil/scene-graph/snap'
 
@@ -62,6 +63,11 @@ export interface RenderOverlays {
    * in their parent's coordinates and an opacity the layer's own is multiplied by.
    */
   layerMotion?: ReadonlyMap<string, LayerMotion>
+  /**
+   * Layers a playing timeline animates, by ID: the fields their keyframes change at the moment
+   * drawn, and the move, turn, and scale they have only while animating.
+   */
+  motion?: ReadonlyMap<string, AnimatedLayer>
   hoveredNodeId?: string | null
   /** Draw the pixel grid when zoomed in far enough. */
   showPixelGrid?: boolean

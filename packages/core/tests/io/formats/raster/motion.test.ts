@@ -1,0 +1,63 @@
+import { expect, test } from 'bun:test'
+
+import { SceneGraph } from '@open-pencil/scene-graph'
+import type { KeyframeTrack } from '@open-pencil/scene-graph/motion'
+import { easingPreset } from '@open-pencil/scene-graph/variables'
+
+import { renderNodesToPixels, withHeadlessExport } from '#core/io/formats/raster'
+
+const linear = (from: number, to: number): KeyframeTrack => ({
+  operation: 'SET',
+  keyframes: [
+    { time: 0, value: { type: 'FLOAT', value: from }, easing: easingPreset('LINEAR') },
+    { time: 1, value: { type: 'FLOAT', value: to }, easing: easingPreset('LINEAR') }
+  ]
+})
+
+/** A white 100 × 20 frame whose black 10 × 10 square moves 80 px right and fades in over 1 s. */
+function scene() {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const frame = graph.createNode('FRAME', pageId, {
+    width: 100,
+    height: 20,
+    fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
+  })
+  graph.createNode('RECTANGLE', frame.id, {
+    x: 0,
+    y: 5,
+    width: 10,
+    height: 10,
+    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+    keyframeTracks: { 'motion/translationX': linear(0, 80), opacity: linear(0, 1) }
+  })
+  return { graph, pageId, frameId: frame.id }
+}
+
+/** The red channel at (x, 10) of the frame drawn `time` seconds in, or as it is. */
+async function redAlong(time: number | undefined, xs: number[]): Promise<number[]> {
+  const { graph, pageId, frameId } = scene()
+  const pixels = await withHeadlessExport(async (renderer, ck) =>
+    renderNodesToPixels(ck, renderer, graph, pageId, [frameId], {
+      scale: 1,
+      ...(time !== undefined && { time })
+    })
+  )
+  if (!pixels) throw new Error('Nothing drawn')
+  return xs.map((x) => pixels.data[(10 * pixels.width + x) * 4])
+}
+
+test('an export at a moment draws the layers as their keyframes have them then', async () => {
+  // At the start the square is clear; halfway it is half faded 40 px along; at the end it is
+  // solid black 80 px along.
+  expect(await redAlong(0, [5])).toEqual([255])
+  const [start, middle] = await redAlong(0.5, [5, 45])
+  expect(start).toBe(255)
+  expect(middle).toBeGreaterThan(120)
+  expect(middle).toBeLessThan(136)
+  expect(await redAlong(1, [45, 85])).toEqual([255, 0])
+})
+
+test('an export without a moment draws the layers as they are, unmoved and solid', async () => {
+  expect(await redAlong(undefined, [5, 45])).toEqual([0, 255])
+})

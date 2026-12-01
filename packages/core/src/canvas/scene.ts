@@ -17,7 +17,7 @@ import { beginLayerBlur, blurredContent, endLayerBlur, layerBlurFilter } from '.
 import { renderBooleanOperation } from './boolean'
 import { renderLeafWithEffects } from './effects'
 import { drawVectorMultiStyleFills, paintFills } from './fills/paint'
-import { applyLayerMotion, heldBackByMotion, layerMotionOffset } from './layer-motion'
+import { animatedNode, applyLayerMotion, heldBackByMotion, layerMotionOffset } from './layer-motion'
 import { drawLayoutGrids } from './layout-grids'
 import { renderMaskedChildIds } from './masks'
 import { withNoiseEffects } from './noise/render'
@@ -369,7 +369,10 @@ export function renderNode(
 ): void {
   const found = graph.getNode(nodeId)
   if (!found || !drawsNode(graph, found, overlays)) return
-  const node = stickyPlaceholderNode(graph, found, r.stickyPlaceholder) ?? found
+  const node = animatedNode(
+    stickyPlaceholderNode(graph, found, r.stickyPlaceholder) ?? found,
+    overlays
+  )
   r.drawCounts.nodes++
   const moved = layerMotionOffset(node, overlays) // culled and placed where a presentation draws it
   const absX = parentAbsX + node.x + moved.x

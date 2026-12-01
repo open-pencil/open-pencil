@@ -7,6 +7,7 @@ import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-gr
 import { CORNER_FIELDS } from '@open-pencil/scene-graph/fields'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import { animatedLayersAt } from '@open-pencil/scene-graph/motion'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import {
   createPatternSourceLookup,
@@ -27,6 +28,8 @@ interface NodeRasterOptions {
   colorSpace?: ColorProfile
   /** Crop to the layers' boxes rather than to everything they draw, as Figma can for text. */
   useAbsoluteBounds?: boolean
+  /** Seconds into the layers' timelines: they are drawn as their keyframes have them then. */
+  time?: number
 }
 
 interface RenderOptions extends NodeRasterOptions {
@@ -323,8 +326,16 @@ function nodesRasterTarget(
       canvas.scale(options.scale, options.scale)
       canvas.translate(-bounds.minX, -bounds.minY)
     },
-    colorSpace: options.colorSpace
+    colorSpace: options.colorSpace,
+    ...(options.time !== undefined && {
+      overlays: { motion: motionOf(extracted.graph, nodeIds, options.time) }
+    })
   }
+}
+
+/** The layers under `nodeIds` that animate, as they are drawn `time` seconds in. */
+function motionOf(graph: SceneGraph, nodeIds: readonly string[], time: number) {
+  return new Map(nodeIds.flatMap((id) => [...animatedLayersAt(graph, id, time)]))
 }
 
 /** Draws a page region with `renderer`; `region.ts` gives it a renderer of its own. */
