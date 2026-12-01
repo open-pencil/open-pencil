@@ -1,0 +1,179 @@
+import { shallowRef } from 'vue'
+
+import { importLibraryAssets, type ComponentLibraryRevision } from '@open-pencil/core/library'
+import type { SceneGraph, SharedStyleKind, VariableType } from '@open-pencil/scene-graph'
+import { variableAssetKey } from '@open-pencil/scene-graph/asset-keys'
+import { sharedStyleTypeForKind } from '@open-pencil/scene-graph/shared-styles'
+import type {
+  LibraryAssetSource,
+  LibraryStyleOption,
+  LibraryVariableOption
+} from '@open-pencil/vue/controls/library-assets'
+
+import type { EditorStore } from '@/app/editor/session'
+
+/** A library the document uses, at the revision it uses. */
+export type EnabledLibraryRevision = { libraryId: string; revision: ComponentLibraryRevision }
+
+/** The document a source offers libraries to: its graph and the revisions it uses. */
+export type LibraryAssetTarget = {
+  graph: SceneGraph
+  enabled: readonly EnabledLibraryRevision[]
+  /** Draws the document again once a library style or variable came in. */
+  changed(): void
+}
+
+/**
+ * Of the revisions a read found, those `graph` still uses: a library disabled or moved to another
+ * revision since the read is offered no longer.
+ */
+export function stillEnabledRevisions(
+  graph: SceneGraph,
+  read: readonly EnabledLibraryRevision[]
+): EnabledLibraryRevision[] {
+  return read.filter(({ libraryId, revision }) => {
+    const binding = graph.enabledLibraries.get(libraryId)
+    return binding?.enabled === true && binding.revisionId === revision.manifest.revisionId
+  })
+}
+
+const SEPARATOR = '\u0000'
+
+function optionId(libraryId: string, revisionId: string, sourceId: string): string {
+  return ['library', libraryId, revisionId, sourceId].join(SEPARATOR)
+}
+
+/** The revision and the style or variable ID in it that an option names. */
+function optionSource(
+  id: string,
+  enabled: readonly EnabledLibraryRevision[]
+): { revision: ComponentLibraryRevision; sourceId: string } | null {
+  const [prefix, libraryId, revisionId, sourceId] = id.split(SEPARATOR)
+  if (prefix !== 'library' || !sourceId) return null
+  const match = enabled.find(
+    (item) => item.libraryId === libraryId && item.revision.manifest.revisionId === revisionId
+  )
+  return match ? { revision: match.revision, sourceId } : null
+}
+
+/** Styles of `kind` the document's libraries publish that it does not hold yet. */
+export function libraryStyleOptions(
+  graph: SceneGraph,
+  enabled: readonly EnabledLibraryRevision[],
+  kind: SharedStyleKind
+): LibraryStyleOption[] {
+  const type = sharedStyleTypeForKind(kind)
+  const held = new Set(
+    [...graph.getAllNodes()].flatMap((node) =>
+      node.sharedStyleType !== null && node.librarySource
+        ? [
+            `${node.librarySource.identity.libraryId}${SEPARATOR}${node.librarySource.identity.assetKey}`
+          ]
+        : []
+    )
+  )
+  return enabled.flatMap(({ libraryId, revision }) =>
+    revision.manifest.assets.flatMap((asset) => {
+      if (asset.type !== 'STYLE' || held.has(`${libraryId}${SEPARATOR}${asset.key}`)) return []
+      const layer = revision.graph.getNode(asset.sourceId)
+      if (layer?.sharedStyleType !== type || !layer.source.id) return []
+      return [
+        {
+          id: optionId(libraryId, revision.manifest.revisionId, layer.source.id),
+          libraryName: revision.manifest.name,
+          name: asset.name
+        }
+      ]
+    })
+  )
+}
+
+/** Variables of `types` in collections the document's libraries publish that it does not hold. */
+export function libraryVariableOptions(
+  graph: SceneGraph,
+  enabled: readonly EnabledLibraryRevision[],
+  types: readonly VariableType[]
+): LibraryVariableOption[] {
+  // A copy the file deleted holds nothing any more, so the library offers the variable again.
+  const held = new Set(graph.getLiveVariables().flatMap((item) => item.key ?? []))
+  return enabled.flatMap(({ libraryId, revision }) => {
+    const published = new Set(
+      revision.manifest.assets
+        .filter((asset) => asset.type === 'VARIABLE_COLLECTION')
+        .map((asset) => asset.sourceId)
+    )
+    return revision.graph.getLiveVariables().flatMap((variable) => {
+      if (!types.includes(variable.type) || !published.has(variable.collectionId)) return []
+      if (held.has(variableAssetKey(variable))) return []
+      const color =
+        variable.type === 'COLOR' ? revision.graph.resolveColorVariable(variable.id) : undefined
+      return [
+        {
+          id: optionId(libraryId, revision.manifest.revisionId, variable.id),
+          libraryName: revision.manifest.name,
+          collection: revision.graph.variableCollections.get(variable.collectionId)?.name ?? '',
+          name: variable.name,
+          type: variable.type,
+          ...(color ? { color } : {})
+        }
+      ]
+    })
+  })
+}
+
+/**
+ * What the pickers offer of the document's libraries, for whichever document `target` reads at
+ * the time; none while there is no document.
+ */
+export function createLibraryAssetSource(
+  target: () => LibraryAssetTarget | null
+): LibraryAssetSource {
+  function bringIn(id: string, kind: 'styles' | 'variables'): string | undefined {
+    const current = target()
+    const source = current && optionSource(id, current.enabled)
+    if (!current || !source) return undefined
+    const imported = importLibraryAssets(current.graph, source.revision, {
+      [kind]: [source.sourceId]
+    })
+    current.changed()
+    return imported[kind].get(source.sourceId)
+  }
+  return {
+    styles(kind) {
+      const current = target()
+      return current ? libraryStyleOptions(current.graph, current.enabled, kind) : []
+    },
+    variables(types) {
+      const current = target()
+      return current ? libraryVariableOptions(current.graph, current.enabled, types) : []
+    },
+    importStyle: (id) => bringIn(id, 'styles'),
+    importVariable: (id) => bringIn(id, 'variables')
+  }
+}
+
+/**
+ * The revisions each document uses, as the last read of it found them, and what its pickers
+ * offer of them while it is the active document.
+ */
+export class DocumentLibraryAssets {
+  readonly #read = new WeakMap<EditorStore, EnabledLibraryRevision[]>()
+  /** Changes with `#read`, which pickers follow. */
+  readonly #version = shallowRef(0)
+
+  constructor(private readonly activeEditor: () => EditorStore | null) {}
+
+  readonly source: LibraryAssetSource = createLibraryAssetSource(() => {
+    void this.#version.value
+    const editor = this.activeEditor()
+    const read = editor && this.#read.get(editor)
+    if (!editor || !read) return null
+    const enabled = stillEnabledRevisions(editor.graph, read)
+    return { graph: editor.graph, enabled, changed: () => editor.requestRender() }
+  })
+
+  remember(editor: EditorStore, revisions: EnabledLibraryRevision[]): void {
+    this.#read.set(editor, revisions)
+    this.#version.value++
+  }
+}
