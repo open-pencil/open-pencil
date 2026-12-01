@@ -2,6 +2,7 @@ import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { getPageTexts } from '#tests/helpers/store'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -65,14 +66,8 @@ const WEIGHTED_TEXT_SVG = `<svg viewBox="0 0 220 110" width="220" height="110">
 
 test('pasted SVG text draws Regular below weight 600 and Bold from 600', async () => {
   await editor.canvas.pasteSVG(WEIGHTED_TEXT_SVG, 220, 160)
-  const weights = await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    return [...store.graph.getAllNodes()]
-      .filter((node) => node.type === 'TEXT')
-      .map(({ text, fontWeight }) => [text, fontWeight])
-  })
-  expect(weights).toEqual([
+  const texts = await getPageTexts(editor.page)
+  expect(texts.map(({ text, fontWeight }) => [text, fontWeight])).toEqual([
     ['Medium', 400],
     ['Semi', 700]
   ])
