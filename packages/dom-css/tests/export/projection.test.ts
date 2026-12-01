@@ -191,11 +191,50 @@ describe('DOM projection constraints', () => {
       horizontalConstraint: 'MAX'
     })
     const root = element(sceneNodeToDesignDocument(graph, row.id).children[0])
+    // The row is the badge's containing block, as it is on the canvas.
+    expect(root.inlineStyle?.position).toBe('relative')
     expect(element(root.children[0]).inlineStyle).toMatchObject({
       position: 'absolute',
       right: '8px',
       top: '0px'
     })
+  })
+})
+
+describe('DOM projection strokes', () => {
+  const stroked = (align: 'INSIDE' | 'CENTER' | 'OUTSIDE') => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const card = graph.createNode('FRAME', page.id, {
+      name: 'Card',
+      width: 200,
+      height: 100,
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          weight: 2,
+          opacity: 1,
+          visible: true,
+          align
+        }
+      ]
+    })
+    return element(sceneNodeToDesignDocument(graph, card.id).children[0]).inlineStyle ?? {}
+  }
+
+  test('a stroke outside the edge or on it draws as shadows, which take no room', () => {
+    // A border draws inside the edge and takes room, where the stroke does neither.
+    expect(stroked('OUTSIDE')).toMatchObject({ 'box-shadow': '0 0 0 2px #000000' })
+    expect(stroked('CENTER')).toMatchObject({
+      'box-shadow': 'inset 0 0 0 1px #000000, 0 0 0 1px #000000'
+    })
+    expect(stroked('OUTSIDE').border).toBeUndefined()
+  })
+
+  test('a stroke inside the edge stays a border', () => {
+    expect(stroked('INSIDE')).toMatchObject({ border: '2px solid #000000' })
+    expect(stroked('INSIDE')['box-shadow']).toBeUndefined()
   })
 })
 
@@ -227,6 +266,45 @@ describe('DOM projection sizes', () => {
     expect(title.inlineStyle?.width).toBeUndefined()
     expect(title.inlineStyle?.height).toBeUndefined()
     expect(dot.inlineStyle).toMatchObject({ width: '20px', 'border-radius': '50%' })
+  })
+
+  test('text stretched across its column stretches as a frame does', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const column = graph.createNode('FRAME', page.id, { width: 240, layoutMode: 'VERTICAL' })
+    graph.createNode('TEXT', column.id, {
+      text: 'Card content',
+      width: 240,
+      height: 20,
+      layoutAlignSelf: 'STRETCH',
+      textAutoResize: 'HEIGHT'
+    })
+
+    const root = element(sceneNodeToDesignDocument(graph, column.id).children[0])
+    expect(element(root.children[0]).inlineStyle?.['align-self']).toBe('stretch')
+  })
+
+  test('a layer stretched across a column up to its maximum keeps the column’s alignment', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const column = graph.createNode('FRAME', page.id, {
+      width: 1120,
+      layoutMode: 'VERTICAL',
+      counterAxisAlign: 'CENTER'
+    })
+    graph.createNode('FRAME', column.id, {
+      width: 384,
+      height: 32,
+      layoutAlignSelf: 'STRETCH',
+      maxWidth: 384
+    })
+
+    // CSS puts a stretched item that reaches its maximum at the start, where the canvas centers it.
+    const row = element(
+      element(sceneNodeToDesignDocument(graph, column.id).children[0]).children[0]
+    )
+    expect(row.inlineStyle).toMatchObject({ width: '100%', 'max-width': '384px' })
+    expect(row.inlineStyle?.['align-self']).toBeUndefined()
   })
 
   test('paints every visible fill, the top one first, the lowest colour as the background colour', () => {
