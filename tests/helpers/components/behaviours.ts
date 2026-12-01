@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
+import { solid } from '#tests/helpers/canvas/paints'
 import { propertySection } from '#tests/helpers/properties'
 
 /** The live island a previewing canvas runs for a top-level layer. */
@@ -117,14 +118,12 @@ export async function setSwitchBehaviour(page: Page, setId: string) {
  * the trigger and show the content when open, and an instance of the accordion below it.
  */
 export async function createAccordion(page: Page) {
-  return page.evaluate(() => {
+  const fills = { trigger: [solid(0.9, 0.9, 0.95)], content: [solid(0.2, 0.4, 1)] }
+  return page.evaluate(({ trigger, content }) => {
     const store = window.openPencil?.getStore?.()
     if (!store) throw new Error('OpenPencil store not initialized')
-    const graph = store.graph
+    const { graph } = store
     const pageId = store.state.currentPageId
-    const solid = (r: number, g: number, b: number) => [
-      { type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }
-    ]
     const slot = (propertyId: string) => [{ propertyId, field: 'SLOT_CONTENT' as const }]
     const item = graph.createNode('COMPONENT_SET', pageId, {
       name: 'Question',
@@ -165,7 +164,7 @@ export async function createAccordion(page: Page) {
         name: 'Trigger',
         width: 240,
         height: 28,
-        fills: solid(0.9, 0.9, 0.95),
+        fills: trigger,
         componentPropertyReferences: slot('trigger-slot')
       })
       graph.createNode('FRAME', variant.id, {
@@ -173,7 +172,7 @@ export async function createAccordion(page: Page) {
         width: 240,
         height: 32,
         visible: open === 'On',
-        fills: solid(0.2, 0.4, 1),
+        fills: content,
         componentPropertyReferences: slot('content-slot')
       })
       variants.set(open, variant.id)
@@ -213,5 +212,5 @@ export async function createAccordion(page: Page) {
     const instance = graph.createInstance(accordion.id, pageId, { x: 120, y: 340 })
     if (!instance) throw new Error('Instance not created')
     return { instanceId: instance.id }
-  })
+  }, fills)
 }
