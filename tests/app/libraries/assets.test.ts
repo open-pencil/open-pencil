@@ -90,6 +90,30 @@ describe('library styles and variables for pickers', () => {
     Object.assign(expectDefined(graph.variables.get(id)), { deleted: true })
 
     expect(source.variables(['FLOAT']).map((option) => option.name)).toEqual(['radius'])
+
+    // Brought in again, the same copy comes back, so layers bound to it follow it again.
+    const again = expectDefined(source.variables(['FLOAT'])[0])
+    expect(source.importVariable(again.id)).toBe(id)
+    expect(graph.getLiveVariables().map((variable) => variable.id)).toEqual([id])
+    expect(source.variables(['FLOAT'])).toEqual([])
+  })
+
+  test('brings back a collection the file deleted with the variable it brings', async () => {
+    const graph = new SceneGraph()
+    const { source } = sourceFor(graph, [await library()])
+    const id = expectDefined(
+      source.importVariable(expectDefined(source.variables(['FLOAT'])[0]).id)
+    )
+    const variable = expectDefined(graph.variables.get(id))
+    const collection = expectDefined(graph.variableCollections.get(variable.collectionId))
+
+    Object.assign(collection, { deleted: true })
+    Object.assign(variable, { deleted: true })
+    const again = expectDefined(source.variables(['FLOAT'])[0])
+
+    expect(source.importVariable(again.id)).toBe(id)
+    expect(collection.deleted).toBeUndefined()
+    expect(graph.getLiveVariables().map((item) => item.id)).toEqual([id])
   })
 
   test('offers nothing and brings nothing in without a document', async () => {

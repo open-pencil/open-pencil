@@ -112,6 +112,8 @@ function importCollection(
       return source ? { ...mode, name: source.name, libraryModeId: source.modeId } : mode
     })
   })
+  // Bringing a variable in again brings back the collection the file had deleted.
+  delete copy.deleted
   graph.setDefaultMode(copy.id, paired.get(collection.defaultModeId) ?? copy.defaultModeId)
   return copy
 }
@@ -243,6 +245,8 @@ export function importLibraryResources(
           ])
         )
     })
+    // The library's record has no `deleted`, so a copy the file had deleted is restored here.
+    delete copy.deleted
     if (collection && !collection.variableIds.includes(copy.id))
       collection.variableIds.push(copy.id)
   }
