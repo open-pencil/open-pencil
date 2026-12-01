@@ -120,6 +120,11 @@ function separateImage(graph: SceneGraph, node: SceneNode, mesh: MeshPaint, imag
  * own: the frame follows the mesh and size an edit set. Returns the images drawn.
  */
 export function drawNodeMeshFrames(ck: CanvasKit, graph: SceneGraph, nodeId: string): string[] {
+  // Outside any edit open when it runs, so no edit's undo puts back the frame drawn here.
+  return graph.runOutsideEdits(() => drawFrames(ck, graph, nodeId))
+}
+
+function drawFrames(ck: CanvasKit, graph: SceneGraph, nodeId: string): string[] {
   const start = graph.getNode(nodeId)
   if (!start) return []
   const drawn: string[] = []
