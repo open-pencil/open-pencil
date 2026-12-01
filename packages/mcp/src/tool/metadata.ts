@@ -2,7 +2,7 @@ import type { ToolAnnotations } from '@modelcontextprotocol/server'
 import * as v from 'valibot'
 
 import type { ToolCapability } from '@open-pencil/core/tools'
-import type { DocumentKind } from '@open-pencil/scene-graph'
+import { DOCUMENT_KINDS } from '@open-pencil/scene-graph'
 
 import type { MCPToolScope } from '#mcp/tool/scope'
 
@@ -18,13 +18,6 @@ const TOOL_CAPABILITIES = [
   'settings:read',
   'settings:write'
 ] as const satisfies readonly ToolCapability[]
-
-/** The kinds of document a tool can be for. */
-export const DOCUMENT_KINDS = [
-  'design',
-  'board',
-  'slides'
-] as const satisfies readonly DocumentKind[]
 
 export type ToolEffect = (typeof TOOL_EFFECTS)[number]
 export type ToolAvailability = (typeof TOOL_AVAILABILITIES)[number]

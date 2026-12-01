@@ -1,8 +1,8 @@
 import * as v from 'valibot'
 
-import { DOCUMENT_EXTENSIONS } from '@open-pencil/core/io'
+import { DOCUMENT_EXTENSIONS, documentKindOfFile } from '@open-pencil/core/io'
 import { parseToolArgs } from '@open-pencil/core/tools'
-import type { DocumentKind } from '@open-pencil/scene-graph'
+import { DOCUMENT_KINDS, type DocumentKind } from '@open-pencil/scene-graph'
 
 import {
   resolveAutomationTarget,
@@ -15,7 +15,7 @@ import { documentPathFor } from '@/app/document/io/names'
 import type { EditorStore } from '@/app/editor/active-store'
 import { openBrowserFileFromURL } from '@/app/shell/menu/files'
 import { openFileFromPath } from '@/app/shell/menu/use'
-import { closeTab, createTab, getTabById } from '@/app/tabs'
+import { closeTab, createDocumentTab, getTabById } from '@/app/tabs'
 import { isTauri } from '@/app/tauri/env'
 
 /** Where a browser app reads and writes the paths the file tools name: the MCP server's `/files/`. */
@@ -25,6 +25,10 @@ export interface AutomationFiles {
 }
 
 const saveArgsSchema = v.object({ path: v.optional(v.string()) })
+const createArgsSchema = v.object({
+  path: v.optional(v.string()),
+  kind: v.optional(v.picklist(DOCUMENT_KINDS))
+})
 
 /**
  * Automation always writes a Figma archive. The destination is the path asked for, or else the
@@ -64,6 +68,26 @@ function assertAutomationSaveDestination(
   throw new Error(
     `"${store.state.documentName}" is open from "${current}", which cannot be saved: ` +
       `only .${extension} files can be. Save to "${documentPathFor(current, kind)}" instead.`
+  )
+}
+
+const KIND_NAMES = {
+  design: 'a design',
+  board: 'a board',
+  slides: 'a slide deck'
+} as const satisfies Record<DocumentKind, string>
+
+/**
+ * The kind of document `create_document` makes: the one asked for, or else the one its path saves
+ * as, so `retro.jam` makes a board. A path that saves as another kind is refused before the tab
+ * opens, with the path to retry with.
+ */
+function newDocumentKind(path: string | undefined, kind: DocumentKind | undefined): DocumentKind {
+  const pathKind = path ? documentKindOfFile(path) : undefined
+  if (!path || !kind || pathKind === kind) return kind ?? pathKind ?? 'design'
+  throw new Error(
+    `Cannot create ${KIND_NAMES[kind]} at "${path}": it saves as .${DOCUMENT_EXTENSIONS[kind]}. ` +
+      `Create it at "${documentPathFor(path, kind)}" instead.`
   )
 }
 
@@ -151,8 +175,8 @@ export function createFileHandlers(files?: AutomationFiles) {
 
   // Creating and opening work while the selected tab is Home or a New file tab.
   async function handleNewDocument(args: unknown): Promise<TargetResponse> {
-    const { path } = parseToolArgs('create_document', saveArgsSchema, args)
-    const tab = createTab()
+    const { path, kind } = parseToolArgs('create_document', createArgsSchema, args)
+    const tab = createDocumentTab(newDocumentKind(path, kind))
     if (path) {
       try {
         await saveWithoutPrompt(tab.store, path)

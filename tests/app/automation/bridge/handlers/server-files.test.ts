@@ -122,6 +122,34 @@ describe('file paths in a browser go through the MCP server', () => {
     expect(getTabsSnapshot().map((tab) => tab.id)).toEqual(before)
   })
 
+  test.each([
+    ['/root/retro.jam', 'board'],
+    ['/root/pitch.deck', 'slides'],
+    ['/root/poster.fig', 'design']
+  ] as const)('creating at %s makes a %s and saves it there', async (path, kind) => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'))
+    const response = await settle(requestThroughServer('create_document', { path }))
+
+    expect(String(fetch.mock.calls[0][0])).toBe(`http://mcp.test/files/${path}`)
+    const tab = getTabById(response.target?.documentId ?? '')
+    expect(tab?.store.state.documentKind).toBe(kind)
+  })
+
+  test('a new document is the kind asked for', async () => {
+    const response = await settle(requestThroughServer('create_document', { kind: 'board' }))
+    expect(getTabById(response.target?.documentId ?? '')?.store.state.documentKind).toBe('board')
+  })
+
+  test('a kind its path does not save as is refused, naming the path to use', async () => {
+    const before = getTabsSnapshot().map((tab) => tab.id)
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'))
+    await expect(
+      requestThroughServer('create_document', { path: '/root/pitch.fig', kind: 'slides' })
+    ).rejects.toThrow('Create it at "/root/pitch.deck" instead')
+    expect(fetch).not.toHaveBeenCalled()
+    expect(getTabsSnapshot().map((tab) => tab.id)).toEqual(before)
+  })
+
   test('opening a path fetches it from the server with the token', async () => {
     const bytes = new Uint8Array(await Bun.file(testPath('fixtures', 'slots.fig')).arrayBuffer())
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(bytes))
@@ -151,6 +179,6 @@ describe('file paths in a browser go through the MCP server', () => {
 
     expect(getActiveStore()).toBe(other.store)
     expect(response.target?.documentId).not.toBe(other.id)
-    expect(getTabById(String(response.target?.documentId))?.store.state.documentName).toBe('slots')
+    expect(getTabById(response.target?.documentId ?? '')?.store.state.documentName).toBe('slots')
   })
 })
