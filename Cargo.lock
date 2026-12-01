@@ -3837,7 +3837,6 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-text",
  "parking_lot",
- "read-fonts 0.41.0",
  "reqwest 0.12.28",
  "security-framework",
  "semver",
@@ -3867,7 +3866,6 @@ dependencies = [
  "webkit2gtk-sys",
  "which",
  "windows 0.62.2",
- "write-fonts",
  "zstd",
 ]
 
@@ -8033,19 +8031,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
-]
-
-[[package]]
-name = "write-fonts"
-version = "0.50.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cae90d1d9f6d1d36ef116b0b1e651a6d7c12ba925439d4d06ff9adc94662a3d8"
-dependencies = [
- "font-types",
- "indexmap 2.14.2",
- "kurbo",
- "log",
- "read-fonts 0.41.0",
 ]
 
 [[package]]

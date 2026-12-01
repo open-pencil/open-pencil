@@ -3,7 +3,7 @@
  * the face a document's family and style ask for, whichever host lists the fonts.
  */
 
-import { uniq } from 'es-toolkit'
+import { sortBy, uniq } from 'es-toolkit'
 
 import {
   type FontFamilyStyle,
@@ -14,6 +14,8 @@ import {
   styleSpelling
 } from '@open-pencil/scene-graph/font-style'
 
+import type { HostFontFamily } from '#core/text/font/catalog'
+import type { FamilyFace } from '#core/text/font/faces'
 import {
   fontAxes,
   fontFaceName,
@@ -32,7 +34,14 @@ const NORMAL_WIDTH = 5
 const SELECTION_ITALIC = 1
 const SELECTION_OBLIQUE = 1 << 9
 const HEAD_MAC_STYLE = 44
+const MAC_STYLE_BOLD = 1
 const MAC_STYLE_ITALIC = 1 << 1
+
+/** A named instance of a variable font: its name, and its `wght` value or the face's weight. */
+export interface InstalledInstance {
+  name: string
+  weight: number
+}
 
 /** A face an installed font draws, by the names and traits its font gives it. */
 export interface InstalledFaceTraits {
@@ -45,7 +54,7 @@ export interface InstalledFaceTraits {
    */
   listed: FontFamilyStyle | null
   /** A variable font's named instances, each a face of its own. */
-  instances: string[]
+  instances: InstalledInstance[]
   /** The weight the font's `OS/2` table gives, so Hiragino Sans' `W3` is 300. */
   weight: number
   italic: boolean
@@ -77,12 +86,18 @@ export function describeInstalledFace(data: ArrayBuffer): InstalledFaceTraits | 
   const selection = uint16At(os2, OS2_SELECTION, 0)
   const macStyle = uint16At(fontTableView(data, 'head'), HEAD_MAC_STYLE, 0)
   const weightAxis = fontAxes(data)?.find((axis) => axis.tag === 'wght')
+  // A font without an `OS/2` table, as old Mac fonts such as Courier are, gives its weight only
+  // by `head`'s bold bit, which is how the platform's font lists read it.
+  const weight = uint16At(os2, OS2_WEIGHT, (macStyle & MAC_STYLE_BOLD) !== 0 ? 700 : 400)
   return {
     family: names.family,
     style: names.style,
     listed: legacy && legacy.family !== names.family ? legacy : null,
-    instances: namedInstances(data).map((instance) => instance.name),
-    weight: uint16At(os2, OS2_WEIGHT, 400),
+    instances: namedInstances(data).map((instance) => ({
+      name: instance.name,
+      weight: instance.variations.find(({ axis }) => axis === 'wght')?.value ?? weight
+    })),
+    weight,
     italic:
       (selection & (SELECTION_ITALIC | SELECTION_OBLIQUE)) !== 0 ||
       (macStyle & MAC_STYLE_ITALIC) !== 0,
@@ -98,7 +113,7 @@ function namedWeight(weight: number): number {
 }
 
 function ownNames(face: InstalledFaceTraits): string[] {
-  return [face.style, ...face.instances]
+  return [face.style, ...face.instances.map((instance) => instance.name)]
 }
 
 function listedNames(face: InstalledFaceTraits): string[] {
@@ -199,4 +214,49 @@ export function hasOnlyUndrawableFaces(
     return [...own, ...listed]
   })
   return listed.length > 0 && listed.every((face) => !face.drawable)
+}
+
+/**
+ * The faces an installed face lists, by its font's names: each named instance of a variable
+ * font at its weight, and the face's own style unless an instance has its name. An instance
+ * is italic when the face is or its name says so.
+ */
+export function installedFaceStyles(face: InstalledFaceTraits): FamilyFace[] {
+  const styles: FamilyFace[] = face.instances.map((instance) => ({
+    style: instance.name,
+    weight: instance.weight,
+    italic: face.italic || parseFontStyle(instance.name).italic
+  }))
+  const own = styleSpelling(face.style)
+  if (!styles.some((listed) => styleSpelling(listed.style) === own)) {
+    styles.push({ style: face.style, weight: face.weight, italic: face.italic })
+  }
+  return styles
+}
+
+/**
+ * The families installed faces list for the font picker, by the family each font names,
+ * sorted, with each style and slant once: an upright and an italic file may each name an
+ * instance "Bold". Families whose name starts with a dot are the platform's own (macOS'
+ * `.SF NS`) and are left out, as the platform's font menus leave them out.
+ */
+export function installedFamilies(faces: readonly InstalledFaceTraits[]): HostFontFamily[] {
+  const families = new Map<string, { family: string; faces: FamilyFace[] }>()
+  for (const face of faces) {
+    if (face.family.startsWith('.')) continue
+    const key = styleSpelling(face.family)
+    let family = families.get(key)
+    if (!family) {
+      family = { family: face.family, faces: [] }
+      families.set(key, family)
+    }
+    for (const style of installedFaceStyles(face)) {
+      const listed = family.faces.some(
+        (other) =>
+          styleSpelling(other.style) === styleSpelling(style.style) && other.italic === style.italic
+      )
+      if (!listed) family.faces.push(style)
+    }
+  }
+  return sortBy([...families.values()], [(family) => family.family])
 }
