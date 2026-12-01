@@ -110,6 +110,35 @@ describe('a spec draws its Markdown as one layer per block', () => {
     expect(layers[1].id).toBe(one.id)
   })
 
+  test('a block put before the others leaves their layers as they were', async () => {
+    const { graph, node } = await spec('One\n\nTwo\n')
+    const [one, two] = graph.getChildren(node.id)
+    await renderSpecMarkdown(graph, node.id, 'Zero\n\nOne\n\nTwo\n')
+    const layers = graph.getChildren(node.id)
+    expect(layers.map((layer) => layer.text)).toEqual(['Zero', 'One', 'Two'])
+    expect(layers.slice(1).map((layer) => layer.id)).toEqual([one.id, two.id])
+  })
+
+  test('an indented code block keeps its indent while another block is edited', async () => {
+    const markdown = 'Intro.\n\n    const a = 1\n'
+    const { graph, node } = await spec(markdown)
+    expect(kinds(graph, node)).toEqual([
+      ['TEXT', 'paragraph'],
+      ['FRAME', 'code']
+    ])
+    graph.updateNode(graph.getChildren(node.id)[0].id, { text: 'Edited.', styleRuns: [] })
+    expect(await readSpecMarkdown(graph, node)).toBe('Edited.\n\n    const a = 1\n')
+  })
+
+  test('overlapping renders of one spec draw the last Markdown', async () => {
+    const { graph, node } = await spec('One\n')
+    await Promise.all([
+      renderSpecMarkdown(graph, node.id, 'A\n\nB\n'),
+      renderSpecMarkdown(graph, node.id, 'C\n')
+    ])
+    expect(graph.getChildren(node.id).map((layer) => layer.text)).toEqual(['C'])
+  })
+
   test('an ::instance block is an instance of the component it names', async () => {
     const graph = makeSceneGraph()
     await renderTree(graph, Component({ name: 'Badge', w: 40, h: 20, children: Rectangle({}) }))

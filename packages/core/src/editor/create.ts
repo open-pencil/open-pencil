@@ -58,7 +58,7 @@ import { createPenResumeActions } from './shapes/pen/resume'
 import { createShapeWithTextActions } from './shapes/with-text'
 import { createEditorSignals } from './signals'
 import { createSlideActions } from './slides'
-import { createSpecActions } from './specs'
+import { createSpecActions, createSpecMarkdownRecorder } from './specs'
 import { createDefaultEditorState } from './state'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
@@ -232,6 +232,7 @@ export function createEditor(options?: EditorOptions) {
   const icons = createIconActions(ctx)
   const stickies = createStickyActions(ctx, nodes)
   const specs = createSpecActions(ctx)
+  createSpecMarkdownRecorder(ctx)
   const shapesWithText = createShapeWithTextActions(ctx, nodes)
   const figJamText = createFigJamTextActions(ctx, nodes, { ...stickies, ...shapesWithText })
   const figJamColors = createFigJamColorActions(ctx, nodes)

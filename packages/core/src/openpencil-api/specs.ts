@@ -1,4 +1,5 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { slotScope } from '@open-pencil/scene-graph/slots'
 
 import { layoutAuthoredNodes } from '#core/layout'
 import {
@@ -40,6 +41,12 @@ export async function createSpec(
 ): Promise<SceneNode> {
   const parent = options.parent ? nodeOf(graph, options.parent) : graph.getNode(pageId)
   if (!parent) throw new Error(`No page ${pageId}`)
+  // An instance's or a generated frame's layers come from its template; nothing is added to them.
+  const scope = slotScope(graph, parent.id)
+  if (scope.kind === 'locked')
+    throw new Error(
+      `${parent.name} takes no layers of its own; place the spec beside ${scope.owner.name}`
+    )
   const spec = createSpecNode(graph, parent.id, {
     x: options.x ?? 0,
     y: options.y ?? 0,

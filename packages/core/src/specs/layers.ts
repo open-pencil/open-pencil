@@ -1,5 +1,6 @@
 import type { ElementNode } from 'comark/core'
-import { isEqual } from 'es-toolkit'
+import { diffArrays } from 'diff'
+import { isEqual, pick } from 'es-toolkit'
 
 import { Instance } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -10,11 +11,13 @@ import {
 } from '@open-pencil/scene-graph/generated'
 import {
   joinSpecBlocks,
+  MAX_SPEC_SOURCE_LENGTH,
   readSpecBlock,
   specBlockLayers,
   withSpecBlock,
   type SpecBlock
 } from '@open-pencil/scene-graph/specs'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { renderTree } from '#core/design-jsx/renderer'
 
@@ -155,43 +158,102 @@ export function appendSpecBlock(
   return layer ? marked(graph, layer, block) : null
 }
 
-function sameBlock(a: SpecBlock | null, b: SpecBlock): boolean {
-  return a !== null && a.kind === b.kind && a.source === b.source
+/** What tells a block apart for matching layers to blocks: its kind and its Markdown. */
+function blockKey(block: SpecBlock | null, layer: SceneNode): string {
+  return block ? `${block.kind}\n${block.source}` : `layer\n${layer.id}`
+}
+
+/** A layer that was a block now gone, which a changed block of the same kind may take over. */
+function takeOver(
+  graph: SceneGraph,
+  removed: SceneNode[],
+  block: ParsedSpecBlock
+): SceneNode | null {
+  if (!block.node || !SPEC_PROSE_KINDS.has(block.kind)) return null
+  const index = removed.findIndex(
+    (layer) => layer.type === 'TEXT' && readSpecBlock(layer)?.kind === block.kind
+  )
+  if (index === -1) return null
+  const [layer] = removed.splice(index, 1)
+  graph.updateNode(layer.id, proseFields(block.node))
+  return marked(graph, layer, block)
 }
 
 /**
- * Draws a spec's Markdown as its sublayers, one per block. A block that has not changed keeps
- * its layer, and a prose block that has keeps its text layer with new words, so layers keep
+ * Draws parsed blocks as a spec's sublayers, one per block. Blocks are matched to the layers that
+ * drew them by an array diff, so a block that did not change keeps its layer wherever it moved,
+ * and a changed prose block takes over the text layer of the block it replaced, so layers keep
  * their IDs as the Markdown is edited.
  */
-export async function renderSpecMarkdown(
+export async function drawSpecBlocks(
+  graph: SceneGraph,
+  specId: string,
+  blocks: readonly ParsedSpecBlock[]
+): Promise<void> {
+  const spec = graph.getNode(specId)
+  if (spec?.type !== 'SPEC') return
+  const layers = graph.getChildren(spec.id)
+  const changes = diffArrays(
+    layers.map((layer) => blockKey(readSpecBlock(layer), layer)),
+    blocks.map((block) => blockKey(block, spec))
+  )
+  const order: SceneNode[] = []
+  const removed: SceneNode[] = []
+  let oldIndex = 0
+  let newIndex = 0
+  for (const change of changes) {
+    if (change.removed) {
+      appendAll(removed, layers.slice(oldIndex, oldIndex + change.count))
+      oldIndex += change.count
+      continue
+    }
+    for (let step = 0; step < change.count; step++) {
+      const block = blocks[newIndex++]
+      if (!change.added) {
+        order.push(layers[oldIndex++])
+        continue
+      }
+      order.push(takeOver(graph, removed, block) ?? (await createBlockLayer(graph, spec, block)))
+    }
+  }
+  for (const layer of removed) graph.deleteNode(layer.id)
+  for (const [index, layer] of order.entries()) {
+    if (graph.getChildren(spec.id).at(index)?.id !== layer.id)
+      graph.insertChildAt(layer.id, spec.id, index)
+  }
+}
+
+/** The renders of each spec still running, so the next starts once the last has finished. */
+const rendering = new WeakMap<SceneGraph, Map<string, Promise<void>>>()
+
+/**
+ * Draws a spec's Markdown as its sublayers (`drawSpecBlocks`). Renders of one spec run one after
+ * another, as each reads the layers the last one left.
+ */
+export function renderSpecMarkdown(
   graph: SceneGraph,
   specId: string,
   markdown: string
 ): Promise<void> {
-  const blocks = await parseSpecBlocks(markdown)
-  const spec = graph.getNode(specId)
-  if (spec?.type !== 'SPEC') return
-  const layers = graph.getChildren(spec.id)
-  for (const [index, block] of blocks.entries()) {
-    const current = layers.at(index)
-    const drawn = current ? readSpecBlock(current) : null
-    if (current && sameBlock(drawn, block)) continue
-    if (
-      block.node &&
-      current?.type === 'TEXT' &&
-      drawn?.kind === block.kind &&
-      SPEC_PROSE_KINDS.has(block.kind)
-    ) {
-      graph.updateNode(current.id, proseFields(block.node))
-      marked(graph, current, block)
-      continue
-    }
-    const layer = await createBlockLayer(graph, spec, block)
-    graph.insertChildAt(layer.id, spec.id, index)
-    if (current) graph.deleteNode(current.id)
+  if (markdown.length > MAX_SPEC_SOURCE_LENGTH)
+    return Promise.reject(
+      new Error(`A spec's Markdown is at most ${MAX_SPEC_SOURCE_LENGTH} characters`)
+    )
+  let renders = rendering.get(graph)
+  if (!renders) {
+    renders = new Map()
+    rendering.set(graph, renders)
   }
-  for (const extra of graph.getChildren(spec.id).slice(blocks.length)) graph.deleteNode(extra.id)
+  const previous = renders.get(specId) ?? Promise.resolve()
+  const next = previous
+    .catch(() => undefined)
+    .then(async () => drawSpecBlocks(graph, specId, await parseSpecBlocks(markdown)))
+  renders.set(specId, next)
+  const forget = () => {
+    if (renders.get(specId) === next) renders.delete(specId)
+  }
+  void next.finally(forget).catch(() => undefined)
+  return next
 }
 
 /** The text a block's layer is typed into: the layer itself, or a code frame's text. */
@@ -201,6 +263,15 @@ function typedText(graph: SceneGraph, layer: SceneNode): SceneNode | undefined {
 }
 
 const TEXT_FIELDS = ['text', 'styleRuns', 'textParagraphs'] as const
+
+/** The words and styles a block's layer shows, to tell whether they changed; null for none. */
+export function specBlockText(
+  graph: SceneGraph,
+  layer: SceneNode
+): Pick<SceneNode, (typeof TEXT_FIELDS)[number]> | null {
+  const text = typedText(graph, layer)
+  return text ? pick(text, TEXT_FIELDS) : null
+}
 
 function drawsAs(text: SceneNode, fields: Partial<SceneNode>): boolean {
   return TEXT_FIELDS.every((field) => isEqual(text[field], fields[field]))
@@ -268,6 +339,7 @@ export function specBlockOf(
 /** The block's layer with its recorded Markdown replaced, once its text was typed into. */
 export function recordBlockMarkdown(graph: SceneGraph, layer: SceneNode, source: string): void {
   const block = readSpecBlock(layer)
-  if (!block || block.source === source) return
+  // A block over the limit would not read back; it keeps the Markdown it had.
+  if (!block || block.source === source || source.length > MAX_SPEC_SOURCE_LENGTH) return
   graph.updateNode(layer.id, { pluginData: withSpecBlock(layer, { ...block, source }) })
 }

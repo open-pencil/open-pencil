@@ -87,14 +87,16 @@ export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock
   const starts = tokens.flatMap((token) =>
     token.level === 0 && token.nesting !== -1 && token.map ? [token.map[0]] : []
   )
+  // Blank lines around a block go, but its first line keeps its indent, as indented code needs.
   const sources = starts
     .map((from, order) =>
       lines
         .slice(from, starts[order + 1] ?? lines.length)
         .join('\n')
-        .trim()
+        .replace(/^(?:[ \t]*\n)+/, '')
+        .trimEnd()
     )
-    .filter((source) => source !== '')
+    .filter((source) => source.trim() !== '')
   return Promise.all(sources.map((source) => parseSpecBlock(source)))
 }
 

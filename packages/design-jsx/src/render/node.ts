@@ -362,7 +362,13 @@ async function renderSpecElement<Artwork>(
   if (!element) throw new Error('<Spec> is not defined')
   const spec = renderOwnLayerElement(graph, tree, parentId, element, context)
   const { markdown } = readElementProps(specPropsSchema, tree.props)
-  await services.spec(graph, spec.id, markdown ?? '')
+  try {
+    await services.spec(graph, spec.id, markdown ?? '')
+  } catch (error) {
+    // A failed render leaves no layers behind, as one whose binding fails.
+    graph.deleteNode(spec.id)
+    throw error
+  }
   return spec
 }
 

@@ -1,42 +1,66 @@
-import type { SceneNode } from '@open-pencil/scene-graph'
+import { isEqual } from 'es-toolkit'
+
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
+import { layerEditRefusal } from '#core/editor/read-only'
 import type { EditorContext } from '#core/editor/types'
 import { pushCreatedSubtreesUndo } from '#core/editor/undo'
+import { resolveEditorProfile } from '#core/editor/views'
 import {
   appendSpecBlock,
   blockLayerMarkdown,
   createSpecNode,
   recordBlockMarkdown,
   renderSpecMarkdown,
-  specBlockOf
+  specBlockOf,
+  specBlockText
 } from '#core/specs'
 
-import { recordEdit, recordEditAsync } from './history/edit'
+import { recordEditAsync } from './history/edit'
 
 /** The heading a new spec starts with, selected so typing replaces it. */
 const NEW_SPEC_TITLE = 'Untitled'
 
+/** The text fields a block's Markdown is written from. */
+const TEXT_FIELDS: ReadonlySet<string> = new Set(['text', 'styleRuns', 'textParagraphs'])
+
 /**
- * Records the Markdown of the spec block `textId` is in once Comark has written it from the text
- * just typed, in the step of that typing. Comark writes Markdown asynchronously; a step that has
- * moved on by then, as after an undo, keeps the block as it is, whose Markdown readers then
- * write from its text themselves.
+ * Keeps the Markdown each spec block records in step with its text, for readers that cannot wait
+ * for Comark, such as design JSX export and the clipboard. Whenever a block's text changes, by
+ * typing, undo and redo, a script, or a collaborator, Comark writes the block's Markdown again and
+ * the block records it. The record is derived from the text, so it is written outside every edit
+ * and takes no undo step of its own: undo restores a text with the Markdown it had.
  */
-export function recordSpecTextEdit(ctx: EditorContext, textId: string): void {
-  const text = ctx.graph.getNode(textId)
-  const found = text && specBlockOf(ctx.graph, text)
-  if (!found) return
-  const step = ctx.undo.peekUndo()
-  const { layer } = found
-  const record = async () => {
-    const source = await blockLayerMarkdown(ctx.graph, layer)
-    if (!step || !ctx.graph.getNode(layer.id)) return
-    recordEdit(ctx, { label: 'Edit text', joinStep: step }, () =>
-      recordBlockMarkdown(ctx.graph, layer, source)
-    )
+export function createSpecMarkdownRecorder(ctx: EditorContext) {
+  const pending = new Set<string>()
+
+  async function record(layerId: string) {
+    const graph = ctx.graph
+    const layer = graph.getNode(layerId)
+    if (!layer) return
+    const text = specBlockText(graph, layer)
+    const source = await blockLayerMarkdown(graph, layer)
+    const current = graph.getNode(layerId)
+    // A text changed again meanwhile was scheduled again, and that pass records it.
+    if (ctx.graph !== graph || !current || !isEqual(specBlockText(graph, current), text)) return
+    graph.runOutsideEdits(() => recordBlockMarkdown(graph, current, source))
   }
-  void record()
+
+  function flush() {
+    const ids = [...pending]
+    pending.clear()
+    for (const id of ids) void record(id)
+  }
+
+  ctx.onEditorEvent('node:updated', (id, changes) => {
+    if (!Object.keys(changes).some((key) => TEXT_FIELDS.has(key))) return
+    const node = ctx.graph.getNode(id)
+    const found = node && specBlockOf(ctx.graph, node)
+    if (!found) return
+    if (pending.size === 0) queueMicrotask(flush)
+    pending.add(found.layer.id)
+  })
 }
 
 /** Spec commands: placing a new spec and replacing its Markdown. */
@@ -66,11 +90,23 @@ export function createSpecActions(ctx: EditorContext) {
     return { spec, title }
   }
 
+  /**
+   * Refuses an edit that resumed after the document became read-only or was replaced while it
+   * waited for Comark; thrown inside the edit, it rolls back what it drew.
+   */
+  function assertStillEditable(graph: SceneGraph) {
+    if (ctx.graph !== graph) throw new Error('The document is no longer open')
+    const refused = layerEditRefusal(resolveEditorProfile(ctx.state))
+    if (refused) throw refused
+  }
+
   /** Replaces the spec `id`'s Markdown and redraws its blocks, as one undo step. */
   async function setSpecMarkdown(id: string, markdown: string): Promise<void> {
-    if (ctx.graph.getNode(id)?.type !== 'SPEC') return
+    const graph = ctx.graph
+    if (graph.getNode(id)?.type !== 'SPEC') return
     await recordEditAsync(ctx, { label: 'Edit spec' }, async () => {
-      await renderSpecMarkdown(ctx.graph, id, markdown)
+      await renderSpecMarkdown(graph, id, markdown)
+      assertStillEditable(graph)
       ctx.runLayoutForNode(id)
     })
     ctx.requestRender()
@@ -90,12 +126,14 @@ export function createSpecActions(ctx: EditorContext) {
       ctx,
       { label: 'Place spec', restoresSelection: true },
       async () => {
-        const created = createSpecNode(ctx.graph, parentId, {
+        const graph = ctx.graph
+        const created = createSpecNode(graph, parentId, {
           x: Math.round(position.x),
           y: Math.round(position.y),
           ...(name ? { name } : {})
         })
-        await renderSpecMarkdown(ctx.graph, created.id, markdown)
+        await renderSpecMarkdown(graph, created.id, markdown)
+        assertStillEditable(graph)
         ctx.runLayoutForNode(created.id)
         ctx.setSelectedIds(new Set([created.id]))
         return created

@@ -5,11 +5,13 @@ export { SPEC_PROSE_KINDS } from './blocks'
 export {
   appendSpecBlock,
   blockLayerMarkdown,
+  drawSpecBlocks,
   readSpecMarkdown,
   recordBlockMarkdown,
   recordedSpecMarkdown,
   renderSpecMarkdown,
-  specBlockOf
+  specBlockOf,
+  specBlockText
 } from './layers'
 export {
   parseSpecBlock,

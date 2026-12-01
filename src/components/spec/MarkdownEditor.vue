@@ -8,7 +8,7 @@ import { withoutMenuKeys } from '@/components/code-editor/keys'
 import { useCodeMirror } from '@/components/code-editor/useCodeMirror'
 import { codeEditorTheme } from '@/theme/code/editor'
 
-/** A spec's Markdown as plain text, wrapped to the editor's width. */
+/** A spec's Markdown as plain text, wrapped to the editor's width, left to right in any language. */
 const { label } = defineProps<{ label: string }>()
 const markdown = defineModel<string>({ required: true })
 
@@ -31,5 +31,5 @@ useCodeMirror(host, {
 </script>
 
 <template>
-  <div ref="host" class="h-96 min-h-0 overflow-hidden rounded border border-border" />
+  <div ref="host" dir="ltr" class="h-96 min-h-0 overflow-hidden rounded border border-border" />
 </template>

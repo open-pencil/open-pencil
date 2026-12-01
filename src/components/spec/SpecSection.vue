@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useClipboard } from '@vueuse/core'
 import { computed, ref } from 'vue'
 
 import { readSpecMarkdown } from '@open-pencil/core/specs'
@@ -8,6 +7,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
 import { AppDialogCancel, AppFormDialog } from '@/components/ui/dialog'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
@@ -19,34 +19,35 @@ const { nodeId } = defineProps<{ nodeId: string }>()
 const store = useEditorStore()
 const panels = useMessages('panels')
 const common = useMessages('common')
-/** The spec's Markdown now: each block's as written, or as Comark writes it from typed text. */
-async function currentMarkdown(): Promise<string> {
-  const node = store.graph.getNode(nodeId)
+/** A spec's Markdown now: each block's as written, or as Comark writes it from typed text. */
+async function markdownOf(id: string): Promise<string> {
+  const node = store.graph.getNode(id)
   return node ? readSpecMarkdown(store.graph, node) : ''
 }
 
 const editing = ref(false)
+/** The spec the open dialog edits, which Save writes to whatever is selected meanwhile. */
+const editedId = ref<string | null>(null)
 const opened = ref('')
 const draft = ref('')
 const saving = ref(false)
 const error = ref<string | null>(null)
-const { copy } = useClipboard({ legacy: true })
 
 async function edit() {
-  opened.value = await currentMarkdown()
+  const id = nodeId
+  opened.value = await markdownOf(id)
+  editedId.value = id
   draft.value = opened.value
   error.value = null
   editing.value = true
 }
 
-async function copyMarkdown() {
-  await copy(await currentMarkdown())
-}
-
 async function save() {
+  const id = editedId.value
+  if (!id) return
   saving.value = true
   try {
-    await store.setSpecMarkdown(nodeId, draft.value)
+    await store.setSpecMarkdown(id, draft.value)
     editing.value = false
   } catch (reason) {
     error.value = errorMessage(reason)
@@ -64,9 +65,12 @@ const unchanged = computed(() => draft.value === opened.value)
       <AppButton size="sm" variant="outline" data-test-id="spec-edit-markdown" @click="edit">
         {{ panels.specEditMarkdown }}
       </AppButton>
-      <AppButton size="sm" variant="ghost" @click="copyMarkdown">
-        {{ panels.specCopyMarkdown }}
-      </AppButton>
+      <AppCopyButton
+        variant="ghost"
+        :value="() => markdownOf(nodeId)"
+        :label="panels.specCopyMarkdown"
+        :copied-label="common.copied"
+      />
       <AppButton
         size="sm"
         variant="ghost"

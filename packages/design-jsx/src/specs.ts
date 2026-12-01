@@ -29,13 +29,17 @@ export function renderSpecNode(
 }
 
 /**
- * A spec's own props as `<Spec>` writes them, after its name and position: its width and the
- * Markdown its blocks recorded.
+ * A spec's own props as `<Spec>` writes them, after its name and position: its width and its
+ * Markdown, `markdown` where the exporter read it, otherwise what its blocks recorded.
  */
-export function specProps(graph: SceneGraph, node: SceneNode): Array<[string, unknown]> {
+export function specProps(
+  graph: SceneGraph,
+  node: SceneNode,
+  markdown?: string
+): Array<[string, unknown]> {
   const props: Array<[string, unknown]> = []
   if (node.width !== SPEC_WIDTH) props.push(['w', node.width])
-  const markdown = joinSpecBlocks(specBlockLayers(graph, node).map(({ block }) => block))
-  props.push(['markdown', markdown])
+  const recorded = () => joinSpecBlocks(specBlockLayers(graph, node).map(({ block }) => block))
+  props.push(['markdown', markdown ?? recorded()])
   return props
 }

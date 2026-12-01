@@ -16,7 +16,6 @@ import { prepareTextFonts } from '#core/text/prepare'
 
 import { applyBoundTextEdit } from './components/authoring/text-edit'
 import { fitEmptyLabelToPlaceholder } from './connectors/label-edit'
-import { recordSpecTextEdit } from './specs'
 import { applyGeneratedTextNameEdit } from './text/name'
 import { pathTextEditChanges } from './text/path-edit'
 import {
@@ -277,8 +276,6 @@ export function createTextActions(ctx: EditorContext) {
         applyGeneratedTextNameEdit(ctx, result.nodeId, after.text)
       }
     })
-    // A spec's block records the Markdown Comark writes from its text, in this step.
-    recordSpecTextEdit(ctx, result.nodeId)
   }
 
   function commitTextEdit() {

@@ -8,6 +8,7 @@ import {
 } from '@open-pencil/scene-graph/generated'
 
 import type { CanvasLabelKind } from '#vue/canvas/labels/edit'
+import { canvasToLocalPoint } from '#vue/shared/input/geometry'
 import type { DragState } from '#vue/shared/input/types'
 
 type GetCoords = (e: MouseEvent) => { cx: number; cy: number }
@@ -48,9 +49,8 @@ export function createTextEditInput(options: TextEditInputOptions) {
       editor.commitTextEdit()
       return false
     }
-    const abs = editor.graph.getAbsolutePosition(editNode.id)
-    const localX = cx - abs.x
-    const localY = cy - abs.y
+    // The click in the text's own space, which its layout and a rotated text's lines use.
+    const { lx: localX, ly: localY } = canvasToLocalPoint(cx, cy, editNode.id, editor)
     if (localX < 0 || localY < 0 || localX > editNode.width || localY > editNode.height) {
       editor.commitTextEdit()
       const hit = hitTestLayer(cx, cy, true)
@@ -94,8 +94,8 @@ export function createTextEditInput(options: TextEditInputOptions) {
     if (editor.state.editingTextId !== hit.id) return
     const textEd = editor.textEditor
     if (textEd) {
-      const abs = editor.graph.getAbsolutePosition(hit.id)
-      if (selection === 'caret') textEd.setCursorAt(cx - abs.x, cy - abs.y, false)
+      const { lx, ly } = canvasToLocalPoint(cx, cy, hit.id, editor)
+      if (selection === 'caret') textEd.setCursorAt(lx, ly, false)
       else textEd.selectAll()
       editor.textSelectionChanged()
     }
@@ -118,8 +118,8 @@ export function createTextEditInput(options: TextEditInputOptions) {
     if (editor.state.editingTextId !== body.id) return
     const textEd = editor.textEditor
     if (generatedFrameKind(frame)?.textSelection === 'caret') {
-      const abs = editor.graph.getAbsolutePosition(body.id)
-      textEd?.setCursorAt(cx - abs.x, cy - abs.y, false)
+      const { lx, ly } = canvasToLocalPoint(cx, cy, body.id, editor)
+      textEd?.setCursorAt(lx, ly, false)
     } else {
       textEd?.selectAll()
     }

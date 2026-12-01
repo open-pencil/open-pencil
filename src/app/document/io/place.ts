@@ -19,6 +19,9 @@ import {
 import { toast } from '@/app/shell/ui'
 import { showsDocument } from '@/app/tabs'
 
+/** The space between specs placed together from several Markdown files. */
+const PLACED_SPEC_GAP = 40
+
 /**
  * Places files on the current page at `point`: images and SVG as the canvas places them, HTML
  * pages as their layers, laid out as HTML import lays them out, as pasting HTML does, and
@@ -43,11 +46,20 @@ export async function placeFiles(
       reportFailure(page.name, error)
     }
   }
-  // Markdown becomes a spec, its top-left at the point, named after its file.
+  // Markdown becomes a spec named after its file, the first with its top-left at the point and
+  // each next one to the right of the last, so they don't cover each other.
+  let x = point.x
   for (const file of files.filter((candidate) => isMarkdownFile(candidate.name))) {
     try {
       const name = file.name.replace(/\.(md|markdown)$/i, '')
-      await editor.placeSpecMarkdown(editor.state.currentPageId, point, await file.text(), name)
+      const at = { x, y: point.y }
+      const spec = await editor.placeSpecMarkdown(
+        editor.state.currentPageId,
+        at,
+        await file.text(),
+        name
+      )
+      x += spec.width + PLACED_SPEC_GAP
     } catch (error) {
       reportFailure(file.name, error)
     }

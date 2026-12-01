@@ -269,9 +269,10 @@ export const markdownFormat: IOFormatAdapter<'md'> = {
     if (!page) throw new Error('A new document has no page')
     const title = input.name?.replace(/\.(md|markdown)$/i, '')
     if (title) graph.updateNode(page.id, { name: title })
-    const { createSpecNode, renderSpecMarkdown } = await import('#core/specs')
-    const spec = createSpecNode(graph, page.id, title ? { name: title } : {})
-    await renderSpecMarkdown(graph, spec.id, new TextDecoder().decode(input.data))
+    // Drawn, its fonts prepared, and laid out, as a script's spec is.
+    const { createSpec } = await import('#core/openpencil-api/specs')
+    const spec = await createSpec(graph, page.id, new TextDecoder().decode(input.data))
+    if (title) graph.updateNode(spec.id, { name: title })
     return { graph, sourceFormat: 'md' }
   },
   async exportContent(request): Promise<ExportResult> {

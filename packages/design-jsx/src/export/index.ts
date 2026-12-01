@@ -94,9 +94,16 @@ function textNamedName(node: SceneNode): JSXProp[] {
  * The layers whose elements take props of their own rather than the layer props: every generated
  * frame, whose sublayers its element writes as props and text.
  */
+/** What an own element reads from the export around it. */
+interface OwnElementScope {
+  connectors?: ConnectorExportScope
+  /** Each spec's Markdown by its ID, where the exporter read it fresh. */
+  specMarkdown?: ReadonlyMap<string, string>
+}
+
 const OWN_ELEMENTS: Record<
   GeneratedFrameType,
-  (graph: SceneGraph, node: SceneNode, scope?: ConnectorExportScope) => OwnElement
+  (graph: SceneGraph, node: SceneNode, scope: OwnElementScope) => OwnElement
 > = {
   STICKY: (graph, node) => ({
     props: [
@@ -117,17 +124,20 @@ const OWN_ELEMENTS: Record<
     textLayer: shapeWithTextLabel(graph, node)
   }),
   // A spec writes its Markdown, which its blocks are drawn from.
-  SPEC: (graph, node) => ({
+  SPEC: (graph, node, scope) => ({
     props: [
       ...(node.name === 'Spec' ? [] : [['name', node.name] satisfies JSXProp]),
       ...positionProps(node, graph),
-      ...specProps(graph, node).map(([key, value]): JSXProp => [key, plainValue(value)]),
+      ...specProps(graph, node, scope.specMarkdown?.get(node.id)).map(([key, value]): JSXProp => [
+        key,
+        plainValue(value)
+      ]),
       ...presenceProps(node)
     ],
     textLayer: null
   }),
   CONNECTOR: (graph, node, scope) => ({
-    props: connectorProps(graph, node, scope).map(([key, value]): JSXProp => [
+    props: connectorProps(graph, node, scope.connectors).map(([key, value]): JSXProp => [
       key,
       plainValue(value)
     ]),
@@ -139,7 +149,7 @@ const OWN_ELEMENTS: Record<
 function ownElement(
   graph: SceneGraph,
   node: SceneNode,
-  scope?: ConnectorExportScope
+  scope: OwnElementScope = {}
 ): OwnElement | undefined {
   if (!isGeneratedFrame(node)) return undefined
   const own = OWN_ELEMENTS[node.type](graph, node, scope)
@@ -180,6 +190,7 @@ function frameProps(
  */
 interface ExportScope {
   connectors: ConnectorExportScope
+  specMarkdown?: ReadonlyMap<string, string>
   refs: ReadonlyMap<string, string | null>
   variables: VariableExport
   reference: ComponentReference
@@ -281,7 +292,10 @@ function nodeToJSX(
   const tag = reka.tags.get(node.id) ?? layerTag(node, instance)
   if (!tag) return []
   layerIds?.push(node.id)
-  const own = ownElement(graph, node, scope.connectors)
+  const own = ownElement(graph, node, {
+    connectors: scope.connectors,
+    specMarkdown: scope.specMarkdown
+  })
   if (own) {
     const { children, inline } = ownChildren(own, depth)
     // Its label's `<Span>`s and `<Paragraph>`s are elements of no layer, as a text's are.
@@ -441,6 +455,11 @@ export interface JSXExportOptions {
    * those layers keeps. Unset writes every level.
    */
   maxDepth?: number
+  /**
+   * Each spec's Markdown by its ID, read by an exporter that could wait for it. A spec left out
+   * writes the Markdown its blocks recorded, which follows typing a moment later.
+   */
+  specMarkdown?: ReadonlyMap<string, string>
 }
 
 export function sceneNodeToJSX(
@@ -488,7 +507,14 @@ export function selectionToJSXWithLayers(
             holding: new Set([...whole].flatMap((id) => ancestorIds(graph, id))),
             kept: []
           }
-    const scope = { connectors: connectorScope, refs, variables, reference, outline }
+    const scope = {
+      connectors: connectorScope,
+      specMarkdown: options.specMarkdown,
+      refs,
+      variables,
+      reference,
+      outline
+    }
     const roots = compact(
       nodeIds.map((id) => {
         const node = graph.getNode(id)

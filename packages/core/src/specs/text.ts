@@ -3,17 +3,13 @@ import type { ElementNode, Node } from 'comark/core'
 import type {
   CharacterStyleOverride,
   SceneNode,
-  StyleRun,
   TextParagraphStyle
 } from '@open-pencil/scene-graph'
 import { SPEC_CODE_FONT_FAMILY } from '@open-pencil/scene-graph/generated'
-import {
-  appendStyleRun,
-  MAX_LIST_INDENTATION,
-  PLAIN_PARAGRAPH,
-  trimParagraphStyles
-} from '@open-pencil/scene-graph/text'
+import { MAX_LIST_INDENTATION, PLAIN_PARAGRAPH } from '@open-pencil/scene-graph/text'
 import { appendAll } from '@open-pencil/std/arrays'
+
+import { paragraphsText, type Paragraph, type Segment } from '#core/text/markdown'
 
 import { childrenOf, isElement } from './parse'
 
@@ -27,16 +23,6 @@ export type SpecTextBase = Pick<SceneNode, 'fontFamily' | 'fontWeight' | 'italic
 
 /** The text of a whole text layer, with its own style. */
 export type SpecTextLayer = SpecText & SpecTextBase
-
-interface Segment {
-  text: string
-  style: Style
-}
-
-interface Paragraph {
-  segments: Segment[]
-  style: TextParagraphStyle
-}
 
 const BOLD = 700
 /** The weight from which characters read as bold. */
@@ -182,22 +168,7 @@ function ownStyle(style: Style, base: SpecTextBase): Style {
  * and lists as paragraphs.
  */
 export function blockText(node: ElementNode, base: SpecTextBase): SpecText {
-  const paragraphs = blocks(node)
-  const runs: StyleRun[] = []
-  let text = ''
-  for (const [index, paragraph] of paragraphs.entries()) {
-    // A newline takes the style of the character before it, as in Figma.
-    const segments =
-      index < paragraphs.length - 1
-        ? [...paragraph.segments, { text: '\n', style: paragraph.segments.at(-1)?.style ?? {} }]
-        : paragraph.segments
-    for (const segment of segments) {
-      appendStyleRun(runs, text.length, segment.text.length, ownStyle(segment.style, base))
-      text += segment.text
-    }
-  }
-  const styles = paragraphs.map((paragraph) => ({ ...paragraph.style }))
-  return { text, styleRuns: runs, textParagraphs: trimParagraphStyles(styles, styles.length) }
+  return paragraphsText(blocks(node), (style) => ownStyle(style, base))
 }
 
 /** How a stretch of characters is marked up, relative to its text's own style. */
