@@ -30,7 +30,7 @@ const INLINE: &[&str] = &[
     "strokeJoin",
 ];
 
-/// A listed value's payload past this many bytes is boxed, so one large type does not widen all.
+/// A listed value's payload past this many bytes is shared, so one large type does not widen all.
 const LISTED_INLINE_BYTES: usize = 24;
 
 /// The record's own methods, which no field's accessor may share a name with.
@@ -71,8 +71,10 @@ struct Entry<'d> {
     /// The field's type as the record would hold it, a message boxed.
     ty: String,
     inline: bool,
-    /// A listed value whose payload is boxed.
-    boxed: bool,
+    /// A listed value kept behind an `Arc`: one that owns memory, or is too large to list inline.
+    /// Copying a record then shares these with the original, and a value read once for a
+    /// component is freed once however many instances take it.
+    shared: bool,
 }
 
 /// About how many bytes a field's value takes in place, to decide what a listed value boxes.
@@ -124,7 +126,11 @@ fn entries<'d>(
                 variant: ident(&pascal(&snake(&field.name))),
                 ty: types.of(field),
                 inline,
-                boxed: !inline && bytes_of(field, &by_name) > LISTED_INLINE_BYTES,
+                shared: !inline
+                    && (field.is_array
+                        || field.ty.as_deref() == Some("string")
+                        || types.of(field).starts_with("Box<")
+                        || bytes_of(field, &by_name) > LISTED_INLINE_BYTES),
             }
         })
         .collect();
@@ -152,8 +158,8 @@ fn entries<'d>(
     Ok(all)
 }
 
-/// A field's `x`, `x_mut`, `set_x`, and `take_x`. A caller sees a message without its box and a
-/// number or flag by value.
+/// A field's `x`, `x_mut`, `set_x`, and `take_x`. A caller sees a message without its box or
+/// `Arc` and a number or flag by value; `x_mut` copies a shared value another record holds.
 fn accessors(entry: &Entry) -> TokenStream {
     let Entry {
         member,
@@ -161,29 +167,37 @@ fn accessors(entry: &Entry) -> TokenStream {
         variant,
         ty,
         inline,
-        boxed,
+        shared,
         field,
         ..
     } = entry;
     let message = ty.starts_with("Box<");
     let value = parse_type(if message { &ty[4..ty.len() - 1] } else { ty });
-    let stored = message || *boxed;
+    let stored = message || *shared;
     let kiwi = field.ty.as_deref().unwrap_or_default();
     let copied = !field.is_array && primitive_bytes(kiwi).is_some() && kiwi != "string";
     let shown = stored.then(|| quote! { .map(|value| &**value) });
-    let shown_mut = stored.then(|| quote! { .map(|value| &mut **value) });
+    let shown_mut = if *shared {
+        Some(quote! { .map(Arc::make_mut) })
+    } else {
+        stored.then(|| quote! { .map(|value| &mut **value) })
+    };
     let read = if copied {
         quote! { Option<#value> }
     } else {
         quote! { Option<&#value> }
     };
     let copy = copied.then(|| quote! { .copied() });
-    let wrap = if stored {
+    let wrap = if *shared {
+        quote! { Arc::new(value) }
+    } else if stored {
         quote! { Box::new(value) }
     } else {
         quote! { value }
     };
-    let unwrap = if stored {
+    let unwrap = if *shared {
+        quote! { Arc::unwrap_or_clone(value) }
+    } else if stored {
         quote! { *value }
     } else {
         quote! { value }
@@ -233,11 +247,19 @@ pub fn node_change(
 
     let listed_variants: Vec<_> = listed.iter().map(|entry| &entry.variant).collect();
     let listed_payloads = listed.iter().map(|entry| {
-        let ty = parse_type(&entry.ty);
-        if entry.boxed {
-            quote! { Box<#ty> }
+        let ty = parse_type(unboxed(&entry.ty));
+        if entry.shared {
+            quote! { Arc<#ty> }
         } else {
             ty
+        }
+    });
+    // A shared value serializes as the value it shares.
+    let listed_shown = listed.iter().map(|entry| {
+        if entry.shared {
+            quote! { &**value }
+        } else {
+            quote! { value }
         }
     });
     let listed_names: Vec<&str> = listed
@@ -262,9 +284,9 @@ pub fn node_change(
         if entry.inline {
             return quote! { #kiwi => node.#member = map.next_value()?, };
         }
-        let ty = parse_type(&entry.ty);
-        let value = if entry.boxed {
-            quote! { Box::new(value) }
+        let ty = parse_type(unboxed(&entry.ty));
+        let value = if entry.shared {
+            quote! { Arc::new(value) }
         } else {
             quote! { value }
         };
@@ -326,6 +348,14 @@ pub fn node_change(
 
             fn sparse(&self, field: NodeField) -> Option<&NodeValue> {
                 self.find(field).ok().map(|at| &self.sparse[at])
+            }
+
+            /// The fields the record sets: its inline fields, then the listed ones by field.
+            pub fn fields(&self) -> impl Iterator<Item = NodeField> + '_ {
+                [ #( self.#inline_members.is_some().then_some(NodeField::#inline_variants), )* ]
+                    .into_iter()
+                    .flatten()
+                    .chain(self.sparse.iter().map(NodeValue::field))
             }
 
             /// The values the record sets outside its inline fields, by field.
@@ -417,7 +447,7 @@ pub fn node_change(
                 #( if let Some(value) = &self.#inline_members { map.serialize_entry(#inline_names, value)?; } )*
                 for value in &self.sparse {
                     match value {
-                        #( NodeValue::#listed_variants(value) => map.serialize_entry(#listed_names, value)?, )*
+                        #( NodeValue::#listed_variants(value) => map.serialize_entry(#listed_names, #listed_shown)?, )*
                     }
                 }
                 map.end()
@@ -464,4 +494,11 @@ pub fn node_change(
             }
         }
     })
+}
+
+/// A message's type without the box a record would keep it in.
+fn unboxed(ty: &str) -> &str {
+    ty.strip_prefix("Box<")
+        .and_then(|inner| inner.strip_suffix('>'))
+        .unwrap_or(ty)
 }
