@@ -193,5 +193,33 @@ export const SHOTS: Record<string, Shot> = {
       await settle(page)
       return menuPicture(page)
     }
+  },
+  presenter: {
+    window: WINDOW,
+    async take(page) {
+      const ids = await openDeck(page)
+      await show(page, ids[1])
+      await select(page, [ids[1]])
+      await page.getByTestId('slides-present').click()
+      const [presenter] = await Promise.all([
+        page.context().waitForEvent('page'),
+        page.getByTestId('slides-present-notes').click()
+      ])
+      await presenter.setViewportSize(WINDOW)
+      await presenter.getByTestId('presenter-current').waitFor()
+      // The agenda's first point comes in.
+      await presenter.keyboard.press('ArrowRight')
+      // Every slide's picture arrives, one at a time, after the window opens.
+      await presenter.waitForFunction((count) => {
+        const images = [...document.images]
+        return (
+          images.length >= count &&
+          images.every((image) => image.complete && image.naturalWidth > 0)
+        )
+      }, DECK.flat().length)
+      await presenter.mouse.move(0, 0)
+      await settle(presenter)
+      return windowPicture(presenter)
+    }
   }
 }

@@ -88,6 +88,8 @@ The deck fills the screen, and skipped slides are left out. Buttons, switches, a
 
 ### The Presenter's Window
 
+<GuideImage name="slides/presenter" alt="The presenter's window: the agenda slide, the next slide, the agenda's speaker notes, and every slide along the bottom" />
+
 The presenter's window shows the slide on screen, the next one, your notes for this slide, and which step of its animations has played. Along the top are the slide number, a clock, and a timer, which **Restart timer** sets back to zero, and along the bottom every slide, to jump to any of them.
 
 The same keys work in it, and so do the arrows under the slide. Make the notes larger or smaller with the buttons beside them. In the desktop app the presenter's window is a window of its own; in the browser it opens in a new window, which the browser may ask you to allow.
