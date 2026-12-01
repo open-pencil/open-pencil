@@ -364,6 +364,7 @@
   },
   "overrides": {
     "@codemirror/view": "6.43.9",
+    "cross-spawn": "7.1.2",
     "protobufjs": "7.5.5",
     "websocket-driver": "0.7.5"
   },
