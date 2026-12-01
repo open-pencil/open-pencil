@@ -4,7 +4,14 @@ import { distinctPixels, encode } from '#core-tests/helpers/adjusted-images'
 import { createEditorWithRenderer, disposeFlattenEditors } from '#core-tests/helpers/flatten'
 import { mapValues } from 'es-toolkit'
 
-import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Editor } from '@open-pencil/core'
+import type {
+  Fill,
+  SceneGraph,
+  SceneNode,
+  VectorNetwork,
+  VectorRegion
+} from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { invertGradientTransform } from '@open-pencil/scene-graph/gradient'
 import { computeImageHash, imageFillMatrix } from '@open-pencil/scene-graph/images'
@@ -222,4 +229,81 @@ describe('flatten keeps paint placement', () => {
       expect(vector?.fills).toEqual(fills)
     })
   }
+})
+
+function solid(r: number, g: number, b: number): Fill {
+  return { type: 'SOLID', color: { r, g, b, a: 1 }, opacity: 1, visible: true }
+}
+
+const RED = solid(1, 0, 0)
+const BLUE = solid(0, 0, 1)
+
+function regionLeft(network: VectorNetwork, region: VectorRegion): number {
+  return region.loops.flat().reduce((left, index) => {
+    const { start, end } = network.segments[index]
+    return Math.min(left, network.vertices[start].x, network.vertices[end].x)
+  }, Infinity)
+}
+
+function regionsLeftToRight(vector: SceneNode): VectorRegion[] {
+  const network = expectDefined(vector.vectorNetwork, 'vector network')
+  return network.regions.toSorted((a, b) => regionLeft(network, a) - regionLeft(network, b))
+}
+
+function flattenSelection(editor: Editor, ids: string[]): SceneNode {
+  editor.select(ids)
+  editor.flattenSelected()
+  return expectDefined(editor.graph.getNode([...editor.state.selectedIds][0]), 'vector')
+}
+
+async function sideBySide(left: Fill[], right: Fill[]) {
+  const { editor } = await createEditorWithRenderer()
+  const pageId = editor.state.currentPageId
+  const rects = [left, right].map((fills, index) =>
+    editor.graph.createNode('RECTANGLE', pageId, {
+      x: index * SIDE,
+      width: SIDE,
+      height: SIDE,
+      fills
+    })
+  )
+  const before = rects.map((rect) => ({ ...rect, fills: rect.fills.map((fill) => ({ ...fill })) }))
+  const once = flattenSelection(
+    editor,
+    rects.map((rect) => rect.id)
+  )
+  const onceSnapshot = structuredClone({ fills: once.fills, network: once.vectorNetwork })
+  const twice = flattenSelection(editor, [once.id])
+  return { before, onceSnapshot, twice }
+}
+
+describe('flattening a vector again', () => {
+  test('keeps each region in its own fills', async () => {
+    const { twice } = await sideBySide([RED], [BLUE])
+    expect(regionsLeftToRight(twice).map((region) => region.fills)).toEqual([[RED], [BLUE]])
+  })
+
+  test('keeps each region of one gradient where it drew on the page', async () => {
+    const { before, twice } = await sideBySide([LINEAR], [LINEAR])
+    const regions = regionsLeftToRight(twice)
+    expect(regions).toHaveLength(2)
+    for (const [index, region] of regions.entries()) {
+      const fill = expectDefined(region.fills?.[0], 'region fill')
+      expectSamePoints(
+        gradientOnPage(fill, twice),
+        gradientOnPage(before[index].fills[0], before[index])
+      )
+    }
+  })
+
+  test('takes a vector without region fills whole, in its layer fills', async () => {
+    const { onceSnapshot, twice } = await sideBySide([RED], [RED])
+    expect(onceSnapshot.network?.regions).toHaveLength(2)
+    expect(onceSnapshot.network?.regions.some((region) => region.fills)).toBe(false)
+    const network = expectDefined(twice.vectorNetwork, 'vector network')
+    expect(twice.fills).toEqual([RED])
+    expect(network.regions).toHaveLength(1)
+    expect(network.regions[0].fills).toBeUndefined()
+    expect([twice.width, twice.height]).toEqual([2 * SIDE, SIDE])
+  })
 })

@@ -12,7 +12,7 @@ import { copyEffects, copyFills, copyStrokes } from '@open-pencil/scene-graph/co
 import { isGradientFill } from '@open-pencil/scene-graph/gradient'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
-import { mergeVectorNetworks } from '@open-pencil/scene-graph/vector-network'
+import { hasRegionFills, mergeVectorNetworks } from '@open-pencil/scene-graph/vector-network'
 
 import { canContainFlattenableChildren, flattenSourcePath, placedPath } from './boolean'
 import { pathBounds, pathToNetwork } from './paths/network'
@@ -75,9 +75,25 @@ function inDrawOrder(graph: SceneGraph, nodes: SceneNode[]): SceneNode[] {
   return nodes.toSorted((a, b) => parent.childIds.indexOf(a.id) - parent.childIds.indexOf(b.id))
 }
 
+function regionPieces(renderer: SkiaRenderer, node: SceneNode): PaintedPath[] | null {
+  const network = node.type === 'VECTOR' ? node.vectorNetwork : null
+  if (!network || !hasRegionFills(network)) {
+    return null
+  }
+  const paths = renderer.getVectorPaths(node)
+  if (!paths) {
+    return null
+  }
+  return paths.map((path, index) => ({
+    path: path.copy(),
+    fills: network.regions.at(index)?.fills ?? node.fills
+  }))
+}
+
 /**
  * The parts Flatten takes a shape as: text glyph by glyph, each in the fills of its character,
- * with its underlines and strikethroughs; anything else whole, in its fills.
+ * with its underlines and strikethroughs; a vector region by region when its regions fill apart;
+ * anything else whole, in its fills.
  */
 function flattenPieces(
   renderer: SkiaRenderer,
@@ -85,6 +101,10 @@ function flattenPieces(
   node: SceneNode
 ): PaintedPath[] | null {
   if (node.type === 'TEXT') return textOutlinePieces(renderer, node)
+  const regions = regionPieces(renderer, node)
+  if (regions) {
+    return regions
+  }
   const path = flattenSourcePath(renderer, node, graph)
   return path ? [{ path, fills: node.fills }] : null
 }
