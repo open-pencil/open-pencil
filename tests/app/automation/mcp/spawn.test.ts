@@ -339,6 +339,18 @@ describe('Tauri MCP spawning', () => {
     expect(getAutomationStartupFailure()).toEqual({ code: 'port-in-use', detail: '7600' })
   })
 
+  test('points back at the Settings port once a launch on another one fails', async () => {
+    installDesktop('MacIntel', 'Macintosh')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 404 }))
+    await mockHost({
+      onStart: ({ emit }) => queueMicrotask(() => emit({ type: 'close', code: 1, signal: null })),
+      otherwise: desktopLaunch({ ...DESKTOP_TOKENS, port: 7700 })
+    })
+
+    expect(await spawnMCPIfNeeded({ earlyExitMs: 5, healthPollMs: 5 })).toBeNull()
+    expect(getMCPServerURL()).toBe('http://127.0.0.1:7600/mcp')
+  })
+
   test('does not blame the port for a taken socket', async () => {
     installDesktop('MacIntel', 'Macintosh')
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 404 }))
