@@ -9,12 +9,16 @@ import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 /** How far a layer may land from where the kit drew it, in pixels. */
 const TOLERANCE = 1
 
-/** A layer as the comparison sees it: where it is in its variant, its color, and its text. */
-interface Seen {
+/** Where a layer is in its variant. */
+interface Box {
   x: number
   y: number
   width: number
   height: number
+}
+
+/** A layer as the comparison sees it: where it shows in its variant, its color, and its text. */
+interface Seen extends Box {
   color: string | null
   /** Its opacity with its ancestors' in the variant, as it draws. */
   opacity: number
@@ -38,26 +42,40 @@ function colorOf(node: SceneNode): string | null {
   return `#${channel(r)}${channel(g)}${channel(b)}@${Math.round(alpha(fill) * 100)}`
 }
 
-/** The variant's visible layers in drawing order, each placed relative to the variant. */
+/** The part of a box a clip leaves showing, none where it shows nothing. */
+function clipped(box: Box, clip: Box | null): Box {
+  if (!clip) return box
+  const x = Math.max(box.x, clip.x)
+  const y = Math.max(box.y, clip.y)
+  const width = Math.max(0, Math.min(box.x + box.width, clip.x + clip.width) - x)
+  const height = Math.max(0, Math.min(box.y + box.height, clip.y + clip.height) - y)
+  return width > 0 && height > 0 ? { x, y, width, height } : { ...box, width: 0, height: 0 }
+}
+
+/**
+ * The variant's visible layers in drawing order, each placed relative to the variant where the
+ * layers that clip it leave it showing: a progress bar's indicator drawn full width and moved
+ * out of its track shows as one as wide as its value.
+ */
 function seenLayers(graph: SceneGraph, root: SceneNode): Seen[] {
   const origin = graph.getAbsolutePosition(root.id)
   const seen: Seen[] = []
-  const visit = (node: SceneNode, inherited: number) => {
+  const visit = (node: SceneNode, inherited: number, clip: Box | null) => {
     if (!node.visible) return
     const opacity = inherited * node.opacity
     const at = graph.getAbsolutePosition(node.id)
+    const own = { x: at.x - origin.x, y: at.y - origin.y, width: node.width, height: node.height }
+    const shown = clipped(own, clip)
     seen.push({
-      x: at.x - origin.x,
-      y: at.y - origin.y,
-      width: node.width,
-      height: node.height,
+      ...shown,
       color: colorOf(node),
       opacity: Math.round(opacity * 100) / 100,
       text: node.type === 'TEXT' ? node.text : null
     })
-    for (const child of graph.getChildren(node.id)) visit(child, opacity)
+    const inner = node.clipsContent ? shown : clip
+    for (const child of graph.getChildren(node.id)) visit(child, opacity, inner)
   }
-  visit(root, 1)
+  visit(root, 1, null)
   return seen
 }
 

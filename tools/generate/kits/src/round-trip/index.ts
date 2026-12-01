@@ -125,6 +125,8 @@ export async function roundTrip(kit: KitDefinition, graph: SceneGraph): Promise<
   })
   const cssText = `${await compileKitStylesheet(tripKit, tripSources, html)}\n${tokens}`
   const { graph: drawn } = await readHTMLDocument(html, {
+    // Hides the parts Radix keeps closed, as another tab's panel, as the kit's own import does.
+    components: true,
     cssText,
     baseURL: pathToFileURL(`${dirname(sources.stylesheet)}/`).href
   })

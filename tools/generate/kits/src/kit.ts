@@ -103,6 +103,8 @@ export interface KitMarks {
     properties: Readonly<Record<string, string>>,
     options?: { state?: KitState; behaviour?: KitBehaviour; element?: string }
   ) => VariantProps
+  /** Props for an element whose text is the component's text property `name`. */
+  text: (name: string) => Record<string, string>
 }
 
 /** Where a kit's sources are once installed, as its own CLI or package manager lays them out. */
@@ -174,8 +176,10 @@ export function createKitMarks(attributes: {
   behaviour: string
   instance: string
   variant: string
+  text: string
 }): KitMarks {
   return {
+    text: (name) => ({ [attributes.text]: name }),
     instance: (of, variant) => ({
       [attributes.instance]: of,
       ...(variant ? { [attributes.variant]: variantName(variant) } : {})

@@ -155,6 +155,20 @@ function keepClosedParts(container: Element, hidden: string): void {
   }
 }
 
+/**
+ * Draws each slider thumb where Radix places it, without the span Radix wraps it in to do so: a
+ * component generated from the design renders through Radix, which wraps the thumb again.
+ */
+function unwrapSliderThumbs(container: Element): void {
+  for (const thumb of container.querySelectorAll('[role=slider]')) {
+    const wrapper = thumb.parentElement
+    if (!(thumb instanceof HTMLElement) || !(wrapper instanceof HTMLElement)) continue
+    if (wrapper.childElementCount !== 1 || wrapper.style.position !== 'absolute') continue
+    thumb.style.cssText = `${wrapper.style.cssText};${thumb.style.cssText}`
+    wrapper.replaceWith(thumb)
+  }
+}
+
 /** The attributes the markup is marked with once mounted: its instances', and a hidden layer's. */
 export type MountAttributes = InstanceAttributes & { hidden: string }
 
@@ -187,6 +201,7 @@ export async function mountedMarkup(
   while (loading.size > 0) await act(async () => Promise.all(loading))
   keepClosedParts(container, attributes.hidden)
   placeOpenOverlays(container)
+  unwrapSliderThumbs(container)
   resolveVariants(container, attributes)
   const html = container.innerHTML
   await act(async () => root.unmount())
