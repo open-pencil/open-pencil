@@ -60,3 +60,12 @@ regexes = [
   '''componentKey''',
   '''"fileKey"'''
 ]
+
+[[allowlists]]
+description = "Figma's hosted motion preset keys are public library identifiers"
+regexTarget = "line"
+paths = [
+  '''packages/fig/src/node-change/motion/presets/write\.ts''',
+  '''packages/core/tests/io/formats/fig/roundtrip/motion-presets\.test\.ts'''
+]
+regexes = ['''key: .[0-9a-f]{40}.''']
