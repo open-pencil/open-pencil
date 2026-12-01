@@ -184,6 +184,13 @@ describe('a spec draws its Markdown as one layer per block', () => {
     expect(readSpecBlock(instance)?.kind).toBe('instance')
   })
 
+  test('an ::instance block reads its `:name` bindings as JSON values', async () => {
+    const graph = makeSceneGraph()
+    await renderTree(graph, Component({ name: 'Badge', w: 40, h: 20, children: Rectangle({}) }))
+    const { node } = await spec('::instance{component="Badge" :w="80"}\n::\n', graph)
+    expect(graph.getChildren(node.id)[0].width).toBe(80)
+  })
+
   test('an ::instance block naming no component shows its Markdown', async () => {
     const { graph, node } = await spec('::instance{component="Missing"}\n::\n')
     const [layer] = graph.getChildren(node.id)

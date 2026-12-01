@@ -1,4 +1,5 @@
 import type { ElementNode } from 'comark/core'
+import { resolveAttributes } from 'comark/utils'
 import { diffArrays } from 'diff'
 import { isEqual, pick } from 'es-toolkit'
 
@@ -22,13 +23,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 import { renderTree } from '#core/design-jsx/renderer'
 
 import { proseFields, SPEC_PROSE_KINDS } from './blocks'
-import {
-  blockMarkdown,
-  elementAttributes,
-  parseSpecBlock,
-  parseSpecBlocks,
-  type ParsedSpecBlock
-} from './parse'
+import { blockMarkdown, parseSpecBlock, parseSpecBlocks, type ParsedSpecBlock } from './parse'
 import { codeBlock, codeBlockText, textBlock } from './text'
 
 const BLOCK_NAMES: Readonly<Record<SpecBlock['kind'], string>> = {
@@ -66,6 +61,14 @@ function rawLayer(graph: SceneGraph, spec: SceneNode, block: SpecBlock): SceneNo
   return textLayer(graph, spec, spec.id, 'raw', { text: block.source })
 }
 
+/** Data a component's `:name` bindings could read; a spec has none, so they take JSON values. */
+const NO_RENDER_DATA = { frontmatter: {}, meta: {}, data: {}, props: {} }
+
+/** An instance block's props, its `:name` bindings read as JSON as Comark's renderers read them. */
+function componentProps(node: ElementNode): Record<string, unknown> {
+  return resolveAttributes(node[1], NO_RENDER_DATA, { parseJson: true })
+}
+
 /**
  * The layer that draws an instance block: an instance rendered as design JSX's `<Instance>`
  * from the block's attributes, or the block's Markdown when no component matches them.
@@ -77,7 +80,7 @@ async function instanceLayer(
 ): Promise<SceneNode> {
   if (!block.node) return rawLayer(graph, spec, block)
   try {
-    const result = await renderTree(graph, Instance(elementAttributes(block.node)), {
+    const result = await renderTree(graph, Instance(componentProps(block.node)), {
       parentId: spec.id,
       deferLayout: true
     })

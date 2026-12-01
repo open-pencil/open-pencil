@@ -4,7 +4,6 @@ import attributes from 'comark/plugins/attributes'
 import components from 'comark/plugins/components'
 import taskList from 'comark/plugins/task-list'
 import { renderMarkdown } from 'comark/render'
-import * as v from 'valibot'
 
 import type { SpecBlock, SpecBlockKind } from '@open-pencil/scene-graph/specs'
 
@@ -113,25 +112,6 @@ export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock
 export async function parseSpecBlock(source: string): Promise<ParsedSpecBlock> {
   const node = await parseBlock(source)
   return { kind: blockKind(node), source, node }
-}
-
-const jsonSchema = v.pipe(v.string(), v.parseJson())
-
-/**
- * An element's attributes, with `:name` ones read as JSON values, as Comark passes them to
- * components.
- */
-export function elementAttributes(node: ElementNode): Record<string, unknown> {
-  const attributes: Record<string, unknown> = {}
-  for (const [name, value] of Object.entries(node[1])) {
-    if (name.startsWith(':') && typeof value === 'string') {
-      const parsed = v.safeParse(jsonSchema, value)
-      attributes[name.slice(1)] = parsed.success ? parsed.output : value
-    } else {
-      attributes[name] = value
-    }
-  }
-  return attributes
 }
 
 /** A block's Markdown, written by Comark from its tree. */
