@@ -12,7 +12,11 @@ import {
   withBehaviour
 } from '@open-pencil/scene-graph/behaviours'
 import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
-import { withEffectBindingsShifted } from '@open-pencil/scene-graph/variables'
+import {
+  effectBindingField,
+  effectBindingTarget,
+  withEffectBindingsShifted
+} from '@open-pencil/scene-graph/variables'
 
 import { writtenEffectIndices } from '../export/paints'
 
@@ -73,7 +77,8 @@ function matchChildren(
 
 /**
  * `rendered` with the effects of `existing` that JSX does not write, such as a Figma shader, kept
- * at their places, and the variables of the effects after each one place later.
+ * at their places with their own variables, and the variables of the effects after each one place
+ * later.
  */
 function withUnwrittenEffects(existing: SceneNode, rendered: SceneNode): SceneNode {
   const written = writtenEffectIndices(existing)
@@ -85,6 +90,11 @@ function withUnwrittenEffects(existing: SceneNode, rendered: SceneNode): SceneNo
     const at = Math.min(index, effects.length)
     effects.splice(at, 0, structuredClone(effect))
     boundVariables = withEffectBindingsShifted(boundVariables, at)
+    for (const [field, variable] of Object.entries(existing.boundVariables)) {
+      const target = effectBindingTarget(field)
+      if (target?.index === index)
+        boundVariables = { ...boundVariables, [effectBindingField(at, target.property)]: variable }
+    }
   }
   return { ...rendered, effects, boundVariables }
 }

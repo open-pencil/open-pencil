@@ -261,4 +261,24 @@ describe('effects JSX does not write', () => {
     expect(node?.effects).toEqual([{ ...shadow, radius: 12 }, figmaShader, blur])
     expect(node?.boundVariables).toEqual({ 'effects/2/radius': radius.id })
   })
+
+  test('keep their own variables', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const collection = graph.createCollection('Tokens')
+    const radius = graph.createVariable('Radius', 'FLOAT', collection.id, 4)
+    const before = graph.createNode('RECTANGLE', page, {
+      name: 'Card',
+      effects: [shadow, figmaShader]
+    })
+    graph.bindVariable(before.id, 'effects/1/radius', radius.id)
+    const after = graph.createNode('RECTANGLE', page, {
+      name: 'Card',
+      effects: [{ ...shadow, radius: 12 }]
+    })
+
+    reconcileRenderedLayers(graph, [before.id], [after.id])
+
+    expect(graph.getNode(before.id)?.boundVariables).toEqual({ 'effects/1/radius': radius.id })
+  })
 })
