@@ -1,1 +1,1 @@
-- Layers that fill a resized component instance from a `.fig` file no longer shift when they use Center, Right or Bottom constraints (#2376).
+- Layers with a locked aspect ratio in a resized component instance from a `.fig` file keep their proportions and position (#2376).
