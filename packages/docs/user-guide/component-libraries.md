@@ -53,6 +53,6 @@ On Cloud, a library is a file of the workspace. Publishing it saves the file, ad
 
 ### Community Libraries
 
-Libraries published by the OpenPencil Cloud gallery, such as **shadcn/ui**, show under **Community** in **Browse libraries**, whichever source you choose and without signing in. Any file can turn them on, place their components, and take their updates as the gallery publishes new versions. They can't be published from your files. Each library's gallery page shows its license and credits the projects it is made from; shadcn/ui comes under the MIT License, and its file's cover credits shadcn/ui, Radix Primitives, Lucide, and Geist.
+Libraries published by the OpenPencil Cloud gallery, such as **shadcn/ui**, show under **Community** in **Browse libraries**, whichever source you choose and without signing in. Any file can turn them on, place their components, and take their updates as the gallery publishes new versions. They can't be published from your files. Each library shows its license beside its asset count, and its gallery page credits the projects it is made from; shadcn/ui comes under the MIT License, and its file's cover credits shadcn/ui, Radix Primitives, Lucide, and Geist.
 
 Versions you've used are kept on your computer, so their components still show and can be placed while you're offline. A file keeps the library versions it uses when you save it, and opens the same way even when the library can't be reached.

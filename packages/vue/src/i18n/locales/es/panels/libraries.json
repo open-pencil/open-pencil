@@ -15,6 +15,7 @@
     "one": "{count} recurso",
     "many": "{count} recursos"
   },
+  "libraryLicense": "Licencia {license}",
   "libraryInstanceCount": "Instancias: {count}",
   "libraryUpdateAvailable": "Actualización disponible",
   "applyLibraryUpdate": "Aplicar actualización",

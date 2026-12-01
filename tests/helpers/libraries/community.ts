@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { cloudChecksum } from '@open-pencil/cloud/client'
-import { CLOUD_DISCOVERY_PATH, type CloudLibrary } from '@open-pencil/cloud/contract'
+import { CLOUD_DISCOVERY_PATH, type CommunityLibrary } from '@open-pencil/cloud/contract'
 import { createLibraryRevision } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
@@ -55,7 +55,7 @@ export async function serveCommunityLibrary(page: Page): Promise<{ unanswered: s
   })
   const bytes = encodeLibraryRevisionFile(revision)
   const checksum = await cloudChecksum(bytes)
-  const library: CloudLibrary = {
+  const library: CommunityLibrary = {
     libraryId: 'shadcn-ui',
     revisionId: revision.manifest.revisionId,
     name: 'shadcn/ui',
@@ -63,7 +63,8 @@ export async function serveCommunityLibrary(page: Page): Promise<{ unanswered: s
     publishedAt: PUBLISHED_AT,
     documentId: GALLERY_DOCUMENT,
     versionId: GALLERY_VERSION,
-    available: true
+    available: true,
+    license: 'MIT'
   }
   const api = new URL(discovery.apiURL).pathname
   const answers: Record<string, () => unknown> = {

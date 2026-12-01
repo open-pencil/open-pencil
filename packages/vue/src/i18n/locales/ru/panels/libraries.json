@@ -16,6 +16,7 @@
     "few": "{count} ресурса",
     "many": "{count} ресурсов"
   },
+  "libraryLicense": "Лицензия {license}",
   "libraryInstanceCount": "Экземпляры: {count}",
   "libraryUpdateAvailable": "Доступно обновление",
   "applyLibraryUpdate": "Применить обновление",

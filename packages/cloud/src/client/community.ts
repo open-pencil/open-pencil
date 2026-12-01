@@ -1,6 +1,6 @@
 import type {
-  CloudLibrary,
   CloudLibraryDownload,
+  CommunityLibrary,
   CommunityDocuments,
   CommunityDownload
 } from '#cloud/contract'
@@ -29,7 +29,7 @@ export function createCommunityRequests(contract: CloudContractClient['community
       })
     },
     /** The libraries the gallery's documents publish, which any workspace may use read-only. */
-    async listCommunityLibraries(): Promise<CloudLibrary[]> {
+    async listCommunityLibraries(): Promise<CommunityLibrary[]> {
       return (await contract.libraries()).body.libraries
     },
     /** A revision of a gallery library, its newest by default, and where its file is. */

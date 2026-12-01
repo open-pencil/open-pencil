@@ -7,7 +7,11 @@ import {
   communityDownloadSchema
 } from '../community'
 import { documentImageLinkSchema, requestImageLinksSchema } from '../documents'
-import { cloudLibraryDownloadSchema, cloudLibraryIdSchema, cloudLibrarySchema } from '../libraries'
+import {
+  cloudLibraryDownloadSchema,
+  cloudLibraryIdSchema,
+  communityLibrarySchema
+} from '../libraries'
 import { DOCUMENT_ERRORS } from './errors'
 import { documentParamsSchema } from './params'
 import { at } from './route'
@@ -39,7 +43,7 @@ export const communityContract = {
   libraries: route.meta(at('GET', '/community/libraries', { outputStructure: 'detailed' })).output(
     v.object({
       headers: v.object({ 'cache-control': v.string() }),
-      body: v.object({ libraries: v.array(cloudLibrarySchema) })
+      body: v.object({ libraries: v.array(communityLibrarySchema) })
     })
   ),
   /** A revision of a gallery library, its newest by default, and where to download its file. */

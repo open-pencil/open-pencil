@@ -14,6 +14,7 @@
   "libraryAssetCount": {
     "many": "{count} 个资源"
   },
+  "libraryLicense": "{license} 许可证",
   "libraryInstanceCount": "实例：{count}",
   "libraryUpdateAvailable": "有可用更新",
   "applyLibraryUpdate": "应用更新",

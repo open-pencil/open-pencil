@@ -554,7 +554,7 @@ named version's notes, which say what changed in that release.
 The same request sets the license a document is shared under, as an SPDX identifier or
 expression, and its credits: the works it is made from, each with its name, author, HTTPS address,
 and license. A request changes only the fields it sends, and an empty list or null clears them.
-The gallery's pages list them under the description, linking each work and a single SPDX
+The gallery's pages list them under the description, its library listing gives each library its document's license for Manage libraries to show, linking each work and a single SPDX
 identifier's text on spdx.org. An example built from others' work, such as the shadcn/ui kit, takes
 both from its kit definition, whose cover credits the same works.
 

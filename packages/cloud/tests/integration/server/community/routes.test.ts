@@ -191,6 +191,11 @@ describe('community gallery', () => {
     await server.save(secret, null, 'brand')
     const brand = { documentId: secret, versionId: await server.nameVersion(secret, 'Brand') }
     await server.publishLibrary(brand, 'brand', 'brand')
+    // Each library says the license its document is shared under.
+    await server.ownerAPI.documents.update({
+      params: { documentId: kit },
+      body: { license: 'MIT' }
+    })
 
     const listed = await server.visitorAPI.community.libraries()
     expect(listed.headers['cache-control']).toBe('public, max-age=300')
@@ -199,8 +204,12 @@ describe('community gallery', () => {
     })
     expect(fromAnyPage.headers.get('access-control-allow-origin')).toBe('*')
     expect(
-      listed.body.libraries.map(({ libraryId, revisionId }) => [libraryId, revisionId])
-    ).toEqual([['shadcn-ui', 'shadcn-ui-second']])
+      listed.body.libraries.map(({ libraryId, revisionId, license }) => [
+        libraryId,
+        revisionId,
+        license
+      ])
+    ).toEqual([['shadcn-ui', 'shadcn-ui-second', 'MIT']])
     const newest = await server.visitorAPI.community.library({
       params: { libraryId: 'shadcn-ui' },
       query: {}

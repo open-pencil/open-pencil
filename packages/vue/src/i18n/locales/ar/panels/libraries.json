@@ -19,6 +19,7 @@
     "many": "{count} أصلًا",
     "other": "{count} أصل"
   },
+  "libraryLicense": "ترخيص {license}",
   "libraryInstanceCount": "النسخ: {count}",
   "libraryUpdateAvailable": "يتوفر تحديث",
   "applyLibraryUpdate": "تطبيق التحديث",

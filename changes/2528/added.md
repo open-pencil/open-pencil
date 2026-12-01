@@ -1,1 +1,1 @@
-- The OpenPencil Cloud gallery shows each file's license and credits the projects it is made from, and the shadcn/ui kit's cover credits shadcn/ui, Radix Primitives, Lucide, and Geist with their licenses (#2528).
+- The OpenPencil Cloud gallery shows each file's license and credits the projects it is made from, Manage libraries shows each community library's license, and the shadcn/ui kit's cover credits shadcn/ui, Radix Primitives, Lucide, and Geist with their licenses (#2528).
