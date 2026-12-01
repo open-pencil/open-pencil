@@ -6,7 +6,6 @@ import { asMaskShape, isVisibleMask } from '@open-pencil/scene-graph/masks'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren, isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 
-import { drawIndividualSideStrokes } from '#core/canvas/strokes/sides'
 import { nodeOrientationMatrix, projectedNode } from '#core/geometry'
 import { drawnLayerBlurReach, mapVisualBounds } from '#core/geometry/render-bounds'
 import { fontManager } from '#core/text/font/manager'
@@ -17,7 +16,13 @@ import { beginLayerBlur, blurredContent, endLayerBlur, layerBlurFilter } from '.
 import { renderBooleanOperation } from './boolean'
 import { renderLeafWithEffects } from './effects'
 import { drawVectorMultiStyleFills, paintFills } from './fills/paint'
-import { animatedNode, applyLayerMotion, heldBackByMotion, layerMotionOffset } from './layer-motion'
+import {
+  animatedNode,
+  applyLayerMotion,
+  heldBackByMotion,
+  layerMotionOffset,
+  turnsOrScales
+} from './layer-motion'
 import { drawLayoutGrids } from './layout-grids'
 import { renderMaskedChildIds } from './masks'
 import { withNoiseEffects } from './noise/render'
@@ -30,18 +35,11 @@ import {
 } from './renderer/visual-bounds'
 import { isolatesInnerShadows, renderLayerShadows } from './shadows/render'
 import {
-  drawFigmaDashes,
   isPathTextWithStrokeGeometry,
   paintNodeStrokes,
   vectorStrokePaths
 } from './strokes/dispatch'
-import {
-  configureStrokePaint,
-  drawDashedRRectWithSolidCorners,
-  drawRRectStrokeWithAlign,
-  drawStyledRRectStroke,
-  forVisibleStrokes
-} from './strokes/draw'
+import { forVisibleStrokes } from './strokes/draw'
 import { drawReflowedPathTextSilhouettes, isReflowedPathText } from './text/derived'
 import {
   drawTextEmoji,
@@ -52,7 +50,8 @@ import {
 import { stickyPlaceholderNode } from './text/placeholder'
 import { beginTexture, endTexture, visibleTexture } from './texture/render'
 
-function drawVisibleFills(
+/** Draws each visible fill a layer has, its shader and blend mode set, with `draw`. */
+export function drawVisibleFills(
   r: SkiaRenderer,
   node: SceneNode,
   graph: SceneGraph,
@@ -223,7 +222,17 @@ function renderChildIds(
     (childId) => r.renderNode(canvas, graph, childId, overlays, absX, absY, frame),
     (childId) => {
       const child = graph.getNode(childId)
-      if (child) renderMaskNodeContent(r, canvas, graph, child, overlays, absX, absY, frame)
+      if (child)
+        renderMaskNodeContent(
+          r,
+          canvas,
+          graph,
+          animatedNode(child, overlays),
+          overlays,
+          absX,
+          absY,
+          frame
+        )
     },
     (childId) => {
       const child = graph.getNode(childId)
@@ -378,7 +387,11 @@ export function renderNode(
   const absX = parentAbsX + node.x + moved.x
   const absY = parentAbsY + node.y + moved.y
 
-  if (isCulled(r, graph, node, absX, absY, frame, overlays.rotationPreview)) {
+  // A layer a timeline turns or scales may reach past its box, so it is not culled by it.
+  if (
+    !turnsOrScales(node, overlays) &&
+    isCulled(r, graph, node, absX, absY, frame, overlays.rotationPreview)
+  ) {
     r.drawCounts.culled++
     return
   }
@@ -450,69 +463,6 @@ export function renderNode(
   } finally {
     canvas.restoreToCount(entrySaves)
   }
-}
-
-function makeNodeRRect(r: SkiaRenderer, node: SceneNode, radius: number): Float32Array {
-  const rect = r.ck.LTRBRect(0, 0, node.width, node.height)
-  return r.ck.RRectXY(rect, radius, radius)
-}
-
-/** Fill a section's or set's rounded bounds and return them, for its strokes to follow. */
-function fillRoundedBounds(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  graph: SceneGraph
-): Float32Array {
-  const rrect = makeNodeRRect(r, node, node.cornerRadius)
-  drawVisibleFills(r, node, graph, () => canvas.drawRRect(rrect, r.fillPaint))
-  return rrect
-}
-
-export function renderSection(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  graph: SceneGraph
-): void {
-  const rrect = fillRoundedBounds(r, canvas, node, graph)
-  forVisibleStrokes(r, node, graph, (stroke, color) => {
-    configureStrokePaint(r, node, stroke, color)
-
-    if (node.independentStrokeWeights) drawIndividualSideStrokes(r, canvas, node, stroke)
-    else if (!drawFigmaDashes(r, canvas, node, stroke)) {
-      drawRRectStrokeWithAlign(r, canvas, rrect, node, stroke)
-    }
-  })
-}
-
-export function renderComponentSet(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  graph: SceneGraph
-): void {
-  const rrect = fillRoundedBounds(r, canvas, node, graph)
-  // A set without a stroke gets its dashed editing border from the overlay pass.
-  forVisibleStrokes(r, node, graph, (stroke, color) => {
-    configureStrokePaint(r, node, stroke, color)
-    if (drawFigmaDashes(r, canvas, node, stroke)) return
-    const dashPhase = stroke.dashPattern?.[1] ?? 0
-    if (stroke.dashPattern && stroke.dashPattern.length > 0) {
-      drawDashedRRectWithSolidCorners(
-        r,
-        canvas,
-        node,
-        stroke,
-        color,
-        // Skia fits a rounded rect's radii to its bounds; the dashed outline must match the fill.
-        Math.min(node.cornerRadius, node.width / 2, node.height / 2),
-        dashPhase
-      )
-    } else {
-      drawStyledRRectStroke(r, canvas, rrect, node, stroke, color, dashPhase)
-    }
-  })
 }
 
 /** The effects `renderShape` draws: a container's shadows are drawn around its children instead. */

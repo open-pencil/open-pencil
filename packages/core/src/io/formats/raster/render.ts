@@ -300,7 +300,8 @@ function nodesRasterTarget(
     throw new Error('Raster export selection must stay on a single page')
   }
 
-  const bounds = exportBounds(graph, nodeIds, options.useAbsoluteBounds)
+  const measured = options.time === undefined ? graph : sampledAt(graph, nodeIds, options.time)
+  const bounds = exportBounds(measured, nodeIds, options.useAbsoluteBounds)
   if (!bounds) return null
 
   const contentW = bounds.maxX - bounds.minX
@@ -331,6 +332,31 @@ function nodesRasterTarget(
       overlays: { motion: motionOf(extracted.graph, nodeIds, options.time) }
     })
   }
+}
+
+/**
+ * A copy of the selection with its layers' fields as their timelines have them `time` seconds
+ * in, moved and scaled about their centres as their motion transforms do, for measuring what an
+ * export of that moment covers: a layer fading in from no opacity, or moving out of its box.
+ * A motion turn is left out of the measure.
+ */
+function sampledAt(graph: SceneGraph, nodeIds: string[], time: number): SceneGraph {
+  const { graph: copy } = extractExportGraph(graph, { scope: 'selection', nodeIds })
+  for (const [id, layer] of motionOf(graph, nodeIds, time)) {
+    const node = copy.getNode(id)
+    if (!node) continue
+    const { x, y, scaleX, scaleY } = layer.transform
+    const width = (layer.fields.width ?? node.width) * Math.abs(scaleX)
+    const height = (layer.fields.height ?? node.height) * Math.abs(scaleY)
+    copy.updateNode(id, {
+      ...layer.fields,
+      x: (layer.fields.x ?? node.x) + x - (width - (layer.fields.width ?? node.width)) / 2,
+      y: (layer.fields.y ?? node.y) + y - (height - (layer.fields.height ?? node.height)) / 2,
+      width,
+      height
+    })
+  }
+  return copy
 }
 
 /** The layers under `nodeIds` that animate, as they are drawn `time` seconds in. */

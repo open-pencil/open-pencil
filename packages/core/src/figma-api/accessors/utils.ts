@@ -77,6 +77,8 @@ export function prepareFollowedFieldEdit(
     | 'handle-mirroring'
     | 'stack-counter-align-content'
     | 'shape-type'
+    | 'keyframe-track'
+    | 'timeline'
 ): void {
   if (!node.parentId) return
   const scope = slotScope(scene, node.parentId)

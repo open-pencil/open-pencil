@@ -56,3 +56,11 @@ export function layerMotionOffset(node: SceneNode, overlays: RenderOverlays): Ve
     y: (motion?.y ?? 0) + (transform?.y ?? 0)
   }
 }
+
+/** Whether a playing timeline turns or scales a layer, so it may draw past its own box. */
+export function turnsOrScales(node: SceneNode, overlays: RenderOverlays): boolean {
+  const transform = overlays.motion?.get(node.id)?.transform
+  return (
+    !!transform && (transform.rotation !== 0 || transform.scaleX !== 1 || transform.scaleY !== 1)
+  )
+}

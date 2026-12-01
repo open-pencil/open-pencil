@@ -26,9 +26,11 @@ import {
   type MotionTarget
 } from '@open-pencil/scene-graph/motion'
 
+import { assertNodeEditable } from '#core/editor/capabilities'
 import {
   applyLayerChanges,
   hostFitOptions,
+  prepareFollowedFieldEdit,
   raw,
   updateNode,
   type NodeProxyInternals,
@@ -209,12 +211,21 @@ function place<B>(bindings: Bindings<B>, target: MotionTarget, address: string, 
 
 /** The frame whose timeline a layer plays in: the top-level frame it is in, itself included. */
 function timelineFrame(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
-  let frame: SceneNode | undefined
-  for (let at: SceneNode | undefined = node; at && at.type !== 'CANVAS';) {
-    frame = at
-    at = at.parentId ? graph.getNode(at.parentId) : undefined
-  }
-  return frame
+  return graph.closest(node.id, (layer) => {
+    const parent = layer.parentId ? graph.getNode(layer.parentId) : undefined
+    return layer.type !== 'CANVAS' && parent?.type === 'CANVAS'
+  })
+}
+
+/** Refuses a keyframe whose value is of another kind than the field it animates. */
+function assertValueKinds(method: string, base: KeyframeValue, keyframes: readonly Keyframe[]) {
+  for (const keyframe of keyframes)
+    if (keyframe.value.type !== base.type)
+      throw invalid(
+        method,
+        `Expected ${base.type} keyframe values, received ${keyframe.value.type}`,
+        'track'
+      )
 }
 
 /** The Motion members of `MotionNodeMixin` that work on keyframe tracks and timelines. */
@@ -273,7 +284,8 @@ export function installMotionNodeProxyAccessors(
         const parsed = parseFigma(trackSchema, track, method, 'track')
         const node = raw(this, internals)
         const target = motionTarget(address)
-        if (!target || !motionBaseValue(node, target))
+        const base = target && motionBaseValue(node, target)
+        if (!target || !base)
           throw invalid(method, `The layer has no ${address} to animate`, 'field')
         const keyframes: Keyframe[] = parsed.keyframes
           .map((keyframe) => {
@@ -287,12 +299,14 @@ export function installMotionNodeProxyAccessors(
             }
           })
           .toSorted((a, b) => a.time - b.time)
+        assertValueKinds(method, base, keyframes)
         const changes: Partial<SceneNode> = {
           keyframeTracks: { ...node.keyframeTracks, [address]: { operation: 'SET', keyframes } }
         }
         // A layer field takes the base value as its own, as Figma's does.
         if (target.kind === 'node' && parsed.baseValue?.type === 'FLOAT')
           Object.assign(changes, { [target.field]: parsed.baseValue.value })
+        prepareFollowedFieldEdit(graphOf(this), node, null, 'keyframe-track')
         updateNode(this, internals, changes)
       }
     },
@@ -301,7 +315,8 @@ export function installMotionNodeProxyAccessors(
         const method = 'removeManualKeyframeTrack'
         const address = addressOf(parseFigma(fieldSchema, field, method, 'field'), method)
         const node = raw(this, internals)
-        if (!(address in node.keyframeTracks)) return
+        if (!Object.hasOwn(node.keyframeTracks, address)) return
+        prepareFollowedFieldEdit(graphOf(this), node, null, 'keyframe-track')
         updateNode(this, internals, { keyframeTracks: omit(node.keyframeTracks, [address]) })
       }
     },
@@ -313,6 +328,8 @@ export function installMotionNodeProxyAccessors(
         if (!frame || frame.id !== id) throw invalid(method, `No timeline ${id}`, 'id')
         if (typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0)
           throw invalid(method, 'Expected a duration greater than zero', 'duration')
+        assertNodeEditable(graph, frame.id)
+        prepareFollowedFieldEdit(graph, frame, null, 'timeline')
         applyLayerChanges(
           graph,
           frame.id,

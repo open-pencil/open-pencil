@@ -61,3 +61,28 @@ test('an export at a moment draws the layers as their keyframes have them then',
 test('an export without a moment draws the layers as they are, unmoved and solid', async () => {
   expect(await redAlong(undefined, [5, 45])).toEqual([0, 255])
 })
+
+test('a timed export measures the layer as it is at that moment', async () => {
+  // Stored invisible, it fades in by its keyframes: the export at the end draws it.
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const square = graph.createNode('RECTANGLE', pageId, {
+    width: 10,
+    height: 10,
+    opacity: 0,
+    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+    keyframeTracks: { opacity: linear(0, 1) }
+  })
+  const draw = (time?: number) =>
+    withHeadlessExport(async (renderer, ck) =>
+      renderNodesToPixels(ck, renderer, graph, pageId, [square.id], {
+        scale: 1,
+        ...(time !== undefined && { time })
+      })
+    )
+  expect(await draw()).toBeNull()
+  const pixels = await draw(1)
+  if (!pixels) throw new Error('Nothing drawn')
+  const at = (5 * pixels.width + 5) * 4
+  expect(Array.from(pixels.data.slice(at, at + 4))).toEqual([0, 0, 0, 255])
+})

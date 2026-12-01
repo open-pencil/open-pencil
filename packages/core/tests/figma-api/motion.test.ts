@@ -152,3 +152,33 @@ test('animations reads every track with its timeline’s duration and operation'
     tracks: [{ keyframeOperation: 'SET' }]
   })
 })
+
+test('a keyframe of another kind than its field is refused', () => {
+  const { box } = scene()
+  expect(() =>
+    box.applyManualKeyframeTrack(
+      { type: 'PROPERTY', name: 'OPACITY' },
+      { keyframes: [{ timelinePosition: 0, value: { type: 'VECTOR', value: { x: 0, y: 0 } } }] }
+    )
+  ).toThrow('Expected FLOAT keyframe values, received VECTOR')
+  expect(box.manualKeyframeTracks).toEqual({})
+})
+
+test('a layer inside an instance takes its motion from its component, as Figma refuses an edit', () => {
+  const { api } = scene()
+  const component = api.createComponent()
+  const child = api.createRectangle()
+  component.appendChild(child)
+  const instance = component.createInstance()
+  const copy = instance.children[0]
+  const track = {
+    keyframes: [
+      { timelinePosition: 0, value: { type: 'FLOAT' as const, value: 0 } },
+      { timelinePosition: 1, value: { type: 'FLOAT' as const, value: 1 } }
+    ]
+  }
+  expect(() => copy.applyManualKeyframeTrack({ type: 'PROPERTY', name: 'OPACITY' }, track)).toThrow(
+    'This property cannot be overridden in an instance: keyframe-track'
+  )
+  expect(copy.manualKeyframeTracks).toEqual({})
+})

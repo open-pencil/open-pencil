@@ -1,7 +1,7 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import {
   animatedLayersAt,
-  motionAt,
+  animatesUnder,
   motionTimeline,
   type AnimatedLayer,
   type MotionTimeline
@@ -105,17 +105,8 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
   /** When the slide on show appeared, for an After delay transition. */
   let shownAt = 0
   let started = false
-  /** Whether each slide has keyframes under it, found once per slide. */
-  const animated = new Map<string, boolean>()
-
-  function animates(slideId: string): boolean {
-    let found = animated.get(slideId)
-    if (found === undefined) {
-      found = motionAt(graph, slideId, 0).size > 0
-      animated.set(slideId, found)
-    }
-    return found
-  }
+  /** Whether a slide has keyframes under it now: a track added while presenting plays too. */
+  const animates = (slideId: string) => animatesUnder(graph, slideId)
 
   /** The animated layers of a slide `elapsed` seconds after it appeared. */
   function timelineAt(slideId: string, elapsed: number): Map<string, AnimatedLayer> {
