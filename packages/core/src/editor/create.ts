@@ -352,6 +352,7 @@ export function createEditor(options?: EditorOptions) {
     stopFontResolutionEvents()
     stopFontLoadEvents()
     stopUnblockEvents()
+    meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
     // A presentation's frames and timer, and a build preview's frames, would go on asking to draw.
     presenting.stopPresenting()
@@ -515,7 +516,7 @@ export function createEditor(options?: EditorOptions) {
     ...shaders,
     ...meshes,
     ...shaderFrames,
-    ...meshFrames,
+    settleMeshFrames: meshFrames.settleMeshFrames,
 
     // Variables
     ...variables,

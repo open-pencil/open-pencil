@@ -15,7 +15,7 @@ const STROKE_FIELDS = [
 ] as const satisfies readonly (keyof Stroke)[]
 
 /** What a paint drawn by OpenPencil keeps of the paint it replaced, for switching back. */
-const KEPT_PAINT_FIELDS = ['color', 'gradientStops', 'gradientTransform'] as const
+const KEPT_PAINT_FIELDS = ['color', 'gradientStops', 'gradientTransform', 'blendMode'] as const
 
 const replaceAt = <T>(items: readonly T[], index: number, item: T) =>
   items.map((existing, at) => (at === index ? item : existing))
@@ -23,7 +23,7 @@ const replaceAt = <T>(items: readonly T[], index: number, item: T) =>
 /**
  * The node's fills and strokes with paint `index` of `list` shown as `paint`, an image paint of a
  * still frame (`@open-pencil/scene-graph/paints`). Like an image paint it keeps the colour or
- * gradient it replaced, with its opacity and visibility; a stroke keeps its weight and geometry.
+ * gradient it replaced, with its opacity, visibility, and blend mode; a stroke keeps its weight and geometry.
  */
 export function withStillPaintAt(
   node: Pick<SceneNode, 'fills' | 'strokes'>,

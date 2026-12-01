@@ -1,3 +1,5 @@
+import { isEqual } from 'es-toolkit/predicate'
+
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   createMeshPaint,
@@ -15,8 +17,8 @@ interface NodeActions {
 
 /**
  * The changes that make paint `index` of `list` on `node` draw `mesh`: a mesh paint keeps its
- * image and takes the new mesh, any other paint becomes a new mesh paint. Null when the layer
- * has no such paint.
+ * image and takes the new mesh, any other paint becomes a new mesh paint. Null when the layer has
+ * no such paint or the paint already draws `mesh`.
  */
 export function meshPaintChanges(
   node: SceneNode,
@@ -27,6 +29,7 @@ export function meshPaintChanges(
   const previous = node[list].at(index)
   if (!previous) return null
   const existing = meshOfPaint(node, previous)
+  if (isEqual(existing?.mesh, mesh)) return null
   const { paint, mesh: entry } = existing
     ? { paint: previous, mesh: { image: existing.image, mesh: structuredClone(mesh) } }
     : createMeshPaint(mesh)
@@ -42,6 +45,16 @@ export function meshPaintChanges(
  * in plugin data, so each command records both together, as one undo step.
  */
 export function createMeshActions(ctx: EditorContext, nodes: NodeActions) {
+  // A mesh's points stay on the canvas only while its layer is selected, however the selection
+  // changed, as its picker belongs to that layer.
+  ctx.onEditorEvent('selection:changed', (selectedIds) => {
+    const edit = ctx.state.meshEdit
+    if (edit && !selectedIds.includes(edit.nodeId)) {
+      ctx.state.meshEdit = null
+      ctx.requestRepaint()
+    }
+  })
+
   /**
    * Makes paint `index` of `list` on each of `nodeIds` draw `mesh`, as one undo step. Frames are
    * drawn once the edit settles.

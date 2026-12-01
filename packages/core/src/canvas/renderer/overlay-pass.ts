@@ -91,7 +91,8 @@ function drawSelectionOrEditHandles(
     drawGradientHandles(r, canvas, graph, overlays.gradientEdit, overlays.rotationPreview)
     return
   }
-  if (!overlays.playing && editedMesh(graph, overlays.meshEdit)) {
+  // A mesh's points take the selection's place only where its handles can be dragged.
+  if (!overlays.playing && r.editHandles && editedMesh(graph, overlays.meshEdit)) {
     drawMeshHandles(r, canvas, graph, overlays.meshEdit, overlays.rotationPreview)
     return
   }
