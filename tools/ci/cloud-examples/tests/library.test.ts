@@ -45,7 +45,8 @@ function fakeLibraries() {
         ...input.library,
         publishedAt: NOW,
         documentId,
-        versionId
+        versionId,
+        available: true
       }
       const index = libraries.findIndex((entry) => entry.libraryId === library.libraryId)
       if (index === -1) libraries.push(library)
