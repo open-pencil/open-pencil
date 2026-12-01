@@ -5,20 +5,13 @@
 import { compact } from 'es-toolkit'
 
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 /** How far a layer may land from where the kit drew it, in pixels. */
 const TOLERANCE = 1
 
-/** Where a layer is in its variant. */
-interface Box {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
 /** A layer as the comparison sees it: where it shows in its variant, its color, and its text. */
-interface Seen extends Box {
+interface Seen extends Rect {
   color: string | null
   /** Its opacity with its ancestors' in the variant, as it draws. */
   opacity: number
@@ -43,7 +36,7 @@ function colorOf(node: SceneNode): string | null {
 }
 
 /** The part of a box a clip leaves showing, none where it shows nothing. */
-function clipped(box: Box, clip: Box | null): Box {
+function clipped(box: Rect, clip: Rect | null): Rect {
   if (!clip) return box
   const x = Math.max(box.x, clip.x)
   const y = Math.max(box.y, clip.y)
@@ -60,7 +53,7 @@ function clipped(box: Box, clip: Box | null): Box {
 function seenLayers(graph: SceneGraph, root: SceneNode): Seen[] {
   const origin = graph.getAbsolutePosition(root.id)
   const seen: Seen[] = []
-  const visit = (node: SceneNode, inherited: number, clip: Box | null) => {
+  const visit = (node: SceneNode, inherited: number, clip: Rect | null) => {
     if (!node.visible) return
     const opacity = inherited * node.opacity
     const at = graph.getAbsolutePosition(node.id)
