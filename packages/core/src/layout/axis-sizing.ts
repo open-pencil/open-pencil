@@ -1,8 +1,7 @@
 import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
 import type { LayoutNode } from '@open-pencil/taffy'
-
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 type Axis = 'width' | 'height'
 

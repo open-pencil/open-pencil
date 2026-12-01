@@ -2,9 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { layoutAuthoredNodes } from '@open-pencil/core/layout'
 import { parsePenFile, type PenNode } from '@open-pencil/pen'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
-
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 function parseLaidOut(children: PenNode[]) {
   return parsePenFile(JSON.stringify({ version: '2.17', children }), {
