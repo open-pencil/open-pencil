@@ -29,7 +29,8 @@ const clipboardPathsSchema = v.array(v.string())
 
 /**
  * The pictures and SVG files copied in Finder, Explorer, or a file manager, which the webview
- * never sees, read through the app while the clipboard still lists them.
+ * never sees, read through the app while the clipboard still lists them. Throws when the
+ * clipboard cannot be read, or when it lists images and none of them could be read.
  */
 export async function readTauriClipboardImageFiles(): Promise<File[]> {
   if (!isTauri()) return []
@@ -45,5 +46,7 @@ export async function readTauriClipboardImageFiles(): Promise<File[]> {
       return new File([buffer], basename(path), { type })
     })
   )
-  return compact(files)
+  const read = compact(files)
+  if (paths.length > 0 && read.length === 0) throw new Error('Could not read the copied images')
+  return read
 }

@@ -59,8 +59,12 @@ async function pasteSelection(store: EditorStore, cursorPos?: Vector): Promise<P
       await pasteClipboardHTML(store, matchingMemoryHTML, cursorPos)
       return 'pasted'
     }
-    const files = await readTauriClipboardImageFiles()
-    if (files.length > 0) {
+    // Copied images that cannot be read still leave any text to paste.
+    const files = await readTauriClipboardImageFiles().catch((error: unknown) => {
+      console.warn('Tauri clipboard file read failed', error)
+      return null
+    })
+    if (files && files.length > 0) {
       const { x, y } = pastePoint(store, cursorPos)
       return (await store.placeFiles(files, x, y)) ? 'pasted' : 'empty'
     }
@@ -69,7 +73,7 @@ async function pasteSelection(store: EditorStore, cursorPos?: Vector): Promise<P
       const clipboard = { html: rememberedWebHTML(text), text }
       return (await pasteWebClipboard(store, clipboard, cursorPos)) ? 'pasted' : 'empty'
     }
-    return 'empty'
+    return files ? 'empty' : 'unavailable'
   } catch (error) {
     console.warn('Tauri clipboard paste failed', error)
     return 'unavailable'

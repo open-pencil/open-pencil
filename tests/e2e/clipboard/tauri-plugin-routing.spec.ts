@@ -257,3 +257,15 @@ test('Tauri menu Paste says when the clipboard holds nothing it can paste', asyn
   await expect(page.getByText('Clipboard access is blocked in this browser context')).toHaveCount(0)
   expect(await pageChildren(page)).toEqual([])
 })
+
+test('Tauri paste says the clipboard is blocked when copied images cannot be read', async ({
+  page
+}) => {
+  const { canvas, clipboard } = await createTauriEditorPage(page)
+  clipboard.copyFiles({ '/Users/designer/Pictures/locked.png': null })
+
+  await pasteFromCanvasMenu(page, canvas)
+
+  await expect(page.getByText('Clipboard access is blocked in this browser context')).toBeVisible()
+  expect(await pageChildren(page)).toEqual([])
+})

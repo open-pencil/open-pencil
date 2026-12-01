@@ -23,11 +23,19 @@ fn is_image(path: &Path) -> bool {
         })
 }
 
-/// The files on the system clipboard, none when it holds no file copy.
-fn copied_files() -> Vec<PathBuf> {
-    arboard::Clipboard::new()
-        .and_then(|mut clipboard| clipboard.get().file_list())
-        .unwrap_or_default()
+/// The files on the system clipboard, none when it holds no file copy; an error when the
+/// clipboard cannot be read, such as while another app holds it.
+fn copied_files() -> Result<Vec<PathBuf>, String> {
+    listed(arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get().file_list()))
+}
+
+/// A clipboard without files is an empty list, any other failure an error.
+fn listed(read: Result<Vec<PathBuf>, arboard::Error>) -> Result<Vec<PathBuf>, String> {
+    match read {
+        Ok(files) => Ok(files),
+        Err(arboard::Error::ContentNotAvailable) => Ok(Vec::new()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 /// The image files among the clipboard's files, in their order.
@@ -52,9 +60,9 @@ pub async fn clipboard_image_files<R: Runtime>(
     webview: Webview<R>,
 ) -> Result<Vec<PathBuf>, String> {
     from_editor(webview.label())?;
-    tauri::async_runtime::spawn_blocking(|| images(copied_files()))
+    tauri::async_runtime::spawn_blocking(|| copied_files().map(images))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?
 }
 
 /// The bytes of an image file the clipboard lists now; any other path is refused.
@@ -64,7 +72,10 @@ pub async fn read_clipboard_image_file<R: Runtime>(
     path: PathBuf,
 ) -> Result<tauri::ipc::Response, String> {
     from_editor(webview.label())?;
-    tauri::async_runtime::spawn_blocking(move || read_listed(&path, &copied_files()))
+    let listed = tauri::async_runtime::spawn_blocking(copied_files)
+        .await
+        .map_err(|error| error.to_string())??;
+    tauri::async_runtime::spawn_blocking(move || read_listed(&path, &listed))
         .await
         .map_err(|error| error.to_string())?
         .map(tauri::ipc::Response::new)
@@ -83,6 +94,17 @@ mod tests {
         assert!(!is_image(Path::new("/tmp/notes.txt")));
         assert!(!is_image(Path::new("/tmp/design.fig")));
         assert!(!is_image(Path::new("/tmp/png")));
+    }
+
+    #[test]
+    fn reads_a_clipboard_without_files_as_none_and_fails_on_access_errors() {
+        let file = PathBuf::from("/tmp/photo.png");
+        assert_eq!(listed(Ok(vec![file.clone()])), Ok(vec![file]));
+        assert_eq!(
+            listed(Err(arboard::Error::ContentNotAvailable)),
+            Ok(Vec::new())
+        );
+        assert!(listed(Err(arboard::Error::ClipboardOccupied)).is_err());
     }
 
     #[test]

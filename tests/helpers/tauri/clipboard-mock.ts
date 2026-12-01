@@ -12,8 +12,8 @@ export type TauriClipboardSnapshot = {
 }
 
 export type TauriClipboardMock = {
-  /** What a copy in Finder or Explorer leaves: the files' paths, no text. */
-  copyFiles: (files: Record<string, Uint8Array | string>) => void
+  /** What a copy in Finder or Explorer leaves: the files' paths, no text; null cannot be read. */
+  copyFiles: (files: Record<string, Uint8Array | string | null>) => void
   /** What a copy in another app's text field leaves: plain text only. */
   copyText: (text: string) => void
   rejectHTMLWrites: () => void
@@ -46,7 +46,7 @@ export async function installTauriClipboardMock(page: Page): Promise<TauriClipbo
     writes: []
   }
   let rejectHTMLWrites = false
-  let files = new Map<string, Uint8Array>()
+  let files = new Map<string, Uint8Array | null>()
 
   await page.exposeBinding(IPC_BINDING, (_, cmd: string, args?: Record<string, unknown>) => {
     state.writes.push({ cmd, args })
