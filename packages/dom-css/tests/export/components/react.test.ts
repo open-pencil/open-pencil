@@ -439,14 +439,20 @@ describe('generated React components', () => {
     expect(render(component)).toMatch(/<h3[^>]*style="margin:0;font:inherit"/)
   })
 
-  test('an accordion item’s drawn header is the heading its trigger is in', async () => {
-    const { component } = await generate(accordionComponent({ header: true }))
+  test('an accordion item’s header part is the heading its trigger is in', async () => {
+    const { component } = await generate(accordionComponent({ header: 'part' }))
     const html = render(component)
     // One heading per item, the row the design draws, holding the trigger itself.
     expect(html.match(/<h3/g)).toHaveLength(2)
     expect(html).toMatch(/<h3[^>]*style="margin:0;font:inherit"[^>]*><button/)
     // Not a heading of its own inside the row, which would lay the trigger out apart from it.
     expect(html).not.toMatch(/<div><h3/)
+  })
+
+  test('a row around an accordion trigger that is no header part stays a row', async () => {
+    const { component } = await generate(accordionComponent({ header: 'row' }))
+    // The trigger has a heading of its own inside the row, which the design does not name.
+    expect(render(component)).toMatch(/<div><h3[^>]*><button/)
   })
 
   test('a single choice group takes the single choice props Radix types', async () => {

@@ -1,5 +1,5 @@
 - HTML, Tailwind, and component export draw a stroke outside the edge or centered on it as box shadows, which take no room, rather than as a border that draws inside the box and moves its content (#2503).
 - Exported code makes a frame with an absolutely positioned layer that layer's containing block, keeps a layer that fills a centered column up to its maximum width centered, and keeps text that stretches across its column stretched (#2503).
-- Generated React and Vue accordions use the row the design draws around an item's trigger as its heading, so the trigger fills the row as designed (#2503).
+- Generated React and Vue accordions and preview use an item's header part, which design JSX writes as `Accordion.Header` or `Collapsible.Header` and HTML import reads from a marked header, as the heading its trigger is in, so the trigger fills the row as designed (#2503).
 - Generated progress bars and sliders place their indicator and thumb from the value alone, rather than also from where the design draws them (#2503).
 - HTML import makes an element holding only text that sets its own position, width, or alignment one text layer, rather than a frame around one, and leaves a property marked inside an instance to that instance's component (#2503).

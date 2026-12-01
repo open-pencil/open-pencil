@@ -175,9 +175,12 @@ export const BEHAVIOUR_CONTRACTS: Readonly<Record<BehaviourKind, BehaviourContra
       { id: 'indicator', required: true }
     ]
   },
+  // An accordion item's header is the heading its trigger is in; without one, the trigger is
+  // put in a heading of its own.
   collapsible: {
     values: [{ id: 'open', type: 'boolean', required: false }, DISABLED],
     parts: [
+      { id: 'header', required: false },
       { id: 'trigger', required: true },
       { id: 'content', required: true }
     ]

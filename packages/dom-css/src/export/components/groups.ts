@@ -77,23 +77,28 @@ export function groupItems(
   return { item, used, choice: { options: values, default: chosen } }
 }
 
-/** Whether a node is an accordion item's trigger, which Radix and Reka put in a header. */
-export function isAccordionTrigger(node: ComponentNode, kind: GeneratedKind): boolean {
-  return kind === 'accordionItem' && node.type === 'element' && node.part === 'trigger'
+const holdsPart = (node: ComponentNode, part: string): boolean =>
+  node.type === 'element' &&
+  (node.part === part || node.children.some((child) => holdsPart(child, part)))
+
+/** Whether a layer is an accordion item's header, the heading its trigger is in. */
+export function isAccordionHeader(node: ComponentElement, kind: GeneratedKind): boolean {
+  return kind === 'accordionItem' && node.part === 'header'
 }
 
 /**
- * Whether the design draws a box around an accordion item's trigger alone, as a kit draws the
- * item's header: that box is then the header, rather than one wrapped around the trigger, which
- * would lay the trigger out apart from the box the design sizes it in.
+ * Whether a node is an accordion item's trigger that Radix and Reka need a heading put around:
+ * one in an item whose design draws no header part.
  */
-export function drawsAccordionHeader(node: ComponentElement, kind: GeneratedKind): boolean {
-  const [only] = node.children
+export function needsOwnHeader(
+  node: ComponentNode,
+  kind: GeneratedKind,
+  tree: ComponentElement
+): boolean {
   return (
-    !node.part &&
-    !node.slot &&
-    !node.shader &&
-    node.children.length === 1 &&
-    isAccordionTrigger(only, kind)
+    kind === 'accordionItem' &&
+    node.type === 'element' &&
+    node.part === 'trigger' &&
+    !holdsPart(tree, 'header')
   )
 }

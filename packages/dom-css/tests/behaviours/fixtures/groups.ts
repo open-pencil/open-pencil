@@ -226,8 +226,11 @@ export function toggleGroupComponent() {
   )
 }
 
-/** An accordion of two collapsible items, none open, each drawing its header when `header`. */
-export function accordionComponent({ header = false } = {}) {
+/**
+ * An accordion of two collapsible items, none open, each with a row around its trigger when
+ * `header` says, bound as the item's header part or not.
+ */
+export function accordionComponent({ header }: { header?: 'part' | 'row' } = {}) {
   const graph = new SceneGraph()
   const { set } = collapsibleSet(graph, { header })
   labelled(graph, set)

@@ -30,7 +30,7 @@ export const RADIX: Record<
   toggleGroupItem: { namespace: 'ToggleGroup', parts: { root: 'Item' } },
   accordionItem: {
     namespace: 'Accordion',
-    parts: { root: 'Item', trigger: 'Trigger', content: 'Content' }
+    parts: { root: 'Item', header: 'Header', trigger: 'Trigger', content: 'Content' }
   },
   slider: {
     namespace: 'Slider',

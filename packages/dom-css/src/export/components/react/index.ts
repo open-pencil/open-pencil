@@ -8,7 +8,7 @@ import { camelCase } from 'es-toolkit/string'
 import { es, jsx } from '@open-pencil/emit'
 import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
-import { drawsAccordionHeader, isAccordionTrigger } from '../groups'
+import { isAccordionHeader, needsOwnHeader } from '../groups'
 import {
   FIELD_KINDS,
   type ComponentElement,
@@ -60,7 +60,6 @@ const isNativeButton = (node: ComponentElement, kind: GeneratedKind) =>
 
 /** A Radix primitive's part, a native button, or the design's tag. */
 function tagOf(node: ComponentElement, kind: GeneratedKind): string {
-  if (drawsAccordionHeader(node, kind)) return `${PRIMITIVE('Accordion')}.Header`
   const radix = RADIX[kind]
   const part = node.part ? radix?.parts[node.part] : undefined
   if (radix && part) return `${PRIMITIVE(radix.namespace)}.${part}`
@@ -246,17 +245,17 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
       jsx.attribute(name, jsx.stringValue(value))
     ),
     ...partAttributes(node, uses),
-    ...(drawsAccordionHeader(node, kind) ? [jsx.attribute('style', HEADING_STYLE)] : []),
+    // The heading around the trigger keeps its level but not its own margins.
+    ...(isAccordionHeader(node, kind) ? [jsx.attribute('style', HEADING_STYLE)] : []),
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
     ...bindingAttributes(node, kind, native)
   ]
   const inline = wordsOnly(node)
   const childDepth = depth + 1
   // Radix puts an accordion item's trigger in a header, which carries the heading level: the
-  // box the design draws around it, or one wrapped around it where the design draws none.
-  const headed = drawsAccordionHeader(node, kind)
+  // header the design draws, or one put around it where the design draws none.
   const content = node.children.map((child) =>
-    isAccordionTrigger(child, kind) && !headed
+    needsOwnHeader(child, kind, uses.component.tree)
       ? jsx.element(
           `${PRIMITIVE('Accordion')}.Header`,
           [jsx.attribute('style', HEADING_STYLE)],

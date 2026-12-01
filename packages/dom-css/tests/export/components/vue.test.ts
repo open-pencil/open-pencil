@@ -234,8 +234,8 @@ describe('generated Vue components', () => {
     expect(await render(component)).toMatch(/<h3[^>]*style="margin:0;font:inherit;?"/)
   })
 
-  test('an accordion item’s drawn header is the heading its trigger is in', async () => {
-    const { component } = await generate(accordionComponent({ header: true }))
+  test('an accordion item’s header part is the heading its trigger is in', async () => {
+    const { component } = await generate(accordionComponent({ header: 'part' }))
     const html = await render(component)
     // One heading per item, the row the design draws, holding the trigger itself.
     expect(html.match(/<h3/g)).toHaveLength(2)
