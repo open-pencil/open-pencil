@@ -4,7 +4,7 @@ import {
   readerVariables,
   readVariablesWithCrate,
   variableDifferences
-} from '#fig-tests/helpers/variables-crate'
+} from '#fig-tests/helpers/scene-graph-crate/variables'
 import { createArchiveDocumentReader } from '#fig/document/read'
 import { materializeVariableResources } from '#fig/document/variables'
 

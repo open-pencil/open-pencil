@@ -10,11 +10,13 @@ import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import {
   bindingDifferences,
   readBindingsWithCrate,
-  readerBindings,
+  readerBindings
+} from '#fig-tests/helpers/scene-graph-crate/bindings'
+import {
   readerVariables,
   readVariablesWithCrate,
   variableDifferences
-} from '#fig-tests/helpers/variables-crate'
+} from '#fig-tests/helpers/scene-graph-crate/variables'
 import * as materializeModule from '#fig/document/materialize'
 import * as readModule from '#fig/document/read'
 import * as variablesModule from '#fig/document/variables'

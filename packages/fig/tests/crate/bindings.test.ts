@@ -4,7 +4,7 @@ import {
   bindingDifferences,
   readBindingsWithCrate,
   readerBindings
-} from '#fig-tests/helpers/variables-crate'
+} from '#fig-tests/helpers/scene-graph-crate/bindings'
 
 import { readFixtureBytes } from '@open-pencil/test-support/paths'
 
