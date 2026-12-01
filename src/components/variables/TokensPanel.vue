@@ -324,17 +324,17 @@ function setCondition(modeId: string, condition: string) {
 const tokenInspector = computed(() => {
   const shown = editedId.value
   const readonly = !!shown && lockedVariable(shown)
-  // A library's variable shows its values; nothing in the inspector changes it.
+  // A library's variable shows its values, formulas included; nothing in the inspector changes it.
   const id = readonly ? null : shown
   return {
     readonly,
     aliasCandidates: candidates.value,
     cssCandidates: cssCandidates.value,
-    formula: id
+    formula: shown
       ? {
           candidates: referenceCandidates.value,
           parse: (modeId: string, source: string) =>
-            parseVariableFormula(editor.graph, id, modeId, source),
+            parseVariableFormula(editor.graph, shown, modeId, source),
           // A long formula reads on several lines in its field.
           format: (value: VariableValue) =>
             formatVariableFormula(editor.graph, value, {

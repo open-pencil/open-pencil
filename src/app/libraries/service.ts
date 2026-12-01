@@ -73,11 +73,10 @@ export class LibraryService implements ComponentCatalog {
   /** Where libraries come from now, kept reactive so labels and toggles follow a switch. */
   readonly #source = shallowRef<LibraryCatalogSource>('local')
   readonly #enabledAssets = shallowRef<EnabledLibraryAsset[]>([])
-  /** The revisions the shown document uses, whose styles and variables pickers offer. */
-  readonly #enabledRevisions = shallowRef<{
-    editor: EditorStore
-    revisions: EnabledLibraryRevision[]
-  } | null>(null)
+  /** The revisions each document uses, as its last read found them, which its pickers offer. */
+  readonly #enabledRevisions = new WeakMap<EditorStore, EnabledLibraryRevision[]>()
+  /** Changes with `#enabledRevisions`, which pickers follow. */
+  readonly #enabledRevisionsVersion = shallowRef(0)
   readonly #updates = shallowRef<LibraryUpdateSummary[]>([])
   readonly #watched = new WeakSet<EditorStore>()
   /** Counts reads of a document's libraries, so one finishing after a newer one is dropped. */
@@ -177,14 +176,16 @@ export class LibraryService implements ComponentCatalog {
    * libraries are those the last read of that document found.
    */
   readonly assetSource: LibraryAssetSource = createLibraryAssetSource(() => {
-    const enabled = this.#enabledRevisions.value
+    void this.#enabledRevisionsVersion.value
     const editor = getActiveEditorStoreOrNull()
-    if (!enabled || !editor || enabled.editor !== editor) return null
-    return {
-      graph: editor.graph,
-      enabled: enabled.revisions,
-      changed: () => editor.requestRender()
-    }
+    const read = editor && this.#enabledRevisions.get(editor)
+    if (!editor || !read) return null
+    // A library disabled or moved to another revision since the read is offered no longer.
+    const enabled = read.filter(({ libraryId, revision }) => {
+      const binding = editor.graph.enabledLibraries.get(libraryId)
+      return binding?.enabled && binding.revisionId === revision.manifest.revisionId
+    })
+    return { graph: editor.graph, enabled, changed: () => editor.requestRender() }
   })
 
   bindEditor(editor: EditorStore): void {
@@ -221,12 +222,16 @@ export class LibraryService implements ComponentCatalog {
     return { id, componentId }
   }
 
-  async refresh(editor: EditorStore): Promise<void> {
+  /**
+   * Reads `editor`'s libraries and their updates. Whether this read is the one the service shows:
+   * false when a later read, of this document or another, started before it finished.
+   */
+  async refresh(editor: EditorStore): Promise<boolean> {
     this.#activeEditor = editor
     this.#watch(editor)
     const read = ++this.#reads
     const summaries = await this.#catalog.listLibraries()
-    if (read !== this.#reads) return
+    if (read !== this.#reads) return false
     this.#summaries.value = summaries
     const assets: EnabledLibraryAsset[] = []
     const revisions: EnabledLibraryRevision[] = []
@@ -246,10 +251,11 @@ export class LibraryService implements ComponentCatalog {
         }))
       )
     }
-    if (read !== this.#reads) return
+    if (read !== this.#reads) return false
     this.#enabledAssets.value = assets
-    this.#enabledRevisions.value = { editor, revisions }
-    await this.refreshUpdates(editor)
+    this.#enabledRevisions.set(editor, revisions)
+    this.#enabledRevisionsVersion.value++
+    return this.refreshUpdates(editor)
   }
 
   /**
@@ -267,7 +273,8 @@ export class LibraryService implements ComponentCatalog {
     })
   }
 
-  async refreshUpdates(editor: EditorStore): Promise<void> {
+  /** Reads `editor`'s library updates; whether this read is the one the service shows. */
+  async refreshUpdates(editor: EditorStore): Promise<boolean> {
     const read = ++this.#reads
     const summariesById = new Map(
       this.#summaries.value.map((summary) => [summary.libraryId, summary])
@@ -296,9 +303,10 @@ export class LibraryService implements ComponentCatalog {
         impacts.set(binding.libraryId, libraryUpdateImpact(plans))
       }
     }
-    if (read !== this.#reads) return
+    if (read !== this.#reads) return false
     this.#updates.value = updates
     this.#updateImpacts.value = impacts
+    return true
   }
 
   async applyUpdate(editor: EditorStore, libraryId: string): Promise<void> {

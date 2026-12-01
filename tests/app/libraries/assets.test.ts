@@ -79,6 +79,19 @@ describe('library styles and variables for pickers', () => {
     expect(source.variables(['COLOR'])).toEqual([])
   })
 
+  test('offers a library variable again once its copy in the file is deleted', async () => {
+    const graph = new SceneGraph()
+    const { source } = sourceFor(graph, [await library()])
+    const radius = source.variables(['FLOAT'])[0]
+    const id = expectDefined(source.importVariable(expectDefined(radius).id))
+    expect(source.variables(['FLOAT'])).toEqual([])
+
+    // Deleted as Figma deletes one: kept for the layers bound to it, gone from every list.
+    Object.assign(expectDefined(graph.variables.get(id)), { deleted: true })
+
+    expect(source.variables(['FLOAT']).map((option) => option.name)).toEqual(['radius'])
+  })
+
   test('offers nothing and brings nothing in without a document', async () => {
     const enabled = [await library()]
     const source = createLibraryAssetSource(() => null)

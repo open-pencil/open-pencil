@@ -76,7 +76,8 @@ export function libraryVariableOptions(
   enabled: readonly EnabledLibraryRevision[],
   types: readonly VariableType[]
 ): LibraryVariableOption[] {
-  const held = new Set([...graph.variables.values()].flatMap((item) => item.key ?? []))
+  // A copy the file deleted holds nothing any more, so the library offers the variable again.
+  const held = new Set(graph.getLiveVariables().flatMap((item) => item.key ?? []))
   return enabled.flatMap(({ libraryId, revision }) => {
     const published = new Set(
       revision.manifest.assets
