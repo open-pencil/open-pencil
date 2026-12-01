@@ -1,1 +1,0 @@
-- An instance or frame stretched by auto layout now scales the vectors its constraints scale, as resizing it does, instead of drawing them at their old size (#2349).

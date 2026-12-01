@@ -1,1 +1,0 @@
-- A library component kept from an earlier revision draws the current version of a component published beside it, instead of an outdated copy (#2505).

@@ -3823,7 +3823,7 @@ dependencies = [
 
 [[package]]
 name = "open_pencil"
-version = "0.17.0"
+version = "0.18.0-beta.1"
 dependencies = [
  "fix-path-env",
  "fontique 0.11.1",

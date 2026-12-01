@@ -1,2 +1,0 @@
-- The desktop app's editor connects to the MCP server the app started, not to another one that holds port 7600, and Settings names a port another program holds (#2504).
-- Tool cards show a command an agent runs as written, rather than title-casing it (#2504).

@@ -1,1 +1,0 @@
-- The desktop app lists installed fonts for the font picker in about a tenth of the time, about 0.1 s for 462 font files on macOS (#2442).

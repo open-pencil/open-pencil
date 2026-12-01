@@ -1,2 +1,0 @@
-- CLI `tree`, `find`, `query`, `node`, `pages`, and `analyze` commands run the same tools as MCP: `--json` prints the tool's result, a file is read on its first page and the app on its current page unless `--page` or `--page-id` names another, and `tree --depth 1` prints the top level only. `find`, `query`, and `analyze` no longer search every page by default, and `pages` no longer counts nodes.
-- Exporting from the running app without `--node` or `--page` exports the active document's first page instead of the selection.

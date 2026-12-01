@@ -1,1 +1,0 @@
-- Cloud stops reconnecting an editor every few seconds to a shared document whose live room fails to open; the editor leaves the room and keeps saving the file (#2466).

@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/embed",
-  "version": "0.17.0",
+  "version": "0.18.0-beta.1",
   "description": "The messages between an OpenPencil frame and the page around it: opening a document, hearing it was edited, and saving or exporting the file, for the self-hosted web app and Cloud embeds alike.",
   "license": "MIT",
   "repository": {

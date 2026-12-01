@@ -1,1 +1,0 @@
-- On Windows the tab bar is the window's title bar too, ending in Windows-style minimize, maximize, and close buttons, with Windows 11's snap layouts on maximize. On Linux, Settings › General › Title bar can do the same, with GNOME-style buttons (#2468).
