@@ -80,7 +80,12 @@ function createRenderer(icons: IconProvider): DesignJSXRenderer {
     prepareFonts: prepareGraphFonts,
     layout: layoutAuthoredNodes,
     vectorBounds: computeAccurateBounds,
-    markdown: markdownText
+    markdown: markdownText,
+    async spec(graph, specId, markdown) {
+      // Loaded on use: a spec's instance blocks render through this renderer.
+      const { renderSpecMarkdown } = await import('#core/specs')
+      await renderSpecMarkdown(graph, specId, markdown)
+    }
   })
   return {
     renderJSX: withMeshFrames(renderer.renderJSX),

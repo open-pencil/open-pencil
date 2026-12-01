@@ -19,13 +19,14 @@ import type { CreateDocumentUploadResult } from '#cloud/server/documents/types'
 import type { createDocumentUploads } from '#cloud/server/documents/uploads'
 import type { ObjectStore } from '#cloud/server/objects'
 import type { StorageQuotaService } from '#cloud/server/quota'
-import type { Kysely, Transaction } from 'kysely'
+import type { Kysely, SelectQueryBuilder, Transaction } from 'kysely'
 
 import { LibraryTakenError } from './errors'
 
 type ObjectUploads = ReturnType<typeof createDocumentUploads>['objectUploads']
 
-type LibraryRow = {
+/** A document version's library columns, as `LIBRARY_COLUMNS` selects them. */
+export type LibraryRow = {
   libraryId: string | null
   libraryRevisionId: string | null
   libraryName: string | null
@@ -35,7 +36,8 @@ type LibraryRow = {
   id: string
 }
 
-const LIBRARY_COLUMNS = [
+/** The columns of a version that say which library revision it holds. */
+export const LIBRARY_COLUMNS = [
   'documentVersion.id',
   'documentVersion.documentId',
   'documentVersion.libraryId',
@@ -45,7 +47,8 @@ const LIBRARY_COLUMNS = [
   'documentVersion.libraryPublishedAt'
 ] as const
 
-function libraryOf(row: LibraryRow, available = true): CloudLibrary {
+/** A version's library as Cloud lists it, or not found for a version that holds none. */
+export function libraryOf(row: LibraryRow, available = true): CloudLibrary {
   if (
     row.libraryId === null ||
     row.libraryRevisionId === null ||
@@ -68,6 +71,42 @@ function libraryOf(row: LibraryRow, available = true): CloudLibrary {
 }
 
 /**
+ * The newest revision of `libraryId` the documents `documentIds` selects published, or the one
+ * `revisionId` names, with where to download its file; not found when none of them holds it.
+ */
+export async function downloadLibraryRevision<TB extends keyof CloudDatabase>(input: {
+  database: Kysely<CloudDatabase>
+  objects: ObjectStore
+  documentIds: SelectQueryBuilder<CloudDatabase, TB, { id: string }>
+  libraryId: string
+  revisionId?: string
+}): Promise<CloudLibraryDownload> {
+  let query = input.database
+    .selectFrom('documentVersion')
+    .innerJoin('storageObject', 'storageObject.id', 'documentVersion.libraryObjectId')
+    .select([
+      ...LIBRARY_COLUMNS,
+      'storageObject.objectKey',
+      'storageObject.checksum',
+      'storageObject.byteSize'
+    ])
+    .where('documentVersion.documentId', 'in', input.documentIds)
+    .where('documentVersion.libraryId', '=', input.libraryId)
+  if (input.revisionId) {
+    query = query.where('documentVersion.libraryRevisionId', '=', input.revisionId)
+  }
+  const row = await query.orderBy('documentVersion.libraryPublishedAt', 'desc').executeTakeFirst()
+  if (!row) throw new DocumentNotFoundError()
+  const expiresAt = new Date(Date.now() + DOWNLOAD_LIFETIME_MS)
+  return {
+    library: libraryOf(row),
+    checksum: row.checksum,
+    byteSize: Number(row.byteSize),
+    download: await input.objects.createDownload({ key: row.objectKey, expiresAt })
+  }
+}
+
+/**
  * A workspace's libraries. A library is a document its editors published: each version they
  * published it at holds the file the editor builds of it, and the newest is what the workspace
  * lists. A library's ID names one document of a workspace, the first to publish it there.
@@ -85,20 +124,6 @@ export function createDocumentLibraries(
     options: Pick<DocumentServiceOptions, 'policy' | 'technicalMaximumUploadBytes'>
   }
 ) {
-  /** Published versions of the workspace's documents, which neither Trash nor a takedown hides. */
-  function publishedVersions(
-    source: Kysely<CloudDatabase> | Transaction<CloudDatabase>,
-    workspaceId: string
-  ) {
-    return source
-      .selectFrom('documentVersion')
-      .innerJoin('document', 'document.id', 'documentVersion.documentId')
-      .where('document.workspaceId', '=', workspaceId)
-      .where('document.deletedAt', 'is', null)
-      .where('document.disabledAt', 'is', null)
-      .where('documentVersion.libraryObjectId', 'is not', null)
-  }
-
   async function requireMember(userId: string, workspaceId: string): Promise<void> {
     if (!(await workspaceRole(database, userId, workspaceId))) throw new DocumentNotFoundError()
   }
@@ -244,27 +269,13 @@ export function createDocumentLibraries(
       revisionId?: string
     ): Promise<CloudLibraryDownload> {
       await requireMember(userId, workspaceId)
-      let query = publishedVersions(database, workspaceId)
-        .innerJoin('storageObject', 'storageObject.id', 'documentVersion.libraryObjectId')
-        .select([
-          ...LIBRARY_COLUMNS,
-          'storageObject.objectKey',
-          'storageObject.checksum',
-          'storageObject.byteSize'
-        ])
-        .where('documentVersion.libraryId', '=', libraryId)
-      if (revisionId) query = query.where('documentVersion.libraryRevisionId', '=', revisionId)
-      const row = await query
-        .orderBy('documentVersion.libraryPublishedAt', 'desc')
-        .executeTakeFirst()
-      if (!row) throw new DocumentNotFoundError()
-      const expiresAt = new Date(Date.now() + DOWNLOAD_LIFETIME_MS)
-      return {
-        library: libraryOf(row),
-        checksum: row.checksum,
-        byteSize: Number(row.byteSize),
-        download: await objects.createDownload({ key: row.objectKey, expiresAt })
-      }
+      const documentIds = database
+        .selectFrom('document')
+        .select('document.id')
+        .where('document.workspaceId', '=', workspaceId)
+        .where('document.deletedAt', 'is', null)
+        .where('document.disabledAt', 'is', null)
+      return downloadLibraryRevision({ database, objects, documentIds, libraryId, revisionId })
     },
 
     /** An upload of the file a library revision of the document holds, which `publish` lands. */

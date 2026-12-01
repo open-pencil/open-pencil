@@ -1,2 +1,8 @@
 export { createDocumentLibraryProcedures } from './procedures'
-export { createDocumentLibraries, type DocumentLibraries } from './service'
+export {
+  createDocumentLibraries,
+  downloadLibraryRevision,
+  LIBRARY_COLUMNS,
+  libraryOf,
+  type DocumentLibraries
+} from './service'

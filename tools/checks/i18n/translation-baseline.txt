@@ -28,6 +28,7 @@ de:files.createBoard
 de:files.createDesign
 de:menu.text
 de:panels.mesh
+de:panels/libraries.communityLibraries
 de:panels/pickers.alpha
 de:panels.blendModeNormal
 de:panels/pickers.chroma
@@ -772,6 +773,13 @@ it:variables/panel.numberedCollection
 pl:variables/panel.numberedCollection
 pt-br:variables/panel.numberedCollection
 ru:variables/panel.numberedCollection
+ar:variables/panel.appliedMode
+de:variables/panel.appliedMode
+es:variables/panel.appliedMode
+it:variables/panel.appliedMode
+pl:variables/panel.appliedMode
+pt-br:variables/panel.appliedMode
+ru:variables/panel.appliedMode
 pl:files.openURLSizeTablet
 pl:panels.colorProfileSRGB
 pl:panels.colorProfileDisplayP3
@@ -803,3 +811,5 @@ ru:slides.sizeWide
 ru:slides.sizeStandard
 zh-cn:slides.sizeWide
 zh-cn:slides.sizeStandard
+de:panels.spec
+de:tools.spec

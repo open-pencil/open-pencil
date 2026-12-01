@@ -16,6 +16,7 @@ import ConnectorSection from '@/components/figjam/connector/ConnectorSection.vue
 import ShapeWithTextSection from '@/components/figjam/shape-with-text/ShapeWithTextSection.vue'
 import StickySection from '@/components/figjam/sticky/StickySection.vue'
 import { COMPONENT_TYPES, sceneNodeIcon } from '@/components/icons'
+import SpecSection from '@/components/spec/SpecSection.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelHeader from '@/components/ui/panel/PanelHeader.vue'
@@ -235,6 +236,7 @@ const panels = useMessages('panels')
 
       <IconSection />
       <StickySection />
+      <SpecSection v-if="node.type === 'SPEC'" :node-id="node.id" />
       <ShapeWithTextSection />
       <ConnectorSection />
       <!-- A connector is placed and shaped by its ends, and styled by its line; a deck places its slides. -->

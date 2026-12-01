@@ -357,6 +357,12 @@
       "import": "./dist/source-metadata.js",
       "default": "./dist/source-metadata.js"
     },
+    "./specs": {
+      "types": "./dist/specs/index.d.ts",
+      "bun": "./src/specs/index.ts",
+      "import": "./dist/specs/index.js",
+      "default": "./dist/specs/index.js"
+    },
     "./statuses": {
       "types": "./dist/statuses/index.d.ts",
       "bun": "./src/statuses/index.ts",

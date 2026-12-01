@@ -150,6 +150,21 @@ openpencil eval design.fig -w -c '
 '
 ```
 
+Specs are Markdown documents on the canvas, drawn as one layer per block. Their Markdown is Comark: headings, paragraphs, lists, task lists, quotes, code, rules, and `::instance{…}` blocks, whose attributes are the props design JSX's `<Instance>` takes:
+
+```sh
+openpencil eval design.fig -w -c '
+  const spec = await openpencil.createSpec("# Checkout\n\nThe primary action:\n\n::instance{component=\"Button\" variant=\"Primary\"}\n::\n", { x: 0, y: -800 })
+  await openpencil.editSpecMarkdown(spec, "The primary action:", "Pay with one tap:")
+  await openpencil.getSpecMarkdown(spec)
+'
+```
+
+- `openpencil.createSpec(markdown, { parent, x, y, width })` places a spec on the current page or in `parent` and returns it.
+- `await openpencil.getSpecMarkdown(spec)` reads its Markdown: each block as it was written, or as Comark writes it from the text once someone typed into it.
+- `openpencil.setSpecMarkdown(spec, markdown)` replaces it; blocks that stay the same keep their layers.
+- `openpencil.editSpecMarkdown(spec, oldText, newText)` replaces `oldText`, which must occur exactly once, and returns the new Markdown.
+
 Comments people leave with the Comment tool are part of the document, so scripts and agents can read the feedback on a file, act on it, and answer:
 
 ```sh

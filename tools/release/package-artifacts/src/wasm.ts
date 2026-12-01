@@ -230,8 +230,16 @@ export async function buildWasmModule(
         'install rustup, or build it where Rust is and bring wasm/ along'
     )
   }
+  // The crate builds as a WebAssembly module only here, so a crate depending on it gets its
+  // library alone rather than a shared library of it besides. The rlib stays beside the module:
+  // without it rustc takes about thirteen times as long to link the module.
   await cargo(packageDir, [
-    'build',
+    'rustc',
+    '--lib',
+    '--crate-type',
+    'cdylib',
+    '--crate-type',
+    'rlib',
     '--profile',
     'wasm',
     '--target',

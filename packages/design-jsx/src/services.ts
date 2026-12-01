@@ -51,6 +51,11 @@ export interface DesignJSXServices<Artwork> {
    * engine without it renders everything else and refuses only `<Text markdown>`.
    */
   markdown?: MarkdownService
+  /**
+   * `<Spec>`: draws `markdown` as the blocks of the spec `specId`, which rendering made. An
+   * engine without it renders everything else and refuses only `<Spec>`.
+   */
+  spec?(graph: SceneGraph, specId: string, markdown: string): Promise<void>
 }
 
 /** Markdown as a text's characters, ranges, and paragraphs, relative to its own style. */

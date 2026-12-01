@@ -6,6 +6,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { createShapeWithText } from '@open-pencil/scene-graph/generated'
 import { withIcon } from '@open-pencil/scene-graph/icons'
+import { OPEN_PENCIL_PLUGIN_ID } from '@open-pencil/scene-graph/plugin-data'
 import { createRect, firstPageId, makeSceneGraph } from '@open-pencil/test-support/scene'
 import {
   buildLayerTreeModel,
@@ -45,11 +46,16 @@ describe('layer tree model', () => {
     const model = buildLayerTreeModel(graph, pageId)
     const row = model.byId.get(frame.id)
     if (!row) throw new Error('Expected the frame in the model')
-    expect(row.modeIds).toBeUndefined()
+    expect(row.variableModes).toBeUndefined()
 
     graph.updateNode(frame.id, { variableModes: { [theme.id]: dark } })
     expect(patchLayerNode(row, frame)).toBe(true)
-    expect(row.modeIds).toEqual([dark])
+    expect(row.variableModes).toEqual({ [theme.id]: dark })
+    expect(patchLayerNode(row, frame)).toBe(false)
+
+    graph.updateNode(frame.id, { variableModes: {} })
+    expect(patchLayerNode(row, frame)).toBe(true)
+    expect(row.variableModes).toBeUndefined()
   })
 
   test("carries a shape with text's kind, so its row draws the outline", () => {
@@ -64,6 +70,28 @@ describe('layer tree model', () => {
     graph.updateNode(shape.id, { shapeWithTextType: 'ELLIPSE' })
     expect(patchLayerNode(row, shape)).toBe(true)
     expect(row.shapeWithTextType).toBe('ELLIPSE')
+  })
+
+  test("lists only the layers a generated frame embeds, such as a spec's instance", () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const spec = graph.createNode('SPEC', pageId, { name: 'Spec' })
+    const block = (kind: string, type: 'TEXT' | 'INSTANCE') =>
+      graph.createNode(type, spec.id, {
+        name: kind,
+        pluginData: [
+          {
+            pluginId: OPEN_PENCIL_PLUGIN_ID,
+            key: 'specBlock',
+            value: JSON.stringify({ kind, source: kind })
+          }
+        ]
+      })
+    block('heading', 'TEXT')
+    const instance = block('instance', 'INSTANCE')
+
+    const row = buildLayerTreeModel(graph, pageId).byId.get(spec.id)
+    expect(row?.children?.map((child) => child.id)).toEqual([instance.id])
   })
 
   test("carries a shape's outline and placement, so its row draws the shape", () => {

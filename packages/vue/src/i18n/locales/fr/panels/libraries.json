@@ -19,6 +19,7 @@
     "one": "{count} ressource",
     "many": "{count} ressources"
   },
+  "libraryLicense": "Licence {license}",
   "libraryInstanceCount": "Instances : {count}",
   "libraryUpdateAvailable": "Mise à jour disponible",
   "applyLibraryUpdate": "Appliquer la mise à jour",
@@ -69,5 +70,7 @@
   "storageNotConfigured": "Le stockage n'est pas configuré",
   "storageLibrariesUnavailable": "Ce fournisseur de stockage ne prend pas en charge les bibliothèques",
   "workspaceLibrariesUnavailable": "Ouvrez un document d’un espace de travail Cloud pour utiliser ses bibliothèques",
+  "communityLibraries": "Communauté",
+  "communityLibrariesDescription": "Publiées par la galerie OpenPencil Cloud pour tout document. Les nouvelles versions publiées par la galerie apparaissent comme des mises à jour.",
   "preferLibrary": "Privilégier cette bibliothèque"
 }

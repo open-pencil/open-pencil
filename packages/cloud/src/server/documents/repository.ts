@@ -1,4 +1,5 @@
 import type {
+  DocumentCredit,
   DocumentSummary,
   PublishedLibraryName,
   SharedDocument,
@@ -17,7 +18,9 @@ const uuidSchema = v.pipe(v.string(), v.uuid())
 
 export type DocumentDatabase = Kysely<CloudDatabase> | Transaction<CloudDatabase>
 
-export type DocumentSummaryRow = Omit<DocumentSummary, 'createdAt' | 'updatedAt'> & {
+export type DocumentSummaryRow = Omit<DocumentSummary, 'createdAt' | 'updatedAt' | 'credits'> & {
+  /** None when the column was never set. */
+  credits: DocumentCredit[] | null
   createdAt: Date | string
   updatedAt: Date | string
 }
@@ -95,6 +98,8 @@ export async function listSharedDocuments(
       'document.workspaceId',
       'document.name',
       'document.description',
+      'document.license',
+      'document.credits',
       'document.kind',
       'document.currentRevisionId',
       'document.version',

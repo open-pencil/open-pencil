@@ -2,9 +2,10 @@
 //! follows the TypeScript scene graph in `OpenPencil`'s `packages/scene-graph/src/`, which stays
 //! the reference.
 //!
-//! So far it holds variables: the collections and variables a document defines, their values in
-//! each mode, and resolving a variable through aliases, composed colors, and formulas in the
-//! modes a layer is in.
+//! So far it holds variables and their bindings: the collections and variables a document
+//! defines, their values in each mode, resolving a variable through aliases, composed colors, and
+//! formulas in the modes a layer is in, and the values a page's layers take from the variables
+//! they bind.
 
 pub mod bindings;
 mod records;
@@ -13,3 +14,8 @@ pub mod variables;
 mod wasm;
 
 pub use variables::Variables;
+
+/// The README's examples, compiled as doc tests.
+#[doc = include_str!("../README.md")]
+#[cfg(doctest)]
+pub struct ReadmeDoctests;

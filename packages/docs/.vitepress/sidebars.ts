@@ -83,6 +83,8 @@ export const docsSidebar = (
       { text: labels.pen, link: `${prefix}/user-guide/pen-tool` },
       { text: labels.vectorEditing, link: `${prefix}/user-guide/vector-edit` },
       { text: labels.text, link: `${prefix}/user-guide/text-editing` },
+      // Not translated yet: every locale links the English page.
+      { text: labels.specs, link: '/user-guide/specs' },
       { text: labels.icons, link: `${prefix}/user-guide/icons` },
       { text: labels.photos, link: `${prefix}/user-guide/photos` }
     ]

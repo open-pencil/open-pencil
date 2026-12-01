@@ -70,6 +70,8 @@ export class LibraryService implements ComponentCatalog {
   readonly #catalog: LibraryCatalog
   readonly #routedCatalog: RoutedLibraryCatalog | null
   readonly #summaries = shallowRef<LibrarySummary[]>([])
+  /** Which of the listed libraries come from the community gallery. */
+  readonly #communityIds = shallowRef<ReadonlySet<string>>(new Set())
   /** Where libraries come from now, kept reactive so labels and toggles follow a switch. */
   readonly #source = shallowRef<LibraryCatalogSource>('local')
   readonly #enabledAssets = shallowRef<EnabledLibraryAsset[]>([])
@@ -115,8 +117,25 @@ export class LibraryService implements ComponentCatalog {
     writeLibraryCatalogSource(source)
   }
 
+  /**
+   * Lists the community gallery's libraries beside the chosen source's, to use read-only; Cloud
+   * registers the gallery when it starts, so a build without Cloud lists none.
+   */
+  useCommunityCatalog(catalog: LibraryCatalog | null): void {
+    this.#routedCatalog?.useCommunity(catalog && markRaw(catalog))
+  }
+
   get summaries() {
     return this.#summaries
+  }
+
+  get communityLibraryIds() {
+    return this.#communityIds
+  }
+
+  #showSummaries(summaries: LibrarySummary[]): void {
+    this.#summaries.value = summaries
+    this.#communityIds.value = this.#routedCatalog?.communityLibraryIds ?? new Set()
   }
 
   get enabledAssets() {
@@ -132,7 +151,7 @@ export class LibraryService implements ComponentCatalog {
   }
 
   async listLibraries(): Promise<LibrarySummary[]> {
-    this.#summaries.value = await this.#catalog.listLibraries()
+    this.#showSummaries(await this.#catalog.listLibraries())
     return this.#summaries.value
   }
 
@@ -232,7 +251,7 @@ export class LibraryService implements ComponentCatalog {
     const read = ++this.#reads
     const summaries = await this.#catalog.listLibraries()
     if (read !== this.#reads) return false
-    this.#summaries.value = summaries
+    this.#showSummaries(summaries)
     const assets: EnabledLibraryAsset[] = []
     const revisions: EnabledLibraryRevision[] = []
     for (const binding of editor.graph.enabledLibraries.values()) {
@@ -498,7 +517,7 @@ export class LibraryService implements ComponentCatalog {
       catalogSource: this.catalogSource
     })
     this.#cacheRevision(revision)
-    this.#summaries.value = await this.#catalog.listLibraries()
+    this.#showSummaries(await this.#catalog.listLibraries())
     return revision
   }
 
@@ -506,7 +525,7 @@ export class LibraryService implements ComponentCatalog {
     ensureLibraryAssetKeys(input.graph, input.assetIds)
     const revision = await this.#catalog.publishRevision(input)
     this.#cacheRevision(revision)
-    this.#summaries.value = await this.#catalog.listLibraries()
+    this.#showSummaries(await this.#catalog.listLibraries())
     return revision
   }
 

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { publishExample, sameImages, type GalleryClient } from '#cloud-examples/gallery'
 import { strToU8, zipSync } from 'fflate'
 
-import type { DocumentSummary, DocumentVersion } from '@open-pencil/cloud/contract'
+import type { DocumentCredit, DocumentSummary, DocumentVersion } from '@open-pencil/cloud/contract'
 
 const WORKSPACE = '0f6b1c1e-6a8e-4b8e-9a4f-3c2d1e0f9a8b'
 const NOW = '2026-11-13T00:00:00.000Z'
@@ -42,6 +42,8 @@ function fakeCloud() {
         workspaceId,
         name: input.name,
         description: null,
+        license: null,
+        credits: [],
         kind: input.kind ?? 'design',
         currentRevisionId: null,
         version: 0,
@@ -53,7 +55,7 @@ function fakeCloud() {
     },
     async updateDocument(documentId, input) {
       calls.push('describe')
-      summary(documentId).description = input.description
+      Object.assign(summary(documentId), input)
     },
     async getDocument(documentId) {
       const document = summary(documentId)
@@ -117,6 +119,8 @@ function fakeCloud() {
       const document = summary(documentId)
       document.currentRevisionId = crypto.randomUUID()
       document.version++
+      // The versions named before hold an earlier state now.
+      for (const version of versions.get(documentId) ?? []) version.current = false
       stored.set(documentId, {
         url: `https://store.example/${uploadId}`,
         checksum: input.checksum,
@@ -138,13 +142,16 @@ function fakeCloud() {
     bytes: Uint8Array,
     release?: { name: string; description: string },
     description = 'An example.',
-    cover: Uint8Array | null = null
+    cover: Uint8Array | null = null,
+    credits: DocumentCredit[] = []
   ) =>
     publishExample({
       cloud,
       workspaceId: WORKSPACE,
       name,
       description,
+      license: credits.length > 0 ? 'MIT' : null,
+      credits,
       bytes,
       cover,
       release,
@@ -197,12 +204,40 @@ describe('publishing a gallery example', () => {
     expect(server.calls.filter((call) => call === 'describe')).toHaveLength(2)
   })
 
+  test('credits the works an example is made from, once', async () => {
+    const server = fakeCloud()
+    const credits = [
+      { name: 'shadcn/ui', author: 'shadcn', url: 'https://ui.shadcn.com', license: 'MIT' }
+    ]
+    const publish = (given: DocumentCredit[]) =>
+      server.publish('Kit', file('kit'), undefined, 'A kit.', null, given)
+    await publish([])
+    expect(await publish(credits)).toMatchObject({ described: true })
+    expect(server.documents[0]).toMatchObject({ license: 'MIT', credits })
+    expect(await publish(credits)).toMatchObject({ described: false })
+    expect(server.calls.filter((call) => call === 'describe')).toHaveLength(2)
+  })
+
   test('names a release once, however often it runs', async () => {
     const server = fakeCloud()
     const release = { name: '0.17.0', description: 'The tour as of 0.17.0' }
-    expect((await server.publish('Tour', file('first'), release)).version).toBe('named')
-    expect((await server.publish('Tour', file('first'), release)).version).toBe('existing')
+    const first = await server.publish('Tour', file('first'), release)
+    const again = await server.publish('Tour', file('first'), release)
+    expect([first.version, again.version]).toEqual(['named', 'existing'])
+    // Both runs give the release's version, which a library is published on.
+    expect(first.release).toMatchObject({ library: false, holdsBuild: true })
+    expect(again.release?.versionId).toBe(first.release?.versionId)
+    expect(again.release?.holdsBuild).toBe(true)
     expect(server.calls.filter((call) => call.startsWith('name'))).toEqual(['name 0.17.0'])
+  })
+
+  test('says a release named at an earlier build no longer holds this one', async () => {
+    const server = fakeCloud()
+    const release = { name: '0.17.0', description: 'The tour as of 0.17.0' }
+    await server.publish('Tour', file('first'), release)
+    const rebuilt = await server.publish('Tour', file('second'), release)
+    expect(rebuilt).toMatchObject({ uploaded: true, version: 'existing' })
+    expect(rebuilt.release?.holdsBuild).toBe(false)
   })
 
   test('refuses to choose between documents that share the example’s name', async () => {

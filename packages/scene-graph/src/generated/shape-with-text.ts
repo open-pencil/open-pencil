@@ -107,6 +107,7 @@ export const SHAPE_WITH_TEXT_KIND: GeneratedFrameKind = {
   rotates: true,
   resizes: true,
   namedByText: true,
+  textSelection: 'all',
   sized: ({ height }, shape) =>
     height === undefined || height === shape.height
       ? {}

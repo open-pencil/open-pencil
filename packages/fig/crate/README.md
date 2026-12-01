@@ -19,7 +19,7 @@ let document = open_pencil_fig::Document::open(&file)?;
 for page in 0..document.index.pages.len() {
     let expansion = document.expand_page(page).expect("the page exists");
     let values = document.properties(&expansion)?;
-    for layer in 0..expansion.occurrences.len() as u32 {
+    for layer in expansion.occurrences.keys() {
         let fields = values.of(layer)?;
         println!("{:?}", fields.name());
     }
@@ -37,8 +37,8 @@ constraints, saved sizes, and saved derived data applied in order. Each record i
 reader prepares it: references to library variables and styles name the records they resolve to,
 and a record takes the fields of the styles it names, or shows detached from one Figma deleted.
 
-Not yet ported: the document-wide repair of component loops, which decides in saved order which
-instance of a loop is left out.
+Component loops are repaired across the document as Figma repairs them, deciding in saved order
+which instance of a loop is left out.
 
 The `exports` feature adds the raw functions a WebAssembly host calls; leave it off when
 depending on the crate.

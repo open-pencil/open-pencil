@@ -35,6 +35,7 @@ export {
   allTabs,
   closeTab,
   createDocumentTab,
+  createDocumentTabWith,
   createHomeTab,
   createTab,
   ensureHomeTab,

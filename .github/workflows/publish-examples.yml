@@ -28,7 +28,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The shadcn/ui kit installs its components and draws each of them before it is published.
+    timeout-minutes: 45
     # The environment only for its variables, secret, and reviewers: a deployment record here would
     # read as staging's newest deployment, which a production deploy promotes.
     environment:
