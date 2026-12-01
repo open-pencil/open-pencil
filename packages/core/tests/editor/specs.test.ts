@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
+import { renderTree } from '@open-pencil/core/design-jsx'
+import { readSpecMarkdown } from '@open-pencil/core/specs'
+import { Component, ComponentSet, property, Text } from '@open-pencil/design-jsx'
+import { generatedFrameOwner } from '@open-pencil/scene-graph/generated'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 
 /** Editors a test made, disposed after it so none stays subscribed to the shared font events. */
@@ -57,5 +61,73 @@ describe('a spec block records the Markdown Comark writes from its text', () => 
     editor.updateNodeWithUndo(paragraph.id, { text: 'New words.', styleRuns: [] }, 'Type')
     await recorded(editor, spec.id)
     expect(editor.undo.peekUndo()?.label).toBe('Type')
+  })
+})
+
+/** A spec holding a Secondary button, in an editor that has the Button set. */
+async function buttonSpec() {
+  const editor = createEditor()
+  editors.push(editor)
+  await renderTree(
+    editor.graph,
+    ComponentSet({
+      name: 'Button',
+      children: ['Primary', 'Secondary'].map((variant) =>
+        Component({
+          name: `Variant=${variant}`,
+          children: Text({ name: 'Label', text: property('Label', 'OK') })
+        })
+      )
+    })
+  )
+  const pageId = editor.graph.getPages()[0].id
+  const spec = await editor.placeSpecMarkdown(
+    pageId,
+    { x: 0, y: 400 },
+    '# Pay\n\n::instance{component="Button" Variant="Secondary" Label="Back"}\n::\n'
+  )
+  const [, button] = editor.graph.getChildren(spec.id)
+  return { editor, spec, button, label: editor.graph.getChildren(button.id)[0] }
+}
+
+describe("a spec's instance block is an instance as anywhere else", () => {
+  test('its layers are its own, not sublayers the spec draws', async () => {
+    const { editor, button, label } = await buttonSpec()
+    expect(generatedFrameOwner(editor.graph, button)).toBeUndefined()
+    expect(generatedFrameOwner(editor.graph, label)).toBeUndefined()
+    editor.select([label.id])
+    expect([...editor.state.selectedIds]).toEqual([label.id])
+  })
+
+  test('its property values and variant are written to its Markdown', async () => {
+    const { editor, spec, button } = await buttonSpec()
+    const definitions = editor.getInstanceComponentPropertyDefinitions(button.id)
+    const label = definitions.find((definition) => definition.name === 'Label')
+    const variant = definitions.find((definition) => definition.name === 'Variant')
+    if (!label || !variant) throw new Error('The button has no Label or Variant')
+    editor.setInstanceComponentProperty(button.id, label.id, 'Back to cart')
+    editor.setInstanceComponentProperty(button.id, variant.id, 'Primary')
+    expect(await recorded(editor, spec.id)).toEqual([
+      '# Pay',
+      '::instance{component="Button" Variant="Primary" Label="Back to cart"}\n::'
+    ])
+  })
+
+  test('what it overrides is written in its props, and drawn again from them', async () => {
+    const { editor, spec, label } = await buttonSpec()
+    const red = { r: 1, g: 0, b: 0, a: 1 }
+    editor.updateNodeWithUndo(
+      label.id,
+      { fills: [{ type: 'SOLID', color: red, opacity: 1, visible: true }] },
+      'Fill'
+    )
+    const [, source] = await recorded(editor, spec.id)
+    expect(source).toContain('overrides:')
+
+    const markdown = await readSpecMarkdown(editor.graph, spec)
+    await editor.setSpecMarkdown(spec.id, '')
+    await editor.setSpecMarkdown(spec.id, markdown)
+    const [, button] = editor.graph.getChildren(spec.id)
+    expect(editor.graph.getChildren(button.id)[0].fills[0]).toMatchObject({ color: red })
   })
 })

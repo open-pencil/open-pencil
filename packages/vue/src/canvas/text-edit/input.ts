@@ -2,9 +2,11 @@ import { getNodeEditCapability, resolveEditorProfile, type Editor } from '@open-
 import { LAYER_HIT_PAD } from '@open-pencil/core/constants'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
+  embedsLayer,
   generatedFrameKind,
   generatedFrameOwner,
-  generatedFrameText
+  generatedFrameText,
+  isGeneratedFrame
 } from '@open-pencil/scene-graph/generated'
 
 import type { CanvasLabelKind } from '#vue/canvas/labels/edit'
@@ -173,15 +175,13 @@ export function createTextEditInput(options: TextEditInputOptions) {
     cy: number
   ): boolean {
     const selectedNode = selectedId ? editor.graph.getNode(selectedId) : undefined
-    if (
-      !selectedNode ||
-      !selectedId ||
-      !editor.graph.isContainer(selectedId) ||
-      selectedNode.locked
-    ) {
-      return false
-    }
+    if (!selectedNode || !selectedId || selectedNode.locked) return false
+    const generated = isGeneratedFrame(selectedNode)
+    if (!generated && !editor.graph.isContainer(selectedId)) return false
     const hit = getContainerDescendantHit(selectedId, cx, cy)
+    // A generated frame is gone into only at a layer it embeds, such as a spec's instance; the
+    // sublayers it draws are edited through it.
+    if (generated && !(hit?.parentId === selectedId && embedsLayer(selectedNode, hit))) return false
     editor.enterContainer(selectedId)
     // A text one level down is selected first; the next double-click edits it, as in Figma.
     if (hit) editor.select([hit.id])

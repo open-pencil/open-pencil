@@ -78,3 +78,59 @@ test('a block is typed into where it is double-clicked, and only its Markdown ch
     .poll(async () => (await lastSpec()).markdown)
     .toBe('# Title\n\n* star bullet\n\nPay now.\n')
 })
+
+test("a spec's instance is drilled into and edited as any instance, its Markdown following", async () => {
+  const pill = await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const component = store.graph.createNode('COMPONENT', store.state.currentPageId, {
+      name: 'Pill',
+      x: 900,
+      y: 0,
+      width: 120,
+      height: 40,
+      fills: [{ type: 'SOLID', color: { r: 0.2, g: 0.4, b: 1, a: 1 }, opacity: 1, visible: true }]
+    })
+    store.graph.createNode('TEXT', component.id, {
+      name: 'Label',
+      x: 20,
+      y: 10,
+      width: 80,
+      height: 20,
+      text: 'Pay',
+      fontSize: 16
+    })
+    return component.id
+  })
+  await spec.add('# Checkout\n\n::instance{component="Pill"}\n::\n', 0, 0)
+  const placed = await lastSpec()
+  const instanceId = placed.blocks[1].id
+  const label = await editor.page.evaluate(
+    ({ instanceId }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      const text = store.graph.getChildren(instanceId)[0]
+      const at = store.graph.getAbsolutePosition(text.id)
+      return { id: text.id, x: at.x + 10, y: at.y + text.height / 2 }
+    },
+    { instanceId }
+  )
+  expect(pill).toBeTruthy()
+  // A click selects the spec; each double-click goes one level in, as into any instance.
+  const point = spec.point(label.x, label.y)
+  await editor.canvas.click(point.x, point.y)
+  await editor.canvas.waitForRender()
+  expect((await spec.focus()).selected).toEqual([placed.id])
+  await doubleClick(label.x, label.y)
+  expect((await spec.focus()).selected).toEqual([instanceId])
+  await doubleClick(label.x, label.y)
+  expect((await spec.focus()).selected).toEqual([label.id])
+  await doubleClick(label.x, label.y)
+  expect((await spec.focus()).editing).toBe(label.id)
+
+  await editor.page.keyboard.press('ControlOrMeta+a')
+  await editor.page.keyboard.type('Pay now')
+  await editor.page.keyboard.press('Escape')
+  await editor.canvas.waitForRender()
+  await expect.poll(async () => (await lastSpec()).markdown).toContain('Label:text: Pay now')
+})

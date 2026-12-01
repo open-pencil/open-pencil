@@ -12,7 +12,7 @@ import {
   readSpecMarkdown,
   renderSpecMarkdown,
   replaceInMarkdown,
-  specBlockText
+  specBlockState
 } from '#core/specs'
 import { prepareGraphFonts } from '#core/text/prepare'
 
@@ -88,20 +88,20 @@ export async function replaceSpecMarkdown(
   newText: string
 ): Promise<string> {
   const spec = specOf(graph, ref)
-  const typed = blocksText(graph, spec)
+  const typed = blocksState(graph, spec)
   const markdown = replaceInMarkdown(await readSpecMarkdown(graph, spec), oldText, newText)
   assertSpecMarkdownLength(markdown)
   const blocks = await parseSpecBlocks(markdown)
   // Someone typed into the spec while Comark read and parsed it: drawing the replacement would
   // undo what they typed.
-  if (!isEqual(blocksText(graph, spec), typed))
+  if (!isEqual(blocksState(graph, spec), typed))
     throw new Error('The spec changed while it was edited; read it again with get_spec')
   await drawSpecBlocks(graph, spec.id, blocks)
   await layOut(graph, spec)
   return markdown
 }
 
-/** The words and styles each block of a spec shows, to tell whether any changed. */
-function blocksText(graph: SceneGraph, spec: SceneNode) {
-  return graph.getChildren(spec.id).map((layer) => specBlockText(graph, layer))
+/** What each block of a spec shows, to tell whether any changed. */
+function blocksState(graph: SceneGraph, spec: SceneNode) {
+  return graph.getChildren(spec.id).map((layer) => specBlockState(graph, layer))
 }

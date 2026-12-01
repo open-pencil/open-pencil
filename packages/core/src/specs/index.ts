@@ -13,7 +13,7 @@ export {
   recordedSpecMarkdown,
   renderSpecMarkdown,
   specBlockOf,
-  specBlockText
+  specBlockState
 } from './layers'
 export {
   parseSpecBlock,

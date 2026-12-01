@@ -40,9 +40,28 @@ export function isGeneratedFrame<N extends Pick<SceneNode, 'type'>>(
   return GENERATED_FRAME_TYPES.has(node.type)
 }
 
-/** The generated frame a layer belongs to, if it is one of its sublayers. */
+/**
+ * Whether `child` of the generated frame `frame` is a layer of its own, which the frame embeds
+ * rather than draws (`GeneratedFrameKind.embeds`).
+ */
+export function embedsLayer(frame: SceneNode, child: SceneNode): boolean {
+  return generatedFrameKind(frame)?.embeds?.(child) ?? false
+}
+
+/**
+ * The generated frame a layer belongs to, if it is one of the sublayers the frame draws: none for
+ * a layer in or under one the frame embeds.
+ */
 export function generatedFrameOwner(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
-  return node.parentId ? graph.closest(node.parentId, isGeneratedFrame) : undefined
+  if (!node.parentId) return undefined
+  // The frame's child the layer is or sits in, which tells whether the frame embeds it.
+  let child = node
+  const frame = graph.closest(node.parentId, (candidate) => {
+    if (isGeneratedFrame(candidate)) return true
+    child = candidate
+    return false
+  })
+  return frame && !embedsLayer(frame, child) ? frame : undefined
 }
 
 /**

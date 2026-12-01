@@ -14,6 +14,11 @@ export interface GeneratedFrameKind {
    * sublayer a double-click landed on, and its first without one.
    */
   text(graph: SceneGraph, frame: SceneNode, sublayer?: SceneNode): SceneNode | undefined
+  /**
+   * Whether `child`, one of the frame's own children, is a layer of its own rather than one the
+   * frame draws: selected, drilled into, and edited as anywhere else, as a spec's instance is.
+   */
+  embeds?(child: SceneNode): boolean
   /** Whether the frame turns; FigJam keeps sticky notes upright. */
   rotates: boolean
   /** Whether the frame's resize handles and W and H fields resize it freely. */

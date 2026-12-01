@@ -2,6 +2,7 @@ import { isEqual } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 
 import { layerEditRefusal } from '#core/editor/read-only'
 import type { EditorContext } from '#core/editor/types'
@@ -16,7 +17,7 @@ import {
   queueSpecBlocks,
   recordBlockMarkdown,
   specBlockOf,
-  specBlockText
+  specBlockState
 } from '#core/specs'
 
 import { recordEditAsync } from './history/edit'
@@ -24,14 +25,23 @@ import { recordEditAsync } from './history/edit'
 /** The heading a new spec starts with, selected so typing replaces it. */
 const NEW_SPEC_TITLE = 'Untitled'
 
-/** The text fields a block's Markdown is written from. */
+/** The text fields a prose or code block's Markdown is written from. */
 const TEXT_FIELDS: ReadonlySet<string> = new Set(['text', 'styleRuns', 'textParagraphs'])
 
+/** Whether `changes` to a layer in a block can change the Markdown the block writes. */
+function changesMarkdown(block: SceneNode, changes: object): boolean {
+  const fields = Object.keys(changes)
+  // An instance's Markdown is written from all it sets; the record itself is plugin data.
+  if (readSpecBlock(block)?.kind === 'instance')
+    return fields.some((field) => field !== 'pluginData')
+  return fields.some((field) => TEXT_FIELDS.has(field))
+}
+
 /**
- * Keeps the Markdown each spec block records in step with its text, for readers that cannot wait
- * for Comark, such as design JSX export and the clipboard. Whenever a block's text changes, by
- * typing, undo and redo, a script, or a collaborator, Comark writes the block's Markdown again and
- * the block records it. The record is derived from the text, so it is written outside every edit
+ * Keeps the Markdown each spec block records in step with what it shows, for readers that cannot
+ * wait for Comark, such as design JSX export and the clipboard. Whenever a block's text, or an
+ * instance block's variant, properties, or overrides, change, by editing, undo and redo, a
+ * script, or a collaborator, Comark writes the block's Markdown again and the block records it. The record is derived from the text, so it is written outside every edit
  * and takes no undo step of its own: undo restores a text with the Markdown it had.
  */
 export function createSpecMarkdownRecorder(ctx: EditorContext) {
@@ -41,11 +51,11 @@ export function createSpecMarkdownRecorder(ctx: EditorContext) {
     const graph = ctx.graph
     const layer = graph.getNode(layerId)
     if (!layer) return
-    const text = specBlockText(graph, layer)
+    const shown = specBlockState(graph, layer)
     const source = await blockLayerMarkdown(graph, layer)
     const current = graph.getNode(layerId)
-    // A text changed again meanwhile was scheduled again, and that pass records it.
-    if (ctx.graph !== graph || !current || !isEqual(specBlockText(graph, current), text)) return
+    // A block changed again meanwhile was scheduled again, and that pass records it.
+    if (ctx.graph !== graph || !current || !isEqual(specBlockState(graph, current), shown)) return
     graph.runOutsideEdits(() => recordBlockMarkdown(graph, current, source))
   }
 
@@ -56,10 +66,9 @@ export function createSpecMarkdownRecorder(ctx: EditorContext) {
   }
 
   ctx.onEditorEvent('node:updated', (id, changes) => {
-    if (!Object.keys(changes).some((key) => TEXT_FIELDS.has(key))) return
     const node = ctx.graph.getNode(id)
     const found = node && specBlockOf(ctx.graph, node)
-    if (!found) return
+    if (!found || !changesMarkdown(found.layer, changes)) return
     if (pending.size === 0) queueMicrotask(flush)
     pending.add(found.layer.id)
   })

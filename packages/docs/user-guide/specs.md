@@ -35,6 +35,8 @@ An instance block shows a real instance of a component in the document:
 
 `component` names the component or component set. Other attributes pick its variant and set its properties, as design JSX's `<Instance>` does. A block naming a component the document lacks shows its Markdown instead.
 
+The instance is an instance like any other on the canvas: double-click into it to select its layers, change its variant and properties in the Design panel, or edit its text. The block's Markdown follows, with anything the instance overrides written in its props.
+
 ## Share a Spec
 
 - **Copy Markdown** copies the spec's Markdown.

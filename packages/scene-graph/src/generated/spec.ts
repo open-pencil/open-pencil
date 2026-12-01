@@ -157,6 +157,8 @@ export const SPEC_KIND: GeneratedFrameKind = {
     }
     return undefined
   },
+  // An instance block is an instance as anywhere else; Markdown records what is done to it.
+  embeds: (child) => readSpecBlock(child)?.kind === 'instance',
   rotates: true,
   resizes: true,
   namedByText: false,

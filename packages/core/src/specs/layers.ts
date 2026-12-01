@@ -3,13 +3,14 @@ import { resolveAttributes } from 'comark/utils'
 import { diffArrays } from 'diff'
 import { isEqual, pick } from 'es-toolkit'
 
-import { Instance } from '@open-pencil/design-jsx'
+import { Instance, instanceElementProps } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   specCodeFrameFields,
   specRuleFields,
   specTextFields
 } from '@open-pencil/scene-graph/generated'
+import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 import {
   joinSpecBlocks,
   MAX_SPEC_SOURCE_LENGTH,
@@ -23,7 +24,13 @@ import { appendAll } from '@open-pencil/std/arrays'
 import { renderTree } from '#core/design-jsx/renderer'
 
 import { proseFields, SPEC_PROSE_KINDS } from './blocks'
-import { blockMarkdown, parseSpecBlock, parseSpecBlocks, type ParsedSpecBlock } from './parse'
+import {
+  blockMarkdown,
+  childrenOf,
+  parseSpecBlock,
+  parseSpecBlocks,
+  type ParsedSpecBlock
+} from './parse'
 import { codeBlock, codeBlockText, textBlock } from './text'
 
 const BLOCK_NAMES: Readonly<Record<SpecBlock['kind'], string>> = {
@@ -279,13 +286,50 @@ function typedText(graph: SceneGraph, layer: SceneNode): SceneNode | undefined {
 
 const TEXT_FIELDS = ['text', 'styleRuns', 'textParagraphs'] as const
 
-/** The words and styles a block's layer shows, to tell whether they changed; null for none. */
-export function specBlockText(
-  graph: SceneGraph,
-  layer: SceneNode
-): Pick<SceneNode, (typeof TEXT_FIELDS)[number]> | null {
+/**
+ * What a block's layer shows, to tell whether it changed: an instance's `<Instance>` props, or
+ * the words and styles of its text; null for none.
+ */
+export function specBlockState(graph: SceneGraph, layer: SceneNode): unknown {
+  if (readSpecBlock(layer)?.kind === 'instance' && layer.type === 'INSTANCE')
+    return instanceElementProps(graph, layer)
   const text = typedText(graph, layer)
   return text ? pick(text, TEXT_FIELDS) : null
+}
+
+/**
+ * The attributes an instance block is written with to draw `instance` again: the `<Instance>`
+ * props it renders from, named as the block named them, without the name every instance of its
+ * component starts with. Null when some cannot be written.
+ */
+function instanceAttributes(
+  graph: SceneGraph,
+  instance: SceneNode,
+  written: Record<string, unknown>
+): Record<string, unknown> | null {
+  const props = instanceElementProps(graph, instance)
+  if (!props) return null
+  const { name, of, ...rest } = props
+  const component = 'of' in written ? { of } : { component: of }
+  const named = name === instanceMainComponent(graph, instance)?.name ? {} : { name }
+  return { ...component, ...named, ...rest }
+}
+
+/**
+ * An instance block's tree from its instance as it stands, or null while it draws what its
+ * Markdown says, which then stays as written.
+ */
+function editedInstance(
+  graph: SceneGraph,
+  layer: SceneNode,
+  node: ElementNode
+): ElementNode | null {
+  if (layer.type !== 'INSTANCE') return null
+  const written = componentProps(node)
+  const attributes = instanceAttributes(graph, layer, written)
+  if (!attributes || isEqual(attributes, written)) return null
+  // Comark writes each as the attribute syntax fits it: inline, or a YAML block of props.
+  return [node[0], attributes, ...childrenOf(node)]
 }
 
 function drawsAs(text: SceneNode, fields: Partial<SceneNode>): boolean {
@@ -302,6 +346,7 @@ function editedTree(
   block: SpecBlock,
   node: ElementNode
 ): ElementNode | null {
+  if (block.kind === 'instance') return editedInstance(graph, layer, node)
   const text = typedText(graph, layer)
   if (!text) return null
   if (block.kind === 'code') {

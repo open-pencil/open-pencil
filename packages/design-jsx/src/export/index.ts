@@ -22,6 +22,8 @@ import { refDeclarations } from '../refs'
 import { updatesInPlaceAs } from '../render/reconcile'
 import { specProps } from '../specs'
 import { instanceProps } from './components/instances'
+
+export { instanceElementProps } from './components/instances'
 import { propertyBindingProps, withPropertyBindings } from './components/properties'
 import {
   componentReferences,
