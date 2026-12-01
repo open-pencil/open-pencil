@@ -272,8 +272,11 @@ export function paintNodeStrokes(
 ): void {
   // A trim that keeps the whole path draws it as untrimmed, arrowheads and all.
   const trim = r.strokeTrim
-  const trims = trim !== null && (trim.start > 0 || trim.end < 1)
-  if (trims && (node.type === 'VECTOR' || node.type === 'LINE')) {
+  if (
+    trim &&
+    (trim.start > 0 || trim.end < 1) &&
+    (node.type === 'VECTOR' || node.type === 'LINE')
+  ) {
     paintTrimmedStrokes(r, canvas, node, graph, trim)
     return
   }
