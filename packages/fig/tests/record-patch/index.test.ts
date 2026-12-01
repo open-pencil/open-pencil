@@ -278,6 +278,7 @@ describe('what the archive tells a save', () => {
       records: [],
       resources: [],
       slotContent: [],
+      motionPresets: [],
       blobs: [],
       imageHashes: [],
       ...extra

@@ -404,6 +404,7 @@ function materializeReaderInto(
     if (!parentId) throw new Error(`Missing source container ${occurrence.sourceId}`)
     const ordered: string[] = []
     for (const child of occurrence.children) {
+      if (MOTION_RECORD_TYPES.has(child.properties.type ?? '')) continue
       if (edited) reconcileOccurrenceStructure(child, graph, components)
       if (child.mainComponentId !== null && !sources.has(child.sourceId)) {
         onProgress?.()

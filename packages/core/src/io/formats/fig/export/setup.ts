@@ -276,7 +276,10 @@ function buildCanvasEntries(
 
   const hasSharedStyles = [...graph.nodes.values()].some((node) => node.sharedStyleType !== null)
   const hasSlotContent = [...graph.nodes.values()].some((node) => ownsSlotContent(graph, node))
-  const hasMotion = [...graph.nodes.values()].some(hasKeyframes)
+  // A layer applying a saved motion preset names the preset's records on the internal canvas.
+  const hasMotion = [...graph.nodes.values()].some(
+    (node) => hasKeyframes(node) || 'animationPresets' in node.source.fig.rawNodeFields
+  )
   const hasVariables = graph.variableCollections.size > 0 || keepsUnreadRecords
   if (
     (hasVariables || hasSharedStyles || hasSlotContent || hasMotion) &&
