@@ -21,6 +21,9 @@ export function radToDeg(radians: number): number {
   return (radians * 180) / Math.PI
 }
 
+/** Bezier handle length, as a share of the radius, for a quarter circle. */
+export const KAPPA = (4 / 3) * (Math.SQRT2 - 1)
+
 const FULL_TURN = 2 * Math.PI
 
 /** Layers whose shadows Figma never spreads: a text, boolean, star, polygon or vector. */

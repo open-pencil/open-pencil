@@ -1,0 +1,170 @@
+import { isEqual } from 'es-toolkit'
+
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { readSpecBlock } from '@open-pencil/scene-graph/specs'
+
+import { layerEditRefusal } from '#core/editor/read-only'
+import type { EditorContext } from '#core/editor/types'
+import { pushCreatedSubtreesUndo } from '#core/editor/undo'
+import { resolveEditorProfile } from '#core/editor/views'
+import {
+  appendSpecBlock,
+  assertSpecMarkdownLength,
+  blockLayerMarkdown,
+  createSpecNode,
+  parseSpecBlocks,
+  queueSpecBlocks,
+  recordBlockMarkdown,
+  specBlockOf,
+  specBlockState
+} from '#core/specs'
+
+import { recordEditAsync } from './history/edit'
+
+/** The heading a new spec starts with, selected so typing replaces it. */
+const NEW_SPEC_TITLE = 'Untitled'
+
+/** The text fields a prose or code block's Markdown is written from. */
+const TEXT_FIELDS: ReadonlySet<string> = new Set(['text', 'styleRuns', 'textParagraphs'])
+
+/** Whether `changes` to a layer in a block can change the Markdown the block writes. */
+function changesMarkdown(block: SceneNode, changes: object): boolean {
+  const fields = Object.keys(changes)
+  // An instance's Markdown is written from all it sets; the record itself is plugin data.
+  if (readSpecBlock(block)?.kind === 'instance')
+    return fields.some((field) => field !== 'pluginData')
+  return fields.some((field) => TEXT_FIELDS.has(field))
+}
+
+/**
+ * Keeps the Markdown each spec block records in step with what it shows, for readers that cannot
+ * wait for Comark, such as design JSX export and the clipboard. Whenever a block's text, or an
+ * instance block's variant, properties, or overrides, change, by editing, undo and redo, a
+ * script, or a collaborator, Comark writes the block's Markdown again and the block records it. The record is derived from the text, so it is written outside every edit
+ * and takes no undo step of its own: undo restores a text with the Markdown it had.
+ */
+export function createSpecMarkdownRecorder(ctx: EditorContext) {
+  const pending = new Set<string>()
+
+  async function record(layerId: string) {
+    const graph = ctx.graph
+    const layer = graph.getNode(layerId)
+    if (!layer) return
+    const shown = specBlockState(graph, layer)
+    const source = await blockLayerMarkdown(graph, layer)
+    const current = graph.getNode(layerId)
+    // A block changed again meanwhile was scheduled again, and that pass records it.
+    if (ctx.graph !== graph || !current || !isEqual(specBlockState(graph, current), shown)) return
+    graph.runOutsideEdits(() => recordBlockMarkdown(graph, current, source))
+  }
+
+  function flush() {
+    const ids = [...pending]
+    pending.clear()
+    for (const id of ids) void record(id)
+  }
+
+  ctx.onEditorEvent('node:updated', (id, changes) => {
+    const node = ctx.graph.getNode(id)
+    const found = node && specBlockOf(ctx.graph, node)
+    if (!found || !changesMarkdown(found.layer, changes)) return
+    if (pending.size === 0) queueMicrotask(flush)
+    pending.add(found.layer.id)
+  })
+}
+
+/** Spec commands: placing a new spec and replacing its Markdown. */
+export function createSpecActions(ctx: EditorContext) {
+  /**
+   * Places a spec with its top-left at `position`, in `parentId`'s coordinates, starting with
+   * a heading, and selects it. Returns the spec and its heading, which a caller types into.
+   */
+  function createSpec(
+    parentId: string,
+    position: Vector
+  ): { spec: SceneNode; title: SceneNode | null } {
+    const previousSelection = new Set(ctx.state.selectedIds)
+    const spec = createSpecNode(ctx.graph, parentId, {
+      x: Math.round(position.x),
+      y: Math.round(position.y)
+    })
+    const title = appendSpecBlock(ctx.graph, spec, {
+      kind: 'heading',
+      source: `# ${NEW_SPEC_TITLE}`,
+      node: ['h1', {}, NEW_SPEC_TITLE]
+    })
+    ctx.runLayoutForNode(spec.id)
+    pushCreatedSubtreesUndo(ctx, 'Create spec', [spec.id], previousSelection)
+    ctx.setSelectedIds(new Set([spec.id]))
+    ctx.requestRender()
+    return { spec, title }
+  }
+
+  /**
+   * Refuses an edit that resumed after the document became read-only or was replaced while it
+   * waited for Comark; thrown inside the edit, it rolls back what it drew.
+   */
+  function assertStillEditable(graph: SceneGraph) {
+    if (ctx.graph !== graph) throw new Error('The document is no longer open')
+    const refused = layerEditRefusal(resolveEditorProfile(ctx.state))
+    if (refused) throw refused
+  }
+
+  /** Replaces the spec `id`'s Markdown and redraws its blocks, as one undo step. */
+  async function setSpecMarkdown(id: string, markdown: string): Promise<void> {
+    const graph = ctx.graph
+    if (graph.getNode(id)?.type !== 'SPEC') return
+    // Comark reads the Markdown before the edit opens, so nothing the person does meanwhile
+    // joins its step.
+    assertSpecMarkdownLength(markdown)
+    const blocks = await parseSpecBlocks(markdown)
+    assertStillEditable(graph)
+    await recordEditAsync(ctx, { label: 'Edit spec' }, async () => {
+      await queueSpecBlocks(graph, id, blocks)
+      assertStillEditable(graph)
+      ctx.runLayoutForNode(id)
+    })
+    ctx.requestRender()
+  }
+
+  /**
+   * Places a spec of `markdown` with its top-left at `position`, in `parentId`'s coordinates,
+   * named `name`, as one undo step, and selects it: what dropping a Markdown file does.
+   */
+  async function placeSpecMarkdown(
+    parentId: string,
+    position: Vector,
+    markdown: string,
+    name?: string
+  ): Promise<SceneNode> {
+    // Comark reads the Markdown before the edit opens, so nothing the person does meanwhile
+    // joins its step.
+    const graph = ctx.graph
+    assertSpecMarkdownLength(markdown)
+    const blocks = await parseSpecBlocks(markdown)
+    assertStillEditable(graph)
+    const spec = await recordEditAsync(
+      ctx,
+      { label: 'Place spec', restoresSelection: true },
+      async () => {
+        // The frame it was placed in may have been deleted while Comark read the Markdown.
+        if (!graph.getNode(parentId)) throw new Error('The layer the spec was placed in is gone')
+        const created = createSpecNode(graph, parentId, {
+          x: Math.round(position.x),
+          y: Math.round(position.y),
+          ...(name ? { name } : {})
+        })
+        await queueSpecBlocks(graph, created.id, blocks)
+        assertStillEditable(graph)
+        ctx.runLayoutForNode(created.id)
+        ctx.setSelectedIds(new Set([created.id]))
+        return created
+      }
+    )
+    ctx.requestRender()
+    return spec
+  }
+
+  return { createSpec, setSpecMarkdown, placeSpecMarkdown }
+}

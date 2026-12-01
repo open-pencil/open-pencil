@@ -1,0 +1,1 @@
+- Ctrl/⌘-dragging a point in vector edit mode starts after a few screen pixels at any zoom, and its handles land on the half-pixel grid or line up with the path's other points, as in Figma (#2498).

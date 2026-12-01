@@ -1,4 +1,9 @@
-import type { AgentPairingCommand, AgentToolCall, AgentToolOutcome } from '#cloud/contract'
+import {
+  documentKindSchema,
+  type AgentPairingCommand,
+  type AgentToolCall,
+  type AgentToolOutcome
+} from '#cloud/contract'
 import { scopesAllow } from '#cloud/server/tokens'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { omit } from 'es-toolkit/object'
@@ -102,8 +107,16 @@ const PAIRED_DOCUMENT_TOOLS = [
   },
   {
     name: 'create_document',
-    description: 'Open a new empty design in the paired OpenPencil and work on it.',
-    input: v.object({})
+    description:
+      'Open a new empty design, board, or slide deck in the paired OpenPencil and work on it.',
+    input: v.object({
+      kind: v.optional(
+        v.pipe(
+          documentKindSchema,
+          v.description('A design (the default), a board, or a slide deck.')
+        )
+      )
+    })
   },
   {
     name: 'activate_document',

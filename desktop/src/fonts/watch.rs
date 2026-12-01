@@ -272,7 +272,7 @@ mod win32 {
                 return;
             };
             let mut collection: Option<IDWriteFontCollection> = None;
-            let _ = factory.GetSystemFontCollection(&mut collection, true);
+            let _ = factory.GetSystemFontCollection(&raw mut collection, true);
         }
     }
 }

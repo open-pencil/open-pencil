@@ -1,26 +1,13 @@
 import { minBy } from 'es-toolkit'
 
-import { resolveEditorProfile, type Editor } from '@open-pencil/core'
+import type { Editor } from '@open-pencil/core'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import { resolveVertexSnap, type PointSnapResult } from '#vue/shared/input/snap/resolve'
+import { pathPointGrid, placePathPoint, toPathGrid } from '#vue/shared/input/snap/point'
+import type { PointSnapResult } from '#vue/shared/input/snap/resolve'
 
 /** The steps Shift holds the direction from the last point to, in Figma. */
 const SHIFT_ANGLE_STEP = Math.PI / 12
-
-/**
- * The grid a pen point lands on while Snap to pixel grid is on, or null while it is off: half of
- * the profile's grid, so half pixels in a design, as Figma places pen points.
- */
-function penGrid(editor: Editor): number | null {
-  if (!editor.state.snappingPreferences.pixelGrid) return null
-  return resolveEditorProfile(editor.state).snapGrid / 2
-}
-
-/** Rounds to the grid; a value halfway between two steps goes up, as in Figma. */
-function toGrid(value: number, grid: number): number {
-  return Math.round(value / grid) * grid
-}
 
 /**
  * The point on the ray from `from` along `direction` nearest `distance` from it where x or y is on
@@ -31,7 +18,7 @@ function slideToGrid(from: Vector, direction: Vector, distance: number, grid: nu
   const candidates = (['x', 'y'] as const).flatMap((axis) =>
     Math.abs(direction[axis]) < 1e-9
       ? []
-      : [(toGrid(from[axis] + direction[axis] * distance, grid) - from[axis]) / direction[axis]]
+      : [(toPathGrid(from[axis] + direction[axis] * distance, grid) - from[axis]) / direction[axis]]
   )
   const nearest = minBy(candidates, (t) => Math.abs(t - distance)) ?? distance
   return { x: from.x + direction.x * nearest, y: from.y + direction.y * nearest }
@@ -60,22 +47,9 @@ export function placePenPoint(
   editor: Editor,
   shift: boolean
 ): PointSnapResult {
-  const grid = penGrid(editor)
   const last = editor.state.penState?.vertices.at(-1)
-  if (shift && last) return { point: constrainedPoint(last, cursor, grid), guides: [] }
-
-  const snap = resolveVertexSnap(cursor, vertices, editor)
-  if (grid === null) return snap
-  // On one of the path's points: both coordinates are that point's, though only one guide shows.
-  if (vertices.some((vertex) => vertex.x === snap.point.x && vertex.y === snap.point.y)) return snap
-  // An axis lined up with one of the path's points keeps that point's coordinate.
-  const lined = (axis: 'x' | 'y') =>
-    snap.point[axis] !== cursor[axis] || snap.guides.some((guide) => guide.axis === axis)
-  return {
-    point: {
-      x: lined('x') ? snap.point.x : toGrid(snap.point.x, grid),
-      y: lined('y') ? snap.point.y : toGrid(snap.point.y, grid)
-    },
-    guides: snap.guides
+  if (shift && last) {
+    return { point: constrainedPoint(last, cursor, pathPointGrid(editor)), guides: [] }
   }
+  return placePathPoint(cursor, vertices, editor)
 }

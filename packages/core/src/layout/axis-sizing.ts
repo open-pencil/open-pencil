@@ -1,6 +1,6 @@
 import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
-import { layoutSizing } from '@open-pencil/scene-graph/layout'
+import { layoutSizing, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
 import type { LayoutNode } from '@open-pencil/taffy'
 
 type Axis = 'width' | 'height'
@@ -39,6 +39,26 @@ export function asFlatLeaf(child: SceneNode, parent: SceneNode): SceneNode {
     ...child,
     layoutGrow: flatMain ? 0 : child.layoutGrow,
     layoutAlignSelf: flatCross ? align : child.layoutAlignSelf
+  }
+}
+
+/** The least size Figma lays a layer out at on an axis it fills. */
+const FILL_MIN_SIZE = 1
+
+/**
+ * A layer keeps 1 px on each axis it fills, as Figma lays it out: past its parent's room, as when
+ * the parent is narrower than its padding, and over a smaller minimum of its own. A flat line or
+ * vector does not fill its flat axis, so it keeps no size there.
+ */
+export function holdFillMinimum(item: LayoutNode, child: SceneNode, parent: SceneNode): void {
+  const sized = asFlatLeaf(child, parent)
+  for (const [axis, key] of [
+    ['HORIZONTAL', 'minWidth'],
+    ['VERTICAL', 'minHeight']
+  ] as const) {
+    if (layoutSizingInParent(parent, sized, axis) !== 'FILL') continue
+    const min = item.style[key]
+    item.style[key] = typeof min === 'number' ? Math.max(min, FILL_MIN_SIZE) : FILL_MIN_SIZE
   }
 }
 

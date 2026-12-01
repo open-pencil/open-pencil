@@ -1,8 +1,8 @@
-import { isEqual, pick } from 'es-toolkit'
+import { isEmptyObject, isEqual, pick } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import { embedsLayer, isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
@@ -15,9 +15,8 @@ import type {
   LayerSelectionMode
 } from '#vue/primitives/LayerTree/context'
 
-function explicitModeIds(node: SceneNode): string[] | undefined {
-  const ids = Object.values(node.variableModes)
-  return ids.length > 0 ? ids : undefined
+function explicitVariableModes(node: SceneNode): Record<string, string> | undefined {
+  return isEmptyObject(node.variableModes) ? undefined : { ...node.variableModes }
 }
 
 function shapeWithTextTypeOf(node: SceneNode): ShapeWithTextType | undefined {
@@ -61,7 +60,7 @@ function nodeToLayerNode(node: SceneNode): LayerNode {
     mask: node.isMask,
     visible: node.visible,
     locked: node.locked,
-    modeIds: explicitModeIds(node)
+    variableModes: explicitVariableModes(node)
   }
 }
 
@@ -78,15 +77,17 @@ export function listsChildrenInFlow(node: Pick<SceneNode, 'layoutMode'>): boolea
   return node.layoutMode === 'HORIZONTAL' || node.layoutMode === 'VERTICAL'
 }
 
+/**
+ * Whether `child` of `parent` has a row: any but an internal layer, or one a generated frame
+ * draws from its template; a layer the frame embeds, such as a spec's instance, is listed.
+ */
+function listsChild(parent: SceneNode, child: SceneNode | undefined): child is SceneNode {
+  if (!child || child.internalOnly) return false
+  return !isGeneratedFrame(parent) || embedsLayer(parent, child)
+}
+
 export function listsChildren(graph: SceneGraph, node: SceneNode): boolean {
-  const templateOwnsContents = isGeneratedFrame(node)
-  if (templateOwnsContents) {
-    return false
-  }
-  return node.childIds.some((childId) => {
-    const child = graph.getNode(childId)
-    return !!child && !child.internalOnly
-  })
+  return node.childIds.some((childId) => listsChild(node, graph.getNode(childId)))
 }
 
 export interface LazyLayerTreeModel extends LayerTreeModel {
@@ -106,7 +107,7 @@ export function createLayerTreeModel(graph: SceneGraph, parentId: string): LazyL
     const rowOrder = listsChildrenInFlow(parent) ? parent.childIds : parent.childIds.toReversed()
     for (const childId of rowOrder) {
       const sceneNode = graph.getNode(childId)
-      if (!sceneNode || sceneNode.internalOnly) continue
+      if (!listsChild(parent, sceneNode)) continue
       const node = nodeToLayerNode(sceneNode)
       byId.set(node.id, node)
       if (listsChildren(graph, sceneNode)) {
@@ -167,7 +168,7 @@ export function patchLayerNode(target: LayerNode, source: SceneNode): boolean {
     target.mask !== source.isMask ||
     target.visible !== source.visible ||
     target.locked !== source.locked ||
-    !isEqual(target.modeIds, explicitModeIds(source))
+    !isEqual(target.variableModes, explicitVariableModes(source))
   if (!changed) return false
   target.name = source.name
   target.type = source.type
@@ -180,7 +181,7 @@ export function patchLayerNode(target: LayerNode, source: SceneNode): boolean {
   target.mask = source.isMask
   target.visible = source.visible
   target.locked = source.locked
-  target.modeIds = explicitModeIds(source)
+  target.variableModes = explicitVariableModes(source)
   return true
 }
 

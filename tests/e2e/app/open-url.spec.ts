@@ -96,10 +96,9 @@ test('a web page opens as layers with the stylesheet and pictures it links', asy
   // The page behind the layers is the site's own background.
   expect(await getPageColor(page)).toMatchObject({ r: 0xf0 / 255, g: 0xf4 / 255, b: 0xf8 / 255 })
   // Text in the page's own web font is set in it, loaded from the site.
-  expect(await getPageTexts(page)).toContainEqual({
-    text: 'Set in the site font',
-    fontFamily: 'Site Sans'
-  })
+  expect(await getPageTexts(page)).toContainEqual(
+    expect.objectContaining({ text: 'Set in the site font', fontFamily: 'Site Sans' })
+  )
 })
 
 test('an address that holds a picture opens it in a new design', async ({ page }) => {

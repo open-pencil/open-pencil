@@ -11,6 +11,7 @@ import type {
 import * as v from 'valibot'
 
 import { CODEGEN_PROMPT, toolInputFor } from '@open-pencil/core/tools'
+import { DOCUMENT_KINDS, type DocumentKind } from '@open-pencil/scene-graph'
 
 import { askPath, type PathConsent } from '#mcp/consent'
 import type { RPCJSONObject } from '#mcp/json'
@@ -291,7 +292,6 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     register(
       'open_document',
       {
-        description: 'Open a .fig or .pen file from inside the configured MCP root.',
         inputSchema: v.strictObject({
           path: v.pipe(
             v.string(),
@@ -344,20 +344,31 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     register(
       'create_document',
       {
-        description:
-          'Create a new empty document with an optional save path inside the configured MCP root.',
         inputSchema: v.strictObject({
           path: v.optional(
             v.pipe(
               v.string(),
               v.minLength(1),
-              v.description('Path for the new file, absolute or relative to the MCP root')
+              v.description(
+                'Path for the new .fig file, .jam for a board, or .deck for slides, absolute or relative to the MCP root'
+              )
+            )
+          ),
+          kind: v.optional(
+            v.pipe(
+              v.picklist(DOCUMENT_KINDS),
+              v.description(
+                'A design, a board, or a slide deck; by default the kind path saves as, or else a design'
+              )
             )
           ),
           ...automationTargetSchema
         })
       },
-      async (args: { path?: string; document_id?: string; page_id?: string }, context) => {
+      async (
+        args: { path?: string; kind?: DocumentKind; document_id?: string; page_id?: string },
+        context
+      ) => {
         try {
           const safePath =
             args.path !== undefined ? await resolveSafePath(args.path, resolvedRoot) : undefined
@@ -365,7 +376,12 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           const { target } = splitAutomationTarget(args)
           const result = await sendRPC({
             command: 'create_document',
-            args: { ...target, path: safePath?.realPath, agent: agent(context.mcpReq._meta) }
+            args: {
+              ...target,
+              path: safePath?.realPath,
+              kind: args.kind,
+              agent: agent(context.mcpReq._meta)
+            }
           })
           const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
           if (res.ok === false) return fail(new Error(res.error))

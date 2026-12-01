@@ -167,6 +167,9 @@ struct Definitions {
     list: Option<Vec<ComponentPropDef>>,
 }
 
+/// The fields an entry gives a layer, and the fields it clears below it.
+type LayerFields = (NodeChange, styles::Cleared);
+
 /// The field values of one expanded page.
 pub struct Properties<'a> {
     expansion: &'a Expansion<'a>,
@@ -180,7 +183,7 @@ pub struct Properties<'a> {
     /// Step indices of scales, grouped by owner as `layers` is.
     scale_start: Vec<u32>,
     scales: Vec<u32>,
-    pub geometry: TiVec<OccurrenceId, Geometry>,
+    geometry: TiVec<OccurrenceId, Geometry>,
     assets: references::Assets<'a>,
     /// The model's field for each field of the file's `NodeChange`, by position.
     node_fields: Vec<Option<NodeField>>,
@@ -189,6 +192,13 @@ pub struct Properties<'a> {
     prepared: RefCell<HashMap<RecordId, Rc<NodeChange>>>,
     /// Records being prepared, so a style reached again while it is prepared names nothing.
     preparing: RefCell<Vec<RecordId>>,
+    /// The fields each entry gives the layers that apply it, with the fields it clears below
+    /// it, by entry and filter: a component's records are layered onto every instance of it.
+    layer_fields: RefCell<HashMap<(Source, FieldFilter), Rc<LayerFields>>>,
+    /// Entries decoded whole, by source.
+    entries: RefCell<HashMap<Source, Rc<NodeChange>>>,
+    /// Each occurrence's fields, once read.
+    occurrences: RefCell<TiVec<OccurrenceId, Option<Rc<NodeChange>>>>,
 }
 
 impl<'a> Properties<'a> {
@@ -246,6 +256,9 @@ impl<'a> Properties<'a> {
                 .collect(),
             prepared: RefCell::new(HashMap::new()),
             preparing: RefCell::new(Vec::new()),
+            layer_fields: RefCell::new(HashMap::new()),
+            entries: RefCell::new(HashMap::new()),
+            occurrences: RefCell::new(vec![None; count].into()),
         };
         properties.geometry = properties.replay_geometry()?;
         Ok(properties)
@@ -282,6 +295,24 @@ impl<'a> Properties<'a> {
     /// bytes. Its style references are read too, since the record the reader layers takes their
     /// values before the layer picks its fields; `cleared` gets the fields it clears below it.
     fn layer_fields(
+        &self,
+        span: Span,
+        layer: &Layer,
+        cleared: &mut styles::Cleared,
+    ) -> crate::Result<NodeChange> {
+        let key = (layer.source, layer.only);
+        if let Some(found) = self.layer_fields.borrow().get(&key) {
+            cleared.clone_from(&found.1);
+            return Ok(found.0.clone());
+        }
+        let fields = self.read_layer_fields(span, layer, cleared)?;
+        self.layer_fields
+            .borrow_mut()
+            .insert(key, Rc::new((fields.clone(), cleared.clone())));
+        Ok(fields)
+    }
+
+    fn read_layer_fields(
         &self,
         span: Span,
         layer: &Layer,
@@ -423,7 +454,6 @@ impl<'a> Properties<'a> {
         Ok(completed)
     }
 
-    /// Every field of one occurrence, as the TypeScript reader's `properties`.
     /// The steps one occurrence's fields come from, in the order they happened: its layers, and
     /// the scales of the instances it is inside.
     pub fn steps(&self, occurrence: OccurrenceId) -> crate::Result<Vec<Step>> {
@@ -451,12 +481,31 @@ impl<'a> Properties<'a> {
 
     /// The entry a layer applies, decoded whole: every field it holds, whichever the layer keeps.
     /// `None` for a layer whose values are not an entry's, such as bound values. A source must
-    /// come from this document's steps (`span`).
-    pub fn entry(&self, source: Source) -> crate::Result<Option<NodeChange>> {
-        self.span(source)?.map(|span| self.decode(span)).transpose()
+    /// come from this document's steps (`span`). Each entry is decoded once.
+    pub fn entry(&self, source: Source) -> crate::Result<Option<Rc<NodeChange>>> {
+        if let Some(found) = self.entries.borrow().get(&source) {
+            return Ok(Some(found.clone()));
+        }
+        let Some(span) = self.span(source)? else {
+            return Ok(None);
+        };
+        let entry: Rc<NodeChange> = Rc::new(self.decode(span)?);
+        self.entries.borrow_mut().insert(source, entry.clone());
+        Ok(Some(entry))
     }
 
-    pub fn of(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
+    /// Every field of one occurrence, as the TypeScript reader's `properties`. It is read once;
+    /// later calls share it.
+    pub fn of(&self, occurrence: OccurrenceId) -> crate::Result<Rc<NodeChange>> {
+        if let Some(Some(found)) = self.occurrences.borrow().get(occurrence) {
+            return Ok(found.clone());
+        }
+        let fields = Rc::new(self.read(occurrence)?);
+        self.occurrences.borrow_mut()[occurrence] = Some(fields.clone());
+        Ok(fields)
+    }
+
+    fn read(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
         let expansion = self.expansion;
         let mut replay = Replay::new();
         for step in self.steps(occurrence)? {

@@ -11,9 +11,6 @@ keywords = ["figma", "fig", "kiwi", "design"]
 categories = ["parser-implementations", "graphics"]
 publish = ["crates-io"]
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [features]
 # The raw exports a WebAssembly host calls (`alloc`, `open`, `expand_page`, …). Off by default, so
 # a crate depending on this one keeps those symbol names; `packages/fig/scripts/wasm.ts` turns it
