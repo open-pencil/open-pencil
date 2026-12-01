@@ -1,6 +1,11 @@
-import { watchDebounced } from '@vueuse/core'
 import { watch, type WatchHandle } from 'vue'
 
+import {
+  RECOVERY_COPY_TIMING,
+  recoveryCopyDelay,
+  type RecoveryCopyCost,
+  type RecoveryCopyTiming
+} from '@/app/document/recovery/schedule'
 import { recoverySessionId } from '@/app/document/recovery/session'
 import { getRecoveryStore } from '@/app/document/recovery/store'
 import type { RecoveryStore } from '@/app/document/recovery/types'
@@ -21,6 +26,8 @@ interface DocumentRecoveryOptions {
   isEnabled?: () => boolean
   store?: RecoveryStore
   recoveryId?: string
+  /** When copies of edits are written; tests shorten it. */
+  timing?: RecoveryCopyTiming
 }
 
 export interface DocumentRecoveryController {
@@ -40,7 +47,8 @@ export function createDocumentRecovery({
   autosaves,
   isEnabled = () => true,
   store = getRecoveryStore(),
-  recoveryId = createCanvasId()
+  recoveryId = createCanvasId(),
+  timing = RECOVERY_COPY_TIMING
 }: DocumentRecoveryOptions): DocumentRecoveryController {
   let id = recoveryId
   let protectedVersion = currentVersion()
@@ -50,6 +58,10 @@ export function createDocumentRecovery({
   let writing: Promise<void> | null = null
   let cleanup: Promise<void> = Promise.resolve()
   let disposed = false
+  let lastCopy: RecoveryCopyCost | null = null
+  /** When the oldest edit no copy holds yet was made. */
+  let pendingSince: number | null = null
+  let copyTimer: ReturnType<typeof setTimeout> | undefined
 
   /** A copy without a cover still keeps the work, so a failed drawing never stops the write. */
   function drawCover(): Uint8Array | null {
@@ -65,6 +77,7 @@ export function createDocumentRecovery({
     if (disposed || generation !== lifecycleGeneration || !isEnabled()) return
     if (autosaves() || requestedVersion === protectedVersion) return
     const version = requestedVersion
+    const started = performance.now()
     const cover = drawCover()
     const bytes = await buildFigFile()
     if (generation !== lifecycleGeneration || autosaves() || !isEnabled()) return
@@ -75,6 +88,7 @@ export function createDocumentRecovery({
       figBytes: bytes,
       cover
     })
+    lastCopy = { started, duration: performance.now() - started }
     persistedVersion = version
     if (generation !== lifecycleGeneration) return
     protectedVersion = version
@@ -95,13 +109,26 @@ export function createDocumentRecovery({
     await writing
   }
 
-  const stopVersionWatch: WatchHandle = watchDebounced(
-    currentVersion,
-    () => {
-      void persistNow().catch((error) => console.warn('[Recovery] Snapshot failed:', error))
-    },
-    { debounce: 3000, maxWait: 10000 }
-  )
+  /** Writes a copy of the edits once they are due, by `recoveryCopyDelay`. */
+  function scheduleCopy() {
+    if (disposed) return
+    const now = performance.now()
+    pendingSince ??= now
+    clearTimeout(copyTimer)
+    copyTimer = setTimeout(writeDueCopy, recoveryCopyDelay(now, pendingSince, lastCopy, timing))
+  }
+
+  function writeDueCopy() {
+    // A copy still being written is timed once it ends, and the next waits as long as it costs.
+    if (writing) {
+      void writing.then(scheduleCopy, scheduleCopy)
+      return
+    }
+    pendingSince = null
+    void persistNow().catch((error) => console.warn('[Recovery] Snapshot failed:', error))
+  }
+
+  const stopVersionWatch: WatchHandle = watch(currentVersion, scheduleCopy)
 
   // Edits autosave had not written yet stay unsaved once it stops, so they get a copy now rather
   // than at the next edit.
@@ -175,6 +202,7 @@ export function createDocumentRecovery({
     disposeRecovery() {
       disposed = true
       lifecycleGeneration++
+      clearTimeout(copyTimer)
       stopVersionWatch()
       stopEnabledWatch()
       stopAutosaveWatch()

@@ -333,4 +333,41 @@ describe('document recovery controller', () => {
       editor.dispose()
     }
   })
+
+  test('writes a copy of edits by itself, and waits as long as a copy costs before the next', async () => {
+    const state = reactive({ documentName: 'Draft' })
+    const version = ref(0)
+    const store = createMemoryRecoveryStore()
+    let copies = 0
+    const recovery = createDocumentRecovery({
+      state,
+      version: () => version.value,
+      store,
+      recoveryId: 'recovery-1',
+      autosaves: () => false,
+      // No pause to wait for, and each copy keeps the next waiting a thousand times its cost.
+      timing: { quietMs: 0, maxWaitMs: 0, costSpacing: 1000 },
+      async buildFigFile() {
+        copies++
+        await Bun.sleep(5)
+        return new Uint8Array([version.value])
+      }
+    })
+    try {
+      version.value = 1
+      await Bun.sleep(50)
+      expect(copies).toBe(1)
+      expect((await store.read('recovery-1'))?.figBytes[0]).toBe(1)
+
+      // The copy took at least 5 ms, so the next waits at least 5 s.
+      version.value = 2
+      await Bun.sleep(50)
+      expect(copies).toBe(1)
+      // Closing the document still writes the latest edits at once.
+      await recovery.persistNow()
+      expect((await store.read('recovery-1'))?.figBytes[0]).toBe(2)
+    } finally {
+      recovery.disposeRecovery()
+    }
+  })
 })
