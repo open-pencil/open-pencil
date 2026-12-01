@@ -140,20 +140,44 @@ describe('flatten keeps paint placement', () => {
     expect(fill).toEqual(tile)
   })
 
-  test('a layer that is the whole vector keeps its paints unchanged', async () => {
-    const { editor } = await createEditorWithRenderer()
-    editor.graph.images.set(HASH, PNG)
-    const fills = [LINEAR, IMAGE]
-    const rect = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
-      x: 5,
-      y: 5,
-      width: SIDE,
-      height: SIDE,
-      fills
-    })
-    editor.select([rect.id])
-    editor.flattenSelected()
-    const vector = editor.graph.getNode([...editor.state.selectedIds][0])
-    expect(vector?.fills).toEqual(fills)
+  test('a Fit image with clear bands stays Fit, as a crop would smear its edges into them', async () => {
+    const fit: Fill = { ...IMAGE, imageScaleMode: 'FIT' }
+    const { fill } = await flattenBesideEmpty({ x: SIDE, width: SIDE, height: SIDE, fills: [fit] })
+    expect(fill).toEqual(fit)
   })
+
+  test('a Fit image that fills its layer becomes a crop over that layer only', async () => {
+    const fit: Fill = { ...IMAGE, imageScaleMode: 'FIT' }
+    const { before, vector, fill } = await flattenBesideEmpty({
+      x: SIDE,
+      width: SIDE,
+      height: SIDE / 2,
+      fills: [fit]
+    })
+    expect(fill.imageScaleMode).toBe('CROP')
+    expectSamePoints(imageOnPage(fill, vector), imageOnPage(before.fills[0], before))
+  })
+
+  const WHOLE_VECTOR_BOXES = [
+    { x: 5, y: 5, width: SIDE, height: SIDE },
+    { x: 0.1, y: 0.3, width: 33.3, height: 17.7 },
+    { x: 1000.123, y: 2000.7, width: 333.3, height: 0.7 },
+    { x: -77.77, y: 12.345, width: 0.33, height: 91.9 }
+  ]
+
+  for (const box of WHOLE_VECTOR_BOXES) {
+    test(`a layer that is the whole vector keeps its paints unchanged at ${box.x}, ${box.y}`, async () => {
+      const { editor } = await createEditorWithRenderer()
+      editor.graph.images.set(HASH, PNG)
+      const fills = [LINEAR, IMAGE]
+      const rect = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+        ...box,
+        fills
+      })
+      editor.select([rect.id])
+      editor.flattenSelected()
+      const vector = editor.graph.getNode([...editor.state.selectedIds][0])
+      expect(vector?.fills).toEqual(fills)
+    })
+  }
 })

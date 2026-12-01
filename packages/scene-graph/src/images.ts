@@ -191,11 +191,6 @@ export function imageFillMatrix(
   )
 }
 
-/**
- * The crop transform that draws `fill` on a `layer`-sized layer exactly where it drew on `node`,
- * given `layerToNode`, the map from the layer's pixels to `node`'s. Null when either cannot be
- * inverted.
- */
 export function imageTransformOnLayer(
   fill: Fill,
   node: Pick<SceneNode, 'width' | 'height'>,
@@ -205,7 +200,9 @@ export function imageTransformOnLayer(
   imgH: number
 ): Matrix | null {
   const nodeToImage = MatrixMath.invert(imageFillMatrix(fill, node, imgW, imgH))
-  if (!nodeToImage || !(layer.width > 0 && layer.height > 0)) return null
+  if (!nodeToImage || !(layer.width > 0 && layer.height > 0)) {
+    return null
+  }
   return MatrixMath.toAffine(
     MatrixMath.multiply(
       MatrixMath.scaled(1 / imgW, 1 / imgH),

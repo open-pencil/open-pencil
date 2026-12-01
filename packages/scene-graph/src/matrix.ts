@@ -115,7 +115,6 @@ const mapPoint = (m: Mat3, p: Vector): Vector => {
 /** A 2 × 3 affine transform, as Figma stores gradient and image transforms, as a 3 × 3 matrix. */
 const fromAffine = (t: AffineTransform): Mat3 => [t.m00, t.m01, t.m02, t.m10, t.m11, t.m12, 0, 0, 1]
 
-/** The affine part of a 3 × 3 matrix, as Figma stores gradient and image transforms. */
 const toAffine = ([m00, m01, m02, m10, m11, m12]: Mat3): AffineTransform => ({
   m00,
   m01,
