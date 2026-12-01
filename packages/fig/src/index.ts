@@ -124,4 +124,3 @@ export function writeFigContainer(
     options.version ?? FIG_KIWI_DEFAULT_VERSION
   )
 }
-export { variableAlias } from './node-change/variable/bindings'

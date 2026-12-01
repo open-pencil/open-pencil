@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 
-import { effectiveFigmaRawNodeFields, variableAlias } from '@open-pencil/fig'
+import { effectiveFigmaRawNodeFields } from '@open-pencil/fig'
+import { variableAlias } from '@open-pencil/fig/node-change'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { BLACK } from '@open-pencil/scene-graph/constants'

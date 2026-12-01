@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@open-pencil/core'
+import { createEditor, type Editor } from '@open-pencil/core'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type Effect, type Fill } from '@open-pencil/scene-graph'
 import type { Size } from '@open-pencil/scene-graph/primitives'
@@ -18,7 +18,14 @@ const renderer = () => {
   renderers.push(made)
   return made
 }
-afterAll(() => {
+const editors: { editor: Editor; renderer: SkiaRenderer }[] = []
+// Each editor draws its waiting frames and lets go of its renderer, which measures text for every
+// editor while attached, before the renderers are destroyed.
+afterAll(async () => {
+  for (const { editor, renderer } of editors) {
+    await editor.settleShaderFrames()
+    editor.removeCanvasRenderer(renderer)
+  }
   for (const made of renderers) made.destroy()
 })
 
@@ -84,7 +91,9 @@ function setup() {
   })
   const child = graph.createNode('RECTANGLE', frame.id, { width: 10, height: 10, fills: [RED] })
   const editor = createEditor({ graph })
-  editor.setCanvasKit(ck, renderer())
+  const attached = renderer()
+  editor.setCanvasKit(ck, attached)
+  editors.push({ editor, renderer: attached })
   const drawn: { preset: ShaderPreset; size: Size; input?: Uint8Array }[] = []
   editor.setShaderRasterizer({
     render: (preset, size, input) => {
