@@ -1,3 +1,5 @@
+import { reactive } from 'vue'
+
 import { editedMeshLayout, type MeshEdit } from '@open-pencil/core'
 import { hitTestMeshHandles } from '@open-pencil/core/geometry'
 
@@ -12,6 +14,11 @@ type MeshTarget = Pick<MeshEdit, 'nodeId' | 'paint' | 'index'>
  */
 export function useMeshEditing() {
   const store = useEditorStore()
+  /**
+   * The selected point and mirroring while the picker edits several layers' meshes, which the
+   * canvas does not show: the picker keeps them itself.
+   */
+  const detached = reactive({ point: 0, mirror: true })
 
   function target(
     nodeIds: readonly string[],
@@ -37,10 +44,14 @@ export function useMeshEditing() {
   }
 
   function point(target: MeshTarget | null): number | null {
-    return editing(target)?.point ?? null
+    return target ? (editing(target)?.point ?? null) : detached.point
   }
 
   function setPoint(target: MeshTarget | null, point: number | null) {
+    if (!target) {
+      detached.point = point ?? 0
+      return
+    }
     const edit = editing(target)
     if (!edit || edit.point === point) return
     store.state.meshEdit = { ...edit, point }
@@ -48,10 +59,14 @@ export function useMeshEditing() {
   }
 
   function mirror(target: MeshTarget | null): boolean {
-    return editing(target)?.mirror ?? true
+    return target ? (editing(target)?.mirror ?? true) : detached.mirror
   }
 
   function setMirror(target: MeshTarget | null, mirror: boolean) {
+    if (!target) {
+      detached.mirror = mirror
+      return
+    }
     const edit = editing(target)
     if (edit) store.state.meshEdit = { ...edit, mirror }
   }

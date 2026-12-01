@@ -2,7 +2,7 @@
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
-import { colorToHexRaw, parseColor } from '@open-pencil/scene-graph/color'
+import { colorToHexRaw, tryParseColor } from '@open-pencil/scene-graph/color'
 import {
   meshCell,
   MESH_GRID_MAX,
@@ -14,7 +14,6 @@ import {
   type MeshGradient
 } from '@open-pencil/scene-graph/mesh'
 import type { Color } from '@open-pencil/scene-graph/primitives'
-import { useColorCSS } from '@open-pencil/vue/controls/color-model'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { inputValue } from '@open-pencil/vue/shared/dom-events'
 
@@ -23,6 +22,8 @@ import NumberField from '@/components/inputs/NumberField.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
+import FillSwatchTrigger from '@/components/ui/paint/FillSwatchTrigger.vue'
+import { solidFill } from '@/components/ui/paint/swatch-trigger'
 import fillPickerTheme from '@/theme/fill-picker'
 
 /**
@@ -38,7 +39,6 @@ const point = defineModel<number | null>('point', { default: null })
 const mirror = defineModel<boolean>('mirror', { default: true })
 const panels = useMessages('panels')
 const fillPicker = tv(fillPickerTheme)
-const colorCSS = useColorCSS()
 
 /** A grid size as typed or scrubbed: a whole number of points, within what the control offers. */
 function gridSize(value: number) {
@@ -68,9 +68,16 @@ function setColor(color: Color) {
   emit('update', withMeshColor(mesh, selected.value, color))
 }
 
-/** A typed hex sets the colour and keeps its opacity, as a gradient stop's does. */
-function setHex(hex: string) {
-  setColor({ ...parseColor(`#${hex}`), a: selectedColor.value.a })
+/**
+ * A typed hex sets the colour and keeps its opacity, as a gradient stop's does; one that is not a
+ * colour puts the field back.
+ */
+function setHex(event: Event) {
+  const input = event.target
+  if (!(input instanceof HTMLInputElement)) return
+  const parsed = tryParseColor(`#${inputValue(event)}`)
+  if (parsed) setColor({ ...parsed, a: selectedColor.value.a })
+  else input.value = colorToHexRaw(selectedColor.value)
 }
 </script>
 
@@ -152,13 +159,13 @@ function setHex(hex: string) {
       :style="{ gridTemplateColumns: `repeat(${mesh.columns}, 1.25rem)` }"
       data-test-id="mesh-points"
     >
-      <button
+      <FillSwatchTrigger
         v-for="(color, index) in mesh.colors"
         :key="index"
-        type="button"
-        :class="fillPicker({ active: index === selected }).meshPoint()"
-        :style="{ background: colorCSS(color) }"
-        :aria-label="pointLabel(index)"
+        size="md"
+        :fill="solidFill(color)"
+        :label="pointLabel(index)"
+        :ui="{ root: fillPicker({ active: index === selected }).meshPoint() }"
         :aria-pressed="index === selected"
         :data-active="index === selected || undefined"
         @click="point = index"
@@ -179,7 +186,7 @@ function setHex(hex: string) {
           :value="colorToHexRaw(selectedColor)"
           :aria-label="panels.meshPointColor"
           maxlength="6"
-          @change="setHex(inputValue($event))"
+          @change="setHex"
         />
       </template>
     </PaintField>
