@@ -124,7 +124,10 @@ export function readerBindings(file: Uint8Array) {
 
 /**
  * Where the crate's bound values differ from the layers the reader materialized, and how many
- * bound values were compared. Pages pair by their GUID: the reader leaves out Figma's internal page.
+ * of the crate's values were compared. Pages pair by their GUID: the reader leaves out Figma's
+ * internal page. A value the crate leaves out must be one the reader's passes leave as saved,
+ * which a record keeps too. Characters' ranges are not compared: the document passes resolve a
+ * layer's own bindings and its text style's, and leave its ranges as saved.
  */
 export function bindingDifferences(
   reader: ReturnType<typeof readerBindings>,
@@ -145,7 +148,7 @@ export function bindingDifferences(
         )
         break
       }
-      compared += Object.keys(layer.after).length
+      compared += Object.keys(theirs.values).length
       for (const [key, value] of Object.entries(theirs.values))
         if (!isEqual(layer.after[key], value))
           differences.push(difference(`${layer.name} ${key}`, layer.after[key], value))

@@ -22,21 +22,25 @@ function module(): Promise<WebAssembly.Module> {
   return compiled
 }
 
+type Reader = 'read_variables' | 'read_bindings'
+
+/** Whether an instance exports the crate's memory and the reader asked for, which an older build lacks. */
 function isExports(
-  value: WebAssembly.Exports
+  value: WebAssembly.Exports,
+  reader: Reader
 ): value is WebAssembly.Exports & SceneGraphCrateExports {
-  return value.memory instanceof WebAssembly.Memory && typeof value.read_variables === 'function'
+  return value.memory instanceof WebAssembly.Memory && typeof value[reader] === 'function'
 }
 
 /** Calls one of the crate's readers on a `.fig` file, in an instance of its own. */
 export async function readWithCrate<T>(
   file: Uint8Array,
-  reader: 'read_variables' | 'read_bindings',
+  reader: Reader,
   schema: v.GenericSchema<unknown, T>
 ): Promise<T> {
   const instance = await WebAssembly.instantiate(await module(), {})
   const crate = instance.exports
-  if (!isExports(crate)) throw new Error('scene-graph.wasm does not export its readers')
+  if (!isExports(crate, reader)) throw new Error(`scene-graph.wasm does not export ${reader}`)
   const pointer = crate.alloc(file.length)
   new Uint8Array(crate.memory.buffer, pointer, file.length).set(file)
   const length = crate[reader](pointer, file.length)

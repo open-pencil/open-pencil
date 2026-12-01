@@ -170,8 +170,7 @@ spyOn(materializeModule, 'materializeDocument').mockImplementation((records, ...
   return materialize.materializeDocument(records, ...rest)
 })
 spyOn(materializeModule, 'materializeFigArchive').mockImplementation((bytes, options) => {
-  const file = new Uint8Array(bytes.slice(0))
-  capture(() => ({ file }), 'bindings', 'archive')
+  capture(() => ({ file: new Uint8Array(bytes.slice(0)) }), 'bindings', 'archive')
   return materialize.materializeFigArchive(bytes, options)
 })
 
