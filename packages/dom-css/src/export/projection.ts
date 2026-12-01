@@ -1,4 +1,3 @@
-import { compact } from 'es-toolkit/array'
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -10,7 +9,6 @@ import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 import { DesignTokens, type CSSModes } from '../tokens/references'
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
 import {
-  effectsToCSS,
   letterSpacingRoomCSS,
   letterSpacingToCSS,
   lineHeightToCSS,
@@ -18,13 +16,7 @@ import {
   textEffectsToCSS
 } from './css'
 import { addGridContainer, addGridPlacement } from './grid'
-import {
-  addBackground,
-  addImageStyle,
-  addStroke,
-  strokeShadows,
-  type FieldCSS
-} from './paint-style'
+import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
 import { addPositioning, boxPlacement, constraintSizes, placement } from './position'
 import { layerShader, withShaderEffectFrame } from './shaders'
 import {
@@ -281,13 +273,11 @@ function styleFromSceneNode(
   const style = layerBox(graph, node, parent, css, metrics !== undefined)
   addBackground(style, node, css, profile)
   addImageStyle(style, node)
-  // An image covers an inset shadow, so its stroke stays a border.
-  const shadows =
-    metrics && tagNameForNode(node) !== 'img' ? strokeShadows(node, css, profile) : undefined
-  if (!shadows) addStroke(style, node, css, profile)
-  Object.assign(style, effectsToCSS(node.effects, css, profile))
-  // The stroke paints over the layer's inner shadows, as on the canvas.
-  if (shadows?.length) style['box-shadow'] = compact([...shadows, style['box-shadow']]).join(', ')
+  const image = tagNameForNode(node) === 'img'
+  const strokeShadows = addStrokeAndEffects(style, graph, node, css, profile, {
+    preview: metrics !== undefined,
+    image
+  })
   if (node.opacity < 1) style.opacity = css('opacity', String(node.opacity))
   addCornerRadii(style, node, css)
   if (node.clipsContent) style.overflow = 'hidden'
@@ -300,7 +290,7 @@ function styleFromSceneNode(
   else if (node.layoutDirection === 'LTR' && parent && flowDirection(graph, parent) === 'RTL')
     style.direction = 'ltr'
 
-  const extra = paddingExtra(graph, node, metrics !== undefined, shadows !== undefined)
+  const extra = paddingExtra(graph, node, metrics !== undefined, strokeShadows)
   if (node.layoutMode === 'GRID') {
     addGridContainer(style, node, css)
     addPadding(style, node, css, extra)
