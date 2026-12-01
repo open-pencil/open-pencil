@@ -169,14 +169,12 @@ describe('transport/paths', () => {
         process.env.OPENPENCIL_MCP_PORT = 'not-a-port'
         expect(mcpFilesPort()).toBe(AUTOMATION_HTTP_PORT)
       } finally {
-        for (const [key, value] of [
-          ['OPENPENCIL_MCP_SOCKET', original.socket],
-          ['OPENPENCIL_MCP_DISCOVERY_PATH', original.discovery],
-          ['OPENPENCIL_MCP_PORT', original.port]
-        ] as const) {
-          if (value == null) delete process.env[key]
-          else process.env[key] = value
-        }
+        if (original.socket == null) delete process.env.OPENPENCIL_MCP_SOCKET
+        else process.env.OPENPENCIL_MCP_SOCKET = original.socket
+        if (original.discovery == null) delete process.env.OPENPENCIL_MCP_DISCOVERY_PATH
+        else process.env.OPENPENCIL_MCP_DISCOVERY_PATH = original.discovery
+        if (original.port == null) delete process.env.OPENPENCIL_MCP_PORT
+        else process.env.OPENPENCIL_MCP_PORT = original.port
       }
     })
 

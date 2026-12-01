@@ -43,7 +43,7 @@ export function automationFiles(automationURL: string, token: string): Automatio
 
 export function connectAutomation(
   getStore: () => EditorStore,
-  authToken: string | null = null,
+  authToken: string | null,
   automationURL: string
 ) {
   const token = authToken ?? randomHex(32)
