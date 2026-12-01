@@ -4,8 +4,10 @@ import { SPEC_WIDTH, specFrameFields } from '@open-pencil/scene-graph/generated'
 export { SPEC_PROSE_KINDS } from './blocks'
 export {
   appendSpecBlock,
+  assertSpecMarkdownLength,
   blockLayerMarkdown,
   drawSpecBlocks,
+  queueSpecBlocks,
   readSpecMarkdown,
   recordBlockMarkdown,
   recordedSpecMarkdown,

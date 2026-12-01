@@ -71,31 +71,42 @@ async function parseBlock(source: string): Promise<ElementNode | null> {
   return parsed.nodes.find(isElement) ?? null
 }
 
+/** A block's lines without the blank lines around it; its first line's indent and its code stay. */
+export function blockLines(lines: readonly string[]): string {
+  return lines
+    .join('\n')
+    .replace(/^(?:[ \t]*\n)+/, '')
+    .replace(/(?:\n[ \t]*)+$/, '')
+}
+
 /**
- * The blocks of a spec's Markdown. Comark reads where each top-level block starts; a block runs to
- * the line before the next, so a component's closing `::` stays with it, and each is read again
- * on its own for its tree.
+ * The blocks of a spec's Markdown, each with the lines it was written on and its tree in the
+ * document's. Comark reads where each top-level block starts; a block runs to the line before the
+ * next, so a component's closing `::` and a link definition stay with it. Read as one document, a
+ * block keeps what others give it, such as a reference link's definition.
  */
 export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock[]> {
   let tokens: BlockToken[] = []
-  await parser((captured) => {
+  const parsed = await parser((captured) => {
     tokens = captured
   })(markdown)
   const lines = markdown.split('\n')
   const starts = tokens.flatMap((token) =>
     token.level === 0 && token.nesting !== -1 && token.map ? [token.map[0]] : []
   )
-  // Blank lines around a block go, but its first line keeps its indent, as indented code needs.
-  const sources = starts
-    .map((from, order) =>
-      lines
-        .slice(from, starts[order + 1] ?? lines.length)
-        .join('\n')
-        .replace(/^(?:[ \t]*\n)+/, '')
-        .trimEnd()
+  const nodes = parsed.nodes.filter(isElement)
+  const sources = starts.map((from, order) =>
+    blockLines(lines.slice(from, starts[order + 1] ?? lines.length))
+  )
+  // Each top-level block is one element of the tree; should they ever differ, each is read alone.
+  if (nodes.length !== sources.length)
+    return Promise.all(
+      sources.filter((source) => source.trim()).map((source) => parseSpecBlock(source))
     )
-    .filter((source) => source.trim() !== '')
-  return Promise.all(sources.map((source) => parseSpecBlock(source)))
+  return sources.flatMap((source, index) => {
+    const node = nodes[index] ?? null
+    return source.trim() ? [{ kind: blockKind(node), source, node }] : []
+  })
 }
 
 /** One block's kind and Comark tree, read from the Markdown it is written as. */

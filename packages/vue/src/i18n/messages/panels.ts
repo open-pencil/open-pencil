@@ -293,6 +293,7 @@ export const panelMessageDefaults = {
   specEditMarkdown: 'Edit Markdown',
   specCopyMarkdown: 'Copy Markdown',
   specExportMarkdown: 'Export .md',
+  specDocumentReplaced: 'The document was replaced while this was open. Open Edit Markdown again.',
   specMarkdownDescription:
     'Blocks that stay the same keep their layers. Use ::instance{component="Name"} for a component instance.',
 

@@ -1,11 +1,18 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 
+/** Editors a test made, disposed after it so none stays subscribed to the shared font events. */
+const editors: ReturnType<typeof createEditor>[] = []
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.dispose()
+})
+
 /** A spec in a new editor, its blocks drawn from `markdown`. */
 async function setup(markdown: string) {
   const editor = createEditor()
+  editors.push(editor)
   const pageId = editor.graph.getPages()[0].id
   const spec = await editor.placeSpecMarkdown(pageId, { x: 0, y: 0 }, markdown)
   return { editor, spec }

@@ -218,8 +218,7 @@ export async function drawSpecBlocks(
   }
   for (const layer of removed) graph.deleteNode(layer.id)
   for (const [index, layer] of order.entries()) {
-    if (graph.getChildren(spec.id).at(index)?.id !== layer.id)
-      graph.insertChildAt(layer.id, spec.id, index)
+    if (spec.childIds[index] !== layer.id) graph.insertChildAt(layer.id, spec.id, index)
   }
 }
 
@@ -230,24 +229,37 @@ const rendering = new WeakMap<SceneGraph, Map<string, Promise<void>>>()
  * Draws a spec's Markdown as its sublayers (`drawSpecBlocks`). Renders of one spec run one after
  * another, as each reads the layers the last one left.
  */
-export function renderSpecMarkdown(
+export async function renderSpecMarkdown(
   graph: SceneGraph,
   specId: string,
   markdown: string
 ): Promise<void> {
+  assertSpecMarkdownLength(markdown)
+  await queueSpecBlocks(graph, specId, await parseSpecBlocks(markdown))
+}
+
+/** Refuses Markdown longer than a spec keeps, before anything is parsed or drawn from it. */
+export function assertSpecMarkdownLength(markdown: string): void {
   if (markdown.length > MAX_SPEC_SOURCE_LENGTH)
-    return Promise.reject(
-      new Error(`A spec's Markdown is at most ${MAX_SPEC_SOURCE_LENGTH} characters`)
-    )
+    throw new Error(`A spec's Markdown is at most ${MAX_SPEC_SOURCE_LENGTH} characters`)
+}
+
+/**
+ * Draws parsed blocks as a spec's sublayers (`drawSpecBlocks`), after any drawing of the same spec
+ * still running, as each reads the layers the last one left.
+ */
+export function queueSpecBlocks(
+  graph: SceneGraph,
+  specId: string,
+  blocks: readonly ParsedSpecBlock[]
+): Promise<void> {
   let renders = rendering.get(graph)
   if (!renders) {
     renders = new Map()
     rendering.set(graph, renders)
   }
   const previous = renders.get(specId) ?? Promise.resolve()
-  const next = previous
-    .catch(() => undefined)
-    .then(async () => drawSpecBlocks(graph, specId, await parseSpecBlocks(markdown)))
+  const next = previous.catch(() => undefined).then(() => drawSpecBlocks(graph, specId, blocks))
   renders.set(specId, next)
   const forget = () => {
     if (renders.get(specId) === next) renders.delete(specId)
@@ -300,19 +312,56 @@ function editedTree(
  * The Markdown of the block `layer` draws: as it was written while its text still says the same,
  * and written by Comark from the text once it was typed into.
  */
-export async function blockLayerMarkdown(graph: SceneGraph, layer: SceneNode): Promise<string> {
-  const block = readSpecBlock(layer)
-  if (!block) return ''
-  const { node } = await parseSpecBlock(block.source)
+/**
+ * Each block layer of a spec with the tree its recorded Markdown gives it, read as one document
+ * so a block keeps what others give it, such as a reference link's definition.
+ */
+async function recordedTrees(
+  graph: SceneGraph,
+  spec: SceneNode
+): Promise<{ layer: SceneNode; block: SpecBlock; node: ElementNode | null }[]> {
+  const layers = specBlockLayers(graph, spec)
+  const parsed = await parseSpecBlocks(joinSpecBlocks(layers.map(({ block }) => block)))
+  // Blocks that read back as others, as a block typed into another kind can, are read alone.
+  const aligned =
+    parsed.length === layers.length &&
+    parsed.every((entry, index) => entry.source === layers[index]?.block.source)
+  return Promise.all(
+    layers.map(async ({ layer, block }, index) => ({
+      layer,
+      block,
+      node: aligned ? (parsed[index]?.node ?? null) : (await parseSpecBlock(block.source)).node
+    }))
+  )
+}
+
+async function writtenMarkdown(
+  graph: SceneGraph,
+  layer: SceneNode,
+  block: SpecBlock,
+  node: ElementNode | null
+): Promise<string> {
   const edited = node ? editedTree(graph, layer, block, node) : null
   return edited ? blockMarkdown(edited) : block.source
 }
 
+/**
+ * The Markdown of the block `layer` draws: as it was written while its text still says the same,
+ * and written by Comark from the text once it was typed into.
+ */
+export async function blockLayerMarkdown(graph: SceneGraph, layer: SceneNode): Promise<string> {
+  const spec = layer.parentId ? graph.getNode(layer.parentId) : undefined
+  if (!spec) return readSpecBlock(layer)?.source ?? ''
+  const entry = (await recordedTrees(graph, spec)).find((tree) => tree.layer.id === layer.id)
+  return entry ? writtenMarkdown(graph, layer, entry.block, entry.node) : ''
+}
+
 /** A spec's Markdown: each block's, as it was written or as its edited text writes it. */
 export async function readSpecMarkdown(graph: SceneGraph, spec: SceneNode): Promise<string> {
+  const trees = await recordedTrees(graph, spec)
   const sources = await Promise.all(
-    specBlockLayers(graph, spec).map(async ({ layer }) => ({
-      source: await blockLayerMarkdown(graph, layer)
+    trees.map(async ({ layer, block, node }) => ({
+      source: await writtenMarkdown(graph, layer, block, node)
     }))
   )
   return joinSpecBlocks(sources)

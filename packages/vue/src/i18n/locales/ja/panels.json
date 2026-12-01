@@ -462,6 +462,7 @@
   "specEditMarkdown": "Markdown を編集",
   "specCopyMarkdown": "Markdown をコピー",
   "specExportMarkdown": ".md を書き出す",
+  "specDocumentReplaced": "開いている間にドキュメントが置き換えられました。もう一度「Markdown を編集」を開いてください。",
   "specMarkdownDescription": "変わらないブロックはレイヤーを保ちます。コンポーネントのインスタンスには ::instance{component=\"Name\"} を使います。",
   "sticky": "付箋",
   "stickyColor": "色",

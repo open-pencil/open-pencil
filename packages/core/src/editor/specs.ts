@@ -9,10 +9,12 @@ import { pushCreatedSubtreesUndo } from '#core/editor/undo'
 import { resolveEditorProfile } from '#core/editor/views'
 import {
   appendSpecBlock,
+  assertSpecMarkdownLength,
   blockLayerMarkdown,
   createSpecNode,
+  parseSpecBlocks,
+  queueSpecBlocks,
   recordBlockMarkdown,
-  renderSpecMarkdown,
   specBlockOf,
   specBlockText
 } from '#core/specs'
@@ -104,8 +106,13 @@ export function createSpecActions(ctx: EditorContext) {
   async function setSpecMarkdown(id: string, markdown: string): Promise<void> {
     const graph = ctx.graph
     if (graph.getNode(id)?.type !== 'SPEC') return
+    // Comark reads the Markdown before the edit opens, so nothing the person does meanwhile
+    // joins its step.
+    assertSpecMarkdownLength(markdown)
+    const blocks = await parseSpecBlocks(markdown)
+    assertStillEditable(graph)
     await recordEditAsync(ctx, { label: 'Edit spec' }, async () => {
-      await renderSpecMarkdown(graph, id, markdown)
+      await queueSpecBlocks(graph, id, blocks)
       assertStillEditable(graph)
       ctx.runLayoutForNode(id)
     })
@@ -122,17 +129,22 @@ export function createSpecActions(ctx: EditorContext) {
     markdown: string,
     name?: string
   ): Promise<SceneNode> {
+    // Comark reads the Markdown before the edit opens, so nothing the person does meanwhile
+    // joins its step.
+    const graph = ctx.graph
+    assertSpecMarkdownLength(markdown)
+    const blocks = await parseSpecBlocks(markdown)
+    assertStillEditable(graph)
     const spec = await recordEditAsync(
       ctx,
       { label: 'Place spec', restoresSelection: true },
       async () => {
-        const graph = ctx.graph
         const created = createSpecNode(graph, parentId, {
           x: Math.round(position.x),
           y: Math.round(position.y),
           ...(name ? { name } : {})
         })
-        await renderSpecMarkdown(graph, created.id, markdown)
+        await queueSpecBlocks(graph, created.id, blocks)
         assertStillEditable(graph)
         ctx.runLayoutForNode(created.id)
         ctx.setSelectedIds(new Set([created.id]))

@@ -817,3 +817,5 @@ zh-cn:panels.specEditMarkdown
 zh-cn:panels.specCopyMarkdown
 zh-cn:panels.specExportMarkdown
 zh-cn:panels.specMarkdownDescription
+ja:panels.specDocumentReplaced
+zh-cn:panels.specDocumentReplaced

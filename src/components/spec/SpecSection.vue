@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 
 import { readSpecMarkdown } from '@open-pencil/core/specs'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useMessages } from '@open-pencil/vue/i18n'
 
@@ -26,8 +27,12 @@ async function markdownOf(id: string): Promise<string> {
 }
 
 const editing = ref(false)
-/** The spec the open dialog edits, which Save writes to whatever is selected meanwhile. */
+/**
+ * The spec the open dialog edits and the document it is in: Save writes to that spec whatever is
+ * selected meanwhile, and refuses a document replaced since.
+ */
 const editedId = ref<string | null>(null)
+const editedGraph = shallowRef<SceneGraph | null>(null)
 const opened = ref('')
 const draft = ref('')
 const saving = ref(false)
@@ -37,6 +42,7 @@ async function edit() {
   const id = nodeId
   opened.value = await markdownOf(id)
   editedId.value = id
+  editedGraph.value = store.graph
   draft.value = opened.value
   error.value = null
   editing.value = true
@@ -45,6 +51,10 @@ async function edit() {
 async function save() {
   const id = editedId.value
   if (!id) return
+  if (store.graph !== editedGraph.value) {
+    error.value = panels.value.specDocumentReplaced
+    return
+  }
   saving.value = true
   try {
     await store.setSpecMarkdown(id, draft.value)

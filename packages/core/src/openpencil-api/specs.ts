@@ -5,6 +5,7 @@ import { slotScope } from '@open-pencil/scene-graph/slots'
 
 import { layoutAuthoredNodes } from '#core/layout'
 import {
+  assertSpecMarkdownLength,
   createSpecNode,
   drawSpecBlocks,
   parseSpecBlocks,
@@ -57,6 +58,8 @@ export async function createSpec(
     throw new Error(
       `${parent.name} takes no layers of its own; place the spec beside ${scope.owner.name}`
     )
+  // Refused before the spec exists, so a script that catches it is left no empty spec.
+  assertSpecMarkdownLength(markdown)
   const spec = createSpecNode(graph, parent.id, {
     x: options.x ?? 0,
     y: options.y ?? 0,
@@ -87,6 +90,7 @@ export async function replaceSpecMarkdown(
   const spec = specOf(graph, ref)
   const typed = blocksText(graph, spec)
   const markdown = replaceInMarkdown(await readSpecMarkdown(graph, spec), oldText, newText)
+  assertSpecMarkdownLength(markdown)
   const blocks = await parseSpecBlocks(markdown)
   // Someone typed into the spec while Comark read and parsed it: drawing the replacement would
   // undo what they typed.

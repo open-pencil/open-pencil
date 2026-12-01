@@ -32,9 +32,9 @@ export function specBlockLayers(
  * its Markdown back after a block is edited.
  */
 export function joinSpecBlocks(blocks: readonly Pick<SpecBlock, 'source'>[]): string {
-  // A block's first line keeps its indent, as indented code needs.
+  // A block keeps its first line's indent and its last line's spaces, as code needs.
   const sources = blocks
-    .map((block) => block.source.trimEnd())
+    .map((block) => block.source.replace(/(?:\n[ \t]*)+$/, ''))
     .filter((source) => source.trim() !== '')
   return sources.length > 0 ? `${sources.join('\n\n')}\n` : ''
 }

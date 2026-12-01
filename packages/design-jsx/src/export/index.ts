@@ -300,7 +300,7 @@ function nodeToJSX(
     const { children, inline } = ownChildren(own, depth)
     // Its label's `<Span>`s and `<Paragraph>`s are elements of no layer, as a text's are.
     for (let index = 0; index < elementCount(children); index++) layerIds?.push(null)
-    return [jsx.element(tag, own.props.map(propAttribute), children, depth, inline)]
+    return [jsx.element(tag, withRef(own.props).map(propAttribute), children, depth, inline)]
   }
   const ownProps = reka.props.get(node.id)
   // An item names its component; the instance's own layers are the component's to write.

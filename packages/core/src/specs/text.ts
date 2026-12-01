@@ -96,13 +96,25 @@ function inline(nodes: readonly Node[], style: Style): Segment[] {
  * A list item's paragraphs: its words as one bullet, any later paragraph under it, and its nested
  * lists a level deeper. An item with no words before a nested list is a bullet of its own.
  */
+/**
+ * Inline nodes with their soft line breaks read as the spaces they show as, so an item written
+ * over several lines stays one item; a hard break stays a break.
+ */
+function softBreaksAsSpaces(nodes: readonly Node[]): Node[] {
+  return nodes.map((node): Node => {
+    if (typeof node === 'string') return node.replace(/\n/g, ' ')
+    if (!isElement(node) || node[0] === 'br') return node
+    return [node[0], node[1], ...softBreaksAsSpaces(childrenOf(node))]
+  })
+}
+
 function itemParagraphs(item: ElementNode, bullet: TextParagraphStyle, depth: number): Paragraph[] {
   const paragraphs: Paragraph[] = []
   let words: Node[] = []
   const flush = () => {
     if (words.length === 0 && paragraphs.length > 0) return
     const style = paragraphs.length === 0 ? bullet : PLAIN_PARAGRAPH
-    appendAll(paragraphs, splitBreaks(inline(words, {}), style))
+    appendAll(paragraphs, splitBreaks(inline(softBreaksAsSpaces(words), {}), style))
     words = []
   }
   for (const child of childrenOf(item)) {
@@ -236,10 +248,13 @@ function taskBox(words: string): string | null {
 const TASK_LIST = { class: 'contains-task-list' }
 const TASK_ITEM = { class: 'task-list-item' }
 
-/** A list item, its leading task box read back as Comark's task-list checkbox. */
-function listItem(nodes: Node[]): ElementNode {
+/**
+ * A list item, its leading task box read back as Comark's checkbox in a list that was a task
+ * list; elsewhere the box is the words it shows.
+ */
+function listItem(nodes: Node[], tasks: boolean): ElementNode {
   const [first, ...rest] = nodes
-  const box = typeof first === 'string' ? taskBox(first) : null
+  const box = tasks && typeof first === 'string' ? taskBox(first) : null
   if (typeof first !== 'string' || !box) return ['li', {}, ...nodes]
   const checkbox: ElementNode = [
     'input',
@@ -273,8 +288,15 @@ function asParagraph(item: ElementNode): void {
  * A list's items as Comark's tree: nested by their levels, a change of list type at one level
  * starting a list beside the last, and a paragraph that is no item kept in the item before it.
  */
-function listTree(lines: readonly { nodes: Node[]; paragraph: TextParagraphStyle }[]): ElementNode {
+function listTree(
+  lines: readonly { nodes: Node[]; paragraph: TextParagraphStyle }[],
+  original: ElementNode
+): ElementNode {
+  const tasks = isTaskList(original)
   const root = listElement(lines[0]?.paragraph ?? PLAIN_PARAGRAPH)
+  // An ordered list keeps the number it started at.
+  const start = attribute(original, 'start')
+  if (root[0] === 'ol' && original[0] === 'ol' && start) root[1].start = start
   const stack: { list: ElementNode; level: number; owner: ElementNode | null }[] = [
     { list: root, level: 1, owner: null }
   ]
@@ -303,7 +325,7 @@ function listTree(lines: readonly { nodes: Node[]; paragraph: TextParagraphStyle
       stack[stack.length - 1] = { ...top, list: sibling }
     }
     const list = current().list
-    const item = listItem(nodes)
+    const item = listItem(nodes, tasks)
     if (item[1].class) Object.assign(list[1], TASK_LIST)
     list.push(item)
   }
@@ -318,10 +340,46 @@ function listTree(lines: readonly { nodes: Node[]; paragraph: TextParagraphStyle
 export function textBlock(text: SpecTextLayer, original: ElementNode): ElementNode {
   const lines = textLines(text)
   const [tag] = original
-  if (tag === 'ul' || tag === 'ol') return listTree(lines)
-  if (tag === 'blockquote') return ['blockquote', {}, ...joined(lines, '\n')]
+  if (tag === 'ul' || tag === 'ol') return listTree(lines, original)
+  if (tag === 'blockquote') return quoteTree(lines, original)
   if (HEADING_TAGS.has(tag)) return [tag, {}, ...joined(lines, ' ')]
   return ['p', {}, ...joined(lines, '\n')]
+}
+
+/** Whether a list, or a list inside a quote, was written with task boxes. */
+function isTaskList(node: ElementNode): boolean {
+  if (node[1].class === TASK_LIST.class) return true
+  return childrenOf(node).some((child) => isElement(child) && isTaskList(child))
+}
+
+/** A line of a text as inline nodes, with its paragraph's style. */
+type TextLine = { nodes: Node[]; paragraph: TextParagraphStyle }
+
+/**
+ * A quote's tree: its words as one paragraph when it held only words, or its paragraphs and
+ * lists as blocks of their own when it held blocks, as a quoted list does.
+ */
+function quoteTree(lines: readonly TextLine[], original: ElementNode): ElementNode {
+  const heldBlocks = childrenOf(original).some(
+    (child) => isElement(child) && BLOCK_TAGS.has(child[0])
+  )
+  if (!heldBlocks) return ['blockquote', {}, ...joined(lines, '\n')]
+  const quote: ElementNode = ['blockquote', {}]
+  let run: TextLine[] = []
+  const flush = () => {
+    if (run.length > 0) quote.push(listTree(run, original))
+    run = []
+  }
+  for (const line of lines) {
+    if (line.paragraph.listType !== 'NONE') {
+      run.push(line)
+      continue
+    }
+    flush()
+    quote.push(['p', {}, ...line.nodes])
+  }
+  flush()
+  return quote
 }
 
 /** A code block's text, from its tree. */

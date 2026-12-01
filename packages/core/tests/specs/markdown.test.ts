@@ -55,7 +55,11 @@ const CANONICAL = [
   'Some **`bold code`** here.',
   '### A **bold** word',
   '- item\n  1. one\n  2. two\n  - other',
-  '- First\n\n  Continuation\n- Second'
+  '- First\n\n  Continuation\n- Second',
+  '3. third\n4. fourth',
+  '> - first\n> - second',
+  '> one\n>\n> two',
+  '- ✅ a status, no task'
 ]
 
 describe('a spec draws its Markdown as one layer per block', () => {
@@ -141,6 +145,29 @@ describe('a spec draws its Markdown as one layer per block', () => {
       renderSpecMarkdown(graph, node.id, 'C\n')
     ])
     expect(graph.getChildren(node.id).map((layer) => layer.text)).toEqual(['C'])
+  })
+
+  test('an item written over two lines stays one item', async () => {
+    const { graph, node } = await spec('- first\n  second\n- next\n')
+    expect(graph.getChildren(node.id)[0].text).toBe('first second\nnext')
+    expect(await written(graph, node)).toEqual(['- first second\n- next'])
+  })
+
+  test('a reference link keeps the URL its definition gives', async () => {
+    const { graph, node } = await spec('See [docs][d].\n\nOther.\n\n[d]: https://example.org\n')
+    const [see] = graph.getChildren(node.id)
+    expect(see.styleRuns.some((run) => run.style.hyperlink?.value === 'https://example.org')).toBe(
+      true
+    )
+    expect(await readSpecMarkdown(graph, node)).toBe(
+      'See [docs][d].\n\nOther.\n\n[d]: https://example.org\n'
+    )
+  })
+
+  test('code keeps the spaces at the end of its last line', async () => {
+    const { graph, node } = await spec('```\nx  \n')
+    const [frame] = graph.getChildren(node.id)
+    expect(graph.getChildren(frame.id)[0].text).toBe('x  ')
   })
 
   test('a paragraph with an image is kept as written', async () => {
