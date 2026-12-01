@@ -213,6 +213,67 @@ export function deckDriver(page: () => Page) {
       }, slideId)
     },
 
+    /**
+     * A thick line a path preset travels along and a text a stagger brings in from above, which
+     * a held timeline draws as their first moment has them: the line's first 40%, and the
+     * letters 40 px up, turned and faded.
+     */
+    async addPresetLayers(slideId: string): Promise<void> {
+      await page().evaluate((slideId) => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        const ink = { r: 0.1, g: 0.12, b: 0.2, a: 1 }
+        store.graph.createNode('VECTOR', slideId, {
+          name: 'Travelling line',
+          x: 300,
+          y: 300,
+          width: 1200,
+          height: 0,
+          vectorNetwork: {
+            vertices: [
+              { x: 0, y: 0 },
+              { x: 1200, y: 0 }
+            ],
+            segments: [
+              { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+            ],
+            regions: []
+          },
+          strokes: [
+            { type: 'SOLID', color: ink, opacity: 1, visible: true, weight: 40, align: 'CENTER' }
+          ],
+          strokeWeight: 40,
+          motionPresets: [{ kind: 'path', settings: { type: 'travel', segment: 40 }, offset: 0 }]
+        } as never)
+        store.graph.createNode('TEXT', slideId, {
+          name: 'Staggered text',
+          x: 300,
+          y: 600,
+          width: 1200,
+          height: 200,
+          text: 'Staggered',
+          fontFamily: 'Inter',
+          fontSize: 160,
+          fills: [{ type: 'SOLID', color: ink, opacity: 1, visible: true }],
+          motionPresets: [
+            {
+              kind: 'text_stagger',
+              settings: {
+                rotationEnabled: true,
+                rotationAmount: 30,
+                opacityEnabled: true,
+                opacityAmount: 40
+              },
+              offset: 0
+            }
+          ]
+        } as never)
+        store.graph.updateNode(slideId, {
+          timeline: { duration: 2, autoplay: false, loop: false, muted: false }
+        })
+      }, slideId)
+    },
+
     /** Whether a slide's build is playing on the canvas, as the Animate tab's Play starts it. */
     async buildPreviewPlaying(): Promise<boolean> {
       return page().evaluate(() => Boolean(window.openPencil?.getStore?.().state.buildPreview))
