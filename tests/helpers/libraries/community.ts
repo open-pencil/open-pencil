@@ -57,7 +57,6 @@ export async function serveCommunityLibrary(page: Page): Promise<{ unanswered: s
   const library: CloudLibrary = {
     libraryId: 'shadcn-ui',
     revisionId: revision.manifest.revisionId,
-    previousRevisionId: null,
     name: 'shadcn/ui',
     assetCount: revision.manifest.assets.length,
     publishedAt: PUBLISHED_AT,

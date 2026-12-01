@@ -9,8 +9,11 @@ import {
 } from '#cloud/contract'
 import { isBannedNow, userIdText, type CloudDatabase } from '#cloud/server/db'
 import { DocumentNotFoundError, type DocumentService } from '#cloud/server/documents'
-import { DOWNLOAD_LIFETIME_MS } from '#cloud/server/documents/images'
-import { LIBRARY_COLUMNS, libraryOf } from '#cloud/server/documents/libraries'
+import {
+  downloadLibraryRevision,
+  LIBRARY_COLUMNS,
+  libraryOf
+} from '#cloud/server/documents/libraries'
 import type { DocumentVersionService } from '#cloud/server/documents/versions'
 import type { ObjectStore } from '#cloud/server/objects'
 import type { Kysely } from 'kysely'
@@ -140,22 +143,8 @@ export function createCommunityService(
     /** A revision of a gallery library, its newest by default, with where to download its file. */
     async library(libraryId: string, revisionId?: string): Promise<CloudLibraryDownload> {
       if (!workspaceId) throw new DocumentNotFoundError()
-      let query = publishedLibraries()
-        .innerJoin('storageObject', 'storageObject.id', 'documentVersion.libraryObjectId')
-        .select(['storageObject.objectKey', 'storageObject.checksum', 'storageObject.byteSize'])
-        .where('documentVersion.libraryId', '=', libraryId)
-      if (revisionId) query = query.where('documentVersion.libraryRevisionId', '=', revisionId)
-      const row = await query
-        .orderBy('documentVersion.libraryPublishedAt', 'desc')
-        .executeTakeFirst()
-      if (!row) throw new DocumentNotFoundError()
-      const expiresAt = new Date(Date.now() + DOWNLOAD_LIFETIME_MS)
-      return {
-        library: libraryOf(row),
-        checksum: row.checksum,
-        byteSize: Number(row.byteSize),
-        download: await objects.createDownload({ key: row.objectKey, expiresAt })
-      }
+      const documentIds = published().clearSelect().select('document.id')
+      return downloadLibraryRevision({ database, objects, documentIds, libraryId, revisionId })
     },
 
     /** Links for the images a gallery document's live room names. */

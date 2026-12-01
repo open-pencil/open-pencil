@@ -101,7 +101,6 @@ function memoryGallery() {
     published.push({
       libraryId: manifest.libraryId,
       revisionId: manifest.revisionId,
-      previousRevisionId: manifest.previousRevisionId,
       name: manifest.name,
       assetCount: manifest.assets.length,
       publishedAt: PUBLISHED_AT,
