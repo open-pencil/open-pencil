@@ -10,6 +10,7 @@ import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
 import { claimName } from '../storybook/names'
 import { progressWidth } from './fields'
+import { isAccordionHeader, needsOwnHeader } from './groups'
 import {
   drawsInput,
   FIELD_KINDS,
@@ -61,7 +62,12 @@ const REKA: Record<
   radioGroupItem: { parts: { root: 'RadioGroupItem', indicator: 'RadioGroupIndicator' } },
   toggleGroupItem: { parts: { root: 'ToggleGroupItem' } },
   accordionItem: {
-    parts: { root: 'AccordionItem', trigger: 'AccordionTrigger', content: 'AccordionContent' }
+    parts: {
+      root: 'AccordionItem',
+      header: 'AccordionHeader',
+      trigger: 'AccordionTrigger',
+      content: 'AccordionContent'
+    }
   },
   slider: {
     parts: { root: 'SliderRoot', track: 'SliderTrack', range: 'SliderRange', thumb: 'SliderThumb' },
@@ -264,6 +270,8 @@ function elementAttributes(
     ...(button ? [vue.attribute('type', 'button')] : []),
     ...(root ? [...(ROOT_ATTRIBUTES[uses.kind] ?? []), ...rangeAttributes(uses.component)] : []),
     ...(uses.kind === 'progress' && node.part === 'indicator' ? progressStyle(uses.component) : []),
+    // The heading around the trigger keeps its level but not its own margins.
+    ...(isAccordionHeader(node, uses.kind) ? [vue.attribute('style', HEADING_STYLE)] : []),
     ...Object.entries(omit(node.attrs, ['class'])).map(([name, value]) =>
       vue.attribute(name, value)
     ),
@@ -299,14 +307,25 @@ function shaderCanvas(shader: ShaderLayer, uses: TemplateUses): vue.VueNode {
   )
 }
 
+/** The header Reka puts an accordion item's trigger in, which carries the heading level. */
+function accordionHeader(children: vue.VueNode[], uses: TemplateUses) {
+  uses.reka.add('AccordionHeader')
+  return vue.element('AccordionHeader', [vue.attribute('style', HEADING_STYLE)], children)
+}
+
 function designElement(node: ComponentElement, uses: TemplateUses): vue.VueElement {
   const reka = node.part ? REKA[uses.kind].parts[node.part] : undefined
   if (reka) uses.reka.add(reka)
   const native = node.part === 'root' && !reka
   const button = native && uses.kind === 'button'
-  const content = node.children.map((child) => templateNode(child, uses))
+  // Where the design draws no header around the trigger, one of Reka's goes around it.
+  const content = node.children.map((child) =>
+    needsOwnHeader(child, uses.kind, uses.component.tree)
+      ? accordionHeader([templateNode(child, uses)], uses)
+      : templateNode(child, uses)
+  )
   const children = node.shader ? [shaderCanvas(node.shader, uses), ...content] : content
-  const element = drawing(
+  return drawing(
     vue.element(
       reka ?? (button ? 'button' : node.tag),
       elementAttributes(node, uses, { native, button }),
@@ -321,10 +340,6 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
     node.layerId,
     uses
   )
-  // Reka puts an accordion item's trigger in a header, which carries the heading level.
-  if (uses.kind !== 'accordionItem' || node.part !== 'trigger') return element
-  uses.reka.add('AccordionHeader')
-  return vue.element('AccordionHeader', [vue.attribute('style', HEADING_STYLE)], [element])
 }
 
 function templateNode(node: ComponentNode, uses: TemplateUses): vue.VueNode {

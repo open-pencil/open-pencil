@@ -43,6 +43,21 @@ pub fn guid_string(guid: u64) -> String {
     format!("{}:{}", guid >> 32, guid & u64::from(u32::MAX))
 }
 
+impl crate::model::GUID {
+    /// The GUID as one number, its session in the high half, as the index keys records.
+    pub fn packed(&self) -> u64 {
+        u64::from(self.session_id) << 32 | u64::from(self.local_id)
+    }
+
+    /// The GUID a packed number stands for.
+    pub fn unpacked(guid: u64) -> Self {
+        Self {
+            session_id: (guid >> 32) as u32,
+            local_id: guid as u32,
+        }
+    }
+}
+
 /// Maps and sets keyed by GUIDs or record positions, which are already well spread, with a fast
 /// non-cryptographic hash: a file's records are not chosen to collide.
 pub type GuidMap<K, V> = rustc_hash::FxHashMap<K, V>;
@@ -300,8 +315,8 @@ pub struct Ids {
     pub symbol: u32,
     pub canvas: u32,
     pub document: u32,
-    variable: u32,
-    variable_set: u32,
+    pub variable: u32,
+    pub variable_set: u32,
     pub field_symbol: u32,
     pub field_slot: u32,
     pub field_visible: u32,
@@ -1051,6 +1066,11 @@ impl Index {
 
     pub fn children(&self, record: RecordId) -> &[RecordId] {
         &self.child_list[self.records[record].children.range()]
+    }
+
+    /// The record with this GUID, as a record names another.
+    pub fn find_guid(&self, guid: &crate::model::GUID) -> Option<RecordId> {
+        self.find(guid.packed())
     }
 
     pub fn find(&self, guid: u64) -> Option<RecordId> {

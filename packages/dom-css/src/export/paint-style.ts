@@ -13,7 +13,8 @@ import {
   projectedStroke,
   strokeIsDashed,
   strokeColorToCSS,
-  strokeDrawsAsShadows
+  strokeDrawsAsShadows,
+  strokeIsShadows
 } from './css'
 import { effectsAroundShaderFrame, shaderEffectFrameBytes } from './shaders'
 
@@ -102,6 +103,20 @@ export function strokeShadows(
   })
 }
 
+/**
+ * The shadows a layer's stroke draws as, or none where it stays a border; see
+ * `strokeIsShadows`. An image covers an inset shadow, so its stroke stays a border.
+ */
+export function strokeAsShadows(
+  node: SceneNode,
+  css: FieldCSS,
+  profile: ColorProfile,
+  { preview, image }: { preview: boolean; image: boolean }
+): string[] | undefined {
+  if (image || !strokeIsShadows(node, preview)) return undefined
+  return strokeShadows(node, css, profile)
+}
+
 /** Each side's weight field, and the way a shadow moves to show a band along that side. */
 const SIDE_BANDS = [
   { side: 'top', field: 'borderTopWeight', dx: 0, dy: -1 },
@@ -179,7 +194,7 @@ export function addStrokeAndEffects(
   { preview, image }: { preview: boolean; image: boolean }
 ): boolean {
   const framed = shaderEffectFrameBytes(graph, node) !== undefined
-  const shadows = preview && !framed && !image ? strokeShadows(node, css, profile) : undefined
+  const shadows = framed ? undefined : strokeAsShadows(node, css, profile, { preview, image })
   if (!shadows) addStroke(style, node, css, profile)
   const effects = framed ? effectsAroundShaderFrame(node) : node.effects
   Object.assign(style, effectsToCSS(effects, css, profile))

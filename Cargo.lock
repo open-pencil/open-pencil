@@ -3763,14 +3763,15 @@ dependencies = [
 
 [[package]]
 name = "open-pencil"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "open-pencil-fig",
+ "open-pencil-scene-graph",
 ]
 
 [[package]]
 name = "open-pencil-fig"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "bitflags 2.13.2",
  "miniz_oxide 0.9.1",
@@ -3813,8 +3814,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-pencil-scene-graph"
+version = "0.2.0"
+dependencies = [
+ "open-pencil-fig",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "open_pencil"
-version = "0.17.0"
+version = "0.18.0-beta.1"
 dependencies = [
  "fix-path-env",
  "fontique 0.11.1",
@@ -3828,7 +3838,6 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-text",
  "parking_lot",
- "read-fonts 0.41.0",
  "reqwest 0.12.28",
  "security-framework",
  "semver",
@@ -3858,7 +3867,6 @@ dependencies = [
  "webkit2gtk-sys",
  "which",
  "windows 0.62.2",
- "write-fonts",
  "zstd",
 ]
 
@@ -8024,19 +8032,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
-]
-
-[[package]]
-name = "write-fonts"
-version = "0.50.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cae90d1d9f6d1d36ef116b0b1e651a6d7c12ba925439d4d06ff9adc94662a3d8"
-dependencies = [
- "font-types",
- "indexmap 2.14.2",
- "kurbo",
- "log",
- "read-fonts 0.41.0",
 ]
 
 [[package]]

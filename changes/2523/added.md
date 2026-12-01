@@ -1,0 +1,1 @@
+- Manage libraries lists the OpenPencil Cloud gallery's libraries, starting with shadcn/ui, under **Community**: any file can use them read-only, without signing in, and take their updates as the gallery publishes new versions (#2523).

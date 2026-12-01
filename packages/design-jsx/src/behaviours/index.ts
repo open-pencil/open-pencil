@@ -23,8 +23,6 @@ export type RekaRole =
   | { role: 'repeat'; container: string }
   /** The text layer a text value shows, which becomes the field's text property. */
   | { role: 'input'; valueId: string }
-  /** A Reka wrapper with no state of its own, drawn as a plain frame. */
-  | { role: 'frame' }
 
 const root = (kind: BehaviourKind): RekaRole => ({ role: 'root', kind })
 const part = (id: string): RekaRole => ({ role: 'part', part: id })
@@ -60,11 +58,17 @@ const REKA_PARTS = {
     Tab: root('tab'),
     Content: repeat('panels')
   },
-  Collapsible: { Root: root('collapsible'), Trigger: part('trigger'), Content: part('content') },
+  // A header is the heading around the trigger, which an accordion's item renders as one.
+  Collapsible: {
+    Root: root('collapsible'),
+    Header: part('header'),
+    Trigger: part('trigger'),
+    Content: part('content')
+  },
   Accordion: {
     Root: root('accordion'),
     Item: root('collapsible'),
-    Header: { role: 'frame' },
+    Header: part('header'),
     Trigger: part('trigger'),
     Content: part('content')
   },

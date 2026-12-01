@@ -7,7 +7,7 @@ import type {
 } from '#cloud/contract'
 import { workspaceRoleCan } from '#cloud/server/auth/access-control'
 import { createUploadCleanupService } from '#cloud/server/cleanup'
-import type { CloudDatabase } from '#cloud/server/db'
+import type { CloudDatabase, DocumentUpdate } from '#cloud/server/db'
 import {
   canDeleteDocument,
   canEditDocument,
@@ -25,6 +25,7 @@ import {
   documentImageLinks,
   revisionImageDownloads
 } from '#cloud/server/documents/images'
+import { createDocumentLibraries } from '#cloud/server/documents/libraries/service'
 import {
   findDocument,
   insertDocument,
@@ -48,6 +49,7 @@ import type { ObjectStore } from '#cloud/server/objects'
 import type { CloudPolicy } from '#cloud/server/policy/policy'
 import { storageLimitReached } from '#cloud/server/policy/storage'
 import { createStorageQuotaService, StorageQuotaExceededError } from '#cloud/server/quota'
+import { isEmptyObject } from 'es-toolkit'
 import type { Kysely } from 'kysely'
 
 export type DocumentServiceOptions = {
@@ -81,6 +83,20 @@ async function holdsDocumentId(
   return true
 }
 
+/**
+ * The columns an update sets: only those the request sends, with an empty description or list
+ * stored as none. Credits are sent as JSON text, which the column parses.
+ */
+function documentChanges(input: UpdateDocumentInput): DocumentUpdate {
+  const changes: DocumentUpdate = {}
+  if (input.description !== undefined) changes.description = input.description || null
+  if (input.license !== undefined) changes.license = input.license
+  if (input.credits !== undefined) {
+    changes.credits = input.credits.length > 0 ? JSON.stringify(input.credits) : null
+  }
+  return changes
+}
+
 export function createDocumentService(
   database: Kysely<CloudDatabase>,
   objects: ObjectStore,
@@ -90,7 +106,16 @@ export function createDocumentService(
   const quota = createStorageQuotaService(database)
   const images = createDocumentImages(database, objects, quota)
   const trash = createDocumentTrash(database, objects, options.trash ?? DEFAULT_TRASH_OPTIONS)
-  const uploads = createDocumentUploads(database, objects, { quota, images, options })
+  const { objectUploads, ...uploads } = createDocumentUploads(database, objects, {
+    quota,
+    images,
+    options
+  })
+  const libraries = createDocumentLibraries(database, objects, {
+    uploads: objectUploads,
+    quota,
+    options
+  })
   /** Links for images a live room names, by checksum. */
   async function imageLinksOf(documentId: string, checksums: string[]) {
     const expiresAt = new Date(Date.now() + DOWNLOAD_LIFETIME_MS)
@@ -135,6 +160,7 @@ export function createDocumentService(
   }
 
   return {
+    libraries,
     async cleanupExpiredUploads(now = new Date()): Promise<number> {
       const result = await cleanup.cleanupExpiredUploads({
         batchSize: 100,
@@ -236,9 +262,11 @@ export function createDocumentService(
       const access = await resolveDocumentAccess(database, userId, documentId)
       if (!access) throw new DocumentNotFoundError()
       if (!canEditDocument(access)) throw new DocumentForbiddenError()
+      const changes = documentChanges(input)
+      if (isEmptyObject(changes)) return
       await database
         .updateTable('document')
-        .set({ description: input.description || null })
+        .set(changes)
         .where('id', '=', documentId)
         .where('deletedAt', 'is', null)
         .execute()

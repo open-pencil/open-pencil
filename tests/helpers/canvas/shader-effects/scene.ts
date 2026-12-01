@@ -1,9 +1,6 @@
 import type { Effect, SceneGraph } from '@open-pencil/scene-graph'
-import {
-  createShaderEffect,
-  shaderPresetKey,
-  withShaderPaints
-} from '@open-pencil/scene-graph/shaders'
+import { stillContentKey } from '@open-pencil/scene-graph/paints'
+import { createShaderEffect, withShaderPaints } from '@open-pencil/scene-graph/shaders'
 
 import { solid } from '../paints'
 
@@ -41,7 +38,7 @@ export async function createShaderEffectCardScene(graph: SceneGraph, pageId: str
   const effects = [SHADOW, effect]
   const saved = {
     ...shader,
-    frame: { width: CARD.size, height: CARD.size, preset: shaderPresetKey(preset) }
+    frame: { width: CARD.size, height: CARD.size, preset: stillContentKey(preset) }
   }
   graph.images.set(shader.image, await twoBandFrame())
   graph.createNode('RECTANGLE', pageId, {

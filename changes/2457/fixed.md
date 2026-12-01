@@ -1,1 +1,0 @@
-- HTML import aligns flex items at the start or the end, as the page does, instead of stretching them or packing them at the start (#2457).

@@ -52,8 +52,6 @@ pub fn start(app: &AppHandle, window: &WebviewWindow) {
             #[cfg(windows)]
             win32::check_for_updates();
             catalog::rescan();
-            // Listed here, off the frontend's request, so the picker reloads a ready list.
-            let _ = catalog::families();
             let _ = app.emit(FONTS_CHANGED_EVENT, ());
         }
     });
@@ -274,7 +272,7 @@ mod win32 {
                 return;
             };
             let mut collection: Option<IDWriteFontCollection> = None;
-            let _ = factory.GetSystemFontCollection(&mut collection, true);
+            let _ = factory.GetSystemFontCollection(&raw mut collection, true);
         }
     }
 }

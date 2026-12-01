@@ -44,7 +44,8 @@ type AppAnswer = (args: Record<string, unknown>) => unknown
 /**
  * An MCP server over a fresh root, or with no root, whose app answers each tool with
  * `results[name]`, or what it returns for the call's arguments, keeping the arguments each call
- * reached the app with in `sent` and every command the app received in `commands`.
+ * reached the app with in `sent`, every command the app received in `commands`, and the
+ * arguments of each document command in `documentArgs`.
  */
 async function server(
   results: Record<string, unknown>,
@@ -57,6 +58,7 @@ async function server(
   const root = await mkdtemp(join(tmpdir(), 'op-mcp-root-'))
   const sent: Record<string, unknown>[] = []
   const commands: string[] = []
+  const documentArgs: Record<string, unknown>[] = []
   const manager = createMCPSessionManager({
     serverVersion: '0.0.0',
     registerTools: (mcpServer, agentSession, onToolSettled) =>
@@ -73,11 +75,16 @@ async function server(
           const { command } = body as { command: string }
           commands.push(command)
           // Document commands get the app's answer, or an empty success.
-          if (command !== 'tool') return { ok: true, result: results[command] ?? {} }
+          if (command !== 'tool') {
+            documentArgs.push((body as { args: Record<string, unknown> }).args)
+            return { ok: true, result: results[command] ?? {} }
+          }
           const { args } = body as { args: { name: string; args: Record<string, unknown> } }
           sent.push(args.args)
           const answer = results[args.name]
-          const result = typeof answer === 'function' ? (answer as AppAnswer)(args.args) : answer
+          // The app awaits a tool before it answers, async ones such as get_jsx included.
+          const result =
+            typeof answer === 'function' ? await (answer as AppAnswer)(args.args) : answer
           return { ok: true, result }
         }
       })
@@ -125,7 +132,7 @@ async function server(
       (tool) => tool.name
     )
   }
-  return { root, sent, commands, call, list }
+  return { root, sent, commands, documentArgs, call, list }
 }
 
 const zigzag = `M0 0${Array.from({ length: 64 }, (_, i) => ` L${(i + 1) * 3} ${(i % 2) * 20}`).join('')}`
@@ -419,6 +426,13 @@ describe('MCP path consent', () => {
 })
 
 describe('tools for a kind of document', () => {
+  test('create_document asks the app for the kind of document named', async () => {
+    const { documentArgs, call } = await server({})
+    expect((await call('create_document', { kind: 'board' })).isError).toBeFalsy()
+    expect(documentArgs.at(-1)).toMatchObject({ kind: 'board' })
+    expect((await call('create_document', { kind: 'poster' })).isError).toBe(true)
+  })
+
   test('the slide tools are listed only once a deck is open', async () => {
     const open = ['design']
     const { call, list } = await server({}, { open })

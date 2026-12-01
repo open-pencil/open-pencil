@@ -75,7 +75,7 @@ pub struct Occurrence {
 }
 
 /// The entry whose fields a layer applies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Source {
     /// A record: the one the occurrence places, or a component it expanded.
     Record(RecordId),
@@ -118,6 +118,8 @@ bitflags::bitflags! {
 #[derive(Debug, Clone, Copy)]
 pub struct Layer {
     pub target: OccurrenceId,
+    /// The occurrence whose record or override applied it: the target, or an instance around it.
+    pub owner: OccurrenceId,
     /// The record the target stands for where the layer lands: a component it expanded, while
     /// that component's own layers apply, else its own.
     pub record: RecordId,
@@ -289,6 +291,7 @@ impl<'a> Expansion<'a> {
 
     fn layer(
         &mut self,
+        owner: OccurrenceId,
         target: OccurrenceId,
         record: RecordId,
         rank: u32,
@@ -297,6 +300,7 @@ impl<'a> Expansion<'a> {
     ) {
         self.steps.push(Step::Layer(Layer {
             target,
+            owner,
             record,
             rank,
             source,
@@ -644,10 +648,11 @@ impl<'a> Expansion<'a> {
         let swapped_root = has_base && r.component != effective && r.ty == ids.instance;
         let mut own = inherited;
         own.set(FieldFilter::SWAPPED_PAINT, swapped_root);
-        self.layer(me, record, rank, Source::Record(record), own);
+        self.layer(me, me, record, rank, Source::Record(record), own);
         if merge.is_none() && (bound.visible.is_some() || bound.text.is_some()) {
             self.bound.push(bound);
             self.layer(
+                me,
                 me,
                 record,
                 rank,
@@ -660,6 +665,7 @@ impl<'a> Expansion<'a> {
                 .push(groups.iter().map(|group| group.entry).collect());
             let list = self.assignment_lists.len() as u32 - 1;
             self.layer(
+                me,
                 me,
                 record,
                 rank,
@@ -678,6 +684,7 @@ impl<'a> Expansion<'a> {
                 .then_some(set)
             });
             self.layer(
+                me,
                 me,
                 record,
                 rank,
@@ -699,6 +706,7 @@ impl<'a> Expansion<'a> {
         if r.ty == ids.instance && r.component != NO_GUID {
             self.layer(
                 me,
+                me,
                 record,
                 rank,
                 Source::Record(record),
@@ -718,11 +726,12 @@ impl<'a> Expansion<'a> {
             match self.resolve(me, path, &root_keys) {
                 // What a component's own layers set on its root is part of the component.
                 Some(target) if target == me => {
-                    self.layer(me, record, rank, Source::Override(at as u32), inherited);
+                    self.layer(me, me, record, rank, Source::Override(at as u32), inherited);
                 }
                 Some(target) => {
                     let lands_on = self.occurrences[target].record;
                     self.layer(
+                        me,
                         target,
                         lands_on,
                         rank,
@@ -741,6 +750,7 @@ impl<'a> Expansion<'a> {
             });
             self.layer(
                 me,
+                me,
                 record,
                 rank,
                 Source::Record(record),
@@ -753,6 +763,7 @@ impl<'a> Expansion<'a> {
         // The size the file keeps for an instance is its own content laid out.
         if r.ty == ids.instance {
             self.layer(
+                me,
                 me,
                 record,
                 rank,
@@ -769,6 +780,7 @@ impl<'a> Expansion<'a> {
                     Some(target) => {
                         let lands_on = self.occurrences[target].record;
                         self.layer(
+                            me,
                             target,
                             lands_on,
                             rank,

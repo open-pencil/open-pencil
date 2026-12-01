@@ -28,12 +28,13 @@ pub struct McpTokens {
     pub app: String,
 }
 
-/// The tokens the editor gets: the app's, and the one agents connect with.
+/// What the editor gets: the app's token, the one agents connect with, and the server's port.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EditorTokens {
     pub app_token: String,
     pub client_token: String,
+    pub port: u16,
 }
 
 impl McpTokens {
@@ -46,10 +47,11 @@ impl McpTokens {
         })
     }
 
-    pub fn for_editor(&self) -> EditorTokens {
+    pub fn for_editor(&self, port: u16) -> EditorTokens {
         EditorTokens {
             app_token: self.app.clone(),
             client_token: self.client.clone(),
+            port,
         }
     }
 }

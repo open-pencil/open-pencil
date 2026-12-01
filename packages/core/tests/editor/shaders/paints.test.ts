@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { stillContentKey } from '@open-pencil/scene-graph/paints'
 import {
   createShaderPaint,
   shaderOfPaint,
-  shaderPresetKey,
   withShaderPaints,
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
@@ -73,7 +73,7 @@ describe('shader paints', () => {
     expect(shaderOfPaint(read(), paint)?.frame).toEqual({
       width: 40,
       height: 20,
-      preset: shaderPresetKey(AURORA)
+      preset: stillContentKey(AURORA)
     })
 
     await editor.settleShaderFrames()

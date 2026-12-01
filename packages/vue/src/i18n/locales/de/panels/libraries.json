@@ -11,7 +11,11 @@
   "enableLibrary": "Bibliothek aktivieren",
   "disableLibrary": "Bibliothek deaktivieren",
   "noLibraries": "Keine veröffentlichten Bibliotheken",
-  "libraryAssetCount": "{count} Assets",
+  "libraryAssetCount": {
+    "one": "{count} Asset",
+    "many": "{count} Assets"
+  },
+  "libraryLicense": "{license}-Lizenz",
   "libraryInstanceCount": "Instanzen: {count}",
   "libraryUpdateAvailable": "Update verfügbar",
   "applyLibraryUpdate": "Update anwenden",
@@ -42,6 +46,7 @@
   "publishingLibrary": "Veröffentlichung…",
   "publishLibraryHelp": "Veröffentlichen Sie die Komponenten, Stile und Variablen dieser Datei als unveränderliche Revision.",
   "libraryId": "Bibliotheks-ID",
+  "libraryIdTaken": "Eine andere Datei veröffentlicht die Bibliothek dieser Datei. Gib ihr eine eigene ID.",
   "libraryName": "Bibliotheksname",
   "revisionDescription": "Revisionsbeschreibung",
   "libraryPublishFailed": "Bibliothek konnte nicht veröffentlicht werden",
@@ -57,7 +62,11 @@
   "cancel": "Abbrechen",
   "localLibraries": "Lokal",
   "storageLibraries": "Speicher",
+  "workspaceLibraries": "Arbeitsbereich",
   "storageNotConfigured": "Der Speicher ist nicht konfiguriert",
   "storageLibrariesUnavailable": "Dieser Speicheranbieter unterstützt keine Bibliotheken",
+  "workspaceLibrariesUnavailable": "Öffne ein Dokument aus einem Cloud-Arbeitsbereich, um dessen Bibliotheken zu verwenden",
+  "communityLibraries": "Community",
+  "communityLibrariesDescription": "Von der OpenPencil-Cloud-Galerie für jedes Dokument veröffentlicht. Neue Versionen, die die Galerie veröffentlicht, erscheinen als Aktualisierungen.",
   "preferLibrary": "Diese Bibliothek bevorzugen"
 }

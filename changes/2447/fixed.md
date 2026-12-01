@@ -1,4 +1,0 @@
-- A pen path drawn over a frame goes into that frame, as other drawn layers do, instead of onto the page (#2447).
-- Shift+A lays layers out in a column or a row by the gaps between them, as Figma does, so a column with one long text no longer becomes a row (#2447).
-- The padding fields have names screen readers can read, such as "Horizontal padding" and "Top padding" (#2447).
-- Renaming a page puts the cursor in its name field (#2447).

@@ -3,10 +3,11 @@ import { afterEach, describe, expect, test, vi } from 'bun:test'
 import { fetchStub } from '@open-pencil/test-support/fetch'
 
 import { getMCPClientToken } from '@/app/automation/mcp/client-token'
-import { getAutomationHealthFailure } from '@/app/automation/mcp/health'
+import { automationWebSocketURL, getAutomationHealthFailure } from '@/app/automation/mcp/health'
 import {
   getAutomationAuthToken,
   getAutomationStartupFailure,
+  getMCPServerURL,
   readAutomationHealth,
   spawnMCPIfNeeded
 } from '@/app/automation/mcp/spawn'
@@ -19,8 +20,8 @@ import {
 } from '#tests/helpers/tauri/mocks'
 
 const DISCOVERY_PATH = '/mock/home/.openpencil/mcp.json'
-/** The tokens the desktop app makes for the server it runs (`mcp_tokens`). */
-const DESKTOP_TOKENS = { appToken: 'app-token', clientToken: 'client-token' }
+/** The tokens the desktop app makes for the server it runs, and its port (`mcp_tokens`). */
+const DESKTOP_TOKENS = { appToken: 'app-token', clientToken: 'client-token', port: 7600 }
 const MCP_LOOKUP = {
   available: true,
   path: '/mock/bin/openpencil-mcp-http',
@@ -239,6 +240,7 @@ describe('Tauri MCP spawning', () => {
     expect(host.started.map((start) => start.program)).toEqual([
       {
         kind: 'mcpServer',
+        port: 7600,
         tokenlessClients: expect.any(Boolean),
         root: '/mock/home',
         disabledTools: expect.any(Array),
@@ -295,6 +297,77 @@ describe('Tauri MCP spawning', () => {
     expect(handle?.managed).toBe(true)
     expect(healthChecks).toBeGreaterThan(9)
     await handle?.disconnect()
+  })
+
+  test('reaches the server on the port the desktop app started it on', async () => {
+    installDesktop('MacIntel')
+    const urls: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      fetchStub(async (input) => {
+        urls.push(String(input))
+        return healthyResponse()
+      })
+    )
+    // `OPENPENCIL_MCP_PORT` chose another port than Settings names.
+    await mockHost({ otherwise: desktopLaunch({ ...DESKTOP_TOKENS, port: 7700 }) })
+
+    const handle = await spawnMCPIfNeeded({ earlyExitMs: 5, healthPollMs: 5 })
+    expect(urls.length).toBeGreaterThan(0)
+    expect(urls.every((url) => url.startsWith('http://127.0.0.1:7700/'))).toBe(true)
+    expect(getMCPServerURL()).toBe('http://127.0.0.1:7700/mcp')
+    // The editor registers with that server too, not with whatever holds the default port.
+    expect(automationWebSocketURL()).toBe('ws://127.0.0.1:7700')
+    await handle?.disconnect()
+  })
+
+  test('names the port when another program holds it', async () => {
+    installDesktop('MacIntel', 'Macintosh')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 404 }))
+    await mockHost({
+      onStart: ({ emit }) =>
+        queueMicrotask(() => {
+          emit({
+            type: 'stderr',
+            data: 'Error: listen EADDRINUSE: address already in use 127.0.0.1:7600\n'
+          })
+          emit({ type: 'close', code: 1, signal: null })
+        }),
+      otherwise: desktopLaunch()
+    })
+
+    expect(await spawnMCPIfNeeded({ earlyExitMs: 5, healthPollMs: 5 })).toBeNull()
+    expect(getAutomationStartupFailure()).toEqual({ code: 'port-in-use', detail: '7600' })
+  })
+
+  test('points back at the Settings port once a launch on another one fails', async () => {
+    installDesktop('MacIntel', 'Macintosh')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 404 }))
+    await mockHost({
+      onStart: ({ emit }) => queueMicrotask(() => emit({ type: 'close', code: 1, signal: null })),
+      otherwise: desktopLaunch({ ...DESKTOP_TOKENS, port: 7700 })
+    })
+
+    expect(await spawnMCPIfNeeded({ earlyExitMs: 5, healthPollMs: 5 })).toBeNull()
+    expect(getMCPServerURL()).toBe('http://127.0.0.1:7600/mcp')
+  })
+
+  test('does not blame the port for a taken socket', async () => {
+    installDesktop('MacIntel', 'Macintosh')
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 404 }))
+    await mockHost({
+      onStart: ({ emit }) =>
+        queueMicrotask(() => {
+          emit({
+            type: 'stderr',
+            data: 'Error: listen EADDRINUSE: address already in use /tmp/OpenPencil/mcp.sock\n'
+          })
+          emit({ type: 'close', code: 1, signal: null })
+        }),
+      otherwise: desktopLaunch()
+    })
+
+    expect(await spawnMCPIfNeeded({ earlyExitMs: 5, healthPollMs: 5 })).toBeNull()
+    expect(getAutomationStartupFailure()).toMatchObject({ code: 'exited' })
   })
 
   test('reports a child that exits while the app waits as exited, not as a timeout', async () => {

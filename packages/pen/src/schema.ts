@@ -50,7 +50,31 @@ const imagePaintSchema = v.looseObject({
   )
 })
 
-/** Shader and mesh gradient paints, and any paint type this reader does not draw. */
+const penVectorSchema = v.tuple([v.number(), v.number()])
+
+/** A mesh gradient point: its position alone, with automatic handles, or with some handles set. */
+const meshPointSchema = v.union([
+  penVectorSchema,
+  v.looseObject({
+    position: penVectorSchema,
+    leftHandle: v.optional(penVectorSchema),
+    rightHandle: v.optional(penVectorSchema),
+    topHandle: v.optional(penVectorSchema),
+    bottomHandle: v.optional(penVectorSchema)
+  })
+])
+
+export const meshGradientPaintSchema = v.looseObject({
+  type: v.literal('mesh_gradient'),
+  ...paintBase,
+  opacity: v.optional(numSchema),
+  columns: v.optional(v.number()),
+  rows: v.optional(v.number()),
+  colors: v.optional(v.array(strSchema)),
+  points: v.optional(v.array(meshPointSchema))
+})
+
+/** Shader paints, and any paint type this reader does not draw. */
 const otherPaintSchema = v.looseObject({ type: strSchema, ...paintBase })
 
 const paintSchema = v.union([
@@ -58,6 +82,7 @@ const paintSchema = v.union([
   colorPaintSchema,
   gradientPaintSchema,
   imagePaintSchema,
+  meshGradientPaintSchema,
   otherPaintSchema
 ])
 const paintsSchema = v.union([paintSchema, v.array(paintSchema)])
@@ -233,6 +258,7 @@ export type PenPaint = v.InferOutput<typeof paintSchema>
 export type PenPaints = v.InferOutput<typeof paintsSchema>
 export type PenGradientPaint = v.InferOutput<typeof gradientPaintSchema>
 export type PenImagePaint = v.InferOutput<typeof imagePaintSchema>
+export type PenMeshGradientPaint = v.InferOutput<typeof meshGradientPaintSchema>
 export type PenLegacyStroke = v.InferOutput<typeof legacyStrokeSchema>
 export type PenEffect = v.InferOutput<typeof effectSchema>
 export type PenSides = v.InferOutput<typeof sidesSchema>

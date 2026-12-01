@@ -27,15 +27,17 @@ import {
 } from './failure'
 import {
   assertCompatibleMCPVersion,
-  AUTOMATION_HTTP_URL,
+  automationHTTPURL,
   pollHealth,
   probeAutomationHealth,
+  runningAutomationPort,
   waitForHealth,
   type AutomationHealth
 } from './health'
 import {
   disabledMCPTools,
   mcpAuthenticationEnabled,
+  mcpPort,
   mcpRootDirectory,
   mcpScope
 } from './preferences'
@@ -47,7 +49,7 @@ export interface AutomationServerHandle {
 }
 
 export function getMCPServerURL(): string {
-  return `${AUTOMATION_HTTP_URL}/mcp`
+  return `${automationHTTPURL()}/mcp`
 }
 
 const DEV_AUTOMATION_AUTH_TOKEN =
@@ -103,9 +105,15 @@ export function desktopMCPClientToken(): string | null {
   return runtimeClientToken
 }
 
-const editorTokensSchema = v.nullable(v.object({ appToken: v.string(), clientToken: v.string() }))
+const editorTokensSchema = v.nullable(
+  v.object({
+    appToken: v.string(),
+    clientToken: v.string(),
+    port: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65535))
+  })
+)
 
-/** The tokens the desktop app made for the server it runs; null while it runs none. */
+/** The tokens the desktop app made for the server it runs, and its port; null while it runs none. */
 async function readMCPTokens(): Promise<v.InferOutput<typeof editorTokensSchema>> {
   return v.parse(editorTokensSchema, await invoke<unknown>('mcp_tokens'))
 }
@@ -228,26 +236,39 @@ async function configureDevMCP(): Promise<AutomationServerHandle> {
   if (!health)
     throw new MCPStartupError(
       'Development MCP server did not become healthy',
-      mcpFailure('timeout', `${AUTOMATION_HTTP_URL}/health`)
+      mcpFailure('timeout', `${automationHTTPURL()}/health`)
     )
   runtimeAutomationAuthToken = authToken
   return { disconnect: noop, authToken, managed: true }
 }
 
+/** Whether a server's error says another program listens on its TCP `port`. */
+function takesPort(stderr: string, port: number): boolean {
+  return stderr
+    .split('\n')
+    .some((line) => line.includes('EADDRINUSE') && line.trimEnd().endsWith(`:${port}`))
+}
+
 function exitedStartupError(
   message: string,
   event: { code: number | null; signal: number | null },
-  stderr: string
+  stderr: string,
+  port: number
 ): MCPStartupError {
   const details = stderr.trim()
   return new MCPStartupError(
     `${message} (code ${event.code ?? 'null'}, signal ${event.signal ?? 'null'})${details ? `: ${details}` : '.'}`,
-    mcpFailure(
-      'exited',
-      compact([`code=${event.code ?? 'null'}`, `signal=${event.signal ?? 'null'}`, details]).join(
-        ' '
-      )
-    )
+    // Node names a taken address with its error code; only the TCP port is the one Settings sets.
+    takesPort(details, port)
+      ? mcpFailure('port-in-use', String(port))
+      : mcpFailure(
+          'exited',
+          compact([
+            `code=${event.code ?? 'null'}`,
+            `signal=${event.signal ?? 'null'}`,
+            details
+          ]).join(' ')
+        )
   )
 }
 
@@ -269,6 +290,7 @@ function forgetDesktopTokens(tokens: EditorTokens | null) {
   if (!tokens) return
   if (runtimeAutomationAuthToken === tokens.appToken) runtimeAutomationAuthToken = null
   if (runtimeClientToken === tokens.clientToken) runtimeClientToken = null
+  if (runningAutomationPort.value === tokens.port) runningAutomationPort.value = null
 }
 
 async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServerHandle | null> {
@@ -282,9 +304,18 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
   let startupStderr = ''
   // The tokens this launch stored, which its server's end forgets.
   let owned: EditorTokens | null = null
+  // The port this launch's server took, which its end gives back to Settings.
+  let launchedPort: number | null = null
+  // Set by the close handler; read through a function, since it changes between awaits.
+  const end = { seen: false }
+  const hasEnded = () => end.seen
   const closed = createDeferred<HostClose>()
   const childClosed = closed.promise.then(({ code, signal }) => {
+    end.seen = true
     forgetDesktopTokens(owned)
+    if (launchedPort !== null && runningAutomationPort.value === launchedPort) {
+      runningAutomationPort.value = null
+    }
     return { code, signal }
   })
   let child: HostChild
@@ -293,6 +324,7 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
     child = await startHostProgram(
       {
         kind: 'mcpServer',
+        port: mcpPort.value,
         tokenlessClients: !mcpAuthenticationEnabled.value,
         root: mcpRoot,
         disabledTools: [...disabledMCPTools.value],
@@ -321,13 +353,22 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
       )
     )
   }
+  // The port the app started it on, which `OPENPENCIL_MCP_PORT` may have chosen over Settings.
+  // A server that ended already, even before its port arrived, leaves the Settings port.
+  launchedPort = tokens.port
+  if (!hasEnded()) runningAutomationPort.value = tokens.port
   const earlyExit = await Promise.race([
     childClosed,
     promiseTimeout(timing.earlyExitMs).then(() => null)
   ])
   if (earlyExit) {
     return rememberStartupError(
-      exitedStartupError('MCP server exited before startup completed', earlyExit, startupStderr)
+      exitedStartupError(
+        'MCP server exited before startup completed',
+        earlyExit,
+        startupStderr,
+        tokens.port
+      )
     )
   }
   const health = await waitForHealth(
@@ -371,7 +412,12 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
   }
   if (exitedWhileWaiting) {
     return rememberStartupError(
-      exitedStartupError('MCP server exited before it answered', exitedWhileWaiting, startupStderr)
+      exitedStartupError(
+        'MCP server exited before it answered',
+        exitedWhileWaiting,
+        startupStderr,
+        tokens.port
+      )
     )
   }
   return rememberStartupError(

@@ -11,7 +11,10 @@
   "enableLibrary": "ライブラリを有効にする",
   "disableLibrary": "ライブラリを無効にする",
   "noLibraries": "公開されたライブラリはありません",
-  "libraryAssetCount": "アセット {count} 件",
+  "libraryAssetCount": {
+    "many": "アセット {count} 件"
+  },
+  "libraryLicense": "{license} ライセンス",
   "libraryInstanceCount": "インスタンス: {count}",
   "libraryUpdateAvailable": "利用可能なアップデート",
   "applyLibraryUpdate": "更新を適用",
@@ -42,6 +45,7 @@
   "publishingLibrary": "公開中…",
   "publishLibraryHelp": "このファイルのコンポーネント、スタイル、変数を不変のリビジョンとして公開します。",
   "libraryId": "ライブラリ ID",
+  "libraryIdTaken": "このファイルのライブラリは別のファイルが公開しています。独自の ID を付けてください。",
   "libraryName": "ライブラリ名",
   "revisionDescription": "リビジョンの説明",
   "libraryPublishFailed": "ライブラリの公開に失敗しました",
@@ -57,7 +61,11 @@
   "cancel": "キャンセル",
   "localLibraries": "ローカル",
   "storageLibraries": "ストレージ",
+  "workspaceLibraries": "ワークスペース",
   "storageNotConfigured": "ストレージが構成されていません",
   "storageLibrariesUnavailable": "このストレージ プロバイダーはライブラリをサポートしていません",
+  "workspaceLibrariesUnavailable": "Cloud のワークスペースのドキュメントを開くと、そのライブラリを使えます",
+  "communityLibraries": "コミュニティ",
+  "communityLibrariesDescription": "OpenPencil Cloud のギャラリーが公開し、どのドキュメントでも使えます。ギャラリーが公開した新しいバージョンは更新として表示されます。",
   "preferLibrary": "このライブラリを優先"
 }

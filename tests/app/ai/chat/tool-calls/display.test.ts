@@ -221,6 +221,12 @@ describe('toolDisplayName', () => {
     // Pi writes OpenPencil's server as `open_pencil`.
     expect(toolDisplayName(call({ type: 'tool-mcp__open_pencil__get_nodes' }))).toBe('Get Nodes')
   })
+
+  test('shows a title an agent wrote, such as its command, as it came', () => {
+    const command = 'python3 -c "print(6*7)"'
+    expect(toolDisplayName(call({ type: `tool-${command}` }))).toBe(command)
+    expect(toolDisplayName(call({ type: 'tool-Read src/main.ts' }))).toBe('Read src/main.ts')
+  })
 })
 
 describe('classifyToolState', () => {

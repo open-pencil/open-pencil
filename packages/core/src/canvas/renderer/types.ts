@@ -8,6 +8,7 @@ import type { ConnectorTarget } from '#core/editor/connectors/attach'
 import type {
   BlurRampEdit,
   GradientEdit,
+  MeshEdit,
   PencilState,
   ShaderEdit,
   ShapeHandleHover
@@ -72,6 +73,8 @@ export interface RenderOverlays {
   /** The progressive blur whose start and end handles to draw in place of the selection. */
   blurRampEdit?: BlurRampEdit | null
   shaderEdit?: ShaderEdit | null
+  /** The mesh gradient whose points and handles to draw in place of the selection. */
+  meshEdit?: MeshEdit | null
   transforming?: boolean
   measurementMode?: MeasurementMode
   editingTextId?: string | null

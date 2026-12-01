@@ -1,1 +1,0 @@
-- Boards no longer offer View → Rulers or Rulers in the zoom menu, which did nothing there (#2474).

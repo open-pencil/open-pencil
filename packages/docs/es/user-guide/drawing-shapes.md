@@ -50,6 +50,7 @@ Haz clic en el cuadrado de color bajo **Relleno**. Los botones de la parte super
 - **Degradado**: lineal, radial, angular o diamante. Mientras el selector está abierto, el lienzo muestra los tiradores del degradado. Arrastra un extremo para moverlo, con <Keys mac="⇧" other="Shift" /> para girarlo en pasos de 15°, y arrastra el cuadrado de una parada para deslizarla.
 - **Imagen**: una imagen de tu ordenador o una [foto de stock](./photos). Puede rellenar la forma con **Fill**, **Fit**, **Crop** o **Tile**, y los controles deslizantes ajustan la exposición, el contraste y más.
 - **Shader**: un efecto en movimiento, como **Aurora**. El lienzo muestra un fotograma fijo, y se reproduce en la vista previa: haz clic en **▷** en la esquina superior derecha de la ventana, o pulsa <Keys mac="⌘ ⌥ Enter" other="Ctrl Alt Enter" />. Haz clic en **{ }** para pegar un preajuste copiado de shaders.com.
+- **Malla**: colores en los puntos de una cuadrícula que se funden suavemente entre sí. Elige cuántas columnas y filas tiene, y haz clic en la muestra de un punto para cambiar su color. Mientras el selector está abierto, el lienzo muestra los puntos: arrastra uno para mover su color y arrastra un tirador para curvar la cuadrícula a su alrededor. Los puntos del borde se deslizan a lo largo de él.
 
 </GuideLegend>
 

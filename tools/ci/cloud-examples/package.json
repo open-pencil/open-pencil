@@ -13,6 +13,8 @@
     "@open-pencil/core": "workspace:*",
     "@open-pencil/demo-tools": "workspace:*",
     "@open-pencil/fig": "workspace:*",
+    "@open-pencil/kit-tools": "workspace:*",
+    "@open-pencil/scene-graph": "workspace:*",
     "es-toolkit": "^1.52.0",
     "fflate": "^0.8.3"
   }

@@ -24,6 +24,7 @@ import { drawConnectorTarget } from '#core/canvas/overlays/connectors'
 import { drawDropTarget, drawEditingText } from '#core/canvas/overlays/feedback'
 import { drawBlurRampHandles } from '#core/canvas/overlays/handles/blur-ramp'
 import { drawGradientHandles } from '#core/canvas/overlays/handles/gradient'
+import { drawMeshHandles } from '#core/canvas/overlays/handles/mesh'
 import { drawShaderHandles } from '#core/canvas/overlays/handles/shader'
 import { drawShapeHandles } from '#core/canvas/overlays/handles/shape'
 import { drawLayoutOutlines } from '#core/canvas/overlays/layout-outlines'
@@ -38,6 +39,7 @@ import { drawRulers } from '#core/canvas/rulers'
 import { RULER_SIZE } from '#core/constants'
 import { editedBlurRamp } from '#core/editor/handles/blur-ramp'
 import { editedGradient } from '#core/editor/handles/gradient'
+import { editedMesh } from '#core/editor/handles/mesh'
 import { hasShaderHandles } from '#core/editor/handles/shader'
 
 function measurementVisible(overlays: RenderOverlays): boolean {
@@ -77,8 +79,8 @@ function suppressedIssueIds(overlays: RenderOverlays): Set<string> {
 }
 
 /**
- * The selection and its handles, or, while a gradient or a progressive blur is edited, that
- * paint's or blur's handles in their place, as Figma shows them. A previewing canvas shows neither.
+ * The selection and its handles, or, while a gradient, a mesh gradient, or a progressive blur is
+ * edited, that paint's or blur's handles in their place, as Figma shows them. A previewing canvas shows neither.
  */
 function drawSelectionOrEditHandles(
   r: SkiaRenderer,
@@ -89,6 +91,11 @@ function drawSelectionOrEditHandles(
 ): void {
   if (!overlays.playing && editedGradient(graph, overlays.gradientEdit)) {
     drawGradientHandles(r, canvas, graph, overlays.gradientEdit, overlays.rotationPreview)
+    return
+  }
+  // A mesh's points take the selection's place only where its handles can be dragged.
+  if (!overlays.playing && r.editHandles && editedMesh(graph, overlays.meshEdit)) {
+    drawMeshHandles(r, canvas, graph, overlays.meshEdit, overlays.rotationPreview)
     return
   }
   if (!overlays.playing && editedBlurRamp(graph, overlays.blurRampEdit)) {

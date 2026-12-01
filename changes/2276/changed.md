@@ -1,0 +1,1 @@
+- Layer names and mode badges that run past the layers panel's edge fade out there, and before the lock and visibility buttons, instead of being cut off (#2276).

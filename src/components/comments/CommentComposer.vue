@@ -136,9 +136,9 @@ function pick(person: MentionPerson) {
   })
 }
 
-function submit() {
+async function submit() {
   if (empty.value) return
-  emit('submit', linkMentions(text.value, picked.value).trim())
+  emit('submit', (await linkMentions(text.value, picked.value)).trim())
 }
 
 /** Moves through the people offered, picks one, or closes the list; false when it is closed. */
@@ -186,7 +186,7 @@ function onKeydown(event: KeyboardEvent) {
     if (event.altKey || event.metaKey || event.ctrlKey) return
     if (!event.shiftKey) {
       event.preventDefault()
-      submit()
+      void submit()
       return
     }
     const next = continueList(current)

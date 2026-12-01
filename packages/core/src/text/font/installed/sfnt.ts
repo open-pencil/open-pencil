@@ -21,6 +21,36 @@ export interface FontFileReader {
   read(position: number, length: number): Promise<Uint8Array<ArrayBuffer> | null>
 }
 
+/** Reads font data already in memory, as a file is read in pieces. */
+export function memoryFontReader(data: Uint8Array<ArrayBuffer>): FontFileReader {
+  return {
+    size: data.byteLength,
+    read: async (position, length) =>
+      position + length <= data.byteLength ? data.subarray(position, position + length) : null
+  }
+}
+
+/** The bytes `headReader` reads at once: a file's table directories nearly always lie in them. */
+const HEAD_SIZE = 64 * 1024
+
+/**
+ * A reader that reads the file's first 64 KiB in one read and answers the reads inside them
+ * from it, for a host where each read is a round trip, such as the desktop app's IPC: listing
+ * a file's faces then takes one read, and its description tables usually one more each.
+ */
+export function headReader(reader: FontFileReader): FontFileReader {
+  const headSize = Math.min(reader.size, HEAD_SIZE)
+  let head: Promise<Uint8Array<ArrayBuffer> | null> | null = null
+  return {
+    size: reader.size,
+    async read(position, length) {
+      if (position + length > headSize) return reader.read(position, length)
+      head ??= reader.read(0, headSize)
+      return (await head)?.slice(position, position + length) ?? null
+    }
+  }
+}
+
 /** A table a face lists: its tag and where its bytes lie in the file. */
 export interface TableRecord {
   tag: string

@@ -154,6 +154,7 @@ export {
 
 export {
   designJSXElement,
+  instanceElementProps,
   sceneNodeAttributes,
   sceneNodeToJSX,
   selectionToJSX,

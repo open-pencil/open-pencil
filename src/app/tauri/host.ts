@@ -23,6 +23,8 @@ export type HostProgram =
   | { kind: 'install'; manager: 'npm' | 'bun'; package: HostPackage }
   | {
       kind: 'mcpServer'
+      /** Where it listens, from Settings › MCP; the app's `OPENPENCIL_MCP_PORT` overrides it. */
+      port: number
       /** MCP clients may connect without a token; the desktop app makes the tokens itself. */
       tokenlessClients: boolean
       root: string

@@ -1,7 +1,7 @@
 [package]
 name = "open-pencil"
-version = "0.1.0"
-description = "Rust crates of OpenPencil, an open-source design editor: reading Figma .fig files."
+version = "0.3.0"
+description = "Rust crates of OpenPencil, an open-source design editor: reading Figma .fig files and their variables."
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -12,7 +12,8 @@ categories = ["parser-implementations", "graphics"]
 publish = ["crates-io"]
 
 [dependencies]
-open-pencil-fig = { version = "0.1.0", path = "../../packages/fig/crate" }
+open-pencil-fig.workspace = true
+open-pencil-scene-graph.workspace = true
 
 [lints]
 workspace = true

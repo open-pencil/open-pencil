@@ -50,6 +50,7 @@ Fai clic sul quadratino del colore sotto **Riempimento**. I pulsanti in cima al 
 - **Sfumatura**: lineare, radiale, angolare o a diamante. Mentre il selettore è aperto, la tela mostra le maniglie della sfumatura. Trascina un’estremità per spostarla, con <Keys mac="⇧" other="Shift" /> per ruotarla a passi di 15°, e trascina il quadratino di un punto per farlo scorrere.
 - **Immagine**: un’immagine dal tuo computer o una [foto stock](./photos). Può riempire la forma con **Fill**, **Fit**, **Crop** o **Tile**, e i cursori regolano esposizione, contrasto e altro.
 - **Shader**: un effetto in movimento, come **Aurora**. La tela mostra un fotogramma fisso, e l’effetto si anima in anteprima: fai clic su **▷** in alto a destra nella finestra, o premi <Keys mac="⌘ ⌥ Enter" other="Ctrl Alt Enter" />. Fai clic su **{ }** per incollare un preset copiato da shaders.com.
+- **Mesh**: colori nei punti di una griglia, che sfumano dolcemente l’uno nell’altro. Scegli quante colonne e righe ha, e fai clic sul campione di un punto per cambiarne il colore. Finché il selettore è aperto, la tela mostra i punti: trascinane uno per spostarne il colore, e trascina una maniglia per curvare la griglia attorno a esso. I punti sul bordo scorrono lungo di esso.
 
 </GuideLegend>
 

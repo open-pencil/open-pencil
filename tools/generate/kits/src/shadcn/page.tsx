@@ -12,6 +12,7 @@ import { kitComponent, type KitAbout, type KitCell, type KitMarks, type KitModul
 import { RenderBoundary } from '../react/boundary'
 import { blockScreens } from './blocks'
 import { SETS, type UI } from './sets'
+import { thumbnail } from './thumbnail'
 import { STATES } from './variants'
 
 /** The order the components' pages come in. */
@@ -261,6 +262,24 @@ export default function page(marks: KitMarks, modules: KitModules, about: KitAbo
           state, and the examples shadcn shows for it.
         </p>
       </div>
+      <div className="flex flex-col gap-6">
+        <h2 className="text-sm font-medium">Credits</h2>
+        <ul className="grid grid-cols-4 gap-8">
+          {about.credits.map((credit) => (
+            <li key={credit.name} className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">{credit.name}</span>
+              <span className="text-muted-foreground">
+                © {credit.author} · {credit.license}
+              </span>
+              <span className="text-muted-foreground">{credit.url.replace('https://', '')}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Drawn by OpenPencil from shadcn/ui's sources and shared under the {about.license} License.
+          Not made or endorsed by shadcn/ui or the projects above.
+        </p>
+      </div>
       <p className="text-sm text-muted-foreground">
         Installed with {about.installer} ·{' '}
         {ORDER.map((module) => about.docs[module].title).join(' · ')}
@@ -288,6 +307,7 @@ export default function page(marks: KitMarks, modules: KitModules, about: KitAbo
     <TooltipProvider>
       <div className="flex flex-col font-sans">
         {cover}
+        {thumbnail(marks, modules, about, 'Cover')}
         {foundations}
         {pages}
         {blocks}

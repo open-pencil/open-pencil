@@ -1,4 +1,0 @@
-- `openpencil export -f jpg` and `-f webp` against the running app write that format and honor `--quality`, instead of PNG data.
-- `openpencil lint --fix` updates instances of the components a fix changes.
-- Imported HTML lands on a page named after the file or web page in the CLI and MCP, as in the app.
-- Text set at a weight above 900, such as 950, loads and is named as Black instead of Regular.

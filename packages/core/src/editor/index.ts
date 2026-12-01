@@ -17,6 +17,8 @@ export { gridNudge } from './nudge'
 export { figJamColoredLayers, figJamToolbarKind, type FigJamToolbarKind } from './figjam/toolbar'
 export { createDefaultEditorSharedState } from './state/shared'
 export { editedGradient, editedGradientLayout } from './handles/gradient'
+export { editedMesh, editedMeshLayout } from './handles/mesh'
+export { meshPaintChanges } from './mesh/actions'
 export {
   blurRampHandleAt,
   BLUR_RAMP_HANDLE,
@@ -128,6 +130,8 @@ export {
 export type { EyedropperTarget, ScenePixels } from './eyedropper'
 export type { RenameSelectionOptions, RenameSelectionPreview } from './structure/rename'
 export type { EditorToolDef } from './tool-registry'
+export type { SpecBlockDirection } from './specs/blocks'
+export type { SpecFormatting, SpecMark } from './specs/format'
 export type {
   VariantConflict,
   VariantMutationResult,
@@ -148,6 +152,7 @@ export type {
   ShapeHandleHover,
   BlurRampEdit,
   GradientEdit,
+  MeshEdit,
   ShaderEdit,
   Tool
 } from './types'

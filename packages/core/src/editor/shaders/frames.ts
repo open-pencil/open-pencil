@@ -1,13 +1,12 @@
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { stillContentKey, stillFramePixels } from '@open-pencil/scene-graph/paints'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import {
   hasShaderEffect,
   isShaderFrameCurrent,
   readShaderPaints,
-  shaderFramePixels,
   shaderOfEffect,
   shaderOfPaint,
-  shaderPresetKey,
   withShaderPaints,
   type ShaderPaint
 } from '@open-pencil/scene-graph/shaders'
@@ -212,7 +211,7 @@ export function createShaderFrames(
     const { shader } = shown
     const key = frameKey(shown, node)
     const size = { width: node.width, height: node.height }
-    const pixels = shaderFramePixels(size)
+    const pixels = stillFramePixels(size)
     const input = shown.input ? effectInput(id, pixels) : undefined
     if (input === null) return
     const bytes = await active.render(shader.preset, pixels, input)
@@ -234,7 +233,7 @@ export function createShaderFrames(
         {
           ...current.shader,
           image,
-          frame: { ...size, preset: shaderPresetKey(current.shader.preset) }
+          frame: { ...size, preset: stillContentKey(current.shader.preset) }
         }
       ],
       shows.effects

@@ -1,1 +1,0 @@
-- `@open-pencil/core/layout` no longer exports `flowChildren`: import it from `@open-pencil/scene-graph/layout`, where it takes the graph first, `flowChildren(graph, frame)`, and leaves out booleans with no operands as Figma does (#2374).

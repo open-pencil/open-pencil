@@ -38,6 +38,11 @@ pub use index::Index;
 pub use kiwi::Schema;
 pub use properties::Properties;
 
+/// The README's examples, compiled as doc tests.
+#[doc = include_str!("../README.md")]
+#[cfg(doctest)]
+pub struct ReadmeDoctests;
+
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +66,8 @@ pub enum Error {
     Message,
     /// A record that is its own ancestor.
     ParentCycle,
-    /// An expansion of another document, or an occurrence past an expansion's end.
+    /// An expansion of another document, an occurrence past an expansion's end, or a layer
+    /// source past the document's entries.
     NoOccurrence,
 }
 
@@ -100,7 +106,12 @@ pub struct Document {
 impl Document {
     /// Opens a `.fig` file, zipped or bare.
     pub fn open(file: &[u8]) -> Result<Self> {
-        let canvas = container::read_canvas(file)?;
+        Self::from_canvas(container::read_canvas(file)?)
+    }
+
+    /// Opens a canvas already read from its file, for a host that keeps the schema and message
+    /// it decompressed.
+    pub fn from_canvas(canvas: Canvas) -> Result<Self> {
         let schema = Schema::parse(&canvas.schema).map_err(|_| Error::Schema("a valid schema"))?;
         let index = Index::build(&schema, &canvas.message)?;
         Ok(Self {
@@ -139,6 +150,18 @@ impl Document {
         Some(Expansion::record(&self.index, self.left_out(), record))
     }
 
+    /// A record whole, decoded from the message: every field the file gives it.
+    pub fn record(&self, record: index::RecordId) -> Result<model::NodeChange> {
+        let span = self.index.records[record].span;
+        kiwi::from_message(
+            &self.schema,
+            &self.message,
+            span.start as usize,
+            self.index.ids.node_change,
+        )
+        .map_err(|_| Error::Message)
+    }
+
     /// The field values of an expanded page's occurrences.
     pub fn properties<'a>(&'a self, expansion: &'a Expansion<'a>) -> Result<Properties<'a>> {
         // Records are found by position, which only this document's expansions share.
@@ -168,6 +191,14 @@ mod tests {
         let end = expansion.occurrences.next_key();
         assert!(values.of(expand::OccurrenceId(end.0 - 1)).is_ok());
         assert_eq!(values.of(end).err(), Some(Error::NoOccurrence));
+        assert_eq!(
+            values.entry(expand::Source::Override(u32::MAX)).err(),
+            Some(Error::NoOccurrence)
+        );
+        assert_eq!(
+            values.entry(expand::Source::Derived(u32::MAX)).err(),
+            Some(Error::NoOccurrence)
+        );
     }
 
     #[test]

@@ -1,1 +1,0 @@
-- A minimap in the corner of the canvas shows the whole page: click it to jump, drag its rectangle to pan, scroll to zoom, and double-click to zoom to fit. Hide it from its right-click menu or View › Minimap (#2452).

@@ -17,7 +17,7 @@ import {
 } from './css'
 import { addGridContainer, addGridPlacement } from './grid'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
-import { addPositioning, boxPlacement, constraintSizes, placement } from './position'
+import { addPositioning, boxPlacement, cappedStretch, constraintSizes, placement } from './position'
 import { layerShader, withShaderEffectFrame } from './shaders'
 import {
   addFlexGap,
@@ -217,13 +217,18 @@ function keepsSize(node: SceneNode, parent: SceneNode): boolean {
   return parent.layoutMode === 'VERTICAL' && heightIsLimited(parent)
 }
 
-/** Styles a node takes from its parent's layout, and its own rotation. */
+/** Styles a node takes from its parent's layout, where it aligns in it, and its own rotation. */
 function addLayoutChild(
   style: DesignStyleDeclaration,
   graph: SceneGraph,
   node: SceneNode,
   parent: SceneNode | undefined
 ): void {
+  // A text layer stretches across its flow as a frame does.
+  const capped = cappedStretch(node, parent)
+  const alignSelf = alignToCSS(node.layoutAlignSelf)
+  if (capped) style[capped] = '100%'
+  else if (alignSelf) style['align-self'] = alignSelf
   if (parent?.layoutMode === 'GRID') addGridPlacement(style, node)
   else if (parent && parent.layoutMode !== 'NONE' && node.layoutGrow > 0) style['flex-grow'] = '1'
   addOverlapMargin(style, graph, node, parent)
@@ -257,7 +262,7 @@ function layerBox(
 ): DesignStyleDeclaration {
   const style: DesignStyleDeclaration = {}
   addSize(style, graph, node, parent, css, preview)
-  addPositioning(style, node, parent, preview)
+  addPositioning(style, graph, node, parent, preview)
   addSizeConstraints(style, node, css)
   return style
 }
@@ -281,8 +286,6 @@ function styleFromSceneNode(
   if (node.opacity < 1) style.opacity = css('opacity', String(node.opacity))
   addCornerRadii(style, node, css)
   if (node.clipsContent) style.overflow = 'hidden'
-  const alignSelf = alignToCSS(node.layoutAlignSelf)
-  if (alignSelf) style['align-self'] = alignSelf
 
   addLayoutChild(style, graph, node, parent)
   // CSS inherits direction, so a left-to-right frame in a right-to-left one says so.

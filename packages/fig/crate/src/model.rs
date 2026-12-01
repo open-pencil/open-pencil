@@ -12,6 +12,7 @@
     missing_docs
 )]
 use std::borrow::Cow;
+use std::sync::Arc;
 use serde::{Deserialize, Deserializer, Serialize};
 /// An enum member's name, borrowed from the file where it can be.
 struct Name<'a>(Cow<'a, str>);
@@ -20595,6 +20596,666 @@ impl NodeField {
             },
         )
     }
+    /// The field's name, as Kiwi spells it.
+    pub fn name(self) -> &'static str {
+        match self {
+            NodeField::Guid => "guid",
+            NodeField::GuidTag => "guidTag",
+            NodeField::Phase => "phase",
+            NodeField::PhaseTag => "phaseTag",
+            NodeField::ParentIndex => "parentIndex",
+            NodeField::ParentIndexTag => "parentIndexTag",
+            NodeField::Type => "type",
+            NodeField::TypeTag => "typeTag",
+            NodeField::Name => "name",
+            NodeField::NameTag => "nameTag",
+            NodeField::WebCompatibleRendering => "webCompatibleRendering",
+            NodeField::IsPublishable => "isPublishable",
+            NodeField::Description => "description",
+            NodeField::LibraryMoveInfo => "libraryMoveInfo",
+            NodeField::LibraryMoveHistory => "libraryMoveHistory",
+            NodeField::Key => "key",
+            NodeField::FileAssetIds => "fileAssetIds",
+            NodeField::StyleId => "styleID",
+            NodeField::StyleIdTag => "styleIDTag",
+            NodeField::IsFillStyle => "isFillStyle",
+            NodeField::IsStrokeStyle => "isStrokeStyle",
+            NodeField::IsOverrideOverTextStyle => "isOverrideOverTextStyle",
+            NodeField::StyleType => "styleType",
+            NodeField::StyleDescription => "styleDescription",
+            NodeField::Version => "version",
+            NodeField::UserFacingVersion => "userFacingVersion",
+            NodeField::SortPosition => "sortPosition",
+            NodeField::OjansSuperSecretNodeField => "ojansSuperSecretNodeField",
+            NodeField::SevMoonlitLilyData => "sevMoonlitLilyData",
+            NodeField::IsSoftDeletedStyle => "isSoftDeletedStyle",
+            NodeField::IsNonUpdateable => "isNonUpdateable",
+            NodeField::SharedStyleMasterData => "sharedStyleMasterData",
+            NodeField::SharedStyleReference => "sharedStyleReference",
+            NodeField::InheritFillStyleId => "inheritFillStyleID",
+            NodeField::InheritStrokeStyleId => "inheritStrokeStyleID",
+            NodeField::InheritTextStyleId => "inheritTextStyleID",
+            NodeField::InheritExportStyleId => "inheritExportStyleID",
+            NodeField::InheritEffectStyleId => "inheritEffectStyleID",
+            NodeField::InheritGridStyleId => "inheritGridStyleID",
+            NodeField::InheritFillStyleIdForStroke => "inheritFillStyleIDForStroke",
+            NodeField::StyleIdForFill => "styleIdForFill",
+            NodeField::StyleIdForStrokeFill => "styleIdForStrokeFill",
+            NodeField::StyleIdForText => "styleIdForText",
+            NodeField::StyleIdForEffect => "styleIdForEffect",
+            NodeField::StyleIdForGrid => "styleIdForGrid",
+            NodeField::StyleAnimations => "styleAnimations",
+            NodeField::BackgroundPaints => "backgroundPaints",
+            NodeField::InheritFillStyleIdForBackground => {
+                "inheritFillStyleIDForBackground"
+            }
+            NodeField::IsStateGroup => "isStateGroup",
+            NodeField::StateGroupPropertyValueOrders => "stateGroupPropertyValueOrders",
+            NodeField::PartialPasteAnnotation => "partialPasteAnnotation",
+            NodeField::SharedSymbolReference => "sharedSymbolReference",
+            NodeField::IsSymbolPublishable => "isSymbolPublishable",
+            NodeField::SharedSymbolMappings => "sharedSymbolMappings",
+            NodeField::SharedSymbolVersion => "sharedSymbolVersion",
+            NodeField::SharedComponentMasterData => "sharedComponentMasterData",
+            NodeField::SymbolDescription => "symbolDescription",
+            NodeField::UnflatteningMappings => "unflatteningMappings",
+            NodeField::ForceUnflatteningMappings => "forceUnflatteningMappings",
+            NodeField::PublishFile => "publishFile",
+            NodeField::SourceLibraryKey => "sourceLibraryKey",
+            NodeField::PublishId => "publishID",
+            NodeField::ComponentKey => "componentKey",
+            NodeField::IsC2 => "isC2",
+            NodeField::PublishedVersion => "publishedVersion",
+            NodeField::OriginComponentKey => "originComponentKey",
+            NodeField::ComponentPropDefs => "componentPropDefs",
+            NodeField::ComponentPropRefs => "componentPropRefs",
+            NodeField::VariantPropSpecs => "variantPropSpecs",
+            NodeField::SymbolData => "symbolData",
+            NodeField::SymbolDataTag => "symbolDataTag",
+            NodeField::DerivedSymbolData => "derivedSymbolData",
+            NodeField::NestedInstanceResizeEnabled => "nestedInstanceResizeEnabled",
+            NodeField::OverriddenSymbolId => "overriddenSymbolID",
+            NodeField::ComponentPropAssignments => "componentPropAssignments",
+            NodeField::PropsAreBubbled => "propsAreBubbled",
+            NodeField::OverrideStash => "overrideStash",
+            NodeField::OverrideStashV2 => "overrideStashV2",
+            NodeField::GuidPath => "guidPath",
+            NodeField::GuidPathTag => "guidPathTag",
+            NodeField::OverrideLevel => "overrideLevel",
+            NodeField::ModuleType => "moduleType",
+            NodeField::IsSlot => "isSlot",
+            NodeField::IsSlotContent => "isSlotContent",
+            NodeField::FontSize => "fontSize",
+            NodeField::FontSizeTag => "fontSizeTag",
+            NodeField::ParagraphIndent => "paragraphIndent",
+            NodeField::ParagraphIndentTag => "paragraphIndentTag",
+            NodeField::ParagraphSpacing => "paragraphSpacing",
+            NodeField::ParagraphSpacingTag => "paragraphSpacingTag",
+            NodeField::TextAlignHorizontal => "textAlignHorizontal",
+            NodeField::TextAlignHorizontalTag => "textAlignHorizontalTag",
+            NodeField::TextAlignVertical => "textAlignVertical",
+            NodeField::TextAlignVerticalTag => "textAlignVerticalTag",
+            NodeField::TextCase => "textCase",
+            NodeField::TextCaseTag => "textCaseTag",
+            NodeField::TextDecoration => "textDecoration",
+            NodeField::TextDecorationTag => "textDecorationTag",
+            NodeField::LineHeight => "lineHeight",
+            NodeField::LineHeightTag => "lineHeightTag",
+            NodeField::FontName => "fontName",
+            NodeField::FontNameTag => "fontNameTag",
+            NodeField::TextData => "textData",
+            NodeField::TextDataTag => "textDataTag",
+            NodeField::DerivedTextData => "derivedTextData",
+            NodeField::FontVariantCommonLigatures => "fontVariantCommonLigatures",
+            NodeField::FontVariantContextualLigatures => "fontVariantContextualLigatures",
+            NodeField::FontVariantDiscretionaryLigatures => {
+                "fontVariantDiscretionaryLigatures"
+            }
+            NodeField::FontVariantHistoricalLigatures => "fontVariantHistoricalLigatures",
+            NodeField::FontVariantOrdinal => "fontVariantOrdinal",
+            NodeField::FontVariantSlashedZero => "fontVariantSlashedZero",
+            NodeField::FontVariantNumericFigure => "fontVariantNumericFigure",
+            NodeField::FontVariantNumericSpacing => "fontVariantNumericSpacing",
+            NodeField::FontVariantNumericFraction => "fontVariantNumericFraction",
+            NodeField::FontVariantCaps => "fontVariantCaps",
+            NodeField::FontVariantPosition => "fontVariantPosition",
+            NodeField::TextLanguage => "textLanguage",
+            NodeField::LetterSpacing => "letterSpacing",
+            NodeField::FontVersion => "fontVersion",
+            NodeField::LeadingTrim => "leadingTrim",
+            NodeField::HangingPunctuation => "hangingPunctuation",
+            NodeField::HangingList => "hangingList",
+            NodeField::FallbackGlyphs => "fallbackGlyphs",
+            NodeField::MaxLines => "maxLines",
+            NodeField::ResponsiveTextStyleVariants => "responsiveTextStyleVariants",
+            NodeField::SectionStatus => "sectionStatus",
+            NodeField::SectionStatusInfo => "sectionStatusInfo",
+            NodeField::TextUserLayoutVersion => "textUserLayoutVersion",
+            NodeField::TextExplicitLayoutVersion => "textExplicitLayoutVersion",
+            NodeField::ToggledOnOtFeatures => "toggledOnOTFeatures",
+            NodeField::ToggledOffOtFeatures => "toggledOffOTFeatures",
+            NodeField::Hyperlink => "hyperlink",
+            NodeField::Mention => "mention",
+            NodeField::FontVariations => "fontVariations",
+            NodeField::TextBidiVersion => "textBidiVersion",
+            NodeField::TextTruncation => "textTruncation",
+            NodeField::TextWrapStyle => "textWrapStyle",
+            NodeField::HasHadRtlText => "hasHadRTLText",
+            NodeField::EmojiImageSet => "emojiImageSet",
+            NodeField::SlideThumbnailHash => "slideThumbnailHash",
+            NodeField::Visible => "visible",
+            NodeField::VisibleTag => "visibleTag",
+            NodeField::Locked => "locked",
+            NodeField::LockedTag => "lockedTag",
+            NodeField::LockMode => "lockMode",
+            NodeField::Opacity => "opacity",
+            NodeField::OpacityTag => "opacityTag",
+            NodeField::BlendMode => "blendMode",
+            NodeField::BlendModeTag => "blendModeTag",
+            NodeField::Size => "size",
+            NodeField::SizeTag => "sizeTag",
+            NodeField::Width => "width",
+            NodeField::Height => "height",
+            NodeField::DerivedLayoutData => "derivedLayoutData",
+            NodeField::Transform => "transform",
+            NodeField::TransformTag => "transformTag",
+            NodeField::DashPattern => "dashPattern",
+            NodeField::DashPatternTag => "dashPatternTag",
+            NodeField::Mask => "mask",
+            NodeField::MaskTag => "maskTag",
+            NodeField::RotationOrigin => "rotationOrigin",
+            NodeField::MaskIsOutline => "maskIsOutline",
+            NodeField::MaskIsOutlineTag => "maskIsOutlineTag",
+            NodeField::MaskType => "maskType",
+            NodeField::BackgroundOpacity => "backgroundOpacity",
+            NodeField::BackgroundOpacityTag => "backgroundOpacityTag",
+            NodeField::CornerRadius => "cornerRadius",
+            NodeField::CornerRadiusTag => "cornerRadiusTag",
+            NodeField::StrokeWeight => "strokeWeight",
+            NodeField::StrokeWeightTag => "strokeWeightTag",
+            NodeField::StrokeAlign => "strokeAlign",
+            NodeField::StrokeAlignTag => "strokeAlignTag",
+            NodeField::StrokeCap => "strokeCap",
+            NodeField::StrokeCapTag => "strokeCapTag",
+            NodeField::StrokeCapSize => "strokeCapSize",
+            NodeField::StrokeJoin => "strokeJoin",
+            NodeField::StrokeJoinTag => "strokeJoinTag",
+            NodeField::FillPaints => "fillPaints",
+            NodeField::FillPaintsTag => "fillPaintsTag",
+            NodeField::StrokePaints => "strokePaints",
+            NodeField::StrokePaintsTag => "strokePaintsTag",
+            NodeField::GeoBundleGeometry => "geoBundleGeometry",
+            NodeField::GeoBundlePaints => "geoBundlePaints",
+            NodeField::GeoBundleParamBindings => "geoBundleParamBindings",
+            NodeField::Effects => "effects",
+            NodeField::EffectsTag => "effectsTag",
+            NodeField::AudioFills => "audioFills",
+            NodeField::AudioTracks => "audioTracks",
+            NodeField::AudioBeatAnalyses => "audioBeatAnalyses",
+            NodeField::BackgroundColor => "backgroundColor",
+            NodeField::BackgroundColorTag => "backgroundColorTag",
+            NodeField::CmykIccProfile => "cmykIccProfile",
+            NodeField::FillGeometry => "fillGeometry",
+            NodeField::FillGeometryTag => "fillGeometryTag",
+            NodeField::StrokeGeometry => "strokeGeometry",
+            NodeField::StrokeGeometryTag => "strokeGeometryTag",
+            NodeField::OffsetFillMaskGeometry => "offsetFillMaskGeometry",
+            NodeField::TextDecorationFillPaints => "textDecorationFillPaints",
+            NodeField::TextDecorationSkipInk => "textDecorationSkipInk",
+            NodeField::TextUnderlineOffset => "textUnderlineOffset",
+            NodeField::TextDecorationThickness => "textDecorationThickness",
+            NodeField::TextDecorationStyle => "textDecorationStyle",
+            NodeField::TransformModifiers => "transformModifiers",
+            NodeField::Transform3d => "transform3d",
+            NodeField::StrokeData => "strokeData",
+            NodeField::Scene3d => "scene3d",
+            NodeField::TransformOrigin => "transformOrigin",
+            NodeField::RectangleTopLeftCornerRadius => "rectangleTopLeftCornerRadius",
+            NodeField::RectangleTopRightCornerRadius => "rectangleTopRightCornerRadius",
+            NodeField::RectangleBottomLeftCornerRadius => {
+                "rectangleBottomLeftCornerRadius"
+            }
+            NodeField::RectangleBottomRightCornerRadius => {
+                "rectangleBottomRightCornerRadius"
+            }
+            NodeField::RectangleCornerRadiiIndependent => {
+                "rectangleCornerRadiiIndependent"
+            }
+            NodeField::RectangleCornerToolIndependent => "rectangleCornerToolIndependent",
+            NodeField::ProportionsConstrained => "proportionsConstrained",
+            NodeField::TargetAspectRatio => "targetAspectRatio",
+            NodeField::UseAbsoluteBounds => "useAbsoluteBounds",
+            NodeField::BorderTopHidden => "borderTopHidden",
+            NodeField::BorderBottomHidden => "borderBottomHidden",
+            NodeField::BorderLeftHidden => "borderLeftHidden",
+            NodeField::BorderRightHidden => "borderRightHidden",
+            NodeField::BordersTakeSpace => "bordersTakeSpace",
+            NodeField::BorderTopWeight => "borderTopWeight",
+            NodeField::BorderBottomWeight => "borderBottomWeight",
+            NodeField::BorderLeftWeight => "borderLeftWeight",
+            NodeField::BorderRightWeight => "borderRightWeight",
+            NodeField::BorderStrokeWeightsIndependent => "borderStrokeWeightsIndependent",
+            NodeField::HorizontalConstraint => "horizontalConstraint",
+            NodeField::HorizontalConstraintTag => "horizontalConstraintTag",
+            NodeField::StackMode => "stackMode",
+            NodeField::StackModeTag => "stackModeTag",
+            NodeField::StackSpacing => "stackSpacing",
+            NodeField::StackSpacingTag => "stackSpacingTag",
+            NodeField::StackPadding => "stackPadding",
+            NodeField::StackPaddingTag => "stackPaddingTag",
+            NodeField::StackCounterAlign => "stackCounterAlign",
+            NodeField::StackJustify => "stackJustify",
+            NodeField::StackAlign => "stackAlign",
+            NodeField::StackHorizontalPadding => "stackHorizontalPadding",
+            NodeField::StackVerticalPadding => "stackVerticalPadding",
+            NodeField::StackWidth => "stackWidth",
+            NodeField::StackHeight => "stackHeight",
+            NodeField::StackPrimarySizing => "stackPrimarySizing",
+            NodeField::StackPrimaryAlignItems => "stackPrimaryAlignItems",
+            NodeField::StackCounterAlignItems => "stackCounterAlignItems",
+            NodeField::StackChildPrimaryGrow => "stackChildPrimaryGrow",
+            NodeField::StackPaddingRight => "stackPaddingRight",
+            NodeField::StackPaddingBottom => "stackPaddingBottom",
+            NodeField::StackChildAlignSelf => "stackChildAlignSelf",
+            NodeField::StackPositioning => "stackPositioning",
+            NodeField::StackReverseZIndex => "stackReverseZIndex",
+            NodeField::StackWrap => "stackWrap",
+            NodeField::StackCounterSpacing => "stackCounterSpacing",
+            NodeField::MinSize => "minSize",
+            NodeField::MaxSize => "maxSize",
+            NodeField::StackCounterAlignContent => "stackCounterAlignContent",
+            NodeField::SortedMovingChildIndices => "sortedMovingChildIndices",
+            NodeField::StackLayoutVersion => "stackLayoutVersion",
+            NodeField::StackChildMarginTop => "stackChildMarginTop",
+            NodeField::StackChildMarginRight => "stackChildMarginRight",
+            NodeField::StackChildMarginBottom => "stackChildMarginBottom",
+            NodeField::StackChildMarginLeft => "stackChildMarginLeft",
+            NodeField::GridRows => "gridRows",
+            NodeField::GridColumns => "gridColumns",
+            NodeField::GridRowGap => "gridRowGap",
+            NodeField::GridColumnGap => "gridColumnGap",
+            NodeField::GridRowAnchor => "gridRowAnchor",
+            NodeField::GridColumnAnchor => "gridColumnAnchor",
+            NodeField::GridRowSpan => "gridRowSpan",
+            NodeField::GridColumnSpan => "gridColumnSpan",
+            NodeField::GridColumnsSizing => "gridColumnsSizing",
+            NodeField::GridRowsSizing => "gridRowsSizing",
+            NodeField::GridChildVerticalAlign => "gridChildVerticalAlign",
+            NodeField::GridChildHorizontalAlign => "gridChildHorizontalAlign",
+            NodeField::GridAutoTracks => "gridAutoTracks",
+            NodeField::GridReflowEnabled => "gridReflowEnabled",
+            NodeField::IsSnakeGameBoard => "isSnakeGameBoard",
+            NodeField::TransitionNodeId => "transitionNodeID",
+            NodeField::PrototypeStartNodeId => "prototypeStartNodeID",
+            NodeField::PrototypeBackgroundColor => "prototypeBackgroundColor",
+            NodeField::TransitionInfo => "transitionInfo",
+            NodeField::TransitionType => "transitionType",
+            NodeField::TransitionDuration => "transitionDuration",
+            NodeField::EasingType => "easingType",
+            NodeField::TransitionPreserveScroll => "transitionPreserveScroll",
+            NodeField::ConnectionType => "connectionType",
+            NodeField::ConnectionUrl => "connectionURL",
+            NodeField::PrototypeDevice => "prototypeDevice",
+            NodeField::InteractionType => "interactionType",
+            NodeField::TransitionTimeout => "transitionTimeout",
+            NodeField::InteractionMaintained => "interactionMaintained",
+            NodeField::InteractionDuration => "interactionDuration",
+            NodeField::DestinationIsOverlay => "destinationIsOverlay",
+            NodeField::TransitionShouldSmartAnimate => "transitionShouldSmartAnimate",
+            NodeField::PrototypeInteractions => "prototypeInteractions",
+            NodeField::ObjectAnimations => "objectAnimations",
+            NodeField::PrototypeStartingPoint => "prototypeStartingPoint",
+            NodeField::PluginData => "pluginData",
+            NodeField::PluginRelaunchData => "pluginRelaunchData",
+            NodeField::ConnectorStart => "connectorStart",
+            NodeField::ConnectorEnd => "connectorEnd",
+            NodeField::ConnectorLineStyle => "connectorLineStyle",
+            NodeField::ConnectorStartCap => "connectorStartCap",
+            NodeField::ConnectorEndCap => "connectorEndCap",
+            NodeField::ConnectorControlPoints => "connectorControlPoints",
+            NodeField::ConnectorBezierControlPoints => "connectorBezierControlPoints",
+            NodeField::ConnectorTextMidpoint => "connectorTextMidpoint",
+            NodeField::ConnectorType => "connectorType",
+            NodeField::ConnectorVersion => "connectorVersion",
+            NodeField::Annotations => "annotations",
+            NodeField::Measurements => "measurements",
+            NodeField::AnnotationCategories => "annotationCategories",
+            NodeField::ShapeWithTextType => "shapeWithTextType",
+            NodeField::ShapeUserHeight => "shapeUserHeight",
+            NodeField::IsStrokePaintDerived => "isStrokePaintDerived",
+            NodeField::DerivedImmutableFrameData => "derivedImmutableFrameData",
+            NodeField::DerivedImmutableFrameDataVersion => {
+                "derivedImmutableFrameDataVersion"
+            }
+            NodeField::NodeGenerationData => "nodeGenerationData",
+            NodeField::JsxData => "jsxData",
+            NodeField::DerivedJsxData => "derivedJsxData",
+            NodeField::StableKey => "stableKey",
+            NodeField::CodeBlockLanguage => "codeBlockLanguage",
+            NodeField::CodeBlockTheme => "codeBlockTheme",
+            NodeField::LinkPreviewData => "linkPreviewData",
+            NodeField::ShapeTruncates => "shapeTruncates",
+            NodeField::SectionContentsHidden => "sectionContentsHidden",
+            NodeField::VideoPlayback => "videoPlayback",
+            NodeField::StampData => "stampData",
+            NodeField::SectionPresetInfo => "sectionPresetInfo",
+            NodeField::PlatformShapeDefinition => "platformShapeDefinition",
+            NodeField::WidgetSyncedState => "widgetSyncedState",
+            NodeField::WidgetSyncCursor => "widgetSyncCursor",
+            NodeField::WidgetDerivedSubtreeCursor => "widgetDerivedSubtreeCursor",
+            NodeField::WidgetCachedAncestor => "widgetCachedAncestor",
+            NodeField::WidgetInputBehavior => "widgetInputBehavior",
+            NodeField::WidgetTooltip => "widgetTooltip",
+            NodeField::WidgetHoverStyle => "widgetHoverStyle",
+            NodeField::IsWidgetStickable => "isWidgetStickable",
+            NodeField::ShouldHideCursorsOnWidgetHover => "shouldHideCursorsOnWidgetHover",
+            NodeField::WidgetMetadata => "widgetMetadata",
+            NodeField::WidgetEvents => "widgetEvents",
+            NodeField::WidgetPropertyMenuItems => "widgetPropertyMenuItems",
+            NodeField::WidgetInputTextNodeType => "widgetInputTextNodeType",
+            NodeField::JsxProps => "jsxProps",
+            NodeField::TableRowPositions => "tableRowPositions",
+            NodeField::TableColumnPositions => "tableColumnPositions",
+            NodeField::TableRowHeights => "tableRowHeights",
+            NodeField::TableColumnWidths => "tableColumnWidths",
+            NodeField::TableMergedCells => "tableMergedCells",
+            NodeField::InteractiveSlideConfigData => "interactiveSlideConfigData",
+            NodeField::InteractiveSlideParticipantData => {
+                "interactiveSlideParticipantData"
+            }
+            NodeField::FlappType => "flappType",
+            NodeField::IsEmbeddedPrototype => "isEmbeddedPrototype",
+            NodeField::SlideSpeakerNotes => "slideSpeakerNotes",
+            NodeField::IsSkippedSlide => "isSkippedSlide",
+            NodeField::PresentationOutlines => "presentationOutlines",
+            NodeField::ThemeId => "themeID",
+            NodeField::SlideThemeData => "slideThemeData",
+            NodeField::SlideThemeMap => "slideThemeMap",
+            NodeField::SlideTemplateFileKey => "slideTemplateFileKey",
+            NodeField::SlideNumber => "slideNumber",
+            NodeField::SlideNumberSeparator => "slideNumberSeparator",
+            NodeField::DiagramParentId => "diagramParentId",
+            NodeField::LayoutRoot => "layoutRoot",
+            NodeField::LayoutPosition => "layoutPosition",
+            NodeField::DiagramLayoutRuleType => "diagramLayoutRuleType",
+            NodeField::DiagramParentIndex => "diagramParentIndex",
+            NodeField::DiagramLayoutPaused => "diagramLayoutPaused",
+            NodeField::IsPageDivider => "isPageDivider",
+            NodeField::InternalEnumForTest => "internalEnumForTest",
+            NodeField::InternalDataForTest => "internalDataForTest",
+            NodeField::AutoRename => "autoRename",
+            NodeField::AutoRenameTag => "autoRenameTag",
+            NodeField::BackgroundEnabled => "backgroundEnabled",
+            NodeField::BackgroundEnabledTag => "backgroundEnabledTag",
+            NodeField::ExportContentsOnly => "exportContentsOnly",
+            NodeField::ExportContentsOnlyTag => "exportContentsOnlyTag",
+            NodeField::MiterLimit => "miterLimit",
+            NodeField::MiterLimitTag => "miterLimitTag",
+            NodeField::TextTracking => "textTracking",
+            NodeField::TextTrackingTag => "textTrackingTag",
+            NodeField::VerticalConstraint => "verticalConstraint",
+            NodeField::VerticalConstraintTag => "verticalConstraintTag",
+            NodeField::ExportSettings => "exportSettings",
+            NodeField::ExportSettingsTag => "exportSettingsTag",
+            NodeField::TextAutoResize => "textAutoResize",
+            NodeField::TextAutoResizeTag => "textAutoResizeTag",
+            NodeField::LayoutGrids => "layoutGrids",
+            NodeField::LayoutGridsTag => "layoutGridsTag",
+            NodeField::FrameMaskDisabled => "frameMaskDisabled",
+            NodeField::FrameMaskDisabledTag => "frameMaskDisabledTag",
+            NodeField::ResizeToFit => "resizeToFit",
+            NodeField::ResizeToFitTag => "resizeToFitTag",
+            NodeField::FrameUnits => "frameUnits",
+            NodeField::ForPrint => "forPrint",
+            NodeField::BooleanOperation => "booleanOperation",
+            NodeField::BooleanOperationTag => "booleanOperationTag",
+            NodeField::HandleMirroring => "handleMirroring",
+            NodeField::HandleMirroringTag => "handleMirroringTag",
+            NodeField::Count => "count",
+            NodeField::CountTag => "countTag",
+            NodeField::StarInnerScale => "starInnerScale",
+            NodeField::StarInnerScaleTag => "starInnerScaleTag",
+            NodeField::ArcData => "arcData",
+            NodeField::VectorData => "vectorData",
+            NodeField::VectorDataTag => "vectorDataTag",
+            NodeField::VectorOperationVersion => "vectorOperationVersion",
+            NodeField::TextPathStart => "textPathStart",
+            NodeField::ExportBackgroundDisabled => "exportBackgroundDisabled",
+            NodeField::Guides => "guides",
+            NodeField::InternalOnly => "internalOnly",
+            NodeField::ScrollDirection => "scrollDirection",
+            NodeField::CornerSmoothing => "cornerSmoothing",
+            NodeField::ScrollOffset => "scrollOffset",
+            NodeField::ExportTextAsSvgText => "exportTextAsSVGText",
+            NodeField::ScrollContractedState => "scrollContractedState",
+            NodeField::ContractedSize => "contractedSize",
+            NodeField::FixedChildrenDivider => "fixedChildrenDivider",
+            NodeField::ScrollBehavior => "scrollBehavior",
+            NodeField::DerivedSymbolDataLayoutVersion => "derivedSymbolDataLayoutVersion",
+            NodeField::NavigationType => "navigationType",
+            NodeField::OverlayPositionType => "overlayPositionType",
+            NodeField::OverlayRelativePosition => "overlayRelativePosition",
+            NodeField::OverlayBackgroundInteraction => "overlayBackgroundInteraction",
+            NodeField::OverlayBackgroundAppearance => "overlayBackgroundAppearance",
+            NodeField::OverrideKey => "overrideKey",
+            NodeField::ContainerSupportsFillStrokeAndCorners => {
+                "containerSupportsFillStrokeAndCorners"
+            }
+            NodeField::StackCounterSizing => "stackCounterSizing",
+            NodeField::ContainersSupportFillStrokeAndCorners => {
+                "containersSupportFillStrokeAndCorners"
+            }
+            NodeField::KeyTrigger => "keyTrigger",
+            NodeField::VoiceEventPhrase => "voiceEventPhrase",
+            NodeField::AncestorPathBeforeDeletion => "ancestorPathBeforeDeletion",
+            NodeField::SymbolLinks => "symbolLinks",
+            NodeField::TextListData => "textListData",
+            NodeField::DetachOpticalSizeFromFontSize => "detachOpticalSizeFromFontSize",
+            NodeField::ListSpacing => "listSpacing",
+            NodeField::EmbedData => "embedData",
+            NodeField::RichMediaData => "richMediaData",
+            NodeField::RenderedSyncedState => "renderedSyncedState",
+            NodeField::SimplifyInstancePanels => "simplifyInstancePanels",
+            NodeField::AccessibleHtmlTag => "accessibleHTMLTag",
+            NodeField::AriaRole => "ariaRole",
+            NodeField::AriaAttributes => "ariaAttributes",
+            NodeField::AccessibleLabel => "accessibleLabel",
+            NodeField::IsDecorativeImage => "isDecorativeImage",
+            NodeField::VariableData => "variableData",
+            NodeField::VariableConsumptionMap => "variableConsumptionMap",
+            NodeField::VariableModeBySetMap => "variableModeBySetMap",
+            NodeField::VariableSetModes => "variableSetModes",
+            NodeField::VariableSetId => "variableSetID",
+            NodeField::VariableResolvedType => "variableResolvedType",
+            NodeField::VariableDataValues => "variableDataValues",
+            NodeField::VariableTokenName => "variableTokenName",
+            NodeField::TimingDisplayUnit => "timingDisplayUnit",
+            NodeField::VariableScopes => "variableScopes",
+            NodeField::ParameterConsumptionMap => "parameterConsumptionMap",
+            NodeField::CodeSyntax => "codeSyntax",
+            NodeField::PasteSource => "pasteSource",
+            NodeField::PageType => "pageType",
+            NodeField::StrokeBrushGuid => "strokeBrushGuid",
+            NodeField::StrokeSeed => "strokeSeed",
+            NodeField::VariableWidthPoints => "variableWidthPoints",
+            NodeField::DynamicStrokeSettings => "dynamicStrokeSettings",
+            NodeField::ScatterStrokeSettings => "scatterStrokeSettings",
+            NodeField::StretchStrokeSettings => "stretchStrokeSettings",
+            NodeField::ScatterBrushTransforms => "scatterBrushTransforms",
+            NodeField::BrushType => "brushType",
+            NodeField::PathTrim => "pathTrim",
+            NodeField::StrokeOffset => "strokeOffset",
+            NodeField::BackingVariableSetId => "backingVariableSetId",
+            NodeField::OverriddenVariableId => "overriddenVariableId",
+            NodeField::BackingVariableId => "backingVariableId",
+            NodeField::IsCollectionExtendable => "isCollectionExtendable",
+            NodeField::RootVariableKey => "rootVariableKey",
+            NodeField::InheritedVariableIds => "inheritedVariableIds",
+            NodeField::HandoffStatusMap => "handoffStatusMap",
+            NodeField::AgendaPositionMap => "agendaPositionMap",
+            NodeField::AgendaMetadataMap => "agendaMetadataMap",
+            NodeField::MigrationStatus => "migrationStatus",
+            NodeField::IsSoftDeleted => "isSoftDeleted",
+            NodeField::EditInfo => "editInfo",
+            NodeField::ColorProfile => "colorProfile",
+            NodeField::DetachedSymbolId => "detachedSymbolId",
+            NodeField::ChildReadingDirection => "childReadingDirection",
+            NodeField::ReadingIndex => "readingIndex",
+            NodeField::DocumentColorProfile => "documentColorProfile",
+            NodeField::DeveloperRelatedLinks => "developerRelatedLinks",
+            NodeField::SlideActiveThemeLibKey => "slideActiveThemeLibKey",
+            NodeField::EditScopeInfo => "editScopeInfo",
+            NodeField::SemanticWeight => "semanticWeight",
+            NodeField::SemanticItalic => "semanticItalic",
+            NodeField::AreSlidesManuallyIndented => "areSlidesManuallyIndented",
+            NodeField::IsAuthoredAnimationPlaybackEnabled => {
+                "isAuthoredAnimationPlaybackEnabled"
+            }
+            NodeField::IsResponsiveSet => "isResponsiveSet",
+            NodeField::DerivedBreakpointData => "derivedBreakpointData",
+            NodeField::DefaultResponsiveSetId => "defaultResponsiveSetId",
+            NodeField::IsPrimaryBreakpoint => "isPrimaryBreakpoint",
+            NodeField::PrimaryResponsiveNodeId => "primaryResponsiveNodeId",
+            NodeField::MultiEditGlueId => "multiEditGlueId",
+            NodeField::BreakpointMinWidth => "breakpointMinWidth",
+            NodeField::IsBreakpointInFocus => "isBreakpointInFocus",
+            NodeField::ResponsiveSetSettings => "responsiveSetSettings",
+            NodeField::Behaviors => "behaviors",
+            NodeField::SourceCode => "sourceCode",
+            NodeField::SourceCodeCollaborativeTextVersion => {
+                "sourceCodeCollaborativeTextVersion"
+            }
+            NodeField::CollaborativeSourceCode => "collaborativeSourceCode",
+            NodeField::BelongsToCodeLibraryId => "belongsToCodeLibraryId",
+            NodeField::ImportedCodeFiles => "importedCodeFiles",
+            NodeField::CodeFileCanvasNodeId => "codeFileCanvasNodeId",
+            NodeField::IsEntrypointCodeFile => "isEntrypointCodeFile",
+            NodeField::ComponentOrStateGroupKey => "componentOrStateGroupKey",
+            NodeField::ComponentOrStateGroupVersion => "componentOrStateGroupVersion",
+            NodeField::SourceCodeLibraryKey => "sourceCodeLibraryKey",
+            NodeField::SourceCodeLibraryKeys => "sourceCodeLibraryKeys",
+            NodeField::UsedMakeLibraries => "usedMakeLibraries",
+            NodeField::AttachedCodeSources => "attachedCodeSources",
+            NodeField::MakeLibraryComponentId => "makeLibraryComponentId",
+            NodeField::ShouldHidePreviewForMakeKitCreation => {
+                "shouldHidePreviewForMakeKitCreation"
+            }
+            NodeField::IsMakeKit => "isMakeKit",
+            NodeField::CodePreviewSettings => "codePreviewSettings",
+            NodeField::CodePreviewState => "codePreviewState",
+            NodeField::CodeExamples => "codeExamples",
+            NodeField::ExportedFromCodeFileId => "exportedFromCodeFileId",
+            NodeField::CodeExportName => "codeExportName",
+            NodeField::CodeExportPath => "codeExportPath",
+            NodeField::CodeComponentDescription => "codeComponentDescription",
+            NodeField::BackingCodeComponentId => "backingCodeComponentId",
+            NodeField::IsMainCodeComponent => "isMainCodeComponent",
+            NodeField::CodeSnapshotState => "codeSnapshotState",
+            NodeField::ChatMessages => "chatMessages",
+            NodeField::ChatCompressionState => "chatCompressionState",
+            NodeField::AiChatThread => "aiChatThread",
+            NodeField::CodeChatMessagesKey => "codeChatMessagesKey",
+            NodeField::CodeSnapshot => "codeSnapshot",
+            NodeField::CodeSnapshotLayers => "codeSnapshotLayers",
+            NodeField::NativeCodeSlotId => "nativeCodeSlotId",
+            NodeField::CodeSnapshotInvalidatedAt => "codeSnapshotInvalidatedAt",
+            NodeField::IsCodeBehavior => "isCodeBehavior",
+            NodeField::AutoForkCode => "autoForkCode",
+            NodeField::HasBeenManuallyRenamed => "hasBeenManuallyRenamed",
+            NodeField::CodeCreatedFromDesign => "codeCreatedFromDesign",
+            NodeField::CodeCreatedFromDesignNodeId => "codeCreatedFromDesignNodeId",
+            NodeField::ImageImports => "imageImports",
+            NodeField::CodeObjectType => "codeObjectType",
+            NodeField::CodeFilePath => "codeFilePath",
+            NodeField::CodeBehaviorData => "codeBehaviorData",
+            NodeField::CodeLibraryFormat => "codeLibraryFormat",
+            NodeField::IsCodePreviewPlayingOnCanvas => "isCodePreviewPlayingOnCanvas",
+            NodeField::CodeEmbedInfo => "codeEmbedInfo",
+            NodeField::IsEmbedCodeLayer => "isEmbedCodeLayer",
+            NodeField::CodeSourceInfo => "codeSourceInfo",
+            NodeField::MimeType => "mimeType",
+            NodeField::BlobRef => "blobRef",
+            NodeField::CmsSelector => "cmsSelector",
+            NodeField::CmsConsumptionMap => "cmsConsumptionMap",
+            NodeField::CmsRichTextStyleMap => "cmsRichTextStyleMap",
+            NodeField::RepeaterSymbolId => "repeaterSymbolId",
+            NodeField::RepeaterCmsOverrideData => "repeaterCmsOverrideData",
+            NodeField::RepeaterSymbolOverrideData => "repeaterSymbolOverrideData",
+            NodeField::RepeaterOverrideData => "repeaterOverrideData",
+            NodeField::AiEditedNodeChangeFieldNumbers => "aiEditedNodeChangeFieldNumbers",
+            NodeField::AiEditScopeLabel => "aiEditScopeLabel",
+            NodeField::FirstDraftData => "firstDraftData",
+            NodeField::FirstDraftKitElementData => "firstDraftKitElementData",
+            NodeField::CooperRevertData => "cooperRevertData",
+            NodeField::CooperTemplateData => "cooperTemplateData",
+            NodeField::BuzzApprovalRequests => "buzzApprovalRequests",
+            NodeField::BuzzApprovalNodeStatusInfo => "buzzApprovalNodeStatusInfo",
+            NodeField::HubFileAttribution => "hubFileAttribution",
+            NodeField::ManagedStringData => "managedStringData",
+            NodeField::ThumbnailInfo => "thumbnailInfo",
+            NodeField::AiCanvasPrompt => "aiCanvasPrompt",
+            NodeField::BackingNodeId => "backingNodeId",
+            NodeField::PageStatus => "pageStatus",
+            NodeField::MotionTransform => "motionTransform",
+            NodeField::LinkMotionScaleAspectRatio => "linkMotionScaleAspectRatio",
+            NodeField::TextElementDelayBehaviour => "textElementDelayBehaviour",
+            NodeField::TimelinePosition => "timelinePosition",
+            NodeField::KeyframeValue => "keyframeValue",
+            NodeField::KeyframeValueRef => "keyframeValueRef",
+            NodeField::InterpolationType => "interpolationType",
+            NodeField::BezierHandles => "bezierHandles",
+            NodeField::EasingData => "easingData",
+            NodeField::MotionPathBezierHandles => "motionPathBezierHandles",
+            NodeField::InterpolationColorSpace => "interpolationColorSpace",
+            NodeField::InterpolationHueMethod => "interpolationHueMethod",
+            NodeField::KeyframeOperation => "keyframeOperation",
+            NodeField::TimelinePositionType => "timelinePositionType",
+            NodeField::TrackLoopMode => "trackLoopMode",
+            NodeField::IsClip => "isClip",
+            NodeField::ClipId => "clipId",
+            NodeField::TimelineDuration => "timelineDuration",
+            NodeField::TimelineKeyframeSnappingFps => "timelineKeyframeSnappingFps",
+            NodeField::QuantizeTimelinePlayback => "quantizeTimelinePlayback",
+            NodeField::TimelineOffset => "timelineOffset",
+            NodeField::TimelineDisabled => "timelineDisabled",
+            NodeField::PlaybackStyle => "playbackStyle",
+            NodeField::TimelineDefinitions => "timelineDefinitions",
+            NodeField::TimelineAssignments => "timelineAssignments",
+            NodeField::AnimationPresets => "animationPresets",
+            NodeField::StyleIdsForAnimation => "styleIdsForAnimation",
+            NodeField::BackingAnimationPresetId => "backingAnimationPresetId",
+            NodeField::Tools => "tools",
+            NodeField::CustomEffects => "customEffects",
+            NodeField::TransitionOverrides => "transitionOverrides",
+            NodeField::UseLegacySmartAnimate => "useLegacySmartAnimate",
+            NodeField::SourceControlConfig => "sourceControlConfig",
+            NodeField::MakeContentState => "makeContentState",
+            NodeField::SpecBlockType => "specBlockType",
+            NodeField::SpecBlockContent => "specBlockContent",
+            NodeField::SpecCodeBlockLanguage => "specCodeBlockLanguage",
+            NodeField::SpecBlockTableAlignment => "specBlockTableAlignment",
+            NodeField::SpecBlockTableCellRowSpan => "specBlockTableCellRowSpan",
+            NodeField::SpecBlockTableCellColumnSpan => "specBlockTableCellColumnSpan",
+            NodeField::SpecBlockIndentLevel => "specBlockIndentLevel",
+            NodeField::SpecImageHash => "specImageHash",
+            NodeField::SpecWidth => "specWidth",
+            NodeField::SpecHeight => "specHeight",
+            NodeField::SpecBlockTableRowHeights => "specBlockTableRowHeights",
+            NodeField::SpecBlockTableColumnWidths => "specBlockTableColumnWidths",
+            NodeField::SpecEmbedUrl => "specEmbedUrl",
+            NodeField::SpecCanvasScrollEnabled => "specCanvasScrollEnabled",
+            NodeField::PreviewRasterSnapshot => "previewRasterSnapshot",
+            NodeField::Placeholder => "placeholder",
+            NodeField::PlaceholderClientLifecycleId => "placeholderClientLifecycleId",
+            NodeField::PlaceholderInvalidateAt => "placeholderInvalidateAt",
+            NodeField::BehaviorAttachments => "behaviorAttachments",
+            NodeField::DisableJitDst => "disableJitDst",
+            NodeField::CustomToolArtifactRef => "customToolArtifactRef",
+            NodeField::WeaveConnection => "weaveConnection",
+            NodeField::WeaveLayerConnections => "weaveLayerConnections",
+            NodeField::WeaveLayerId => "weaveLayerId",
+        }
+    }
 }
 /// A value of a `NodeChange` field kept outside its inline fields.
 #[derive(Debug, Clone, PartialEq)]
@@ -20605,27 +21266,27 @@ pub enum NodeValue {
     NameTag(u32),
     WebCompatibleRendering(bool),
     IsPublishable(bool),
-    Description(String),
-    LibraryMoveInfo(Box<LibraryMoveInfo>),
-    LibraryMoveHistory(Vec<LibraryMoveHistoryItem>),
-    Key(String),
-    FileAssetIds(Box<AssetIdMap>),
+    Description(Arc<String>),
+    LibraryMoveInfo(Arc<LibraryMoveInfo>),
+    LibraryMoveHistory(Arc<Vec<LibraryMoveHistoryItem>>),
+    Key(Arc<String>),
+    FileAssetIds(Arc<AssetIdMap>),
     StyleId(u32),
     StyleIdTag(u32),
     IsFillStyle(bool),
     IsStrokeStyle(bool),
     IsOverrideOverTextStyle(bool),
     StyleType(StyleType),
-    StyleDescription(String),
-    Version(String),
-    UserFacingVersion(String),
-    SortPosition(String),
-    OjansSuperSecretNodeField(Box<SharedStyleMasterData>),
-    SevMoonlitLilyData(Box<SharedStyleMasterData>),
+    StyleDescription(Arc<String>),
+    Version(Arc<String>),
+    UserFacingVersion(Arc<String>),
+    SortPosition(Arc<String>),
+    OjansSuperSecretNodeField(Arc<SharedStyleMasterData>),
+    SevMoonlitLilyData(Arc<SharedStyleMasterData>),
     IsSoftDeletedStyle(bool),
     IsNonUpdateable(bool),
-    SharedStyleMasterData(Box<SharedStyleMasterData>),
-    SharedStyleReference(Box<SharedStyleReference>),
+    SharedStyleMasterData(Arc<SharedStyleMasterData>),
+    SharedStyleReference(Arc<SharedStyleReference>),
     InheritFillStyleId(GUID),
     InheritStrokeStyleId(GUID),
     InheritTextStyleId(GUID),
@@ -20633,45 +21294,45 @@ pub enum NodeValue {
     InheritEffectStyleId(GUID),
     InheritGridStyleId(GUID),
     InheritFillStyleIdForStroke(GUID),
-    StyleIdForFill(Box<StyleId>),
-    StyleIdForStrokeFill(Box<StyleId>),
-    StyleIdForText(Box<StyleId>),
-    StyleIdForEffect(Box<StyleId>),
-    StyleIdForGrid(Box<StyleId>),
-    StyleAnimations(Vec<StyleAnimation>),
-    BackgroundPaints(Vec<Paint>),
+    StyleIdForFill(Arc<StyleId>),
+    StyleIdForStrokeFill(Arc<StyleId>),
+    StyleIdForText(Arc<StyleId>),
+    StyleIdForEffect(Arc<StyleId>),
+    StyleIdForGrid(Arc<StyleId>),
+    StyleAnimations(Arc<Vec<StyleAnimation>>),
+    BackgroundPaints(Arc<Vec<Paint>>),
     InheritFillStyleIdForBackground(GUID),
     IsStateGroup(bool),
-    StateGroupPropertyValueOrders(Vec<StateGroupPropertyValueOrder>),
-    PartialPasteAnnotation(Box<PartialPasteAnnotation>),
-    SharedSymbolReference(Box<SharedSymbolReference>),
+    StateGroupPropertyValueOrders(Arc<Vec<StateGroupPropertyValueOrder>>),
+    PartialPasteAnnotation(Arc<PartialPasteAnnotation>),
+    SharedSymbolReference(Arc<SharedSymbolReference>),
     IsSymbolPublishable(bool),
-    SharedSymbolMappings(Vec<GUIDPathMapping>),
-    SharedSymbolVersion(String),
-    SharedComponentMasterData(Box<SharedComponentMasterData>),
-    SymbolDescription(String),
-    UnflatteningMappings(Vec<GUIDPathMapping>),
-    ForceUnflatteningMappings(Vec<GUIDPathMapping>),
-    PublishFile(String),
-    SourceLibraryKey(String),
+    SharedSymbolMappings(Arc<Vec<GUIDPathMapping>>),
+    SharedSymbolVersion(Arc<String>),
+    SharedComponentMasterData(Arc<SharedComponentMasterData>),
+    SymbolDescription(Arc<String>),
+    UnflatteningMappings(Arc<Vec<GUIDPathMapping>>),
+    ForceUnflatteningMappings(Arc<Vec<GUIDPathMapping>>),
+    PublishFile(Arc<String>),
+    SourceLibraryKey(Arc<String>),
     PublishId(GUID),
-    ComponentKey(String),
+    ComponentKey(Arc<String>),
     IsC2(bool),
-    PublishedVersion(String),
-    OriginComponentKey(String),
-    ComponentPropDefs(Vec<ComponentPropDef>),
-    ComponentPropRefs(Vec<ComponentPropRef>),
-    VariantPropSpecs(Vec<VariantPropSpec>),
-    SymbolData(Box<SymbolData>),
+    PublishedVersion(Arc<String>),
+    OriginComponentKey(Arc<String>),
+    ComponentPropDefs(Arc<Vec<ComponentPropDef>>),
+    ComponentPropRefs(Arc<Vec<ComponentPropRef>>),
+    VariantPropSpecs(Arc<Vec<VariantPropSpec>>),
+    SymbolData(Arc<SymbolData>),
     SymbolDataTag(u32),
-    DerivedSymbolData(Vec<NodeChange>),
+    DerivedSymbolData(Arc<Vec<NodeChange>>),
     NestedInstanceResizeEnabled(bool),
     OverriddenSymbolId(GUID),
-    ComponentPropAssignments(Vec<ComponentPropAssignment>),
+    ComponentPropAssignments(Arc<Vec<ComponentPropAssignment>>),
     PropsAreBubbled(bool),
-    OverrideStash(Vec<InstanceOverrideStash>),
-    OverrideStashV2(Vec<InstanceOverrideStashV2>),
-    GuidPath(Box<GUIDPath>),
+    OverrideStash(Arc<Vec<InstanceOverrideStash>>),
+    OverrideStashV2(Arc<Vec<InstanceOverrideStashV2>>),
+    GuidPath(Arc<GUIDPath>),
     GuidPathTag(u32),
     OverrideLevel(i32),
     ModuleType(ModuleType),
@@ -20693,11 +21354,11 @@ pub enum NodeValue {
     TextDecorationTag(u32),
     LineHeight(Number),
     LineHeightTag(u32),
-    FontName(Box<FontName>),
+    FontName(Arc<FontName>),
     FontNameTag(u32),
-    TextData(Box<TextData>),
+    TextData(Arc<TextData>),
     TextDataTag(u32),
-    DerivedTextData(Box<DerivedTextData>),
+    DerivedTextData(Arc<DerivedTextData>),
     FontVariantCommonLigatures(bool),
     FontVariantContextualLigatures(bool),
     FontVariantDiscretionaryLigatures(bool),
@@ -20709,30 +21370,30 @@ pub enum NodeValue {
     FontVariantNumericFraction(FontVariantNumericFraction),
     FontVariantCaps(FontVariantCaps),
     FontVariantPosition(FontVariantPosition),
-    TextLanguage(String),
+    TextLanguage(Arc<String>),
     LetterSpacing(Number),
-    FontVersion(String),
+    FontVersion(Arc<String>),
     LeadingTrim(LeadingTrim),
     HangingPunctuation(bool),
     HangingList(bool),
     FallbackGlyphs(bool),
     MaxLines(i32),
-    ResponsiveTextStyleVariants(Vec<ResponsiveTextStyleVariant>),
+    ResponsiveTextStyleVariants(Arc<Vec<ResponsiveTextStyleVariant>>),
     SectionStatus(SectionStatus),
-    SectionStatusInfo(Box<SectionStatusInfo>),
+    SectionStatusInfo(Arc<SectionStatusInfo>),
     TextUserLayoutVersion(u32),
     TextExplicitLayoutVersion(u32),
-    ToggledOnOtFeatures(Vec<OpenTypeFeature>),
-    ToggledOffOtFeatures(Vec<OpenTypeFeature>),
-    Hyperlink(Box<Hyperlink>),
-    Mention(Box<Mention>),
-    FontVariations(Vec<FontVariation>),
+    ToggledOnOtFeatures(Arc<Vec<OpenTypeFeature>>),
+    ToggledOffOtFeatures(Arc<Vec<OpenTypeFeature>>),
+    Hyperlink(Arc<Hyperlink>),
+    Mention(Arc<Mention>),
+    FontVariations(Arc<Vec<FontVariation>>),
     TextBidiVersion(u32),
     TextTruncation(TextTruncation),
     TextWrapStyle(TextWrapStyle),
     HasHadRtlText(bool),
     EmojiImageSet(EmojiImageSet),
-    SlideThumbnailHash(String),
+    SlideThumbnailHash(Arc<String>),
     VisibleTag(u32),
     Locked(bool),
     LockedTag(u32),
@@ -20743,9 +21404,9 @@ pub enum NodeValue {
     SizeTag(u32),
     Width(f64),
     Height(f64),
-    DerivedLayoutData(Box<DerivedLayoutData>),
+    DerivedLayoutData(Arc<DerivedLayoutData>),
     TransformTag(u32),
-    DashPattern(Vec<f64>),
+    DashPattern(Arc<Vec<f64>>),
     DashPatternTag(u32),
     Mask(bool),
     MaskTag(u32),
@@ -20763,36 +21424,36 @@ pub enum NodeValue {
     StrokeCapTag(u32),
     StrokeCapSize(Number),
     StrokeJoinTag(u32),
-    FillPaints(Vec<Paint>),
+    FillPaints(Arc<Vec<Paint>>),
     FillPaintsTag(u32),
-    StrokePaints(Vec<Paint>),
+    StrokePaints(Arc<Vec<Paint>>),
     StrokePaintsTag(u32),
-    GeoBundleGeometry(Box<GeoBundle>),
-    GeoBundlePaints(Vec<Paint>),
-    GeoBundleParamBindings(Vec<GeoBundleParamBinding>),
-    Effects(Vec<Effect>),
+    GeoBundleGeometry(Arc<GeoBundle>),
+    GeoBundlePaints(Arc<Vec<Paint>>),
+    GeoBundleParamBindings(Arc<Vec<GeoBundleParamBinding>>),
+    Effects(Arc<Vec<Effect>>),
     EffectsTag(u32),
-    AudioFills(Vec<AudioFill>),
-    AudioTracks(Vec<AudioTrack>),
-    AudioBeatAnalyses(Vec<AudioBeatAnalysis>),
-    BackgroundColor(Box<Color>),
+    AudioFills(Arc<Vec<AudioFill>>),
+    AudioTracks(Arc<Vec<AudioTrack>>),
+    AudioBeatAnalyses(Arc<Vec<AudioBeatAnalysis>>),
+    BackgroundColor(Arc<Color>),
     BackgroundColorTag(u32),
-    CmykIccProfile(String),
-    FillGeometry(Vec<Path>),
+    CmykIccProfile(Arc<String>),
+    FillGeometry(Arc<Vec<Path>>),
     FillGeometryTag(u32),
-    StrokeGeometry(Vec<Path>),
+    StrokeGeometry(Arc<Vec<Path>>),
     StrokeGeometryTag(u32),
-    OffsetFillMaskGeometry(Vec<Path>),
-    TextDecorationFillPaints(Vec<Paint>),
+    OffsetFillMaskGeometry(Arc<Vec<Path>>),
+    TextDecorationFillPaints(Arc<Vec<Paint>>),
     TextDecorationSkipInk(bool),
     TextUnderlineOffset(Number),
     TextDecorationThickness(Number),
     TextDecorationStyle(TextDecorationStyle),
-    TransformModifiers(Vec<TransformModifier>),
-    Transform3d(Box<Transform3d>),
-    StrokeData(Box<StrokeData>),
-    Scene3d(Box<Scene3d>),
-    TransformOrigin(Box<TransformOrigin>),
+    TransformModifiers(Arc<Vec<TransformModifier>>),
+    Transform3d(Arc<Transform3d>),
+    StrokeData(Arc<StrokeData>),
+    Scene3d(Arc<Scene3d>),
+    TransformOrigin(Arc<TransformOrigin>),
     RectangleTopLeftCornerRadius(f64),
     RectangleTopRightCornerRadius(f64),
     RectangleBottomLeftCornerRadius(f64),
@@ -20800,7 +21461,7 @@ pub enum NodeValue {
     RectangleCornerRadiiIndependent(bool),
     RectangleCornerToolIndependent(bool),
     ProportionsConstrained(bool),
-    TargetAspectRatio(Box<OptionalVector>),
+    TargetAspectRatio(Arc<OptionalVector>),
     UseAbsoluteBounds(bool),
     BorderTopHidden(bool),
     BorderBottomHidden(bool),
@@ -20838,25 +21499,25 @@ pub enum NodeValue {
     StackReverseZIndex(bool),
     StackWrap(StackWrap),
     StackCounterSpacing(f64),
-    MinSize(Box<OptionalVector>),
-    MaxSize(Box<OptionalVector>),
+    MinSize(Arc<OptionalVector>),
+    MaxSize(Arc<OptionalVector>),
     StackCounterAlignContent(StackCounterAlignContent),
-    SortedMovingChildIndices(Vec<i32>),
+    SortedMovingChildIndices(Arc<Vec<i32>>),
     StackLayoutVersion(u32),
     StackChildMarginTop(f64),
     StackChildMarginRight(f64),
     StackChildMarginBottom(f64),
     StackChildMarginLeft(f64),
-    GridRows(Box<GUIDPositionMap>),
-    GridColumns(Box<GUIDPositionMap>),
+    GridRows(Arc<GUIDPositionMap>),
+    GridColumns(Arc<GUIDPositionMap>),
     GridRowGap(f64),
     GridColumnGap(f64),
     GridRowAnchor(GUID),
     GridColumnAnchor(GUID),
     GridRowSpan(u32),
     GridColumnSpan(u32),
-    GridColumnsSizing(Box<GUIDGridTrackSizeMap>),
-    GridRowsSizing(Box<GUIDGridTrackSizeMap>),
+    GridColumnsSizing(Arc<GUIDGridTrackSizeMap>),
+    GridRowsSizing(Arc<GUIDGridTrackSizeMap>),
     GridChildVerticalAlign(GridChildAlign),
     GridChildHorizontalAlign(GridChildAlign),
     GridAutoTracks(GridAutoTracks),
@@ -20864,98 +21525,98 @@ pub enum NodeValue {
     IsSnakeGameBoard(bool),
     TransitionNodeId(GUID),
     PrototypeStartNodeId(GUID),
-    PrototypeBackgroundColor(Box<Color>),
-    TransitionInfo(Box<TransitionInfo>),
+    PrototypeBackgroundColor(Arc<Color>),
+    TransitionInfo(Arc<TransitionInfo>),
     TransitionType(TransitionType),
     TransitionDuration(f64),
     EasingType(EasingType),
     TransitionPreserveScroll(bool),
     ConnectionType(ConnectionType),
-    ConnectionUrl(String),
-    PrototypeDevice(Box<PrototypeDevice>),
+    ConnectionUrl(Arc<String>),
+    PrototypeDevice(Arc<PrototypeDevice>),
     InteractionType(InteractionType),
     TransitionTimeout(f64),
     InteractionMaintained(bool),
     InteractionDuration(f64),
     DestinationIsOverlay(bool),
     TransitionShouldSmartAnimate(bool),
-    PrototypeInteractions(Vec<PrototypeInteraction>),
-    ObjectAnimations(Vec<PrototypeInteraction>),
-    PrototypeStartingPoint(Box<PrototypeStartingPoint>),
-    PluginData(Vec<PluginData>),
-    PluginRelaunchData(Vec<PluginRelaunchData>),
-    ConnectorStart(Box<ConnectorEndpoint>),
-    ConnectorEnd(Box<ConnectorEndpoint>),
+    PrototypeInteractions(Arc<Vec<PrototypeInteraction>>),
+    ObjectAnimations(Arc<Vec<PrototypeInteraction>>),
+    PrototypeStartingPoint(Arc<PrototypeStartingPoint>),
+    PluginData(Arc<Vec<PluginData>>),
+    PluginRelaunchData(Arc<Vec<PluginRelaunchData>>),
+    ConnectorStart(Arc<ConnectorEndpoint>),
+    ConnectorEnd(Arc<ConnectorEndpoint>),
     ConnectorLineStyle(ConnectorLineStyle),
     ConnectorStartCap(StrokeCap),
     ConnectorEndCap(StrokeCap),
-    ConnectorControlPoints(Vec<ConnectorControlPoint>),
-    ConnectorBezierControlPoints(Vec<ConnectorControlPoint>),
-    ConnectorTextMidpoint(Box<ConnectorTextMidpoint>),
+    ConnectorControlPoints(Arc<Vec<ConnectorControlPoint>>),
+    ConnectorBezierControlPoints(Arc<Vec<ConnectorControlPoint>>),
+    ConnectorTextMidpoint(Arc<ConnectorTextMidpoint>),
     ConnectorType(ConnectorType),
     ConnectorVersion(i32),
-    Annotations(Vec<Annotation>),
-    Measurements(Vec<AnnotationMeasurement>),
-    AnnotationCategories(Box<AnnotationCategories>),
+    Annotations(Arc<Vec<Annotation>>),
+    Measurements(Arc<Vec<AnnotationMeasurement>>),
+    AnnotationCategories(Arc<AnnotationCategories>),
     ShapeWithTextType(ShapeWithTextType),
     ShapeUserHeight(f64),
     IsStrokePaintDerived(bool),
-    DerivedImmutableFrameData(Box<DerivedImmutableFrameData>),
-    DerivedImmutableFrameDataVersion(Box<MultiplayerFieldVersion>),
-    NodeGenerationData(Box<NodeGenerationData>),
-    JsxData(Box<JsxData>),
-    DerivedJsxData(Box<DerivedJsxData>),
-    StableKey(String),
+    DerivedImmutableFrameData(Arc<DerivedImmutableFrameData>),
+    DerivedImmutableFrameDataVersion(Arc<MultiplayerFieldVersion>),
+    NodeGenerationData(Arc<NodeGenerationData>),
+    JsxData(Arc<JsxData>),
+    DerivedJsxData(Arc<DerivedJsxData>),
+    StableKey(Arc<String>),
     CodeBlockLanguage(CodeBlockLanguage),
     CodeBlockTheme(CodeBlockTheme),
-    LinkPreviewData(Box<LinkPreviewData>),
+    LinkPreviewData(Arc<LinkPreviewData>),
     ShapeTruncates(bool),
     SectionContentsHidden(bool),
-    VideoPlayback(Box<VideoPlayback>),
-    StampData(Box<StampData>),
-    SectionPresetInfo(Box<SectionPresetInfo>),
-    PlatformShapeDefinition(Box<PlatformShapeDefinition>),
-    WidgetSyncedState(Box<MultiplayerMap>),
+    VideoPlayback(Arc<VideoPlayback>),
+    StampData(Arc<StampData>),
+    SectionPresetInfo(Arc<SectionPresetInfo>),
+    PlatformShapeDefinition(Arc<PlatformShapeDefinition>),
+    WidgetSyncedState(Arc<MultiplayerMap>),
     WidgetSyncCursor(u32),
-    WidgetDerivedSubtreeCursor(Box<WidgetDerivedSubtreeCursor>),
-    WidgetCachedAncestor(Box<WidgetPointer>),
+    WidgetDerivedSubtreeCursor(Arc<WidgetDerivedSubtreeCursor>),
+    WidgetCachedAncestor(Arc<WidgetPointer>),
     WidgetInputBehavior(WidgetInputBehavior),
-    WidgetTooltip(String),
-    WidgetHoverStyle(Box<WidgetHoverStyle>),
+    WidgetTooltip(Arc<String>),
+    WidgetHoverStyle(Arc<WidgetHoverStyle>),
     IsWidgetStickable(bool),
     ShouldHideCursorsOnWidgetHover(bool),
-    WidgetMetadata(Box<WidgetMetadata>),
-    WidgetEvents(Vec<WidgetEvent>),
-    WidgetPropertyMenuItems(Vec<WidgetPropertyMenuItem>),
+    WidgetMetadata(Arc<WidgetMetadata>),
+    WidgetEvents(Arc<Vec<WidgetEvent>>),
+    WidgetPropertyMenuItems(Arc<Vec<WidgetPropertyMenuItem>>),
     WidgetInputTextNodeType(WidgetInputTextNodeType),
-    JsxProps(Box<MultiplayerMap>),
-    TableRowPositions(Box<TableRowColumnPositionMap>),
-    TableColumnPositions(Box<TableRowColumnPositionMap>),
-    TableRowHeights(Box<TableRowColumnSizeMap>),
-    TableColumnWidths(Box<TableRowColumnSizeMap>),
-    TableMergedCells(Box<TableMergedCellMap>),
-    InteractiveSlideConfigData(Box<MultiplayerMap>),
-    InteractiveSlideParticipantData(Box<MultiplayerMap>),
+    JsxProps(Arc<MultiplayerMap>),
+    TableRowPositions(Arc<TableRowColumnPositionMap>),
+    TableColumnPositions(Arc<TableRowColumnPositionMap>),
+    TableRowHeights(Arc<TableRowColumnSizeMap>),
+    TableColumnWidths(Arc<TableRowColumnSizeMap>),
+    TableMergedCells(Arc<TableMergedCellMap>),
+    InteractiveSlideConfigData(Arc<MultiplayerMap>),
+    InteractiveSlideParticipantData(Arc<MultiplayerMap>),
     FlappType(FlappType),
     IsEmbeddedPrototype(bool),
-    SlideSpeakerNotes(String),
+    SlideSpeakerNotes(Arc<String>),
     IsSkippedSlide(bool),
-    PresentationOutlines(Box<MultiplayerMap>),
-    ThemeId(Box<ThemeID>),
-    SlideThemeData(Box<SlideThemeData>),
-    SlideThemeMap(Box<SlideThemeMap>),
-    SlideTemplateFileKey(String),
+    PresentationOutlines(Arc<MultiplayerMap>),
+    ThemeId(Arc<ThemeID>),
+    SlideThemeData(Arc<SlideThemeData>),
+    SlideThemeMap(Arc<SlideThemeMap>),
+    SlideTemplateFileKey(Arc<String>),
     SlideNumber(SlideNumber),
-    SlideNumberSeparator(String),
+    SlideNumberSeparator(Arc<String>),
     DiagramParentId(GUID),
     LayoutRoot(GUID),
-    LayoutPosition(String),
+    LayoutPosition(Arc<String>),
     DiagramLayoutRuleType(DiagramLayoutRuleType),
-    DiagramParentIndex(Box<DiagramParentIndex>),
+    DiagramParentIndex(Arc<DiagramParentIndex>),
     DiagramLayoutPaused(DiagramLayoutPaused),
     IsPageDivider(bool),
     InternalEnumForTest(InternalEnumForTest),
-    InternalDataForTest(Box<InternalDataForTest>),
+    InternalDataForTest(Arc<InternalDataForTest>),
     AutoRename(bool),
     AutoRenameTag(u32),
     BackgroundEnabled(bool),
@@ -20968,11 +21629,11 @@ pub enum NodeValue {
     TextTrackingTag(u32),
     VerticalConstraint(ConstraintType),
     VerticalConstraintTag(u32),
-    ExportSettings(Vec<ExportSettings>),
+    ExportSettings(Arc<Vec<ExportSettings>>),
     ExportSettingsTag(u32),
     TextAutoResize(TextAutoResize),
     TextAutoResizeTag(u32),
-    LayoutGrids(Vec<LayoutGrid>),
+    LayoutGrids(Arc<Vec<LayoutGrid>>),
     LayoutGridsTag(u32),
     FrameMaskDisabled(bool),
     FrameMaskDisabledTag(u32),
@@ -20988,13 +21649,13 @@ pub enum NodeValue {
     CountTag(u32),
     StarInnerScale(f64),
     StarInnerScaleTag(u32),
-    ArcData(Box<ArcData>),
-    VectorData(Box<VectorData>),
+    ArcData(Arc<ArcData>),
+    VectorData(Arc<VectorData>),
     VectorDataTag(u32),
     VectorOperationVersion(u32),
-    TextPathStart(Box<TextPathStart>),
+    TextPathStart(Arc<TextPathStart>),
     ExportBackgroundDisabled(bool),
-    Guides(Vec<Guide>),
+    Guides(Arc<Vec<Guide>>),
     InternalOnly(bool),
     ScrollDirection(ScrollDirection),
     CornerSmoothing(f64),
@@ -21002,173 +21663,173 @@ pub enum NodeValue {
     ExportTextAsSvgText(bool),
     ScrollContractedState(ScrollContractedState),
     ContractedSize(Vector),
-    FixedChildrenDivider(String),
+    FixedChildrenDivider(Arc<String>),
     ScrollBehavior(ScrollBehavior),
     DerivedSymbolDataLayoutVersion(i32),
     NavigationType(NavigationType),
     OverlayPositionType(OverlayPositionType),
     OverlayRelativePosition(Vector),
     OverlayBackgroundInteraction(OverlayBackgroundInteraction),
-    OverlayBackgroundAppearance(Box<OverlayBackgroundAppearance>),
+    OverlayBackgroundAppearance(Arc<OverlayBackgroundAppearance>),
     OverrideKey(GUID),
     ContainerSupportsFillStrokeAndCorners(bool),
     StackCounterSizing(StackSize),
     ContainersSupportFillStrokeAndCorners(bool),
-    KeyTrigger(Box<KeyTrigger>),
-    VoiceEventPhrase(String),
-    AncestorPathBeforeDeletion(Vec<GUID>),
-    SymbolLinks(Vec<SymbolLink>),
-    TextListData(Box<TextListData>),
+    KeyTrigger(Arc<KeyTrigger>),
+    VoiceEventPhrase(Arc<String>),
+    AncestorPathBeforeDeletion(Arc<Vec<GUID>>),
+    SymbolLinks(Arc<Vec<SymbolLink>>),
+    TextListData(Arc<TextListData>),
     DetachOpticalSizeFromFontSize(bool),
     ListSpacing(f64),
-    EmbedData(Box<EmbedData>),
-    RichMediaData(Box<RichMediaData>),
-    RenderedSyncedState(Box<MultiplayerMap>),
+    EmbedData(Arc<EmbedData>),
+    RichMediaData(Arc<RichMediaData>),
+    RenderedSyncedState(Arc<MultiplayerMap>),
     SimplifyInstancePanels(bool),
     AccessibleHtmlTag(HTMLTag),
     AriaRole(ARIARole),
-    AriaAttributes(Box<ARIAAttributesMap>),
-    AccessibleLabel(String),
+    AriaAttributes(Arc<ARIAAttributesMap>),
+    AccessibleLabel(Arc<String>),
     IsDecorativeImage(bool),
-    VariableData(Box<VariableData>),
-    VariableConsumptionMap(Box<VariableDataMap>),
-    VariableModeBySetMap(Box<VariableModeBySetMap>),
-    VariableSetModes(Vec<VariableSetMode>),
-    VariableSetId(Box<VariableSetID>),
+    VariableData(Arc<VariableData>),
+    VariableConsumptionMap(Arc<VariableDataMap>),
+    VariableModeBySetMap(Arc<VariableModeBySetMap>),
+    VariableSetModes(Arc<Vec<VariableSetMode>>),
+    VariableSetId(Arc<VariableSetID>),
     VariableResolvedType(VariableResolvedDataType),
-    VariableDataValues(Box<VariableDataValues>),
-    VariableTokenName(String),
+    VariableDataValues(Arc<VariableDataValues>),
+    VariableTokenName(Arc<String>),
     TimingDisplayUnit(VariableTimingDisplayUnit),
-    VariableScopes(Vec<VariableScope>),
-    ParameterConsumptionMap(Box<VariableDataMap>),
-    CodeSyntax(Box<CodeSyntaxMap>),
-    PasteSource(Box<PasteSource>),
+    VariableScopes(Arc<Vec<VariableScope>>),
+    ParameterConsumptionMap(Arc<VariableDataMap>),
+    CodeSyntax(Arc<CodeSyntaxMap>),
+    PasteSource(Arc<PasteSource>),
     PageType(EditorType),
     StrokeBrushGuid(GUID),
     StrokeSeed(u64),
-    VariableWidthPoints(Vec<VariableWidthPoint>),
-    DynamicStrokeSettings(Box<DynamicStrokeSettings>),
-    ScatterStrokeSettings(Box<ScatterStrokeSettings>),
-    StretchStrokeSettings(Box<StretchStrokeSettings>),
-    ScatterBrushTransforms(Vec<Matrix>),
+    VariableWidthPoints(Arc<Vec<VariableWidthPoint>>),
+    DynamicStrokeSettings(Arc<DynamicStrokeSettings>),
+    ScatterStrokeSettings(Arc<ScatterStrokeSettings>),
+    StretchStrokeSettings(Arc<StretchStrokeSettings>),
+    ScatterBrushTransforms(Arc<Vec<Matrix>>),
     BrushType(BrushType),
-    PathTrim(Box<OptionalVector>),
+    PathTrim(Arc<OptionalVector>),
     StrokeOffset(f64),
-    BackingVariableSetId(Box<VariableSetID>),
-    OverriddenVariableId(Box<VariableID>),
-    BackingVariableId(Box<VariableIdOrVariableOverrideId>),
+    BackingVariableSetId(Arc<VariableSetID>),
+    OverriddenVariableId(Arc<VariableID>),
+    BackingVariableId(Arc<VariableIdOrVariableOverrideId>),
     IsCollectionExtendable(bool),
-    RootVariableKey(String),
-    InheritedVariableIds(Box<InheritedVariablesData>),
-    HandoffStatusMap(Box<HandoffStatusMap>),
-    AgendaPositionMap(Box<AgendaPositionMap>),
-    AgendaMetadataMap(Box<AgendaMetadataMap>),
-    MigrationStatus(Box<MigrationStatus>),
+    RootVariableKey(Arc<String>),
+    InheritedVariableIds(Arc<InheritedVariablesData>),
+    HandoffStatusMap(Arc<HandoffStatusMap>),
+    AgendaPositionMap(Arc<AgendaPositionMap>),
+    AgendaMetadataMap(Arc<AgendaMetadataMap>),
+    MigrationStatus(Arc<MigrationStatus>),
     IsSoftDeleted(bool),
-    EditInfo(Box<EditInfo>),
+    EditInfo(Arc<EditInfo>),
     ColorProfile(ColorProfile),
-    DetachedSymbolId(Box<SymbolId>),
+    DetachedSymbolId(Arc<SymbolId>),
     ChildReadingDirection(ChildReadingDirection),
-    ReadingIndex(String),
+    ReadingIndex(Arc<String>),
     DocumentColorProfile(DocumentColorProfile),
-    DeveloperRelatedLinks(Vec<DeveloperRelatedLink>),
-    SlideActiveThemeLibKey(String),
-    EditScopeInfo(Box<EditScopeInfo>),
+    DeveloperRelatedLinks(Arc<Vec<DeveloperRelatedLink>>),
+    SlideActiveThemeLibKey(Arc<String>),
+    EditScopeInfo(Arc<EditScopeInfo>),
     SemanticWeight(SemanticWeight),
     SemanticItalic(SemanticItalic),
     AreSlidesManuallyIndented(bool),
     IsAuthoredAnimationPlaybackEnabled(bool),
     IsResponsiveSet(bool),
-    DerivedBreakpointData(Box<DerivedBreakpointData>),
+    DerivedBreakpointData(Arc<DerivedBreakpointData>),
     DefaultResponsiveSetId(GUID),
     IsPrimaryBreakpoint(bool),
     PrimaryResponsiveNodeId(GUID),
     MultiEditGlueId(GUID),
     BreakpointMinWidth(f64),
     IsBreakpointInFocus(bool),
-    ResponsiveSetSettings(Box<ResponsiveSetSettings>),
-    Behaviors(Box<NodeBehaviors>),
-    SourceCode(String),
-    SourceCodeCollaborativeTextVersion(Vec<CollaborativeTextOpID>),
-    CollaborativeSourceCode(Box<CollaborativePlainText>),
-    BelongsToCodeLibraryId(Box<CodeLibraryId>),
-    ImportedCodeFiles(Box<ImportedCodeFiles>),
-    CodeFileCanvasNodeId(Box<CanvasNodeId>),
+    ResponsiveSetSettings(Arc<ResponsiveSetSettings>),
+    Behaviors(Arc<NodeBehaviors>),
+    SourceCode(Arc<String>),
+    SourceCodeCollaborativeTextVersion(Arc<Vec<CollaborativeTextOpID>>),
+    CollaborativeSourceCode(Arc<CollaborativePlainText>),
+    BelongsToCodeLibraryId(Arc<CodeLibraryId>),
+    ImportedCodeFiles(Arc<ImportedCodeFiles>),
+    CodeFileCanvasNodeId(Arc<CanvasNodeId>),
     IsEntrypointCodeFile(bool),
-    ComponentOrStateGroupKey(String),
+    ComponentOrStateGroupKey(Arc<String>),
     ComponentOrStateGroupVersion(u32),
-    SourceCodeLibraryKey(String),
-    SourceCodeLibraryKeys(Vec<String>),
-    UsedMakeLibraries(Vec<UsedMakeLibrary>),
-    AttachedCodeSources(Vec<CodeSource>),
-    MakeLibraryComponentId(String),
+    SourceCodeLibraryKey(Arc<String>),
+    SourceCodeLibraryKeys(Arc<Vec<String>>),
+    UsedMakeLibraries(Arc<Vec<UsedMakeLibrary>>),
+    AttachedCodeSources(Arc<Vec<CodeSource>>),
+    MakeLibraryComponentId(Arc<String>),
     ShouldHidePreviewForMakeKitCreation(bool),
     IsMakeKit(bool),
-    CodePreviewSettings(Box<PrototypeDevice>),
-    CodePreviewState(Box<CodePreviewState>),
-    CodeExamples(Vec<CodeExample>),
-    ExportedFromCodeFileId(Box<CodeFileId>),
-    CodeExportName(String),
-    CodeExportPath(String),
-    CodeComponentDescription(String),
-    BackingCodeComponentId(Box<CodeComponentId>),
+    CodePreviewSettings(Arc<PrototypeDevice>),
+    CodePreviewState(Arc<CodePreviewState>),
+    CodeExamples(Arc<Vec<CodeExample>>),
+    ExportedFromCodeFileId(Arc<CodeFileId>),
+    CodeExportName(Arc<String>),
+    CodeExportPath(Arc<String>),
+    CodeComponentDescription(Arc<String>),
+    BackingCodeComponentId(Arc<CodeComponentId>),
     IsMainCodeComponent(bool),
     CodeSnapshotState(CodeSnapshotState),
-    ChatMessages(Vec<NodeChatMessage>),
-    ChatCompressionState(Box<NodeChatCompressionState>),
-    AiChatThread(Box<AIChatThread>),
-    CodeChatMessagesKey(String),
-    CodeSnapshot(Box<CodeSnapshot>),
-    CodeSnapshotLayers(Box<CodeSnapshotLayers>),
-    NativeCodeSlotId(String),
+    ChatMessages(Arc<Vec<NodeChatMessage>>),
+    ChatCompressionState(Arc<NodeChatCompressionState>),
+    AiChatThread(Arc<AIChatThread>),
+    CodeChatMessagesKey(Arc<String>),
+    CodeSnapshot(Arc<CodeSnapshot>),
+    CodeSnapshotLayers(Arc<CodeSnapshotLayers>),
+    NativeCodeSlotId(Arc<String>),
     CodeSnapshotInvalidatedAt(u32),
     IsCodeBehavior(bool),
     AutoForkCode(bool),
     HasBeenManuallyRenamed(bool),
     CodeCreatedFromDesign(bool),
-    CodeCreatedFromDesignNodeId(Box<CanvasNodeId>),
-    ImageImports(Box<ImageImportMap>),
+    CodeCreatedFromDesignNodeId(Arc<CanvasNodeId>),
+    ImageImports(Arc<ImageImportMap>),
     CodeObjectType(CodeObjectType),
-    CodeFilePath(String),
-    CodeBehaviorData(Box<CodeBehaviorData>),
+    CodeFilePath(Arc<String>),
+    CodeBehaviorData(Arc<CodeBehaviorData>),
     CodeLibraryFormat(u32),
     IsCodePreviewPlayingOnCanvas(bool),
-    CodeEmbedInfo(Box<CodeEmbedInfo>),
+    CodeEmbedInfo(Arc<CodeEmbedInfo>),
     IsEmbedCodeLayer(bool),
-    CodeSourceInfo(Box<CodeSourceInfo>),
-    MimeType(String),
-    BlobRef(serde_bytes::ByteBuf),
-    CmsSelector(Box<CMSSelector>),
-    CmsConsumptionMap(Box<CMSConsumptionMap>),
-    CmsRichTextStyleMap(Box<CMSRichTextStyleMap>),
-    RepeaterSymbolId(Box<SymbolId>),
-    RepeaterCmsOverrideData(Box<RepeaterCmsOverrideData>),
-    RepeaterSymbolOverrideData(Box<RepeaterSymbolOverrideData>),
-    RepeaterOverrideData(Box<RepeaterOverrideData>),
-    AiEditedNodeChangeFieldNumbers(Vec<u32>),
-    AiEditScopeLabel(String),
-    FirstDraftData(Box<FirstDraftData>),
-    FirstDraftKitElementData(Box<FirstDraftKitElementData>),
-    CooperRevertData(Box<CooperRevertData>),
-    CooperTemplateData(Box<CooperTemplateData>),
-    BuzzApprovalRequests(Box<BuzzApprovalRequests>),
-    BuzzApprovalNodeStatusInfo(Box<BuzzApprovalNodeStatusInfo>),
-    HubFileAttribution(Box<HubFileAttribution>),
-    ManagedStringData(Box<ManagedStringData>),
-    ThumbnailInfo(Box<ThumbnailInfo>),
-    AiCanvasPrompt(Box<AiCanvasPrompt>),
-    BackingNodeId(Box<CanvasNodeId>),
-    PageStatus(String),
-    MotionTransform(Box<TRSSTransform2D>),
+    CodeSourceInfo(Arc<CodeSourceInfo>),
+    MimeType(Arc<String>),
+    BlobRef(Arc<serde_bytes::ByteBuf>),
+    CmsSelector(Arc<CMSSelector>),
+    CmsConsumptionMap(Arc<CMSConsumptionMap>),
+    CmsRichTextStyleMap(Arc<CMSRichTextStyleMap>),
+    RepeaterSymbolId(Arc<SymbolId>),
+    RepeaterCmsOverrideData(Arc<RepeaterCmsOverrideData>),
+    RepeaterSymbolOverrideData(Arc<RepeaterSymbolOverrideData>),
+    RepeaterOverrideData(Arc<RepeaterOverrideData>),
+    AiEditedNodeChangeFieldNumbers(Arc<Vec<u32>>),
+    AiEditScopeLabel(Arc<String>),
+    FirstDraftData(Arc<FirstDraftData>),
+    FirstDraftKitElementData(Arc<FirstDraftKitElementData>),
+    CooperRevertData(Arc<CooperRevertData>),
+    CooperTemplateData(Arc<CooperTemplateData>),
+    BuzzApprovalRequests(Arc<BuzzApprovalRequests>),
+    BuzzApprovalNodeStatusInfo(Arc<BuzzApprovalNodeStatusInfo>),
+    HubFileAttribution(Arc<HubFileAttribution>),
+    ManagedStringData(Arc<ManagedStringData>),
+    ThumbnailInfo(Arc<ThumbnailInfo>),
+    AiCanvasPrompt(Arc<AiCanvasPrompt>),
+    BackingNodeId(Arc<CanvasNodeId>),
+    PageStatus(Arc<String>),
+    MotionTransform(Arc<TRSSTransform2D>),
     LinkMotionScaleAspectRatio(bool),
-    TextElementDelayBehaviour(Box<TextElementDelayBehaviour>),
+    TextElementDelayBehaviour(Arc<TextElementDelayBehaviour>),
     TimelinePosition(i64),
-    KeyframeValue(Box<KeyframeValueData>),
-    KeyframeValueRef(Box<VariableData>),
+    KeyframeValue(Arc<KeyframeValueData>),
+    KeyframeValueRef(Arc<VariableData>),
     InterpolationType(InterpolationType),
-    BezierHandles(Box<BezierHandles>),
-    EasingData(Box<EasingData>),
-    MotionPathBezierHandles(Box<BezierHandles>),
+    BezierHandles(Arc<BezierHandles>),
+    EasingData(Arc<EasingData>),
+    MotionPathBezierHandles(Arc<BezierHandles>),
     InterpolationColorSpace(InterpolationColorSpace),
     InterpolationHueMethod(InterpolationHueMethod),
     KeyframeOperation(KeyframeOperation),
@@ -21177,46 +21838,46 @@ pub enum NodeValue {
     IsClip(bool),
     ClipId(GUID),
     TimelineDuration(u64),
-    TimelineKeyframeSnappingFps(Box<FrameRate>),
+    TimelineKeyframeSnappingFps(Arc<FrameRate>),
     QuantizeTimelinePlayback(bool),
     TimelineOffset(i64),
     TimelineDisabled(bool),
     PlaybackStyle(PlaybackStyle),
-    TimelineDefinitions(Box<TimelineDefinitionsMap>),
-    TimelineAssignments(Box<TimelineAssignmentsMap>),
-    AnimationPresets(Box<AnimationPresets>),
-    StyleIdsForAnimation(Vec<StyleIdForAnimation>),
-    BackingAnimationPresetId(Box<AnimationPresetId>),
-    Tools(Box<Tools>),
-    CustomEffects(Box<CustomEffects>),
-    TransitionOverrides(Box<TransitionOverrideData>),
+    TimelineDefinitions(Arc<TimelineDefinitionsMap>),
+    TimelineAssignments(Arc<TimelineAssignmentsMap>),
+    AnimationPresets(Arc<AnimationPresets>),
+    StyleIdsForAnimation(Arc<Vec<StyleIdForAnimation>>),
+    BackingAnimationPresetId(Arc<AnimationPresetId>),
+    Tools(Arc<Tools>),
+    CustomEffects(Arc<CustomEffects>),
+    TransitionOverrides(Arc<TransitionOverrideData>),
     UseLegacySmartAnimate(bool),
-    SourceControlConfig(Box<SourceControlConfig>),
+    SourceControlConfig(Arc<SourceControlConfig>),
     MakeContentState(MakeContentState),
     SpecBlockType(SpecBlockType),
-    SpecBlockContent(Box<CollaborativePlainText>),
-    SpecCodeBlockLanguage(String),
-    SpecBlockTableAlignment(String),
+    SpecBlockContent(Arc<CollaborativePlainText>),
+    SpecCodeBlockLanguage(Arc<String>),
+    SpecBlockTableAlignment(Arc<String>),
     SpecBlockTableCellRowSpan(i32),
     SpecBlockTableCellColumnSpan(i32),
     SpecBlockIndentLevel(i32),
-    SpecImageHash(String),
+    SpecImageHash(Arc<String>),
     SpecWidth(i32),
     SpecHeight(i32),
-    SpecBlockTableRowHeights(Box<TableRowColumnSizeMap>),
-    SpecBlockTableColumnWidths(Box<TableRowColumnSizeMap>),
-    SpecEmbedUrl(String),
+    SpecBlockTableRowHeights(Arc<TableRowColumnSizeMap>),
+    SpecBlockTableColumnWidths(Arc<TableRowColumnSizeMap>),
+    SpecEmbedUrl(Arc<String>),
     SpecCanvasScrollEnabled(bool),
-    PreviewRasterSnapshot(Box<PreviewRasterSnapshot>),
+    PreviewRasterSnapshot(Arc<PreviewRasterSnapshot>),
     Placeholder(bool),
-    PlaceholderClientLifecycleId(String),
+    PlaceholderClientLifecycleId(Arc<String>),
     PlaceholderInvalidateAt(i32),
-    BehaviorAttachments(Vec<BehaviorAttachment>),
+    BehaviorAttachments(Arc<Vec<BehaviorAttachment>>),
     DisableJitDst(bool),
-    CustomToolArtifactRef(Box<CustomToolArtifactRef>),
-    WeaveConnection(Box<WeaveConnection>),
-    WeaveLayerConnections(Vec<WeaveLayerConnection>),
-    WeaveLayerId(String),
+    CustomToolArtifactRef(Arc<CustomToolArtifactRef>),
+    WeaveConnection(Arc<WeaveConnection>),
+    WeaveLayerConnections(Arc<Vec<WeaveLayerConnection>>),
+    WeaveLayerId(Arc<String>),
 }
 impl NodeValue {
     /// The field the value is for.
@@ -21957,6 +22618,27 @@ impl NodeChange {
     fn sparse(&self, field: NodeField) -> Option<&NodeValue> {
         self.find(field).ok().map(|at| &self.sparse[at])
     }
+    /// The fields the record sets: its inline fields, then the listed ones by field.
+    pub fn fields(&self) -> impl Iterator<Item = NodeField> + '_ {
+        [
+            self.guid.is_some().then_some(NodeField::Guid),
+            self.guid_tag.is_some().then_some(NodeField::GuidTag),
+            self.phase.is_some().then_some(NodeField::Phase),
+            self.parent_index.is_some().then_some(NodeField::ParentIndex),
+            self.r#type.is_some().then_some(NodeField::Type),
+            self.name.is_some().then_some(NodeField::Name),
+            self.visible.is_some().then_some(NodeField::Visible),
+            self.opacity.is_some().then_some(NodeField::Opacity),
+            self.size.is_some().then_some(NodeField::Size),
+            self.transform.is_some().then_some(NodeField::Transform),
+            self.stroke_weight.is_some().then_some(NodeField::StrokeWeight),
+            self.stroke_align.is_some().then_some(NodeField::StrokeAlign),
+            self.stroke_join.is_some().then_some(NodeField::StrokeJoin),
+        ]
+            .into_iter()
+            .flatten()
+            .chain(self.sparse.iter().map(NodeValue::field))
+    }
     /// The values the record sets outside its inline fields, by field.
     pub fn values(&self) -> core::slice::Iter<'_, NodeValue> {
         self.sparse.iter()
@@ -22227,6 +22909,7 @@ impl NodeChange {
             Some(NodeValue::Description(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn description_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::Description) {
@@ -22238,16 +22921,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_description(&mut self, value: Option<String>) {
         self.put(
             NodeField::Description,
-            value.map(|value| NodeValue::Description(value)),
+            value.map(|value| NodeValue::Description(Arc::new(value))),
         );
     }
     pub fn take_description(&mut self) -> Option<String> {
         match self.remove(NodeField::Description) {
-            Some(NodeValue::Description(value)) => Some(value),
+            Some(NodeValue::Description(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -22269,17 +22953,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_library_move_info(&mut self, value: Option<LibraryMoveInfo>) {
         self.put(
             NodeField::LibraryMoveInfo,
-            value.map(|value| NodeValue::LibraryMoveInfo(Box::new(value))),
+            value.map(|value| NodeValue::LibraryMoveInfo(Arc::new(value))),
         );
     }
     pub fn take_library_move_info(&mut self) -> Option<LibraryMoveInfo> {
         match self.remove(NodeField::LibraryMoveInfo) {
-            Some(NodeValue::LibraryMoveInfo(value)) => Some(*value),
+            Some(NodeValue::LibraryMoveInfo(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -22289,6 +22973,7 @@ impl NodeChange {
             Some(NodeValue::LibraryMoveHistory(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn library_move_history_mut(
         &mut self,
@@ -22302,6 +22987,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_library_move_history(
         &mut self,
@@ -22309,12 +22995,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::LibraryMoveHistory,
-            value.map(|value| NodeValue::LibraryMoveHistory(value)),
+            value.map(|value| NodeValue::LibraryMoveHistory(Arc::new(value))),
         );
     }
     pub fn take_library_move_history(&mut self) -> Option<Vec<LibraryMoveHistoryItem>> {
         match self.remove(NodeField::LibraryMoveHistory) {
-            Some(NodeValue::LibraryMoveHistory(value)) => Some(value),
+            Some(NodeValue::LibraryMoveHistory(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -22324,6 +23012,7 @@ impl NodeChange {
             Some(NodeValue::Key(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn key_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::Key) {
@@ -22335,13 +23024,14 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_key(&mut self, value: Option<String>) {
-        self.put(NodeField::Key, value.map(|value| NodeValue::Key(value)));
+        self.put(NodeField::Key, value.map(|value| NodeValue::Key(Arc::new(value))));
     }
     pub fn take_key(&mut self) -> Option<String> {
         match self.remove(NodeField::Key) {
-            Some(NodeValue::Key(value)) => Some(value),
+            Some(NodeValue::Key(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -22363,17 +23053,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_file_asset_ids(&mut self, value: Option<AssetIdMap>) {
         self.put(
             NodeField::FileAssetIds,
-            value.map(|value| NodeValue::FileAssetIds(Box::new(value))),
+            value.map(|value| NodeValue::FileAssetIds(Arc::new(value))),
         );
     }
     pub fn take_file_asset_ids(&mut self) -> Option<AssetIdMap> {
         match self.remove(NodeField::FileAssetIds) {
-            Some(NodeValue::FileAssetIds(value)) => Some(*value),
+            Some(NodeValue::FileAssetIds(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -22559,6 +23249,7 @@ impl NodeChange {
             Some(NodeValue::StyleDescription(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn style_description_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::StyleDescription) {
@@ -22570,16 +23261,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_style_description(&mut self, value: Option<String>) {
         self.put(
             NodeField::StyleDescription,
-            value.map(|value| NodeValue::StyleDescription(value)),
+            value.map(|value| NodeValue::StyleDescription(Arc::new(value))),
         );
     }
     pub fn take_style_description(&mut self) -> Option<String> {
         match self.remove(NodeField::StyleDescription) {
-            Some(NodeValue::StyleDescription(value)) => Some(value),
+            Some(NodeValue::StyleDescription(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -22589,6 +23281,7 @@ impl NodeChange {
             Some(NodeValue::Version(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn version_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::Version) {
@@ -22600,13 +23293,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_version(&mut self, value: Option<String>) {
-        self.put(NodeField::Version, value.map(|value| NodeValue::Version(value)));
+        self.put(
+            NodeField::Version,
+            value.map(|value| NodeValue::Version(Arc::new(value))),
+        );
     }
     pub fn take_version(&mut self) -> Option<String> {
         match self.remove(NodeField::Version) {
-            Some(NodeValue::Version(value)) => Some(value),
+            Some(NodeValue::Version(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -22616,6 +23313,7 @@ impl NodeChange {
             Some(NodeValue::UserFacingVersion(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn user_facing_version_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::UserFacingVersion) {
@@ -22627,16 +23325,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_user_facing_version(&mut self, value: Option<String>) {
         self.put(
             NodeField::UserFacingVersion,
-            value.map(|value| NodeValue::UserFacingVersion(value)),
+            value.map(|value| NodeValue::UserFacingVersion(Arc::new(value))),
         );
     }
     pub fn take_user_facing_version(&mut self) -> Option<String> {
         match self.remove(NodeField::UserFacingVersion) {
-            Some(NodeValue::UserFacingVersion(value)) => Some(value),
+            Some(NodeValue::UserFacingVersion(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -22646,6 +23347,7 @@ impl NodeChange {
             Some(NodeValue::SortPosition(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn sort_position_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SortPosition) {
@@ -22657,16 +23359,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_sort_position(&mut self, value: Option<String>) {
         self.put(
             NodeField::SortPosition,
-            value.map(|value| NodeValue::SortPosition(value)),
+            value.map(|value| NodeValue::SortPosition(Arc::new(value))),
         );
     }
     pub fn take_sort_position(&mut self) -> Option<String> {
         match self.remove(NodeField::SortPosition) {
-            Some(NodeValue::SortPosition(value)) => Some(value),
+            Some(NodeValue::SortPosition(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -22690,7 +23393,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_ojans_super_secret_node_field(
         &mut self,
@@ -22698,14 +23401,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::OjansSuperSecretNodeField,
-            value.map(|value| NodeValue::OjansSuperSecretNodeField(Box::new(value))),
+            value.map(|value| NodeValue::OjansSuperSecretNodeField(Arc::new(value))),
         );
     }
     pub fn take_ojans_super_secret_node_field(
         &mut self,
     ) -> Option<SharedStyleMasterData> {
         match self.remove(NodeField::OjansSuperSecretNodeField) {
-            Some(NodeValue::OjansSuperSecretNodeField(value)) => Some(*value),
+            Some(NodeValue::OjansSuperSecretNodeField(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -22727,17 +23432,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_sev_moonlit_lily_data(&mut self, value: Option<SharedStyleMasterData>) {
         self.put(
             NodeField::SevMoonlitLilyData,
-            value.map(|value| NodeValue::SevMoonlitLilyData(Box::new(value))),
+            value.map(|value| NodeValue::SevMoonlitLilyData(Arc::new(value))),
         );
     }
     pub fn take_sev_moonlit_lily_data(&mut self) -> Option<SharedStyleMasterData> {
         match self.remove(NodeField::SevMoonlitLilyData) {
-            Some(NodeValue::SevMoonlitLilyData(value)) => Some(*value),
+            Some(NodeValue::SevMoonlitLilyData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -22823,7 +23530,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_shared_style_master_data(
         &mut self,
@@ -22831,12 +23538,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::SharedStyleMasterData,
-            value.map(|value| NodeValue::SharedStyleMasterData(Box::new(value))),
+            value.map(|value| NodeValue::SharedStyleMasterData(Arc::new(value))),
         );
     }
     pub fn take_shared_style_master_data(&mut self) -> Option<SharedStyleMasterData> {
         match self.remove(NodeField::SharedStyleMasterData) {
-            Some(NodeValue::SharedStyleMasterData(value)) => Some(*value),
+            Some(NodeValue::SharedStyleMasterData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -22858,17 +23567,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_shared_style_reference(&mut self, value: Option<SharedStyleReference>) {
         self.put(
             NodeField::SharedStyleReference,
-            value.map(|value| NodeValue::SharedStyleReference(Box::new(value))),
+            value.map(|value| NodeValue::SharedStyleReference(Arc::new(value))),
         );
     }
     pub fn take_shared_style_reference(&mut self) -> Option<SharedStyleReference> {
         match self.remove(NodeField::SharedStyleReference) {
-            Some(NodeValue::SharedStyleReference(value)) => Some(*value),
+            Some(NodeValue::SharedStyleReference(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23100,17 +23811,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_style_id_for_fill(&mut self, value: Option<StyleId>) {
         self.put(
             NodeField::StyleIdForFill,
-            value.map(|value| NodeValue::StyleIdForFill(Box::new(value))),
+            value.map(|value| NodeValue::StyleIdForFill(Arc::new(value))),
         );
     }
     pub fn take_style_id_for_fill(&mut self) -> Option<StyleId> {
         match self.remove(NodeField::StyleIdForFill) {
-            Some(NodeValue::StyleIdForFill(value)) => Some(*value),
+            Some(NodeValue::StyleIdForFill(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -23132,17 +23843,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_style_id_for_stroke_fill(&mut self, value: Option<StyleId>) {
         self.put(
             NodeField::StyleIdForStrokeFill,
-            value.map(|value| NodeValue::StyleIdForStrokeFill(Box::new(value))),
+            value.map(|value| NodeValue::StyleIdForStrokeFill(Arc::new(value))),
         );
     }
     pub fn take_style_id_for_stroke_fill(&mut self) -> Option<StyleId> {
         match self.remove(NodeField::StyleIdForStrokeFill) {
-            Some(NodeValue::StyleIdForStrokeFill(value)) => Some(*value),
+            Some(NodeValue::StyleIdForStrokeFill(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23164,17 +23877,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_style_id_for_text(&mut self, value: Option<StyleId>) {
         self.put(
             NodeField::StyleIdForText,
-            value.map(|value| NodeValue::StyleIdForText(Box::new(value))),
+            value.map(|value| NodeValue::StyleIdForText(Arc::new(value))),
         );
     }
     pub fn take_style_id_for_text(&mut self) -> Option<StyleId> {
         match self.remove(NodeField::StyleIdForText) {
-            Some(NodeValue::StyleIdForText(value)) => Some(*value),
+            Some(NodeValue::StyleIdForText(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -23196,17 +23909,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_style_id_for_effect(&mut self, value: Option<StyleId>) {
         self.put(
             NodeField::StyleIdForEffect,
-            value.map(|value| NodeValue::StyleIdForEffect(Box::new(value))),
+            value.map(|value| NodeValue::StyleIdForEffect(Arc::new(value))),
         );
     }
     pub fn take_style_id_for_effect(&mut self) -> Option<StyleId> {
         match self.remove(NodeField::StyleIdForEffect) {
-            Some(NodeValue::StyleIdForEffect(value)) => Some(*value),
+            Some(NodeValue::StyleIdForEffect(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -23228,17 +23941,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_style_id_for_grid(&mut self, value: Option<StyleId>) {
         self.put(
             NodeField::StyleIdForGrid,
-            value.map(|value| NodeValue::StyleIdForGrid(Box::new(value))),
+            value.map(|value| NodeValue::StyleIdForGrid(Arc::new(value))),
         );
     }
     pub fn take_style_id_for_grid(&mut self) -> Option<StyleId> {
         match self.remove(NodeField::StyleIdForGrid) {
-            Some(NodeValue::StyleIdForGrid(value)) => Some(*value),
+            Some(NodeValue::StyleIdForGrid(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -23248,6 +23961,7 @@ impl NodeChange {
             Some(NodeValue::StyleAnimations(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn style_animations_mut(&mut self) -> Option<&mut Vec<StyleAnimation>> {
         match self.find(NodeField::StyleAnimations) {
@@ -23259,16 +23973,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_style_animations(&mut self, value: Option<Vec<StyleAnimation>>) {
         self.put(
             NodeField::StyleAnimations,
-            value.map(|value| NodeValue::StyleAnimations(value)),
+            value.map(|value| NodeValue::StyleAnimations(Arc::new(value))),
         );
     }
     pub fn take_style_animations(&mut self) -> Option<Vec<StyleAnimation>> {
         match self.remove(NodeField::StyleAnimations) {
-            Some(NodeValue::StyleAnimations(value)) => Some(value),
+            Some(NodeValue::StyleAnimations(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -23278,6 +23993,7 @@ impl NodeChange {
             Some(NodeValue::BackgroundPaints(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn background_paints_mut(&mut self) -> Option<&mut Vec<Paint>> {
         match self.find(NodeField::BackgroundPaints) {
@@ -23289,16 +24005,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_background_paints(&mut self, value: Option<Vec<Paint>>) {
         self.put(
             NodeField::BackgroundPaints,
-            value.map(|value| NodeValue::BackgroundPaints(value)),
+            value.map(|value| NodeValue::BackgroundPaints(Arc::new(value))),
         );
     }
     pub fn take_background_paints(&mut self) -> Option<Vec<Paint>> {
         match self.remove(NodeField::BackgroundPaints) {
-            Some(NodeValue::BackgroundPaints(value)) => Some(value),
+            Some(NodeValue::BackgroundPaints(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -23371,6 +24088,7 @@ impl NodeChange {
             Some(NodeValue::StateGroupPropertyValueOrders(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn state_group_property_value_orders_mut(
         &mut self,
@@ -23384,6 +24102,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_state_group_property_value_orders(
         &mut self,
@@ -23391,14 +24110,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::StateGroupPropertyValueOrders,
-            value.map(|value| NodeValue::StateGroupPropertyValueOrders(value)),
+            value.map(|value| NodeValue::StateGroupPropertyValueOrders(Arc::new(value))),
         );
     }
     pub fn take_state_group_property_value_orders(
         &mut self,
     ) -> Option<Vec<StateGroupPropertyValueOrder>> {
         match self.remove(NodeField::StateGroupPropertyValueOrders) {
-            Some(NodeValue::StateGroupPropertyValueOrders(value)) => Some(value),
+            Some(NodeValue::StateGroupPropertyValueOrders(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23422,7 +24143,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_partial_paste_annotation(
         &mut self,
@@ -23430,12 +24151,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::PartialPasteAnnotation,
-            value.map(|value| NodeValue::PartialPasteAnnotation(Box::new(value))),
+            value.map(|value| NodeValue::PartialPasteAnnotation(Arc::new(value))),
         );
     }
     pub fn take_partial_paste_annotation(&mut self) -> Option<PartialPasteAnnotation> {
         match self.remove(NodeField::PartialPasteAnnotation) {
-            Some(NodeValue::PartialPasteAnnotation(value)) => Some(*value),
+            Some(NodeValue::PartialPasteAnnotation(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23457,17 +24180,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_shared_symbol_reference(&mut self, value: Option<SharedSymbolReference>) {
         self.put(
             NodeField::SharedSymbolReference,
-            value.map(|value| NodeValue::SharedSymbolReference(Box::new(value))),
+            value.map(|value| NodeValue::SharedSymbolReference(Arc::new(value))),
         );
     }
     pub fn take_shared_symbol_reference(&mut self) -> Option<SharedSymbolReference> {
         match self.remove(NodeField::SharedSymbolReference) {
-            Some(NodeValue::SharedSymbolReference(value)) => Some(*value),
+            Some(NodeValue::SharedSymbolReference(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23508,6 +24233,7 @@ impl NodeChange {
             Some(NodeValue::SharedSymbolMappings(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn shared_symbol_mappings_mut(&mut self) -> Option<&mut Vec<GUIDPathMapping>> {
         match self.find(NodeField::SharedSymbolMappings) {
@@ -23519,16 +24245,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_shared_symbol_mappings(&mut self, value: Option<Vec<GUIDPathMapping>>) {
         self.put(
             NodeField::SharedSymbolMappings,
-            value.map(|value| NodeValue::SharedSymbolMappings(value)),
+            value.map(|value| NodeValue::SharedSymbolMappings(Arc::new(value))),
         );
     }
     pub fn take_shared_symbol_mappings(&mut self) -> Option<Vec<GUIDPathMapping>> {
         match self.remove(NodeField::SharedSymbolMappings) {
-            Some(NodeValue::SharedSymbolMappings(value)) => Some(value),
+            Some(NodeValue::SharedSymbolMappings(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23538,6 +24267,7 @@ impl NodeChange {
             Some(NodeValue::SharedSymbolVersion(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn shared_symbol_version_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SharedSymbolVersion) {
@@ -23549,16 +24279,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_shared_symbol_version(&mut self, value: Option<String>) {
         self.put(
             NodeField::SharedSymbolVersion,
-            value.map(|value| NodeValue::SharedSymbolVersion(value)),
+            value.map(|value| NodeValue::SharedSymbolVersion(Arc::new(value))),
         );
     }
     pub fn take_shared_symbol_version(&mut self) -> Option<String> {
         match self.remove(NodeField::SharedSymbolVersion) {
-            Some(NodeValue::SharedSymbolVersion(value)) => Some(value),
+            Some(NodeValue::SharedSymbolVersion(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23582,7 +24315,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_shared_component_master_data(
         &mut self,
@@ -23590,14 +24323,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::SharedComponentMasterData,
-            value.map(|value| NodeValue::SharedComponentMasterData(Box::new(value))),
+            value.map(|value| NodeValue::SharedComponentMasterData(Arc::new(value))),
         );
     }
     pub fn take_shared_component_master_data(
         &mut self,
     ) -> Option<SharedComponentMasterData> {
         match self.remove(NodeField::SharedComponentMasterData) {
-            Some(NodeValue::SharedComponentMasterData(value)) => Some(*value),
+            Some(NodeValue::SharedComponentMasterData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23607,6 +24342,7 @@ impl NodeChange {
             Some(NodeValue::SymbolDescription(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn symbol_description_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SymbolDescription) {
@@ -23618,16 +24354,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_symbol_description(&mut self, value: Option<String>) {
         self.put(
             NodeField::SymbolDescription,
-            value.map(|value| NodeValue::SymbolDescription(value)),
+            value.map(|value| NodeValue::SymbolDescription(Arc::new(value))),
         );
     }
     pub fn take_symbol_description(&mut self) -> Option<String> {
         match self.remove(NodeField::SymbolDescription) {
-            Some(NodeValue::SymbolDescription(value)) => Some(value),
+            Some(NodeValue::SymbolDescription(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23637,6 +24376,7 @@ impl NodeChange {
             Some(NodeValue::UnflatteningMappings(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn unflattening_mappings_mut(&mut self) -> Option<&mut Vec<GUIDPathMapping>> {
         match self.find(NodeField::UnflatteningMappings) {
@@ -23648,16 +24388,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_unflattening_mappings(&mut self, value: Option<Vec<GUIDPathMapping>>) {
         self.put(
             NodeField::UnflatteningMappings,
-            value.map(|value| NodeValue::UnflatteningMappings(value)),
+            value.map(|value| NodeValue::UnflatteningMappings(Arc::new(value))),
         );
     }
     pub fn take_unflattening_mappings(&mut self) -> Option<Vec<GUIDPathMapping>> {
         match self.remove(NodeField::UnflatteningMappings) {
-            Some(NodeValue::UnflatteningMappings(value)) => Some(value),
+            Some(NodeValue::UnflatteningMappings(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23667,6 +24410,7 @@ impl NodeChange {
             Some(NodeValue::ForceUnflatteningMappings(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn force_unflattening_mappings_mut(
         &mut self,
@@ -23680,6 +24424,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_force_unflattening_mappings(
         &mut self,
@@ -23687,12 +24432,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::ForceUnflatteningMappings,
-            value.map(|value| NodeValue::ForceUnflatteningMappings(value)),
+            value.map(|value| NodeValue::ForceUnflatteningMappings(Arc::new(value))),
         );
     }
     pub fn take_force_unflattening_mappings(&mut self) -> Option<Vec<GUIDPathMapping>> {
         match self.remove(NodeField::ForceUnflatteningMappings) {
-            Some(NodeValue::ForceUnflatteningMappings(value)) => Some(value),
+            Some(NodeValue::ForceUnflatteningMappings(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23702,6 +24449,7 @@ impl NodeChange {
             Some(NodeValue::PublishFile(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn publish_file_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::PublishFile) {
@@ -23713,16 +24461,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_publish_file(&mut self, value: Option<String>) {
         self.put(
             NodeField::PublishFile,
-            value.map(|value| NodeValue::PublishFile(value)),
+            value.map(|value| NodeValue::PublishFile(Arc::new(value))),
         );
     }
     pub fn take_publish_file(&mut self) -> Option<String> {
         match self.remove(NodeField::PublishFile) {
-            Some(NodeValue::PublishFile(value)) => Some(value),
+            Some(NodeValue::PublishFile(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -23732,6 +24481,7 @@ impl NodeChange {
             Some(NodeValue::SourceLibraryKey(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn source_library_key_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SourceLibraryKey) {
@@ -23743,16 +24493,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_source_library_key(&mut self, value: Option<String>) {
         self.put(
             NodeField::SourceLibraryKey,
-            value.map(|value| NodeValue::SourceLibraryKey(value)),
+            value.map(|value| NodeValue::SourceLibraryKey(Arc::new(value))),
         );
     }
     pub fn take_source_library_key(&mut self) -> Option<String> {
         match self.remove(NodeField::SourceLibraryKey) {
-            Some(NodeValue::SourceLibraryKey(value)) => Some(value),
+            Some(NodeValue::SourceLibraryKey(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -23789,6 +24540,7 @@ impl NodeChange {
             Some(NodeValue::ComponentKey(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn component_key_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::ComponentKey) {
@@ -23800,16 +24552,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_component_key(&mut self, value: Option<String>) {
         self.put(
             NodeField::ComponentKey,
-            value.map(|value| NodeValue::ComponentKey(value)),
+            value.map(|value| NodeValue::ComponentKey(Arc::new(value))),
         );
     }
     pub fn take_component_key(&mut self) -> Option<String> {
         match self.remove(NodeField::ComponentKey) {
-            Some(NodeValue::ComponentKey(value)) => Some(value),
+            Some(NodeValue::ComponentKey(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -23847,6 +24600,7 @@ impl NodeChange {
             Some(NodeValue::PublishedVersion(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn published_version_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::PublishedVersion) {
@@ -23858,16 +24612,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_published_version(&mut self, value: Option<String>) {
         self.put(
             NodeField::PublishedVersion,
-            value.map(|value| NodeValue::PublishedVersion(value)),
+            value.map(|value| NodeValue::PublishedVersion(Arc::new(value))),
         );
     }
     pub fn take_published_version(&mut self) -> Option<String> {
         match self.remove(NodeField::PublishedVersion) {
-            Some(NodeValue::PublishedVersion(value)) => Some(value),
+            Some(NodeValue::PublishedVersion(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -23877,6 +24632,7 @@ impl NodeChange {
             Some(NodeValue::OriginComponentKey(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn origin_component_key_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::OriginComponentKey) {
@@ -23888,16 +24644,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_origin_component_key(&mut self, value: Option<String>) {
         self.put(
             NodeField::OriginComponentKey,
-            value.map(|value| NodeValue::OriginComponentKey(value)),
+            value.map(|value| NodeValue::OriginComponentKey(Arc::new(value))),
         );
     }
     pub fn take_origin_component_key(&mut self) -> Option<String> {
         match self.remove(NodeField::OriginComponentKey) {
-            Some(NodeValue::OriginComponentKey(value)) => Some(value),
+            Some(NodeValue::OriginComponentKey(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23907,6 +24666,7 @@ impl NodeChange {
             Some(NodeValue::ComponentPropDefs(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn component_prop_defs_mut(&mut self) -> Option<&mut Vec<ComponentPropDef>> {
         match self.find(NodeField::ComponentPropDefs) {
@@ -23918,16 +24678,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_component_prop_defs(&mut self, value: Option<Vec<ComponentPropDef>>) {
         self.put(
             NodeField::ComponentPropDefs,
-            value.map(|value| NodeValue::ComponentPropDefs(value)),
+            value.map(|value| NodeValue::ComponentPropDefs(Arc::new(value))),
         );
     }
     pub fn take_component_prop_defs(&mut self) -> Option<Vec<ComponentPropDef>> {
         match self.remove(NodeField::ComponentPropDefs) {
-            Some(NodeValue::ComponentPropDefs(value)) => Some(value),
+            Some(NodeValue::ComponentPropDefs(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23937,6 +24700,7 @@ impl NodeChange {
             Some(NodeValue::ComponentPropRefs(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn component_prop_refs_mut(&mut self) -> Option<&mut Vec<ComponentPropRef>> {
         match self.find(NodeField::ComponentPropRefs) {
@@ -23948,16 +24712,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_component_prop_refs(&mut self, value: Option<Vec<ComponentPropRef>>) {
         self.put(
             NodeField::ComponentPropRefs,
-            value.map(|value| NodeValue::ComponentPropRefs(value)),
+            value.map(|value| NodeValue::ComponentPropRefs(Arc::new(value))),
         );
     }
     pub fn take_component_prop_refs(&mut self) -> Option<Vec<ComponentPropRef>> {
         match self.remove(NodeField::ComponentPropRefs) {
-            Some(NodeValue::ComponentPropRefs(value)) => Some(value),
+            Some(NodeValue::ComponentPropRefs(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -23967,6 +24734,7 @@ impl NodeChange {
             Some(NodeValue::VariantPropSpecs(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn variant_prop_specs_mut(&mut self) -> Option<&mut Vec<VariantPropSpec>> {
         match self.find(NodeField::VariantPropSpecs) {
@@ -23978,16 +24746,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_variant_prop_specs(&mut self, value: Option<Vec<VariantPropSpec>>) {
         self.put(
             NodeField::VariantPropSpecs,
-            value.map(|value| NodeValue::VariantPropSpecs(value)),
+            value.map(|value| NodeValue::VariantPropSpecs(Arc::new(value))),
         );
     }
     pub fn take_variant_prop_specs(&mut self) -> Option<Vec<VariantPropSpec>> {
         match self.remove(NodeField::VariantPropSpecs) {
-            Some(NodeValue::VariantPropSpecs(value)) => Some(value),
+            Some(NodeValue::VariantPropSpecs(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -24009,17 +24778,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_symbol_data(&mut self, value: Option<SymbolData>) {
         self.put(
             NodeField::SymbolData,
-            value.map(|value| NodeValue::SymbolData(Box::new(value))),
+            value.map(|value| NodeValue::SymbolData(Arc::new(value))),
         );
     }
     pub fn take_symbol_data(&mut self) -> Option<SymbolData> {
         match self.remove(NodeField::SymbolData) {
-            Some(NodeValue::SymbolData(value)) => Some(*value),
+            Some(NodeValue::SymbolData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -24060,6 +24829,7 @@ impl NodeChange {
             Some(NodeValue::DerivedSymbolData(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn derived_symbol_data_mut(&mut self) -> Option<&mut Vec<NodeChange>> {
         match self.find(NodeField::DerivedSymbolData) {
@@ -24071,16 +24841,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_derived_symbol_data(&mut self, value: Option<Vec<NodeChange>>) {
         self.put(
             NodeField::DerivedSymbolData,
-            value.map(|value| NodeValue::DerivedSymbolData(value)),
+            value.map(|value| NodeValue::DerivedSymbolData(Arc::new(value))),
         );
     }
     pub fn take_derived_symbol_data(&mut self) -> Option<Vec<NodeChange>> {
         match self.remove(NodeField::DerivedSymbolData) {
-            Some(NodeValue::DerivedSymbolData(value)) => Some(value),
+            Some(NodeValue::DerivedSymbolData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -24151,6 +24924,7 @@ impl NodeChange {
             Some(NodeValue::ComponentPropAssignments(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn component_prop_assignments_mut(
         &mut self,
@@ -24164,6 +24938,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_component_prop_assignments(
         &mut self,
@@ -24171,14 +24946,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::ComponentPropAssignments,
-            value.map(|value| NodeValue::ComponentPropAssignments(value)),
+            value.map(|value| NodeValue::ComponentPropAssignments(Arc::new(value))),
         );
     }
     pub fn take_component_prop_assignments(
         &mut self,
     ) -> Option<Vec<ComponentPropAssignment>> {
         match self.remove(NodeField::ComponentPropAssignments) {
-            Some(NodeValue::ComponentPropAssignments(value)) => Some(value),
+            Some(NodeValue::ComponentPropAssignments(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -24219,6 +24996,7 @@ impl NodeChange {
             Some(NodeValue::OverrideStash(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn override_stash_mut(&mut self) -> Option<&mut Vec<InstanceOverrideStash>> {
         match self.find(NodeField::OverrideStash) {
@@ -24230,16 +25008,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_override_stash(&mut self, value: Option<Vec<InstanceOverrideStash>>) {
         self.put(
             NodeField::OverrideStash,
-            value.map(|value| NodeValue::OverrideStash(value)),
+            value.map(|value| NodeValue::OverrideStash(Arc::new(value))),
         );
     }
     pub fn take_override_stash(&mut self) -> Option<Vec<InstanceOverrideStash>> {
         match self.remove(NodeField::OverrideStash) {
-            Some(NodeValue::OverrideStash(value)) => Some(value),
+            Some(NodeValue::OverrideStash(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -24249,6 +25028,7 @@ impl NodeChange {
             Some(NodeValue::OverrideStashV2(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn override_stash_v2_mut(
         &mut self,
@@ -24262,6 +25042,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_override_stash_v2(
         &mut self,
@@ -24269,12 +25050,12 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::OverrideStashV2,
-            value.map(|value| NodeValue::OverrideStashV2(value)),
+            value.map(|value| NodeValue::OverrideStashV2(Arc::new(value))),
         );
     }
     pub fn take_override_stash_v2(&mut self) -> Option<Vec<InstanceOverrideStashV2>> {
         match self.remove(NodeField::OverrideStashV2) {
-            Some(NodeValue::OverrideStashV2(value)) => Some(value),
+            Some(NodeValue::OverrideStashV2(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -24296,17 +25077,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_guid_path(&mut self, value: Option<GUIDPath>) {
         self.put(
             NodeField::GuidPath,
-            value.map(|value| NodeValue::GuidPath(Box::new(value))),
+            value.map(|value| NodeValue::GuidPath(Arc::new(value))),
         );
     }
     pub fn take_guid_path(&mut self) -> Option<GUIDPath> {
         match self.remove(NodeField::GuidPath) {
-            Some(NodeValue::GuidPath(value)) => Some(*value),
+            Some(NodeValue::GuidPath(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -24958,17 +25739,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_font_name(&mut self, value: Option<FontName>) {
         self.put(
             NodeField::FontName,
-            value.map(|value| NodeValue::FontName(Box::new(value))),
+            value.map(|value| NodeValue::FontName(Arc::new(value))),
         );
     }
     pub fn take_font_name(&mut self) -> Option<FontName> {
         match self.remove(NodeField::FontName) {
-            Some(NodeValue::FontName(value)) => Some(*value),
+            Some(NodeValue::FontName(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -25021,17 +25802,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_text_data(&mut self, value: Option<TextData>) {
         self.put(
             NodeField::TextData,
-            value.map(|value| NodeValue::TextData(Box::new(value))),
+            value.map(|value| NodeValue::TextData(Arc::new(value))),
         );
     }
     pub fn take_text_data(&mut self) -> Option<TextData> {
         match self.remove(NodeField::TextData) {
-            Some(NodeValue::TextData(value)) => Some(*value),
+            Some(NodeValue::TextData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -25084,17 +25865,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_derived_text_data(&mut self, value: Option<DerivedTextData>) {
         self.put(
             NodeField::DerivedTextData,
-            value.map(|value| NodeValue::DerivedTextData(Box::new(value))),
+            value.map(|value| NodeValue::DerivedTextData(Arc::new(value))),
         );
     }
     pub fn take_derived_text_data(&mut self) -> Option<DerivedTextData> {
         match self.remove(NodeField::DerivedTextData) {
-            Some(NodeValue::DerivedTextData(value)) => Some(*value),
+            Some(NodeValue::DerivedTextData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -25461,6 +26242,7 @@ impl NodeChange {
             Some(NodeValue::TextLanguage(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn text_language_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::TextLanguage) {
@@ -25472,16 +26254,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_text_language(&mut self, value: Option<String>) {
         self.put(
             NodeField::TextLanguage,
-            value.map(|value| NodeValue::TextLanguage(value)),
+            value.map(|value| NodeValue::TextLanguage(Arc::new(value))),
         );
     }
     pub fn take_text_language(&mut self) -> Option<String> {
         match self.remove(NodeField::TextLanguage) {
-            Some(NodeValue::TextLanguage(value)) => Some(value),
+            Some(NodeValue::TextLanguage(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -25521,6 +26304,7 @@ impl NodeChange {
             Some(NodeValue::FontVersion(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn font_version_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::FontVersion) {
@@ -25532,16 +26316,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_font_version(&mut self, value: Option<String>) {
         self.put(
             NodeField::FontVersion,
-            value.map(|value| NodeValue::FontVersion(value)),
+            value.map(|value| NodeValue::FontVersion(Arc::new(value))),
         );
     }
     pub fn take_font_version(&mut self) -> Option<String> {
         match self.remove(NodeField::FontVersion) {
-            Some(NodeValue::FontVersion(value)) => Some(value),
+            Some(NodeValue::FontVersion(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -25704,6 +26489,7 @@ impl NodeChange {
             Some(NodeValue::ResponsiveTextStyleVariants(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn responsive_text_style_variants_mut(
         &mut self,
@@ -25717,6 +26503,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_responsive_text_style_variants(
         &mut self,
@@ -25724,14 +26511,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::ResponsiveTextStyleVariants,
-            value.map(|value| NodeValue::ResponsiveTextStyleVariants(value)),
+            value.map(|value| NodeValue::ResponsiveTextStyleVariants(Arc::new(value))),
         );
     }
     pub fn take_responsive_text_style_variants(
         &mut self,
     ) -> Option<Vec<ResponsiveTextStyleVariant>> {
         match self.remove(NodeField::ResponsiveTextStyleVariants) {
-            Some(NodeValue::ResponsiveTextStyleVariants(value)) => Some(value),
+            Some(NodeValue::ResponsiveTextStyleVariants(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -25783,17 +26572,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_section_status_info(&mut self, value: Option<SectionStatusInfo>) {
         self.put(
             NodeField::SectionStatusInfo,
-            value.map(|value| NodeValue::SectionStatusInfo(Box::new(value))),
+            value.map(|value| NodeValue::SectionStatusInfo(Arc::new(value))),
         );
     }
     pub fn take_section_status_info(&mut self) -> Option<SectionStatusInfo> {
         match self.remove(NodeField::SectionStatusInfo) {
-            Some(NodeValue::SectionStatusInfo(value)) => Some(*value),
+            Some(NodeValue::SectionStatusInfo(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -25865,6 +26656,7 @@ impl NodeChange {
             Some(NodeValue::ToggledOnOtFeatures(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn toggled_on_ot_features_mut(&mut self) -> Option<&mut Vec<OpenTypeFeature>> {
         match self.find(NodeField::ToggledOnOtFeatures) {
@@ -25876,16 +26668,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_toggled_on_ot_features(&mut self, value: Option<Vec<OpenTypeFeature>>) {
         self.put(
             NodeField::ToggledOnOtFeatures,
-            value.map(|value| NodeValue::ToggledOnOtFeatures(value)),
+            value.map(|value| NodeValue::ToggledOnOtFeatures(Arc::new(value))),
         );
     }
     pub fn take_toggled_on_ot_features(&mut self) -> Option<Vec<OpenTypeFeature>> {
         match self.remove(NodeField::ToggledOnOtFeatures) {
-            Some(NodeValue::ToggledOnOtFeatures(value)) => Some(value),
+            Some(NodeValue::ToggledOnOtFeatures(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -25895,6 +26690,7 @@ impl NodeChange {
             Some(NodeValue::ToggledOffOtFeatures(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn toggled_off_ot_features_mut(&mut self) -> Option<&mut Vec<OpenTypeFeature>> {
         match self.find(NodeField::ToggledOffOtFeatures) {
@@ -25906,16 +26702,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_toggled_off_ot_features(&mut self, value: Option<Vec<OpenTypeFeature>>) {
         self.put(
             NodeField::ToggledOffOtFeatures,
-            value.map(|value| NodeValue::ToggledOffOtFeatures(value)),
+            value.map(|value| NodeValue::ToggledOffOtFeatures(Arc::new(value))),
         );
     }
     pub fn take_toggled_off_ot_features(&mut self) -> Option<Vec<OpenTypeFeature>> {
         match self.remove(NodeField::ToggledOffOtFeatures) {
-            Some(NodeValue::ToggledOffOtFeatures(value)) => Some(value),
+            Some(NodeValue::ToggledOffOtFeatures(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -25937,17 +26736,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_hyperlink(&mut self, value: Option<Hyperlink>) {
         self.put(
             NodeField::Hyperlink,
-            value.map(|value| NodeValue::Hyperlink(Box::new(value))),
+            value.map(|value| NodeValue::Hyperlink(Arc::new(value))),
         );
     }
     pub fn take_hyperlink(&mut self) -> Option<Hyperlink> {
         match self.remove(NodeField::Hyperlink) {
-            Some(NodeValue::Hyperlink(value)) => Some(*value),
+            Some(NodeValue::Hyperlink(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -25969,17 +26768,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_mention(&mut self, value: Option<Mention>) {
         self.put(
             NodeField::Mention,
-            value.map(|value| NodeValue::Mention(Box::new(value))),
+            value.map(|value| NodeValue::Mention(Arc::new(value))),
         );
     }
     pub fn take_mention(&mut self) -> Option<Mention> {
         match self.remove(NodeField::Mention) {
-            Some(NodeValue::Mention(value)) => Some(*value),
+            Some(NodeValue::Mention(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -25989,6 +26788,7 @@ impl NodeChange {
             Some(NodeValue::FontVariations(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn font_variations_mut(&mut self) -> Option<&mut Vec<FontVariation>> {
         match self.find(NodeField::FontVariations) {
@@ -26000,16 +26800,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_font_variations(&mut self, value: Option<Vec<FontVariation>>) {
         self.put(
             NodeField::FontVariations,
-            value.map(|value| NodeValue::FontVariations(value)),
+            value.map(|value| NodeValue::FontVariations(Arc::new(value))),
         );
     }
     pub fn take_font_variations(&mut self) -> Option<Vec<FontVariation>> {
         match self.remove(NodeField::FontVariations) {
-            Some(NodeValue::FontVariations(value)) => Some(value),
+            Some(NodeValue::FontVariations(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -26171,6 +26972,7 @@ impl NodeChange {
             Some(NodeValue::SlideThumbnailHash(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn slide_thumbnail_hash_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SlideThumbnailHash) {
@@ -26182,16 +26984,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_slide_thumbnail_hash(&mut self, value: Option<String>) {
         self.put(
             NodeField::SlideThumbnailHash,
-            value.map(|value| NodeValue::SlideThumbnailHash(value)),
+            value.map(|value| NodeValue::SlideThumbnailHash(Arc::new(value))),
         );
     }
     pub fn take_slide_thumbnail_hash(&mut self) -> Option<String> {
         match self.remove(NodeField::SlideThumbnailHash) {
-            Some(NodeValue::SlideThumbnailHash(value)) => Some(value),
+            Some(NodeValue::SlideThumbnailHash(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -26533,17 +27338,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_derived_layout_data(&mut self, value: Option<DerivedLayoutData>) {
         self.put(
             NodeField::DerivedLayoutData,
-            value.map(|value| NodeValue::DerivedLayoutData(Box::new(value))),
+            value.map(|value| NodeValue::DerivedLayoutData(Arc::new(value))),
         );
     }
     pub fn take_derived_layout_data(&mut self) -> Option<DerivedLayoutData> {
         match self.remove(NodeField::DerivedLayoutData) {
-            Some(NodeValue::DerivedLayoutData(value)) => Some(*value),
+            Some(NodeValue::DerivedLayoutData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -26597,6 +27404,7 @@ impl NodeChange {
             Some(NodeValue::DashPattern(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn dash_pattern_mut(&mut self) -> Option<&mut Vec<f64>> {
         match self.find(NodeField::DashPattern) {
@@ -26608,16 +27416,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_dash_pattern(&mut self, value: Option<Vec<f64>>) {
         self.put(
             NodeField::DashPattern,
-            value.map(|value| NodeValue::DashPattern(value)),
+            value.map(|value| NodeValue::DashPattern(Arc::new(value))),
         );
     }
     pub fn take_dash_pattern(&mut self) -> Option<Vec<f64>> {
         match self.remove(NodeField::DashPattern) {
-            Some(NodeValue::DashPattern(value)) => Some(value),
+            Some(NodeValue::DashPattern(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -27177,6 +27986,7 @@ impl NodeChange {
             Some(NodeValue::FillPaints(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn fill_paints_mut(&mut self) -> Option<&mut Vec<Paint>> {
         match self.find(NodeField::FillPaints) {
@@ -27188,13 +27998,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_fill_paints(&mut self, value: Option<Vec<Paint>>) {
-        self.put(NodeField::FillPaints, value.map(|value| NodeValue::FillPaints(value)));
+        self.put(
+            NodeField::FillPaints,
+            value.map(|value| NodeValue::FillPaints(Arc::new(value))),
+        );
     }
     pub fn take_fill_paints(&mut self) -> Option<Vec<Paint>> {
         match self.remove(NodeField::FillPaints) {
-            Some(NodeValue::FillPaints(value)) => Some(value),
+            Some(NodeValue::FillPaints(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -27235,6 +28049,7 @@ impl NodeChange {
             Some(NodeValue::StrokePaints(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn stroke_paints_mut(&mut self) -> Option<&mut Vec<Paint>> {
         match self.find(NodeField::StrokePaints) {
@@ -27246,16 +28061,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_stroke_paints(&mut self, value: Option<Vec<Paint>>) {
         self.put(
             NodeField::StrokePaints,
-            value.map(|value| NodeValue::StrokePaints(value)),
+            value.map(|value| NodeValue::StrokePaints(Arc::new(value))),
         );
     }
     pub fn take_stroke_paints(&mut self) -> Option<Vec<Paint>> {
         match self.remove(NodeField::StrokePaints) {
-            Some(NodeValue::StrokePaints(value)) => Some(value),
+            Some(NodeValue::StrokePaints(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -27308,17 +28124,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_geo_bundle_geometry(&mut self, value: Option<GeoBundle>) {
         self.put(
             NodeField::GeoBundleGeometry,
-            value.map(|value| NodeValue::GeoBundleGeometry(Box::new(value))),
+            value.map(|value| NodeValue::GeoBundleGeometry(Arc::new(value))),
         );
     }
     pub fn take_geo_bundle_geometry(&mut self) -> Option<GeoBundle> {
         match self.remove(NodeField::GeoBundleGeometry) {
-            Some(NodeValue::GeoBundleGeometry(value)) => Some(*value),
+            Some(NodeValue::GeoBundleGeometry(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -27328,6 +28146,7 @@ impl NodeChange {
             Some(NodeValue::GeoBundlePaints(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn geo_bundle_paints_mut(&mut self) -> Option<&mut Vec<Paint>> {
         match self.find(NodeField::GeoBundlePaints) {
@@ -27339,16 +28158,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_geo_bundle_paints(&mut self, value: Option<Vec<Paint>>) {
         self.put(
             NodeField::GeoBundlePaints,
-            value.map(|value| NodeValue::GeoBundlePaints(value)),
+            value.map(|value| NodeValue::GeoBundlePaints(Arc::new(value))),
         );
     }
     pub fn take_geo_bundle_paints(&mut self) -> Option<Vec<Paint>> {
         match self.remove(NodeField::GeoBundlePaints) {
-            Some(NodeValue::GeoBundlePaints(value)) => Some(value),
+            Some(NodeValue::GeoBundlePaints(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -27358,6 +28178,7 @@ impl NodeChange {
             Some(NodeValue::GeoBundleParamBindings(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn geo_bundle_param_bindings_mut(
         &mut self,
@@ -27371,6 +28192,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_geo_bundle_param_bindings(
         &mut self,
@@ -27378,14 +28200,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::GeoBundleParamBindings,
-            value.map(|value| NodeValue::GeoBundleParamBindings(value)),
+            value.map(|value| NodeValue::GeoBundleParamBindings(Arc::new(value))),
         );
     }
     pub fn take_geo_bundle_param_bindings(
         &mut self,
     ) -> Option<Vec<GeoBundleParamBinding>> {
         match self.remove(NodeField::GeoBundleParamBindings) {
-            Some(NodeValue::GeoBundleParamBindings(value)) => Some(value),
+            Some(NodeValue::GeoBundleParamBindings(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -27395,6 +28219,7 @@ impl NodeChange {
             Some(NodeValue::Effects(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn effects_mut(&mut self) -> Option<&mut Vec<Effect>> {
         match self.find(NodeField::Effects) {
@@ -27406,13 +28231,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_effects(&mut self, value: Option<Vec<Effect>>) {
-        self.put(NodeField::Effects, value.map(|value| NodeValue::Effects(value)));
+        self.put(
+            NodeField::Effects,
+            value.map(|value| NodeValue::Effects(Arc::new(value))),
+        );
     }
     pub fn take_effects(&mut self) -> Option<Vec<Effect>> {
         match self.remove(NodeField::Effects) {
-            Some(NodeValue::Effects(value)) => Some(value),
+            Some(NodeValue::Effects(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -27450,6 +28279,7 @@ impl NodeChange {
             Some(NodeValue::AudioFills(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn audio_fills_mut(&mut self) -> Option<&mut Vec<AudioFill>> {
         match self.find(NodeField::AudioFills) {
@@ -27461,13 +28291,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_audio_fills(&mut self, value: Option<Vec<AudioFill>>) {
-        self.put(NodeField::AudioFills, value.map(|value| NodeValue::AudioFills(value)));
+        self.put(
+            NodeField::AudioFills,
+            value.map(|value| NodeValue::AudioFills(Arc::new(value))),
+        );
     }
     pub fn take_audio_fills(&mut self) -> Option<Vec<AudioFill>> {
         match self.remove(NodeField::AudioFills) {
-            Some(NodeValue::AudioFills(value)) => Some(value),
+            Some(NodeValue::AudioFills(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -27477,6 +28311,7 @@ impl NodeChange {
             Some(NodeValue::AudioTracks(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn audio_tracks_mut(&mut self) -> Option<&mut Vec<AudioTrack>> {
         match self.find(NodeField::AudioTracks) {
@@ -27488,16 +28323,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_audio_tracks(&mut self, value: Option<Vec<AudioTrack>>) {
         self.put(
             NodeField::AudioTracks,
-            value.map(|value| NodeValue::AudioTracks(value)),
+            value.map(|value| NodeValue::AudioTracks(Arc::new(value))),
         );
     }
     pub fn take_audio_tracks(&mut self) -> Option<Vec<AudioTrack>> {
         match self.remove(NodeField::AudioTracks) {
-            Some(NodeValue::AudioTracks(value)) => Some(value),
+            Some(NodeValue::AudioTracks(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -27507,6 +28343,7 @@ impl NodeChange {
             Some(NodeValue::AudioBeatAnalyses(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn audio_beat_analyses_mut(&mut self) -> Option<&mut Vec<AudioBeatAnalysis>> {
         match self.find(NodeField::AudioBeatAnalyses) {
@@ -27518,16 +28355,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_audio_beat_analyses(&mut self, value: Option<Vec<AudioBeatAnalysis>>) {
         self.put(
             NodeField::AudioBeatAnalyses,
-            value.map(|value| NodeValue::AudioBeatAnalyses(value)),
+            value.map(|value| NodeValue::AudioBeatAnalyses(Arc::new(value))),
         );
     }
     pub fn take_audio_beat_analyses(&mut self) -> Option<Vec<AudioBeatAnalysis>> {
         match self.remove(NodeField::AudioBeatAnalyses) {
-            Some(NodeValue::AudioBeatAnalyses(value)) => Some(value),
+            Some(NodeValue::AudioBeatAnalyses(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -27549,17 +28389,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_background_color(&mut self, value: Option<Color>) {
         self.put(
             NodeField::BackgroundColor,
-            value.map(|value| NodeValue::BackgroundColor(Box::new(value))),
+            value.map(|value| NodeValue::BackgroundColor(Arc::new(value))),
         );
     }
     pub fn take_background_color(&mut self) -> Option<Color> {
         match self.remove(NodeField::BackgroundColor) {
-            Some(NodeValue::BackgroundColor(value)) => Some(*value),
+            Some(NodeValue::BackgroundColor(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -27600,6 +28440,7 @@ impl NodeChange {
             Some(NodeValue::CmykIccProfile(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn cmyk_icc_profile_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::CmykIccProfile) {
@@ -27611,16 +28452,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_cmyk_icc_profile(&mut self, value: Option<String>) {
         self.put(
             NodeField::CmykIccProfile,
-            value.map(|value| NodeValue::CmykIccProfile(value)),
+            value.map(|value| NodeValue::CmykIccProfile(Arc::new(value))),
         );
     }
     pub fn take_cmyk_icc_profile(&mut self) -> Option<String> {
         match self.remove(NodeField::CmykIccProfile) {
-            Some(NodeValue::CmykIccProfile(value)) => Some(value),
+            Some(NodeValue::CmykIccProfile(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -27630,6 +28472,7 @@ impl NodeChange {
             Some(NodeValue::FillGeometry(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn fill_geometry_mut(&mut self) -> Option<&mut Vec<Path>> {
         match self.find(NodeField::FillGeometry) {
@@ -27641,16 +28484,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_fill_geometry(&mut self, value: Option<Vec<Path>>) {
         self.put(
             NodeField::FillGeometry,
-            value.map(|value| NodeValue::FillGeometry(value)),
+            value.map(|value| NodeValue::FillGeometry(Arc::new(value))),
         );
     }
     pub fn take_fill_geometry(&mut self) -> Option<Vec<Path>> {
         match self.remove(NodeField::FillGeometry) {
-            Some(NodeValue::FillGeometry(value)) => Some(value),
+            Some(NodeValue::FillGeometry(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -27691,6 +28535,7 @@ impl NodeChange {
             Some(NodeValue::StrokeGeometry(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn stroke_geometry_mut(&mut self) -> Option<&mut Vec<Path>> {
         match self.find(NodeField::StrokeGeometry) {
@@ -27702,16 +28547,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_stroke_geometry(&mut self, value: Option<Vec<Path>>) {
         self.put(
             NodeField::StrokeGeometry,
-            value.map(|value| NodeValue::StrokeGeometry(value)),
+            value.map(|value| NodeValue::StrokeGeometry(Arc::new(value))),
         );
     }
     pub fn take_stroke_geometry(&mut self) -> Option<Vec<Path>> {
         match self.remove(NodeField::StrokeGeometry) {
-            Some(NodeValue::StrokeGeometry(value)) => Some(value),
+            Some(NodeValue::StrokeGeometry(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -27752,6 +28598,7 @@ impl NodeChange {
             Some(NodeValue::OffsetFillMaskGeometry(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn offset_fill_mask_geometry_mut(&mut self) -> Option<&mut Vec<Path>> {
         match self.find(NodeField::OffsetFillMaskGeometry) {
@@ -27763,16 +28610,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_offset_fill_mask_geometry(&mut self, value: Option<Vec<Path>>) {
         self.put(
             NodeField::OffsetFillMaskGeometry,
-            value.map(|value| NodeValue::OffsetFillMaskGeometry(value)),
+            value.map(|value| NodeValue::OffsetFillMaskGeometry(Arc::new(value))),
         );
     }
     pub fn take_offset_fill_mask_geometry(&mut self) -> Option<Vec<Path>> {
         match self.remove(NodeField::OffsetFillMaskGeometry) {
-            Some(NodeValue::OffsetFillMaskGeometry(value)) => Some(value),
+            Some(NodeValue::OffsetFillMaskGeometry(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -27782,6 +28632,7 @@ impl NodeChange {
             Some(NodeValue::TextDecorationFillPaints(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn text_decoration_fill_paints_mut(&mut self) -> Option<&mut Vec<Paint>> {
         match self.find(NodeField::TextDecorationFillPaints) {
@@ -27793,16 +28644,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_text_decoration_fill_paints(&mut self, value: Option<Vec<Paint>>) {
         self.put(
             NodeField::TextDecorationFillPaints,
-            value.map(|value| NodeValue::TextDecorationFillPaints(value)),
+            value.map(|value| NodeValue::TextDecorationFillPaints(Arc::new(value))),
         );
     }
     pub fn take_text_decoration_fill_paints(&mut self) -> Option<Vec<Paint>> {
         match self.remove(NodeField::TextDecorationFillPaints) {
-            Some(NodeValue::TextDecorationFillPaints(value)) => Some(value),
+            Some(NodeValue::TextDecorationFillPaints(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -27933,6 +28787,7 @@ impl NodeChange {
             Some(NodeValue::TransformModifiers(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn transform_modifiers_mut(&mut self) -> Option<&mut Vec<TransformModifier>> {
         match self.find(NodeField::TransformModifiers) {
@@ -27944,16 +28799,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_transform_modifiers(&mut self, value: Option<Vec<TransformModifier>>) {
         self.put(
             NodeField::TransformModifiers,
-            value.map(|value| NodeValue::TransformModifiers(value)),
+            value.map(|value| NodeValue::TransformModifiers(Arc::new(value))),
         );
     }
     pub fn take_transform_modifiers(&mut self) -> Option<Vec<TransformModifier>> {
         match self.remove(NodeField::TransformModifiers) {
-            Some(NodeValue::TransformModifiers(value)) => Some(value),
+            Some(NodeValue::TransformModifiers(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -27975,17 +28833,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_transform3d(&mut self, value: Option<Transform3d>) {
         self.put(
             NodeField::Transform3d,
-            value.map(|value| NodeValue::Transform3d(Box::new(value))),
+            value.map(|value| NodeValue::Transform3d(Arc::new(value))),
         );
     }
     pub fn take_transform3d(&mut self) -> Option<Transform3d> {
         match self.remove(NodeField::Transform3d) {
-            Some(NodeValue::Transform3d(value)) => Some(*value),
+            Some(NodeValue::Transform3d(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -28007,17 +28865,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_stroke_data(&mut self, value: Option<StrokeData>) {
         self.put(
             NodeField::StrokeData,
-            value.map(|value| NodeValue::StrokeData(Box::new(value))),
+            value.map(|value| NodeValue::StrokeData(Arc::new(value))),
         );
     }
     pub fn take_stroke_data(&mut self) -> Option<StrokeData> {
         match self.remove(NodeField::StrokeData) {
-            Some(NodeValue::StrokeData(value)) => Some(*value),
+            Some(NodeValue::StrokeData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -28039,17 +28897,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_scene3d(&mut self, value: Option<Scene3d>) {
         self.put(
             NodeField::Scene3d,
-            value.map(|value| NodeValue::Scene3d(Box::new(value))),
+            value.map(|value| NodeValue::Scene3d(Arc::new(value))),
         );
     }
     pub fn take_scene3d(&mut self) -> Option<Scene3d> {
         match self.remove(NodeField::Scene3d) {
-            Some(NodeValue::Scene3d(value)) => Some(*value),
+            Some(NodeValue::Scene3d(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -28071,17 +28929,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_transform_origin(&mut self, value: Option<TransformOrigin>) {
         self.put(
             NodeField::TransformOrigin,
-            value.map(|value| NodeValue::TransformOrigin(Box::new(value))),
+            value.map(|value| NodeValue::TransformOrigin(Arc::new(value))),
         );
     }
     pub fn take_transform_origin(&mut self) -> Option<TransformOrigin> {
         match self.remove(NodeField::TransformOrigin) {
-            Some(NodeValue::TransformOrigin(value)) => Some(*value),
+            Some(NodeValue::TransformOrigin(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -28320,17 +29178,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_target_aspect_ratio(&mut self, value: Option<OptionalVector>) {
         self.put(
             NodeField::TargetAspectRatio,
-            value.map(|value| NodeValue::TargetAspectRatio(Box::new(value))),
+            value.map(|value| NodeValue::TargetAspectRatio(Arc::new(value))),
         );
     }
     pub fn take_target_aspect_ratio(&mut self) -> Option<OptionalVector> {
         match self.remove(NodeField::TargetAspectRatio) {
-            Some(NodeValue::TargetAspectRatio(value)) => Some(*value),
+            Some(NodeValue::TargetAspectRatio(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -29474,17 +30334,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_min_size(&mut self, value: Option<OptionalVector>) {
         self.put(
             NodeField::MinSize,
-            value.map(|value| NodeValue::MinSize(Box::new(value))),
+            value.map(|value| NodeValue::MinSize(Arc::new(value))),
         );
     }
     pub fn take_min_size(&mut self) -> Option<OptionalVector> {
         match self.remove(NodeField::MinSize) {
-            Some(NodeValue::MinSize(value)) => Some(*value),
+            Some(NodeValue::MinSize(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -29506,17 +30366,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_max_size(&mut self, value: Option<OptionalVector>) {
         self.put(
             NodeField::MaxSize,
-            value.map(|value| NodeValue::MaxSize(Box::new(value))),
+            value.map(|value| NodeValue::MaxSize(Arc::new(value))),
         );
     }
     pub fn take_max_size(&mut self) -> Option<OptionalVector> {
         match self.remove(NodeField::MaxSize) {
-            Some(NodeValue::MaxSize(value)) => Some(*value),
+            Some(NodeValue::MaxSize(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -29563,6 +30423,7 @@ impl NodeChange {
             Some(NodeValue::SortedMovingChildIndices(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn sorted_moving_child_indices_mut(&mut self) -> Option<&mut Vec<i32>> {
         match self.find(NodeField::SortedMovingChildIndices) {
@@ -29574,16 +30435,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_sorted_moving_child_indices(&mut self, value: Option<Vec<i32>>) {
         self.put(
             NodeField::SortedMovingChildIndices,
-            value.map(|value| NodeValue::SortedMovingChildIndices(value)),
+            value.map(|value| NodeValue::SortedMovingChildIndices(Arc::new(value))),
         );
     }
     pub fn take_sorted_moving_child_indices(&mut self) -> Option<Vec<i32>> {
         match self.remove(NodeField::SortedMovingChildIndices) {
-            Some(NodeValue::SortedMovingChildIndices(value)) => Some(value),
+            Some(NodeValue::SortedMovingChildIndices(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -29760,17 +30624,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_grid_rows(&mut self, value: Option<GUIDPositionMap>) {
         self.put(
             NodeField::GridRows,
-            value.map(|value| NodeValue::GridRows(Box::new(value))),
+            value.map(|value| NodeValue::GridRows(Arc::new(value))),
         );
     }
     pub fn take_grid_rows(&mut self) -> Option<GUIDPositionMap> {
         match self.remove(NodeField::GridRows) {
-            Some(NodeValue::GridRows(value)) => Some(*value),
+            Some(NodeValue::GridRows(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -29792,17 +30656,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_grid_columns(&mut self, value: Option<GUIDPositionMap>) {
         self.put(
             NodeField::GridColumns,
-            value.map(|value| NodeValue::GridColumns(Box::new(value))),
+            value.map(|value| NodeValue::GridColumns(Arc::new(value))),
         );
     }
     pub fn take_grid_columns(&mut self) -> Option<GUIDPositionMap> {
         match self.remove(NodeField::GridColumns) {
-            Some(NodeValue::GridColumns(value)) => Some(*value),
+            Some(NodeValue::GridColumns(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -30005,17 +30869,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_grid_columns_sizing(&mut self, value: Option<GUIDGridTrackSizeMap>) {
         self.put(
             NodeField::GridColumnsSizing,
-            value.map(|value| NodeValue::GridColumnsSizing(Box::new(value))),
+            value.map(|value| NodeValue::GridColumnsSizing(Arc::new(value))),
         );
     }
     pub fn take_grid_columns_sizing(&mut self) -> Option<GUIDGridTrackSizeMap> {
         match self.remove(NodeField::GridColumnsSizing) {
-            Some(NodeValue::GridColumnsSizing(value)) => Some(*value),
+            Some(NodeValue::GridColumnsSizing(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -30037,17 +30903,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_grid_rows_sizing(&mut self, value: Option<GUIDGridTrackSizeMap>) {
         self.put(
             NodeField::GridRowsSizing,
-            value.map(|value| NodeValue::GridRowsSizing(Box::new(value))),
+            value.map(|value| NodeValue::GridRowsSizing(Arc::new(value))),
         );
     }
     pub fn take_grid_rows_sizing(&mut self) -> Option<GUIDGridTrackSizeMap> {
         match self.remove(NodeField::GridRowsSizing) {
-            Some(NodeValue::GridRowsSizing(value)) => Some(*value),
+            Some(NodeValue::GridRowsSizing(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -30281,17 +31147,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_prototype_background_color(&mut self, value: Option<Color>) {
         self.put(
             NodeField::PrototypeBackgroundColor,
-            value.map(|value| NodeValue::PrototypeBackgroundColor(Box::new(value))),
+            value.map(|value| NodeValue::PrototypeBackgroundColor(Arc::new(value))),
         );
     }
     pub fn take_prototype_background_color(&mut self) -> Option<Color> {
         match self.remove(NodeField::PrototypeBackgroundColor) {
-            Some(NodeValue::PrototypeBackgroundColor(value)) => Some(*value),
+            Some(NodeValue::PrototypeBackgroundColor(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -30313,17 +31181,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_transition_info(&mut self, value: Option<TransitionInfo>) {
         self.put(
             NodeField::TransitionInfo,
-            value.map(|value| NodeValue::TransitionInfo(Box::new(value))),
+            value.map(|value| NodeValue::TransitionInfo(Arc::new(value))),
         );
     }
     pub fn take_transition_info(&mut self) -> Option<TransitionInfo> {
         match self.remove(NodeField::TransitionInfo) {
-            Some(NodeValue::TransitionInfo(value)) => Some(*value),
+            Some(NodeValue::TransitionInfo(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -30482,6 +31350,7 @@ impl NodeChange {
             Some(NodeValue::ConnectionUrl(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn connection_url_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::ConnectionUrl) {
@@ -30493,16 +31362,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_connection_url(&mut self, value: Option<String>) {
         self.put(
             NodeField::ConnectionUrl,
-            value.map(|value| NodeValue::ConnectionUrl(value)),
+            value.map(|value| NodeValue::ConnectionUrl(Arc::new(value))),
         );
     }
     pub fn take_connection_url(&mut self) -> Option<String> {
         match self.remove(NodeField::ConnectionUrl) {
-            Some(NodeValue::ConnectionUrl(value)) => Some(value),
+            Some(NodeValue::ConnectionUrl(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -30524,17 +31394,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_prototype_device(&mut self, value: Option<PrototypeDevice>) {
         self.put(
             NodeField::PrototypeDevice,
-            value.map(|value| NodeValue::PrototypeDevice(Box::new(value))),
+            value.map(|value| NodeValue::PrototypeDevice(Arc::new(value))),
         );
     }
     pub fn take_prototype_device(&mut self) -> Option<PrototypeDevice> {
         match self.remove(NodeField::PrototypeDevice) {
-            Some(NodeValue::PrototypeDevice(value)) => Some(*value),
+            Some(NodeValue::PrototypeDevice(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -30729,6 +31599,7 @@ impl NodeChange {
             Some(NodeValue::PrototypeInteractions(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn prototype_interactions_mut(
         &mut self,
@@ -30742,6 +31613,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_prototype_interactions(
         &mut self,
@@ -30749,12 +31621,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::PrototypeInteractions,
-            value.map(|value| NodeValue::PrototypeInteractions(value)),
+            value.map(|value| NodeValue::PrototypeInteractions(Arc::new(value))),
         );
     }
     pub fn take_prototype_interactions(&mut self) -> Option<Vec<PrototypeInteraction>> {
         match self.remove(NodeField::PrototypeInteractions) {
-            Some(NodeValue::PrototypeInteractions(value)) => Some(value),
+            Some(NodeValue::PrototypeInteractions(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -30764,6 +31638,7 @@ impl NodeChange {
             Some(NodeValue::ObjectAnimations(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn object_animations_mut(&mut self) -> Option<&mut Vec<PrototypeInteraction>> {
         match self.find(NodeField::ObjectAnimations) {
@@ -30775,16 +31650,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_object_animations(&mut self, value: Option<Vec<PrototypeInteraction>>) {
         self.put(
             NodeField::ObjectAnimations,
-            value.map(|value| NodeValue::ObjectAnimations(value)),
+            value.map(|value| NodeValue::ObjectAnimations(Arc::new(value))),
         );
     }
     pub fn take_object_animations(&mut self) -> Option<Vec<PrototypeInteraction>> {
         match self.remove(NodeField::ObjectAnimations) {
-            Some(NodeValue::ObjectAnimations(value)) => Some(value),
+            Some(NodeValue::ObjectAnimations(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -30808,7 +31684,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_prototype_starting_point(
         &mut self,
@@ -30816,12 +31692,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::PrototypeStartingPoint,
-            value.map(|value| NodeValue::PrototypeStartingPoint(Box::new(value))),
+            value.map(|value| NodeValue::PrototypeStartingPoint(Arc::new(value))),
         );
     }
     pub fn take_prototype_starting_point(&mut self) -> Option<PrototypeStartingPoint> {
         match self.remove(NodeField::PrototypeStartingPoint) {
-            Some(NodeValue::PrototypeStartingPoint(value)) => Some(*value),
+            Some(NodeValue::PrototypeStartingPoint(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -30831,6 +31709,7 @@ impl NodeChange {
             Some(NodeValue::PluginData(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn plugin_data_mut(&mut self) -> Option<&mut Vec<PluginData>> {
         match self.find(NodeField::PluginData) {
@@ -30842,13 +31721,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_plugin_data(&mut self, value: Option<Vec<PluginData>>) {
-        self.put(NodeField::PluginData, value.map(|value| NodeValue::PluginData(value)));
+        self.put(
+            NodeField::PluginData,
+            value.map(|value| NodeValue::PluginData(Arc::new(value))),
+        );
     }
     pub fn take_plugin_data(&mut self) -> Option<Vec<PluginData>> {
         match self.remove(NodeField::PluginData) {
-            Some(NodeValue::PluginData(value)) => Some(value),
+            Some(NodeValue::PluginData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -30858,6 +31741,7 @@ impl NodeChange {
             Some(NodeValue::PluginRelaunchData(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn plugin_relaunch_data_mut(&mut self) -> Option<&mut Vec<PluginRelaunchData>> {
         match self.find(NodeField::PluginRelaunchData) {
@@ -30869,16 +31753,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_plugin_relaunch_data(&mut self, value: Option<Vec<PluginRelaunchData>>) {
         self.put(
             NodeField::PluginRelaunchData,
-            value.map(|value| NodeValue::PluginRelaunchData(value)),
+            value.map(|value| NodeValue::PluginRelaunchData(Arc::new(value))),
         );
     }
     pub fn take_plugin_relaunch_data(&mut self) -> Option<Vec<PluginRelaunchData>> {
         match self.remove(NodeField::PluginRelaunchData) {
-            Some(NodeValue::PluginRelaunchData(value)) => Some(value),
+            Some(NodeValue::PluginRelaunchData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -30900,17 +31787,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_connector_start(&mut self, value: Option<ConnectorEndpoint>) {
         self.put(
             NodeField::ConnectorStart,
-            value.map(|value| NodeValue::ConnectorStart(Box::new(value))),
+            value.map(|value| NodeValue::ConnectorStart(Arc::new(value))),
         );
     }
     pub fn take_connector_start(&mut self) -> Option<ConnectorEndpoint> {
         match self.remove(NodeField::ConnectorStart) {
-            Some(NodeValue::ConnectorStart(value)) => Some(*value),
+            Some(NodeValue::ConnectorStart(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -30932,17 +31819,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_connector_end(&mut self, value: Option<ConnectorEndpoint>) {
         self.put(
             NodeField::ConnectorEnd,
-            value.map(|value| NodeValue::ConnectorEnd(Box::new(value))),
+            value.map(|value| NodeValue::ConnectorEnd(Arc::new(value))),
         );
     }
     pub fn take_connector_end(&mut self) -> Option<ConnectorEndpoint> {
         match self.remove(NodeField::ConnectorEnd) {
-            Some(NodeValue::ConnectorEnd(value)) => Some(*value),
+            Some(NodeValue::ConnectorEnd(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -31042,6 +31929,7 @@ impl NodeChange {
             Some(NodeValue::ConnectorControlPoints(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn connector_control_points_mut(
         &mut self,
@@ -31055,6 +31943,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_connector_control_points(
         &mut self,
@@ -31062,14 +31951,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::ConnectorControlPoints,
-            value.map(|value| NodeValue::ConnectorControlPoints(value)),
+            value.map(|value| NodeValue::ConnectorControlPoints(Arc::new(value))),
         );
     }
     pub fn take_connector_control_points(
         &mut self,
     ) -> Option<Vec<ConnectorControlPoint>> {
         match self.remove(NodeField::ConnectorControlPoints) {
-            Some(NodeValue::ConnectorControlPoints(value)) => Some(value),
+            Some(NodeValue::ConnectorControlPoints(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -31081,6 +31972,7 @@ impl NodeChange {
             Some(NodeValue::ConnectorBezierControlPoints(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn connector_bezier_control_points_mut(
         &mut self,
@@ -31094,6 +31986,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_connector_bezier_control_points(
         &mut self,
@@ -31101,14 +31994,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::ConnectorBezierControlPoints,
-            value.map(|value| NodeValue::ConnectorBezierControlPoints(value)),
+            value.map(|value| NodeValue::ConnectorBezierControlPoints(Arc::new(value))),
         );
     }
     pub fn take_connector_bezier_control_points(
         &mut self,
     ) -> Option<Vec<ConnectorControlPoint>> {
         match self.remove(NodeField::ConnectorBezierControlPoints) {
-            Some(NodeValue::ConnectorBezierControlPoints(value)) => Some(value),
+            Some(NodeValue::ConnectorBezierControlPoints(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -31130,17 +32025,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_connector_text_midpoint(&mut self, value: Option<ConnectorTextMidpoint>) {
         self.put(
             NodeField::ConnectorTextMidpoint,
-            value.map(|value| NodeValue::ConnectorTextMidpoint(Box::new(value))),
+            value.map(|value| NodeValue::ConnectorTextMidpoint(Arc::new(value))),
         );
     }
     pub fn take_connector_text_midpoint(&mut self) -> Option<ConnectorTextMidpoint> {
         match self.remove(NodeField::ConnectorTextMidpoint) {
-            Some(NodeValue::ConnectorTextMidpoint(value)) => Some(*value),
+            Some(NodeValue::ConnectorTextMidpoint(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -31211,6 +32108,7 @@ impl NodeChange {
             Some(NodeValue::Annotations(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn annotations_mut(&mut self) -> Option<&mut Vec<Annotation>> {
         match self.find(NodeField::Annotations) {
@@ -31222,16 +32120,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_annotations(&mut self, value: Option<Vec<Annotation>>) {
         self.put(
             NodeField::Annotations,
-            value.map(|value| NodeValue::Annotations(value)),
+            value.map(|value| NodeValue::Annotations(Arc::new(value))),
         );
     }
     pub fn take_annotations(&mut self) -> Option<Vec<Annotation>> {
         match self.remove(NodeField::Annotations) {
-            Some(NodeValue::Annotations(value)) => Some(value),
+            Some(NodeValue::Annotations(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -31241,6 +32140,7 @@ impl NodeChange {
             Some(NodeValue::Measurements(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn measurements_mut(&mut self) -> Option<&mut Vec<AnnotationMeasurement>> {
         match self.find(NodeField::Measurements) {
@@ -31252,16 +32152,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_measurements(&mut self, value: Option<Vec<AnnotationMeasurement>>) {
         self.put(
             NodeField::Measurements,
-            value.map(|value| NodeValue::Measurements(value)),
+            value.map(|value| NodeValue::Measurements(Arc::new(value))),
         );
     }
     pub fn take_measurements(&mut self) -> Option<Vec<AnnotationMeasurement>> {
         match self.remove(NodeField::Measurements) {
-            Some(NodeValue::Measurements(value)) => Some(value),
+            Some(NodeValue::Measurements(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -31283,17 +32184,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_annotation_categories(&mut self, value: Option<AnnotationCategories>) {
         self.put(
             NodeField::AnnotationCategories,
-            value.map(|value| NodeValue::AnnotationCategories(Box::new(value))),
+            value.map(|value| NodeValue::AnnotationCategories(Arc::new(value))),
         );
     }
     pub fn take_annotation_categories(&mut self) -> Option<AnnotationCategories> {
         match self.remove(NodeField::AnnotationCategories) {
-            Some(NodeValue::AnnotationCategories(value)) => Some(*value),
+            Some(NodeValue::AnnotationCategories(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -31409,7 +32312,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_derived_immutable_frame_data(
         &mut self,
@@ -31417,14 +32320,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::DerivedImmutableFrameData,
-            value.map(|value| NodeValue::DerivedImmutableFrameData(Box::new(value))),
+            value.map(|value| NodeValue::DerivedImmutableFrameData(Arc::new(value))),
         );
     }
     pub fn take_derived_immutable_frame_data(
         &mut self,
     ) -> Option<DerivedImmutableFrameData> {
         match self.remove(NodeField::DerivedImmutableFrameData) {
-            Some(NodeValue::DerivedImmutableFrameData(value)) => Some(*value),
+            Some(NodeValue::DerivedImmutableFrameData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -31450,7 +32355,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_derived_immutable_frame_data_version(
         &mut self,
@@ -31460,7 +32365,7 @@ impl NodeChange {
             NodeField::DerivedImmutableFrameDataVersion,
             value
                 .map(|value| NodeValue::DerivedImmutableFrameDataVersion(
-                    Box::new(value),
+                    Arc::new(value),
                 )),
         );
     }
@@ -31468,7 +32373,9 @@ impl NodeChange {
         &mut self,
     ) -> Option<MultiplayerFieldVersion> {
         match self.remove(NodeField::DerivedImmutableFrameDataVersion) {
-            Some(NodeValue::DerivedImmutableFrameDataVersion(value)) => Some(*value),
+            Some(NodeValue::DerivedImmutableFrameDataVersion(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -31490,17 +32397,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_node_generation_data(&mut self, value: Option<NodeGenerationData>) {
         self.put(
             NodeField::NodeGenerationData,
-            value.map(|value| NodeValue::NodeGenerationData(Box::new(value))),
+            value.map(|value| NodeValue::NodeGenerationData(Arc::new(value))),
         );
     }
     pub fn take_node_generation_data(&mut self) -> Option<NodeGenerationData> {
         match self.remove(NodeField::NodeGenerationData) {
-            Some(NodeValue::NodeGenerationData(value)) => Some(*value),
+            Some(NodeValue::NodeGenerationData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -31522,17 +32431,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_jsx_data(&mut self, value: Option<JsxData>) {
         self.put(
             NodeField::JsxData,
-            value.map(|value| NodeValue::JsxData(Box::new(value))),
+            value.map(|value| NodeValue::JsxData(Arc::new(value))),
         );
     }
     pub fn take_jsx_data(&mut self) -> Option<JsxData> {
         match self.remove(NodeField::JsxData) {
-            Some(NodeValue::JsxData(value)) => Some(*value),
+            Some(NodeValue::JsxData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -31554,17 +32463,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_derived_jsx_data(&mut self, value: Option<DerivedJsxData>) {
         self.put(
             NodeField::DerivedJsxData,
-            value.map(|value| NodeValue::DerivedJsxData(Box::new(value))),
+            value.map(|value| NodeValue::DerivedJsxData(Arc::new(value))),
         );
     }
     pub fn take_derived_jsx_data(&mut self) -> Option<DerivedJsxData> {
         match self.remove(NodeField::DerivedJsxData) {
-            Some(NodeValue::DerivedJsxData(value)) => Some(*value),
+            Some(NodeValue::DerivedJsxData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -31574,6 +32483,7 @@ impl NodeChange {
             Some(NodeValue::StableKey(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn stable_key_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::StableKey) {
@@ -31585,13 +32495,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_stable_key(&mut self, value: Option<String>) {
-        self.put(NodeField::StableKey, value.map(|value| NodeValue::StableKey(value)));
+        self.put(
+            NodeField::StableKey,
+            value.map(|value| NodeValue::StableKey(Arc::new(value))),
+        );
     }
     pub fn take_stable_key(&mut self) -> Option<String> {
         match self.remove(NodeField::StableKey) {
-            Some(NodeValue::StableKey(value)) => Some(value),
+            Some(NodeValue::StableKey(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -31673,17 +32587,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_link_preview_data(&mut self, value: Option<LinkPreviewData>) {
         self.put(
             NodeField::LinkPreviewData,
-            value.map(|value| NodeValue::LinkPreviewData(Box::new(value))),
+            value.map(|value| NodeValue::LinkPreviewData(Arc::new(value))),
         );
     }
     pub fn take_link_preview_data(&mut self) -> Option<LinkPreviewData> {
         match self.remove(NodeField::LinkPreviewData) {
-            Some(NodeValue::LinkPreviewData(value)) => Some(*value),
+            Some(NodeValue::LinkPreviewData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -31767,17 +32681,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_video_playback(&mut self, value: Option<VideoPlayback>) {
         self.put(
             NodeField::VideoPlayback,
-            value.map(|value| NodeValue::VideoPlayback(Box::new(value))),
+            value.map(|value| NodeValue::VideoPlayback(Arc::new(value))),
         );
     }
     pub fn take_video_playback(&mut self) -> Option<VideoPlayback> {
         match self.remove(NodeField::VideoPlayback) {
-            Some(NodeValue::VideoPlayback(value)) => Some(*value),
+            Some(NodeValue::VideoPlayback(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -31799,17 +32713,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_stamp_data(&mut self, value: Option<StampData>) {
         self.put(
             NodeField::StampData,
-            value.map(|value| NodeValue::StampData(Box::new(value))),
+            value.map(|value| NodeValue::StampData(Arc::new(value))),
         );
     }
     pub fn take_stamp_data(&mut self) -> Option<StampData> {
         match self.remove(NodeField::StampData) {
-            Some(NodeValue::StampData(value)) => Some(*value),
+            Some(NodeValue::StampData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -31831,17 +32745,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_section_preset_info(&mut self, value: Option<SectionPresetInfo>) {
         self.put(
             NodeField::SectionPresetInfo,
-            value.map(|value| NodeValue::SectionPresetInfo(Box::new(value))),
+            value.map(|value| NodeValue::SectionPresetInfo(Arc::new(value))),
         );
     }
     pub fn take_section_preset_info(&mut self) -> Option<SectionPresetInfo> {
         match self.remove(NodeField::SectionPresetInfo) {
-            Some(NodeValue::SectionPresetInfo(value)) => Some(*value),
+            Some(NodeValue::SectionPresetInfo(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -31865,7 +32781,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_platform_shape_definition(
         &mut self,
@@ -31873,12 +32789,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::PlatformShapeDefinition,
-            value.map(|value| NodeValue::PlatformShapeDefinition(Box::new(value))),
+            value.map(|value| NodeValue::PlatformShapeDefinition(Arc::new(value))),
         );
     }
     pub fn take_platform_shape_definition(&mut self) -> Option<PlatformShapeDefinition> {
         match self.remove(NodeField::PlatformShapeDefinition) {
-            Some(NodeValue::PlatformShapeDefinition(value)) => Some(*value),
+            Some(NodeValue::PlatformShapeDefinition(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -31900,17 +32818,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_widget_synced_state(&mut self, value: Option<MultiplayerMap>) {
         self.put(
             NodeField::WidgetSyncedState,
-            value.map(|value| NodeValue::WidgetSyncedState(Box::new(value))),
+            value.map(|value| NodeValue::WidgetSyncedState(Arc::new(value))),
         );
     }
     pub fn take_widget_synced_state(&mut self) -> Option<MultiplayerMap> {
         match self.remove(NodeField::WidgetSyncedState) {
-            Some(NodeValue::WidgetSyncedState(value)) => Some(*value),
+            Some(NodeValue::WidgetSyncedState(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -31965,7 +32885,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_widget_derived_subtree_cursor(
         &mut self,
@@ -31973,14 +32893,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::WidgetDerivedSubtreeCursor,
-            value.map(|value| NodeValue::WidgetDerivedSubtreeCursor(Box::new(value))),
+            value.map(|value| NodeValue::WidgetDerivedSubtreeCursor(Arc::new(value))),
         );
     }
     pub fn take_widget_derived_subtree_cursor(
         &mut self,
     ) -> Option<WidgetDerivedSubtreeCursor> {
         match self.remove(NodeField::WidgetDerivedSubtreeCursor) {
-            Some(NodeValue::WidgetDerivedSubtreeCursor(value)) => Some(*value),
+            Some(NodeValue::WidgetDerivedSubtreeCursor(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32002,17 +32924,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_widget_cached_ancestor(&mut self, value: Option<WidgetPointer>) {
         self.put(
             NodeField::WidgetCachedAncestor,
-            value.map(|value| NodeValue::WidgetCachedAncestor(Box::new(value))),
+            value.map(|value| NodeValue::WidgetCachedAncestor(Arc::new(value))),
         );
     }
     pub fn take_widget_cached_ancestor(&mut self) -> Option<WidgetPointer> {
         match self.remove(NodeField::WidgetCachedAncestor) {
-            Some(NodeValue::WidgetCachedAncestor(value)) => Some(*value),
+            Some(NodeValue::WidgetCachedAncestor(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32052,6 +32976,7 @@ impl NodeChange {
             Some(NodeValue::WidgetTooltip(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn widget_tooltip_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::WidgetTooltip) {
@@ -32063,16 +32988,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_widget_tooltip(&mut self, value: Option<String>) {
         self.put(
             NodeField::WidgetTooltip,
-            value.map(|value| NodeValue::WidgetTooltip(value)),
+            value.map(|value| NodeValue::WidgetTooltip(Arc::new(value))),
         );
     }
     pub fn take_widget_tooltip(&mut self) -> Option<String> {
         match self.remove(NodeField::WidgetTooltip) {
-            Some(NodeValue::WidgetTooltip(value)) => Some(value),
+            Some(NodeValue::WidgetTooltip(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -32094,17 +33020,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_widget_hover_style(&mut self, value: Option<WidgetHoverStyle>) {
         self.put(
             NodeField::WidgetHoverStyle,
-            value.map(|value| NodeValue::WidgetHoverStyle(Box::new(value))),
+            value.map(|value| NodeValue::WidgetHoverStyle(Arc::new(value))),
         );
     }
     pub fn take_widget_hover_style(&mut self) -> Option<WidgetHoverStyle> {
         match self.remove(NodeField::WidgetHoverStyle) {
-            Some(NodeValue::WidgetHoverStyle(value)) => Some(*value),
+            Some(NodeValue::WidgetHoverStyle(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -32188,17 +33114,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_widget_metadata(&mut self, value: Option<WidgetMetadata>) {
         self.put(
             NodeField::WidgetMetadata,
-            value.map(|value| NodeValue::WidgetMetadata(Box::new(value))),
+            value.map(|value| NodeValue::WidgetMetadata(Arc::new(value))),
         );
     }
     pub fn take_widget_metadata(&mut self) -> Option<WidgetMetadata> {
         match self.remove(NodeField::WidgetMetadata) {
-            Some(NodeValue::WidgetMetadata(value)) => Some(*value),
+            Some(NodeValue::WidgetMetadata(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -32208,6 +33134,7 @@ impl NodeChange {
             Some(NodeValue::WidgetEvents(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn widget_events_mut(&mut self) -> Option<&mut Vec<WidgetEvent>> {
         match self.find(NodeField::WidgetEvents) {
@@ -32219,16 +33146,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_widget_events(&mut self, value: Option<Vec<WidgetEvent>>) {
         self.put(
             NodeField::WidgetEvents,
-            value.map(|value| NodeValue::WidgetEvents(value)),
+            value.map(|value| NodeValue::WidgetEvents(Arc::new(value))),
         );
     }
     pub fn take_widget_events(&mut self) -> Option<Vec<WidgetEvent>> {
         match self.remove(NodeField::WidgetEvents) {
-            Some(NodeValue::WidgetEvents(value)) => Some(value),
+            Some(NodeValue::WidgetEvents(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -32238,6 +33166,7 @@ impl NodeChange {
             Some(NodeValue::WidgetPropertyMenuItems(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn widget_property_menu_items_mut(
         &mut self,
@@ -32251,6 +33180,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_widget_property_menu_items(
         &mut self,
@@ -32258,14 +33188,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::WidgetPropertyMenuItems,
-            value.map(|value| NodeValue::WidgetPropertyMenuItems(value)),
+            value.map(|value| NodeValue::WidgetPropertyMenuItems(Arc::new(value))),
         );
     }
     pub fn take_widget_property_menu_items(
         &mut self,
     ) -> Option<Vec<WidgetPropertyMenuItem>> {
         match self.remove(NodeField::WidgetPropertyMenuItems) {
-            Some(NodeValue::WidgetPropertyMenuItems(value)) => Some(value),
+            Some(NodeValue::WidgetPropertyMenuItems(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32324,17 +33256,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_jsx_props(&mut self, value: Option<MultiplayerMap>) {
         self.put(
             NodeField::JsxProps,
-            value.map(|value| NodeValue::JsxProps(Box::new(value))),
+            value.map(|value| NodeValue::JsxProps(Arc::new(value))),
         );
     }
     pub fn take_jsx_props(&mut self) -> Option<MultiplayerMap> {
         match self.remove(NodeField::JsxProps) {
-            Some(NodeValue::JsxProps(value)) => Some(*value),
+            Some(NodeValue::JsxProps(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -32356,17 +33288,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_table_row_positions(&mut self, value: Option<TableRowColumnPositionMap>) {
         self.put(
             NodeField::TableRowPositions,
-            value.map(|value| NodeValue::TableRowPositions(Box::new(value))),
+            value.map(|value| NodeValue::TableRowPositions(Arc::new(value))),
         );
     }
     pub fn take_table_row_positions(&mut self) -> Option<TableRowColumnPositionMap> {
         match self.remove(NodeField::TableRowPositions) {
-            Some(NodeValue::TableRowPositions(value)) => Some(*value),
+            Some(NodeValue::TableRowPositions(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32390,7 +33324,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_table_column_positions(
         &mut self,
@@ -32398,12 +33332,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::TableColumnPositions,
-            value.map(|value| NodeValue::TableColumnPositions(Box::new(value))),
+            value.map(|value| NodeValue::TableColumnPositions(Arc::new(value))),
         );
     }
     pub fn take_table_column_positions(&mut self) -> Option<TableRowColumnPositionMap> {
         match self.remove(NodeField::TableColumnPositions) {
-            Some(NodeValue::TableColumnPositions(value)) => Some(*value),
+            Some(NodeValue::TableColumnPositions(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32425,17 +33361,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_table_row_heights(&mut self, value: Option<TableRowColumnSizeMap>) {
         self.put(
             NodeField::TableRowHeights,
-            value.map(|value| NodeValue::TableRowHeights(Box::new(value))),
+            value.map(|value| NodeValue::TableRowHeights(Arc::new(value))),
         );
     }
     pub fn take_table_row_heights(&mut self) -> Option<TableRowColumnSizeMap> {
         match self.remove(NodeField::TableRowHeights) {
-            Some(NodeValue::TableRowHeights(value)) => Some(*value),
+            Some(NodeValue::TableRowHeights(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -32457,17 +33393,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_table_column_widths(&mut self, value: Option<TableRowColumnSizeMap>) {
         self.put(
             NodeField::TableColumnWidths,
-            value.map(|value| NodeValue::TableColumnWidths(Box::new(value))),
+            value.map(|value| NodeValue::TableColumnWidths(Arc::new(value))),
         );
     }
     pub fn take_table_column_widths(&mut self) -> Option<TableRowColumnSizeMap> {
         match self.remove(NodeField::TableColumnWidths) {
-            Some(NodeValue::TableColumnWidths(value)) => Some(*value),
+            Some(NodeValue::TableColumnWidths(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32489,17 +33427,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_table_merged_cells(&mut self, value: Option<TableMergedCellMap>) {
         self.put(
             NodeField::TableMergedCells,
-            value.map(|value| NodeValue::TableMergedCells(Box::new(value))),
+            value.map(|value| NodeValue::TableMergedCells(Arc::new(value))),
         );
     }
     pub fn take_table_merged_cells(&mut self) -> Option<TableMergedCellMap> {
         match self.remove(NodeField::TableMergedCells) {
-            Some(NodeValue::TableMergedCells(value)) => Some(*value),
+            Some(NodeValue::TableMergedCells(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -32521,17 +33459,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_interactive_slide_config_data(&mut self, value: Option<MultiplayerMap>) {
         self.put(
             NodeField::InteractiveSlideConfigData,
-            value.map(|value| NodeValue::InteractiveSlideConfigData(Box::new(value))),
+            value.map(|value| NodeValue::InteractiveSlideConfigData(Arc::new(value))),
         );
     }
     pub fn take_interactive_slide_config_data(&mut self) -> Option<MultiplayerMap> {
         match self.remove(NodeField::InteractiveSlideConfigData) {
-            Some(NodeValue::InteractiveSlideConfigData(value)) => Some(*value),
+            Some(NodeValue::InteractiveSlideConfigData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32555,7 +33495,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_interactive_slide_participant_data(
         &mut self,
@@ -32564,12 +33504,14 @@ impl NodeChange {
         self.put(
             NodeField::InteractiveSlideParticipantData,
             value
-                .map(|value| NodeValue::InteractiveSlideParticipantData(Box::new(value))),
+                .map(|value| NodeValue::InteractiveSlideParticipantData(Arc::new(value))),
         );
     }
     pub fn take_interactive_slide_participant_data(&mut self) -> Option<MultiplayerMap> {
         match self.remove(NodeField::InteractiveSlideParticipantData) {
-            Some(NodeValue::InteractiveSlideParticipantData(value)) => Some(*value),
+            Some(NodeValue::InteractiveSlideParticipantData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32637,6 +33579,7 @@ impl NodeChange {
             Some(NodeValue::SlideSpeakerNotes(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn slide_speaker_notes_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SlideSpeakerNotes) {
@@ -32648,16 +33591,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_slide_speaker_notes(&mut self, value: Option<String>) {
         self.put(
             NodeField::SlideSpeakerNotes,
-            value.map(|value| NodeValue::SlideSpeakerNotes(value)),
+            value.map(|value| NodeValue::SlideSpeakerNotes(Arc::new(value))),
         );
     }
     pub fn take_slide_speaker_notes(&mut self) -> Option<String> {
         match self.remove(NodeField::SlideSpeakerNotes) {
-            Some(NodeValue::SlideSpeakerNotes(value)) => Some(value),
+            Some(NodeValue::SlideSpeakerNotes(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32710,17 +33656,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_presentation_outlines(&mut self, value: Option<MultiplayerMap>) {
         self.put(
             NodeField::PresentationOutlines,
-            value.map(|value| NodeValue::PresentationOutlines(Box::new(value))),
+            value.map(|value| NodeValue::PresentationOutlines(Arc::new(value))),
         );
     }
     pub fn take_presentation_outlines(&mut self) -> Option<MultiplayerMap> {
         match self.remove(NodeField::PresentationOutlines) {
-            Some(NodeValue::PresentationOutlines(value)) => Some(*value),
+            Some(NodeValue::PresentationOutlines(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32742,17 +33690,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_theme_id(&mut self, value: Option<ThemeID>) {
         self.put(
             NodeField::ThemeId,
-            value.map(|value| NodeValue::ThemeId(Box::new(value))),
+            value.map(|value| NodeValue::ThemeId(Arc::new(value))),
         );
     }
     pub fn take_theme_id(&mut self) -> Option<ThemeID> {
         match self.remove(NodeField::ThemeId) {
-            Some(NodeValue::ThemeId(value)) => Some(*value),
+            Some(NodeValue::ThemeId(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -32774,17 +33722,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_slide_theme_data(&mut self, value: Option<SlideThemeData>) {
         self.put(
             NodeField::SlideThemeData,
-            value.map(|value| NodeValue::SlideThemeData(Box::new(value))),
+            value.map(|value| NodeValue::SlideThemeData(Arc::new(value))),
         );
     }
     pub fn take_slide_theme_data(&mut self) -> Option<SlideThemeData> {
         match self.remove(NodeField::SlideThemeData) {
-            Some(NodeValue::SlideThemeData(value)) => Some(*value),
+            Some(NodeValue::SlideThemeData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -32806,17 +33754,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_slide_theme_map(&mut self, value: Option<SlideThemeMap>) {
         self.put(
             NodeField::SlideThemeMap,
-            value.map(|value| NodeValue::SlideThemeMap(Box::new(value))),
+            value.map(|value| NodeValue::SlideThemeMap(Arc::new(value))),
         );
     }
     pub fn take_slide_theme_map(&mut self) -> Option<SlideThemeMap> {
         match self.remove(NodeField::SlideThemeMap) {
-            Some(NodeValue::SlideThemeMap(value)) => Some(*value),
+            Some(NodeValue::SlideThemeMap(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -32826,6 +33774,7 @@ impl NodeChange {
             Some(NodeValue::SlideTemplateFileKey(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn slide_template_file_key_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SlideTemplateFileKey) {
@@ -32837,16 +33786,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_slide_template_file_key(&mut self, value: Option<String>) {
         self.put(
             NodeField::SlideTemplateFileKey,
-            value.map(|value| NodeValue::SlideTemplateFileKey(value)),
+            value.map(|value| NodeValue::SlideTemplateFileKey(Arc::new(value))),
         );
     }
     pub fn take_slide_template_file_key(&mut self) -> Option<String> {
         match self.remove(NodeField::SlideTemplateFileKey) {
-            Some(NodeValue::SlideTemplateFileKey(value)) => Some(value),
+            Some(NodeValue::SlideTemplateFileKey(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32886,6 +33838,7 @@ impl NodeChange {
             Some(NodeValue::SlideNumberSeparator(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn slide_number_separator_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SlideNumberSeparator) {
@@ -32897,16 +33850,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_slide_number_separator(&mut self, value: Option<String>) {
         self.put(
             NodeField::SlideNumberSeparator,
-            value.map(|value| NodeValue::SlideNumberSeparator(value)),
+            value.map(|value| NodeValue::SlideNumberSeparator(Arc::new(value))),
         );
     }
     pub fn take_slide_number_separator(&mut self) -> Option<String> {
         match self.remove(NodeField::SlideNumberSeparator) {
-            Some(NodeValue::SlideNumberSeparator(value)) => Some(value),
+            Some(NodeValue::SlideNumberSeparator(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -32973,6 +33929,7 @@ impl NodeChange {
             Some(NodeValue::LayoutPosition(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn layout_position_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::LayoutPosition) {
@@ -32984,16 +33941,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_layout_position(&mut self, value: Option<String>) {
         self.put(
             NodeField::LayoutPosition,
-            value.map(|value| NodeValue::LayoutPosition(value)),
+            value.map(|value| NodeValue::LayoutPosition(Arc::new(value))),
         );
     }
     pub fn take_layout_position(&mut self) -> Option<String> {
         match self.remove(NodeField::LayoutPosition) {
-            Some(NodeValue::LayoutPosition(value)) => Some(value),
+            Some(NodeValue::LayoutPosition(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -33050,17 +34008,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_diagram_parent_index(&mut self, value: Option<DiagramParentIndex>) {
         self.put(
             NodeField::DiagramParentIndex,
-            value.map(|value| NodeValue::DiagramParentIndex(Box::new(value))),
+            value.map(|value| NodeValue::DiagramParentIndex(Arc::new(value))),
         );
     }
     pub fn take_diagram_parent_index(&mut self) -> Option<DiagramParentIndex> {
         match self.remove(NodeField::DiagramParentIndex) {
-            Some(NodeValue::DiagramParentIndex(value)) => Some(*value),
+            Some(NodeValue::DiagramParentIndex(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -33173,17 +34133,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_internal_data_for_test(&mut self, value: Option<InternalDataForTest>) {
         self.put(
             NodeField::InternalDataForTest,
-            value.map(|value| NodeValue::InternalDataForTest(Box::new(value))),
+            value.map(|value| NodeValue::InternalDataForTest(Arc::new(value))),
         );
     }
     pub fn take_internal_data_for_test(&mut self) -> Option<InternalDataForTest> {
         match self.remove(NodeField::InternalDataForTest) {
-            Some(NodeValue::InternalDataForTest(value)) => Some(*value),
+            Some(NodeValue::InternalDataForTest(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -33558,6 +34520,7 @@ impl NodeChange {
             Some(NodeValue::ExportSettings(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn export_settings_mut(&mut self) -> Option<&mut Vec<ExportSettings>> {
         match self.find(NodeField::ExportSettings) {
@@ -33569,16 +34532,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_export_settings(&mut self, value: Option<Vec<ExportSettings>>) {
         self.put(
             NodeField::ExportSettings,
-            value.map(|value| NodeValue::ExportSettings(value)),
+            value.map(|value| NodeValue::ExportSettings(Arc::new(value))),
         );
     }
     pub fn take_export_settings(&mut self) -> Option<Vec<ExportSettings>> {
         match self.remove(NodeField::ExportSettings) {
-            Some(NodeValue::ExportSettings(value)) => Some(value),
+            Some(NodeValue::ExportSettings(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -33680,6 +34644,7 @@ impl NodeChange {
             Some(NodeValue::LayoutGrids(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn layout_grids_mut(&mut self) -> Option<&mut Vec<LayoutGrid>> {
         match self.find(NodeField::LayoutGrids) {
@@ -33691,16 +34656,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_layout_grids(&mut self, value: Option<Vec<LayoutGrid>>) {
         self.put(
             NodeField::LayoutGrids,
-            value.map(|value| NodeValue::LayoutGrids(value)),
+            value.map(|value| NodeValue::LayoutGrids(Arc::new(value))),
         );
     }
     pub fn take_layout_grids(&mut self) -> Option<Vec<LayoutGrid>> {
         match self.remove(NodeField::LayoutGrids) {
-            Some(NodeValue::LayoutGrids(value)) => Some(value),
+            Some(NodeValue::LayoutGrids(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -34172,17 +35138,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_arc_data(&mut self, value: Option<ArcData>) {
         self.put(
             NodeField::ArcData,
-            value.map(|value| NodeValue::ArcData(Box::new(value))),
+            value.map(|value| NodeValue::ArcData(Arc::new(value))),
         );
     }
     pub fn take_arc_data(&mut self) -> Option<ArcData> {
         match self.remove(NodeField::ArcData) {
-            Some(NodeValue::ArcData(value)) => Some(*value),
+            Some(NodeValue::ArcData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -34204,17 +35170,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_vector_data(&mut self, value: Option<VectorData>) {
         self.put(
             NodeField::VectorData,
-            value.map(|value| NodeValue::VectorData(Box::new(value))),
+            value.map(|value| NodeValue::VectorData(Arc::new(value))),
         );
     }
     pub fn take_vector_data(&mut self) -> Option<VectorData> {
         match self.remove(NodeField::VectorData) {
-            Some(NodeValue::VectorData(value)) => Some(*value),
+            Some(NodeValue::VectorData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -34298,17 +35264,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_text_path_start(&mut self, value: Option<TextPathStart>) {
         self.put(
             NodeField::TextPathStart,
-            value.map(|value| NodeValue::TextPathStart(Box::new(value))),
+            value.map(|value| NodeValue::TextPathStart(Arc::new(value))),
         );
     }
     pub fn take_text_path_start(&mut self) -> Option<TextPathStart> {
         match self.remove(NodeField::TextPathStart) {
-            Some(NodeValue::TextPathStart(value)) => Some(*value),
+            Some(NodeValue::TextPathStart(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -34349,6 +35315,7 @@ impl NodeChange {
             Some(NodeValue::Guides(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn guides_mut(&mut self) -> Option<&mut Vec<Guide>> {
         match self.find(NodeField::Guides) {
@@ -34360,13 +35327,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_guides(&mut self, value: Option<Vec<Guide>>) {
-        self.put(NodeField::Guides, value.map(|value| NodeValue::Guides(value)));
+        self.put(
+            NodeField::Guides,
+            value.map(|value| NodeValue::Guides(Arc::new(value))),
+        );
     }
     pub fn take_guides(&mut self) -> Option<Vec<Guide>> {
         match self.remove(NodeField::Guides) {
-            Some(NodeValue::Guides(value)) => Some(value),
+            Some(NodeValue::Guides(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -34589,6 +35560,7 @@ impl NodeChange {
             Some(NodeValue::FixedChildrenDivider(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn fixed_children_divider_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::FixedChildrenDivider) {
@@ -34600,16 +35572,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_fixed_children_divider(&mut self, value: Option<String>) {
         self.put(
             NodeField::FixedChildrenDivider,
-            value.map(|value| NodeValue::FixedChildrenDivider(value)),
+            value.map(|value| NodeValue::FixedChildrenDivider(Arc::new(value))),
         );
     }
     pub fn take_fixed_children_divider(&mut self) -> Option<String> {
         match self.remove(NodeField::FixedChildrenDivider) {
-            Some(NodeValue::FixedChildrenDivider(value)) => Some(value),
+            Some(NodeValue::FixedChildrenDivider(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -34823,7 +35798,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_overlay_background_appearance(
         &mut self,
@@ -34831,14 +35806,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::OverlayBackgroundAppearance,
-            value.map(|value| NodeValue::OverlayBackgroundAppearance(Box::new(value))),
+            value.map(|value| NodeValue::OverlayBackgroundAppearance(Arc::new(value))),
         );
     }
     pub fn take_overlay_background_appearance(
         &mut self,
     ) -> Option<OverlayBackgroundAppearance> {
         match self.remove(NodeField::OverlayBackgroundAppearance) {
-            Some(NodeValue::OverlayBackgroundAppearance(value)) => Some(*value),
+            Some(NodeValue::OverlayBackgroundAppearance(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -34996,17 +35973,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_key_trigger(&mut self, value: Option<KeyTrigger>) {
         self.put(
             NodeField::KeyTrigger,
-            value.map(|value| NodeValue::KeyTrigger(Box::new(value))),
+            value.map(|value| NodeValue::KeyTrigger(Arc::new(value))),
         );
     }
     pub fn take_key_trigger(&mut self) -> Option<KeyTrigger> {
         match self.remove(NodeField::KeyTrigger) {
-            Some(NodeValue::KeyTrigger(value)) => Some(*value),
+            Some(NodeValue::KeyTrigger(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35016,6 +35993,7 @@ impl NodeChange {
             Some(NodeValue::VoiceEventPhrase(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn voice_event_phrase_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::VoiceEventPhrase) {
@@ -35027,16 +36005,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_voice_event_phrase(&mut self, value: Option<String>) {
         self.put(
             NodeField::VoiceEventPhrase,
-            value.map(|value| NodeValue::VoiceEventPhrase(value)),
+            value.map(|value| NodeValue::VoiceEventPhrase(Arc::new(value))),
         );
     }
     pub fn take_voice_event_phrase(&mut self) -> Option<String> {
         match self.remove(NodeField::VoiceEventPhrase) {
-            Some(NodeValue::VoiceEventPhrase(value)) => Some(value),
+            Some(NodeValue::VoiceEventPhrase(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35046,6 +36025,7 @@ impl NodeChange {
             Some(NodeValue::AncestorPathBeforeDeletion(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn ancestor_path_before_deletion_mut(&mut self) -> Option<&mut Vec<GUID>> {
         match self.find(NodeField::AncestorPathBeforeDeletion) {
@@ -35057,16 +36037,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_ancestor_path_before_deletion(&mut self, value: Option<Vec<GUID>>) {
         self.put(
             NodeField::AncestorPathBeforeDeletion,
-            value.map(|value| NodeValue::AncestorPathBeforeDeletion(value)),
+            value.map(|value| NodeValue::AncestorPathBeforeDeletion(Arc::new(value))),
         );
     }
     pub fn take_ancestor_path_before_deletion(&mut self) -> Option<Vec<GUID>> {
         match self.remove(NodeField::AncestorPathBeforeDeletion) {
-            Some(NodeValue::AncestorPathBeforeDeletion(value)) => Some(value),
+            Some(NodeValue::AncestorPathBeforeDeletion(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -35076,6 +36059,7 @@ impl NodeChange {
             Some(NodeValue::SymbolLinks(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn symbol_links_mut(&mut self) -> Option<&mut Vec<SymbolLink>> {
         match self.find(NodeField::SymbolLinks) {
@@ -35087,16 +36071,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_symbol_links(&mut self, value: Option<Vec<SymbolLink>>) {
         self.put(
             NodeField::SymbolLinks,
-            value.map(|value| NodeValue::SymbolLinks(value)),
+            value.map(|value| NodeValue::SymbolLinks(Arc::new(value))),
         );
     }
     pub fn take_symbol_links(&mut self) -> Option<Vec<SymbolLink>> {
         match self.remove(NodeField::SymbolLinks) {
-            Some(NodeValue::SymbolLinks(value)) => Some(value),
+            Some(NodeValue::SymbolLinks(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35118,17 +36103,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_text_list_data(&mut self, value: Option<TextListData>) {
         self.put(
             NodeField::TextListData,
-            value.map(|value| NodeValue::TextListData(Box::new(value))),
+            value.map(|value| NodeValue::TextListData(Arc::new(value))),
         );
     }
     pub fn take_text_list_data(&mut self) -> Option<TextListData> {
         match self.remove(NodeField::TextListData) {
-            Some(NodeValue::TextListData(value)) => Some(*value),
+            Some(NodeValue::TextListData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35212,17 +36197,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_embed_data(&mut self, value: Option<EmbedData>) {
         self.put(
             NodeField::EmbedData,
-            value.map(|value| NodeValue::EmbedData(Box::new(value))),
+            value.map(|value| NodeValue::EmbedData(Arc::new(value))),
         );
     }
     pub fn take_embed_data(&mut self) -> Option<EmbedData> {
         match self.remove(NodeField::EmbedData) {
-            Some(NodeValue::EmbedData(value)) => Some(*value),
+            Some(NodeValue::EmbedData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35244,17 +36229,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_rich_media_data(&mut self, value: Option<RichMediaData>) {
         self.put(
             NodeField::RichMediaData,
-            value.map(|value| NodeValue::RichMediaData(Box::new(value))),
+            value.map(|value| NodeValue::RichMediaData(Arc::new(value))),
         );
     }
     pub fn take_rich_media_data(&mut self) -> Option<RichMediaData> {
         match self.remove(NodeField::RichMediaData) {
-            Some(NodeValue::RichMediaData(value)) => Some(*value),
+            Some(NodeValue::RichMediaData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35276,17 +36261,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_rendered_synced_state(&mut self, value: Option<MultiplayerMap>) {
         self.put(
             NodeField::RenderedSyncedState,
-            value.map(|value| NodeValue::RenderedSyncedState(Box::new(value))),
+            value.map(|value| NodeValue::RenderedSyncedState(Arc::new(value))),
         );
     }
     pub fn take_rendered_synced_state(&mut self) -> Option<MultiplayerMap> {
         match self.remove(NodeField::RenderedSyncedState) {
-            Some(NodeValue::RenderedSyncedState(value)) => Some(*value),
+            Some(NodeValue::RenderedSyncedState(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -35396,17 +36383,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_aria_attributes(&mut self, value: Option<ARIAAttributesMap>) {
         self.put(
             NodeField::AriaAttributes,
-            value.map(|value| NodeValue::AriaAttributes(Box::new(value))),
+            value.map(|value| NodeValue::AriaAttributes(Arc::new(value))),
         );
     }
     pub fn take_aria_attributes(&mut self) -> Option<ARIAAttributesMap> {
         match self.remove(NodeField::AriaAttributes) {
-            Some(NodeValue::AriaAttributes(value)) => Some(*value),
+            Some(NodeValue::AriaAttributes(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35416,6 +36403,7 @@ impl NodeChange {
             Some(NodeValue::AccessibleLabel(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn accessible_label_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::AccessibleLabel) {
@@ -35427,16 +36415,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_accessible_label(&mut self, value: Option<String>) {
         self.put(
             NodeField::AccessibleLabel,
-            value.map(|value| NodeValue::AccessibleLabel(value)),
+            value.map(|value| NodeValue::AccessibleLabel(Arc::new(value))),
         );
     }
     pub fn take_accessible_label(&mut self) -> Option<String> {
         match self.remove(NodeField::AccessibleLabel) {
-            Some(NodeValue::AccessibleLabel(value)) => Some(value),
+            Some(NodeValue::AccessibleLabel(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35489,17 +36478,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_variable_data(&mut self, value: Option<VariableData>) {
         self.put(
             NodeField::VariableData,
-            value.map(|value| NodeValue::VariableData(Box::new(value))),
+            value.map(|value| NodeValue::VariableData(Arc::new(value))),
         );
     }
     pub fn take_variable_data(&mut self) -> Option<VariableData> {
         match self.remove(NodeField::VariableData) {
-            Some(NodeValue::VariableData(value)) => Some(*value),
+            Some(NodeValue::VariableData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35521,17 +36510,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_variable_consumption_map(&mut self, value: Option<VariableDataMap>) {
         self.put(
             NodeField::VariableConsumptionMap,
-            value.map(|value| NodeValue::VariableConsumptionMap(Box::new(value))),
+            value.map(|value| NodeValue::VariableConsumptionMap(Arc::new(value))),
         );
     }
     pub fn take_variable_consumption_map(&mut self) -> Option<VariableDataMap> {
         match self.remove(NodeField::VariableConsumptionMap) {
-            Some(NodeValue::VariableConsumptionMap(value)) => Some(*value),
+            Some(NodeValue::VariableConsumptionMap(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -35553,17 +36544,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_variable_mode_by_set_map(&mut self, value: Option<VariableModeBySetMap>) {
         self.put(
             NodeField::VariableModeBySetMap,
-            value.map(|value| NodeValue::VariableModeBySetMap(Box::new(value))),
+            value.map(|value| NodeValue::VariableModeBySetMap(Arc::new(value))),
         );
     }
     pub fn take_variable_mode_by_set_map(&mut self) -> Option<VariableModeBySetMap> {
         match self.remove(NodeField::VariableModeBySetMap) {
-            Some(NodeValue::VariableModeBySetMap(value)) => Some(*value),
+            Some(NodeValue::VariableModeBySetMap(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -35573,6 +36566,7 @@ impl NodeChange {
             Some(NodeValue::VariableSetModes(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn variable_set_modes_mut(&mut self) -> Option<&mut Vec<VariableSetMode>> {
         match self.find(NodeField::VariableSetModes) {
@@ -35584,16 +36578,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_variable_set_modes(&mut self, value: Option<Vec<VariableSetMode>>) {
         self.put(
             NodeField::VariableSetModes,
-            value.map(|value| NodeValue::VariableSetModes(value)),
+            value.map(|value| NodeValue::VariableSetModes(Arc::new(value))),
         );
     }
     pub fn take_variable_set_modes(&mut self) -> Option<Vec<VariableSetMode>> {
         match self.remove(NodeField::VariableSetModes) {
-            Some(NodeValue::VariableSetModes(value)) => Some(value),
+            Some(NodeValue::VariableSetModes(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35615,17 +36610,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_variable_set_id(&mut self, value: Option<VariableSetID>) {
         self.put(
             NodeField::VariableSetId,
-            value.map(|value| NodeValue::VariableSetId(Box::new(value))),
+            value.map(|value| NodeValue::VariableSetId(Arc::new(value))),
         );
     }
     pub fn take_variable_set_id(&mut self) -> Option<VariableSetID> {
         match self.remove(NodeField::VariableSetId) {
-            Some(NodeValue::VariableSetId(value)) => Some(*value),
+            Some(NodeValue::VariableSetId(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35682,17 +36677,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_variable_data_values(&mut self, value: Option<VariableDataValues>) {
         self.put(
             NodeField::VariableDataValues,
-            value.map(|value| NodeValue::VariableDataValues(Box::new(value))),
+            value.map(|value| NodeValue::VariableDataValues(Arc::new(value))),
         );
     }
     pub fn take_variable_data_values(&mut self) -> Option<VariableDataValues> {
         match self.remove(NodeField::VariableDataValues) {
-            Some(NodeValue::VariableDataValues(value)) => Some(*value),
+            Some(NodeValue::VariableDataValues(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -35702,6 +36699,7 @@ impl NodeChange {
             Some(NodeValue::VariableTokenName(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn variable_token_name_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::VariableTokenName) {
@@ -35713,16 +36711,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_variable_token_name(&mut self, value: Option<String>) {
         self.put(
             NodeField::VariableTokenName,
-            value.map(|value| NodeValue::VariableTokenName(value)),
+            value.map(|value| NodeValue::VariableTokenName(Arc::new(value))),
         );
     }
     pub fn take_variable_token_name(&mut self) -> Option<String> {
         match self.remove(NodeField::VariableTokenName) {
-            Some(NodeValue::VariableTokenName(value)) => Some(value),
+            Some(NodeValue::VariableTokenName(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -35762,6 +36763,7 @@ impl NodeChange {
             Some(NodeValue::VariableScopes(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn variable_scopes_mut(&mut self) -> Option<&mut Vec<VariableScope>> {
         match self.find(NodeField::VariableScopes) {
@@ -35773,16 +36775,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_variable_scopes(&mut self, value: Option<Vec<VariableScope>>) {
         self.put(
             NodeField::VariableScopes,
-            value.map(|value| NodeValue::VariableScopes(value)),
+            value.map(|value| NodeValue::VariableScopes(Arc::new(value))),
         );
     }
     pub fn take_variable_scopes(&mut self) -> Option<Vec<VariableScope>> {
         match self.remove(NodeField::VariableScopes) {
-            Some(NodeValue::VariableScopes(value)) => Some(value),
+            Some(NodeValue::VariableScopes(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35804,17 +36807,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_parameter_consumption_map(&mut self, value: Option<VariableDataMap>) {
         self.put(
             NodeField::ParameterConsumptionMap,
-            value.map(|value| NodeValue::ParameterConsumptionMap(Box::new(value))),
+            value.map(|value| NodeValue::ParameterConsumptionMap(Arc::new(value))),
         );
     }
     pub fn take_parameter_consumption_map(&mut self) -> Option<VariableDataMap> {
         match self.remove(NodeField::ParameterConsumptionMap) {
-            Some(NodeValue::ParameterConsumptionMap(value)) => Some(*value),
+            Some(NodeValue::ParameterConsumptionMap(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -35836,17 +36841,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_code_syntax(&mut self, value: Option<CodeSyntaxMap>) {
         self.put(
             NodeField::CodeSyntax,
-            value.map(|value| NodeValue::CodeSyntax(Box::new(value))),
+            value.map(|value| NodeValue::CodeSyntax(Arc::new(value))),
         );
     }
     pub fn take_code_syntax(&mut self) -> Option<CodeSyntaxMap> {
         match self.remove(NodeField::CodeSyntax) {
-            Some(NodeValue::CodeSyntax(value)) => Some(*value),
+            Some(NodeValue::CodeSyntax(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35868,17 +36873,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_paste_source(&mut self, value: Option<PasteSource>) {
         self.put(
             NodeField::PasteSource,
-            value.map(|value| NodeValue::PasteSource(Box::new(value))),
+            value.map(|value| NodeValue::PasteSource(Arc::new(value))),
         );
     }
     pub fn take_paste_source(&mut self) -> Option<PasteSource> {
         match self.remove(NodeField::PasteSource) {
-            Some(NodeValue::PasteSource(value)) => Some(*value),
+            Some(NodeValue::PasteSource(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -35973,6 +36978,7 @@ impl NodeChange {
             Some(NodeValue::VariableWidthPoints(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn variable_width_points_mut(&mut self) -> Option<&mut Vec<VariableWidthPoint>> {
         match self.find(NodeField::VariableWidthPoints) {
@@ -35984,16 +36990,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_variable_width_points(&mut self, value: Option<Vec<VariableWidthPoint>>) {
         self.put(
             NodeField::VariableWidthPoints,
-            value.map(|value| NodeValue::VariableWidthPoints(value)),
+            value.map(|value| NodeValue::VariableWidthPoints(Arc::new(value))),
         );
     }
     pub fn take_variable_width_points(&mut self) -> Option<Vec<VariableWidthPoint>> {
         match self.remove(NodeField::VariableWidthPoints) {
-            Some(NodeValue::VariableWidthPoints(value)) => Some(value),
+            Some(NodeValue::VariableWidthPoints(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36015,17 +37024,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_dynamic_stroke_settings(&mut self, value: Option<DynamicStrokeSettings>) {
         self.put(
             NodeField::DynamicStrokeSettings,
-            value.map(|value| NodeValue::DynamicStrokeSettings(Box::new(value))),
+            value.map(|value| NodeValue::DynamicStrokeSettings(Arc::new(value))),
         );
     }
     pub fn take_dynamic_stroke_settings(&mut self) -> Option<DynamicStrokeSettings> {
         match self.remove(NodeField::DynamicStrokeSettings) {
-            Some(NodeValue::DynamicStrokeSettings(value)) => Some(*value),
+            Some(NodeValue::DynamicStrokeSettings(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36047,17 +37058,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_scatter_stroke_settings(&mut self, value: Option<ScatterStrokeSettings>) {
         self.put(
             NodeField::ScatterStrokeSettings,
-            value.map(|value| NodeValue::ScatterStrokeSettings(Box::new(value))),
+            value.map(|value| NodeValue::ScatterStrokeSettings(Arc::new(value))),
         );
     }
     pub fn take_scatter_stroke_settings(&mut self) -> Option<ScatterStrokeSettings> {
         match self.remove(NodeField::ScatterStrokeSettings) {
-            Some(NodeValue::ScatterStrokeSettings(value)) => Some(*value),
+            Some(NodeValue::ScatterStrokeSettings(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36079,17 +37092,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_stretch_stroke_settings(&mut self, value: Option<StretchStrokeSettings>) {
         self.put(
             NodeField::StretchStrokeSettings,
-            value.map(|value| NodeValue::StretchStrokeSettings(Box::new(value))),
+            value.map(|value| NodeValue::StretchStrokeSettings(Arc::new(value))),
         );
     }
     pub fn take_stretch_stroke_settings(&mut self) -> Option<StretchStrokeSettings> {
         match self.remove(NodeField::StretchStrokeSettings) {
-            Some(NodeValue::StretchStrokeSettings(value)) => Some(*value),
+            Some(NodeValue::StretchStrokeSettings(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36099,6 +37114,7 @@ impl NodeChange {
             Some(NodeValue::ScatterBrushTransforms(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn scatter_brush_transforms_mut(&mut self) -> Option<&mut Vec<Matrix>> {
         match self.find(NodeField::ScatterBrushTransforms) {
@@ -36110,16 +37126,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_scatter_brush_transforms(&mut self, value: Option<Vec<Matrix>>) {
         self.put(
             NodeField::ScatterBrushTransforms,
-            value.map(|value| NodeValue::ScatterBrushTransforms(value)),
+            value.map(|value| NodeValue::ScatterBrushTransforms(Arc::new(value))),
         );
     }
     pub fn take_scatter_brush_transforms(&mut self) -> Option<Vec<Matrix>> {
         match self.remove(NodeField::ScatterBrushTransforms) {
-            Some(NodeValue::ScatterBrushTransforms(value)) => Some(value),
+            Some(NodeValue::ScatterBrushTransforms(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36168,17 +37187,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_path_trim(&mut self, value: Option<OptionalVector>) {
         self.put(
             NodeField::PathTrim,
-            value.map(|value| NodeValue::PathTrim(Box::new(value))),
+            value.map(|value| NodeValue::PathTrim(Arc::new(value))),
         );
     }
     pub fn take_path_trim(&mut self) -> Option<OptionalVector> {
         match self.remove(NodeField::PathTrim) {
-            Some(NodeValue::PathTrim(value)) => Some(*value),
+            Some(NodeValue::PathTrim(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -36231,17 +37250,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_backing_variable_set_id(&mut self, value: Option<VariableSetID>) {
         self.put(
             NodeField::BackingVariableSetId,
-            value.map(|value| NodeValue::BackingVariableSetId(Box::new(value))),
+            value.map(|value| NodeValue::BackingVariableSetId(Arc::new(value))),
         );
     }
     pub fn take_backing_variable_set_id(&mut self) -> Option<VariableSetID> {
         match self.remove(NodeField::BackingVariableSetId) {
-            Some(NodeValue::BackingVariableSetId(value)) => Some(*value),
+            Some(NodeValue::BackingVariableSetId(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36263,17 +37284,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_overridden_variable_id(&mut self, value: Option<VariableID>) {
         self.put(
             NodeField::OverriddenVariableId,
-            value.map(|value| NodeValue::OverriddenVariableId(Box::new(value))),
+            value.map(|value| NodeValue::OverriddenVariableId(Arc::new(value))),
         );
     }
     pub fn take_overridden_variable_id(&mut self) -> Option<VariableID> {
         match self.remove(NodeField::OverriddenVariableId) {
-            Some(NodeValue::OverriddenVariableId(value)) => Some(*value),
+            Some(NodeValue::OverriddenVariableId(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36297,7 +37320,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_backing_variable_id(
         &mut self,
@@ -36305,14 +37328,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::BackingVariableId,
-            value.map(|value| NodeValue::BackingVariableId(Box::new(value))),
+            value.map(|value| NodeValue::BackingVariableId(Arc::new(value))),
         );
     }
     pub fn take_backing_variable_id(
         &mut self,
     ) -> Option<VariableIdOrVariableOverrideId> {
         match self.remove(NodeField::BackingVariableId) {
-            Some(NodeValue::BackingVariableId(value)) => Some(*value),
+            Some(NodeValue::BackingVariableId(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36353,6 +37378,7 @@ impl NodeChange {
             Some(NodeValue::RootVariableKey(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn root_variable_key_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::RootVariableKey) {
@@ -36364,16 +37390,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_root_variable_key(&mut self, value: Option<String>) {
         self.put(
             NodeField::RootVariableKey,
-            value.map(|value| NodeValue::RootVariableKey(value)),
+            value.map(|value| NodeValue::RootVariableKey(Arc::new(value))),
         );
     }
     pub fn take_root_variable_key(&mut self) -> Option<String> {
         match self.remove(NodeField::RootVariableKey) {
-            Some(NodeValue::RootVariableKey(value)) => Some(value),
+            Some(NodeValue::RootVariableKey(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -36395,17 +37422,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_inherited_variable_ids(&mut self, value: Option<InheritedVariablesData>) {
         self.put(
             NodeField::InheritedVariableIds,
-            value.map(|value| NodeValue::InheritedVariableIds(Box::new(value))),
+            value.map(|value| NodeValue::InheritedVariableIds(Arc::new(value))),
         );
     }
     pub fn take_inherited_variable_ids(&mut self) -> Option<InheritedVariablesData> {
         match self.remove(NodeField::InheritedVariableIds) {
-            Some(NodeValue::InheritedVariableIds(value)) => Some(*value),
+            Some(NodeValue::InheritedVariableIds(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36427,17 +37456,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_handoff_status_map(&mut self, value: Option<HandoffStatusMap>) {
         self.put(
             NodeField::HandoffStatusMap,
-            value.map(|value| NodeValue::HandoffStatusMap(Box::new(value))),
+            value.map(|value| NodeValue::HandoffStatusMap(Arc::new(value))),
         );
     }
     pub fn take_handoff_status_map(&mut self) -> Option<HandoffStatusMap> {
         match self.remove(NodeField::HandoffStatusMap) {
-            Some(NodeValue::HandoffStatusMap(value)) => Some(*value),
+            Some(NodeValue::HandoffStatusMap(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -36459,17 +37488,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_agenda_position_map(&mut self, value: Option<AgendaPositionMap>) {
         self.put(
             NodeField::AgendaPositionMap,
-            value.map(|value| NodeValue::AgendaPositionMap(Box::new(value))),
+            value.map(|value| NodeValue::AgendaPositionMap(Arc::new(value))),
         );
     }
     pub fn take_agenda_position_map(&mut self) -> Option<AgendaPositionMap> {
         match self.remove(NodeField::AgendaPositionMap) {
-            Some(NodeValue::AgendaPositionMap(value)) => Some(*value),
+            Some(NodeValue::AgendaPositionMap(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36491,17 +37522,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_agenda_metadata_map(&mut self, value: Option<AgendaMetadataMap>) {
         self.put(
             NodeField::AgendaMetadataMap,
-            value.map(|value| NodeValue::AgendaMetadataMap(Box::new(value))),
+            value.map(|value| NodeValue::AgendaMetadataMap(Arc::new(value))),
         );
     }
     pub fn take_agenda_metadata_map(&mut self) -> Option<AgendaMetadataMap> {
         match self.remove(NodeField::AgendaMetadataMap) {
-            Some(NodeValue::AgendaMetadataMap(value)) => Some(*value),
+            Some(NodeValue::AgendaMetadataMap(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36523,17 +37556,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_migration_status(&mut self, value: Option<MigrationStatus>) {
         self.put(
             NodeField::MigrationStatus,
-            value.map(|value| NodeValue::MigrationStatus(Box::new(value))),
+            value.map(|value| NodeValue::MigrationStatus(Arc::new(value))),
         );
     }
     pub fn take_migration_status(&mut self) -> Option<MigrationStatus> {
         match self.remove(NodeField::MigrationStatus) {
-            Some(NodeValue::MigrationStatus(value)) => Some(*value),
+            Some(NodeValue::MigrationStatus(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -36586,17 +37619,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_edit_info(&mut self, value: Option<EditInfo>) {
         self.put(
             NodeField::EditInfo,
-            value.map(|value| NodeValue::EditInfo(Box::new(value))),
+            value.map(|value| NodeValue::EditInfo(Arc::new(value))),
         );
     }
     pub fn take_edit_info(&mut self) -> Option<EditInfo> {
         match self.remove(NodeField::EditInfo) {
-            Some(NodeValue::EditInfo(value)) => Some(*value),
+            Some(NodeValue::EditInfo(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -36648,17 +37681,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_detached_symbol_id(&mut self, value: Option<SymbolId>) {
         self.put(
             NodeField::DetachedSymbolId,
-            value.map(|value| NodeValue::DetachedSymbolId(Box::new(value))),
+            value.map(|value| NodeValue::DetachedSymbolId(Arc::new(value))),
         );
     }
     pub fn take_detached_symbol_id(&mut self) -> Option<SymbolId> {
         match self.remove(NodeField::DetachedSymbolId) {
-            Some(NodeValue::DetachedSymbolId(value)) => Some(*value),
+            Some(NodeValue::DetachedSymbolId(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -36698,6 +37731,7 @@ impl NodeChange {
             Some(NodeValue::ReadingIndex(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn reading_index_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::ReadingIndex) {
@@ -36709,16 +37743,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_reading_index(&mut self, value: Option<String>) {
         self.put(
             NodeField::ReadingIndex,
-            value.map(|value| NodeValue::ReadingIndex(value)),
+            value.map(|value| NodeValue::ReadingIndex(Arc::new(value))),
         );
     }
     pub fn take_reading_index(&mut self) -> Option<String> {
         match self.remove(NodeField::ReadingIndex) {
-            Some(NodeValue::ReadingIndex(value)) => Some(value),
+            Some(NodeValue::ReadingIndex(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -36758,6 +37793,7 @@ impl NodeChange {
             Some(NodeValue::DeveloperRelatedLinks(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn developer_related_links_mut(
         &mut self,
@@ -36771,6 +37807,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_developer_related_links(
         &mut self,
@@ -36778,12 +37815,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::DeveloperRelatedLinks,
-            value.map(|value| NodeValue::DeveloperRelatedLinks(value)),
+            value.map(|value| NodeValue::DeveloperRelatedLinks(Arc::new(value))),
         );
     }
     pub fn take_developer_related_links(&mut self) -> Option<Vec<DeveloperRelatedLink>> {
         match self.remove(NodeField::DeveloperRelatedLinks) {
-            Some(NodeValue::DeveloperRelatedLinks(value)) => Some(value),
+            Some(NodeValue::DeveloperRelatedLinks(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36793,6 +37832,7 @@ impl NodeChange {
             Some(NodeValue::SlideActiveThemeLibKey(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn slide_active_theme_lib_key_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SlideActiveThemeLibKey) {
@@ -36804,16 +37844,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_slide_active_theme_lib_key(&mut self, value: Option<String>) {
         self.put(
             NodeField::SlideActiveThemeLibKey,
-            value.map(|value| NodeValue::SlideActiveThemeLibKey(value)),
+            value.map(|value| NodeValue::SlideActiveThemeLibKey(Arc::new(value))),
         );
     }
     pub fn take_slide_active_theme_lib_key(&mut self) -> Option<String> {
         match self.remove(NodeField::SlideActiveThemeLibKey) {
-            Some(NodeValue::SlideActiveThemeLibKey(value)) => Some(value),
+            Some(NodeValue::SlideActiveThemeLibKey(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -36835,17 +37878,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_edit_scope_info(&mut self, value: Option<EditScopeInfo>) {
         self.put(
             NodeField::EditScopeInfo,
-            value.map(|value| NodeValue::EditScopeInfo(Box::new(value))),
+            value.map(|value| NodeValue::EditScopeInfo(Arc::new(value))),
         );
     }
     pub fn take_edit_scope_info(&mut self) -> Option<EditScopeInfo> {
         match self.remove(NodeField::EditScopeInfo) {
-            Some(NodeValue::EditScopeInfo(value)) => Some(*value),
+            Some(NodeValue::EditScopeInfo(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -37020,17 +38063,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_derived_breakpoint_data(&mut self, value: Option<DerivedBreakpointData>) {
         self.put(
             NodeField::DerivedBreakpointData,
-            value.map(|value| NodeValue::DerivedBreakpointData(Box::new(value))),
+            value.map(|value| NodeValue::DerivedBreakpointData(Arc::new(value))),
         );
     }
     pub fn take_derived_breakpoint_data(&mut self) -> Option<DerivedBreakpointData> {
         match self.remove(NodeField::DerivedBreakpointData) {
-            Some(NodeValue::DerivedBreakpointData(value)) => Some(*value),
+            Some(NodeValue::DerivedBreakpointData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37235,17 +38280,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_responsive_set_settings(&mut self, value: Option<ResponsiveSetSettings>) {
         self.put(
             NodeField::ResponsiveSetSettings,
-            value.map(|value| NodeValue::ResponsiveSetSettings(Box::new(value))),
+            value.map(|value| NodeValue::ResponsiveSetSettings(Arc::new(value))),
         );
     }
     pub fn take_responsive_set_settings(&mut self) -> Option<ResponsiveSetSettings> {
         match self.remove(NodeField::ResponsiveSetSettings) {
-            Some(NodeValue::ResponsiveSetSettings(value)) => Some(*value),
+            Some(NodeValue::ResponsiveSetSettings(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37267,17 +38314,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_behaviors(&mut self, value: Option<NodeBehaviors>) {
         self.put(
             NodeField::Behaviors,
-            value.map(|value| NodeValue::Behaviors(Box::new(value))),
+            value.map(|value| NodeValue::Behaviors(Arc::new(value))),
         );
     }
     pub fn take_behaviors(&mut self) -> Option<NodeBehaviors> {
         match self.remove(NodeField::Behaviors) {
-            Some(NodeValue::Behaviors(value)) => Some(*value),
+            Some(NodeValue::Behaviors(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -37287,6 +38334,7 @@ impl NodeChange {
             Some(NodeValue::SourceCode(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn source_code_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SourceCode) {
@@ -37298,13 +38346,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_source_code(&mut self, value: Option<String>) {
-        self.put(NodeField::SourceCode, value.map(|value| NodeValue::SourceCode(value)));
+        self.put(
+            NodeField::SourceCode,
+            value.map(|value| NodeValue::SourceCode(Arc::new(value))),
+        );
     }
     pub fn take_source_code(&mut self) -> Option<String> {
         match self.remove(NodeField::SourceCode) {
-            Some(NodeValue::SourceCode(value)) => Some(value),
+            Some(NodeValue::SourceCode(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -37316,6 +38368,7 @@ impl NodeChange {
             Some(NodeValue::SourceCodeCollaborativeTextVersion(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn source_code_collaborative_text_version_mut(
         &mut self,
@@ -37329,6 +38382,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_source_code_collaborative_text_version(
         &mut self,
@@ -37336,14 +38390,19 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::SourceCodeCollaborativeTextVersion,
-            value.map(|value| NodeValue::SourceCodeCollaborativeTextVersion(value)),
+            value
+                .map(|value| NodeValue::SourceCodeCollaborativeTextVersion(
+                    Arc::new(value),
+                )),
         );
     }
     pub fn take_source_code_collaborative_text_version(
         &mut self,
     ) -> Option<Vec<CollaborativeTextOpID>> {
         match self.remove(NodeField::SourceCodeCollaborativeTextVersion) {
-            Some(NodeValue::SourceCodeCollaborativeTextVersion(value)) => Some(value),
+            Some(NodeValue::SourceCodeCollaborativeTextVersion(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37367,7 +38426,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_collaborative_source_code(
         &mut self,
@@ -37375,12 +38434,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::CollaborativeSourceCode,
-            value.map(|value| NodeValue::CollaborativeSourceCode(Box::new(value))),
+            value.map(|value| NodeValue::CollaborativeSourceCode(Arc::new(value))),
         );
     }
     pub fn take_collaborative_source_code(&mut self) -> Option<CollaborativePlainText> {
         match self.remove(NodeField::CollaborativeSourceCode) {
-            Some(NodeValue::CollaborativeSourceCode(value)) => Some(*value),
+            Some(NodeValue::CollaborativeSourceCode(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37402,17 +38463,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_belongs_to_code_library_id(&mut self, value: Option<CodeLibraryId>) {
         self.put(
             NodeField::BelongsToCodeLibraryId,
-            value.map(|value| NodeValue::BelongsToCodeLibraryId(Box::new(value))),
+            value.map(|value| NodeValue::BelongsToCodeLibraryId(Arc::new(value))),
         );
     }
     pub fn take_belongs_to_code_library_id(&mut self) -> Option<CodeLibraryId> {
         match self.remove(NodeField::BelongsToCodeLibraryId) {
-            Some(NodeValue::BelongsToCodeLibraryId(value)) => Some(*value),
+            Some(NodeValue::BelongsToCodeLibraryId(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37434,17 +38497,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_imported_code_files(&mut self, value: Option<ImportedCodeFiles>) {
         self.put(
             NodeField::ImportedCodeFiles,
-            value.map(|value| NodeValue::ImportedCodeFiles(Box::new(value))),
+            value.map(|value| NodeValue::ImportedCodeFiles(Arc::new(value))),
         );
     }
     pub fn take_imported_code_files(&mut self) -> Option<ImportedCodeFiles> {
         match self.remove(NodeField::ImportedCodeFiles) {
-            Some(NodeValue::ImportedCodeFiles(value)) => Some(*value),
+            Some(NodeValue::ImportedCodeFiles(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37466,17 +38531,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_code_file_canvas_node_id(&mut self, value: Option<CanvasNodeId>) {
         self.put(
             NodeField::CodeFileCanvasNodeId,
-            value.map(|value| NodeValue::CodeFileCanvasNodeId(Box::new(value))),
+            value.map(|value| NodeValue::CodeFileCanvasNodeId(Arc::new(value))),
         );
     }
     pub fn take_code_file_canvas_node_id(&mut self) -> Option<CanvasNodeId> {
         match self.remove(NodeField::CodeFileCanvasNodeId) {
-            Some(NodeValue::CodeFileCanvasNodeId(value)) => Some(*value),
+            Some(NodeValue::CodeFileCanvasNodeId(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37517,6 +38584,7 @@ impl NodeChange {
             Some(NodeValue::ComponentOrStateGroupKey(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn component_or_state_group_key_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::ComponentOrStateGroupKey) {
@@ -37528,16 +38596,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_component_or_state_group_key(&mut self, value: Option<String>) {
         self.put(
             NodeField::ComponentOrStateGroupKey,
-            value.map(|value| NodeValue::ComponentOrStateGroupKey(value)),
+            value.map(|value| NodeValue::ComponentOrStateGroupKey(Arc::new(value))),
         );
     }
     pub fn take_component_or_state_group_key(&mut self) -> Option<String> {
         match self.remove(NodeField::ComponentOrStateGroupKey) {
-            Some(NodeValue::ComponentOrStateGroupKey(value)) => Some(value),
+            Some(NodeValue::ComponentOrStateGroupKey(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37578,6 +38649,7 @@ impl NodeChange {
             Some(NodeValue::SourceCodeLibraryKey(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn source_code_library_key_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SourceCodeLibraryKey) {
@@ -37589,16 +38661,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_source_code_library_key(&mut self, value: Option<String>) {
         self.put(
             NodeField::SourceCodeLibraryKey,
-            value.map(|value| NodeValue::SourceCodeLibraryKey(value)),
+            value.map(|value| NodeValue::SourceCodeLibraryKey(Arc::new(value))),
         );
     }
     pub fn take_source_code_library_key(&mut self) -> Option<String> {
         match self.remove(NodeField::SourceCodeLibraryKey) {
-            Some(NodeValue::SourceCodeLibraryKey(value)) => Some(value),
+            Some(NodeValue::SourceCodeLibraryKey(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37608,6 +38683,7 @@ impl NodeChange {
             Some(NodeValue::SourceCodeLibraryKeys(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn source_code_library_keys_mut(&mut self) -> Option<&mut Vec<String>> {
         match self.find(NodeField::SourceCodeLibraryKeys) {
@@ -37619,16 +38695,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_source_code_library_keys(&mut self, value: Option<Vec<String>>) {
         self.put(
             NodeField::SourceCodeLibraryKeys,
-            value.map(|value| NodeValue::SourceCodeLibraryKeys(value)),
+            value.map(|value| NodeValue::SourceCodeLibraryKeys(Arc::new(value))),
         );
     }
     pub fn take_source_code_library_keys(&mut self) -> Option<Vec<String>> {
         match self.remove(NodeField::SourceCodeLibraryKeys) {
-            Some(NodeValue::SourceCodeLibraryKeys(value)) => Some(value),
+            Some(NodeValue::SourceCodeLibraryKeys(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37638,6 +38717,7 @@ impl NodeChange {
             Some(NodeValue::UsedMakeLibraries(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn used_make_libraries_mut(&mut self) -> Option<&mut Vec<UsedMakeLibrary>> {
         match self.find(NodeField::UsedMakeLibraries) {
@@ -37649,16 +38729,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_used_make_libraries(&mut self, value: Option<Vec<UsedMakeLibrary>>) {
         self.put(
             NodeField::UsedMakeLibraries,
-            value.map(|value| NodeValue::UsedMakeLibraries(value)),
+            value.map(|value| NodeValue::UsedMakeLibraries(Arc::new(value))),
         );
     }
     pub fn take_used_make_libraries(&mut self) -> Option<Vec<UsedMakeLibrary>> {
         match self.remove(NodeField::UsedMakeLibraries) {
-            Some(NodeValue::UsedMakeLibraries(value)) => Some(value),
+            Some(NodeValue::UsedMakeLibraries(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37668,6 +38751,7 @@ impl NodeChange {
             Some(NodeValue::AttachedCodeSources(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn attached_code_sources_mut(&mut self) -> Option<&mut Vec<CodeSource>> {
         match self.find(NodeField::AttachedCodeSources) {
@@ -37679,16 +38763,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_attached_code_sources(&mut self, value: Option<Vec<CodeSource>>) {
         self.put(
             NodeField::AttachedCodeSources,
-            value.map(|value| NodeValue::AttachedCodeSources(value)),
+            value.map(|value| NodeValue::AttachedCodeSources(Arc::new(value))),
         );
     }
     pub fn take_attached_code_sources(&mut self) -> Option<Vec<CodeSource>> {
         match self.remove(NodeField::AttachedCodeSources) {
-            Some(NodeValue::AttachedCodeSources(value)) => Some(value),
+            Some(NodeValue::AttachedCodeSources(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37698,6 +38785,7 @@ impl NodeChange {
             Some(NodeValue::MakeLibraryComponentId(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn make_library_component_id_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::MakeLibraryComponentId) {
@@ -37709,16 +38797,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_make_library_component_id(&mut self, value: Option<String>) {
         self.put(
             NodeField::MakeLibraryComponentId,
-            value.map(|value| NodeValue::MakeLibraryComponentId(value)),
+            value.map(|value| NodeValue::MakeLibraryComponentId(Arc::new(value))),
         );
     }
     pub fn take_make_library_component_id(&mut self) -> Option<String> {
         match self.remove(NodeField::MakeLibraryComponentId) {
-            Some(NodeValue::MakeLibraryComponentId(value)) => Some(value),
+            Some(NodeValue::MakeLibraryComponentId(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37804,17 +38895,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_code_preview_settings(&mut self, value: Option<PrototypeDevice>) {
         self.put(
             NodeField::CodePreviewSettings,
-            value.map(|value| NodeValue::CodePreviewSettings(Box::new(value))),
+            value.map(|value| NodeValue::CodePreviewSettings(Arc::new(value))),
         );
     }
     pub fn take_code_preview_settings(&mut self) -> Option<PrototypeDevice> {
         match self.remove(NodeField::CodePreviewSettings) {
-            Some(NodeValue::CodePreviewSettings(value)) => Some(*value),
+            Some(NodeValue::CodePreviewSettings(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37836,17 +38929,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_code_preview_state(&mut self, value: Option<CodePreviewState>) {
         self.put(
             NodeField::CodePreviewState,
-            value.map(|value| NodeValue::CodePreviewState(Box::new(value))),
+            value.map(|value| NodeValue::CodePreviewState(Arc::new(value))),
         );
     }
     pub fn take_code_preview_state(&mut self) -> Option<CodePreviewState> {
         match self.remove(NodeField::CodePreviewState) {
-            Some(NodeValue::CodePreviewState(value)) => Some(*value),
+            Some(NodeValue::CodePreviewState(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -37856,6 +38949,7 @@ impl NodeChange {
             Some(NodeValue::CodeExamples(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn code_examples_mut(&mut self) -> Option<&mut Vec<CodeExample>> {
         match self.find(NodeField::CodeExamples) {
@@ -37867,16 +38961,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_code_examples(&mut self, value: Option<Vec<CodeExample>>) {
         self.put(
             NodeField::CodeExamples,
-            value.map(|value| NodeValue::CodeExamples(value)),
+            value.map(|value| NodeValue::CodeExamples(Arc::new(value))),
         );
     }
     pub fn take_code_examples(&mut self) -> Option<Vec<CodeExample>> {
         match self.remove(NodeField::CodeExamples) {
-            Some(NodeValue::CodeExamples(value)) => Some(value),
+            Some(NodeValue::CodeExamples(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -37898,17 +38993,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_exported_from_code_file_id(&mut self, value: Option<CodeFileId>) {
         self.put(
             NodeField::ExportedFromCodeFileId,
-            value.map(|value| NodeValue::ExportedFromCodeFileId(Box::new(value))),
+            value.map(|value| NodeValue::ExportedFromCodeFileId(Arc::new(value))),
         );
     }
     pub fn take_exported_from_code_file_id(&mut self) -> Option<CodeFileId> {
         match self.remove(NodeField::ExportedFromCodeFileId) {
-            Some(NodeValue::ExportedFromCodeFileId(value)) => Some(*value),
+            Some(NodeValue::ExportedFromCodeFileId(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -37918,6 +39015,7 @@ impl NodeChange {
             Some(NodeValue::CodeExportName(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn code_export_name_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::CodeExportName) {
@@ -37929,16 +39027,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_code_export_name(&mut self, value: Option<String>) {
         self.put(
             NodeField::CodeExportName,
-            value.map(|value| NodeValue::CodeExportName(value)),
+            value.map(|value| NodeValue::CodeExportName(Arc::new(value))),
         );
     }
     pub fn take_code_export_name(&mut self) -> Option<String> {
         match self.remove(NodeField::CodeExportName) {
-            Some(NodeValue::CodeExportName(value)) => Some(value),
+            Some(NodeValue::CodeExportName(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -37948,6 +39047,7 @@ impl NodeChange {
             Some(NodeValue::CodeExportPath(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn code_export_path_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::CodeExportPath) {
@@ -37959,16 +39059,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_code_export_path(&mut self, value: Option<String>) {
         self.put(
             NodeField::CodeExportPath,
-            value.map(|value| NodeValue::CodeExportPath(value)),
+            value.map(|value| NodeValue::CodeExportPath(Arc::new(value))),
         );
     }
     pub fn take_code_export_path(&mut self) -> Option<String> {
         match self.remove(NodeField::CodeExportPath) {
-            Some(NodeValue::CodeExportPath(value)) => Some(value),
+            Some(NodeValue::CodeExportPath(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -37978,6 +39079,7 @@ impl NodeChange {
             Some(NodeValue::CodeComponentDescription(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn code_component_description_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::CodeComponentDescription) {
@@ -37989,16 +39091,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_code_component_description(&mut self, value: Option<String>) {
         self.put(
             NodeField::CodeComponentDescription,
-            value.map(|value| NodeValue::CodeComponentDescription(value)),
+            value.map(|value| NodeValue::CodeComponentDescription(Arc::new(value))),
         );
     }
     pub fn take_code_component_description(&mut self) -> Option<String> {
         match self.remove(NodeField::CodeComponentDescription) {
-            Some(NodeValue::CodeComponentDescription(value)) => Some(value),
+            Some(NodeValue::CodeComponentDescription(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -38020,17 +39125,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_backing_code_component_id(&mut self, value: Option<CodeComponentId>) {
         self.put(
             NodeField::BackingCodeComponentId,
-            value.map(|value| NodeValue::BackingCodeComponentId(Box::new(value))),
+            value.map(|value| NodeValue::BackingCodeComponentId(Arc::new(value))),
         );
     }
     pub fn take_backing_code_component_id(&mut self) -> Option<CodeComponentId> {
         match self.remove(NodeField::BackingCodeComponentId) {
-            Some(NodeValue::BackingCodeComponentId(value)) => Some(*value),
+            Some(NodeValue::BackingCodeComponentId(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -38101,6 +39208,7 @@ impl NodeChange {
             Some(NodeValue::ChatMessages(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn chat_messages_mut(&mut self) -> Option<&mut Vec<NodeChatMessage>> {
         match self.find(NodeField::ChatMessages) {
@@ -38112,16 +39220,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_chat_messages(&mut self, value: Option<Vec<NodeChatMessage>>) {
         self.put(
             NodeField::ChatMessages,
-            value.map(|value| NodeValue::ChatMessages(value)),
+            value.map(|value| NodeValue::ChatMessages(Arc::new(value))),
         );
     }
     pub fn take_chat_messages(&mut self) -> Option<Vec<NodeChatMessage>> {
         match self.remove(NodeField::ChatMessages) {
-            Some(NodeValue::ChatMessages(value)) => Some(value),
+            Some(NodeValue::ChatMessages(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38145,7 +39254,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_chat_compression_state(
         &mut self,
@@ -38153,12 +39262,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::ChatCompressionState,
-            value.map(|value| NodeValue::ChatCompressionState(Box::new(value))),
+            value.map(|value| NodeValue::ChatCompressionState(Arc::new(value))),
         );
     }
     pub fn take_chat_compression_state(&mut self) -> Option<NodeChatCompressionState> {
         match self.remove(NodeField::ChatCompressionState) {
-            Some(NodeValue::ChatCompressionState(value)) => Some(*value),
+            Some(NodeValue::ChatCompressionState(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -38180,17 +39291,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_ai_chat_thread(&mut self, value: Option<AIChatThread>) {
         self.put(
             NodeField::AiChatThread,
-            value.map(|value| NodeValue::AiChatThread(Box::new(value))),
+            value.map(|value| NodeValue::AiChatThread(Arc::new(value))),
         );
     }
     pub fn take_ai_chat_thread(&mut self) -> Option<AIChatThread> {
         match self.remove(NodeField::AiChatThread) {
-            Some(NodeValue::AiChatThread(value)) => Some(*value),
+            Some(NodeValue::AiChatThread(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38200,6 +39311,7 @@ impl NodeChange {
             Some(NodeValue::CodeChatMessagesKey(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn code_chat_messages_key_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::CodeChatMessagesKey) {
@@ -38211,16 +39323,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_code_chat_messages_key(&mut self, value: Option<String>) {
         self.put(
             NodeField::CodeChatMessagesKey,
-            value.map(|value| NodeValue::CodeChatMessagesKey(value)),
+            value.map(|value| NodeValue::CodeChatMessagesKey(Arc::new(value))),
         );
     }
     pub fn take_code_chat_messages_key(&mut self) -> Option<String> {
         match self.remove(NodeField::CodeChatMessagesKey) {
-            Some(NodeValue::CodeChatMessagesKey(value)) => Some(value),
+            Some(NodeValue::CodeChatMessagesKey(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -38242,17 +39357,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_code_snapshot(&mut self, value: Option<CodeSnapshot>) {
         self.put(
             NodeField::CodeSnapshot,
-            value.map(|value| NodeValue::CodeSnapshot(Box::new(value))),
+            value.map(|value| NodeValue::CodeSnapshot(Arc::new(value))),
         );
     }
     pub fn take_code_snapshot(&mut self) -> Option<CodeSnapshot> {
         match self.remove(NodeField::CodeSnapshot) {
-            Some(NodeValue::CodeSnapshot(value)) => Some(*value),
+            Some(NodeValue::CodeSnapshot(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38274,17 +39389,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_code_snapshot_layers(&mut self, value: Option<CodeSnapshotLayers>) {
         self.put(
             NodeField::CodeSnapshotLayers,
-            value.map(|value| NodeValue::CodeSnapshotLayers(Box::new(value))),
+            value.map(|value| NodeValue::CodeSnapshotLayers(Arc::new(value))),
         );
     }
     pub fn take_code_snapshot_layers(&mut self) -> Option<CodeSnapshotLayers> {
         match self.remove(NodeField::CodeSnapshotLayers) {
-            Some(NodeValue::CodeSnapshotLayers(value)) => Some(*value),
+            Some(NodeValue::CodeSnapshotLayers(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -38294,6 +39411,7 @@ impl NodeChange {
             Some(NodeValue::NativeCodeSlotId(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn native_code_slot_id_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::NativeCodeSlotId) {
@@ -38305,16 +39423,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_native_code_slot_id(&mut self, value: Option<String>) {
         self.put(
             NodeField::NativeCodeSlotId,
-            value.map(|value| NodeValue::NativeCodeSlotId(value)),
+            value.map(|value| NodeValue::NativeCodeSlotId(Arc::new(value))),
         );
     }
     pub fn take_native_code_slot_id(&mut self) -> Option<String> {
         match self.remove(NodeField::NativeCodeSlotId) {
-            Some(NodeValue::NativeCodeSlotId(value)) => Some(value),
+            Some(NodeValue::NativeCodeSlotId(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38491,17 +39610,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_code_created_from_design_node_id(&mut self, value: Option<CanvasNodeId>) {
         self.put(
             NodeField::CodeCreatedFromDesignNodeId,
-            value.map(|value| NodeValue::CodeCreatedFromDesignNodeId(Box::new(value))),
+            value.map(|value| NodeValue::CodeCreatedFromDesignNodeId(Arc::new(value))),
         );
     }
     pub fn take_code_created_from_design_node_id(&mut self) -> Option<CanvasNodeId> {
         match self.remove(NodeField::CodeCreatedFromDesignNodeId) {
-            Some(NodeValue::CodeCreatedFromDesignNodeId(value)) => Some(*value),
+            Some(NodeValue::CodeCreatedFromDesignNodeId(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -38523,17 +39644,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_image_imports(&mut self, value: Option<ImageImportMap>) {
         self.put(
             NodeField::ImageImports,
-            value.map(|value| NodeValue::ImageImports(Box::new(value))),
+            value.map(|value| NodeValue::ImageImports(Arc::new(value))),
         );
     }
     pub fn take_image_imports(&mut self) -> Option<ImageImportMap> {
         match self.remove(NodeField::ImageImports) {
-            Some(NodeValue::ImageImports(value)) => Some(*value),
+            Some(NodeValue::ImageImports(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38573,6 +39694,7 @@ impl NodeChange {
             Some(NodeValue::CodeFilePath(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn code_file_path_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::CodeFilePath) {
@@ -38584,16 +39706,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_code_file_path(&mut self, value: Option<String>) {
         self.put(
             NodeField::CodeFilePath,
-            value.map(|value| NodeValue::CodeFilePath(value)),
+            value.map(|value| NodeValue::CodeFilePath(Arc::new(value))),
         );
     }
     pub fn take_code_file_path(&mut self) -> Option<String> {
         match self.remove(NodeField::CodeFilePath) {
-            Some(NodeValue::CodeFilePath(value)) => Some(value),
+            Some(NodeValue::CodeFilePath(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38615,17 +39738,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_code_behavior_data(&mut self, value: Option<CodeBehaviorData>) {
         self.put(
             NodeField::CodeBehaviorData,
-            value.map(|value| NodeValue::CodeBehaviorData(Box::new(value))),
+            value.map(|value| NodeValue::CodeBehaviorData(Arc::new(value))),
         );
     }
     pub fn take_code_behavior_data(&mut self) -> Option<CodeBehaviorData> {
         match self.remove(NodeField::CodeBehaviorData) {
-            Some(NodeValue::CodeBehaviorData(value)) => Some(*value),
+            Some(NodeValue::CodeBehaviorData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38709,17 +39832,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_code_embed_info(&mut self, value: Option<CodeEmbedInfo>) {
         self.put(
             NodeField::CodeEmbedInfo,
-            value.map(|value| NodeValue::CodeEmbedInfo(Box::new(value))),
+            value.map(|value| NodeValue::CodeEmbedInfo(Arc::new(value))),
         );
     }
     pub fn take_code_embed_info(&mut self) -> Option<CodeEmbedInfo> {
         match self.remove(NodeField::CodeEmbedInfo) {
-            Some(NodeValue::CodeEmbedInfo(value)) => Some(*value),
+            Some(NodeValue::CodeEmbedInfo(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38772,17 +39895,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_code_source_info(&mut self, value: Option<CodeSourceInfo>) {
         self.put(
             NodeField::CodeSourceInfo,
-            value.map(|value| NodeValue::CodeSourceInfo(Box::new(value))),
+            value.map(|value| NodeValue::CodeSourceInfo(Arc::new(value))),
         );
     }
     pub fn take_code_source_info(&mut self) -> Option<CodeSourceInfo> {
         match self.remove(NodeField::CodeSourceInfo) {
-            Some(NodeValue::CodeSourceInfo(value)) => Some(*value),
+            Some(NodeValue::CodeSourceInfo(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38792,6 +39915,7 @@ impl NodeChange {
             Some(NodeValue::MimeType(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn mime_type_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::MimeType) {
@@ -38803,13 +39927,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_mime_type(&mut self, value: Option<String>) {
-        self.put(NodeField::MimeType, value.map(|value| NodeValue::MimeType(value)));
+        self.put(
+            NodeField::MimeType,
+            value.map(|value| NodeValue::MimeType(Arc::new(value))),
+        );
     }
     pub fn take_mime_type(&mut self) -> Option<String> {
         match self.remove(NodeField::MimeType) {
-            Some(NodeValue::MimeType(value)) => Some(value),
+            Some(NodeValue::MimeType(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38819,6 +39947,7 @@ impl NodeChange {
             Some(NodeValue::BlobRef(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn blob_ref_mut(&mut self) -> Option<&mut serde_bytes::ByteBuf> {
         match self.find(NodeField::BlobRef) {
@@ -38830,13 +39959,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_blob_ref(&mut self, value: Option<serde_bytes::ByteBuf>) {
-        self.put(NodeField::BlobRef, value.map(|value| NodeValue::BlobRef(value)));
+        self.put(
+            NodeField::BlobRef,
+            value.map(|value| NodeValue::BlobRef(Arc::new(value))),
+        );
     }
     pub fn take_blob_ref(&mut self) -> Option<serde_bytes::ByteBuf> {
         match self.remove(NodeField::BlobRef) {
-            Some(NodeValue::BlobRef(value)) => Some(value),
+            Some(NodeValue::BlobRef(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38858,17 +39991,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_cms_selector(&mut self, value: Option<CMSSelector>) {
         self.put(
             NodeField::CmsSelector,
-            value.map(|value| NodeValue::CmsSelector(Box::new(value))),
+            value.map(|value| NodeValue::CmsSelector(Arc::new(value))),
         );
     }
     pub fn take_cms_selector(&mut self) -> Option<CMSSelector> {
         match self.remove(NodeField::CmsSelector) {
-            Some(NodeValue::CmsSelector(value)) => Some(*value),
+            Some(NodeValue::CmsSelector(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38890,17 +40023,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_cms_consumption_map(&mut self, value: Option<CMSConsumptionMap>) {
         self.put(
             NodeField::CmsConsumptionMap,
-            value.map(|value| NodeValue::CmsConsumptionMap(Box::new(value))),
+            value.map(|value| NodeValue::CmsConsumptionMap(Arc::new(value))),
         );
     }
     pub fn take_cms_consumption_map(&mut self) -> Option<CMSConsumptionMap> {
         match self.remove(NodeField::CmsConsumptionMap) {
-            Some(NodeValue::CmsConsumptionMap(value)) => Some(*value),
+            Some(NodeValue::CmsConsumptionMap(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -38922,17 +40057,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_cms_rich_text_style_map(&mut self, value: Option<CMSRichTextStyleMap>) {
         self.put(
             NodeField::CmsRichTextStyleMap,
-            value.map(|value| NodeValue::CmsRichTextStyleMap(Box::new(value))),
+            value.map(|value| NodeValue::CmsRichTextStyleMap(Arc::new(value))),
         );
     }
     pub fn take_cms_rich_text_style_map(&mut self) -> Option<CMSRichTextStyleMap> {
         match self.remove(NodeField::CmsRichTextStyleMap) {
-            Some(NodeValue::CmsRichTextStyleMap(value)) => Some(*value),
+            Some(NodeValue::CmsRichTextStyleMap(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -38954,17 +40091,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_repeater_symbol_id(&mut self, value: Option<SymbolId>) {
         self.put(
             NodeField::RepeaterSymbolId,
-            value.map(|value| NodeValue::RepeaterSymbolId(Box::new(value))),
+            value.map(|value| NodeValue::RepeaterSymbolId(Arc::new(value))),
         );
     }
     pub fn take_repeater_symbol_id(&mut self) -> Option<SymbolId> {
         match self.remove(NodeField::RepeaterSymbolId) {
-            Some(NodeValue::RepeaterSymbolId(value)) => Some(*value),
+            Some(NodeValue::RepeaterSymbolId(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -38988,7 +40125,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_repeater_cms_override_data(
         &mut self,
@@ -38996,14 +40133,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::RepeaterCmsOverrideData,
-            value.map(|value| NodeValue::RepeaterCmsOverrideData(Box::new(value))),
+            value.map(|value| NodeValue::RepeaterCmsOverrideData(Arc::new(value))),
         );
     }
     pub fn take_repeater_cms_override_data(
         &mut self,
     ) -> Option<RepeaterCmsOverrideData> {
         match self.remove(NodeField::RepeaterCmsOverrideData) {
-            Some(NodeValue::RepeaterCmsOverrideData(value)) => Some(*value),
+            Some(NodeValue::RepeaterCmsOverrideData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -39027,7 +40166,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_repeater_symbol_override_data(
         &mut self,
@@ -39035,14 +40174,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::RepeaterSymbolOverrideData,
-            value.map(|value| NodeValue::RepeaterSymbolOverrideData(Box::new(value))),
+            value.map(|value| NodeValue::RepeaterSymbolOverrideData(Arc::new(value))),
         );
     }
     pub fn take_repeater_symbol_override_data(
         &mut self,
     ) -> Option<RepeaterSymbolOverrideData> {
         match self.remove(NodeField::RepeaterSymbolOverrideData) {
-            Some(NodeValue::RepeaterSymbolOverrideData(value)) => Some(*value),
+            Some(NodeValue::RepeaterSymbolOverrideData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -39064,17 +40205,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_repeater_override_data(&mut self, value: Option<RepeaterOverrideData>) {
         self.put(
             NodeField::RepeaterOverrideData,
-            value.map(|value| NodeValue::RepeaterOverrideData(Box::new(value))),
+            value.map(|value| NodeValue::RepeaterOverrideData(Arc::new(value))),
         );
     }
     pub fn take_repeater_override_data(&mut self) -> Option<RepeaterOverrideData> {
         match self.remove(NodeField::RepeaterOverrideData) {
-            Some(NodeValue::RepeaterOverrideData(value)) => Some(*value),
+            Some(NodeValue::RepeaterOverrideData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -39084,6 +40227,7 @@ impl NodeChange {
             Some(NodeValue::AiEditedNodeChangeFieldNumbers(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn ai_edited_node_change_field_numbers_mut(&mut self) -> Option<&mut Vec<u32>> {
         match self.find(NodeField::AiEditedNodeChangeFieldNumbers) {
@@ -39095,16 +40239,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_ai_edited_node_change_field_numbers(&mut self, value: Option<Vec<u32>>) {
         self.put(
             NodeField::AiEditedNodeChangeFieldNumbers,
-            value.map(|value| NodeValue::AiEditedNodeChangeFieldNumbers(value)),
+            value.map(|value| NodeValue::AiEditedNodeChangeFieldNumbers(Arc::new(value))),
         );
     }
     pub fn take_ai_edited_node_change_field_numbers(&mut self) -> Option<Vec<u32>> {
         match self.remove(NodeField::AiEditedNodeChangeFieldNumbers) {
-            Some(NodeValue::AiEditedNodeChangeFieldNumbers(value)) => Some(value),
+            Some(NodeValue::AiEditedNodeChangeFieldNumbers(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -39114,6 +40261,7 @@ impl NodeChange {
             Some(NodeValue::AiEditScopeLabel(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn ai_edit_scope_label_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::AiEditScopeLabel) {
@@ -39125,16 +40273,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_ai_edit_scope_label(&mut self, value: Option<String>) {
         self.put(
             NodeField::AiEditScopeLabel,
-            value.map(|value| NodeValue::AiEditScopeLabel(value)),
+            value.map(|value| NodeValue::AiEditScopeLabel(Arc::new(value))),
         );
     }
     pub fn take_ai_edit_scope_label(&mut self) -> Option<String> {
         match self.remove(NodeField::AiEditScopeLabel) {
-            Some(NodeValue::AiEditScopeLabel(value)) => Some(value),
+            Some(NodeValue::AiEditScopeLabel(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39156,17 +40305,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_first_draft_data(&mut self, value: Option<FirstDraftData>) {
         self.put(
             NodeField::FirstDraftData,
-            value.map(|value| NodeValue::FirstDraftData(Box::new(value))),
+            value.map(|value| NodeValue::FirstDraftData(Arc::new(value))),
         );
     }
     pub fn take_first_draft_data(&mut self) -> Option<FirstDraftData> {
         match self.remove(NodeField::FirstDraftData) {
-            Some(NodeValue::FirstDraftData(value)) => Some(*value),
+            Some(NodeValue::FirstDraftData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39190,7 +40339,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_first_draft_kit_element_data(
         &mut self,
@@ -39198,14 +40347,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::FirstDraftKitElementData,
-            value.map(|value| NodeValue::FirstDraftKitElementData(Box::new(value))),
+            value.map(|value| NodeValue::FirstDraftKitElementData(Arc::new(value))),
         );
     }
     pub fn take_first_draft_kit_element_data(
         &mut self,
     ) -> Option<FirstDraftKitElementData> {
         match self.remove(NodeField::FirstDraftKitElementData) {
-            Some(NodeValue::FirstDraftKitElementData(value)) => Some(*value),
+            Some(NodeValue::FirstDraftKitElementData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -39227,17 +40378,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_cooper_revert_data(&mut self, value: Option<CooperRevertData>) {
         self.put(
             NodeField::CooperRevertData,
-            value.map(|value| NodeValue::CooperRevertData(Box::new(value))),
+            value.map(|value| NodeValue::CooperRevertData(Arc::new(value))),
         );
     }
     pub fn take_cooper_revert_data(&mut self) -> Option<CooperRevertData> {
         match self.remove(NodeField::CooperRevertData) {
-            Some(NodeValue::CooperRevertData(value)) => Some(*value),
+            Some(NodeValue::CooperRevertData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39259,17 +40410,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_cooper_template_data(&mut self, value: Option<CooperTemplateData>) {
         self.put(
             NodeField::CooperTemplateData,
-            value.map(|value| NodeValue::CooperTemplateData(Box::new(value))),
+            value.map(|value| NodeValue::CooperTemplateData(Arc::new(value))),
         );
     }
     pub fn take_cooper_template_data(&mut self) -> Option<CooperTemplateData> {
         match self.remove(NodeField::CooperTemplateData) {
-            Some(NodeValue::CooperTemplateData(value)) => Some(*value),
+            Some(NodeValue::CooperTemplateData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -39291,17 +40444,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_buzz_approval_requests(&mut self, value: Option<BuzzApprovalRequests>) {
         self.put(
             NodeField::BuzzApprovalRequests,
-            value.map(|value| NodeValue::BuzzApprovalRequests(Box::new(value))),
+            value.map(|value| NodeValue::BuzzApprovalRequests(Arc::new(value))),
         );
     }
     pub fn take_buzz_approval_requests(&mut self) -> Option<BuzzApprovalRequests> {
         match self.remove(NodeField::BuzzApprovalRequests) {
-            Some(NodeValue::BuzzApprovalRequests(value)) => Some(*value),
+            Some(NodeValue::BuzzApprovalRequests(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -39325,7 +40480,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_buzz_approval_node_status_info(
         &mut self,
@@ -39333,14 +40488,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::BuzzApprovalNodeStatusInfo,
-            value.map(|value| NodeValue::BuzzApprovalNodeStatusInfo(Box::new(value))),
+            value.map(|value| NodeValue::BuzzApprovalNodeStatusInfo(Arc::new(value))),
         );
     }
     pub fn take_buzz_approval_node_status_info(
         &mut self,
     ) -> Option<BuzzApprovalNodeStatusInfo> {
         match self.remove(NodeField::BuzzApprovalNodeStatusInfo) {
-            Some(NodeValue::BuzzApprovalNodeStatusInfo(value)) => Some(*value),
+            Some(NodeValue::BuzzApprovalNodeStatusInfo(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -39362,17 +40519,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_hub_file_attribution(&mut self, value: Option<HubFileAttribution>) {
         self.put(
             NodeField::HubFileAttribution,
-            value.map(|value| NodeValue::HubFileAttribution(Box::new(value))),
+            value.map(|value| NodeValue::HubFileAttribution(Arc::new(value))),
         );
     }
     pub fn take_hub_file_attribution(&mut self) -> Option<HubFileAttribution> {
         match self.remove(NodeField::HubFileAttribution) {
-            Some(NodeValue::HubFileAttribution(value)) => Some(*value),
+            Some(NodeValue::HubFileAttribution(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -39394,17 +40553,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_managed_string_data(&mut self, value: Option<ManagedStringData>) {
         self.put(
             NodeField::ManagedStringData,
-            value.map(|value| NodeValue::ManagedStringData(Box::new(value))),
+            value.map(|value| NodeValue::ManagedStringData(Arc::new(value))),
         );
     }
     pub fn take_managed_string_data(&mut self) -> Option<ManagedStringData> {
         match self.remove(NodeField::ManagedStringData) {
-            Some(NodeValue::ManagedStringData(value)) => Some(*value),
+            Some(NodeValue::ManagedStringData(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -39426,17 +40587,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_thumbnail_info(&mut self, value: Option<ThumbnailInfo>) {
         self.put(
             NodeField::ThumbnailInfo,
-            value.map(|value| NodeValue::ThumbnailInfo(Box::new(value))),
+            value.map(|value| NodeValue::ThumbnailInfo(Arc::new(value))),
         );
     }
     pub fn take_thumbnail_info(&mut self) -> Option<ThumbnailInfo> {
         match self.remove(NodeField::ThumbnailInfo) {
-            Some(NodeValue::ThumbnailInfo(value)) => Some(*value),
+            Some(NodeValue::ThumbnailInfo(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39458,17 +40619,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_ai_canvas_prompt(&mut self, value: Option<AiCanvasPrompt>) {
         self.put(
             NodeField::AiCanvasPrompt,
-            value.map(|value| NodeValue::AiCanvasPrompt(Box::new(value))),
+            value.map(|value| NodeValue::AiCanvasPrompt(Arc::new(value))),
         );
     }
     pub fn take_ai_canvas_prompt(&mut self) -> Option<AiCanvasPrompt> {
         match self.remove(NodeField::AiCanvasPrompt) {
-            Some(NodeValue::AiCanvasPrompt(value)) => Some(*value),
+            Some(NodeValue::AiCanvasPrompt(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39490,17 +40651,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_backing_node_id(&mut self, value: Option<CanvasNodeId>) {
         self.put(
             NodeField::BackingNodeId,
-            value.map(|value| NodeValue::BackingNodeId(Box::new(value))),
+            value.map(|value| NodeValue::BackingNodeId(Arc::new(value))),
         );
     }
     pub fn take_backing_node_id(&mut self) -> Option<CanvasNodeId> {
         match self.remove(NodeField::BackingNodeId) {
-            Some(NodeValue::BackingNodeId(value)) => Some(*value),
+            Some(NodeValue::BackingNodeId(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39510,6 +40671,7 @@ impl NodeChange {
             Some(NodeValue::PageStatus(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn page_status_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::PageStatus) {
@@ -39521,13 +40683,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_page_status(&mut self, value: Option<String>) {
-        self.put(NodeField::PageStatus, value.map(|value| NodeValue::PageStatus(value)));
+        self.put(
+            NodeField::PageStatus,
+            value.map(|value| NodeValue::PageStatus(Arc::new(value))),
+        );
     }
     pub fn take_page_status(&mut self) -> Option<String> {
         match self.remove(NodeField::PageStatus) {
-            Some(NodeValue::PageStatus(value)) => Some(value),
+            Some(NodeValue::PageStatus(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39549,17 +40715,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_motion_transform(&mut self, value: Option<TRSSTransform2D>) {
         self.put(
             NodeField::MotionTransform,
-            value.map(|value| NodeValue::MotionTransform(Box::new(value))),
+            value.map(|value| NodeValue::MotionTransform(Arc::new(value))),
         );
     }
     pub fn take_motion_transform(&mut self) -> Option<TRSSTransform2D> {
         match self.remove(NodeField::MotionTransform) {
-            Some(NodeValue::MotionTransform(value)) => Some(*value),
+            Some(NodeValue::MotionTransform(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39614,7 +40780,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_text_element_delay_behaviour(
         &mut self,
@@ -39622,14 +40788,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::TextElementDelayBehaviour,
-            value.map(|value| NodeValue::TextElementDelayBehaviour(Box::new(value))),
+            value.map(|value| NodeValue::TextElementDelayBehaviour(Arc::new(value))),
         );
     }
     pub fn take_text_element_delay_behaviour(
         &mut self,
     ) -> Option<TextElementDelayBehaviour> {
         match self.remove(NodeField::TextElementDelayBehaviour) {
-            Some(NodeValue::TextElementDelayBehaviour(value)) => Some(*value),
+            Some(NodeValue::TextElementDelayBehaviour(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -39682,17 +40850,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_keyframe_value(&mut self, value: Option<KeyframeValueData>) {
         self.put(
             NodeField::KeyframeValue,
-            value.map(|value| NodeValue::KeyframeValue(Box::new(value))),
+            value.map(|value| NodeValue::KeyframeValue(Arc::new(value))),
         );
     }
     pub fn take_keyframe_value(&mut self) -> Option<KeyframeValueData> {
         match self.remove(NodeField::KeyframeValue) {
-            Some(NodeValue::KeyframeValue(value)) => Some(*value),
+            Some(NodeValue::KeyframeValue(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39714,17 +40882,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_keyframe_value_ref(&mut self, value: Option<VariableData>) {
         self.put(
             NodeField::KeyframeValueRef,
-            value.map(|value| NodeValue::KeyframeValueRef(Box::new(value))),
+            value.map(|value| NodeValue::KeyframeValueRef(Arc::new(value))),
         );
     }
     pub fn take_keyframe_value_ref(&mut self) -> Option<VariableData> {
         match self.remove(NodeField::KeyframeValueRef) {
-            Some(NodeValue::KeyframeValueRef(value)) => Some(*value),
+            Some(NodeValue::KeyframeValueRef(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39776,17 +40944,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_bezier_handles(&mut self, value: Option<BezierHandles>) {
         self.put(
             NodeField::BezierHandles,
-            value.map(|value| NodeValue::BezierHandles(Box::new(value))),
+            value.map(|value| NodeValue::BezierHandles(Arc::new(value))),
         );
     }
     pub fn take_bezier_handles(&mut self) -> Option<BezierHandles> {
         match self.remove(NodeField::BezierHandles) {
-            Some(NodeValue::BezierHandles(value)) => Some(*value),
+            Some(NodeValue::BezierHandles(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39808,17 +40976,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_easing_data(&mut self, value: Option<EasingData>) {
         self.put(
             NodeField::EasingData,
-            value.map(|value| NodeValue::EasingData(Box::new(value))),
+            value.map(|value| NodeValue::EasingData(Arc::new(value))),
         );
     }
     pub fn take_easing_data(&mut self) -> Option<EasingData> {
         match self.remove(NodeField::EasingData) {
-            Some(NodeValue::EasingData(value)) => Some(*value),
+            Some(NodeValue::EasingData(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -39840,17 +41008,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_motion_path_bezier_handles(&mut self, value: Option<BezierHandles>) {
         self.put(
             NodeField::MotionPathBezierHandles,
-            value.map(|value| NodeValue::MotionPathBezierHandles(Box::new(value))),
+            value.map(|value| NodeValue::MotionPathBezierHandles(Arc::new(value))),
         );
     }
     pub fn take_motion_path_bezier_handles(&mut self) -> Option<BezierHandles> {
         match self.remove(NodeField::MotionPathBezierHandles) {
-            Some(NodeValue::MotionPathBezierHandles(value)) => Some(*value),
+            Some(NodeValue::MotionPathBezierHandles(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40118,17 +41288,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_timeline_keyframe_snapping_fps(&mut self, value: Option<FrameRate>) {
         self.put(
             NodeField::TimelineKeyframeSnappingFps,
-            value.map(|value| NodeValue::TimelineKeyframeSnappingFps(Box::new(value))),
+            value.map(|value| NodeValue::TimelineKeyframeSnappingFps(Arc::new(value))),
         );
     }
     pub fn take_timeline_keyframe_snapping_fps(&mut self) -> Option<FrameRate> {
         match self.remove(NodeField::TimelineKeyframeSnappingFps) {
-            Some(NodeValue::TimelineKeyframeSnappingFps(value)) => Some(*value),
+            Some(NodeValue::TimelineKeyframeSnappingFps(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40273,17 +41445,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_timeline_definitions(&mut self, value: Option<TimelineDefinitionsMap>) {
         self.put(
             NodeField::TimelineDefinitions,
-            value.map(|value| NodeValue::TimelineDefinitions(Box::new(value))),
+            value.map(|value| NodeValue::TimelineDefinitions(Arc::new(value))),
         );
     }
     pub fn take_timeline_definitions(&mut self) -> Option<TimelineDefinitionsMap> {
         match self.remove(NodeField::TimelineDefinitions) {
-            Some(NodeValue::TimelineDefinitions(value)) => Some(*value),
+            Some(NodeValue::TimelineDefinitions(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40305,17 +41479,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_timeline_assignments(&mut self, value: Option<TimelineAssignmentsMap>) {
         self.put(
             NodeField::TimelineAssignments,
-            value.map(|value| NodeValue::TimelineAssignments(Box::new(value))),
+            value.map(|value| NodeValue::TimelineAssignments(Arc::new(value))),
         );
     }
     pub fn take_timeline_assignments(&mut self) -> Option<TimelineAssignmentsMap> {
         match self.remove(NodeField::TimelineAssignments) {
-            Some(NodeValue::TimelineAssignments(value)) => Some(*value),
+            Some(NodeValue::TimelineAssignments(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40337,17 +41513,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_animation_presets(&mut self, value: Option<AnimationPresets>) {
         self.put(
             NodeField::AnimationPresets,
-            value.map(|value| NodeValue::AnimationPresets(Box::new(value))),
+            value.map(|value| NodeValue::AnimationPresets(Arc::new(value))),
         );
     }
     pub fn take_animation_presets(&mut self) -> Option<AnimationPresets> {
         match self.remove(NodeField::AnimationPresets) {
-            Some(NodeValue::AnimationPresets(value)) => Some(*value),
+            Some(NodeValue::AnimationPresets(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -40357,6 +41533,7 @@ impl NodeChange {
             Some(NodeValue::StyleIdsForAnimation(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn style_ids_for_animation_mut(
         &mut self,
@@ -40370,6 +41547,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_style_ids_for_animation(
         &mut self,
@@ -40377,12 +41555,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::StyleIdsForAnimation,
-            value.map(|value| NodeValue::StyleIdsForAnimation(value)),
+            value.map(|value| NodeValue::StyleIdsForAnimation(Arc::new(value))),
         );
     }
     pub fn take_style_ids_for_animation(&mut self) -> Option<Vec<StyleIdForAnimation>> {
         match self.remove(NodeField::StyleIdsForAnimation) {
-            Some(NodeValue::StyleIdsForAnimation(value)) => Some(value),
+            Some(NodeValue::StyleIdsForAnimation(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40404,17 +41584,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_backing_animation_preset_id(&mut self, value: Option<AnimationPresetId>) {
         self.put(
             NodeField::BackingAnimationPresetId,
-            value.map(|value| NodeValue::BackingAnimationPresetId(Box::new(value))),
+            value.map(|value| NodeValue::BackingAnimationPresetId(Arc::new(value))),
         );
     }
     pub fn take_backing_animation_preset_id(&mut self) -> Option<AnimationPresetId> {
         match self.remove(NodeField::BackingAnimationPresetId) {
-            Some(NodeValue::BackingAnimationPresetId(value)) => Some(*value),
+            Some(NodeValue::BackingAnimationPresetId(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40436,14 +41618,14 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_tools(&mut self, value: Option<Tools>) {
-        self.put(NodeField::Tools, value.map(|value| NodeValue::Tools(Box::new(value))));
+        self.put(NodeField::Tools, value.map(|value| NodeValue::Tools(Arc::new(value))));
     }
     pub fn take_tools(&mut self) -> Option<Tools> {
         match self.remove(NodeField::Tools) {
-            Some(NodeValue::Tools(value)) => Some(*value),
+            Some(NodeValue::Tools(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -40465,17 +41647,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_custom_effects(&mut self, value: Option<CustomEffects>) {
         self.put(
             NodeField::CustomEffects,
-            value.map(|value| NodeValue::CustomEffects(Box::new(value))),
+            value.map(|value| NodeValue::CustomEffects(Arc::new(value))),
         );
     }
     pub fn take_custom_effects(&mut self) -> Option<CustomEffects> {
         match self.remove(NodeField::CustomEffects) {
-            Some(NodeValue::CustomEffects(value)) => Some(*value),
+            Some(NodeValue::CustomEffects(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -40497,17 +41679,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_transition_overrides(&mut self, value: Option<TransitionOverrideData>) {
         self.put(
             NodeField::TransitionOverrides,
-            value.map(|value| NodeValue::TransitionOverrides(Box::new(value))),
+            value.map(|value| NodeValue::TransitionOverrides(Arc::new(value))),
         );
     }
     pub fn take_transition_overrides(&mut self) -> Option<TransitionOverrideData> {
         match self.remove(NodeField::TransitionOverrides) {
-            Some(NodeValue::TransitionOverrides(value)) => Some(*value),
+            Some(NodeValue::TransitionOverrides(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40560,17 +41744,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_source_control_config(&mut self, value: Option<SourceControlConfig>) {
         self.put(
             NodeField::SourceControlConfig,
-            value.map(|value| NodeValue::SourceControlConfig(Box::new(value))),
+            value.map(|value| NodeValue::SourceControlConfig(Arc::new(value))),
         );
     }
     pub fn take_source_control_config(&mut self) -> Option<SourceControlConfig> {
         match self.remove(NodeField::SourceControlConfig) {
-            Some(NodeValue::SourceControlConfig(value)) => Some(*value),
+            Some(NodeValue::SourceControlConfig(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40652,17 +41838,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_spec_block_content(&mut self, value: Option<CollaborativePlainText>) {
         self.put(
             NodeField::SpecBlockContent,
-            value.map(|value| NodeValue::SpecBlockContent(Box::new(value))),
+            value.map(|value| NodeValue::SpecBlockContent(Arc::new(value))),
         );
     }
     pub fn take_spec_block_content(&mut self) -> Option<CollaborativePlainText> {
         match self.remove(NodeField::SpecBlockContent) {
-            Some(NodeValue::SpecBlockContent(value)) => Some(*value),
+            Some(NodeValue::SpecBlockContent(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -40672,6 +41858,7 @@ impl NodeChange {
             Some(NodeValue::SpecCodeBlockLanguage(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn spec_code_block_language_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SpecCodeBlockLanguage) {
@@ -40683,16 +41870,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_spec_code_block_language(&mut self, value: Option<String>) {
         self.put(
             NodeField::SpecCodeBlockLanguage,
-            value.map(|value| NodeValue::SpecCodeBlockLanguage(value)),
+            value.map(|value| NodeValue::SpecCodeBlockLanguage(Arc::new(value))),
         );
     }
     pub fn take_spec_code_block_language(&mut self) -> Option<String> {
         match self.remove(NodeField::SpecCodeBlockLanguage) {
-            Some(NodeValue::SpecCodeBlockLanguage(value)) => Some(value),
+            Some(NodeValue::SpecCodeBlockLanguage(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40702,6 +41892,7 @@ impl NodeChange {
             Some(NodeValue::SpecBlockTableAlignment(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn spec_block_table_alignment_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SpecBlockTableAlignment) {
@@ -40713,16 +41904,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_spec_block_table_alignment(&mut self, value: Option<String>) {
         self.put(
             NodeField::SpecBlockTableAlignment,
-            value.map(|value| NodeValue::SpecBlockTableAlignment(value)),
+            value.map(|value| NodeValue::SpecBlockTableAlignment(Arc::new(value))),
         );
     }
     pub fn take_spec_block_table_alignment(&mut self) -> Option<String> {
         match self.remove(NodeField::SpecBlockTableAlignment) {
-            Some(NodeValue::SpecBlockTableAlignment(value)) => Some(value),
+            Some(NodeValue::SpecBlockTableAlignment(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40825,6 +42019,7 @@ impl NodeChange {
             Some(NodeValue::SpecImageHash(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn spec_image_hash_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SpecImageHash) {
@@ -40836,16 +42031,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_spec_image_hash(&mut self, value: Option<String>) {
         self.put(
             NodeField::SpecImageHash,
-            value.map(|value| NodeValue::SpecImageHash(value)),
+            value.map(|value| NodeValue::SpecImageHash(Arc::new(value))),
         );
     }
     pub fn take_spec_image_hash(&mut self) -> Option<String> {
         match self.remove(NodeField::SpecImageHash) {
-            Some(NodeValue::SpecImageHash(value)) => Some(value),
+            Some(NodeValue::SpecImageHash(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -40925,7 +42121,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_spec_block_table_row_heights(
         &mut self,
@@ -40933,14 +42129,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::SpecBlockTableRowHeights,
-            value.map(|value| NodeValue::SpecBlockTableRowHeights(Box::new(value))),
+            value.map(|value| NodeValue::SpecBlockTableRowHeights(Arc::new(value))),
         );
     }
     pub fn take_spec_block_table_row_heights(
         &mut self,
     ) -> Option<TableRowColumnSizeMap> {
         match self.remove(NodeField::SpecBlockTableRowHeights) {
-            Some(NodeValue::SpecBlockTableRowHeights(value)) => Some(*value),
+            Some(NodeValue::SpecBlockTableRowHeights(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40964,7 +42162,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_spec_block_table_column_widths(
         &mut self,
@@ -40972,14 +42170,16 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::SpecBlockTableColumnWidths,
-            value.map(|value| NodeValue::SpecBlockTableColumnWidths(Box::new(value))),
+            value.map(|value| NodeValue::SpecBlockTableColumnWidths(Arc::new(value))),
         );
     }
     pub fn take_spec_block_table_column_widths(
         &mut self,
     ) -> Option<TableRowColumnSizeMap> {
         match self.remove(NodeField::SpecBlockTableColumnWidths) {
-            Some(NodeValue::SpecBlockTableColumnWidths(value)) => Some(*value),
+            Some(NodeValue::SpecBlockTableColumnWidths(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -40989,6 +42189,7 @@ impl NodeChange {
             Some(NodeValue::SpecEmbedUrl(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn spec_embed_url_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::SpecEmbedUrl) {
@@ -41000,16 +42201,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_spec_embed_url(&mut self, value: Option<String>) {
         self.put(
             NodeField::SpecEmbedUrl,
-            value.map(|value| NodeValue::SpecEmbedUrl(value)),
+            value.map(|value| NodeValue::SpecEmbedUrl(Arc::new(value))),
         );
     }
     pub fn take_spec_embed_url(&mut self) -> Option<String> {
         match self.remove(NodeField::SpecEmbedUrl) {
-            Some(NodeValue::SpecEmbedUrl(value)) => Some(value),
+            Some(NodeValue::SpecEmbedUrl(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -41062,17 +42264,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_preview_raster_snapshot(&mut self, value: Option<PreviewRasterSnapshot>) {
         self.put(
             NodeField::PreviewRasterSnapshot,
-            value.map(|value| NodeValue::PreviewRasterSnapshot(Box::new(value))),
+            value.map(|value| NodeValue::PreviewRasterSnapshot(Arc::new(value))),
         );
     }
     pub fn take_preview_raster_snapshot(&mut self) -> Option<PreviewRasterSnapshot> {
         match self.remove(NodeField::PreviewRasterSnapshot) {
-            Some(NodeValue::PreviewRasterSnapshot(value)) => Some(*value),
+            Some(NodeValue::PreviewRasterSnapshot(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -41113,6 +42317,7 @@ impl NodeChange {
             Some(NodeValue::PlaceholderClientLifecycleId(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn placeholder_client_lifecycle_id_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::PlaceholderClientLifecycleId) {
@@ -41124,16 +42329,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_placeholder_client_lifecycle_id(&mut self, value: Option<String>) {
         self.put(
             NodeField::PlaceholderClientLifecycleId,
-            value.map(|value| NodeValue::PlaceholderClientLifecycleId(value)),
+            value.map(|value| NodeValue::PlaceholderClientLifecycleId(Arc::new(value))),
         );
     }
     pub fn take_placeholder_client_lifecycle_id(&mut self) -> Option<String> {
         match self.remove(NodeField::PlaceholderClientLifecycleId) {
-            Some(NodeValue::PlaceholderClientLifecycleId(value)) => Some(value),
+            Some(NodeValue::PlaceholderClientLifecycleId(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -41174,6 +42382,7 @@ impl NodeChange {
             Some(NodeValue::BehaviorAttachments(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn behavior_attachments_mut(&mut self) -> Option<&mut Vec<BehaviorAttachment>> {
         match self.find(NodeField::BehaviorAttachments) {
@@ -41185,16 +42394,19 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_behavior_attachments(&mut self, value: Option<Vec<BehaviorAttachment>>) {
         self.put(
             NodeField::BehaviorAttachments,
-            value.map(|value| NodeValue::BehaviorAttachments(value)),
+            value.map(|value| NodeValue::BehaviorAttachments(Arc::new(value))),
         );
     }
     pub fn take_behavior_attachments(&mut self) -> Option<Vec<BehaviorAttachment>> {
         match self.remove(NodeField::BehaviorAttachments) {
-            Some(NodeValue::BehaviorAttachments(value)) => Some(value),
+            Some(NodeValue::BehaviorAttachments(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -41249,7 +42461,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_custom_tool_artifact_ref(
         &mut self,
@@ -41257,12 +42469,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::CustomToolArtifactRef,
-            value.map(|value| NodeValue::CustomToolArtifactRef(Box::new(value))),
+            value.map(|value| NodeValue::CustomToolArtifactRef(Arc::new(value))),
         );
     }
     pub fn take_custom_tool_artifact_ref(&mut self) -> Option<CustomToolArtifactRef> {
         match self.remove(NodeField::CustomToolArtifactRef) {
-            Some(NodeValue::CustomToolArtifactRef(value)) => Some(*value),
+            Some(NodeValue::CustomToolArtifactRef(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -41284,17 +42498,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
-            .map(|value| &mut **value)
+            .map(Arc::make_mut)
     }
     pub fn set_weave_connection(&mut self, value: Option<WeaveConnection>) {
         self.put(
             NodeField::WeaveConnection,
-            value.map(|value| NodeValue::WeaveConnection(Box::new(value))),
+            value.map(|value| NodeValue::WeaveConnection(Arc::new(value))),
         );
     }
     pub fn take_weave_connection(&mut self) -> Option<WeaveConnection> {
         match self.remove(NodeField::WeaveConnection) {
-            Some(NodeValue::WeaveConnection(value)) => Some(*value),
+            Some(NodeValue::WeaveConnection(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -41304,6 +42518,7 @@ impl NodeChange {
             Some(NodeValue::WeaveLayerConnections(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn weave_layer_connections_mut(
         &mut self,
@@ -41317,6 +42532,7 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_weave_layer_connections(
         &mut self,
@@ -41324,12 +42540,14 @@ impl NodeChange {
     ) {
         self.put(
             NodeField::WeaveLayerConnections,
-            value.map(|value| NodeValue::WeaveLayerConnections(value)),
+            value.map(|value| NodeValue::WeaveLayerConnections(Arc::new(value))),
         );
     }
     pub fn take_weave_layer_connections(&mut self) -> Option<Vec<WeaveLayerConnection>> {
         match self.remove(NodeField::WeaveLayerConnections) {
-            Some(NodeValue::WeaveLayerConnections(value)) => Some(value),
+            Some(NodeValue::WeaveLayerConnections(value)) => {
+                Some(Arc::unwrap_or_clone(value))
+            }
             _ => None,
         }
     }
@@ -41339,6 +42557,7 @@ impl NodeChange {
             Some(NodeValue::WeaveLayerId(value)) => Some(value),
             _ => None,
         }
+            .map(|value| &**value)
     }
     pub fn weave_layer_id_mut(&mut self) -> Option<&mut String> {
         match self.find(NodeField::WeaveLayerId) {
@@ -41350,16 +42569,17 @@ impl NodeChange {
             }
             Err(_) => None,
         }
+            .map(Arc::make_mut)
     }
     pub fn set_weave_layer_id(&mut self, value: Option<String>) {
         self.put(
             NodeField::WeaveLayerId,
-            value.map(|value| NodeValue::WeaveLayerId(value)),
+            value.map(|value| NodeValue::WeaveLayerId(Arc::new(value))),
         );
     }
     pub fn take_weave_layer_id(&mut self) -> Option<String> {
         match self.remove(NodeField::WeaveLayerId) {
-            Some(NodeValue::WeaveLayerId(value)) => Some(value),
+            Some(NodeValue::WeaveLayerId(value)) => Some(Arc::unwrap_or_clone(value)),
             _ => None,
         }
     }
@@ -42306,17 +43526,17 @@ impl Serialize for NodeChange {
                     map.serialize_entry("isPublishable", value)?
                 }
                 NodeValue::Description(value) => {
-                    map.serialize_entry("description", value)?
+                    map.serialize_entry("description", &**value)?
                 }
                 NodeValue::LibraryMoveInfo(value) => {
-                    map.serialize_entry("libraryMoveInfo", value)?
+                    map.serialize_entry("libraryMoveInfo", &**value)?
                 }
                 NodeValue::LibraryMoveHistory(value) => {
-                    map.serialize_entry("libraryMoveHistory", value)?
+                    map.serialize_entry("libraryMoveHistory", &**value)?
                 }
-                NodeValue::Key(value) => map.serialize_entry("key", value)?,
+                NodeValue::Key(value) => map.serialize_entry("key", &**value)?,
                 NodeValue::FileAssetIds(value) => {
-                    map.serialize_entry("fileAssetIds", value)?
+                    map.serialize_entry("fileAssetIds", &**value)?
                 }
                 NodeValue::StyleId(value) => map.serialize_entry("styleID", value)?,
                 NodeValue::StyleIdTag(value) => map.serialize_entry("styleIDTag", value)?,
@@ -42331,20 +43551,20 @@ impl Serialize for NodeChange {
                 }
                 NodeValue::StyleType(value) => map.serialize_entry("styleType", value)?,
                 NodeValue::StyleDescription(value) => {
-                    map.serialize_entry("styleDescription", value)?
+                    map.serialize_entry("styleDescription", &**value)?
                 }
-                NodeValue::Version(value) => map.serialize_entry("version", value)?,
+                NodeValue::Version(value) => map.serialize_entry("version", &**value)?,
                 NodeValue::UserFacingVersion(value) => {
-                    map.serialize_entry("userFacingVersion", value)?
+                    map.serialize_entry("userFacingVersion", &**value)?
                 }
                 NodeValue::SortPosition(value) => {
-                    map.serialize_entry("sortPosition", value)?
+                    map.serialize_entry("sortPosition", &**value)?
                 }
                 NodeValue::OjansSuperSecretNodeField(value) => {
-                    map.serialize_entry("ojansSuperSecretNodeField", value)?
+                    map.serialize_entry("ojansSuperSecretNodeField", &**value)?
                 }
                 NodeValue::SevMoonlitLilyData(value) => {
-                    map.serialize_entry("sevMoonlitLilyData", value)?
+                    map.serialize_entry("sevMoonlitLilyData", &**value)?
                 }
                 NodeValue::IsSoftDeletedStyle(value) => {
                     map.serialize_entry("isSoftDeletedStyle", value)?
@@ -42353,10 +43573,10 @@ impl Serialize for NodeChange {
                     map.serialize_entry("isNonUpdateable", value)?
                 }
                 NodeValue::SharedStyleMasterData(value) => {
-                    map.serialize_entry("sharedStyleMasterData", value)?
+                    map.serialize_entry("sharedStyleMasterData", &**value)?
                 }
                 NodeValue::SharedStyleReference(value) => {
-                    map.serialize_entry("sharedStyleReference", value)?
+                    map.serialize_entry("sharedStyleReference", &**value)?
                 }
                 NodeValue::InheritFillStyleId(value) => {
                     map.serialize_entry("inheritFillStyleID", value)?
@@ -42380,25 +43600,25 @@ impl Serialize for NodeChange {
                     map.serialize_entry("inheritFillStyleIDForStroke", value)?
                 }
                 NodeValue::StyleIdForFill(value) => {
-                    map.serialize_entry("styleIdForFill", value)?
+                    map.serialize_entry("styleIdForFill", &**value)?
                 }
                 NodeValue::StyleIdForStrokeFill(value) => {
-                    map.serialize_entry("styleIdForStrokeFill", value)?
+                    map.serialize_entry("styleIdForStrokeFill", &**value)?
                 }
                 NodeValue::StyleIdForText(value) => {
-                    map.serialize_entry("styleIdForText", value)?
+                    map.serialize_entry("styleIdForText", &**value)?
                 }
                 NodeValue::StyleIdForEffect(value) => {
-                    map.serialize_entry("styleIdForEffect", value)?
+                    map.serialize_entry("styleIdForEffect", &**value)?
                 }
                 NodeValue::StyleIdForGrid(value) => {
-                    map.serialize_entry("styleIdForGrid", value)?
+                    map.serialize_entry("styleIdForGrid", &**value)?
                 }
                 NodeValue::StyleAnimations(value) => {
-                    map.serialize_entry("styleAnimations", value)?
+                    map.serialize_entry("styleAnimations", &**value)?
                 }
                 NodeValue::BackgroundPaints(value) => {
-                    map.serialize_entry("backgroundPaints", value)?
+                    map.serialize_entry("backgroundPaints", &**value)?
                 }
                 NodeValue::InheritFillStyleIdForBackground(value) => {
                     map.serialize_entry("inheritFillStyleIDForBackground", value)?
@@ -42407,67 +43627,69 @@ impl Serialize for NodeChange {
                     map.serialize_entry("isStateGroup", value)?
                 }
                 NodeValue::StateGroupPropertyValueOrders(value) => {
-                    map.serialize_entry("stateGroupPropertyValueOrders", value)?
+                    map.serialize_entry("stateGroupPropertyValueOrders", &**value)?
                 }
                 NodeValue::PartialPasteAnnotation(value) => {
-                    map.serialize_entry("partialPasteAnnotation", value)?
+                    map.serialize_entry("partialPasteAnnotation", &**value)?
                 }
                 NodeValue::SharedSymbolReference(value) => {
-                    map.serialize_entry("sharedSymbolReference", value)?
+                    map.serialize_entry("sharedSymbolReference", &**value)?
                 }
                 NodeValue::IsSymbolPublishable(value) => {
                     map.serialize_entry("isSymbolPublishable", value)?
                 }
                 NodeValue::SharedSymbolMappings(value) => {
-                    map.serialize_entry("sharedSymbolMappings", value)?
+                    map.serialize_entry("sharedSymbolMappings", &**value)?
                 }
                 NodeValue::SharedSymbolVersion(value) => {
-                    map.serialize_entry("sharedSymbolVersion", value)?
+                    map.serialize_entry("sharedSymbolVersion", &**value)?
                 }
                 NodeValue::SharedComponentMasterData(value) => {
-                    map.serialize_entry("sharedComponentMasterData", value)?
+                    map.serialize_entry("sharedComponentMasterData", &**value)?
                 }
                 NodeValue::SymbolDescription(value) => {
-                    map.serialize_entry("symbolDescription", value)?
+                    map.serialize_entry("symbolDescription", &**value)?
                 }
                 NodeValue::UnflatteningMappings(value) => {
-                    map.serialize_entry("unflatteningMappings", value)?
+                    map.serialize_entry("unflatteningMappings", &**value)?
                 }
                 NodeValue::ForceUnflatteningMappings(value) => {
-                    map.serialize_entry("forceUnflatteningMappings", value)?
+                    map.serialize_entry("forceUnflatteningMappings", &**value)?
                 }
                 NodeValue::PublishFile(value) => {
-                    map.serialize_entry("publishFile", value)?
+                    map.serialize_entry("publishFile", &**value)?
                 }
                 NodeValue::SourceLibraryKey(value) => {
-                    map.serialize_entry("sourceLibraryKey", value)?
+                    map.serialize_entry("sourceLibraryKey", &**value)?
                 }
                 NodeValue::PublishId(value) => map.serialize_entry("publishID", value)?,
                 NodeValue::ComponentKey(value) => {
-                    map.serialize_entry("componentKey", value)?
+                    map.serialize_entry("componentKey", &**value)?
                 }
                 NodeValue::IsC2(value) => map.serialize_entry("isC2", value)?,
                 NodeValue::PublishedVersion(value) => {
-                    map.serialize_entry("publishedVersion", value)?
+                    map.serialize_entry("publishedVersion", &**value)?
                 }
                 NodeValue::OriginComponentKey(value) => {
-                    map.serialize_entry("originComponentKey", value)?
+                    map.serialize_entry("originComponentKey", &**value)?
                 }
                 NodeValue::ComponentPropDefs(value) => {
-                    map.serialize_entry("componentPropDefs", value)?
+                    map.serialize_entry("componentPropDefs", &**value)?
                 }
                 NodeValue::ComponentPropRefs(value) => {
-                    map.serialize_entry("componentPropRefs", value)?
+                    map.serialize_entry("componentPropRefs", &**value)?
                 }
                 NodeValue::VariantPropSpecs(value) => {
-                    map.serialize_entry("variantPropSpecs", value)?
+                    map.serialize_entry("variantPropSpecs", &**value)?
                 }
-                NodeValue::SymbolData(value) => map.serialize_entry("symbolData", value)?,
+                NodeValue::SymbolData(value) => {
+                    map.serialize_entry("symbolData", &**value)?
+                }
                 NodeValue::SymbolDataTag(value) => {
                     map.serialize_entry("symbolDataTag", value)?
                 }
                 NodeValue::DerivedSymbolData(value) => {
-                    map.serialize_entry("derivedSymbolData", value)?
+                    map.serialize_entry("derivedSymbolData", &**value)?
                 }
                 NodeValue::NestedInstanceResizeEnabled(value) => {
                     map.serialize_entry("nestedInstanceResizeEnabled", value)?
@@ -42476,18 +43698,18 @@ impl Serialize for NodeChange {
                     map.serialize_entry("overriddenSymbolID", value)?
                 }
                 NodeValue::ComponentPropAssignments(value) => {
-                    map.serialize_entry("componentPropAssignments", value)?
+                    map.serialize_entry("componentPropAssignments", &**value)?
                 }
                 NodeValue::PropsAreBubbled(value) => {
                     map.serialize_entry("propsAreBubbled", value)?
                 }
                 NodeValue::OverrideStash(value) => {
-                    map.serialize_entry("overrideStash", value)?
+                    map.serialize_entry("overrideStash", &**value)?
                 }
                 NodeValue::OverrideStashV2(value) => {
-                    map.serialize_entry("overrideStashV2", value)?
+                    map.serialize_entry("overrideStashV2", &**value)?
                 }
-                NodeValue::GuidPath(value) => map.serialize_entry("guidPath", value)?,
+                NodeValue::GuidPath(value) => map.serialize_entry("guidPath", &**value)?,
                 NodeValue::GuidPathTag(value) => {
                     map.serialize_entry("guidPathTag", value)?
                 }
@@ -42541,16 +43763,16 @@ impl Serialize for NodeChange {
                 NodeValue::LineHeightTag(value) => {
                     map.serialize_entry("lineHeightTag", value)?
                 }
-                NodeValue::FontName(value) => map.serialize_entry("fontName", value)?,
+                NodeValue::FontName(value) => map.serialize_entry("fontName", &**value)?,
                 NodeValue::FontNameTag(value) => {
                     map.serialize_entry("fontNameTag", value)?
                 }
-                NodeValue::TextData(value) => map.serialize_entry("textData", value)?,
+                NodeValue::TextData(value) => map.serialize_entry("textData", &**value)?,
                 NodeValue::TextDataTag(value) => {
                     map.serialize_entry("textDataTag", value)?
                 }
                 NodeValue::DerivedTextData(value) => {
-                    map.serialize_entry("derivedTextData", value)?
+                    map.serialize_entry("derivedTextData", &**value)?
                 }
                 NodeValue::FontVariantCommonLigatures(value) => {
                     map.serialize_entry("fontVariantCommonLigatures", value)?
@@ -42586,13 +43808,13 @@ impl Serialize for NodeChange {
                     map.serialize_entry("fontVariantPosition", value)?
                 }
                 NodeValue::TextLanguage(value) => {
-                    map.serialize_entry("textLanguage", value)?
+                    map.serialize_entry("textLanguage", &**value)?
                 }
                 NodeValue::LetterSpacing(value) => {
                     map.serialize_entry("letterSpacing", value)?
                 }
                 NodeValue::FontVersion(value) => {
-                    map.serialize_entry("fontVersion", value)?
+                    map.serialize_entry("fontVersion", &**value)?
                 }
                 NodeValue::LeadingTrim(value) => {
                     map.serialize_entry("leadingTrim", value)?
@@ -42608,13 +43830,13 @@ impl Serialize for NodeChange {
                 }
                 NodeValue::MaxLines(value) => map.serialize_entry("maxLines", value)?,
                 NodeValue::ResponsiveTextStyleVariants(value) => {
-                    map.serialize_entry("responsiveTextStyleVariants", value)?
+                    map.serialize_entry("responsiveTextStyleVariants", &**value)?
                 }
                 NodeValue::SectionStatus(value) => {
                     map.serialize_entry("sectionStatus", value)?
                 }
                 NodeValue::SectionStatusInfo(value) => {
-                    map.serialize_entry("sectionStatusInfo", value)?
+                    map.serialize_entry("sectionStatusInfo", &**value)?
                 }
                 NodeValue::TextUserLayoutVersion(value) => {
                     map.serialize_entry("textUserLayoutVersion", value)?
@@ -42623,15 +43845,17 @@ impl Serialize for NodeChange {
                     map.serialize_entry("textExplicitLayoutVersion", value)?
                 }
                 NodeValue::ToggledOnOtFeatures(value) => {
-                    map.serialize_entry("toggledOnOTFeatures", value)?
+                    map.serialize_entry("toggledOnOTFeatures", &**value)?
                 }
                 NodeValue::ToggledOffOtFeatures(value) => {
-                    map.serialize_entry("toggledOffOTFeatures", value)?
+                    map.serialize_entry("toggledOffOTFeatures", &**value)?
                 }
-                NodeValue::Hyperlink(value) => map.serialize_entry("hyperlink", value)?,
-                NodeValue::Mention(value) => map.serialize_entry("mention", value)?,
+                NodeValue::Hyperlink(value) => {
+                    map.serialize_entry("hyperlink", &**value)?
+                }
+                NodeValue::Mention(value) => map.serialize_entry("mention", &**value)?,
                 NodeValue::FontVariations(value) => {
-                    map.serialize_entry("fontVariations", value)?
+                    map.serialize_entry("fontVariations", &**value)?
                 }
                 NodeValue::TextBidiVersion(value) => {
                     map.serialize_entry("textBidiVersion", value)?
@@ -42649,7 +43873,7 @@ impl Serialize for NodeChange {
                     map.serialize_entry("emojiImageSet", value)?
                 }
                 NodeValue::SlideThumbnailHash(value) => {
-                    map.serialize_entry("slideThumbnailHash", value)?
+                    map.serialize_entry("slideThumbnailHash", &**value)?
                 }
                 NodeValue::VisibleTag(value) => map.serialize_entry("visibleTag", value)?,
                 NodeValue::Locked(value) => map.serialize_entry("locked", value)?,
@@ -42664,13 +43888,13 @@ impl Serialize for NodeChange {
                 NodeValue::Width(value) => map.serialize_entry("width", value)?,
                 NodeValue::Height(value) => map.serialize_entry("height", value)?,
                 NodeValue::DerivedLayoutData(value) => {
-                    map.serialize_entry("derivedLayoutData", value)?
+                    map.serialize_entry("derivedLayoutData", &**value)?
                 }
                 NodeValue::TransformTag(value) => {
                     map.serialize_entry("transformTag", value)?
                 }
                 NodeValue::DashPattern(value) => {
-                    map.serialize_entry("dashPattern", value)?
+                    map.serialize_entry("dashPattern", &**value)?
                 }
                 NodeValue::DashPatternTag(value) => {
                     map.serialize_entry("dashPatternTag", value)?
@@ -42715,60 +43939,64 @@ impl Serialize for NodeChange {
                 NodeValue::StrokeJoinTag(value) => {
                     map.serialize_entry("strokeJoinTag", value)?
                 }
-                NodeValue::FillPaints(value) => map.serialize_entry("fillPaints", value)?,
+                NodeValue::FillPaints(value) => {
+                    map.serialize_entry("fillPaints", &**value)?
+                }
                 NodeValue::FillPaintsTag(value) => {
                     map.serialize_entry("fillPaintsTag", value)?
                 }
                 NodeValue::StrokePaints(value) => {
-                    map.serialize_entry("strokePaints", value)?
+                    map.serialize_entry("strokePaints", &**value)?
                 }
                 NodeValue::StrokePaintsTag(value) => {
                     map.serialize_entry("strokePaintsTag", value)?
                 }
                 NodeValue::GeoBundleGeometry(value) => {
-                    map.serialize_entry("geoBundleGeometry", value)?
+                    map.serialize_entry("geoBundleGeometry", &**value)?
                 }
                 NodeValue::GeoBundlePaints(value) => {
-                    map.serialize_entry("geoBundlePaints", value)?
+                    map.serialize_entry("geoBundlePaints", &**value)?
                 }
                 NodeValue::GeoBundleParamBindings(value) => {
-                    map.serialize_entry("geoBundleParamBindings", value)?
+                    map.serialize_entry("geoBundleParamBindings", &**value)?
                 }
-                NodeValue::Effects(value) => map.serialize_entry("effects", value)?,
+                NodeValue::Effects(value) => map.serialize_entry("effects", &**value)?,
                 NodeValue::EffectsTag(value) => map.serialize_entry("effectsTag", value)?,
-                NodeValue::AudioFills(value) => map.serialize_entry("audioFills", value)?,
+                NodeValue::AudioFills(value) => {
+                    map.serialize_entry("audioFills", &**value)?
+                }
                 NodeValue::AudioTracks(value) => {
-                    map.serialize_entry("audioTracks", value)?
+                    map.serialize_entry("audioTracks", &**value)?
                 }
                 NodeValue::AudioBeatAnalyses(value) => {
-                    map.serialize_entry("audioBeatAnalyses", value)?
+                    map.serialize_entry("audioBeatAnalyses", &**value)?
                 }
                 NodeValue::BackgroundColor(value) => {
-                    map.serialize_entry("backgroundColor", value)?
+                    map.serialize_entry("backgroundColor", &**value)?
                 }
                 NodeValue::BackgroundColorTag(value) => {
                     map.serialize_entry("backgroundColorTag", value)?
                 }
                 NodeValue::CmykIccProfile(value) => {
-                    map.serialize_entry("cmykIccProfile", value)?
+                    map.serialize_entry("cmykIccProfile", &**value)?
                 }
                 NodeValue::FillGeometry(value) => {
-                    map.serialize_entry("fillGeometry", value)?
+                    map.serialize_entry("fillGeometry", &**value)?
                 }
                 NodeValue::FillGeometryTag(value) => {
                     map.serialize_entry("fillGeometryTag", value)?
                 }
                 NodeValue::StrokeGeometry(value) => {
-                    map.serialize_entry("strokeGeometry", value)?
+                    map.serialize_entry("strokeGeometry", &**value)?
                 }
                 NodeValue::StrokeGeometryTag(value) => {
                     map.serialize_entry("strokeGeometryTag", value)?
                 }
                 NodeValue::OffsetFillMaskGeometry(value) => {
-                    map.serialize_entry("offsetFillMaskGeometry", value)?
+                    map.serialize_entry("offsetFillMaskGeometry", &**value)?
                 }
                 NodeValue::TextDecorationFillPaints(value) => {
-                    map.serialize_entry("textDecorationFillPaints", value)?
+                    map.serialize_entry("textDecorationFillPaints", &**value)?
                 }
                 NodeValue::TextDecorationSkipInk(value) => {
                     map.serialize_entry("textDecorationSkipInk", value)?
@@ -42783,15 +44011,17 @@ impl Serialize for NodeChange {
                     map.serialize_entry("textDecorationStyle", value)?
                 }
                 NodeValue::TransformModifiers(value) => {
-                    map.serialize_entry("transformModifiers", value)?
+                    map.serialize_entry("transformModifiers", &**value)?
                 }
                 NodeValue::Transform3d(value) => {
-                    map.serialize_entry("transform3d", value)?
+                    map.serialize_entry("transform3d", &**value)?
                 }
-                NodeValue::StrokeData(value) => map.serialize_entry("strokeData", value)?,
-                NodeValue::Scene3d(value) => map.serialize_entry("scene3d", value)?,
+                NodeValue::StrokeData(value) => {
+                    map.serialize_entry("strokeData", &**value)?
+                }
+                NodeValue::Scene3d(value) => map.serialize_entry("scene3d", &**value)?,
                 NodeValue::TransformOrigin(value) => {
-                    map.serialize_entry("transformOrigin", value)?
+                    map.serialize_entry("transformOrigin", &**value)?
                 }
                 NodeValue::RectangleTopLeftCornerRadius(value) => {
                     map.serialize_entry("rectangleTopLeftCornerRadius", value)?
@@ -42815,7 +44045,7 @@ impl Serialize for NodeChange {
                     map.serialize_entry("proportionsConstrained", value)?
                 }
                 NodeValue::TargetAspectRatio(value) => {
-                    map.serialize_entry("targetAspectRatio", value)?
+                    map.serialize_entry("targetAspectRatio", &**value)?
                 }
                 NodeValue::UseAbsoluteBounds(value) => {
                     map.serialize_entry("useAbsoluteBounds", value)?
@@ -42920,13 +44150,13 @@ impl Serialize for NodeChange {
                 NodeValue::StackCounterSpacing(value) => {
                     map.serialize_entry("stackCounterSpacing", value)?
                 }
-                NodeValue::MinSize(value) => map.serialize_entry("minSize", value)?,
-                NodeValue::MaxSize(value) => map.serialize_entry("maxSize", value)?,
+                NodeValue::MinSize(value) => map.serialize_entry("minSize", &**value)?,
+                NodeValue::MaxSize(value) => map.serialize_entry("maxSize", &**value)?,
                 NodeValue::StackCounterAlignContent(value) => {
                     map.serialize_entry("stackCounterAlignContent", value)?
                 }
                 NodeValue::SortedMovingChildIndices(value) => {
-                    map.serialize_entry("sortedMovingChildIndices", value)?
+                    map.serialize_entry("sortedMovingChildIndices", &**value)?
                 }
                 NodeValue::StackLayoutVersion(value) => {
                     map.serialize_entry("stackLayoutVersion", value)?
@@ -42943,9 +44173,9 @@ impl Serialize for NodeChange {
                 NodeValue::StackChildMarginLeft(value) => {
                     map.serialize_entry("stackChildMarginLeft", value)?
                 }
-                NodeValue::GridRows(value) => map.serialize_entry("gridRows", value)?,
+                NodeValue::GridRows(value) => map.serialize_entry("gridRows", &**value)?,
                 NodeValue::GridColumns(value) => {
-                    map.serialize_entry("gridColumns", value)?
+                    map.serialize_entry("gridColumns", &**value)?
                 }
                 NodeValue::GridRowGap(value) => map.serialize_entry("gridRowGap", value)?,
                 NodeValue::GridColumnGap(value) => {
@@ -42964,10 +44194,10 @@ impl Serialize for NodeChange {
                     map.serialize_entry("gridColumnSpan", value)?
                 }
                 NodeValue::GridColumnsSizing(value) => {
-                    map.serialize_entry("gridColumnsSizing", value)?
+                    map.serialize_entry("gridColumnsSizing", &**value)?
                 }
                 NodeValue::GridRowsSizing(value) => {
-                    map.serialize_entry("gridRowsSizing", value)?
+                    map.serialize_entry("gridRowsSizing", &**value)?
                 }
                 NodeValue::GridChildVerticalAlign(value) => {
                     map.serialize_entry("gridChildVerticalAlign", value)?
@@ -42991,10 +44221,10 @@ impl Serialize for NodeChange {
                     map.serialize_entry("prototypeStartNodeID", value)?
                 }
                 NodeValue::PrototypeBackgroundColor(value) => {
-                    map.serialize_entry("prototypeBackgroundColor", value)?
+                    map.serialize_entry("prototypeBackgroundColor", &**value)?
                 }
                 NodeValue::TransitionInfo(value) => {
-                    map.serialize_entry("transitionInfo", value)?
+                    map.serialize_entry("transitionInfo", &**value)?
                 }
                 NodeValue::TransitionType(value) => {
                     map.serialize_entry("transitionType", value)?
@@ -43010,10 +44240,10 @@ impl Serialize for NodeChange {
                     map.serialize_entry("connectionType", value)?
                 }
                 NodeValue::ConnectionUrl(value) => {
-                    map.serialize_entry("connectionURL", value)?
+                    map.serialize_entry("connectionURL", &**value)?
                 }
                 NodeValue::PrototypeDevice(value) => {
-                    map.serialize_entry("prototypeDevice", value)?
+                    map.serialize_entry("prototypeDevice", &**value)?
                 }
                 NodeValue::InteractionType(value) => {
                     map.serialize_entry("interactionType", value)?
@@ -43034,23 +44264,25 @@ impl Serialize for NodeChange {
                     map.serialize_entry("transitionShouldSmartAnimate", value)?
                 }
                 NodeValue::PrototypeInteractions(value) => {
-                    map.serialize_entry("prototypeInteractions", value)?
+                    map.serialize_entry("prototypeInteractions", &**value)?
                 }
                 NodeValue::ObjectAnimations(value) => {
-                    map.serialize_entry("objectAnimations", value)?
+                    map.serialize_entry("objectAnimations", &**value)?
                 }
                 NodeValue::PrototypeStartingPoint(value) => {
-                    map.serialize_entry("prototypeStartingPoint", value)?
+                    map.serialize_entry("prototypeStartingPoint", &**value)?
                 }
-                NodeValue::PluginData(value) => map.serialize_entry("pluginData", value)?,
+                NodeValue::PluginData(value) => {
+                    map.serialize_entry("pluginData", &**value)?
+                }
                 NodeValue::PluginRelaunchData(value) => {
-                    map.serialize_entry("pluginRelaunchData", value)?
+                    map.serialize_entry("pluginRelaunchData", &**value)?
                 }
                 NodeValue::ConnectorStart(value) => {
-                    map.serialize_entry("connectorStart", value)?
+                    map.serialize_entry("connectorStart", &**value)?
                 }
                 NodeValue::ConnectorEnd(value) => {
-                    map.serialize_entry("connectorEnd", value)?
+                    map.serialize_entry("connectorEnd", &**value)?
                 }
                 NodeValue::ConnectorLineStyle(value) => {
                     map.serialize_entry("connectorLineStyle", value)?
@@ -43062,13 +44294,13 @@ impl Serialize for NodeChange {
                     map.serialize_entry("connectorEndCap", value)?
                 }
                 NodeValue::ConnectorControlPoints(value) => {
-                    map.serialize_entry("connectorControlPoints", value)?
+                    map.serialize_entry("connectorControlPoints", &**value)?
                 }
                 NodeValue::ConnectorBezierControlPoints(value) => {
-                    map.serialize_entry("connectorBezierControlPoints", value)?
+                    map.serialize_entry("connectorBezierControlPoints", &**value)?
                 }
                 NodeValue::ConnectorTextMidpoint(value) => {
-                    map.serialize_entry("connectorTextMidpoint", value)?
+                    map.serialize_entry("connectorTextMidpoint", &**value)?
                 }
                 NodeValue::ConnectorType(value) => {
                     map.serialize_entry("connectorType", value)?
@@ -43077,13 +44309,13 @@ impl Serialize for NodeChange {
                     map.serialize_entry("connectorVersion", value)?
                 }
                 NodeValue::Annotations(value) => {
-                    map.serialize_entry("annotations", value)?
+                    map.serialize_entry("annotations", &**value)?
                 }
                 NodeValue::Measurements(value) => {
-                    map.serialize_entry("measurements", value)?
+                    map.serialize_entry("measurements", &**value)?
                 }
                 NodeValue::AnnotationCategories(value) => {
-                    map.serialize_entry("annotationCategories", value)?
+                    map.serialize_entry("annotationCategories", &**value)?
                 }
                 NodeValue::ShapeWithTextType(value) => {
                     map.serialize_entry("shapeWithTextType", value)?
@@ -43095,19 +44327,21 @@ impl Serialize for NodeChange {
                     map.serialize_entry("isStrokePaintDerived", value)?
                 }
                 NodeValue::DerivedImmutableFrameData(value) => {
-                    map.serialize_entry("derivedImmutableFrameData", value)?
+                    map.serialize_entry("derivedImmutableFrameData", &**value)?
                 }
                 NodeValue::DerivedImmutableFrameDataVersion(value) => {
-                    map.serialize_entry("derivedImmutableFrameDataVersion", value)?
+                    map.serialize_entry("derivedImmutableFrameDataVersion", &**value)?
                 }
                 NodeValue::NodeGenerationData(value) => {
-                    map.serialize_entry("nodeGenerationData", value)?
+                    map.serialize_entry("nodeGenerationData", &**value)?
                 }
-                NodeValue::JsxData(value) => map.serialize_entry("jsxData", value)?,
+                NodeValue::JsxData(value) => map.serialize_entry("jsxData", &**value)?,
                 NodeValue::DerivedJsxData(value) => {
-                    map.serialize_entry("derivedJsxData", value)?
+                    map.serialize_entry("derivedJsxData", &**value)?
                 }
-                NodeValue::StableKey(value) => map.serialize_entry("stableKey", value)?,
+                NodeValue::StableKey(value) => {
+                    map.serialize_entry("stableKey", &**value)?
+                }
                 NodeValue::CodeBlockLanguage(value) => {
                     map.serialize_entry("codeBlockLanguage", value)?
                 }
@@ -43115,7 +44349,7 @@ impl Serialize for NodeChange {
                     map.serialize_entry("codeBlockTheme", value)?
                 }
                 NodeValue::LinkPreviewData(value) => {
-                    map.serialize_entry("linkPreviewData", value)?
+                    map.serialize_entry("linkPreviewData", &**value)?
                 }
                 NodeValue::ShapeTruncates(value) => {
                     map.serialize_entry("shapeTruncates", value)?
@@ -43124,35 +44358,37 @@ impl Serialize for NodeChange {
                     map.serialize_entry("sectionContentsHidden", value)?
                 }
                 NodeValue::VideoPlayback(value) => {
-                    map.serialize_entry("videoPlayback", value)?
+                    map.serialize_entry("videoPlayback", &**value)?
                 }
-                NodeValue::StampData(value) => map.serialize_entry("stampData", value)?,
+                NodeValue::StampData(value) => {
+                    map.serialize_entry("stampData", &**value)?
+                }
                 NodeValue::SectionPresetInfo(value) => {
-                    map.serialize_entry("sectionPresetInfo", value)?
+                    map.serialize_entry("sectionPresetInfo", &**value)?
                 }
                 NodeValue::PlatformShapeDefinition(value) => {
-                    map.serialize_entry("platformShapeDefinition", value)?
+                    map.serialize_entry("platformShapeDefinition", &**value)?
                 }
                 NodeValue::WidgetSyncedState(value) => {
-                    map.serialize_entry("widgetSyncedState", value)?
+                    map.serialize_entry("widgetSyncedState", &**value)?
                 }
                 NodeValue::WidgetSyncCursor(value) => {
                     map.serialize_entry("widgetSyncCursor", value)?
                 }
                 NodeValue::WidgetDerivedSubtreeCursor(value) => {
-                    map.serialize_entry("widgetDerivedSubtreeCursor", value)?
+                    map.serialize_entry("widgetDerivedSubtreeCursor", &**value)?
                 }
                 NodeValue::WidgetCachedAncestor(value) => {
-                    map.serialize_entry("widgetCachedAncestor", value)?
+                    map.serialize_entry("widgetCachedAncestor", &**value)?
                 }
                 NodeValue::WidgetInputBehavior(value) => {
                     map.serialize_entry("widgetInputBehavior", value)?
                 }
                 NodeValue::WidgetTooltip(value) => {
-                    map.serialize_entry("widgetTooltip", value)?
+                    map.serialize_entry("widgetTooltip", &**value)?
                 }
                 NodeValue::WidgetHoverStyle(value) => {
-                    map.serialize_entry("widgetHoverStyle", value)?
+                    map.serialize_entry("widgetHoverStyle", &**value)?
                 }
                 NodeValue::IsWidgetStickable(value) => {
                     map.serialize_entry("isWidgetStickable", value)?
@@ -43161,80 +44397,80 @@ impl Serialize for NodeChange {
                     map.serialize_entry("shouldHideCursorsOnWidgetHover", value)?
                 }
                 NodeValue::WidgetMetadata(value) => {
-                    map.serialize_entry("widgetMetadata", value)?
+                    map.serialize_entry("widgetMetadata", &**value)?
                 }
                 NodeValue::WidgetEvents(value) => {
-                    map.serialize_entry("widgetEvents", value)?
+                    map.serialize_entry("widgetEvents", &**value)?
                 }
                 NodeValue::WidgetPropertyMenuItems(value) => {
-                    map.serialize_entry("widgetPropertyMenuItems", value)?
+                    map.serialize_entry("widgetPropertyMenuItems", &**value)?
                 }
                 NodeValue::WidgetInputTextNodeType(value) => {
                     map.serialize_entry("widgetInputTextNodeType", value)?
                 }
-                NodeValue::JsxProps(value) => map.serialize_entry("jsxProps", value)?,
+                NodeValue::JsxProps(value) => map.serialize_entry("jsxProps", &**value)?,
                 NodeValue::TableRowPositions(value) => {
-                    map.serialize_entry("tableRowPositions", value)?
+                    map.serialize_entry("tableRowPositions", &**value)?
                 }
                 NodeValue::TableColumnPositions(value) => {
-                    map.serialize_entry("tableColumnPositions", value)?
+                    map.serialize_entry("tableColumnPositions", &**value)?
                 }
                 NodeValue::TableRowHeights(value) => {
-                    map.serialize_entry("tableRowHeights", value)?
+                    map.serialize_entry("tableRowHeights", &**value)?
                 }
                 NodeValue::TableColumnWidths(value) => {
-                    map.serialize_entry("tableColumnWidths", value)?
+                    map.serialize_entry("tableColumnWidths", &**value)?
                 }
                 NodeValue::TableMergedCells(value) => {
-                    map.serialize_entry("tableMergedCells", value)?
+                    map.serialize_entry("tableMergedCells", &**value)?
                 }
                 NodeValue::InteractiveSlideConfigData(value) => {
-                    map.serialize_entry("interactiveSlideConfigData", value)?
+                    map.serialize_entry("interactiveSlideConfigData", &**value)?
                 }
                 NodeValue::InteractiveSlideParticipantData(value) => {
-                    map.serialize_entry("interactiveSlideParticipantData", value)?
+                    map.serialize_entry("interactiveSlideParticipantData", &**value)?
                 }
                 NodeValue::FlappType(value) => map.serialize_entry("flappType", value)?,
                 NodeValue::IsEmbeddedPrototype(value) => {
                     map.serialize_entry("isEmbeddedPrototype", value)?
                 }
                 NodeValue::SlideSpeakerNotes(value) => {
-                    map.serialize_entry("slideSpeakerNotes", value)?
+                    map.serialize_entry("slideSpeakerNotes", &**value)?
                 }
                 NodeValue::IsSkippedSlide(value) => {
                     map.serialize_entry("isSkippedSlide", value)?
                 }
                 NodeValue::PresentationOutlines(value) => {
-                    map.serialize_entry("presentationOutlines", value)?
+                    map.serialize_entry("presentationOutlines", &**value)?
                 }
-                NodeValue::ThemeId(value) => map.serialize_entry("themeID", value)?,
+                NodeValue::ThemeId(value) => map.serialize_entry("themeID", &**value)?,
                 NodeValue::SlideThemeData(value) => {
-                    map.serialize_entry("slideThemeData", value)?
+                    map.serialize_entry("slideThemeData", &**value)?
                 }
                 NodeValue::SlideThemeMap(value) => {
-                    map.serialize_entry("slideThemeMap", value)?
+                    map.serialize_entry("slideThemeMap", &**value)?
                 }
                 NodeValue::SlideTemplateFileKey(value) => {
-                    map.serialize_entry("slideTemplateFileKey", value)?
+                    map.serialize_entry("slideTemplateFileKey", &**value)?
                 }
                 NodeValue::SlideNumber(value) => {
                     map.serialize_entry("slideNumber", value)?
                 }
                 NodeValue::SlideNumberSeparator(value) => {
-                    map.serialize_entry("slideNumberSeparator", value)?
+                    map.serialize_entry("slideNumberSeparator", &**value)?
                 }
                 NodeValue::DiagramParentId(value) => {
                     map.serialize_entry("diagramParentId", value)?
                 }
                 NodeValue::LayoutRoot(value) => map.serialize_entry("layoutRoot", value)?,
                 NodeValue::LayoutPosition(value) => {
-                    map.serialize_entry("layoutPosition", value)?
+                    map.serialize_entry("layoutPosition", &**value)?
                 }
                 NodeValue::DiagramLayoutRuleType(value) => {
                     map.serialize_entry("diagramLayoutRuleType", value)?
                 }
                 NodeValue::DiagramParentIndex(value) => {
-                    map.serialize_entry("diagramParentIndex", value)?
+                    map.serialize_entry("diagramParentIndex", &**value)?
                 }
                 NodeValue::DiagramLayoutPaused(value) => {
                     map.serialize_entry("diagramLayoutPaused", value)?
@@ -43246,7 +44482,7 @@ impl Serialize for NodeChange {
                     map.serialize_entry("internalEnumForTest", value)?
                 }
                 NodeValue::InternalDataForTest(value) => {
-                    map.serialize_entry("internalDataForTest", value)?
+                    map.serialize_entry("internalDataForTest", &**value)?
                 }
                 NodeValue::AutoRename(value) => map.serialize_entry("autoRename", value)?,
                 NodeValue::AutoRenameTag(value) => {
@@ -43281,7 +44517,7 @@ impl Serialize for NodeChange {
                     map.serialize_entry("verticalConstraintTag", value)?
                 }
                 NodeValue::ExportSettings(value) => {
-                    map.serialize_entry("exportSettings", value)?
+                    map.serialize_entry("exportSettings", &**value)?
                 }
                 NodeValue::ExportSettingsTag(value) => {
                     map.serialize_entry("exportSettingsTag", value)?
@@ -43293,7 +44529,7 @@ impl Serialize for NodeChange {
                     map.serialize_entry("textAutoResizeTag", value)?
                 }
                 NodeValue::LayoutGrids(value) => {
-                    map.serialize_entry("layoutGrids", value)?
+                    map.serialize_entry("layoutGrids", &**value)?
                 }
                 NodeValue::LayoutGridsTag(value) => {
                     map.serialize_entry("layoutGridsTag", value)?
@@ -43332,8 +44568,10 @@ impl Serialize for NodeChange {
                 NodeValue::StarInnerScaleTag(value) => {
                     map.serialize_entry("starInnerScaleTag", value)?
                 }
-                NodeValue::ArcData(value) => map.serialize_entry("arcData", value)?,
-                NodeValue::VectorData(value) => map.serialize_entry("vectorData", value)?,
+                NodeValue::ArcData(value) => map.serialize_entry("arcData", &**value)?,
+                NodeValue::VectorData(value) => {
+                    map.serialize_entry("vectorData", &**value)?
+                }
                 NodeValue::VectorDataTag(value) => {
                     map.serialize_entry("vectorDataTag", value)?
                 }
@@ -43341,12 +44579,12 @@ impl Serialize for NodeChange {
                     map.serialize_entry("vectorOperationVersion", value)?
                 }
                 NodeValue::TextPathStart(value) => {
-                    map.serialize_entry("textPathStart", value)?
+                    map.serialize_entry("textPathStart", &**value)?
                 }
                 NodeValue::ExportBackgroundDisabled(value) => {
                     map.serialize_entry("exportBackgroundDisabled", value)?
                 }
-                NodeValue::Guides(value) => map.serialize_entry("guides", value)?,
+                NodeValue::Guides(value) => map.serialize_entry("guides", &**value)?,
                 NodeValue::InternalOnly(value) => {
                     map.serialize_entry("internalOnly", value)?
                 }
@@ -43369,7 +44607,7 @@ impl Serialize for NodeChange {
                     map.serialize_entry("contractedSize", value)?
                 }
                 NodeValue::FixedChildrenDivider(value) => {
-                    map.serialize_entry("fixedChildrenDivider", value)?
+                    map.serialize_entry("fixedChildrenDivider", &**value)?
                 }
                 NodeValue::ScrollBehavior(value) => {
                     map.serialize_entry("scrollBehavior", value)?
@@ -43390,7 +44628,7 @@ impl Serialize for NodeChange {
                     map.serialize_entry("overlayBackgroundInteraction", value)?
                 }
                 NodeValue::OverlayBackgroundAppearance(value) => {
-                    map.serialize_entry("overlayBackgroundAppearance", value)?
+                    map.serialize_entry("overlayBackgroundAppearance", &**value)?
                 }
                 NodeValue::OverrideKey(value) => {
                     map.serialize_entry("overrideKey", value)?
@@ -43404,18 +44642,20 @@ impl Serialize for NodeChange {
                 NodeValue::ContainersSupportFillStrokeAndCorners(value) => {
                     map.serialize_entry("containersSupportFillStrokeAndCorners", value)?
                 }
-                NodeValue::KeyTrigger(value) => map.serialize_entry("keyTrigger", value)?,
+                NodeValue::KeyTrigger(value) => {
+                    map.serialize_entry("keyTrigger", &**value)?
+                }
                 NodeValue::VoiceEventPhrase(value) => {
-                    map.serialize_entry("voiceEventPhrase", value)?
+                    map.serialize_entry("voiceEventPhrase", &**value)?
                 }
                 NodeValue::AncestorPathBeforeDeletion(value) => {
-                    map.serialize_entry("ancestorPathBeforeDeletion", value)?
+                    map.serialize_entry("ancestorPathBeforeDeletion", &**value)?
                 }
                 NodeValue::SymbolLinks(value) => {
-                    map.serialize_entry("symbolLinks", value)?
+                    map.serialize_entry("symbolLinks", &**value)?
                 }
                 NodeValue::TextListData(value) => {
-                    map.serialize_entry("textListData", value)?
+                    map.serialize_entry("textListData", &**value)?
                 }
                 NodeValue::DetachOpticalSizeFromFontSize(value) => {
                     map.serialize_entry("detachOpticalSizeFromFontSize", value)?
@@ -43423,12 +44663,14 @@ impl Serialize for NodeChange {
                 NodeValue::ListSpacing(value) => {
                     map.serialize_entry("listSpacing", value)?
                 }
-                NodeValue::EmbedData(value) => map.serialize_entry("embedData", value)?,
+                NodeValue::EmbedData(value) => {
+                    map.serialize_entry("embedData", &**value)?
+                }
                 NodeValue::RichMediaData(value) => {
-                    map.serialize_entry("richMediaData", value)?
+                    map.serialize_entry("richMediaData", &**value)?
                 }
                 NodeValue::RenderedSyncedState(value) => {
-                    map.serialize_entry("renderedSyncedState", value)?
+                    map.serialize_entry("renderedSyncedState", &**value)?
                 }
                 NodeValue::SimplifyInstancePanels(value) => {
                     map.serialize_entry("simplifyInstancePanels", value)?
@@ -43438,50 +44680,52 @@ impl Serialize for NodeChange {
                 }
                 NodeValue::AriaRole(value) => map.serialize_entry("ariaRole", value)?,
                 NodeValue::AriaAttributes(value) => {
-                    map.serialize_entry("ariaAttributes", value)?
+                    map.serialize_entry("ariaAttributes", &**value)?
                 }
                 NodeValue::AccessibleLabel(value) => {
-                    map.serialize_entry("accessibleLabel", value)?
+                    map.serialize_entry("accessibleLabel", &**value)?
                 }
                 NodeValue::IsDecorativeImage(value) => {
                     map.serialize_entry("isDecorativeImage", value)?
                 }
                 NodeValue::VariableData(value) => {
-                    map.serialize_entry("variableData", value)?
+                    map.serialize_entry("variableData", &**value)?
                 }
                 NodeValue::VariableConsumptionMap(value) => {
-                    map.serialize_entry("variableConsumptionMap", value)?
+                    map.serialize_entry("variableConsumptionMap", &**value)?
                 }
                 NodeValue::VariableModeBySetMap(value) => {
-                    map.serialize_entry("variableModeBySetMap", value)?
+                    map.serialize_entry("variableModeBySetMap", &**value)?
                 }
                 NodeValue::VariableSetModes(value) => {
-                    map.serialize_entry("variableSetModes", value)?
+                    map.serialize_entry("variableSetModes", &**value)?
                 }
                 NodeValue::VariableSetId(value) => {
-                    map.serialize_entry("variableSetID", value)?
+                    map.serialize_entry("variableSetID", &**value)?
                 }
                 NodeValue::VariableResolvedType(value) => {
                     map.serialize_entry("variableResolvedType", value)?
                 }
                 NodeValue::VariableDataValues(value) => {
-                    map.serialize_entry("variableDataValues", value)?
+                    map.serialize_entry("variableDataValues", &**value)?
                 }
                 NodeValue::VariableTokenName(value) => {
-                    map.serialize_entry("variableTokenName", value)?
+                    map.serialize_entry("variableTokenName", &**value)?
                 }
                 NodeValue::TimingDisplayUnit(value) => {
                     map.serialize_entry("timingDisplayUnit", value)?
                 }
                 NodeValue::VariableScopes(value) => {
-                    map.serialize_entry("variableScopes", value)?
+                    map.serialize_entry("variableScopes", &**value)?
                 }
                 NodeValue::ParameterConsumptionMap(value) => {
-                    map.serialize_entry("parameterConsumptionMap", value)?
+                    map.serialize_entry("parameterConsumptionMap", &**value)?
                 }
-                NodeValue::CodeSyntax(value) => map.serialize_entry("codeSyntax", value)?,
+                NodeValue::CodeSyntax(value) => {
+                    map.serialize_entry("codeSyntax", &**value)?
+                }
                 NodeValue::PasteSource(value) => {
-                    map.serialize_entry("pasteSource", value)?
+                    map.serialize_entry("pasteSource", &**value)?
                 }
                 NodeValue::PageType(value) => map.serialize_entry("pageType", value)?,
                 NodeValue::StrokeBrushGuid(value) => {
@@ -43489,82 +44733,82 @@ impl Serialize for NodeChange {
                 }
                 NodeValue::StrokeSeed(value) => map.serialize_entry("strokeSeed", value)?,
                 NodeValue::VariableWidthPoints(value) => {
-                    map.serialize_entry("variableWidthPoints", value)?
+                    map.serialize_entry("variableWidthPoints", &**value)?
                 }
                 NodeValue::DynamicStrokeSettings(value) => {
-                    map.serialize_entry("dynamicStrokeSettings", value)?
+                    map.serialize_entry("dynamicStrokeSettings", &**value)?
                 }
                 NodeValue::ScatterStrokeSettings(value) => {
-                    map.serialize_entry("scatterStrokeSettings", value)?
+                    map.serialize_entry("scatterStrokeSettings", &**value)?
                 }
                 NodeValue::StretchStrokeSettings(value) => {
-                    map.serialize_entry("stretchStrokeSettings", value)?
+                    map.serialize_entry("stretchStrokeSettings", &**value)?
                 }
                 NodeValue::ScatterBrushTransforms(value) => {
-                    map.serialize_entry("scatterBrushTransforms", value)?
+                    map.serialize_entry("scatterBrushTransforms", &**value)?
                 }
                 NodeValue::BrushType(value) => map.serialize_entry("brushType", value)?,
-                NodeValue::PathTrim(value) => map.serialize_entry("pathTrim", value)?,
+                NodeValue::PathTrim(value) => map.serialize_entry("pathTrim", &**value)?,
                 NodeValue::StrokeOffset(value) => {
                     map.serialize_entry("strokeOffset", value)?
                 }
                 NodeValue::BackingVariableSetId(value) => {
-                    map.serialize_entry("backingVariableSetId", value)?
+                    map.serialize_entry("backingVariableSetId", &**value)?
                 }
                 NodeValue::OverriddenVariableId(value) => {
-                    map.serialize_entry("overriddenVariableId", value)?
+                    map.serialize_entry("overriddenVariableId", &**value)?
                 }
                 NodeValue::BackingVariableId(value) => {
-                    map.serialize_entry("backingVariableId", value)?
+                    map.serialize_entry("backingVariableId", &**value)?
                 }
                 NodeValue::IsCollectionExtendable(value) => {
                     map.serialize_entry("isCollectionExtendable", value)?
                 }
                 NodeValue::RootVariableKey(value) => {
-                    map.serialize_entry("rootVariableKey", value)?
+                    map.serialize_entry("rootVariableKey", &**value)?
                 }
                 NodeValue::InheritedVariableIds(value) => {
-                    map.serialize_entry("inheritedVariableIds", value)?
+                    map.serialize_entry("inheritedVariableIds", &**value)?
                 }
                 NodeValue::HandoffStatusMap(value) => {
-                    map.serialize_entry("handoffStatusMap", value)?
+                    map.serialize_entry("handoffStatusMap", &**value)?
                 }
                 NodeValue::AgendaPositionMap(value) => {
-                    map.serialize_entry("agendaPositionMap", value)?
+                    map.serialize_entry("agendaPositionMap", &**value)?
                 }
                 NodeValue::AgendaMetadataMap(value) => {
-                    map.serialize_entry("agendaMetadataMap", value)?
+                    map.serialize_entry("agendaMetadataMap", &**value)?
                 }
                 NodeValue::MigrationStatus(value) => {
-                    map.serialize_entry("migrationStatus", value)?
+                    map.serialize_entry("migrationStatus", &**value)?
                 }
                 NodeValue::IsSoftDeleted(value) => {
                     map.serialize_entry("isSoftDeleted", value)?
                 }
-                NodeValue::EditInfo(value) => map.serialize_entry("editInfo", value)?,
+                NodeValue::EditInfo(value) => map.serialize_entry("editInfo", &**value)?,
                 NodeValue::ColorProfile(value) => {
                     map.serialize_entry("colorProfile", value)?
                 }
                 NodeValue::DetachedSymbolId(value) => {
-                    map.serialize_entry("detachedSymbolId", value)?
+                    map.serialize_entry("detachedSymbolId", &**value)?
                 }
                 NodeValue::ChildReadingDirection(value) => {
                     map.serialize_entry("childReadingDirection", value)?
                 }
                 NodeValue::ReadingIndex(value) => {
-                    map.serialize_entry("readingIndex", value)?
+                    map.serialize_entry("readingIndex", &**value)?
                 }
                 NodeValue::DocumentColorProfile(value) => {
                     map.serialize_entry("documentColorProfile", value)?
                 }
                 NodeValue::DeveloperRelatedLinks(value) => {
-                    map.serialize_entry("developerRelatedLinks", value)?
+                    map.serialize_entry("developerRelatedLinks", &**value)?
                 }
                 NodeValue::SlideActiveThemeLibKey(value) => {
-                    map.serialize_entry("slideActiveThemeLibKey", value)?
+                    map.serialize_entry("slideActiveThemeLibKey", &**value)?
                 }
                 NodeValue::EditScopeInfo(value) => {
-                    map.serialize_entry("editScopeInfo", value)?
+                    map.serialize_entry("editScopeInfo", &**value)?
                 }
                 NodeValue::SemanticWeight(value) => {
                     map.serialize_entry("semanticWeight", value)?
@@ -43582,7 +44826,7 @@ impl Serialize for NodeChange {
                     map.serialize_entry("isResponsiveSet", value)?
                 }
                 NodeValue::DerivedBreakpointData(value) => {
-                    map.serialize_entry("derivedBreakpointData", value)?
+                    map.serialize_entry("derivedBreakpointData", &**value)?
                 }
                 NodeValue::DefaultResponsiveSetId(value) => {
                     map.serialize_entry("defaultResponsiveSetId", value)?
@@ -43603,76 +44847,80 @@ impl Serialize for NodeChange {
                     map.serialize_entry("isBreakpointInFocus", value)?
                 }
                 NodeValue::ResponsiveSetSettings(value) => {
-                    map.serialize_entry("responsiveSetSettings", value)?
+                    map.serialize_entry("responsiveSetSettings", &**value)?
                 }
-                NodeValue::Behaviors(value) => map.serialize_entry("behaviors", value)?,
-                NodeValue::SourceCode(value) => map.serialize_entry("sourceCode", value)?,
+                NodeValue::Behaviors(value) => {
+                    map.serialize_entry("behaviors", &**value)?
+                }
+                NodeValue::SourceCode(value) => {
+                    map.serialize_entry("sourceCode", &**value)?
+                }
                 NodeValue::SourceCodeCollaborativeTextVersion(value) => {
-                    map.serialize_entry("sourceCodeCollaborativeTextVersion", value)?
+                    map.serialize_entry("sourceCodeCollaborativeTextVersion", &**value)?
                 }
                 NodeValue::CollaborativeSourceCode(value) => {
-                    map.serialize_entry("collaborativeSourceCode", value)?
+                    map.serialize_entry("collaborativeSourceCode", &**value)?
                 }
                 NodeValue::BelongsToCodeLibraryId(value) => {
-                    map.serialize_entry("belongsToCodeLibraryId", value)?
+                    map.serialize_entry("belongsToCodeLibraryId", &**value)?
                 }
                 NodeValue::ImportedCodeFiles(value) => {
-                    map.serialize_entry("importedCodeFiles", value)?
+                    map.serialize_entry("importedCodeFiles", &**value)?
                 }
                 NodeValue::CodeFileCanvasNodeId(value) => {
-                    map.serialize_entry("codeFileCanvasNodeId", value)?
+                    map.serialize_entry("codeFileCanvasNodeId", &**value)?
                 }
                 NodeValue::IsEntrypointCodeFile(value) => {
                     map.serialize_entry("isEntrypointCodeFile", value)?
                 }
                 NodeValue::ComponentOrStateGroupKey(value) => {
-                    map.serialize_entry("componentOrStateGroupKey", value)?
+                    map.serialize_entry("componentOrStateGroupKey", &**value)?
                 }
                 NodeValue::ComponentOrStateGroupVersion(value) => {
                     map.serialize_entry("componentOrStateGroupVersion", value)?
                 }
                 NodeValue::SourceCodeLibraryKey(value) => {
-                    map.serialize_entry("sourceCodeLibraryKey", value)?
+                    map.serialize_entry("sourceCodeLibraryKey", &**value)?
                 }
                 NodeValue::SourceCodeLibraryKeys(value) => {
-                    map.serialize_entry("sourceCodeLibraryKeys", value)?
+                    map.serialize_entry("sourceCodeLibraryKeys", &**value)?
                 }
                 NodeValue::UsedMakeLibraries(value) => {
-                    map.serialize_entry("usedMakeLibraries", value)?
+                    map.serialize_entry("usedMakeLibraries", &**value)?
                 }
                 NodeValue::AttachedCodeSources(value) => {
-                    map.serialize_entry("attachedCodeSources", value)?
+                    map.serialize_entry("attachedCodeSources", &**value)?
                 }
                 NodeValue::MakeLibraryComponentId(value) => {
-                    map.serialize_entry("makeLibraryComponentId", value)?
+                    map.serialize_entry("makeLibraryComponentId", &**value)?
                 }
                 NodeValue::ShouldHidePreviewForMakeKitCreation(value) => {
                     map.serialize_entry("shouldHidePreviewForMakeKitCreation", value)?
                 }
                 NodeValue::IsMakeKit(value) => map.serialize_entry("isMakeKit", value)?,
                 NodeValue::CodePreviewSettings(value) => {
-                    map.serialize_entry("codePreviewSettings", value)?
+                    map.serialize_entry("codePreviewSettings", &**value)?
                 }
                 NodeValue::CodePreviewState(value) => {
-                    map.serialize_entry("codePreviewState", value)?
+                    map.serialize_entry("codePreviewState", &**value)?
                 }
                 NodeValue::CodeExamples(value) => {
-                    map.serialize_entry("codeExamples", value)?
+                    map.serialize_entry("codeExamples", &**value)?
                 }
                 NodeValue::ExportedFromCodeFileId(value) => {
-                    map.serialize_entry("exportedFromCodeFileId", value)?
+                    map.serialize_entry("exportedFromCodeFileId", &**value)?
                 }
                 NodeValue::CodeExportName(value) => {
-                    map.serialize_entry("codeExportName", value)?
+                    map.serialize_entry("codeExportName", &**value)?
                 }
                 NodeValue::CodeExportPath(value) => {
-                    map.serialize_entry("codeExportPath", value)?
+                    map.serialize_entry("codeExportPath", &**value)?
                 }
                 NodeValue::CodeComponentDescription(value) => {
-                    map.serialize_entry("codeComponentDescription", value)?
+                    map.serialize_entry("codeComponentDescription", &**value)?
                 }
                 NodeValue::BackingCodeComponentId(value) => {
-                    map.serialize_entry("backingCodeComponentId", value)?
+                    map.serialize_entry("backingCodeComponentId", &**value)?
                 }
                 NodeValue::IsMainCodeComponent(value) => {
                     map.serialize_entry("isMainCodeComponent", value)?
@@ -43681,25 +44929,25 @@ impl Serialize for NodeChange {
                     map.serialize_entry("codeSnapshotState", value)?
                 }
                 NodeValue::ChatMessages(value) => {
-                    map.serialize_entry("chatMessages", value)?
+                    map.serialize_entry("chatMessages", &**value)?
                 }
                 NodeValue::ChatCompressionState(value) => {
-                    map.serialize_entry("chatCompressionState", value)?
+                    map.serialize_entry("chatCompressionState", &**value)?
                 }
                 NodeValue::AiChatThread(value) => {
-                    map.serialize_entry("aiChatThread", value)?
+                    map.serialize_entry("aiChatThread", &**value)?
                 }
                 NodeValue::CodeChatMessagesKey(value) => {
-                    map.serialize_entry("codeChatMessagesKey", value)?
+                    map.serialize_entry("codeChatMessagesKey", &**value)?
                 }
                 NodeValue::CodeSnapshot(value) => {
-                    map.serialize_entry("codeSnapshot", value)?
+                    map.serialize_entry("codeSnapshot", &**value)?
                 }
                 NodeValue::CodeSnapshotLayers(value) => {
-                    map.serialize_entry("codeSnapshotLayers", value)?
+                    map.serialize_entry("codeSnapshotLayers", &**value)?
                 }
                 NodeValue::NativeCodeSlotId(value) => {
-                    map.serialize_entry("nativeCodeSlotId", value)?
+                    map.serialize_entry("nativeCodeSlotId", &**value)?
                 }
                 NodeValue::CodeSnapshotInvalidatedAt(value) => {
                     map.serialize_entry("codeSnapshotInvalidatedAt", value)?
@@ -43717,19 +44965,19 @@ impl Serialize for NodeChange {
                     map.serialize_entry("codeCreatedFromDesign", value)?
                 }
                 NodeValue::CodeCreatedFromDesignNodeId(value) => {
-                    map.serialize_entry("codeCreatedFromDesignNodeId", value)?
+                    map.serialize_entry("codeCreatedFromDesignNodeId", &**value)?
                 }
                 NodeValue::ImageImports(value) => {
-                    map.serialize_entry("imageImports", value)?
+                    map.serialize_entry("imageImports", &**value)?
                 }
                 NodeValue::CodeObjectType(value) => {
                     map.serialize_entry("codeObjectType", value)?
                 }
                 NodeValue::CodeFilePath(value) => {
-                    map.serialize_entry("codeFilePath", value)?
+                    map.serialize_entry("codeFilePath", &**value)?
                 }
                 NodeValue::CodeBehaviorData(value) => {
-                    map.serialize_entry("codeBehaviorData", value)?
+                    map.serialize_entry("codeBehaviorData", &**value)?
                 }
                 NodeValue::CodeLibraryFormat(value) => {
                     map.serialize_entry("codeLibraryFormat", value)?
@@ -43738,104 +44986,108 @@ impl Serialize for NodeChange {
                     map.serialize_entry("isCodePreviewPlayingOnCanvas", value)?
                 }
                 NodeValue::CodeEmbedInfo(value) => {
-                    map.serialize_entry("codeEmbedInfo", value)?
+                    map.serialize_entry("codeEmbedInfo", &**value)?
                 }
                 NodeValue::IsEmbedCodeLayer(value) => {
                     map.serialize_entry("isEmbedCodeLayer", value)?
                 }
                 NodeValue::CodeSourceInfo(value) => {
-                    map.serialize_entry("codeSourceInfo", value)?
+                    map.serialize_entry("codeSourceInfo", &**value)?
                 }
-                NodeValue::MimeType(value) => map.serialize_entry("mimeType", value)?,
-                NodeValue::BlobRef(value) => map.serialize_entry("blobRef", value)?,
+                NodeValue::MimeType(value) => map.serialize_entry("mimeType", &**value)?,
+                NodeValue::BlobRef(value) => map.serialize_entry("blobRef", &**value)?,
                 NodeValue::CmsSelector(value) => {
-                    map.serialize_entry("cmsSelector", value)?
+                    map.serialize_entry("cmsSelector", &**value)?
                 }
                 NodeValue::CmsConsumptionMap(value) => {
-                    map.serialize_entry("cmsConsumptionMap", value)?
+                    map.serialize_entry("cmsConsumptionMap", &**value)?
                 }
                 NodeValue::CmsRichTextStyleMap(value) => {
-                    map.serialize_entry("cmsRichTextStyleMap", value)?
+                    map.serialize_entry("cmsRichTextStyleMap", &**value)?
                 }
                 NodeValue::RepeaterSymbolId(value) => {
-                    map.serialize_entry("repeaterSymbolId", value)?
+                    map.serialize_entry("repeaterSymbolId", &**value)?
                 }
                 NodeValue::RepeaterCmsOverrideData(value) => {
-                    map.serialize_entry("repeaterCmsOverrideData", value)?
+                    map.serialize_entry("repeaterCmsOverrideData", &**value)?
                 }
                 NodeValue::RepeaterSymbolOverrideData(value) => {
-                    map.serialize_entry("repeaterSymbolOverrideData", value)?
+                    map.serialize_entry("repeaterSymbolOverrideData", &**value)?
                 }
                 NodeValue::RepeaterOverrideData(value) => {
-                    map.serialize_entry("repeaterOverrideData", value)?
+                    map.serialize_entry("repeaterOverrideData", &**value)?
                 }
                 NodeValue::AiEditedNodeChangeFieldNumbers(value) => {
-                    map.serialize_entry("aiEditedNodeChangeFieldNumbers", value)?
+                    map.serialize_entry("aiEditedNodeChangeFieldNumbers", &**value)?
                 }
                 NodeValue::AiEditScopeLabel(value) => {
-                    map.serialize_entry("aiEditScopeLabel", value)?
+                    map.serialize_entry("aiEditScopeLabel", &**value)?
                 }
                 NodeValue::FirstDraftData(value) => {
-                    map.serialize_entry("firstDraftData", value)?
+                    map.serialize_entry("firstDraftData", &**value)?
                 }
                 NodeValue::FirstDraftKitElementData(value) => {
-                    map.serialize_entry("firstDraftKitElementData", value)?
+                    map.serialize_entry("firstDraftKitElementData", &**value)?
                 }
                 NodeValue::CooperRevertData(value) => {
-                    map.serialize_entry("cooperRevertData", value)?
+                    map.serialize_entry("cooperRevertData", &**value)?
                 }
                 NodeValue::CooperTemplateData(value) => {
-                    map.serialize_entry("cooperTemplateData", value)?
+                    map.serialize_entry("cooperTemplateData", &**value)?
                 }
                 NodeValue::BuzzApprovalRequests(value) => {
-                    map.serialize_entry("buzzApprovalRequests", value)?
+                    map.serialize_entry("buzzApprovalRequests", &**value)?
                 }
                 NodeValue::BuzzApprovalNodeStatusInfo(value) => {
-                    map.serialize_entry("buzzApprovalNodeStatusInfo", value)?
+                    map.serialize_entry("buzzApprovalNodeStatusInfo", &**value)?
                 }
                 NodeValue::HubFileAttribution(value) => {
-                    map.serialize_entry("hubFileAttribution", value)?
+                    map.serialize_entry("hubFileAttribution", &**value)?
                 }
                 NodeValue::ManagedStringData(value) => {
-                    map.serialize_entry("managedStringData", value)?
+                    map.serialize_entry("managedStringData", &**value)?
                 }
                 NodeValue::ThumbnailInfo(value) => {
-                    map.serialize_entry("thumbnailInfo", value)?
+                    map.serialize_entry("thumbnailInfo", &**value)?
                 }
                 NodeValue::AiCanvasPrompt(value) => {
-                    map.serialize_entry("aiCanvasPrompt", value)?
+                    map.serialize_entry("aiCanvasPrompt", &**value)?
                 }
                 NodeValue::BackingNodeId(value) => {
-                    map.serialize_entry("backingNodeId", value)?
+                    map.serialize_entry("backingNodeId", &**value)?
                 }
-                NodeValue::PageStatus(value) => map.serialize_entry("pageStatus", value)?,
+                NodeValue::PageStatus(value) => {
+                    map.serialize_entry("pageStatus", &**value)?
+                }
                 NodeValue::MotionTransform(value) => {
-                    map.serialize_entry("motionTransform", value)?
+                    map.serialize_entry("motionTransform", &**value)?
                 }
                 NodeValue::LinkMotionScaleAspectRatio(value) => {
                     map.serialize_entry("linkMotionScaleAspectRatio", value)?
                 }
                 NodeValue::TextElementDelayBehaviour(value) => {
-                    map.serialize_entry("textElementDelayBehaviour", value)?
+                    map.serialize_entry("textElementDelayBehaviour", &**value)?
                 }
                 NodeValue::TimelinePosition(value) => {
                     map.serialize_entry("timelinePosition", value)?
                 }
                 NodeValue::KeyframeValue(value) => {
-                    map.serialize_entry("keyframeValue", value)?
+                    map.serialize_entry("keyframeValue", &**value)?
                 }
                 NodeValue::KeyframeValueRef(value) => {
-                    map.serialize_entry("keyframeValueRef", value)?
+                    map.serialize_entry("keyframeValueRef", &**value)?
                 }
                 NodeValue::InterpolationType(value) => {
                     map.serialize_entry("interpolationType", value)?
                 }
                 NodeValue::BezierHandles(value) => {
-                    map.serialize_entry("bezierHandles", value)?
+                    map.serialize_entry("bezierHandles", &**value)?
                 }
-                NodeValue::EasingData(value) => map.serialize_entry("easingData", value)?,
+                NodeValue::EasingData(value) => {
+                    map.serialize_entry("easingData", &**value)?
+                }
                 NodeValue::MotionPathBezierHandles(value) => {
-                    map.serialize_entry("motionPathBezierHandles", value)?
+                    map.serialize_entry("motionPathBezierHandles", &**value)?
                 }
                 NodeValue::InterpolationColorSpace(value) => {
                     map.serialize_entry("interpolationColorSpace", value)?
@@ -43858,7 +45110,7 @@ impl Serialize for NodeChange {
                     map.serialize_entry("timelineDuration", value)?
                 }
                 NodeValue::TimelineKeyframeSnappingFps(value) => {
-                    map.serialize_entry("timelineKeyframeSnappingFps", value)?
+                    map.serialize_entry("timelineKeyframeSnappingFps", &**value)?
                 }
                 NodeValue::QuantizeTimelinePlayback(value) => {
                     map.serialize_entry("quantizeTimelinePlayback", value)?
@@ -43873,32 +45125,32 @@ impl Serialize for NodeChange {
                     map.serialize_entry("playbackStyle", value)?
                 }
                 NodeValue::TimelineDefinitions(value) => {
-                    map.serialize_entry("timelineDefinitions", value)?
+                    map.serialize_entry("timelineDefinitions", &**value)?
                 }
                 NodeValue::TimelineAssignments(value) => {
-                    map.serialize_entry("timelineAssignments", value)?
+                    map.serialize_entry("timelineAssignments", &**value)?
                 }
                 NodeValue::AnimationPresets(value) => {
-                    map.serialize_entry("animationPresets", value)?
+                    map.serialize_entry("animationPresets", &**value)?
                 }
                 NodeValue::StyleIdsForAnimation(value) => {
-                    map.serialize_entry("styleIdsForAnimation", value)?
+                    map.serialize_entry("styleIdsForAnimation", &**value)?
                 }
                 NodeValue::BackingAnimationPresetId(value) => {
-                    map.serialize_entry("backingAnimationPresetId", value)?
+                    map.serialize_entry("backingAnimationPresetId", &**value)?
                 }
-                NodeValue::Tools(value) => map.serialize_entry("tools", value)?,
+                NodeValue::Tools(value) => map.serialize_entry("tools", &**value)?,
                 NodeValue::CustomEffects(value) => {
-                    map.serialize_entry("customEffects", value)?
+                    map.serialize_entry("customEffects", &**value)?
                 }
                 NodeValue::TransitionOverrides(value) => {
-                    map.serialize_entry("transitionOverrides", value)?
+                    map.serialize_entry("transitionOverrides", &**value)?
                 }
                 NodeValue::UseLegacySmartAnimate(value) => {
                     map.serialize_entry("useLegacySmartAnimate", value)?
                 }
                 NodeValue::SourceControlConfig(value) => {
-                    map.serialize_entry("sourceControlConfig", value)?
+                    map.serialize_entry("sourceControlConfig", &**value)?
                 }
                 NodeValue::MakeContentState(value) => {
                     map.serialize_entry("makeContentState", value)?
@@ -43907,13 +45159,13 @@ impl Serialize for NodeChange {
                     map.serialize_entry("specBlockType", value)?
                 }
                 NodeValue::SpecBlockContent(value) => {
-                    map.serialize_entry("specBlockContent", value)?
+                    map.serialize_entry("specBlockContent", &**value)?
                 }
                 NodeValue::SpecCodeBlockLanguage(value) => {
-                    map.serialize_entry("specCodeBlockLanguage", value)?
+                    map.serialize_entry("specCodeBlockLanguage", &**value)?
                 }
                 NodeValue::SpecBlockTableAlignment(value) => {
-                    map.serialize_entry("specBlockTableAlignment", value)?
+                    map.serialize_entry("specBlockTableAlignment", &**value)?
                 }
                 NodeValue::SpecBlockTableCellRowSpan(value) => {
                     map.serialize_entry("specBlockTableCellRowSpan", value)?
@@ -43925,51 +45177,51 @@ impl Serialize for NodeChange {
                     map.serialize_entry("specBlockIndentLevel", value)?
                 }
                 NodeValue::SpecImageHash(value) => {
-                    map.serialize_entry("specImageHash", value)?
+                    map.serialize_entry("specImageHash", &**value)?
                 }
                 NodeValue::SpecWidth(value) => map.serialize_entry("specWidth", value)?,
                 NodeValue::SpecHeight(value) => map.serialize_entry("specHeight", value)?,
                 NodeValue::SpecBlockTableRowHeights(value) => {
-                    map.serialize_entry("specBlockTableRowHeights", value)?
+                    map.serialize_entry("specBlockTableRowHeights", &**value)?
                 }
                 NodeValue::SpecBlockTableColumnWidths(value) => {
-                    map.serialize_entry("specBlockTableColumnWidths", value)?
+                    map.serialize_entry("specBlockTableColumnWidths", &**value)?
                 }
                 NodeValue::SpecEmbedUrl(value) => {
-                    map.serialize_entry("specEmbedUrl", value)?
+                    map.serialize_entry("specEmbedUrl", &**value)?
                 }
                 NodeValue::SpecCanvasScrollEnabled(value) => {
                     map.serialize_entry("specCanvasScrollEnabled", value)?
                 }
                 NodeValue::PreviewRasterSnapshot(value) => {
-                    map.serialize_entry("previewRasterSnapshot", value)?
+                    map.serialize_entry("previewRasterSnapshot", &**value)?
                 }
                 NodeValue::Placeholder(value) => {
                     map.serialize_entry("placeholder", value)?
                 }
                 NodeValue::PlaceholderClientLifecycleId(value) => {
-                    map.serialize_entry("placeholderClientLifecycleId", value)?
+                    map.serialize_entry("placeholderClientLifecycleId", &**value)?
                 }
                 NodeValue::PlaceholderInvalidateAt(value) => {
                     map.serialize_entry("placeholderInvalidateAt", value)?
                 }
                 NodeValue::BehaviorAttachments(value) => {
-                    map.serialize_entry("behaviorAttachments", value)?
+                    map.serialize_entry("behaviorAttachments", &**value)?
                 }
                 NodeValue::DisableJitDst(value) => {
                     map.serialize_entry("disableJitDst", value)?
                 }
                 NodeValue::CustomToolArtifactRef(value) => {
-                    map.serialize_entry("customToolArtifactRef", value)?
+                    map.serialize_entry("customToolArtifactRef", &**value)?
                 }
                 NodeValue::WeaveConnection(value) => {
-                    map.serialize_entry("weaveConnection", value)?
+                    map.serialize_entry("weaveConnection", &**value)?
                 }
                 NodeValue::WeaveLayerConnections(value) => {
-                    map.serialize_entry("weaveLayerConnections", value)?
+                    map.serialize_entry("weaveLayerConnections", &**value)?
                 }
                 NodeValue::WeaveLayerId(value) => {
-                    map.serialize_entry("weaveLayerId", value)?
+                    map.serialize_entry("weaveLayerId", &**value)?
                 }
             }
         }
@@ -44047,15 +45299,16 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "description" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::Description(value))
+                                    node.sparse.push(NodeValue::Description(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::Description),
                             }
                         }
                         "libraryMoveInfo" => {
-                            match map.next_value::<Option<Box<LibraryMoveInfo>>>()? {
+                            match map.next_value::<Option<LibraryMoveInfo>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::LibraryMoveInfo(value))
+                                    node.sparse
+                                        .push(NodeValue::LibraryMoveInfo(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::LibraryMoveInfo),
                             }
@@ -44065,21 +45318,24 @@ impl<'a> Deserialize<'a> for NodeChange {
                                 .next_value::<Option<Vec<LibraryMoveHistoryItem>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::LibraryMoveHistory(value))
+                                    node.sparse
+                                        .push(NodeValue::LibraryMoveHistory(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::LibraryMoveHistory),
                             }
                         }
                         "key" => {
                             match map.next_value::<Option<String>>()? {
-                                Some(value) => node.sparse.push(NodeValue::Key(value)),
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::Key(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::Key),
                             }
                         }
                         "fileAssetIds" => {
-                            match map.next_value::<Option<Box<AssetIdMap>>>()? {
+                            match map.next_value::<Option<AssetIdMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::FileAssetIds(value))
+                                    node.sparse.push(NodeValue::FileAssetIds(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::FileAssetIds),
                             }
@@ -44131,21 +45387,25 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "styleDescription" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StyleDescription(value))
+                                    node.sparse
+                                        .push(NodeValue::StyleDescription(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StyleDescription),
                             }
                         }
                         "version" => {
                             match map.next_value::<Option<String>>()? {
-                                Some(value) => node.sparse.push(NodeValue::Version(value)),
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::Version(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::Version),
                             }
                         }
                         "userFacingVersion" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::UserFacingVersion(value))
+                                    node.sparse
+                                        .push(NodeValue::UserFacingVersion(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::UserFacingVersion),
                             }
@@ -44153,26 +45413,25 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "sortPosition" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SortPosition(value))
+                                    node.sparse.push(NodeValue::SortPosition(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SortPosition),
                             }
                         }
                         "ojansSuperSecretNodeField" => {
-                            match map.next_value::<Option<Box<SharedStyleMasterData>>>()?
-                            {
+                            match map.next_value::<Option<SharedStyleMasterData>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::OjansSuperSecretNodeField(value))
+                                        .push(NodeValue::OjansSuperSecretNodeField(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::OjansSuperSecretNodeField),
                             }
                         }
                         "sevMoonlitLilyData" => {
-                            match map.next_value::<Option<Box<SharedStyleMasterData>>>()?
-                            {
+                            match map.next_value::<Option<SharedStyleMasterData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SevMoonlitLilyData(value))
+                                    node.sparse
+                                        .push(NodeValue::SevMoonlitLilyData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SevMoonlitLilyData),
                             }
@@ -44194,19 +45453,19 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "sharedStyleMasterData" => {
-                            match map.next_value::<Option<Box<SharedStyleMasterData>>>()?
-                            {
+                            match map.next_value::<Option<SharedStyleMasterData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SharedStyleMasterData(value))
+                                    node.sparse
+                                        .push(NodeValue::SharedStyleMasterData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SharedStyleMasterData),
                             }
                         }
                         "sharedStyleReference" => {
-                            match map.next_value::<Option<Box<SharedStyleReference>>>()?
-                            {
+                            match map.next_value::<Option<SharedStyleReference>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SharedStyleReference(value))
+                                    node.sparse
+                                        .push(NodeValue::SharedStyleReference(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SharedStyleReference),
                             }
@@ -44269,41 +45528,43 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "styleIdForFill" => {
-                            match map.next_value::<Option<Box<StyleId>>>()? {
+                            match map.next_value::<Option<StyleId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StyleIdForFill(value))
+                                    node.sparse.push(NodeValue::StyleIdForFill(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StyleIdForFill),
                             }
                         }
                         "styleIdForStrokeFill" => {
-                            match map.next_value::<Option<Box<StyleId>>>()? {
+                            match map.next_value::<Option<StyleId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StyleIdForStrokeFill(value))
+                                    node.sparse
+                                        .push(NodeValue::StyleIdForStrokeFill(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StyleIdForStrokeFill),
                             }
                         }
                         "styleIdForText" => {
-                            match map.next_value::<Option<Box<StyleId>>>()? {
+                            match map.next_value::<Option<StyleId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StyleIdForText(value))
+                                    node.sparse.push(NodeValue::StyleIdForText(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StyleIdForText),
                             }
                         }
                         "styleIdForEffect" => {
-                            match map.next_value::<Option<Box<StyleId>>>()? {
+                            match map.next_value::<Option<StyleId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StyleIdForEffect(value))
+                                    node.sparse
+                                        .push(NodeValue::StyleIdForEffect(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StyleIdForEffect),
                             }
                         }
                         "styleIdForGrid" => {
-                            match map.next_value::<Option<Box<StyleId>>>()? {
+                            match map.next_value::<Option<StyleId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StyleIdForGrid(value))
+                                    node.sparse.push(NodeValue::StyleIdForGrid(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StyleIdForGrid),
                             }
@@ -44311,7 +45572,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "styleAnimations" => {
                             match map.next_value::<Option<Vec<StyleAnimation>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StyleAnimations(value))
+                                    node.sparse
+                                        .push(NodeValue::StyleAnimations(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StyleAnimations),
                             }
@@ -44319,7 +45581,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "backgroundPaints" => {
                             match map.next_value::<Option<Vec<Paint>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::BackgroundPaints(value))
+                                    node.sparse
+                                        .push(NodeValue::BackgroundPaints(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::BackgroundPaints),
                             }
@@ -44349,7 +45612,9 @@ impl<'a> Deserialize<'a> for NodeChange {
                             {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::StateGroupPropertyValueOrders(value))
+                                        .push(
+                                            NodeValue::StateGroupPropertyValueOrders(Arc::new(value)),
+                                        )
                                 }
                                 None => {
                                     node.unlist(NodeField::StateGroupPropertyValueOrders)
@@ -44357,20 +45622,19 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "partialPasteAnnotation" => {
-                            match map
-                                .next_value::<Option<Box<PartialPasteAnnotation>>>()?
-                            {
+                            match map.next_value::<Option<PartialPasteAnnotation>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PartialPasteAnnotation(value))
+                                    node.sparse
+                                        .push(NodeValue::PartialPasteAnnotation(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PartialPasteAnnotation),
                             }
                         }
                         "sharedSymbolReference" => {
-                            match map.next_value::<Option<Box<SharedSymbolReference>>>()?
-                            {
+                            match map.next_value::<Option<SharedSymbolReference>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SharedSymbolReference(value))
+                                    node.sparse
+                                        .push(NodeValue::SharedSymbolReference(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SharedSymbolReference),
                             }
@@ -44386,7 +45650,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "sharedSymbolMappings" => {
                             match map.next_value::<Option<Vec<GUIDPathMapping>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SharedSymbolMappings(value))
+                                    node.sparse
+                                        .push(NodeValue::SharedSymbolMappings(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SharedSymbolMappings),
                             }
@@ -44394,18 +45659,18 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "sharedSymbolVersion" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SharedSymbolVersion(value))
+                                    node.sparse
+                                        .push(NodeValue::SharedSymbolVersion(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SharedSymbolVersion),
                             }
                         }
                         "sharedComponentMasterData" => {
-                            match map
-                                .next_value::<Option<Box<SharedComponentMasterData>>>()?
+                            match map.next_value::<Option<SharedComponentMasterData>>()?
                             {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::SharedComponentMasterData(value))
+                                        .push(NodeValue::SharedComponentMasterData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SharedComponentMasterData),
                             }
@@ -44413,7 +45678,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "symbolDescription" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SymbolDescription(value))
+                                    node.sparse
+                                        .push(NodeValue::SymbolDescription(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SymbolDescription),
                             }
@@ -44421,7 +45687,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "unflatteningMappings" => {
                             match map.next_value::<Option<Vec<GUIDPathMapping>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::UnflatteningMappings(value))
+                                    node.sparse
+                                        .push(NodeValue::UnflatteningMappings(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::UnflatteningMappings),
                             }
@@ -44430,7 +45697,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Vec<GUIDPathMapping>>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::ForceUnflatteningMappings(value))
+                                        .push(NodeValue::ForceUnflatteningMappings(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ForceUnflatteningMappings),
                             }
@@ -44438,7 +45705,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "publishFile" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PublishFile(value))
+                                    node.sparse.push(NodeValue::PublishFile(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PublishFile),
                             }
@@ -44446,7 +45713,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "sourceLibraryKey" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SourceLibraryKey(value))
+                                    node.sparse
+                                        .push(NodeValue::SourceLibraryKey(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SourceLibraryKey),
                             }
@@ -44460,7 +45728,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "componentKey" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ComponentKey(value))
+                                    node.sparse.push(NodeValue::ComponentKey(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ComponentKey),
                             }
@@ -44474,7 +45742,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "publishedVersion" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PublishedVersion(value))
+                                    node.sparse
+                                        .push(NodeValue::PublishedVersion(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PublishedVersion),
                             }
@@ -44482,7 +45751,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "originComponentKey" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::OriginComponentKey(value))
+                                    node.sparse
+                                        .push(NodeValue::OriginComponentKey(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::OriginComponentKey),
                             }
@@ -44490,7 +45760,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "componentPropDefs" => {
                             match map.next_value::<Option<Vec<ComponentPropDef>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ComponentPropDefs(value))
+                                    node.sparse
+                                        .push(NodeValue::ComponentPropDefs(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ComponentPropDefs),
                             }
@@ -44498,7 +45769,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "componentPropRefs" => {
                             match map.next_value::<Option<Vec<ComponentPropRef>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ComponentPropRefs(value))
+                                    node.sparse
+                                        .push(NodeValue::ComponentPropRefs(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ComponentPropRefs),
                             }
@@ -44506,15 +45778,16 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "variantPropSpecs" => {
                             match map.next_value::<Option<Vec<VariantPropSpec>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VariantPropSpecs(value))
+                                    node.sparse
+                                        .push(NodeValue::VariantPropSpecs(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VariantPropSpecs),
                             }
                         }
                         "symbolData" => {
-                            match map.next_value::<Option<Box<SymbolData>>>()? {
+                            match map.next_value::<Option<SymbolData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SymbolData(value))
+                                    node.sparse.push(NodeValue::SymbolData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SymbolData),
                             }
@@ -44530,7 +45803,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "derivedSymbolData" => {
                             match map.next_value::<Option<Vec<NodeChange>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::DerivedSymbolData(value))
+                                    node.sparse
+                                        .push(NodeValue::DerivedSymbolData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::DerivedSymbolData),
                             }
@@ -44557,7 +45831,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                                 .next_value::<Option<Vec<ComponentPropAssignment>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ComponentPropAssignments(value))
+                                    node.sparse
+                                        .push(NodeValue::ComponentPropAssignments(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ComponentPropAssignments),
                             }
@@ -44574,7 +45849,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Vec<InstanceOverrideStash>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::OverrideStash(value))
+                                    node.sparse.push(NodeValue::OverrideStash(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::OverrideStash),
                             }
@@ -44584,14 +45859,17 @@ impl<'a> Deserialize<'a> for NodeChange {
                                 .next_value::<Option<Vec<InstanceOverrideStashV2>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::OverrideStashV2(value))
+                                    node.sparse
+                                        .push(NodeValue::OverrideStashV2(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::OverrideStashV2),
                             }
                         }
                         "guidPath" => {
-                            match map.next_value::<Option<Box<GUIDPath>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::GuidPath(value)),
+                            match map.next_value::<Option<GUIDPath>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::GuidPath(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::GuidPath),
                             }
                         }
@@ -44760,7 +46038,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "fontName" => {
                             match map.next_value::<Option<FontName>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::FontName(Box::new(value)))
+                                    node.sparse.push(NodeValue::FontName(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::FontName),
                             }
@@ -44774,8 +46052,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "textData" => {
-                            match map.next_value::<Option<Box<TextData>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::TextData(value)),
+                            match map.next_value::<Option<TextData>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::TextData(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::TextData),
                             }
                         }
@@ -44788,9 +46068,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "derivedTextData" => {
-                            match map.next_value::<Option<Box<DerivedTextData>>>()? {
+                            match map.next_value::<Option<DerivedTextData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::DerivedTextData(value))
+                                    node.sparse
+                                        .push(NodeValue::DerivedTextData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::DerivedTextData),
                             }
@@ -44900,7 +46181,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "textLanguage" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TextLanguage(value))
+                                    node.sparse.push(NodeValue::TextLanguage(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TextLanguage),
                             }
@@ -44916,7 +46197,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "fontVersion" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::FontVersion(value))
+                                    node.sparse.push(NodeValue::FontVersion(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::FontVersion),
                             }
@@ -44965,7 +46246,9 @@ impl<'a> Deserialize<'a> for NodeChange {
                             {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::ResponsiveTextStyleVariants(value))
+                                        .push(
+                                            NodeValue::ResponsiveTextStyleVariants(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::ResponsiveTextStyleVariants),
                             }
@@ -44979,9 +46262,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "sectionStatusInfo" => {
-                            match map.next_value::<Option<Box<SectionStatusInfo>>>()? {
+                            match map.next_value::<Option<SectionStatusInfo>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SectionStatusInfo(value))
+                                    node.sparse
+                                        .push(NodeValue::SectionStatusInfo(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SectionStatusInfo),
                             }
@@ -45006,7 +46290,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "toggledOnOTFeatures" => {
                             match map.next_value::<Option<Vec<OpenTypeFeature>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ToggledOnOtFeatures(value))
+                                    node.sparse
+                                        .push(NodeValue::ToggledOnOtFeatures(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ToggledOnOtFeatures),
                             }
@@ -45014,27 +46299,32 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "toggledOffOTFeatures" => {
                             match map.next_value::<Option<Vec<OpenTypeFeature>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ToggledOffOtFeatures(value))
+                                    node.sparse
+                                        .push(NodeValue::ToggledOffOtFeatures(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ToggledOffOtFeatures),
                             }
                         }
                         "hyperlink" => {
-                            match map.next_value::<Option<Box<Hyperlink>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::Hyperlink(value)),
+                            match map.next_value::<Option<Hyperlink>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::Hyperlink(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::Hyperlink),
                             }
                         }
                         "mention" => {
-                            match map.next_value::<Option<Box<Mention>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::Mention(value)),
+                            match map.next_value::<Option<Mention>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::Mention(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::Mention),
                             }
                         }
                         "fontVariations" => {
                             match map.next_value::<Option<Vec<FontVariation>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::FontVariations(value))
+                                    node.sparse.push(NodeValue::FontVariations(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::FontVariations),
                             }
@@ -45082,7 +46372,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "slideThumbnailHash" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SlideThumbnailHash(value))
+                                    node.sparse
+                                        .push(NodeValue::SlideThumbnailHash(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SlideThumbnailHash),
                             }
@@ -45157,9 +46448,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "derivedLayoutData" => {
-                            match map.next_value::<Option<Box<DerivedLayoutData>>>()? {
+                            match map.next_value::<Option<DerivedLayoutData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::DerivedLayoutData(value))
+                                    node.sparse
+                                        .push(NodeValue::DerivedLayoutData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::DerivedLayoutData),
                             }
@@ -45176,7 +46468,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "dashPattern" => {
                             match map.next_value::<Option<Vec<f64>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::DashPattern(value))
+                                    node.sparse.push(NodeValue::DashPattern(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::DashPattern),
                             }
@@ -45315,7 +46607,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "fillPaints" => {
                             match map.next_value::<Option<Vec<Paint>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::FillPaints(value))
+                                    node.sparse.push(NodeValue::FillPaints(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::FillPaints),
                             }
@@ -45331,7 +46623,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "strokePaints" => {
                             match map.next_value::<Option<Vec<Paint>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StrokePaints(value))
+                                    node.sparse.push(NodeValue::StrokePaints(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StrokePaints),
                             }
@@ -45345,9 +46637,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "geoBundleGeometry" => {
-                            match map.next_value::<Option<Box<GeoBundle>>>()? {
+                            match map.next_value::<Option<GeoBundle>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::GeoBundleGeometry(value))
+                                    node.sparse
+                                        .push(NodeValue::GeoBundleGeometry(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::GeoBundleGeometry),
                             }
@@ -45355,7 +46648,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "geoBundlePaints" => {
                             match map.next_value::<Option<Vec<Paint>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::GeoBundlePaints(value))
+                                    node.sparse
+                                        .push(NodeValue::GeoBundlePaints(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::GeoBundlePaints),
                             }
@@ -45364,14 +46658,17 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Vec<GeoBundleParamBinding>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::GeoBundleParamBindings(value))
+                                    node.sparse
+                                        .push(NodeValue::GeoBundleParamBindings(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::GeoBundleParamBindings),
                             }
                         }
                         "effects" => {
                             match map.next_value::<Option<Vec<Effect>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::Effects(value)),
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::Effects(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::Effects),
                             }
                         }
@@ -45386,7 +46683,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "audioFills" => {
                             match map.next_value::<Option<Vec<AudioFill>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AudioFills(value))
+                                    node.sparse.push(NodeValue::AudioFills(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AudioFills),
                             }
@@ -45394,7 +46691,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "audioTracks" => {
                             match map.next_value::<Option<Vec<AudioTrack>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AudioTracks(value))
+                                    node.sparse.push(NodeValue::AudioTracks(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AudioTracks),
                             }
@@ -45402,7 +46699,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "audioBeatAnalyses" => {
                             match map.next_value::<Option<Vec<AudioBeatAnalysis>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AudioBeatAnalyses(value))
+                                    node.sparse
+                                        .push(NodeValue::AudioBeatAnalyses(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AudioBeatAnalyses),
                             }
@@ -45411,7 +46709,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Color>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::BackgroundColor(Box::new(value)))
+                                        .push(NodeValue::BackgroundColor(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::BackgroundColor),
                             }
@@ -45427,7 +46725,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "cmykIccProfile" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CmykIccProfile(value))
+                                    node.sparse.push(NodeValue::CmykIccProfile(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CmykIccProfile),
                             }
@@ -45435,7 +46733,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "fillGeometry" => {
                             match map.next_value::<Option<Vec<Path>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::FillGeometry(value))
+                                    node.sparse.push(NodeValue::FillGeometry(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::FillGeometry),
                             }
@@ -45451,7 +46749,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "strokeGeometry" => {
                             match map.next_value::<Option<Vec<Path>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StrokeGeometry(value))
+                                    node.sparse.push(NodeValue::StrokeGeometry(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StrokeGeometry),
                             }
@@ -45467,7 +46765,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "offsetFillMaskGeometry" => {
                             match map.next_value::<Option<Vec<Path>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::OffsetFillMaskGeometry(value))
+                                    node.sparse
+                                        .push(NodeValue::OffsetFillMaskGeometry(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::OffsetFillMaskGeometry),
                             }
@@ -45475,7 +46774,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "textDecorationFillPaints" => {
                             match map.next_value::<Option<Vec<Paint>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TextDecorationFillPaints(value))
+                                    node.sparse
+                                        .push(NodeValue::TextDecorationFillPaints(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TextDecorationFillPaints),
                             }
@@ -45515,37 +46815,41 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "transformModifiers" => {
                             match map.next_value::<Option<Vec<TransformModifier>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TransformModifiers(value))
+                                    node.sparse
+                                        .push(NodeValue::TransformModifiers(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TransformModifiers),
                             }
                         }
                         "transform3d" => {
-                            match map.next_value::<Option<Box<Transform3d>>>()? {
+                            match map.next_value::<Option<Transform3d>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::Transform3d(value))
+                                    node.sparse.push(NodeValue::Transform3d(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::Transform3d),
                             }
                         }
                         "strokeData" => {
-                            match map.next_value::<Option<Box<StrokeData>>>()? {
+                            match map.next_value::<Option<StrokeData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StrokeData(value))
+                                    node.sparse.push(NodeValue::StrokeData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StrokeData),
                             }
                         }
                         "scene3d" => {
-                            match map.next_value::<Option<Box<Scene3d>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::Scene3d(value)),
+                            match map.next_value::<Option<Scene3d>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::Scene3d(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::Scene3d),
                             }
                         }
                         "transformOrigin" => {
-                            match map.next_value::<Option<Box<TransformOrigin>>>()? {
+                            match map.next_value::<Option<TransformOrigin>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TransformOrigin(value))
+                                    node.sparse
+                                        .push(NodeValue::TransformOrigin(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TransformOrigin),
                             }
@@ -45623,9 +46927,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "targetAspectRatio" => {
-                            match map.next_value::<Option<Box<OptionalVector>>>()? {
+                            match map.next_value::<Option<OptionalVector>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TargetAspectRatio(value))
+                                    node.sparse
+                                        .push(NodeValue::TargetAspectRatio(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TargetAspectRatio),
                             }
@@ -45926,14 +47231,18 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "minSize" => {
-                            match map.next_value::<Option<Box<OptionalVector>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::MinSize(value)),
+                            match map.next_value::<Option<OptionalVector>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::MinSize(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::MinSize),
                             }
                         }
                         "maxSize" => {
-                            match map.next_value::<Option<Box<OptionalVector>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::MaxSize(value)),
+                            match map.next_value::<Option<OptionalVector>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::MaxSize(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::MaxSize),
                             }
                         }
@@ -45948,7 +47257,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "sortedMovingChildIndices" => {
                             match map.next_value::<Option<Vec<i32>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SortedMovingChildIndices(value))
+                                    node.sparse
+                                        .push(NodeValue::SortedMovingChildIndices(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SortedMovingChildIndices),
                             }
@@ -45994,15 +47304,17 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "gridRows" => {
-                            match map.next_value::<Option<Box<GUIDPositionMap>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::GridRows(value)),
+                            match map.next_value::<Option<GUIDPositionMap>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::GridRows(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::GridRows),
                             }
                         }
                         "gridColumns" => {
-                            match map.next_value::<Option<Box<GUIDPositionMap>>>()? {
+                            match map.next_value::<Option<GUIDPositionMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::GridColumns(value))
+                                    node.sparse.push(NodeValue::GridColumns(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::GridColumns),
                             }
@@ -46056,19 +47368,18 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "gridColumnsSizing" => {
-                            match map.next_value::<Option<Box<GUIDGridTrackSizeMap>>>()?
-                            {
+                            match map.next_value::<Option<GUIDGridTrackSizeMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::GridColumnsSizing(value))
+                                    node.sparse
+                                        .push(NodeValue::GridColumnsSizing(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::GridColumnsSizing),
                             }
                         }
                         "gridRowsSizing" => {
-                            match map.next_value::<Option<Box<GUIDGridTrackSizeMap>>>()?
-                            {
+                            match map.next_value::<Option<GUIDGridTrackSizeMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::GridRowsSizing(value))
+                                    node.sparse.push(NodeValue::GridRowsSizing(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::GridRowsSizing),
                             }
@@ -46133,15 +47444,15 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Color>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::PrototypeBackgroundColor(Box::new(value)))
+                                        .push(NodeValue::PrototypeBackgroundColor(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PrototypeBackgroundColor),
                             }
                         }
                         "transitionInfo" => {
-                            match map.next_value::<Option<Box<TransitionInfo>>>()? {
+                            match map.next_value::<Option<TransitionInfo>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TransitionInfo(value))
+                                    node.sparse.push(NodeValue::TransitionInfo(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TransitionInfo),
                             }
@@ -46189,15 +47500,16 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "connectionURL" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ConnectionUrl(value))
+                                    node.sparse.push(NodeValue::ConnectionUrl(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ConnectionUrl),
                             }
                         }
                         "prototypeDevice" => {
-                            match map.next_value::<Option<Box<PrototypeDevice>>>()? {
+                            match map.next_value::<Option<PrototypeDevice>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PrototypeDevice(value))
+                                    node.sparse
+                                        .push(NodeValue::PrototypeDevice(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PrototypeDevice),
                             }
@@ -46255,7 +47567,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Vec<PrototypeInteraction>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PrototypeInteractions(value))
+                                    node.sparse
+                                        .push(NodeValue::PrototypeInteractions(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PrototypeInteractions),
                             }
@@ -46264,17 +47577,17 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Vec<PrototypeInteraction>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ObjectAnimations(value))
+                                    node.sparse
+                                        .push(NodeValue::ObjectAnimations(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ObjectAnimations),
                             }
                         }
                         "prototypeStartingPoint" => {
-                            match map
-                                .next_value::<Option<Box<PrototypeStartingPoint>>>()?
-                            {
+                            match map.next_value::<Option<PrototypeStartingPoint>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PrototypeStartingPoint(value))
+                                    node.sparse
+                                        .push(NodeValue::PrototypeStartingPoint(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PrototypeStartingPoint),
                             }
@@ -46282,7 +47595,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "pluginData" => {
                             match map.next_value::<Option<Vec<PluginData>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PluginData(value))
+                                    node.sparse.push(NodeValue::PluginData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PluginData),
                             }
@@ -46290,23 +47603,24 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "pluginRelaunchData" => {
                             match map.next_value::<Option<Vec<PluginRelaunchData>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PluginRelaunchData(value))
+                                    node.sparse
+                                        .push(NodeValue::PluginRelaunchData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PluginRelaunchData),
                             }
                         }
                         "connectorStart" => {
-                            match map.next_value::<Option<Box<ConnectorEndpoint>>>()? {
+                            match map.next_value::<Option<ConnectorEndpoint>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ConnectorStart(value))
+                                    node.sparse.push(NodeValue::ConnectorStart(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ConnectorStart),
                             }
                         }
                         "connectorEnd" => {
-                            match map.next_value::<Option<Box<ConnectorEndpoint>>>()? {
+                            match map.next_value::<Option<ConnectorEndpoint>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ConnectorEnd(value))
+                                    node.sparse.push(NodeValue::ConnectorEnd(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ConnectorEnd),
                             }
@@ -46339,7 +47653,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Vec<ConnectorControlPoint>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ConnectorControlPoints(value))
+                                    node.sparse
+                                        .push(NodeValue::ConnectorControlPoints(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ConnectorControlPoints),
                             }
@@ -46349,16 +47664,18 @@ impl<'a> Deserialize<'a> for NodeChange {
                             {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::ConnectorBezierControlPoints(value))
+                                        .push(
+                                            NodeValue::ConnectorBezierControlPoints(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::ConnectorBezierControlPoints),
                             }
                         }
                         "connectorTextMidpoint" => {
-                            match map.next_value::<Option<Box<ConnectorTextMidpoint>>>()?
-                            {
+                            match map.next_value::<Option<ConnectorTextMidpoint>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ConnectorTextMidpoint(value))
+                                    node.sparse
+                                        .push(NodeValue::ConnectorTextMidpoint(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ConnectorTextMidpoint),
                             }
@@ -46382,7 +47699,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "annotations" => {
                             match map.next_value::<Option<Vec<Annotation>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::Annotations(value))
+                                    node.sparse.push(NodeValue::Annotations(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::Annotations),
                             }
@@ -46391,16 +47708,16 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Vec<AnnotationMeasurement>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::Measurements(value))
+                                    node.sparse.push(NodeValue::Measurements(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::Measurements),
                             }
                         }
                         "annotationCategories" => {
-                            match map.next_value::<Option<Box<AnnotationCategories>>>()?
-                            {
+                            match map.next_value::<Option<AnnotationCategories>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AnnotationCategories(value))
+                                    node.sparse
+                                        .push(NodeValue::AnnotationCategories(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AnnotationCategories),
                             }
@@ -46430,23 +47747,22 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "derivedImmutableFrameData" => {
-                            match map
-                                .next_value::<Option<Box<DerivedImmutableFrameData>>>()?
+                            match map.next_value::<Option<DerivedImmutableFrameData>>()?
                             {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::DerivedImmutableFrameData(value))
+                                        .push(NodeValue::DerivedImmutableFrameData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::DerivedImmutableFrameData),
                             }
                         }
                         "derivedImmutableFrameDataVersion" => {
-                            match map
-                                .next_value::<Option<Box<MultiplayerFieldVersion>>>()?
-                            {
+                            match map.next_value::<Option<MultiplayerFieldVersion>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::DerivedImmutableFrameDataVersion(value))
+                                        .push(
+                                            NodeValue::DerivedImmutableFrameDataVersion(Arc::new(value)),
+                                        )
                                 }
                                 None => {
                                     node.unlist(NodeField::DerivedImmutableFrameDataVersion)
@@ -46454,30 +47770,35 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "nodeGenerationData" => {
-                            match map.next_value::<Option<Box<NodeGenerationData>>>()? {
+                            match map.next_value::<Option<NodeGenerationData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::NodeGenerationData(value))
+                                    node.sparse
+                                        .push(NodeValue::NodeGenerationData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::NodeGenerationData),
                             }
                         }
                         "jsxData" => {
-                            match map.next_value::<Option<Box<JsxData>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::JsxData(value)),
+                            match map.next_value::<Option<JsxData>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::JsxData(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::JsxData),
                             }
                         }
                         "derivedJsxData" => {
-                            match map.next_value::<Option<Box<DerivedJsxData>>>()? {
+                            match map.next_value::<Option<DerivedJsxData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::DerivedJsxData(value))
+                                    node.sparse.push(NodeValue::DerivedJsxData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::DerivedJsxData),
                             }
                         }
                         "stableKey" => {
                             match map.next_value::<Option<String>>()? {
-                                Some(value) => node.sparse.push(NodeValue::StableKey(value)),
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::StableKey(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::StableKey),
                             }
                         }
@@ -46498,9 +47819,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "linkPreviewData" => {
-                            match map.next_value::<Option<Box<LinkPreviewData>>>()? {
+                            match map.next_value::<Option<LinkPreviewData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::LinkPreviewData(value))
+                                    node.sparse
+                                        .push(NodeValue::LinkPreviewData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::LinkPreviewData),
                             }
@@ -46522,41 +47844,44 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "videoPlayback" => {
-                            match map.next_value::<Option<Box<VideoPlayback>>>()? {
+                            match map.next_value::<Option<VideoPlayback>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VideoPlayback(value))
+                                    node.sparse.push(NodeValue::VideoPlayback(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VideoPlayback),
                             }
                         }
                         "stampData" => {
-                            match map.next_value::<Option<Box<StampData>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::StampData(value)),
+                            match map.next_value::<Option<StampData>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::StampData(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::StampData),
                             }
                         }
                         "sectionPresetInfo" => {
-                            match map.next_value::<Option<Box<SectionPresetInfo>>>()? {
+                            match map.next_value::<Option<SectionPresetInfo>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SectionPresetInfo(value))
+                                    node.sparse
+                                        .push(NodeValue::SectionPresetInfo(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SectionPresetInfo),
                             }
                         }
                         "platformShapeDefinition" => {
-                            match map
-                                .next_value::<Option<Box<PlatformShapeDefinition>>>()?
-                            {
+                            match map.next_value::<Option<PlatformShapeDefinition>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PlatformShapeDefinition(value))
+                                    node.sparse
+                                        .push(NodeValue::PlatformShapeDefinition(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PlatformShapeDefinition),
                             }
                         }
                         "widgetSyncedState" => {
-                            match map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                            match map.next_value::<Option<MultiplayerMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::WidgetSyncedState(value))
+                                    node.sparse
+                                        .push(NodeValue::WidgetSyncedState(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::WidgetSyncedState),
                             }
@@ -46570,20 +47895,22 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "widgetDerivedSubtreeCursor" => {
-                            match map
-                                .next_value::<Option<Box<WidgetDerivedSubtreeCursor>>>()?
+                            match map.next_value::<Option<WidgetDerivedSubtreeCursor>>()?
                             {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::WidgetDerivedSubtreeCursor(value))
+                                        .push(
+                                            NodeValue::WidgetDerivedSubtreeCursor(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::WidgetDerivedSubtreeCursor),
                             }
                         }
                         "widgetCachedAncestor" => {
-                            match map.next_value::<Option<Box<WidgetPointer>>>()? {
+                            match map.next_value::<Option<WidgetPointer>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::WidgetCachedAncestor(value))
+                                    node.sparse
+                                        .push(NodeValue::WidgetCachedAncestor(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::WidgetCachedAncestor),
                             }
@@ -46599,15 +47926,16 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "widgetTooltip" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::WidgetTooltip(value))
+                                    node.sparse.push(NodeValue::WidgetTooltip(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::WidgetTooltip),
                             }
                         }
                         "widgetHoverStyle" => {
-                            match map.next_value::<Option<Box<WidgetHoverStyle>>>()? {
+                            match map.next_value::<Option<WidgetHoverStyle>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::WidgetHoverStyle(value))
+                                    node.sparse
+                                        .push(NodeValue::WidgetHoverStyle(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::WidgetHoverStyle),
                             }
@@ -46632,9 +47960,9 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "widgetMetadata" => {
-                            match map.next_value::<Option<Box<WidgetMetadata>>>()? {
+                            match map.next_value::<Option<WidgetMetadata>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::WidgetMetadata(value))
+                                    node.sparse.push(NodeValue::WidgetMetadata(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::WidgetMetadata),
                             }
@@ -46642,7 +47970,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "widgetEvents" => {
                             match map.next_value::<Option<Vec<WidgetEvent>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::WidgetEvents(value))
+                                    node.sparse.push(NodeValue::WidgetEvents(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::WidgetEvents),
                             }
@@ -46652,7 +47980,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                                 .next_value::<Option<Vec<WidgetPropertyMenuItem>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::WidgetPropertyMenuItems(value))
+                                    node.sparse
+                                        .push(NodeValue::WidgetPropertyMenuItems(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::WidgetPropertyMenuItems),
                             }
@@ -46666,71 +47995,78 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "jsxProps" => {
-                            match map.next_value::<Option<Box<MultiplayerMap>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::JsxProps(value)),
+                            match map.next_value::<Option<MultiplayerMap>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::JsxProps(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::JsxProps),
                             }
                         }
                         "tableRowPositions" => {
-                            match map
-                                .next_value::<Option<Box<TableRowColumnPositionMap>>>()?
+                            match map.next_value::<Option<TableRowColumnPositionMap>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TableRowPositions(value))
+                                    node.sparse
+                                        .push(NodeValue::TableRowPositions(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TableRowPositions),
                             }
                         }
                         "tableColumnPositions" => {
-                            match map
-                                .next_value::<Option<Box<TableRowColumnPositionMap>>>()?
+                            match map.next_value::<Option<TableRowColumnPositionMap>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TableColumnPositions(value))
+                                    node.sparse
+                                        .push(NodeValue::TableColumnPositions(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TableColumnPositions),
                             }
                         }
                         "tableRowHeights" => {
-                            match map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
-                            {
+                            match map.next_value::<Option<TableRowColumnSizeMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TableRowHeights(value))
+                                    node.sparse
+                                        .push(NodeValue::TableRowHeights(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TableRowHeights),
                             }
                         }
                         "tableColumnWidths" => {
-                            match map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
-                            {
+                            match map.next_value::<Option<TableRowColumnSizeMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TableColumnWidths(value))
+                                    node.sparse
+                                        .push(NodeValue::TableColumnWidths(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TableColumnWidths),
                             }
                         }
                         "tableMergedCells" => {
-                            match map.next_value::<Option<Box<TableMergedCellMap>>>()? {
+                            match map.next_value::<Option<TableMergedCellMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TableMergedCells(value))
+                                    node.sparse
+                                        .push(NodeValue::TableMergedCells(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TableMergedCells),
                             }
                         }
                         "interactiveSlideConfigData" => {
-                            match map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                            match map.next_value::<Option<MultiplayerMap>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::InteractiveSlideConfigData(value))
+                                        .push(
+                                            NodeValue::InteractiveSlideConfigData(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::InteractiveSlideConfigData),
                             }
                         }
                         "interactiveSlideParticipantData" => {
-                            match map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                            match map.next_value::<Option<MultiplayerMap>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::InteractiveSlideParticipantData(value))
+                                        .push(
+                                            NodeValue::InteractiveSlideParticipantData(Arc::new(value)),
+                                        )
                                 }
                                 None => {
                                     node.unlist(NodeField::InteractiveSlideParticipantData)
@@ -46754,7 +48090,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "slideSpeakerNotes" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SlideSpeakerNotes(value))
+                                    node.sparse
+                                        .push(NodeValue::SlideSpeakerNotes(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SlideSpeakerNotes),
                             }
@@ -46768,31 +48105,34 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "presentationOutlines" => {
-                            match map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                            match map.next_value::<Option<MultiplayerMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PresentationOutlines(value))
+                                    node.sparse
+                                        .push(NodeValue::PresentationOutlines(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PresentationOutlines),
                             }
                         }
                         "themeID" => {
-                            match map.next_value::<Option<Box<ThemeID>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::ThemeId(value)),
+                            match map.next_value::<Option<ThemeID>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ThemeId(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::ThemeId),
                             }
                         }
                         "slideThemeData" => {
-                            match map.next_value::<Option<Box<SlideThemeData>>>()? {
+                            match map.next_value::<Option<SlideThemeData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SlideThemeData(value))
+                                    node.sparse.push(NodeValue::SlideThemeData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SlideThemeData),
                             }
                         }
                         "slideThemeMap" => {
-                            match map.next_value::<Option<Box<SlideThemeMap>>>()? {
+                            match map.next_value::<Option<SlideThemeMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SlideThemeMap(value))
+                                    node.sparse.push(NodeValue::SlideThemeMap(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SlideThemeMap),
                             }
@@ -46800,7 +48140,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "slideTemplateFileKey" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SlideTemplateFileKey(value))
+                                    node.sparse
+                                        .push(NodeValue::SlideTemplateFileKey(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SlideTemplateFileKey),
                             }
@@ -46816,7 +48157,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "slideNumberSeparator" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SlideNumberSeparator(value))
+                                    node.sparse
+                                        .push(NodeValue::SlideNumberSeparator(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SlideNumberSeparator),
                             }
@@ -46840,7 +48182,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "layoutPosition" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::LayoutPosition(value))
+                                    node.sparse.push(NodeValue::LayoutPosition(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::LayoutPosition),
                             }
@@ -46857,7 +48199,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<DiagramParentIndex>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::DiagramParentIndex(Box::new(value)))
+                                        .push(NodeValue::DiagramParentIndex(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::DiagramParentIndex),
                             }
@@ -46887,9 +48229,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "internalDataForTest" => {
-                            match map.next_value::<Option<Box<InternalDataForTest>>>()? {
+                            match map.next_value::<Option<InternalDataForTest>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::InternalDataForTest(value))
+                                    node.sparse
+                                        .push(NodeValue::InternalDataForTest(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::InternalDataForTest),
                             }
@@ -46993,7 +48336,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "exportSettings" => {
                             match map.next_value::<Option<Vec<ExportSettings>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ExportSettings(value))
+                                    node.sparse.push(NodeValue::ExportSettings(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ExportSettings),
                             }
@@ -47025,7 +48368,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "layoutGrids" => {
                             match map.next_value::<Option<Vec<LayoutGrid>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::LayoutGrids(value))
+                                    node.sparse.push(NodeValue::LayoutGrids(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::LayoutGrids),
                             }
@@ -47145,15 +48488,17 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "arcData" => {
-                            match map.next_value::<Option<Box<ArcData>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::ArcData(value)),
+                            match map.next_value::<Option<ArcData>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::ArcData(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::ArcData),
                             }
                         }
                         "vectorData" => {
-                            match map.next_value::<Option<Box<VectorData>>>()? {
+                            match map.next_value::<Option<VectorData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VectorData(value))
+                                    node.sparse.push(NodeValue::VectorData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VectorData),
                             }
@@ -47175,9 +48520,9 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "textPathStart" => {
-                            match map.next_value::<Option<Box<TextPathStart>>>()? {
+                            match map.next_value::<Option<TextPathStart>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TextPathStart(value))
+                                    node.sparse.push(NodeValue::TextPathStart(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TextPathStart),
                             }
@@ -47192,7 +48537,9 @@ impl<'a> Deserialize<'a> for NodeChange {
                         }
                         "guides" => {
                             match map.next_value::<Option<Vec<Guide>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::Guides(value)),
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::Guides(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::Guides),
                             }
                         }
@@ -47255,7 +48602,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "fixedChildrenDivider" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::FixedChildrenDivider(value))
+                                    node.sparse
+                                        .push(NodeValue::FixedChildrenDivider(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::FixedChildrenDivider),
                             }
@@ -47316,11 +48664,13 @@ impl<'a> Deserialize<'a> for NodeChange {
                         }
                         "overlayBackgroundAppearance" => {
                             match map
-                                .next_value::<Option<Box<OverlayBackgroundAppearance>>>()?
+                                .next_value::<Option<OverlayBackgroundAppearance>>()?
                             {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::OverlayBackgroundAppearance(value))
+                                        .push(
+                                            NodeValue::OverlayBackgroundAppearance(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::OverlayBackgroundAppearance),
                             }
@@ -47372,9 +48722,9 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "keyTrigger" => {
-                            match map.next_value::<Option<Box<KeyTrigger>>>()? {
+                            match map.next_value::<Option<KeyTrigger>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::KeyTrigger(value))
+                                    node.sparse.push(NodeValue::KeyTrigger(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::KeyTrigger),
                             }
@@ -47382,7 +48732,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "voiceEventPhrase" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VoiceEventPhrase(value))
+                                    node.sparse
+                                        .push(NodeValue::VoiceEventPhrase(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VoiceEventPhrase),
                             }
@@ -47391,7 +48742,9 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Vec<GUID>>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::AncestorPathBeforeDeletion(value))
+                                        .push(
+                                            NodeValue::AncestorPathBeforeDeletion(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::AncestorPathBeforeDeletion),
                             }
@@ -47399,15 +48752,15 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "symbolLinks" => {
                             match map.next_value::<Option<Vec<SymbolLink>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SymbolLinks(value))
+                                    node.sparse.push(NodeValue::SymbolLinks(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SymbolLinks),
                             }
                         }
                         "textListData" => {
-                            match map.next_value::<Option<Box<TextListData>>>()? {
+                            match map.next_value::<Option<TextListData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TextListData(value))
+                                    node.sparse.push(NodeValue::TextListData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TextListData),
                             }
@@ -47432,23 +48785,26 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "embedData" => {
-                            match map.next_value::<Option<Box<EmbedData>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::EmbedData(value)),
+                            match map.next_value::<Option<EmbedData>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::EmbedData(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::EmbedData),
                             }
                         }
                         "richMediaData" => {
-                            match map.next_value::<Option<Box<RichMediaData>>>()? {
+                            match map.next_value::<Option<RichMediaData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::RichMediaData(value))
+                                    node.sparse.push(NodeValue::RichMediaData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::RichMediaData),
                             }
                         }
                         "renderedSyncedState" => {
-                            match map.next_value::<Option<Box<MultiplayerMap>>>()? {
+                            match map.next_value::<Option<MultiplayerMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::RenderedSyncedState(value))
+                                    node.sparse
+                                        .push(NodeValue::RenderedSyncedState(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::RenderedSyncedState),
                             }
@@ -47476,9 +48832,9 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "ariaAttributes" => {
-                            match map.next_value::<Option<Box<ARIAAttributesMap>>>()? {
+                            match map.next_value::<Option<ARIAAttributesMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AriaAttributes(value))
+                                    node.sparse.push(NodeValue::AriaAttributes(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AriaAttributes),
                             }
@@ -47486,7 +48842,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "accessibleLabel" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AccessibleLabel(value))
+                                    node.sparse
+                                        .push(NodeValue::AccessibleLabel(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AccessibleLabel),
                             }
@@ -47500,26 +48857,27 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "variableData" => {
-                            match map.next_value::<Option<Box<VariableData>>>()? {
+                            match map.next_value::<Option<VariableData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VariableData(value))
+                                    node.sparse.push(NodeValue::VariableData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VariableData),
                             }
                         }
                         "variableConsumptionMap" => {
-                            match map.next_value::<Option<Box<VariableDataMap>>>()? {
+                            match map.next_value::<Option<VariableDataMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VariableConsumptionMap(value))
+                                    node.sparse
+                                        .push(NodeValue::VariableConsumptionMap(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VariableConsumptionMap),
                             }
                         }
                         "variableModeBySetMap" => {
-                            match map.next_value::<Option<Box<VariableModeBySetMap>>>()?
-                            {
+                            match map.next_value::<Option<VariableModeBySetMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VariableModeBySetMap(value))
+                                    node.sparse
+                                        .push(NodeValue::VariableModeBySetMap(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VariableModeBySetMap),
                             }
@@ -47527,15 +48885,16 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "variableSetModes" => {
                             match map.next_value::<Option<Vec<VariableSetMode>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VariableSetModes(value))
+                                    node.sparse
+                                        .push(NodeValue::VariableSetModes(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VariableSetModes),
                             }
                         }
                         "variableSetID" => {
-                            match map.next_value::<Option<Box<VariableSetID>>>()? {
+                            match map.next_value::<Option<VariableSetID>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VariableSetId(value))
+                                    node.sparse.push(NodeValue::VariableSetId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VariableSetId),
                             }
@@ -47549,9 +48908,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "variableDataValues" => {
-                            match map.next_value::<Option<Box<VariableDataValues>>>()? {
+                            match map.next_value::<Option<VariableDataValues>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VariableDataValues(value))
+                                    node.sparse
+                                        .push(NodeValue::VariableDataValues(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VariableDataValues),
                             }
@@ -47559,7 +48919,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "variableTokenName" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VariableTokenName(value))
+                                    node.sparse
+                                        .push(NodeValue::VariableTokenName(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VariableTokenName),
                             }
@@ -47576,31 +48937,32 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "variableScopes" => {
                             match map.next_value::<Option<Vec<VariableScope>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VariableScopes(value))
+                                    node.sparse.push(NodeValue::VariableScopes(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VariableScopes),
                             }
                         }
                         "parameterConsumptionMap" => {
-                            match map.next_value::<Option<Box<VariableDataMap>>>()? {
+                            match map.next_value::<Option<VariableDataMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ParameterConsumptionMap(value))
+                                    node.sparse
+                                        .push(NodeValue::ParameterConsumptionMap(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ParameterConsumptionMap),
                             }
                         }
                         "codeSyntax" => {
-                            match map.next_value::<Option<Box<CodeSyntaxMap>>>()? {
+                            match map.next_value::<Option<CodeSyntaxMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeSyntax(value))
+                                    node.sparse.push(NodeValue::CodeSyntax(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeSyntax),
                             }
                         }
                         "pasteSource" => {
-                            match map.next_value::<Option<Box<PasteSource>>>()? {
+                            match map.next_value::<Option<PasteSource>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PasteSource(value))
+                                    node.sparse.push(NodeValue::PasteSource(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PasteSource),
                             }
@@ -47630,34 +48992,35 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "variableWidthPoints" => {
                             match map.next_value::<Option<Vec<VariableWidthPoint>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::VariableWidthPoints(value))
+                                    node.sparse
+                                        .push(NodeValue::VariableWidthPoints(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::VariableWidthPoints),
                             }
                         }
                         "dynamicStrokeSettings" => {
-                            match map.next_value::<Option<Box<DynamicStrokeSettings>>>()?
-                            {
+                            match map.next_value::<Option<DynamicStrokeSettings>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::DynamicStrokeSettings(value))
+                                    node.sparse
+                                        .push(NodeValue::DynamicStrokeSettings(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::DynamicStrokeSettings),
                             }
                         }
                         "scatterStrokeSettings" => {
-                            match map.next_value::<Option<Box<ScatterStrokeSettings>>>()?
-                            {
+                            match map.next_value::<Option<ScatterStrokeSettings>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ScatterStrokeSettings(value))
+                                    node.sparse
+                                        .push(NodeValue::ScatterStrokeSettings(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ScatterStrokeSettings),
                             }
                         }
                         "stretchStrokeSettings" => {
-                            match map.next_value::<Option<Box<StretchStrokeSettings>>>()?
-                            {
+                            match map.next_value::<Option<StretchStrokeSettings>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StretchStrokeSettings(value))
+                                    node.sparse
+                                        .push(NodeValue::StretchStrokeSettings(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StretchStrokeSettings),
                             }
@@ -47665,7 +49028,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "scatterBrushTransforms" => {
                             match map.next_value::<Option<Vec<Matrix>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ScatterBrushTransforms(value))
+                                    node.sparse
+                                        .push(NodeValue::ScatterBrushTransforms(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ScatterBrushTransforms),
                             }
@@ -47677,8 +49041,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "pathTrim" => {
-                            match map.next_value::<Option<Box<OptionalVector>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::PathTrim(value)),
+                            match map.next_value::<Option<OptionalVector>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::PathTrim(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::PathTrim),
                             }
                         }
@@ -47691,29 +49057,30 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "backingVariableSetId" => {
-                            match map.next_value::<Option<Box<VariableSetID>>>()? {
+                            match map.next_value::<Option<VariableSetID>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::BackingVariableSetId(value))
+                                    node.sparse
+                                        .push(NodeValue::BackingVariableSetId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::BackingVariableSetId),
                             }
                         }
                         "overriddenVariableId" => {
-                            match map.next_value::<Option<Box<VariableID>>>()? {
+                            match map.next_value::<Option<VariableID>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::OverriddenVariableId(value))
+                                    node.sparse
+                                        .push(NodeValue::OverriddenVariableId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::OverriddenVariableId),
                             }
                         }
                         "backingVariableId" => {
                             match map
-                                .next_value::<
-                                    Option<Box<VariableIdOrVariableOverrideId>>,
-                                >()?
+                                .next_value::<Option<VariableIdOrVariableOverrideId>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::BackingVariableId(value))
+                                    node.sparse
+                                        .push(NodeValue::BackingVariableId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::BackingVariableId),
                             }
@@ -47729,49 +49096,53 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "rootVariableKey" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::RootVariableKey(value))
+                                    node.sparse
+                                        .push(NodeValue::RootVariableKey(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::RootVariableKey),
                             }
                         }
                         "inheritedVariableIds" => {
-                            match map
-                                .next_value::<Option<Box<InheritedVariablesData>>>()?
-                            {
+                            match map.next_value::<Option<InheritedVariablesData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::InheritedVariableIds(value))
+                                    node.sparse
+                                        .push(NodeValue::InheritedVariableIds(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::InheritedVariableIds),
                             }
                         }
                         "handoffStatusMap" => {
-                            match map.next_value::<Option<Box<HandoffStatusMap>>>()? {
+                            match map.next_value::<Option<HandoffStatusMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::HandoffStatusMap(value))
+                                    node.sparse
+                                        .push(NodeValue::HandoffStatusMap(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::HandoffStatusMap),
                             }
                         }
                         "agendaPositionMap" => {
-                            match map.next_value::<Option<Box<AgendaPositionMap>>>()? {
+                            match map.next_value::<Option<AgendaPositionMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AgendaPositionMap(value))
+                                    node.sparse
+                                        .push(NodeValue::AgendaPositionMap(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AgendaPositionMap),
                             }
                         }
                         "agendaMetadataMap" => {
-                            match map.next_value::<Option<Box<AgendaMetadataMap>>>()? {
+                            match map.next_value::<Option<AgendaMetadataMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AgendaMetadataMap(value))
+                                    node.sparse
+                                        .push(NodeValue::AgendaMetadataMap(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AgendaMetadataMap),
                             }
                         }
                         "migrationStatus" => {
-                            match map.next_value::<Option<Box<MigrationStatus>>>()? {
+                            match map.next_value::<Option<MigrationStatus>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::MigrationStatus(value))
+                                    node.sparse
+                                        .push(NodeValue::MigrationStatus(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::MigrationStatus),
                             }
@@ -47785,8 +49156,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "editInfo" => {
-                            match map.next_value::<Option<Box<EditInfo>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::EditInfo(value)),
+                            match map.next_value::<Option<EditInfo>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::EditInfo(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::EditInfo),
                             }
                         }
@@ -47799,9 +49172,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "detachedSymbolId" => {
-                            match map.next_value::<Option<Box<SymbolId>>>()? {
+                            match map.next_value::<Option<SymbolId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::DetachedSymbolId(value))
+                                    node.sparse
+                                        .push(NodeValue::DetachedSymbolId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::DetachedSymbolId),
                             }
@@ -47817,7 +49191,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "readingIndex" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ReadingIndex(value))
+                                    node.sparse.push(NodeValue::ReadingIndex(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ReadingIndex),
                             }
@@ -47834,7 +49208,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Vec<DeveloperRelatedLink>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::DeveloperRelatedLinks(value))
+                                    node.sparse
+                                        .push(NodeValue::DeveloperRelatedLinks(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::DeveloperRelatedLinks),
                             }
@@ -47842,15 +49217,16 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "slideActiveThemeLibKey" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SlideActiveThemeLibKey(value))
+                                    node.sparse
+                                        .push(NodeValue::SlideActiveThemeLibKey(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SlideActiveThemeLibKey),
                             }
                         }
                         "editScopeInfo" => {
-                            match map.next_value::<Option<Box<EditScopeInfo>>>()? {
+                            match map.next_value::<Option<EditScopeInfo>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::EditScopeInfo(value))
+                                    node.sparse.push(NodeValue::EditScopeInfo(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::EditScopeInfo),
                             }
@@ -47900,10 +49276,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "derivedBreakpointData" => {
-                            match map.next_value::<Option<Box<DerivedBreakpointData>>>()?
-                            {
+                            match map.next_value::<Option<DerivedBreakpointData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::DerivedBreakpointData(value))
+                                    node.sparse
+                                        .push(NodeValue::DerivedBreakpointData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::DerivedBreakpointData),
                             }
@@ -47957,24 +49333,26 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "responsiveSetSettings" => {
-                            match map.next_value::<Option<Box<ResponsiveSetSettings>>>()?
-                            {
+                            match map.next_value::<Option<ResponsiveSetSettings>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ResponsiveSetSettings(value))
+                                    node.sparse
+                                        .push(NodeValue::ResponsiveSetSettings(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ResponsiveSetSettings),
                             }
                         }
                         "behaviors" => {
-                            match map.next_value::<Option<Box<NodeBehaviors>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::Behaviors(value)),
+                            match map.next_value::<Option<NodeBehaviors>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::Behaviors(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::Behaviors),
                             }
                         }
                         "sourceCode" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SourceCode(value))
+                                    node.sparse.push(NodeValue::SourceCode(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SourceCode),
                             }
@@ -47984,7 +49362,11 @@ impl<'a> Deserialize<'a> for NodeChange {
                             {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::SourceCodeCollaborativeTextVersion(value))
+                                        .push(
+                                            NodeValue::SourceCodeCollaborativeTextVersion(
+                                                Arc::new(value),
+                                            ),
+                                        )
                                 }
                                 None => {
                                     node.unlist(NodeField::SourceCodeCollaborativeTextVersion)
@@ -47992,35 +49374,37 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "collaborativeSourceCode" => {
-                            match map
-                                .next_value::<Option<Box<CollaborativePlainText>>>()?
-                            {
+                            match map.next_value::<Option<CollaborativePlainText>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CollaborativeSourceCode(value))
+                                    node.sparse
+                                        .push(NodeValue::CollaborativeSourceCode(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CollaborativeSourceCode),
                             }
                         }
                         "belongsToCodeLibraryId" => {
-                            match map.next_value::<Option<Box<CodeLibraryId>>>()? {
+                            match map.next_value::<Option<CodeLibraryId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::BelongsToCodeLibraryId(value))
+                                    node.sparse
+                                        .push(NodeValue::BelongsToCodeLibraryId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::BelongsToCodeLibraryId),
                             }
                         }
                         "importedCodeFiles" => {
-                            match map.next_value::<Option<Box<ImportedCodeFiles>>>()? {
+                            match map.next_value::<Option<ImportedCodeFiles>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ImportedCodeFiles(value))
+                                    node.sparse
+                                        .push(NodeValue::ImportedCodeFiles(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ImportedCodeFiles),
                             }
                         }
                         "codeFileCanvasNodeId" => {
-                            match map.next_value::<Option<Box<CanvasNodeId>>>()? {
+                            match map.next_value::<Option<CanvasNodeId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeFileCanvasNodeId(value))
+                                    node.sparse
+                                        .push(NodeValue::CodeFileCanvasNodeId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeFileCanvasNodeId),
                             }
@@ -48036,7 +49420,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "componentOrStateGroupKey" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ComponentOrStateGroupKey(value))
+                                    node.sparse
+                                        .push(NodeValue::ComponentOrStateGroupKey(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ComponentOrStateGroupKey),
                             }
@@ -48053,7 +49438,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "sourceCodeLibraryKey" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SourceCodeLibraryKey(value))
+                                    node.sparse
+                                        .push(NodeValue::SourceCodeLibraryKey(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SourceCodeLibraryKey),
                             }
@@ -48061,7 +49447,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "sourceCodeLibraryKeys" => {
                             match map.next_value::<Option<Vec<String>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SourceCodeLibraryKeys(value))
+                                    node.sparse
+                                        .push(NodeValue::SourceCodeLibraryKeys(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SourceCodeLibraryKeys),
                             }
@@ -48069,7 +49456,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "usedMakeLibraries" => {
                             match map.next_value::<Option<Vec<UsedMakeLibrary>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::UsedMakeLibraries(value))
+                                    node.sparse
+                                        .push(NodeValue::UsedMakeLibraries(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::UsedMakeLibraries),
                             }
@@ -48077,7 +49465,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "attachedCodeSources" => {
                             match map.next_value::<Option<Vec<CodeSource>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AttachedCodeSources(value))
+                                    node.sparse
+                                        .push(NodeValue::AttachedCodeSources(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AttachedCodeSources),
                             }
@@ -48085,7 +49474,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "makeLibraryComponentId" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::MakeLibraryComponentId(value))
+                                    node.sparse
+                                        .push(NodeValue::MakeLibraryComponentId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::MakeLibraryComponentId),
                             }
@@ -48108,17 +49498,19 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "codePreviewSettings" => {
-                            match map.next_value::<Option<Box<PrototypeDevice>>>()? {
+                            match map.next_value::<Option<PrototypeDevice>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodePreviewSettings(value))
+                                    node.sparse
+                                        .push(NodeValue::CodePreviewSettings(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodePreviewSettings),
                             }
                         }
                         "codePreviewState" => {
-                            match map.next_value::<Option<Box<CodePreviewState>>>()? {
+                            match map.next_value::<Option<CodePreviewState>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodePreviewState(value))
+                                    node.sparse
+                                        .push(NodeValue::CodePreviewState(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodePreviewState),
                             }
@@ -48126,15 +49518,16 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "codeExamples" => {
                             match map.next_value::<Option<Vec<CodeExample>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeExamples(value))
+                                    node.sparse.push(NodeValue::CodeExamples(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeExamples),
                             }
                         }
                         "exportedFromCodeFileId" => {
-                            match map.next_value::<Option<Box<CodeFileId>>>()? {
+                            match map.next_value::<Option<CodeFileId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ExportedFromCodeFileId(value))
+                                    node.sparse
+                                        .push(NodeValue::ExportedFromCodeFileId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ExportedFromCodeFileId),
                             }
@@ -48142,7 +49535,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "codeExportName" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeExportName(value))
+                                    node.sparse.push(NodeValue::CodeExportName(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeExportName),
                             }
@@ -48150,7 +49543,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "codeExportPath" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeExportPath(value))
+                                    node.sparse.push(NodeValue::CodeExportPath(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeExportPath),
                             }
@@ -48158,15 +49551,17 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "codeComponentDescription" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeComponentDescription(value))
+                                    node.sparse
+                                        .push(NodeValue::CodeComponentDescription(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeComponentDescription),
                             }
                         }
                         "backingCodeComponentId" => {
-                            match map.next_value::<Option<Box<CodeComponentId>>>()? {
+                            match map.next_value::<Option<CodeComponentId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::BackingCodeComponentId(value))
+                                    node.sparse
+                                        .push(NodeValue::BackingCodeComponentId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::BackingCodeComponentId),
                             }
@@ -48190,25 +49585,24 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "chatMessages" => {
                             match map.next_value::<Option<Vec<NodeChatMessage>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ChatMessages(value))
+                                    node.sparse.push(NodeValue::ChatMessages(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ChatMessages),
                             }
                         }
                         "chatCompressionState" => {
-                            match map
-                                .next_value::<Option<Box<NodeChatCompressionState>>>()?
-                            {
+                            match map.next_value::<Option<NodeChatCompressionState>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ChatCompressionState(value))
+                                    node.sparse
+                                        .push(NodeValue::ChatCompressionState(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ChatCompressionState),
                             }
                         }
                         "aiChatThread" => {
-                            match map.next_value::<Option<Box<AIChatThread>>>()? {
+                            match map.next_value::<Option<AIChatThread>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AiChatThread(value))
+                                    node.sparse.push(NodeValue::AiChatThread(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AiChatThread),
                             }
@@ -48216,23 +49610,25 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "codeChatMessagesKey" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeChatMessagesKey(value))
+                                    node.sparse
+                                        .push(NodeValue::CodeChatMessagesKey(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeChatMessagesKey),
                             }
                         }
                         "codeSnapshot" => {
-                            match map.next_value::<Option<Box<CodeSnapshot>>>()? {
+                            match map.next_value::<Option<CodeSnapshot>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeSnapshot(value))
+                                    node.sparse.push(NodeValue::CodeSnapshot(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeSnapshot),
                             }
                         }
                         "codeSnapshotLayers" => {
-                            match map.next_value::<Option<Box<CodeSnapshotLayers>>>()? {
+                            match map.next_value::<Option<CodeSnapshotLayers>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeSnapshotLayers(value))
+                                    node.sparse
+                                        .push(NodeValue::CodeSnapshotLayers(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeSnapshotLayers),
                             }
@@ -48240,7 +49636,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "nativeCodeSlotId" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::NativeCodeSlotId(value))
+                                    node.sparse
+                                        .push(NodeValue::NativeCodeSlotId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::NativeCodeSlotId),
                             }
@@ -48287,18 +49684,20 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "codeCreatedFromDesignNodeId" => {
-                            match map.next_value::<Option<Box<CanvasNodeId>>>()? {
+                            match map.next_value::<Option<CanvasNodeId>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::CodeCreatedFromDesignNodeId(value))
+                                        .push(
+                                            NodeValue::CodeCreatedFromDesignNodeId(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::CodeCreatedFromDesignNodeId),
                             }
                         }
                         "imageImports" => {
-                            match map.next_value::<Option<Box<ImageImportMap>>>()? {
+                            match map.next_value::<Option<ImageImportMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ImageImports(value))
+                                    node.sparse.push(NodeValue::ImageImports(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ImageImports),
                             }
@@ -48314,15 +49713,16 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "codeFilePath" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeFilePath(value))
+                                    node.sparse.push(NodeValue::CodeFilePath(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeFilePath),
                             }
                         }
                         "codeBehaviorData" => {
-                            match map.next_value::<Option<Box<CodeBehaviorData>>>()? {
+                            match map.next_value::<Option<CodeBehaviorData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeBehaviorData(value))
+                                    node.sparse
+                                        .push(NodeValue::CodeBehaviorData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeBehaviorData),
                             }
@@ -48345,9 +49745,9 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "codeEmbedInfo" => {
-                            match map.next_value::<Option<Box<CodeEmbedInfo>>>()? {
+                            match map.next_value::<Option<CodeEmbedInfo>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeEmbedInfo(value))
+                                    node.sparse.push(NodeValue::CodeEmbedInfo(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeEmbedInfo),
                             }
@@ -48361,83 +49761,90 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "codeSourceInfo" => {
-                            match map.next_value::<Option<Box<CodeSourceInfo>>>()? {
+                            match map.next_value::<Option<CodeSourceInfo>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CodeSourceInfo(value))
+                                    node.sparse.push(NodeValue::CodeSourceInfo(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CodeSourceInfo),
                             }
                         }
                         "mimeType" => {
                             match map.next_value::<Option<String>>()? {
-                                Some(value) => node.sparse.push(NodeValue::MimeType(value)),
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::MimeType(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::MimeType),
                             }
                         }
                         "blobRef" => {
                             match map.next_value::<Option<serde_bytes::ByteBuf>>()? {
-                                Some(value) => node.sparse.push(NodeValue::BlobRef(value)),
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::BlobRef(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::BlobRef),
                             }
                         }
                         "cmsSelector" => {
-                            match map.next_value::<Option<Box<CMSSelector>>>()? {
+                            match map.next_value::<Option<CMSSelector>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CmsSelector(value))
+                                    node.sparse.push(NodeValue::CmsSelector(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CmsSelector),
                             }
                         }
                         "cmsConsumptionMap" => {
-                            match map.next_value::<Option<Box<CMSConsumptionMap>>>()? {
+                            match map.next_value::<Option<CMSConsumptionMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CmsConsumptionMap(value))
+                                    node.sparse
+                                        .push(NodeValue::CmsConsumptionMap(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CmsConsumptionMap),
                             }
                         }
                         "cmsRichTextStyleMap" => {
-                            match map.next_value::<Option<Box<CMSRichTextStyleMap>>>()? {
+                            match map.next_value::<Option<CMSRichTextStyleMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CmsRichTextStyleMap(value))
+                                    node.sparse
+                                        .push(NodeValue::CmsRichTextStyleMap(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CmsRichTextStyleMap),
                             }
                         }
                         "repeaterSymbolId" => {
-                            match map.next_value::<Option<Box<SymbolId>>>()? {
+                            match map.next_value::<Option<SymbolId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::RepeaterSymbolId(value))
+                                    node.sparse
+                                        .push(NodeValue::RepeaterSymbolId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::RepeaterSymbolId),
                             }
                         }
                         "repeaterCmsOverrideData" => {
-                            match map
-                                .next_value::<Option<Box<RepeaterCmsOverrideData>>>()?
-                            {
+                            match map.next_value::<Option<RepeaterCmsOverrideData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::RepeaterCmsOverrideData(value))
+                                    node.sparse
+                                        .push(NodeValue::RepeaterCmsOverrideData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::RepeaterCmsOverrideData),
                             }
                         }
                         "repeaterSymbolOverrideData" => {
-                            match map
-                                .next_value::<Option<Box<RepeaterSymbolOverrideData>>>()?
+                            match map.next_value::<Option<RepeaterSymbolOverrideData>>()?
                             {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::RepeaterSymbolOverrideData(value))
+                                        .push(
+                                            NodeValue::RepeaterSymbolOverrideData(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::RepeaterSymbolOverrideData),
                             }
                         }
                         "repeaterOverrideData" => {
-                            match map.next_value::<Option<Box<RepeaterOverrideData>>>()?
-                            {
+                            match map.next_value::<Option<RepeaterOverrideData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::RepeaterOverrideData(value))
+                                    node.sparse
+                                        .push(NodeValue::RepeaterOverrideData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::RepeaterOverrideData),
                             }
@@ -48446,7 +49853,9 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Vec<u32>>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::AiEditedNodeChangeFieldNumbers(value))
+                                        .push(
+                                            NodeValue::AiEditedNodeChangeFieldNumbers(Arc::new(value)),
+                                        )
                                 }
                                 None => {
                                     node.unlist(NodeField::AiEditedNodeChangeFieldNumbers)
@@ -48456,101 +49865,106 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "aiEditScopeLabel" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AiEditScopeLabel(value))
+                                    node.sparse
+                                        .push(NodeValue::AiEditScopeLabel(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AiEditScopeLabel),
                             }
                         }
                         "firstDraftData" => {
-                            match map.next_value::<Option<Box<FirstDraftData>>>()? {
+                            match map.next_value::<Option<FirstDraftData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::FirstDraftData(value))
+                                    node.sparse.push(NodeValue::FirstDraftData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::FirstDraftData),
                             }
                         }
                         "firstDraftKitElementData" => {
-                            match map
-                                .next_value::<Option<Box<FirstDraftKitElementData>>>()?
-                            {
+                            match map.next_value::<Option<FirstDraftKitElementData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::FirstDraftKitElementData(value))
+                                    node.sparse
+                                        .push(NodeValue::FirstDraftKitElementData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::FirstDraftKitElementData),
                             }
                         }
                         "cooperRevertData" => {
-                            match map.next_value::<Option<Box<CooperRevertData>>>()? {
+                            match map.next_value::<Option<CooperRevertData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CooperRevertData(value))
+                                    node.sparse
+                                        .push(NodeValue::CooperRevertData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CooperRevertData),
                             }
                         }
                         "cooperTemplateData" => {
-                            match map.next_value::<Option<Box<CooperTemplateData>>>()? {
+                            match map.next_value::<Option<CooperTemplateData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CooperTemplateData(value))
+                                    node.sparse
+                                        .push(NodeValue::CooperTemplateData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CooperTemplateData),
                             }
                         }
                         "buzzApprovalRequests" => {
-                            match map.next_value::<Option<Box<BuzzApprovalRequests>>>()?
-                            {
+                            match map.next_value::<Option<BuzzApprovalRequests>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::BuzzApprovalRequests(value))
+                                    node.sparse
+                                        .push(NodeValue::BuzzApprovalRequests(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::BuzzApprovalRequests),
                             }
                         }
                         "buzzApprovalNodeStatusInfo" => {
-                            match map
-                                .next_value::<Option<Box<BuzzApprovalNodeStatusInfo>>>()?
+                            match map.next_value::<Option<BuzzApprovalNodeStatusInfo>>()?
                             {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::BuzzApprovalNodeStatusInfo(value))
+                                        .push(
+                                            NodeValue::BuzzApprovalNodeStatusInfo(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::BuzzApprovalNodeStatusInfo),
                             }
                         }
                         "hubFileAttribution" => {
-                            match map.next_value::<Option<Box<HubFileAttribution>>>()? {
+                            match map.next_value::<Option<HubFileAttribution>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::HubFileAttribution(value))
+                                    node.sparse
+                                        .push(NodeValue::HubFileAttribution(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::HubFileAttribution),
                             }
                         }
                         "managedStringData" => {
-                            match map.next_value::<Option<Box<ManagedStringData>>>()? {
+                            match map.next_value::<Option<ManagedStringData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ManagedStringData(value))
+                                    node.sparse
+                                        .push(NodeValue::ManagedStringData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ManagedStringData),
                             }
                         }
                         "thumbnailInfo" => {
-                            match map.next_value::<Option<Box<ThumbnailInfo>>>()? {
+                            match map.next_value::<Option<ThumbnailInfo>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::ThumbnailInfo(value))
+                                    node.sparse.push(NodeValue::ThumbnailInfo(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::ThumbnailInfo),
                             }
                         }
                         "aiCanvasPrompt" => {
-                            match map.next_value::<Option<Box<AiCanvasPrompt>>>()? {
+                            match map.next_value::<Option<AiCanvasPrompt>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AiCanvasPrompt(value))
+                                    node.sparse.push(NodeValue::AiCanvasPrompt(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AiCanvasPrompt),
                             }
                         }
                         "backingNodeId" => {
-                            match map.next_value::<Option<Box<CanvasNodeId>>>()? {
+                            match map.next_value::<Option<CanvasNodeId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::BackingNodeId(value))
+                                    node.sparse.push(NodeValue::BackingNodeId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::BackingNodeId),
                             }
@@ -48558,15 +49972,16 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "pageStatus" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PageStatus(value))
+                                    node.sparse.push(NodeValue::PageStatus(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PageStatus),
                             }
                         }
                         "motionTransform" => {
-                            match map.next_value::<Option<Box<TRSSTransform2D>>>()? {
+                            match map.next_value::<Option<TRSSTransform2D>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::MotionTransform(value))
+                                    node.sparse
+                                        .push(NodeValue::MotionTransform(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::MotionTransform),
                             }
@@ -48581,12 +49996,11 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "textElementDelayBehaviour" => {
-                            match map
-                                .next_value::<Option<Box<TextElementDelayBehaviour>>>()?
+                            match map.next_value::<Option<TextElementDelayBehaviour>>()?
                             {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::TextElementDelayBehaviour(value))
+                                        .push(NodeValue::TextElementDelayBehaviour(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TextElementDelayBehaviour),
                             }
@@ -48600,17 +50014,18 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "keyframeValue" => {
-                            match map.next_value::<Option<Box<KeyframeValueData>>>()? {
+                            match map.next_value::<Option<KeyframeValueData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::KeyframeValue(value))
+                                    node.sparse.push(NodeValue::KeyframeValue(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::KeyframeValue),
                             }
                         }
                         "keyframeValueRef" => {
-                            match map.next_value::<Option<Box<VariableData>>>()? {
+                            match map.next_value::<Option<VariableData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::KeyframeValueRef(value))
+                                    node.sparse
+                                        .push(NodeValue::KeyframeValueRef(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::KeyframeValueRef),
                             }
@@ -48624,25 +50039,26 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "bezierHandles" => {
-                            match map.next_value::<Option<Box<BezierHandles>>>()? {
+                            match map.next_value::<Option<BezierHandles>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::BezierHandles(value))
+                                    node.sparse.push(NodeValue::BezierHandles(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::BezierHandles),
                             }
                         }
                         "easingData" => {
-                            match map.next_value::<Option<Box<EasingData>>>()? {
+                            match map.next_value::<Option<EasingData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::EasingData(value))
+                                    node.sparse.push(NodeValue::EasingData(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::EasingData),
                             }
                         }
                         "motionPathBezierHandles" => {
-                            match map.next_value::<Option<Box<BezierHandles>>>()? {
+                            match map.next_value::<Option<BezierHandles>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::MotionPathBezierHandles(value))
+                                    node.sparse
+                                        .push(NodeValue::MotionPathBezierHandles(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::MotionPathBezierHandles),
                             }
@@ -48708,10 +50124,12 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "timelineKeyframeSnappingFps" => {
-                            match map.next_value::<Option<Box<FrameRate>>>()? {
+                            match map.next_value::<Option<FrameRate>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::TimelineKeyframeSnappingFps(value))
+                                        .push(
+                                            NodeValue::TimelineKeyframeSnappingFps(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::TimelineKeyframeSnappingFps),
                             }
@@ -48749,29 +50167,28 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "timelineDefinitions" => {
-                            match map
-                                .next_value::<Option<Box<TimelineDefinitionsMap>>>()?
-                            {
+                            match map.next_value::<Option<TimelineDefinitionsMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TimelineDefinitions(value))
+                                    node.sparse
+                                        .push(NodeValue::TimelineDefinitions(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TimelineDefinitions),
                             }
                         }
                         "timelineAssignments" => {
-                            match map
-                                .next_value::<Option<Box<TimelineAssignmentsMap>>>()?
-                            {
+                            match map.next_value::<Option<TimelineAssignmentsMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TimelineAssignments(value))
+                                    node.sparse
+                                        .push(NodeValue::TimelineAssignments(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TimelineAssignments),
                             }
                         }
                         "animationPresets" => {
-                            match map.next_value::<Option<Box<AnimationPresets>>>()? {
+                            match map.next_value::<Option<AnimationPresets>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::AnimationPresets(value))
+                                    node.sparse
+                                        .push(NodeValue::AnimationPresets(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::AnimationPresets),
                             }
@@ -48779,39 +50196,42 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "styleIdsForAnimation" => {
                             match map.next_value::<Option<Vec<StyleIdForAnimation>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::StyleIdsForAnimation(value))
+                                    node.sparse
+                                        .push(NodeValue::StyleIdsForAnimation(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::StyleIdsForAnimation),
                             }
                         }
                         "backingAnimationPresetId" => {
-                            match map.next_value::<Option<Box<AnimationPresetId>>>()? {
+                            match map.next_value::<Option<AnimationPresetId>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::BackingAnimationPresetId(value))
+                                    node.sparse
+                                        .push(NodeValue::BackingAnimationPresetId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::BackingAnimationPresetId),
                             }
                         }
                         "tools" => {
-                            match map.next_value::<Option<Box<Tools>>>()? {
-                                Some(value) => node.sparse.push(NodeValue::Tools(value)),
+                            match map.next_value::<Option<Tools>>()? {
+                                Some(value) => {
+                                    node.sparse.push(NodeValue::Tools(Arc::new(value)))
+                                }
                                 None => node.unlist(NodeField::Tools),
                             }
                         }
                         "customEffects" => {
-                            match map.next_value::<Option<Box<CustomEffects>>>()? {
+                            match map.next_value::<Option<CustomEffects>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CustomEffects(value))
+                                    node.sparse.push(NodeValue::CustomEffects(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CustomEffects),
                             }
                         }
                         "transitionOverrides" => {
-                            match map
-                                .next_value::<Option<Box<TransitionOverrideData>>>()?
-                            {
+                            match map.next_value::<Option<TransitionOverrideData>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::TransitionOverrides(value))
+                                    node.sparse
+                                        .push(NodeValue::TransitionOverrides(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::TransitionOverrides),
                             }
@@ -48825,9 +50245,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "sourceControlConfig" => {
-                            match map.next_value::<Option<Box<SourceControlConfig>>>()? {
+                            match map.next_value::<Option<SourceControlConfig>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SourceControlConfig(value))
+                                    node.sparse
+                                        .push(NodeValue::SourceControlConfig(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SourceControlConfig),
                             }
@@ -48849,11 +50270,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "specBlockContent" => {
-                            match map
-                                .next_value::<Option<Box<CollaborativePlainText>>>()?
-                            {
+                            match map.next_value::<Option<CollaborativePlainText>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SpecBlockContent(value))
+                                    node.sparse
+                                        .push(NodeValue::SpecBlockContent(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SpecBlockContent),
                             }
@@ -48861,7 +50281,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "specCodeBlockLanguage" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SpecCodeBlockLanguage(value))
+                                    node.sparse
+                                        .push(NodeValue::SpecCodeBlockLanguage(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SpecCodeBlockLanguage),
                             }
@@ -48869,7 +50290,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "specBlockTableAlignment" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SpecBlockTableAlignment(value))
+                                    node.sparse
+                                        .push(NodeValue::SpecBlockTableAlignment(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SpecBlockTableAlignment),
                             }
@@ -48903,7 +50325,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "specImageHash" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SpecImageHash(value))
+                                    node.sparse.push(NodeValue::SpecImageHash(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SpecImageHash),
                             }
@@ -48923,20 +50345,21 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "specBlockTableRowHeights" => {
-                            match map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
-                            {
+                            match map.next_value::<Option<TableRowColumnSizeMap>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SpecBlockTableRowHeights(value))
+                                    node.sparse
+                                        .push(NodeValue::SpecBlockTableRowHeights(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SpecBlockTableRowHeights),
                             }
                         }
                         "specBlockTableColumnWidths" => {
-                            match map.next_value::<Option<Box<TableRowColumnSizeMap>>>()?
-                            {
+                            match map.next_value::<Option<TableRowColumnSizeMap>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::SpecBlockTableColumnWidths(value))
+                                        .push(
+                                            NodeValue::SpecBlockTableColumnWidths(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::SpecBlockTableColumnWidths),
                             }
@@ -48944,7 +50367,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "specEmbedUrl" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::SpecEmbedUrl(value))
+                                    node.sparse.push(NodeValue::SpecEmbedUrl(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::SpecEmbedUrl),
                             }
@@ -48958,10 +50381,10 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "previewRasterSnapshot" => {
-                            match map.next_value::<Option<Box<PreviewRasterSnapshot>>>()?
-                            {
+                            match map.next_value::<Option<PreviewRasterSnapshot>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::PreviewRasterSnapshot(value))
+                                    node.sparse
+                                        .push(NodeValue::PreviewRasterSnapshot(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::PreviewRasterSnapshot),
                             }
@@ -48978,7 +50401,9 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
                                     node.sparse
-                                        .push(NodeValue::PlaceholderClientLifecycleId(value))
+                                        .push(
+                                            NodeValue::PlaceholderClientLifecycleId(Arc::new(value)),
+                                        )
                                 }
                                 None => node.unlist(NodeField::PlaceholderClientLifecycleId),
                             }
@@ -48994,7 +50419,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "behaviorAttachments" => {
                             match map.next_value::<Option<Vec<BehaviorAttachment>>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::BehaviorAttachments(value))
+                                    node.sparse
+                                        .push(NodeValue::BehaviorAttachments(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::BehaviorAttachments),
                             }
@@ -49008,18 +50434,19 @@ impl<'a> Deserialize<'a> for NodeChange {
                             }
                         }
                         "customToolArtifactRef" => {
-                            match map.next_value::<Option<Box<CustomToolArtifactRef>>>()?
-                            {
+                            match map.next_value::<Option<CustomToolArtifactRef>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::CustomToolArtifactRef(value))
+                                    node.sparse
+                                        .push(NodeValue::CustomToolArtifactRef(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::CustomToolArtifactRef),
                             }
                         }
                         "weaveConnection" => {
-                            match map.next_value::<Option<Box<WeaveConnection>>>()? {
+                            match map.next_value::<Option<WeaveConnection>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::WeaveConnection(value))
+                                    node.sparse
+                                        .push(NodeValue::WeaveConnection(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::WeaveConnection),
                             }
@@ -49028,7 +50455,8 @@ impl<'a> Deserialize<'a> for NodeChange {
                             match map.next_value::<Option<Vec<WeaveLayerConnection>>>()?
                             {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::WeaveLayerConnections(value))
+                                    node.sparse
+                                        .push(NodeValue::WeaveLayerConnections(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::WeaveLayerConnections),
                             }
@@ -49036,7 +50464,7 @@ impl<'a> Deserialize<'a> for NodeChange {
                         "weaveLayerId" => {
                             match map.next_value::<Option<String>>()? {
                                 Some(value) => {
-                                    node.sparse.push(NodeValue::WeaveLayerId(value))
+                                    node.sparse.push(NodeValue::WeaveLayerId(Arc::new(value)))
                                 }
                                 None => node.unlist(NodeField::WeaveLayerId),
                             }

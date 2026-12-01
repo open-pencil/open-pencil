@@ -1,7 +1,8 @@
-import type { Canvas, Shader } from '@open-pencil/canvaskit'
+import type { Canvas, Paint, Shader } from '@open-pencil/canvaskit'
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { patternTileLayout, type PatternTileLayout } from '@open-pencil/scene-graph/paints'
 
+import { markShaded } from '#core/canvas/fills/shaded'
 import { drawingPictureRasterizedByExport } from '#core/canvas/images/exporting'
 import { drawOffOutputGrid } from '#core/canvas/images/sampling'
 import { withWorldViewport } from '#core/canvas/renderer/picture'
@@ -98,9 +99,11 @@ function recordWithoutReentry(
   }
 }
 
-function setFillShader(r: SkiaRenderer, shader: Shader): void {
-  r.fillPaint.setShader(shader)
-  r.fillPaintShaded = true
+function setShaderOn(r: SkiaRenderer, paints: readonly Paint[], shader: Shader): void {
+  for (const paint of paints) {
+    paint.setShader(shader)
+    markShaded(r, paint)
+  }
 }
 
 export function applyPatternFill(
@@ -108,7 +111,8 @@ export function applyPatternFill(
   fill: Fill,
   node: SceneNode,
   graph: SceneGraph,
-  drawSourceFills: DrawSourceFills
+  drawSourceFills: DrawSourceFills,
+  paints: readonly Paint[] = [r.fillPaint]
 ): boolean {
   const sourceId = fill.sourceNodeId
   if (!sourceId || sourceId === node.id || sourceId === node.source.id) {
@@ -125,7 +129,7 @@ export function applyPatternFill(
   const cached = nested ? undefined : tiles.shaders.get(key)
   if (cached) {
     tiles.addTarget(cached.sourceId, node.id)
-    setFillShader(r, cached.shader)
+    setShaderOn(r, paints, cached.shader)
     return true
   }
   const source = tiles.resolveSource(graph, sourceId)
@@ -139,7 +143,7 @@ export function applyPatternFill(
   }
   const dependsOnRenderState = nested || r.viewportImageRendering
   const shader = recordWithoutReentry(r, tiles, source, fill, graph, drawSourceFills)
-  setFillShader(r, shader)
+  setShaderOn(r, paints, shader)
   if (dependsOnRenderState || !tiles.shaders.set(key, { shader, sourceId: source.id })) {
     shader.delete()
   }

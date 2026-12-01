@@ -265,6 +265,27 @@ describe('generated React form controls', () => {
     expect(render(component, { value: 500 })).toContain('width:100%')
   })
 
+  test('the value places a progress indicator and a slider thumb, not where they are drawn', async () => {
+    const progress = progressComponent()
+    const indicator = [...progress.graph.getAllNodes()].find(({ name }) => name === 'Indicator')
+    // Drawn full width and moved out of its track, as shadcn/ui draws one.
+    if (indicator) progress.graph.updateNode(indicator.id, { x: -150, width: 200 })
+    const rules = async (fixture: ReturnType<typeof sliderComponent>) => {
+      const { files } = await generate(fixture)
+      return [...cssRules(fileText(files, `${fixture.set.name}.module.css`)).values()]
+    }
+    expect((await rules(progress)).some((rule) => rule.left === '-150px')).toBe(false)
+    // Radix places the thumb in a box of its own, which the thumb sits in as drawn.
+    const slider = sliderComponent()
+    const drawn = [...slider.graph.getAllNodes()].find(({ name }) => name === 'Thumb')
+    if (drawn) slider.graph.updateNode(drawn.id, { y: -4 })
+    const thumb = (await rules(slider)).find(
+      (rule) => rule.width === '20px' && rule.height === '20px'
+    )
+    expect(thumb).toBeDefined()
+    for (const property of ['position', 'left', 'top']) expect(thumb?.[property]).toBeUndefined()
+  })
+
   test('a number field is a native number input between steppers named for what they do', async () => {
     const { component } = await generate(numberFieldComponent())
     const html = render(component)
@@ -416,6 +437,22 @@ describe('generated React components', () => {
     expect(states(render(component, { defaultValue: 'usage' }))).toEqual(['false', 'true'])
     // The heading around each trigger keeps its level but not its own margins.
     expect(render(component)).toMatch(/<h3[^>]*style="margin:0;font:inherit"/)
+  })
+
+  test('an accordion item’s header part is the heading its trigger is in', async () => {
+    const { component } = await generate(accordionComponent({ header: 'part' }))
+    const html = render(component)
+    // One heading per item, the row the design draws, holding the trigger itself.
+    expect(html.match(/<h3/g)).toHaveLength(2)
+    expect(html).toMatch(/<h3[^>]*style="margin:0;font:inherit"[^>]*><button/)
+    // Not a heading of its own inside the row, which would lay the trigger out apart from it.
+    expect(html).not.toMatch(/<div><h3/)
+  })
+
+  test('a row around an accordion trigger that is no header part stays a row', async () => {
+    const { component } = await generate(accordionComponent({ header: 'row' }))
+    // The trigger has a heading of its own inside the row, which the design does not name.
+    expect(render(component)).toMatch(/<div><h3[^>]*><button/)
   })
 
   test('a single choice group takes the single choice props Radix types', async () => {

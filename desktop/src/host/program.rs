@@ -111,8 +111,10 @@ pub enum ProgramRequest {
         manager: PackageManager,
         package: Package,
     },
-    /// OpenPencil's MCP server on its fixed port, with tokens the app makes (`super::mcp`).
+    /// OpenPencil's MCP server, with tokens the app makes (`super::mcp`).
     McpServer {
+        /// Where it listens, from Settings › MCP; `OPENPENCIL_MCP_PORT` overrides it.
+        port: u16,
         /// MCP clients may connect without a token, with the client token's reach.
         tokenless_clients: bool,
         /// The folder its file tools work in.
@@ -136,8 +138,9 @@ pub enum Protocol {
     Acp(Agent, bool),
     /// The harness's JSON lines, whose session settings the app checks.
     Harness,
-    /// The MCP server, which asks the app before a tool reads or writes a file it was given.
-    Mcp,
+    /// The MCP server, which asks the app before a tool reads or writes a file it was given, on
+    /// the port it listens on.
+    Mcp(u16),
     /// Output passed to the editor as it is.
     Plain,
 }
@@ -159,10 +162,19 @@ pub struct LaunchContext<'a> {
     pub workspace: &'a Path,
     /// The editor's origin, which the MCP server lets call it.
     pub origin: &'a str,
+    /// The MCP port the app was started with, `OPENPENCIL_MCP_PORT`, over the editor's.
+    pub mcp_port: Option<u16>,
 }
 
-/// OpenPencil's MCP server listens here; `AUTOMATION_HTTP_PORT` in `packages/core`.
-pub(super) const MCP_PORT: u16 = 7600;
+/// A port the MCP server may listen on: unprivileged, so any user can open it.
+pub fn mcp_port(text: &str) -> Result<u16, String> {
+    text.trim()
+        .parse::<u16>()
+        .ok()
+        .filter(|port| *port >= 1024)
+        .ok_or_else(|| format!("{text:?} is not a port between 1024 and 65535."))
+}
+
 /// How long a started MCP server waits for the app before it exits; see `spawn.ts`.
 const MCP_APP_TIMEOUT_MS: u32 = 30_000;
 
@@ -212,11 +224,16 @@ impl ProgramRequest {
                 ))
             }
             Self::McpServer {
+                port,
                 tokenless_clients,
                 root,
                 disabled_tools,
                 scope,
             } => {
+                let port = match context.mcp_port {
+                    Some(port) => port,
+                    None => mcp_port(&port.to_string())?,
+                };
                 if !root.is_absolute() || !root.is_dir() {
                     return Err("The MCP folder must be a folder that exists.".to_owned());
                 }
@@ -224,7 +241,7 @@ impl ProgramRequest {
                     return Err(format!("{tool:?} is not a tool name."));
                 }
                 let mut env = BTreeMap::from([
-                    ("PORT", MCP_PORT.to_string()),
+                    ("PORT", port.to_string()),
                     // The server asks over its standard streams before a tool reads or writes
                     // a file it was given; only the app holds those streams.
                     ("OPENPENCIL_MCP_CONSENT", "stdio".to_owned()),
@@ -255,7 +272,7 @@ impl ProgramRequest {
                 );
                 Ok(Launch {
                     env,
-                    protocol: Protocol::Mcp,
+                    protocol: Protocol::Mcp(port),
                     ..plain("openpencil-mcp-http", Vec::new())
                 })
             }
@@ -344,6 +361,7 @@ mod tests {
         LaunchContext {
             workspace,
             origin: "tauri://localhost",
+            mcp_port: None,
         }
     }
 
@@ -456,18 +474,37 @@ mod tests {
     #[test]
     fn checks_what_the_mcp_server_is_given() {
         let root = std::env::temp_dir();
-        let server = |tokenless: bool, tools: &[&str]| {
+        let mcp = |port: u16, tokenless: bool, tools: &[&str]| {
             request(serde_json::json!({
                 "kind": "mcpServer",
+                "port": port,
                 "tokenlessClients": tokenless,
                 "root": root,
                 "disabledTools": tools,
                 "scope": "selection"
             }))
-            .launch(&context(Path::new("/w")))
+        };
+        let server = |tokenless: bool, tools: &[&str]| {
+            mcp(7610, tokenless, tools).launch(&context(Path::new("/w")))
         };
         let launch = server(false, &["eval", "export_image"]).unwrap();
-        assert_eq!(launch.env["PORT"], "7600");
+        assert_eq!(launch.env["PORT"], "7610");
+        assert!(matches!(launch.protocol, Protocol::Mcp(7610)));
+        // The port the app was started with wins over the editor's.
+        let overridden = mcp(7610, false, &[])
+            .launch(&LaunchContext {
+                mcp_port: Some(7700),
+                ..context(Path::new("/w"))
+            })
+            .unwrap();
+        assert_eq!(overridden.env["PORT"], "7700");
+        // A privileged port, or none, is refused.
+        assert!(mcp(80, false, &[])
+            .launch(&context(Path::new("/w")))
+            .is_err());
+        assert!(mcp(0, false, &[])
+            .launch(&context(Path::new("/w")))
+            .is_err());
         assert_eq!(
             launch.env["OPENPENCIL_MCP_CORS_ORIGIN"],
             "tauri://localhost"
@@ -484,6 +521,14 @@ mod tests {
             "1"
         );
         assert!(server(false, &["a,b"]).is_err());
+    }
+
+    #[test]
+    fn reads_an_unprivileged_mcp_port() {
+        assert_eq!(mcp_port(" 7700 "), Ok(7700));
+        for refused in ["", "80", "0", "65536", "7600x", "-1"] {
+            assert!(mcp_port(refused).is_err(), "{refused}");
+        }
     }
 
     #[test]

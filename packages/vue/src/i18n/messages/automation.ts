@@ -33,6 +33,9 @@ export const automationMessageDefaults = {
   mcpFailureUnreachableHint: params(
     'Nothing answers at {endpoint}. Restart the server; if another app uses this address, close it first.'
   ),
+  mcpFailurePortInUse: params('Port {port} is in use'),
+  mcpFailurePortInUseHint:
+    'Another program listens on this port. Choose another port, then restart the server.',
   mcpFailureUnknown: 'MCP server could not start',
   mcpFailureUnknownHint: 'Start it again, or check the diagnostic details below.',
   mcpFailureDetails: 'Details',
@@ -100,6 +103,8 @@ export const automationMessageDefaults = {
   selectionScope: 'Share only the selection',
   selectionScopeDescription:
     'Let MCP clients read only the layers you select, with get_selection, get_node, get_page_tree, describe, and export_image, and no other tools. Restart the server to apply changes.',
+  portDescription:
+    'Where MCP clients connect, from 1024 to 65535. Restart the MCP server to apply changes.',
   rootDirectory: 'MCP root directory',
   rootDirectoryDefault: 'Server default directory',
   chooseRootDirectory: 'Choose folder',

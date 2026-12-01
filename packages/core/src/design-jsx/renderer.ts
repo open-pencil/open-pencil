@@ -1,15 +1,21 @@
-import { createDesignJSXRenderer, type SVGSource } from '@open-pencil/design-jsx'
+import {
+  createDesignJSXRenderer,
+  type DesignJSXRenderer,
+  type SVGSource
+} from '@open-pencil/design-jsx'
+import type { SceneGraph } from '@open-pencil/scene-graph'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
 import { parseSVGViewBoxValue } from '@open-pencil/scene-graph/parse-path'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 
+import { drawMeshFrames } from '#core/canvas/mesh/frame'
 import { defaultIcons, placeIcon, type IconProvider } from '#core/icons'
 import { svgIconPaths } from '#core/icons/artwork'
 import { extractSVGContent, extractSVGContentFromElements } from '#core/icons/svg'
 import type { IconData } from '#core/icons/types'
 import { layoutAuthoredNodes } from '#core/layout'
-import { markdownText } from '#core/text/markdown'
+import { readMarkdown } from '#core/text/markdown'
 import { prepareGraphFonts } from '#core/text/prepare'
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 /** The set inline SVG artwork is reported in, which no icon provider has. */
 const INLINE_SVG = 'svg'
@@ -38,8 +44,26 @@ function svgIconData({ body, elements, props }: SVGSource, box: Size): IconData 
   }
 }
 
-function createRenderer(icons: IconProvider) {
-  return createDesignJSXRenderer<IconData>({
+/**
+ * `render`, then the still frame of every mesh it drew, so a document rendered without an editor,
+ * as the CLI and MCP render them, keeps a still of each mesh for formats that only read images.
+ */
+function withMeshFrames<Args extends unknown[], Result extends { id: string } | { id: string }[]>(
+  render: (graph: SceneGraph, ...args: Args) => Promise<Result>
+) {
+  return async (graph: SceneGraph, ...args: Args): Promise<Result> => {
+    const result = await render(graph, ...args)
+    const roots = Array.isArray(result) ? result : [result]
+    await drawMeshFrames(
+      graph,
+      roots.map((root) => root.id)
+    )
+    return result
+  }
+}
+
+function createRenderer(icons: IconProvider): DesignJSXRenderer {
+  const renderer = createDesignJSXRenderer<IconData>({
     async icon(name, size, options) {
       const icon = (await icons.icons([name], size, options)).get(name)
       return icon && icon.paths.length > 0 ? icon : null
@@ -56,8 +80,18 @@ function createRenderer(icons: IconProvider) {
     prepareFonts: prepareGraphFonts,
     layout: layoutAuthoredNodes,
     vectorBounds: computeAccurateBounds,
-    markdown: markdownText
+    markdown: readMarkdown,
+    async spec(graph, specId, markdown) {
+      // Loaded on use: a spec's instance blocks render through this renderer.
+      const { renderSpecMarkdown } = await import('#core/specs')
+      await renderSpecMarkdown(graph, specId, markdown)
+    }
   })
+  return {
+    renderJSX: withMeshFrames(renderer.renderJSX),
+    renderTree: withMeshFrames(renderer.renderTree),
+    renderRoots: withMeshFrames(renderer.renderRoots)
+  }
 }
 
 const renderers = new WeakMap<IconProvider, ReturnType<typeof createRenderer>>()
