@@ -1,5 +1,7 @@
 import {
   communityThumbnailPath,
+  type CloudLibrary,
+  type CloudLibraryDownload,
   type CommunityDocument,
   type CommunityDownload,
   type CommunityVersion,
@@ -7,11 +9,45 @@ import {
 } from '#cloud/contract'
 import { isBannedNow, userIdText, type CloudDatabase } from '#cloud/server/db'
 import { DocumentNotFoundError, type DocumentService } from '#cloud/server/documents'
+import { DOWNLOAD_LIFETIME_MS } from '#cloud/server/documents/images'
 import type { DocumentVersionService } from '#cloud/server/documents/versions'
 import type { ObjectStore } from '#cloud/server/objects'
 import type { Kysely } from 'kysely'
 
 import { extractFigThumbnailFromReader } from '@open-pencil/fig'
+
+type LibraryRow = {
+  documentId: string
+  versionId: string
+  libraryId: string | null
+  libraryRevisionId: string | null
+  libraryName: string | null
+  libraryAssetCount: number | null
+  libraryPublishedAt: Date | null
+}
+
+/** A gallery library as its version records it, or not found for a version that records none. */
+function libraryOf(row: LibraryRow): CloudLibrary {
+  const { libraryId, libraryRevisionId, libraryName, libraryAssetCount, libraryPublishedAt } = row
+  if (
+    libraryId === null ||
+    libraryRevisionId === null ||
+    libraryName === null ||
+    libraryAssetCount === null ||
+    libraryPublishedAt === null
+  ) {
+    throw new DocumentNotFoundError()
+  }
+  return {
+    libraryId,
+    revisionId: libraryRevisionId,
+    name: libraryName,
+    assetCount: libraryAssetCount,
+    publishedAt: libraryPublishedAt.toISOString(),
+    documentId: row.documentId,
+    versionId: row.versionId
+  }
+}
 
 const communityVersion = (version: DocumentVersion): CommunityVersion => ({
   id: version.id,
@@ -67,6 +103,27 @@ export function createCommunityService(
       )
   }
 
+  /**
+   * The versions gallery documents published as libraries: a library is the gallery's for as long
+   * as its document is, so a takedown or a move out of the workspace hides it with the document.
+   */
+  function publishedLibraries() {
+    const documents = published().select('document.id as galleryDocumentId')
+    return database
+      .selectFrom('documentVersion')
+      .innerJoin(documents.as('gallery'), 'gallery.galleryDocumentId', 'documentVersion.documentId')
+      .select([
+        'documentVersion.documentId',
+        'documentVersion.id as versionId',
+        'documentVersion.libraryId',
+        'documentVersion.libraryRevisionId',
+        'documentVersion.libraryName',
+        'documentVersion.libraryAssetCount',
+        'documentVersion.libraryPublishedAt'
+      ])
+      .where('documentVersion.libraryObjectId', 'is not', null)
+  }
+
   /** A document of the gallery, or not found for any other, so nothing outside it shows. */
   async function find(documentId: string) {
     if (!workspaceId) throw new DocumentNotFoundError()
@@ -109,6 +166,38 @@ export function createCommunityService(
       return { document: named.document, version: communityVersion(named.version) }
     },
 
+    /** The libraries gallery documents publish, by name, each at its newest revision. */
+    async libraries(): Promise<CloudLibrary[]> {
+      if (!workspaceId) return []
+      const rows = await publishedLibraries()
+        .distinctOn('documentVersion.libraryId')
+        .orderBy('documentVersion.libraryId')
+        .orderBy('documentVersion.libraryPublishedAt', 'desc')
+        .execute()
+      return rows.map(libraryOf).sort((a, b) => a.name.localeCompare(b.name))
+    },
+
+    /** A revision of a gallery library, its newest by default, with where to download its file. */
+    async library(libraryId: string, revisionId?: string): Promise<CloudLibraryDownload> {
+      if (!workspaceId) throw new DocumentNotFoundError()
+      let query = publishedLibraries()
+        .innerJoin('storageObject', 'storageObject.id', 'documentVersion.libraryObjectId')
+        .select(['storageObject.objectKey', 'storageObject.checksum', 'storageObject.byteSize'])
+        .where('documentVersion.libraryId', '=', libraryId)
+      if (revisionId) query = query.where('documentVersion.libraryRevisionId', '=', revisionId)
+      const row = await query
+        .orderBy('documentVersion.libraryPublishedAt', 'desc')
+        .executeTakeFirst()
+      if (!row) throw new DocumentNotFoundError()
+      const expiresAt = new Date(Date.now() + DOWNLOAD_LIFETIME_MS)
+      return {
+        library: libraryOf(row),
+        checksum: row.checksum,
+        byteSize: Number(row.byteSize),
+        download: await objects.createDownload({ key: row.objectKey, expiresAt })
+      }
+    },
+
     /** Links for the images a gallery document's live room names. */
     async imageLinks(documentId: string, checksums: string[]) {
       await find(documentId)
@@ -117,8 +206,9 @@ export function createCommunityService(
 
     /**
      * A stored part of a gallery document, as it is now or in one of its named versions: its
-     * file, or one of its images, by checksum. Null for a checksum that revision does not hold,
-     * so nothing else in storage can be read through the gallery.
+     * file, one of its images, or the library file a named version was published with, by
+     * checksum. Null for a checksum that revision does not hold, so nothing else in storage can be
+     * read through the gallery.
      */
     async object(documentId: string, checksum: string, versionId?: string) {
       const row = await find(documentId)
@@ -147,7 +237,19 @@ export function createCommunityService(
             .where('revisionImage.revisionId', '=', revisionId)
             .where('revisionImage.checksum', '=', checksum)
             .executeTakeFirst()
-      const key = file?.objectKey ?? image?.objectKey
+      // A named version a library was published at holds that library's file too.
+      const library =
+        file || image || !versionId
+          ? null
+          : await database
+              .selectFrom('documentVersion')
+              .innerJoin('storageObject', 'storageObject.id', 'documentVersion.libraryObjectId')
+              .select('storageObject.objectKey')
+              .where('documentVersion.id', '=', versionId)
+              .where('documentVersion.documentId', '=', documentId)
+              .where('storageObject.checksum', '=', checksum)
+              .executeTakeFirst()
+      const key = file?.objectKey ?? image?.objectKey ?? library?.objectKey
       return key ? objects.read(key) : null
     },
 
