@@ -4,12 +4,18 @@ import type { Editor } from '@open-pencil/core'
 import { renderNodesToImage } from '@open-pencil/core/io/formats/raster'
 
 /** The pixels a filmstrip picture is across: twice its width in a wide panel. */
-const THUMBNAIL_WIDTH = 480
+const FILMSTRIP_WIDTH = 480
 /** How long a slide rests after a change before its picture is drawn again. */
 const REST_MS = 250
 
-/** Pictures of a deck's slides, each drawn again once the slide it shows rests after a change. */
-export function useSlideThumbnails(editor: Editor): {
+/**
+ * Pictures of a deck's slides, `width` pixels across, each drawn again once the slide it shows
+ * rests after a change.
+ */
+export function useSlideThumbnails(
+  editor: Editor,
+  { width = FILMSTRIP_WIDTH }: { width?: number } = {}
+): {
   urls: ShallowRef<ReadonlyMap<string, string>>
   want: (id: string, wanted: boolean) => void
 } {
@@ -55,7 +61,7 @@ export function useSlideThumbnails(editor: Editor): {
     const pageId = graph.pageOf(id)
     if (slide && pageId && slide.width > 0) {
       const image = renderNodesToImage(renderer.ck, renderer, graph, pageId, [id], {
-        scale: THUMBNAIL_WIDTH / slide.width,
+        scale: width / slide.width,
         format: 'PNG',
         useAbsoluteBounds: true
       })
