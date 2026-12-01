@@ -1,5 +1,6 @@
 import { omit } from 'es-toolkit'
 
+import { libraryLayerAsset } from './asset-keys'
 import { contentHash } from './hash'
 import { assertLibraryId } from './identity'
 import { describeSnapshotAssets, extractLibrarySnapshot } from './snapshot'
@@ -39,7 +40,7 @@ export async function createLibraryRevision(
   const thumbnails = input.renderThumbnail
     ? await renderLibraryThumbnails(
         snapshot.graph,
-        await describeSnapshotAssets(snapshot),
+        snapshot.assetRoots.map(libraryLayerAsset),
         input.renderThumbnail
       )
     : new Map<string, Uint8Array>()

@@ -22,7 +22,7 @@ export type LibraryThumbnailRenderer = (
  */
 export async function renderLibraryThumbnails(
   graph: SceneGraph,
-  assets: readonly LibraryAssetDescriptor[],
+  assets: readonly Pick<LibraryAssetDescriptor, 'key' | 'type' | 'sourceId'>[],
   render: LibraryThumbnailRenderer
 ): Promise<Map<string, Uint8Array>> {
   const thumbnails = new Map<string, Uint8Array>()
