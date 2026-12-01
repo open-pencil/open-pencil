@@ -1,0 +1,1 @@
+- Sketch documents from Sketch 43 and later open in OpenPencil: layers, symbols and their instances with overrides, symbols from libraries, shared layer and text styles, and colour variables come across; files from older versions ask to be saved again in a current Sketch (#2535).
