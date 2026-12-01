@@ -48,18 +48,28 @@ if (import.meta.main) {
       objectFetch: (input, init) => fetch(input, init)
     })
     console.log(describeOutcome(outcome))
-    if (example.library && outcome.versionId) {
+    const target = example.library && outcome.release
+    if (!example.library || !target) continue
+    const { libraryId } = example.library
+    if (target.library) {
+      console.log(`${example.name}: library ${libraryId} already published on the release`)
+    } else if (!target.holdsBuild) {
+      // The release was named at an earlier build, which this run's file may not match.
+      console.warn(
+        `${example.name}: library ${libraryId} not published; the release's version holds an earlier build`
+      )
+    } else {
       const library = await publishExampleLibrary({
         cloud,
         workspaceId: values.workspace,
         documentId: outcome.documentId,
-        versionId: outcome.versionId,
-        libraryId: example.library.libraryId,
+        versionId: target.versionId,
+        libraryId,
         name: example.name,
         bytes,
         objectFetch: (input, init) => fetch(input, init)
       })
-      console.log(`${example.name}: library ${example.library.libraryId} ${library}`)
+      console.log(`${example.name}: library ${libraryId} ${library}`)
     }
   }
 }

@@ -40,8 +40,12 @@ export type ExampleOutcome = {
   described: boolean
   /** Whether the release was named now, already was, or none was given. */
   version: 'named' | 'existing' | null
-  /** The version named after the release, which a library is published on; null without one. */
-  versionId: string | null
+  /**
+   * The version named after the release, which a library is published on: whether one already
+   * is, and whether the version holds the file built now, which a library built from that file
+   * must describe. Null without a release.
+   */
+  release: { versionId: string; library: boolean; holdsBuild: boolean } | null
 }
 
 /** The workspace document an example is published as, by its exact name; one at most. */
@@ -159,11 +163,17 @@ export async function publishExample(input: {
   const described = document.description !== input.description
   if (described) await cloud.updateDocument(document.id, { description: input.description })
   let version: ExampleOutcome['version'] = null
-  let versionId: string | null = null
+  let release: ExampleOutcome['release'] = null
   if (input.release) {
     const named = await namedVersion(cloud, document.id, input.release.name)
     version = named ? 'existing' : 'named'
-    versionId = (named ?? (await cloud.saveDocumentVersion(document.id, input.release))).id
+    const saved = named ?? (await cloud.saveDocumentVersion(document.id, input.release))
+    release = {
+      versionId: saved.id,
+      library: Boolean(saved.library),
+      // Named now, it is the file just saved; named before, only while nothing replaced it.
+      holdsBuild: !named || (named.current && !uploaded)
+    }
   }
   return {
     name,
@@ -172,7 +182,7 @@ export async function publishExample(input: {
     uploaded,
     described,
     version,
-    versionId
+    release
   }
 }
 

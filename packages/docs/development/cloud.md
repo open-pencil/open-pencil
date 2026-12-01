@@ -542,7 +542,9 @@ publishes its components on that version as the editor publishes a Cloud library
 their names and thumbnails drawn headlessly, following the library's newest revision
 (`src/library.ts`). The shadcn/ui kit (`tools/generate/kits`) is one, published as `shadcn-ui`; its
 components keep keys made from their names, so each keeps its identity from one release's build to
-the next. A version the library is already newest at is left as it is.
+the next. A version that already holds a library is left as it is, and one named at an earlier
+build than the run's is skipped with a warning, so a library always describes the version it is
+published on.
 
 A document's description says what the file is, and editors set it with `PATCH
 /api/documents/:id`; it is not a change to the file, so the document's last change stays. The

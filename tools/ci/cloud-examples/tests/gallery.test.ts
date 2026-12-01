@@ -117,6 +117,8 @@ function fakeCloud() {
       const document = summary(documentId)
       document.currentRevisionId = crypto.randomUUID()
       document.version++
+      // The versions named before hold an earlier state now.
+      for (const version of versions.get(documentId) ?? []) version.current = false
       stored.set(documentId, {
         url: `https://store.example/${uploadId}`,
         checksum: input.checksum,
@@ -204,8 +206,19 @@ describe('publishing a gallery example', () => {
     const again = await server.publish('Tour', file('first'), release)
     expect([first.version, again.version]).toEqual(['named', 'existing'])
     // Both runs give the release's version, which a library is published on.
-    expect(again.versionId).toBe(first.versionId)
+    expect(first.release).toMatchObject({ library: false, holdsBuild: true })
+    expect(again.release?.versionId).toBe(first.release?.versionId)
+    expect(again.release?.holdsBuild).toBe(true)
     expect(server.calls.filter((call) => call.startsWith('name'))).toEqual(['name 0.17.0'])
+  })
+
+  test('says a release named at an earlier build no longer holds this one', async () => {
+    const server = fakeCloud()
+    const release = { name: '0.17.0', description: 'The tour as of 0.17.0' }
+    await server.publish('Tour', file('first'), release)
+    const rebuilt = await server.publish('Tour', file('second'), release)
+    expect(rebuilt).toMatchObject({ uploaded: true, version: 'existing' })
+    expect(rebuilt.release?.holdsBuild).toBe(false)
   })
 
   test('refuses to choose between documents that share the example’s name', async () => {
