@@ -1,7 +1,7 @@
 import type { ElementNode } from 'comark/core'
 import { resolveAttributes } from 'comark/utils'
 import { diffArrays } from 'diff'
-import { isEqual, pick } from 'es-toolkit'
+import { compact, isEqual, pick } from 'es-toolkit'
 
 import { Instance, instanceElementProps } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -25,6 +25,7 @@ import { renderTree } from '#core/design-jsx/renderer'
 
 import { proseFields, SPEC_PROSE_KINDS } from './blocks'
 import {
+  blockDefinitions,
   blockMarkdown,
   childrenOf,
   parseSpecBlock,
@@ -390,7 +391,13 @@ async function writtenMarkdown(
   node: ElementNode | null
 ): Promise<string> {
   const edited = node ? editedTree(graph, layer, block, node) : null
-  return edited ? blockMarkdown(edited) : block.source
+  if (!edited) return block.source
+  // The link definitions the block carried stay with it, as other blocks may refer to them.
+  const [markdown, { before, after }] = await Promise.all([
+    blockMarkdown(edited),
+    blockDefinitions(block.source)
+  ])
+  return compact([before, markdown, after]).join('\n\n')
 }
 
 /**

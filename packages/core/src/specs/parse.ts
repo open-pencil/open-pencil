@@ -1,4 +1,4 @@
-import type { ComarkPlugin, ElementNode, Node } from 'comark/core'
+import type { ComarkPlugin, ElementNode, MarkdownExitPlugin, Node } from 'comark/core'
 import { createMarkdownParser } from 'comark/core'
 import attributes from 'comark/plugins/attributes'
 import components from 'comark/plugins/components'
@@ -56,11 +56,41 @@ function blockKind(node: ElementNode | null): SpecBlockKind {
   return kind === 'paragraph' && image ? 'raw' : kind
 }
 
-/** A parser of the Markdown a spec is written in, which hands `capture` the tokens it read. */
-function parser(capture?: (tokens: BlockToken[]) => void) {
+/** What a parse hands back besides Comark's tree. */
+interface ParseHooks {
+  /** The block tokens it read. */
+  tokens?: (tokens: BlockToken[]) => void
+  /**
+   * The lines of each top-level link reference definition, such as `[d]: /docs`, which the
+   * parser reads into its references and leaves no token for in the tree.
+   */
+  definitions?: (lines: [number, number][]) => void
+}
+
+/** Hands `found` the line ranges of the top-level reference definitions, before they are dropped. */
+function definitionLines(found: (lines: [number, number][]) => void): MarkdownExitPlugin {
+  return (md) => {
+    md.core.ruler.before('strip_references', 'open-pencil-spec-definitions', (state) => {
+      found(
+        state.tokens.flatMap((token) =>
+          token.type === 'reference_definition' && token.level === 0 && token.map ? [token.map] : []
+        )
+      )
+    })
+  }
+}
+
+/** A parser of the Markdown a spec is written in. */
+function parser(hooks: ParseHooks = {}) {
   const plugins: ComarkPlugin[] = [components(), attributes(), taskList()]
-  if (capture)
-    plugins.push({ name: 'open-pencil-spec-blocks', post: (state) => capture(state.tokens) })
+  const { tokens, definitions } = hooks
+  if (tokens)
+    plugins.push({ name: 'open-pencil-spec-blocks', post: (state) => tokens(state.tokens) })
+  if (definitions)
+    plugins.push({
+      name: 'open-pencil-spec-definitions',
+      markdownItPlugins: [definitionLines(definitions)]
+    })
   return createMarkdownParser({ plugins })
 }
 
@@ -86,8 +116,10 @@ export function blockLines(lines: readonly string[]): string {
  */
 export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock[]> {
   let tokens: BlockToken[] = []
-  const parsed = await parser((captured) => {
-    tokens = captured
+  const parsed = await parser({
+    tokens: (captured) => {
+      tokens = captured
+    }
   })(markdown)
   const lines = markdown.split('\n')
   const starts = tokens.flatMap((token) =>
@@ -110,6 +142,32 @@ export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock
     const node = nodes[index] ?? null
     return source.trim() ? [{ kind: blockKind(node), source, node }] : []
   })
+}
+
+/**
+ * The link reference definitions a block's recorded Markdown holds, as written: those before it,
+ * as the first block holds what precedes it, and those after it. Comark writes a block from its
+ * tree, which has none of them, so an edited block keeps them through these.
+ */
+export async function blockDefinitions(source: string): Promise<{ before: string; after: string }> {
+  let ranges: [number, number][] = []
+  let tokens: BlockToken[] = []
+  await parser({
+    tokens: (captured) => {
+      tokens = captured
+    },
+    definitions: (found) => {
+      ranges = found
+    }
+  })(source)
+  const lines = source.split('\n')
+  const start = tokens.find((token) => token.level === 0 && token.map)?.map?.[0] ?? lines.length
+  const written = (from: [number, number][]) =>
+    from.map(([first, end]) => blockLines(lines.slice(first, end))).join('\n')
+  return {
+    before: written(ranges.filter(([first]) => first < start)),
+    after: written(ranges.filter(([first]) => first >= start))
+  }
 }
 
 /** One block's kind and Comark tree, read from the Markdown it is written as. */

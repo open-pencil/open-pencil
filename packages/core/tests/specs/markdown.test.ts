@@ -172,6 +172,26 @@ describe('a spec draws its Markdown as one layer per block', () => {
     expect(await readSpecMarkdown(graph, node)).toBe(markdown)
   })
 
+  test('an edited block keeps the link definitions it carries, before or after it', async () => {
+    for (const [markdown, edited, expected] of [
+      [
+        '[d]: /docs\n\nSee [docs][d].\n\nOther [docs][d].\n',
+        0,
+        '[d]: /docs\n\nSee more.\n\nOther [docs][d].\n'
+      ],
+      [
+        'See [docs][d].\n\nOther [docs][d].\n\n[d]: /docs\n',
+        1,
+        'See [docs][d].\n\nSee more.\n\n[d]: /docs\n'
+      ]
+    ] as const) {
+      const { graph, node } = await spec(markdown)
+      const layer = graph.getChildren(node.id)[edited]
+      graph.updateNode(layer.id, { text: 'See more.', styleRuns: [] })
+      expect(await readSpecMarkdown(graph, node)).toBe(expected)
+    }
+  })
+
   test('Markdown of no block, such as a lone link definition, is kept', async () => {
     const { graph, node } = await spec('[d]: https://example.org\n')
     expect(await readSpecMarkdown(graph, node)).toBe('[d]: https://example.org\n')
