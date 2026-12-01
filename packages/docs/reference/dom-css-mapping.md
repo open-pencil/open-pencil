@@ -52,7 +52,7 @@ OpenPencil maps browser-computed DOM/CSS styles into SceneGraph fields through `
 | `font-variant-caps` | `textCase` | `small-caps` and `all-small-caps` map to small caps and forced small caps; `small-caps` gives way to a case `text-transform` sets. |
 | `white-space: nowrap` | `maxLines = 1` | Other white-space values are not mapped yet. |
 | `text-shadow` | drop shadow effect | Simple shadows only. |
-| an absolute or fixed position, `width`, `height`, or `align-self` on an element holding only text | the text layer's own placement and size | The element becomes one text layer rather than a box around one; a relative position keeps the box. |
+| an absolute or fixed position, `width`, `height`, or `align-self` on an element holding only text | the text layer's own placement and size | An element that draws no box otherwise, such as a background, border, or padding, becomes one text layer rather than a box around one; a relative position keeps the box. |
 
 ## Export
 

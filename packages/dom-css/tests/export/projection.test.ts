@@ -232,6 +232,29 @@ describe('DOM projection strokes', () => {
     expect(stroked('OUTSIDE').border).toBeUndefined()
   })
 
+  test('layers placed in a frame whose stroke is shadows keep their offsets', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const card = graph.createNode('FRAME', page.id, {
+      width: 200,
+      height: 100,
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          weight: 2,
+          opacity: 1,
+          visible: true,
+          align: 'OUTSIDE'
+        }
+      ]
+    })
+    graph.createNode('RECTANGLE', card.id, { x: 10, y: 10, width: 20, height: 20 })
+    const root = element(sceneNodeToDesignDocument(graph, card.id).children[0])
+    // No border insets the box they are placed in, so nothing is taken off their place.
+    expect(element(root.children[0]).inlineStyle).toMatchObject({ left: '10px', top: '10px' })
+  })
+
   test('a stroke inside the edge stays a border', () => {
     expect(stroked('INSIDE')).toMatchObject({ border: '2px solid #000000' })
     expect(stroked('INSIDE')['box-shadow']).toBeUndefined()
@@ -305,6 +328,30 @@ describe('DOM projection sizes', () => {
     )
     expect(row.inlineStyle).toMatchObject({ width: '100%', 'max-width': '384px' })
     expect(row.inlineStyle?.['align-self']).toBeUndefined()
+  })
+
+  test('a layer stretched up to its maximum in a row its content sizes stays stretched', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const row = graph.createNode('FRAME', page.id, {
+      layoutMode: 'HORIZONTAL',
+      counterAxisSizing: 'HUG',
+      counterAxisAlign: 'CENTER'
+    })
+    graph.createNode('FRAME', row.id, { width: 40, height: 80 })
+    graph.createNode('FRAME', row.id, {
+      width: 40,
+      height: 80,
+      layoutAlignSelf: 'STRETCH',
+      maxHeight: 100
+    })
+
+    // A percentage of a height the content sets resolves to nothing, so the box would vanish.
+    const [, bar] = element(sceneNodeToDesignDocument(graph, row.id).children[0]).children.map(
+      element
+    )
+    expect(bar.inlineStyle?.['align-self']).toBe('stretch')
+    expect(bar.inlineStyle?.height).toBeUndefined()
   })
 
   test('paints every visible fill, the top one first, the lowest colour as the background colour', () => {

@@ -10,7 +10,8 @@ import {
   projectedStroke,
   strokeIsDashed,
   strokeColorToCSS,
-  strokeDrawsAsShadows
+  strokeDrawsAsShadows,
+  strokeIsShadows
 } from './css'
 
 /** A field's CSS: its token reference where one is faithful, otherwise the literal value. */
@@ -99,10 +100,8 @@ export function strokeShadows(
 }
 
 /**
- * The shadows a layer's stroke draws as, or none where it stays a border. Preview draws every
- * stroke as the canvas does. A border draws inside the edge and takes room, so exported code
- * draws a stroke outside the edge or centred on it as shadows too. An image covers an inset
- * shadow, so its stroke stays a border.
+ * The shadows a layer's stroke draws as, or none where it stays a border; see
+ * `strokeIsShadows`. An image covers an inset shadow, so its stroke stays a border.
  */
 export function strokeAsShadows(
   node: SceneNode,
@@ -110,9 +109,8 @@ export function strokeAsShadows(
   profile: ColorProfile,
   { preview, image }: { preview: boolean; image: boolean }
 ): string[] | undefined {
-  if (image) return undefined
-  const outside = projectedStroke(node)?.stroke.align !== 'INSIDE'
-  return preview || outside ? strokeShadows(node, css, profile) : undefined
+  if (image || !strokeIsShadows(node, preview)) return undefined
+  return strokeShadows(node, css, profile)
 }
 
 /** Each side's weight field, and the way a shadow moves to show a band along that side. */

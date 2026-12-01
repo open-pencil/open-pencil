@@ -1,7 +1,7 @@
 import type { ConstraintType, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import type { DesignStyleDeclaration } from '../types'
-import { borderWidths, strokeDrawsAsShadows } from './css'
+import { borderWidths, strokeIsShadows } from './css'
 
 const AXES = {
   width: { constraint: 'horizontalConstraint', start: 'left', end: 'right', at: 'x' },
@@ -27,7 +27,7 @@ function shifted(base: string, by: number): string {
  */
 function placedAxis(node: SceneNode, parent: SceneNode | undefined, axis: Axis, preview: boolean) {
   const { constraint, start, end, at } = AXES[axis]
-  const bordered = parent && !(preview && strokeDrawsAsShadows(parent))
+  const bordered = parent && !strokeIsShadows(parent, preview)
   const border = bordered ? borderWidths(parent) : undefined
   const inset = border?.[start] ?? 0
   const room = (parent?.[axis] ?? 0) - inset - (border?.[end] ?? 0)
@@ -138,6 +138,8 @@ export function cappedStretch(
 ): 'width' | 'height' | null {
   if (node.layoutAlignSelf !== 'STRETCH' || node.layoutPositioning === 'ABSOLUTE') return null
   if (parent?.layoutMode === 'VERTICAL' && node.maxWidth !== null) return 'width'
-  if (parent?.layoutMode === 'HORIZONTAL' && node.maxHeight !== null) return 'height'
+  // A percentage height resolves only against a row's own height, not one its content sets.
+  const tall = parent?.layoutMode === 'HORIZONTAL' && parent.counterAxisSizing === 'FIXED'
+  if (tall && node.maxHeight !== null) return 'height'
   return null
 }
