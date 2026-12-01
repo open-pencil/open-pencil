@@ -4,6 +4,7 @@ import type { Effect, Fill, SceneNode } from '../types'
 import { setEffectFieldValue } from './effects'
 import { motionAt } from './evaluate'
 import { MOTION_FIELD_REST, motionTarget, type MotionField, type MotionTarget } from './fields'
+import type { MotionPreset } from './presets'
 import type { KeyframeValue } from './types'
 
 /**
@@ -35,6 +36,8 @@ export interface AnimatedLayer {
   transform: MotionTransform
   /** How much of its path the layer's strokes draw, when a track trims it. */
   trim?: PathTrim
+  /** The text staggers a text plays, and the moment it is drawn at, to move its pieces. */
+  stagger?: { presets: MotionPreset[]; time: number }
 }
 
 const float = (value: KeyframeValue | undefined, fallback: number) =>
@@ -119,16 +122,22 @@ function pathTrim(values: ReadonlyMap<string, KeyframeValue>): PathTrim | undefi
   }
 }
 
-/** A layer as it is drawn with these animated values. */
+/** A layer as it is drawn with these animated values, at `time` for a text's staggers. */
 export function animatedLayer(
   node: SceneNode,
-  values: ReadonlyMap<string, KeyframeValue>
+  values: ReadonlyMap<string, KeyframeValue>,
+  time = 0
 ): AnimatedLayer {
   const trim = pathTrim(values)
+  const staggers =
+    node.type === 'TEXT'
+      ? node.motionPresets.filter((preset) => preset.kind === 'text_stagger')
+      : []
   return {
     fields: animatedFields(node, values),
     transform: motionTransform(values),
-    ...(trim && { trim })
+    ...(trim && { trim }),
+    ...(staggers.length > 0 && { stagger: { presets: staggers, time } })
   }
 }
 
@@ -141,7 +150,7 @@ export function animatedLayersAt(
   const layers = new Map<string, AnimatedLayer>()
   for (const [id, values] of motionAt(graph, rootId, time)) {
     const node = graph.getNode(id)
-    if (node) layers.set(id, animatedLayer(node, values))
+    if (node) layers.set(id, animatedLayer(node, values, time))
   }
   return layers
 }

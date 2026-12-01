@@ -102,11 +102,16 @@ export function holdsMovingLayer(
   )
 }
 
-/** Whether a playing timeline turns or scales a layer, so it may draw past its own box. */
+/**
+ * Whether a playing timeline turns or scales a layer, or staggers its text's pieces, so it may
+ * draw past its own box.
+ */
 export function turnsOrScales(node: SceneNode, overlays: RenderOverlays): boolean {
-  const transform = overlays.motion?.get(node.id)?.transform
+  const layer = overlays.motion?.get(node.id)
+  const transform = layer?.transform
   return (
-    !!transform && (transform.rotation !== 0 || transform.scaleX !== 1 || transform.scaleY !== 1)
+    !!layer?.stagger ||
+    (!!transform && (transform.rotation !== 0 || transform.scaleX !== 1 || transform.scaleY !== 1))
   )
 }
 

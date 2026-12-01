@@ -51,6 +51,7 @@ import {
   renderText
 } from './text/draw/text'
 import { stickyPlaceholderNode } from './text/placeholder'
+import { withTextStagger } from './text/stagger'
 import { beginTexture, endTexture, visibleTexture } from './texture/render'
 
 /** Draws each visible fill a layer has, its shader and blend mode set, with `draw`. */
@@ -460,7 +461,9 @@ export function renderNode(
           const textureSaves = texture ? beginTexture(r, canvas, node, texture) : 0
           try {
             withStrokeTrim(r, node, overlays, () =>
-              renderNodeContent(r, canvas, graph, node, overlays)
+              withTextStagger(r, canvas, node, overlays, () =>
+                renderNodeContent(r, canvas, graph, node, overlays)
+              )
             )
             drawLayoutGrids(r, canvas, node)
             renderChildren(
