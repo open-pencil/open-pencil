@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 
 import { fromUint8Array, toUint8Array } from 'js-base64'
 
-import type { Fill } from '@open-pencil/scene-graph'
 import {
   computeImageHash,
   coverImageTransform,
@@ -10,12 +9,10 @@ import {
   imageHeader,
   imageMimeType,
   imageSize,
-  imageTransformOnLayer,
   isSVGFile,
   parseDataURL,
   svgDataURL
 } from '@open-pencil/scene-graph/images'
-import Matrix from '@open-pencil/scene-graph/matrix'
 
 describe('computeImageHash', () => {
   test('names bytes by their SHA-1, as Figma names images', () => {
@@ -188,50 +185,5 @@ describe('imageDataURL and svgDataURL', () => {
     const parsedJPEG = parseDataURL(imageDataURL(JPEG))
     expect(parsedJPEG?.mimeType).toBe('image/jpeg')
     expect(parsedJPEG?.bytes).toEqual(JPEG)
-  })
-})
-
-describe('imageTransformOnLayer', () => {
-  const fill = (scaleMode: Fill['imageScaleMode'], extra: Partial<Fill> = {}): Fill => ({
-    type: 'IMAGE',
-    color: { r: 0, g: 0, b: 0, a: 0 },
-    opacity: 1,
-    visible: true,
-    imageScaleMode: scaleMode,
-    ...extra
-  })
-  const node = { width: 40, height: 40 }
-
-  test('gives a crop back as it is on the same layer', () => {
-    const imageTransform = { m00: 0.5, m01: 0, m02: 0.2, m10: 0, m11: 0.5, m12: 0.3 }
-    const crop = imageTransformOnLayer(
-      fill('CROP', { imageTransform }),
-      node,
-      node,
-      Matrix.identity(),
-      20,
-      10
-    )
-    for (const [key, value] of Object.entries(imageTransform)) {
-      expect(crop?.[key as keyof typeof imageTransform]).toBeCloseTo(value, 12)
-    }
-  })
-
-  test('crops a Fill image to where it drew on a layer that sits in the right half', () => {
-    const crop = imageTransformOnLayer(
-      fill('FILL'),
-      node,
-      { width: 80, height: 40 },
-      Matrix.translated(-40, 0),
-      20,
-      10
-    )
-    expect(crop).toEqual({ m00: 1, m01: 0, m02: -0.25, m10: 0, m11: 1, m12: 0 })
-  })
-
-  test('gives nothing for a layer with no area', () => {
-    expect(
-      imageTransformOnLayer(fill('FILL'), node, { width: 0, height: 40 }, Matrix.identity(), 20, 10)
-    ).toBeNull()
   })
 })

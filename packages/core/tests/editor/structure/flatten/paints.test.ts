@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { distinctPixels, encode } from '#core-tests/helpers/adjusted-images'
 import { createEditorWithRenderer, disposeFlattenEditors } from '#core-tests/helpers/flatten'
+import { mapValues } from 'es-toolkit'
 
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
@@ -38,6 +39,20 @@ const IMAGE: Fill = {
   visible: true,
   imageHash: HASH,
   imageScaleMode: 'FILL'
+}
+
+const CROP: Fill = {
+  ...IMAGE,
+  imageScaleMode: 'CROP',
+  imageTransform: { m00: 0.5, m01: 0, m02: 0.25, m10: 0, m11: 0.75, m12: 0.1 }
+}
+
+// Figma's Flatten, live-verified: a 40 × 40 shape at x 40 beside an empty one at x 0 gets this
+// transform on its paints in the 80 × 40 vector, whatever their scale mode.
+const SHAPE_IN_RIGHT_HALF = { m00: 2, m01: 0, m02: -1, m10: 0, m11: 1, m12: 0 }
+
+function rounded(matrix: Fill['imageTransform']) {
+  return matrix && mapValues(matrix, (value) => Math.round(value * 1e6) / 1e6 + 0)
 }
 
 const GRADIENT_POINTS: Vector[] = [
@@ -122,53 +137,46 @@ describe('flatten keeps paint placement', () => {
     expectSamePoints(gradientOnPage(fill, vector), gradientOnPage(before.fills[0], before))
   })
 
-  test('a Fill image becomes a crop over the source layer only', async () => {
+  for (const imageScaleMode of ['FILL', 'FIT', 'TILE'] as const) {
+    test(`a ${imageScaleMode} image keeps its mode and takes Figma's transform`, async () => {
+      const paint: Fill = { ...IMAGE, imageScaleMode, scale: 0.5 }
+      const { fill } = await flattenBesideEmpty({
+        x: SIDE,
+        width: SIDE,
+        height: SIDE,
+        fills: [paint]
+      })
+      expect({ ...fill, imageTransform: undefined }).toEqual({
+        ...paint,
+        imageTransform: undefined
+      })
+      expect(rounded(fill.imageTransform)).toEqual(SHAPE_IN_RIGHT_HALF)
+    })
+  }
+
+  test('a crop draws over the source layer only, not the whole vector', async () => {
     const { before, vector, fill } = await flattenBesideEmpty({
       x: SIDE,
       width: SIDE,
       height: SIDE,
-      fills: [IMAGE]
+      fills: [CROP]
     })
     expect(fill.imageScaleMode).toBe('CROP')
     expectSamePoints(imageOnPage(fill, vector), imageOnPage(before.fills[0], before))
   })
 
-  test('a rotated layer keeps its gradient and image where they drew', async () => {
+  test('a rotated layer keeps its gradient and crop where they drew', async () => {
     const source = { x: 50, y: 10, width: 30, height: 20, rotation: 30 }
     const gradient = await flattenBesideEmpty({ ...source, fills: [LINEAR] })
     expectSamePoints(
       gradientOnPage(gradient.fill, gradient.vector),
       gradientOnPage(gradient.before.fills[0], gradient.before)
     )
-    const image = await flattenBesideEmpty({ ...source, fills: [IMAGE] })
+    const image = await flattenBesideEmpty({ ...source, fills: [CROP] })
     expectSamePoints(
       imageOnPage(image.fill, image.vector),
       imageOnPage(image.before.fills[0], image.before)
     )
-  })
-
-  test('a tile keeps its paint as it was', async () => {
-    const tile: Fill = { ...IMAGE, imageScaleMode: 'TILE', scale: 0.5 }
-    const { fill } = await flattenBesideEmpty({ x: SIDE, width: SIDE, height: SIDE, fills: [tile] })
-    expect(fill).toEqual(tile)
-  })
-
-  test('a Fit image with clear bands stays Fit, as a crop would smear its edges into them', async () => {
-    const fit: Fill = { ...IMAGE, imageScaleMode: 'FIT' }
-    const { fill } = await flattenBesideEmpty({ x: SIDE, width: SIDE, height: SIDE, fills: [fit] })
-    expect(fill).toEqual(fit)
-  })
-
-  test('a Fit image that fills its layer becomes a crop over that layer only', async () => {
-    const fit: Fill = { ...IMAGE, imageScaleMode: 'FIT' }
-    const { before, vector, fill } = await flattenBesideEmpty({
-      x: SIDE,
-      width: SIDE,
-      height: SIDE / 2,
-      fills: [fit]
-    })
-    expect(fill.imageScaleMode).toBe('CROP')
-    expectSamePoints(imageOnPage(fill, vector), imageOnPage(before.fills[0], before))
   })
 
   const WHOLE_VECTOR_BOXES = [
@@ -184,7 +192,7 @@ describe('flatten keeps paint placement', () => {
     test(`a layer that is the whole vector keeps its paints unchanged at ${box.x}, ${box.y}`, async () => {
       const { editor } = await createEditorWithRenderer()
       editor.graph.images.set(HASH, PNG)
-      const fills = [LINEAR, IMAGE]
+      const fills = [LINEAR, IMAGE, CROP]
       const rect = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
         ...box,
         fills

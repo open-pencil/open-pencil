@@ -1,10 +1,15 @@
 import { isEqual } from 'es-toolkit'
 
-import type { Fill, SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
+import type {
+  Fill,
+  GradientTransform,
+  SceneGraph,
+  SceneNode,
+  VectorNetwork
+} from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { copyEffects, copyFills, copyStrokes } from '@open-pencil/scene-graph/copy'
 import { isGradientFill } from '@open-pencil/scene-graph/gradient'
-import { imageFillMatrix, imageSize, imageTransformOnLayer } from '@open-pencil/scene-graph/images'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect, Size, Vector } from '@open-pencil/scene-graph/primitives'
 import { mergeVectorNetworks } from '@open-pencil/scene-graph/vector-network'
@@ -112,13 +117,13 @@ export function flattenNodesToVectorProps(
     if (!box || !topLeaf) return null
     const top = topLeaf.node
     const networks = drawn.map(({ path, fills, leaf }) => ({
-      fills: fillsOnVector(graph, fills, leaf, box),
+      fills: fillsOnVector(fills, leaf, box),
       network: pathToNetwork(renderer, path, box)
     }))
     const filled = networks.filter(({ network }) => network.regions.length > 0)
     const alike = filled.every(({ fills }) => isEqual(fills, filled[0].fills))
     const vectorFills =
-      (alike ? filled.at(0)?.fills : undefined) ?? fillsOnVector(graph, top.fills, topLeaf, box)
+      (alike ? filled.at(0)?.fills : undefined) ?? fillsOnVector(top.fills, topLeaf, box)
     return {
       name: leaves.length === 1 ? top.name : 'Vector',
       ...box,
@@ -138,8 +143,6 @@ export function flattenNodesToVectorProps(
 
 // Path bounds come from Skia in float32: 2^-22 of the coordinates' magnitude is two float32 ulps.
 const FLOAT32_SLACK = 2 ** -22
-
-const POSITION_SLACK = 1e-6
 
 function corners({ width, height }: Size): Vector[] {
   return [
@@ -169,7 +172,15 @@ function isLeafBox(box: Rect, node: SceneNode, vectorToNode: Mat3): boolean {
   )
 }
 
-function fillsOnVector(graph: SceneGraph, fills: Fill[], leaf: FlattenLeaf, box: Rect): Fill[] {
+/**
+ * `fills` of `leaf` with their transforms rewritten from the shape's box to the vector's `box`, as
+ * Figma's Flatten rewrites them (live-verified: a shape at x 40 beside an empty one in an 80 × 40
+ * vector gets `[[2, 0, -1], [0, 1, 0]]`). A gradient so stays where it was on the shape. An image
+ * keeps its scale mode and takes the transform too, but only a crop draws by it: a Fill, Fit, or
+ * Tile image is laid out over the whole vector, as in Figma. A shape that is the whole vector keeps
+ * its paints untouched.
+ */
+function fillsOnVector(fills: Fill[], leaf: FlattenLeaf, box: Rect): Fill[] {
   const { node, matrix } = leaf
   const parentToNode = Matrix.invert(matrix)
   if (!parentToNode || !(node.width > 0 && node.height > 0)) {
@@ -184,62 +195,19 @@ function fillsOnVector(graph: SceneGraph, fills: Fill[], leaf: FlattenLeaf, box:
     vectorToNode,
     Matrix.scaled(box.width, box.height)
   )
+  const onVector = (transform: GradientTransform | undefined) =>
+    Matrix.toAffine(
+      Matrix.multiply(
+        transform ? Matrix.fromAffine(transform) : Matrix.identity(),
+        vectorUnitToNodeUnit
+      )
+    )
   return fills.map((fill) => {
     if (isGradientFill(fill.type) && fill.gradientTransform) {
-      return {
-        ...fill,
-        gradientTransform: Matrix.toAffine(
-          Matrix.multiply(Matrix.fromAffine(fill.gradientTransform), vectorUnitToNodeUnit)
-        )
-      }
+      return { ...fill, gradientTransform: onVector(fill.gradientTransform) }
     }
-    if (fill.type === 'IMAGE' && fill.imageScaleMode !== 'TILE') {
-      return imageFillOnVector(graph, fill, node, box, vectorToNode)
-    }
+    if (fill.type === 'IMAGE') return { ...fill, imageTransform: onVector(fill.imageTransform) }
     return fill
-  })
-}
-
-function imageFillOnVector(
-  graph: SceneGraph,
-  fill: Fill,
-  node: SceneNode,
-  box: Rect,
-  vectorToNode: Mat3
-): Fill {
-  const bytes = fill.imageHash ? graph.images.get(fill.imageHash) : undefined
-  const size = bytes ? imageSize(bytes) : null
-  if (!size || (fill.imageScaleMode === 'FIT' && !fitLeavesNoClearBands(fill, node, size))) {
-    return fill
-  }
-  const imageTransform = imageTransformOnLayer(
-    fill,
-    node,
-    box,
-    vectorToNode,
-    size.width,
-    size.height
-  )
-  if (!imageTransform) {
-    return fill
-  }
-  return { ...fill, imageScaleMode: 'CROP', imageTransform, imageRotation: 0 }
-}
-
-// The renderer samples a crop past the image's edge with Clamp, Fit with Decal (clear bands).
-function fitLeavesNoClearBands(fill: Fill, node: SceneNode, size: Size): boolean {
-  const nodeToImage = Matrix.invert(imageFillMatrix(fill, node, size.width, size.height))
-  if (!nodeToImage) {
-    return false
-  }
-  return corners(node).every((corner) => {
-    const { x, y } = Matrix.mapPoint(nodeToImage, corner)
-    return (
-      x >= -POSITION_SLACK &&
-      y >= -POSITION_SLACK &&
-      x <= size.width + POSITION_SLACK &&
-      y <= size.height + POSITION_SLACK
-    )
   })
 }
 
