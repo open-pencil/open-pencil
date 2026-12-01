@@ -108,7 +108,8 @@ export function createDocumentTab(kind: DocumentKind): Tab {
 /**
  * Opens an empty document as `createDocumentTab` does, and lets `prepare` finish it, as saving it
  * to a file. The New file tab in front gives way only once `prepare` succeeds: when it fails, the
- * new tab closes and that tab is shown again.
+ * new tab closes and, if it was in front, that tab is shown again. A new tab closed meanwhile
+ * fails the call and leaves the New file tab where it is.
  */
 export async function createDocumentTabWith(
   kind: DocumentKind,
@@ -119,9 +120,13 @@ export async function createDocumentTabWith(
   try {
     await prepare(tab)
   } catch (error) {
+    const wasActive = activeTabId.value === tab.id
     await closeTab(tab.id, 'discard')
-    if (picker) switchTab(picker.id)
+    if (picker && wasActive) switchTab(picker.id)
     throw error
+  }
+  if (!tabsRef.value.includes(tab)) {
+    throw new Error(`"${tab.store.state.documentName}" was closed before it was ready`)
   }
   if (picker) takeNewFileTabPlace(picker, tab)
   return tab
@@ -143,6 +148,7 @@ function openEmptyDocumentTab(kind: DocumentKind): Tab {
 /** Puts a document where the New file tab it was picked in stood, unless that tab has closed. */
 function takeNewFileTabPlace(picker: Tab, tab: Tab): void {
   if (!tabsRef.value.includes(picker)) return
+  if (activeTabId.value === picker.id) activateTab(tab)
   const rest = tabsRef.value.filter((entry) => entry !== tab)
   tabsRef.value = rest.map((entry) => (entry === picker ? tab : entry))
   disposeTabStore(picker.store)
