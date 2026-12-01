@@ -4,7 +4,15 @@ import { describe, expect, test, vi } from 'bun:test'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import { createAutomationCommandHandlers } from '@/app/automation/bridge/handlers'
 import { automationFiles } from '@/app/automation/bridge/server'
-import { createTab, getActiveStore, getTabById, getTabsSnapshot, switchTab } from '@/app/tabs'
+import {
+  createTab,
+  getActiveStore,
+  getActiveTabId,
+  getTabById,
+  getTabsSnapshot,
+  openNewFileTab,
+  switchTab
+} from '@/app/tabs'
 
 import {
   settle,
@@ -148,6 +156,29 @@ describe('file paths in a browser go through the MCP server', () => {
     ).rejects.toThrow('Create it at "/root/pitch.deck" instead')
     expect(fetch).not.toHaveBeenCalled()
     expect(getTabsSnapshot().map((tab) => tab.id)).toEqual(before)
+  })
+
+  test('a New file tab in front gives way to the document once it is saved', async () => {
+    const picker = openNewFileTab()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'))
+    const response = await settle(
+      requestThroughServer('create_document', { path: '/root/retro.jam' })
+    )
+
+    expect(getTabById(picker.id)).toBeUndefined()
+    expect(getTabById(response.target?.documentId ?? '')).toBeDefined()
+  })
+
+  test('a New file tab in front stays when the new document cannot be saved', async () => {
+    const picker = openNewFileTab()
+    const before = getTabsSnapshot().map((tab) => tab.id)
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('disk full', { status: 500 }))
+    await expect(
+      requestThroughServer('create_document', { path: '/root/retro.jam' })
+    ).rejects.toThrow('disk full')
+
+    expect(getTabsSnapshot().map((tab) => tab.id)).toEqual(before)
+    expect(getActiveTabId()).toBe(picker.id)
   })
 
   test('opening a path fetches it from the server with the token', async () => {

@@ -15,7 +15,7 @@ import { documentPathFor } from '@/app/document/io/names'
 import type { EditorStore } from '@/app/editor/active-store'
 import { openBrowserFileFromURL } from '@/app/shell/menu/files'
 import { openFileFromPath } from '@/app/shell/menu/use'
-import { closeTab, createDocumentTab, getTabById } from '@/app/tabs'
+import { closeTab, createDocumentTabWith, getTabById } from '@/app/tabs'
 import { isTauri } from '@/app/tauri/env'
 
 /** Where a browser app reads and writes the paths the file tools name: the MCP server's `/files/`. */
@@ -176,15 +176,9 @@ export function createFileHandlers(files?: AutomationFiles) {
   // Creating and opening work while the selected tab is Home or a New file tab.
   async function handleNewDocument(args: unknown): Promise<TargetResponse> {
     const { path, kind } = parseToolArgs('create_document', createArgsSchema, args)
-    const tab = createDocumentTab(newDocumentKind(path, kind))
-    if (path) {
-      try {
-        await saveWithoutPrompt(tab.store, path)
-      } catch (error) {
-        await closeTab(tab.id, 'discard')
-        throw error
-      }
-    }
+    const tab = await createDocumentTabWith(newDocumentKind(path, kind), async ({ store }) => {
+      if (path) await saveWithoutPrompt(store, path)
+    })
     const target = resolveAutomationTarget(tab.store, { document_id: tab.id })
     return responseWithTarget({ ok: true, result: { created: true } }, target)
   }

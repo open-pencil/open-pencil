@@ -174,7 +174,7 @@ Endpoints are available over both active transports:
 4. **Create** — `create_shape`, `render` (JSX)
 5. **Modify** — `set_fill`, `set_stroke`, `set_layout`, `update_node`, `set_effects`
 6. **Structure** — `reparent_node`, `group_nodes`, `clone_nodes`, `delete_nodes`
-7. **Save** — `save_document` to write back to `.fig`
+7. **Save** — `save_document` to write back to `.fig` for a design, `.jam` for a board, or `.deck` for slides
 8. **Close** — `close_document` to close an open document tab. With unsaved changes it fails unless `unsaved` is `"save"` or `"discard"`; it never prompts in the app.
 
 `undo` and `redo` step back through the agent's own changes, and `activate_document` brings a tab to the front when the user should see it.

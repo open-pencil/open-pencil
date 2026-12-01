@@ -1,1 +1,1 @@
-- `create_document` over MCP, the paired Cloud connection, and `open-pencil documents create` can make a board or a slide deck, by `kind` or by a `.jam` or `.deck` path (#2506).
+- `create_document` can make a board or a slide deck with `kind` over MCP, the paired Cloud connection, and `open-pencil documents create`; locally, a `.jam` or `.deck` path also picks the kind (#2506).
