@@ -420,13 +420,14 @@ impl<'a> Properties<'a> {
     }
 
     /// Every field of one occurrence, as the TypeScript reader's `properties`.
-    pub fn of(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
+    /// The steps one occurrence's fields come from, in the order they happened: its layers, and
+    /// the scales of the instances it is inside.
+    pub fn steps(&self, occurrence: OccurrenceId) -> crate::Result<Vec<Step>> {
         let expansion = self.expansion;
         if occurrence >= expansion.occurrences.next_key() {
             return Err(Error::NoOccurrence);
         }
         let at = usize::from(occurrence);
-        // Its layers, and the scales of the instances it is inside, in the order they happened.
         let mut steps: Vec<u32> =
             self.layers[self.layer_start[at] as usize..self.layer_start[at + 1] as usize].to_vec();
         let mut owner = occurrence;
@@ -438,10 +439,23 @@ impl<'a> Properties<'a> {
             owner = expansion.occurrences[owner].parent;
         }
         steps.sort_unstable();
+        Ok(steps
+            .into_iter()
+            .map(|step| expansion.steps[step as usize])
+            .collect())
+    }
 
+    /// The entry a layer applies, decoded whole: every field it holds, whichever the layer keeps.
+    /// `None` for a layer whose values are not an entry's, such as bound values.
+    pub fn entry(&self, source: Source) -> crate::Result<Option<NodeChange>> {
+        self.span(source).map(|span| self.decode(span)).transpose()
+    }
+
+    pub fn of(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
+        let expansion = self.expansion;
         let mut replay = Replay::new();
-        for step in steps {
-            match expansion.steps[step as usize] {
+        for step in self.steps(occurrence)? {
+            match step {
                 Step::Layer(layer) => replay.layer(self, layer)?,
                 Step::Scale { factor, .. } => scale(&mut replay.props, factor),
                 Step::Resize { .. } => {}
