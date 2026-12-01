@@ -15,9 +15,10 @@ function reportedVariable(variable: Variable): Variable {
   return { ...variable, hiddenFromPublishing: isHiddenFromPublishing(variable) }
 }
 
-/** The document's variables, library copies included, of one type or all. */
+/** The document's live variables, library copies included, of one type or all. */
 function documentVariables(figma: FigmaAPI, type?: VariableType) {
-  return [...graphOf(figma).variables.values()]
+  return graphOf(figma)
+    .getLiveVariables()
     .filter((variable) => type === undefined || variable.type === type)
     .map(reportedVariable)
 }

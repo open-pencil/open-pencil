@@ -23,6 +23,21 @@ import { messageStores } from '#vue/i18n/messages'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 
+const editors: Editor[] = []
+
+/** An editor the file disposes after each test, so its font subscriptions end with the test. */
+function trackedEditor(options: Parameters<typeof createEditor>[0]): Editor {
+  const editor = createEditor(options)
+  editors.push(editor)
+  return editor
+}
+
+afterEach(() => {
+  for (const editor of editors.splice(0)) {
+    editor.dispose()
+  }
+})
+
 function expectDefined<T>(value: T | null | undefined, label: string): T {
   if (value === null || value === undefined) throw new Error(`Expected ${label}`)
   return value
@@ -34,7 +49,7 @@ function expectDefined<T>(value: T | null | undefined, label: string): T {
  */
 function setup() {
   const graph = new SceneGraph()
-  const editor = createEditor({ graph })
+  const editor = trackedEditor({ graph })
   const page = expectDefined(graph.getPages()[0], 'first page').id
   const theme = graph.createCollection('Theme')
   const light = theme.defaultModeId
@@ -211,6 +226,19 @@ describe('library copies in variable mode choices', () => {
     expect(appliedVariableModes(graph, { [density.id]: dark }, numbered)).toEqual([])
   })
 
+  test('list a deleted library copy where its variables are still bound', () => {
+    const { editor, graph, theme, outer, plain, node } = libraryCopies()
+    for (const id of theme.variableIds) {
+      const variable = graph.variables.get(id)
+      if (variable) variable.deleted = true
+    }
+    Object.assign(theme, { deleted: true, variableIds: [] })
+    const offered = (id: string) =>
+      variableModeChoices(editor, [node(id)]).map((c) => c.collectionId)
+    expect(offered(outer.id)).toEqual([theme.id])
+    expect(offered(plain.id)).toEqual([])
+  })
+
   test('keep a local collection without variables', () => {
     const { editor, graph, page, theme, node } = setup()
     const local = graph.createCollection('Spacing')
@@ -286,7 +314,7 @@ describe('variable mode labels in a mounted control', () => {
 
   test('follow the language and the file’s collections', async () => {
     const { graph, page, theme } = setup()
-    const editor = createEditor({ graph, state: reactive(createDefaultEditorState(page)) })
+    const editor = trackedEditor({ graph, state: reactive(createDefaultEditorState(page)) })
     const copy = graph.createCollection('Theme')
     graph.createMode(copy.id, 'Dark')
     const { choices } = mountModes(editor)

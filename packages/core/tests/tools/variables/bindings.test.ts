@@ -50,6 +50,15 @@ describe('list_variables', () => {
       variables: []
     })
   })
+
+  test('leaves out a deleted variable the file keeps for its bindings', async () => {
+    const { graph, figma, variable } = await setup()
+    const record = graph.variables.get(variable.id)
+    if (!record) throw new Error('Expected the variable in the graph')
+    Object.assign(record, { deleted: true })
+
+    expect(await listVariables.execute(figma, {})).toEqual({ count: 0, variables: [] })
+  })
 })
 
 describe('library variables in the tools', () => {
