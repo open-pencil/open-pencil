@@ -1,0 +1,1 @@
+- The Open dialog in Chrome and Edge lists draw.io, Mermaid, and Markdown files, which it hid unless all files were shown (#2535).
