@@ -87,6 +87,14 @@ export function layerRotates(node: Pick<SceneNode, 'type'>): boolean {
   return !DECK_TYPES.has(node.type) && (generatedFrameKind(node)?.rotates ?? true)
 }
 
+/**
+ * Whether a layer's auto layout is the person's to arrange, with its outlines and spacing
+ * handles: not a generated frame's, which places its own sublayers, nor a deck's rows and grid.
+ */
+export function layoutIsArranged(node: Pick<SceneNode, 'type'>): boolean {
+  return !DECK_TYPES.has(node.type) && !generatedFrameKind(node)
+}
+
 /** Whether a layer's resize handles and W and H fields resize it freely. */
 export function layerResizes(node: Pick<SceneNode, 'type'>): boolean {
   return !DECK_TYPES.has(node.type) && (generatedFrameKind(node)?.resizes ?? true)

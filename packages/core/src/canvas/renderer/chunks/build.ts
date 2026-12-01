@@ -101,10 +101,24 @@ function drawsFromChildren(graph: SceneGraph, container: SceneNode, effect: Effe
 }
 
 /**
+ * Whether what a container draws depends on more of a child than the child's own bounds: a
+ * boolean operation draws its result from its operands, a mask clips the layers above it (hidden
+ * or not, as a change may be what hid it), and effects drawn from children spread past them.
+ */
+function drawsBeyondChild(graph: SceneGraph, container: SceneNode): boolean {
+  return (
+    container.type === 'BOOLEAN_OPERATION' ||
+    container.effects.some(
+      (effect) => effect.visible && drawsFromChildren(graph, container, effect)
+    ) ||
+    container.childIds.some((childId) => graph.getNode(childId)?.isMask === true)
+  )
+}
+
+/**
  * Whether a change to `node`, inside the subtree chunk rooted at `rootId`, draws only where the
- * layer itself draws. A mask clips the layers above it, hidden or not, as the change may be what
- * hid it; a boolean operation draws its result from its operands; a container's shadows and blurs are cast from what its children draw. Under none
- * of them, the rest of the chunk draws as before, so only the layer's own bounds change.
+ * layer itself draws: neither it nor any container up to the root draws beyond it. Then the rest
+ * of the chunk draws as before, so only the layer's own bounds change.
  */
 export function changeStaysWithinLayer(
   graph: SceneGraph,
@@ -116,16 +130,7 @@ export function changeStaysWithinLayer(
   let parent = node.parentId ? graph.getNode(node.parentId) : undefined
   while (parent && !seen.has(parent.id)) {
     seen.add(parent.id)
-    const container = parent
-    if (
-      container.type === 'BOOLEAN_OPERATION' ||
-      container.effects.some(
-        (effect) => effect.visible && drawsFromChildren(graph, container, effect)
-      ) ||
-      parent.childIds.some((childId) => graph.getNode(childId)?.isMask === true)
-    ) {
-      return false
-    }
+    if (drawsBeyondChild(graph, parent)) return false
     if (parent.id === rootId) return true
     parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
   }
