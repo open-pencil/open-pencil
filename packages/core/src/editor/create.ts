@@ -59,6 +59,8 @@ import { createShapeWithTextActions } from './shapes/with-text'
 import { createEditorSignals } from './signals'
 import { createSlideActions } from './slides'
 import { createSpecActions, createSpecMarkdownRecorder } from './specs'
+import { createSpecBlockActions } from './specs/blocks'
+import { createSpecFormattingActions } from './specs/format'
 import { createDefaultEditorState } from './state'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
@@ -232,6 +234,12 @@ export function createEditor(options?: EditorOptions) {
   const icons = createIconActions(ctx)
   const stickies = createStickyActions(ctx, nodes)
   const specs = createSpecActions(ctx)
+  const specBlocks = createSpecBlockActions(ctx, {
+    startTextEditing: text.startTextEditing,
+    commitTextEdit: text.commitTextEdit,
+    textSelectionChanged: signals.textSelectionChanged,
+    runTextEditStep: text.runTextEditStep
+  })
   createSpecMarkdownRecorder(ctx)
   const shapesWithText = createShapeWithTextActions(ctx, nodes)
   const figJamText = createFigJamTextActions(ctx, nodes, { ...stickies, ...shapesWithText })
@@ -262,6 +270,13 @@ export function createEditor(options?: EditorOptions) {
   const undoBridge = createUndoBridge(undoActions, selection, nodes.flushNudge)
   const lintFixBridge = createLintFixBridge(ctx, nodes, structure, clipboard)
   const textSelectionStyle = createTextSelectionStyle(ctx, text.runTextEditStep)
+  const specFormatting = createSpecFormattingActions(ctx, {
+    getTextSelectionStyle: textSelectionStyle.selectionStyle,
+    updateNodeWithUndo: (id, changes, label = 'Update') =>
+      textSelectionStyle.updateNodeWithUndo(id, changes, (target, next) =>
+        nodes.updateNodeWithUndo(target, next, label)
+      )
+  })
   const vectorEdit = createVectorEditActions(ctx, {
     updateNodeWithUndo: nodes.updateNodeWithUndo,
     select: selection.select,
@@ -503,6 +518,8 @@ export function createEditor(options?: EditorOptions) {
     ...slides,
     ...stickies,
     ...specs,
+    ...specBlocks,
+    ...specFormatting,
     ...shapesWithText,
     ...figJamText,
     ...figJamColors,

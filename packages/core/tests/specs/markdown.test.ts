@@ -14,7 +14,8 @@ import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 import { makeSceneGraph } from '@open-pencil/test-support/scene'
 
 import { blockMarkdown, parseSpecBlock } from '#core/specs/parse'
-import { codeBlock, codeBlockText, textBlock } from '#core/specs/text'
+import { codeBlock, textBlock } from '#core/specs/text'
+import { codeText } from '#core/text/markdown/read'
 
 async function spec(markdown: string, graph = makeSceneGraph()) {
   const node = createSpecNode(graph, graph.getPages()[0].id)
@@ -96,7 +97,7 @@ describe('a spec draws its Markdown as one layer per block', () => {
     const { graph, node } = await spec('```ts\nconst a = 1\n```\n')
     const [frame] = graph.getChildren(node.id)
     const parsed = await parseSpecBlock('```ts\nconst a = 1\n```')
-    expect(parsed.node && codeBlockText(parsed.node)).toBe('const a = 1')
+    expect(parsed.node && codeText(parsed.node)).toBe('const a = 1')
     expect(graph.getChildren(frame.id)[0].text).toBe('const a = 1')
   })
 

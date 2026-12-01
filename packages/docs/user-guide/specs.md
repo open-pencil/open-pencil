@@ -20,6 +20,28 @@ Double-click a block to type in it. The caret lands where you clicked, and click
 
 Each block you change writes its Markdown back. The blocks you did not touch keep the Markdown exactly as it was written.
 
+While you type, the keyboard moves between blocks as in a document:
+
+- <Keys mac="Enter" other="Enter" /> splits a paragraph or heading at the caret; after a heading the rest becomes a paragraph. In a list or quote it starts a new item or line, and on an empty last line it leaves for a new paragraph.
+- <Keys mac="⌫" other="Backspace" /> at the start of a block joins it to the end of the block above.
+- The arrow keys go on into the block above or below from a block's first or last line, and into the next block from its start or end.
+
+Type shorthand at the start of a paragraph, followed by a space, to turn it into another block:
+
+| Type | To get |
+| --- | --- |
+| `#`, `##`, `###` | Heading 1, 2, or 3 |
+| `-` or `*` | Bulleted list |
+| `1.` | Numbered list |
+| `[]` | To-do list |
+| `>` | Quote |
+
+While you type in a block, the Spec section of the Design panel formats it with what Markdown can hold: **Block** turns it into a paragraph, a heading, a list, a to-do list, a quote, or a code block, and **Text formatting** makes the selected words bold, italic, struck through, or code. **Link** links them. Font, size, and color belong to the spec, so they are not offered.
+
+Inline Markdown takes its style as you type its closing mark: `**bold**`, `*italic*`, `~~strikethrough~~`, and `` `code` ``. Typing goes on in the paragraph's own style after it.
+
+Type ```` ``` ````, optionally with a language such as ```` ```ts ````, and press <Keys mac="Enter" other="Enter" /> for a code block. Each of these changes is one undo step, after the typing before it, so undo right after shorthand brings the typed characters back.
+
 ## Edit the Markdown
 
 Select the spec and click **Edit Markdown** in the Spec section of the Design panel. Change the text and click **Save**. Blocks that stay the same keep their layers, so comments and selections on them stay put.

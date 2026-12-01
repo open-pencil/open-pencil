@@ -8,7 +8,9 @@ import {
 } from '@open-pencil/scene-graph/generated'
 import type { SpecBlockKind } from '@open-pencil/scene-graph/specs'
 
-import { blockText, HEADING_TAGS } from './text'
+import { HEADING_TAGS } from '#core/text/markdown/read'
+
+import { blockText } from './text'
 
 /** Blocks whose words are a text typed into in place. */
 export const SPEC_PROSE_KINDS: ReadonlySet<SpecBlockKind> = new Set([

@@ -13,6 +13,7 @@ import { graphOf } from '#core/figma-api/graph'
 import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api/index'
 import { writeVariableValue } from '#core/figma-api/variables'
 import { documentFontStatus, type DocumentFontStatus } from '#core/text/font/status'
+import { readMarkdown } from '#core/text/markdown'
 
 import {
   getBehaviour,
@@ -257,11 +258,14 @@ export class OpenPencilAPI {
   /**
    * Sets a text layer's text from Markdown, styled as FigJam styles Markdown typed into a text:
    * `#` and `##` headings bold at 2.5× and 1.5× the text's size, deeper ones bold at its size,
-   * `**bold**`, `*italic*`, `~strike~`, `` `code` `` in Roboto Mono, links, lists, and quotes.
-   * Load the fonts it uses first, as for `characters`.
+   * `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` in Roboto Mono, links, lists, task boxes,
+   * and quotes. Load the fonts it uses first, as for `characters`; await it, as Markdown is read
+   * asynchronously.
    */
-  setTextMarkdown(node: NodeRef, markdown: string): void {
-    writeTextMarkdown(this.#graph, node, markdown)
+  async setTextMarkdown(node: NodeRef, markdown: string): Promise<void> {
+    // Comark reads outside the script's open edit, so nothing done meanwhile joins its step.
+    const read = await this.#graph.waitOutsideEdit(readMarkdown([markdown]))
+    writeTextMarkdown(this.#graph, node, markdown, read)
   }
 
   /**

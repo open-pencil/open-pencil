@@ -23,7 +23,7 @@ import {
 import { placeVectorPaths } from '../overrides/vector'
 import type { LayerRefs } from '../refs'
 import { readElementProps, readLayerProps, specPropsSchema, type LayerProps } from '../schema'
-import type { DesignJSXServices, MarkdownService } from '../services'
+import type { DesignJSXServices, MarkdownReader } from '../services'
 import { SPEC_ELEMENT } from '../specs'
 import { isTextContent, TEXT_CONTENT_NAMES, textContentFields } from '../text-content'
 import { isTreeNode } from '../tree'
@@ -268,7 +268,7 @@ export function elementOverrides(
   tree: TreeNode,
   parentId: string,
   context?: RenderContext,
-  markdown?: MarkdownService
+  markdown?: MarkdownReader
 ): ElementOverrides {
   const parentLayout = graph.getNode(parentId)?.layoutMode ?? 'NONE'
   const isText = nodeType === 'TEXT'
@@ -313,6 +313,8 @@ export interface RenderContext {
   created: string[]
   /** The component properties the render created, which a failed render removes. */
   properties: string[]
+  /** The Markdown of the render's `<Text markdown>` elements, read before it drew. */
+  markdown?: MarkdownReader
 }
 
 /**
@@ -427,7 +429,7 @@ async function renderNodeContent<Artwork>(
         element,
         elementParentId,
         context,
-        services.markdown
+        context?.markdown
       )
       const created = graph.createNode(nodeType, elementParentId, overrides)
       context?.created.push(created.id)
@@ -455,7 +457,7 @@ async function renderNodeContent<Artwork>(
     tree,
     parentId,
     context,
-    services.markdown
+    context?.markdown
   )
   const node = graph.createNode(nodeType, parentId, overrides)
   context?.created.push(node.id)

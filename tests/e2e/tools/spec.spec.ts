@@ -134,3 +134,108 @@ test("a spec's instance is drilled into and edited as any instance, its Markdown
   await editor.canvas.waitForRender()
   await expect.poll(async () => (await lastSpec()).markdown).toContain('Label:text: Pay now')
 })
+
+test('Enter, shorthand, Backspace, and arrows edit a spec block by block', async () => {
+  await spec.add('# Title\n\nFirst.\n', 0, 0)
+  const placed = await lastSpec()
+  const [title, first] = placed.blocks
+
+  // Into the paragraph, at its end.
+  const start = await spec.blockPoint(placed.id, 1)
+  const point = spec.point(start.x, start.y)
+  await editor.canvas.click(point.x, point.y)
+  await doubleClick(start.x, start.y)
+  expect((await spec.focus()).editing).toBe(first.id)
+  await editor.page.keyboard.press('End')
+
+  // Enter starts a paragraph, `## ` turns it into a heading, Enter again leaves it.
+  await editor.page.keyboard.press('Enter')
+  await editor.page.keyboard.type('## Next')
+  await editor.page.keyboard.press('Enter')
+  await editor.page.keyboard.type('Body')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\nFirst.\n\n## Next\n\nBody\n')
+  const typed = await lastSpec()
+  expect(typed.blocks.map((block) => block.kind)).toEqual([
+    'heading',
+    'paragraph',
+    'heading',
+    'paragraph'
+  ])
+  expect(typed.blocks.slice(0, 2).map((block) => block.id)).toEqual([title.id, first.id])
+
+  // Up from the first line goes on in the block before; Backspace at a start joins them.
+  await editor.page.keyboard.press('ArrowUp')
+  expect((await spec.focus()).editing).toBe(typed.blocks[2].id)
+  await editor.page.keyboard.press('ArrowDown')
+  await editor.page.keyboard.press('Home')
+  await editor.page.keyboard.press('Backspace')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\nFirst.\n\n## NextBody\n')
+  expect((await spec.focus()).editing).toBe(typed.blocks[2].id)
+
+  // Each change of blocks is one undo step.
+  await editor.page.keyboard.press('Escape')
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\nFirst.\n\n## Next\n\nBody\n')
+})
+
+test('inline Markdown typed into a block takes its style, and typing goes on plain', async () => {
+  await spec.add('# Title\n\nStart.\n', 0, 0)
+  const placed = await lastSpec()
+  const start = await spec.blockPoint(placed.id, 1)
+  const point = spec.point(start.x, start.y)
+  await editor.canvas.click(point.x, point.y)
+  await doubleClick(start.x, start.y)
+  await editor.page.keyboard.press('End')
+  await editor.page.keyboard.type(' **bold** then `code` and snake_case_name')
+  await editor.page.keyboard.press('Escape')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\nStart. **bold** then `code` and snake_case_name\n')
+})
+
+test('Enter over a selection replaces it and starts a block', async () => {
+  await editor.page.keyboard.press('d')
+  const at = spec.point(40, 60)
+  await editor.canvas.click(at.x, at.y)
+  await editor.canvas.waitForRender()
+  // The new spec's title is selected, ready to type over.
+  await editor.page.keyboard.press('Enter')
+  await editor.page.keyboard.type('Body')
+  await editor.page.keyboard.press('Escape')
+  const placed = await lastSpec()
+  expect(placed.blocks.map((block) => [block.kind, block.text])).toEqual([
+    ['heading', ''],
+    ['paragraph', 'Body']
+  ])
+})
+
+test('the Design panel formats the block being typed into with Markdown’s marks and types', async () => {
+  await spec.add('# Title\n\nPay the total now\n', 0, 0)
+  const placed = await lastSpec()
+  const start = await spec.blockPoint(placed.id, 1)
+  const point = spec.point(start.x, start.y)
+  await editor.canvas.click(point.x, point.y)
+  await doubleClick(start.x, start.y)
+  await editor.page.keyboard.press('End')
+  await editor.page.keyboard.press('Alt+ArrowLeft')
+  await editor.page.keyboard.press('Alt+Shift+ArrowLeft')
+
+  const bold = editor.page.locator('[data-property="spec-bold"]')
+  await bold.click()
+  await expect(bold).toHaveAttribute('aria-pressed', 'true')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\nPay the **total** now\n')
+
+  await editor.page.locator('[data-property="spec-block-type"]').click()
+  await editor.page.getByRole('option', { name: 'Heading 2' }).click()
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\n## Pay the **total** now\n')
+})

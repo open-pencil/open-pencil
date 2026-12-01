@@ -813,3 +813,4 @@ zh-cn:slides.sizeWide
 zh-cn:slides.sizeStandard
 de:panels.spec
 de:tools.spec
+de:panels.specBlock
