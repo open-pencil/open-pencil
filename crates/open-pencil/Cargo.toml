@@ -12,8 +12,8 @@ categories = ["parser-implementations", "graphics"]
 publish = ["crates-io"]
 
 [dependencies]
-open-pencil-fig = { version = "0.2.0", path = "../../packages/fig/crate" }
-open-pencil-scene-graph = { version = "0.1.0", path = "../../packages/scene-graph/crate" }
+open-pencil-fig.workspace = true
+open-pencil-scene-graph.workspace = true
 
 [lints]
 workspace = true

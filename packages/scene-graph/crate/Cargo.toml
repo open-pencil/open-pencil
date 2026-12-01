@@ -18,7 +18,7 @@ publish = ["crates-io"]
 exports = []
 
 [dependencies]
-open-pencil-fig = { version = "0.2.0", path = "../../fig/crate" }
+open-pencil-fig.workspace = true
 serde = { version = "1", features = ["derive"] }
 # Reads the names the fig crate's model gives its enum members, as the file writes them.
 serde_json = "1"
