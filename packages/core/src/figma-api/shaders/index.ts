@@ -33,6 +33,7 @@ import type {
   ShaderWrites
 } from './types'
 
+export { heldShaderId } from './held'
 export { SHADER_PRESET_ID } from './library'
 export type { FigmaShaderPropertyDefinition, FigmaShaderPropertyType } from './properties'
 export type * from './types'

@@ -21,7 +21,12 @@ import { regionFills } from '@open-pencil/scene-graph/vector-network'
 import { invalid, parseFigma } from '#core/figma-api/validation'
 
 import { BLEND_MODES } from './effects'
-import { sceneShaderPaint, type FigmaShaderPaint, type ShaderPaintTarget } from './shaders'
+import {
+  heldShaderId,
+  sceneShaderPaint,
+  type FigmaShaderPaint,
+  type ShaderPaintTarget
+} from './shaders'
 import type { FigmaTransform } from './types'
 import { variableAlias, type FigmaVariableAlias } from './variables/values'
 
@@ -478,10 +483,8 @@ export function toFigmaPaint(paint: Fill, variableId?: string): FigmaPaint {
   if (type === 'PATTERN') return figmaPatternPaint(paint, base)
   // A text range's Figma shader reads by its id alone, as Figma reads one; the layer's own read
   // with their properties (`figmaFills`).
-  if (type === 'CUSTOM' && paint.customEffectAssetRef) {
-    const { key, version } = paint.customEffectAssetRef
-    return { type: 'SHADER', ...base, id: version === undefined ? key : `${key}/${version}` }
-  }
+  if (type === 'CUSTOM' && paint.customEffectAssetRef)
+    return { type: 'SHADER', ...base, id: heldShaderId(paint.customEffectAssetRef) }
   if (type === 'NOISE' || type === 'CUSTOM') return openPencilPaint(paint, type)
   return {
     type,

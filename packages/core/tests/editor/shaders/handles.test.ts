@@ -118,6 +118,18 @@ describe('shader handles', () => {
     ])
   })
 
+  test('dragging a light of a list left at its default keeps the default’s other lights', () => {
+    const component: ShaderComponent = { type: 'Irradiance' }
+    const { graph, edit } = filled(component)
+    const points = shaderHandles(graph, edit).filter(
+      (item) => item.kind === 'point' && item.prop === 'lights'
+    )
+    expect(points.length).toBeGreaterThan(1)
+    const lights = withShaderHandleAt(component, points[0], { x: 100, y: 50 }, SIZE).props?.lights
+    expect(Array.isArray(lights) ? lights.length : 0).toBe(points.length)
+    expect(Array.isArray(lights) ? lights[0] : null).toMatchObject({ position: { x: 0.5, y: 0.5 } })
+  })
+
   test('a Shader effect’s component has handles as a paint’s does', () => {
     const graph = new SceneGraph()
     const { effect, shader } = createShaderEffect({

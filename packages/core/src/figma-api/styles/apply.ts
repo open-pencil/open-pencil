@@ -15,9 +15,14 @@ import {
   sharedStyleTypeForKind
 } from '@open-pencil/scene-graph/shared-styles'
 
-import { figmaEffects, figmaFills } from '#core/figma-api/accessors/visual'
+import { figmaFills } from '#core/figma-api/accessors/visual'
+import { toFigmaEffect } from '#core/figma-api/effects'
 import { sharedStyleRangePatcher } from '#core/figma-api/text/bindings'
-import { setEffectBindings, setPaintBindings } from '#core/figma-api/variables/bindings'
+import {
+  effectBindings,
+  setEffectBindings,
+  setPaintBindings
+} from '#core/figma-api/variables/bindings'
 import {
   layerTextStyleChanges,
   styleRunsWithPatchOver,
@@ -97,7 +102,16 @@ export function bindStyleEffects(
   if (kind !== 'effect' || !styleId) return
   const style = graph.getSharedStyleNode(styleId, 'EFFECT')
   if (!style) return
-  setEffectBindings(graph, node, figmaEffects(style, graph))
+  // By the style's own effects, which the layer takes, so each binding keeps its effect's index
+  // past a Shader effect that reads as nothing.
+  const bound = effectBindings(style)
+  setEffectBindings(
+    graph,
+    node,
+    style.effects.map((effect, index) =>
+      effect.type === 'SHADER' ? null : toFigmaEffect(effect, bound.get(index))
+    )
+  )
 }
 
 /** Binds `node` to the variables the style it now uses binds, for each kind that binds any. */

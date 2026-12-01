@@ -29,9 +29,12 @@ import {
 } from './properties'
 import type { FigmaShader, ShaderFieldSite, ShaderSite } from './types'
 
-/** A Figma shader's id in the plugin API: its library key and version. */
-const heldShaderId = ({ key, version }: Pick<HeldShaderDefinition, 'key' | 'version'>) =>
-  `${key}/${version}`
+/**
+ * A Figma shader's id in the plugin API: its library key and version, which is empty for a
+ * definition saved without one.
+ */
+export const heldShaderId = ({ key, version }: { key: string; version?: string }) =>
+  `${key}/${version ?? ''}`
 
 /** Whether a definition draws a fill or changes what it is given, as an effect. */
 function shaderType(node: SceneNode): FigmaShader['type'] | null {
@@ -188,8 +191,9 @@ export function heldShaderLookup(graph: SceneGraph) {
     const node = definitions.find(reference).at(0)
     if (!node) return null
     const key = reference.key ?? rawString(node, 'key')
-    const version = reference.key ? reference.version : rawString(node, 'version')
-    return key === undefined ? null : { node, id: heldShaderId({ key, version: version ?? '' }) }
+    // A reference without a version names whichever version the document holds.
+    const version = (reference.key ? reference.version : undefined) ?? rawString(node, 'version')
+    return key === undefined ? null : { node, id: heldShaderId({ key, version }) }
   }
 }
 

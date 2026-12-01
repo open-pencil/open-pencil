@@ -307,6 +307,16 @@ describe('Figma shaders the document holds', () => {
     })
   })
 
+  test('a shader paint naming its key alone reads the id of the version the document holds', async () => {
+    const { rectangle } = await opened({
+      fillPaints: [{ ...shaderPaint(), customEffectId: { assetRef: { key: FILL.key } } }]
+    })
+    const [paint] = rectangle.fills as readonly object[]
+    expect(read(paint, 'id')).toBe(FILL_ID)
+    assign(rectangle, 'fills', [{ type: 'SHADER', id: FILL_ID }])
+    expect(read((rectangle.fills as readonly object[])[0], 'id')).toBe(FILL_ID)
+  })
+
   test('strokes take a shader paint', async () => {
     const { rectangle } = await opened()
     assign(rectangle, 'strokes', [{ type: 'SHADER', id: FILL_ID }])

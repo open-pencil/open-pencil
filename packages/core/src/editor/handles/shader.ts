@@ -264,11 +264,12 @@ export function withShaderHandleAt(
       const current = props[handle.prop]
       props[handle.prop] = { ...(current && typeof current === 'object' ? current : {}), ...point }
     } else {
-      const current: unknown = props[handle.prop]
-      const list: unknown[] = Array.isArray(current) ? [...current] : []
       const definition = loadedShaderCatalog()
         ?.find((item) => item.name === component.type)
         ?.props.find((prop) => prop.key === handle.prop)
+      // A list the component leaves out draws its default, whose items the handles show.
+      const current: unknown = propValue(component, definition, handle.prop)
+      const list: unknown[] = Array.isArray(current) ? [...current] : []
       const field =
         definition?.kind === 'list'
           ? Object.entries(definition.item).find(([, kind]) => kind === 'position')?.[0]

@@ -279,12 +279,13 @@ export function effectBindings(node: SceneNode): Map<number, FigmaEffectBindings
 /**
  * Binds each effect's properties to the variables its `boundVariables` names, as Figma does when
  * effects are set, and drops bindings the effects no longer carry. A reference to a missing
- * variable, one of the wrong type, or a property the effect lacks binds nothing.
+ * variable, one of the wrong type, or a property the effect lacks binds nothing, and neither does
+ * null, which holds the place of an effect the layer keeps but a script does not read.
  */
 export function setEffectBindings(
   graph: SceneGraph,
   node: SceneNode,
-  effects: readonly (FigmaEffect | FigmaShaderEffect)[]
+  effects: readonly (FigmaEffect | FigmaShaderEffect | null)[]
 ): void {
   const current = new Map(
     Object.entries(node.boundVariables).filter(([field]) => effectBindingTarget(field))
@@ -292,7 +293,7 @@ export function setEffectBindings(
   const wanted = new Map<string, string>()
   effects.forEach((effect, index) => {
     // A Shader effect binds nothing.
-    if (effect.type === 'SHADER') return
+    if (!effect || effect.type === 'SHADER') return
     const bound: FigmaEffectBindings = effect.boundVariables ?? {}
     for (const property of effectBindableProperties(effect.type)) {
       const id = bound[property]?.id
