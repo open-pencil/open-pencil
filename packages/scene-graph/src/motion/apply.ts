@@ -1,12 +1,16 @@
+import { copyEffects, copyFills, copyStrokes } from '../copy'
 import type { SceneGraph } from '../graph'
 import type { Effect, Fill, SceneNode } from '../types'
+import { setEffectFieldValue } from './effects'
 import { motionAt } from './evaluate'
 import { MOTION_FIELD_REST, motionTarget, type MotionField, type MotionTarget } from './fields'
 import type { KeyframeValue } from './types'
 
 /**
  * The move, turn and scale a layer has only while it animates: a move in its parent's
- * coordinates, then a turn in degrees and a scale about its own centre.
+ * coordinates, then a turn in degrees and a scale about its own centre. The turn is clockwise,
+ * as a layer's own `rotation` is; a track's `motion/rotation` keeps Figma's counterclockwise
+ * degrees.
  */
 export interface MotionTransform {
   x: number
@@ -36,7 +40,7 @@ function motionTransform(values: ReadonlyMap<string, KeyframeValue>): MotionTran
   return {
     x: translation.x + float(field('translationX'), 0),
     y: translation.y + float(field('translationY'), 0),
-    rotation: float(field('rotation'), 0),
+    rotation: -float(field('rotation'), 0),
     scaleX: scale.x * float(field('scaleX'), 1),
     scaleY: scale.y * float(field('scaleY'), 1)
   }
@@ -56,16 +60,8 @@ function setPaintField(paints: Fill[], target: PaintTarget, value: KeyframeValue
 /** Sets an effect's animated field on a copy of the effects; fields it does not draw are left. */
 function setEffectField(effects: Effect[], target: EffectTarget, value: KeyframeValue): void {
   const effect = effects.at(target.index)
-  if (!effect) return
-  if (value.type === 'COLOR') {
-    if (target.field === 'color') effect.color = { ...value.value }
-    return
-  }
-  if (value.type !== 'FLOAT') return
-  if (target.field === 'radius') effect.radius = value.value
-  else if (target.field === 'spread') effect.spread = value.value
-  else if (target.field === 'offsetX') effect.offset.x = value.value
-  else if (target.field === 'offsetY') effect.offset.y = value.value
+  if (effect && (value.type === 'FLOAT' || value.type === 'COLOR'))
+    setEffectFieldValue(effect, target.field, value.value)
 }
 
 /** The fields `values` change on `node`: its own numbers, and copies of the paints and effects. */
@@ -80,15 +76,23 @@ function animatedFields(
     if (target.kind === 'node') {
       if (value.type === 'FLOAT') Object.assign(fields, { [target.field]: value.value })
     } else if (target.kind === 'paint' && target.list === 'fills') {
-      fields.fills ??= node.fills.map((paint) => ({ ...paint }))
+      fields.fills ??= copyFills(node.fills)
       setPaintField(fields.fills, target, value)
     } else if (target.kind === 'paint') {
-      fields.strokes ??= node.strokes.map((paint) => ({ ...paint }))
+      fields.strokes ??= copyStrokes(node.strokes)
       setPaintField(fields.strokes, target, value)
     } else {
-      fields.effects ??= node.effects.map((effect) => ({ ...effect, offset: { ...effect.offset } }))
+      fields.effects ??= copyEffects(node.effects)
       setEffectField(fields.effects, target, value)
     }
+  }
+  // A layer's stroke weight set alone goes to every stroke, which is what draws, as an edit's does.
+  if (typeof fields.strokeWeight === 'number') {
+    const weight = fields.strokeWeight
+    fields.strokes = (fields.strokes ?? copyStrokes(node.strokes)).map((stroke) => ({
+      ...stroke,
+      weight
+    }))
   }
   return fields
 }

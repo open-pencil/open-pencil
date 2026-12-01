@@ -103,7 +103,9 @@ export function motionTarget(address: string): MotionTarget | null {
   if (includes(ANIMATABLE_NODE_FIELDS, address)) return { kind: 'node', field: address }
   if (address.startsWith('motion/')) {
     const field = address.slice('motion/'.length)
-    return field in MOTION_FIELD_REST ? { kind: 'motion', field: field as MotionField } : null
+    return Object.hasOwn(MOTION_FIELD_REST, field)
+      ? { kind: 'motion', field: field as MotionField }
+      : null
   }
   const match = ITEM_ADDRESS.exec(address)
   if (!match) return null

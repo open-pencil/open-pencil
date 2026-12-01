@@ -2,6 +2,7 @@ import { readBehaviour, withBehaviour } from '../behaviours/model'
 import { mapTransitionVariables, transitionVariableIds } from '../behaviours/transition'
 import { cloneNodeProps } from '../copy'
 import { overriddenBindingField, remapInstanceOverrideState } from '../instances/overrides'
+import { keyframeVariableIds, mapKeyframeVariables } from '../motion/variables'
 import { referencedStyleIds } from '../shared-styles'
 import { mapSlideVariables, slideVariableIds } from '../slides/motion'
 import { styleRunReferences } from '../text/references'
@@ -18,6 +19,7 @@ export function semanticTransferReferences(node: SceneNode): string[] {
     ...Object.values(node.boundVariables),
     ...(behaviour ? transitionVariableIds(behaviour) : []),
     ...slideVariableIds(node),
+    ...keyframeVariableIds(node),
     ...runs.variables,
     ...referencedStyleIds(node),
     ...Object.entries(node.componentPropertyAssignments).flatMap(([id, value]) => [id, value]),
@@ -117,6 +119,12 @@ export function prepareNodeTransfer(
     Object.assign(
       result,
       mapSlideVariables(source, (id) => refs.variables.get(id))
+    )
+  // So do a layer's keyframes.
+  if (keyframeVariableIds(source).length > 0)
+    Object.assign(
+      result,
+      mapKeyframeVariables(source, (id) => refs.variables.get(id))
     )
   // Variant values are keyed by display names, unlike definition-ID assignments.
   result.componentPropertyValues = { ...source.componentPropertyValues }

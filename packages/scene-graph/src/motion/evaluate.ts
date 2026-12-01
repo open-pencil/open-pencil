@@ -12,6 +12,7 @@ import {
   springSettleTime
 } from '../variables/easing'
 import { liveVariable } from '../variables/motion'
+import { effectFieldValue } from './effects'
 import { motionFieldRest, motionTarget, type MotionTarget } from './fields'
 import type { Keyframe, KeyframeTrack, KeyframeValue } from './types'
 
@@ -135,13 +136,11 @@ function paintBase(node: SceneNode, target: Extract<MotionTarget, { kind: 'paint
 
 function effectBase(node: SceneNode, target: Extract<MotionTarget, { kind: 'effect' }>) {
   const effect = node.effects.at(target.index)
-  if (!effect) return null
-  if (target.field === 'color') return { type: 'COLOR', value: { ...effect.color } } as const
-  if (target.field === 'offsetX') return { type: 'FLOAT', value: effect.offset.x } as const
-  if (target.field === 'offsetY') return { type: 'FLOAT', value: effect.offset.y } as const
-  if (target.field === 'radius') return { type: 'FLOAT', value: effect.radius } as const
-  if (target.field === 'spread') return { type: 'FLOAT', value: effect.spread } as const
-  return null
+  const value = effect && effectFieldValue(effect, target.field)
+  if (value === undefined) return null
+  return typeof value === 'number'
+    ? ({ type: 'FLOAT', value } as const)
+    : ({ type: 'COLOR', value } as const)
 }
 
 /**
