@@ -109,3 +109,45 @@ test('a Shader effect whose frame was never drawn still comes back from a .fig',
     'INNER_SHADOW'
   ])
 })
+
+/** The card, its opacity and its inner shadow's radius bound to variables. */
+function boundCard() {
+  const graph = card()
+  const collection = graph.createCollection('Tokens')
+  const fade = graph.createVariable('Fade', 'FLOAT', collection.id, 50)
+  const blur = graph.createVariable('Blur', 'FLOAT', collection.id, 4)
+  const node = expectDefined([...graph.getAllNodes()].find((found) => found.name === 'Card'))
+  graph.bindVariable(node.id, 'opacity', fade.id)
+  graph.bindVariable(node.id, 'effects/2/radius', blur.id)
+  return graph
+}
+
+test('a .fig gives Figma the opacity variable on the frame, the layer staying transparent', async () => {
+  const { nodeChanges } = parseFigBuffer((await exportFigFile(boundCard())).slice().buffer)
+  const fields = (locked: boolean) => {
+    const record = expectDefined(
+      nodeChanges.find((found) => found.name === 'Card' && Boolean(found.locked) === locked)
+    )
+    return [
+      ...(record.variableConsumptionMap?.entries ?? []),
+      ...(record.parameterConsumptionMap?.entries ?? [])
+    ].map((entry) => entry.variableField)
+  }
+  expect(fields(true)).toContain('OPACITY')
+  expect(fields(false)).not.toContain('OPACITY')
+})
+
+test('reading the .fig back keeps the variables of the layer’s opacity and later effects', async () => {
+  const read = await parseFigFile((await exportFigFile(boundCard())).slice().buffer)
+  const node = expectDefined(collectAllNodes(read).find((found) => found.name === 'Card'))
+  const named = (field: string) => read.variables.get(node.boundVariables[field] ?? '')?.name
+  expect(node.effects.map((effect) => effect.type)).toEqual([
+    'DROP_SHADOW',
+    'SHADER',
+    'INNER_SHADOW'
+  ])
+  expect(named('effects/2/radius')).toBe('Blur')
+  expect(node.boundVariables['effects/1/radius']).toBeUndefined()
+  expect(named('opacity')).toBe('Fade')
+  expect(node.opacity).toBeCloseTo(0.5)
+})

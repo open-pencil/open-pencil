@@ -1132,7 +1132,7 @@ export function sceneNodeToKiwiWithContext(
     context,
     node,
     nc,
-    nextSiblingOrderKey(context, node, childIndex),
+    () => nextSiblingOrderKey(context, node, childIndex),
     localIdCounter
   )
   if (frame) result.push(frame)

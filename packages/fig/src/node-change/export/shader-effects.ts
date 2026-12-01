@@ -48,15 +48,16 @@ export function withShaderEffectPlacement(node: SceneNode): SceneNode {
 
 /**
  * The record that stands in for `node` in Figma while a Shader effect draws it: a locked rectangle
- * just above the layer, the same size and place, filled with the effect's frame, with the shadows
- * and blurs drawn around the layer. The layer itself is written fully transparent, so it keeps its
- * place in an auto layout. Null without a visible Shader effect whose frame was drawn.
+ * just above the layer and below the order key `nextOrderKey` finds, the same size and place,
+ * filled with the effect's frame, with the shadows and blurs drawn around the layer. The layer
+ * itself is written fully transparent, so it keeps its place in an auto layout. Null without a
+ * visible Shader effect whose frame was drawn, and then the key is never looked up.
  */
 export function shaderEffectFrameRecord(
   context: SceneNodeToKiwiContext,
   node: SceneNode,
   nc: KiwiNodeChange,
-  nextOrderKey: string | null,
+  nextOrderKey: () => string | null,
   localIdCounter: { value: number }
 ): KiwiNodeChange | null {
   const frame = shaderEffectFrame(node)
@@ -67,7 +68,7 @@ export function shaderEffectFrameRecord(
     guid: { sessionID: 1, localID: localIdCounter.value++ },
     parentIndex: {
       guid: nc.parentIndex.guid,
-      position: orderKeyBetween(nc.parentIndex.position, nextOrderKey)
+      position: orderKeyBetween(nc.parentIndex.position, nextOrderKey())
     },
     type: 'RECTANGLE',
     name: node.name,
@@ -87,6 +88,21 @@ export function shaderEffectFrameRecord(
   if (nc.horizontalConstraint) record.horizontalConstraint = nc.horizontalConstraint
   if (nc.verticalConstraint) record.verticalConstraint = nc.verticalConstraint
   context.serializeCornerRadii(node, record)
+  moveOpacityBinding(nc, record)
   nc.opacity = 0
   return record
+}
+
+/**
+ * Moves the layer's opacity variable to the frame standing in for it: Figma resolves it on the
+ * frame it shows, and the layer stays transparent. Reading the file back takes it from the frame.
+ */
+function moveOpacityBinding(nc: KiwiNodeChange, record: KiwiNodeChange): void {
+  for (const map of ['variableConsumptionMap', 'parameterConsumptionMap'] as const) {
+    const entries = nc[map]?.entries
+    const opacity = entries?.filter((entry) => entry.variableField === 'OPACITY') ?? []
+    if (!entries || opacity.length === 0) continue
+    record[map] = { entries: opacity }
+    nc[map] = { ...nc[map], entries: entries.filter((entry) => entry.variableField !== 'OPACITY') }
+  }
 }
