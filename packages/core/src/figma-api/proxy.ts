@@ -128,6 +128,11 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     if (type && id !== graph.rootId) installExportAccessors(this, internals)
     installCSSAccessors(this, internals)
     if (type) installGeometryAccessors(this, internals, type)
+    // Layers take Figma Motion's members; the document and its pages do not, as in Figma.
+    if (type && type !== 'CANVAS' && id !== graph.rootId) {
+      installMotionNodeProxyAccessors(this, internals)
+      installMotionStyleProxyAccessors(this, internals)
+    }
     // Figma loads a page's layers on demand in dynamic-page mode and has `loadAsync` on pages
     // alone, as the editor loads a page's layers when it is first visited.
     if (type === 'CANVAS')
@@ -401,8 +406,6 @@ const proxyInternals = {
 installStrokeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installStickyNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installSlideNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
-installMotionNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
-installMotionStyleProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installConnectorNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installTextNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals, MIXED)
 installTextRangeMethods(FigmaNodeProxy.prototype, proxyInternals, MIXED)

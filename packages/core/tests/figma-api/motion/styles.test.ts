@@ -125,3 +125,17 @@ test('physicalSpringToNormalized gives the bounce of a physical spring', () => {
     api.motion.physicalSpringToNormalized({ mass: 0, stiffness: 1, damping: 1 })
   ).toThrow()
 })
+
+test('the document and its pages have no Motion members, as in Figma', () => {
+  const { api, box } = scene()
+  for (const member of [
+    'animationStyles',
+    'applyAnimationStyle',
+    'manualKeyframeTracks',
+    'timelines'
+  ]) {
+    expect(member in api.root).toBe(false)
+    expect(member in api.currentPage).toBe(false)
+    expect(member in box).toBe(true)
+  }
+})

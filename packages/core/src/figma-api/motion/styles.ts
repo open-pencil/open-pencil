@@ -120,10 +120,10 @@ function storedSetting(kind: MotionPresetKind, name: string, value: unknown): Mo
 
 /** The Motion members of `MotionNodeMixin` that apply Figma's animation styles, its presets. */
 export function installMotionStyleProxyAccessors(
-  prototype: object,
+  layer: object,
   internals: NodeProxyInternals
 ): void {
-  Object.defineProperties(prototype, {
+  Object.defineProperties(layer, {
     animationStyles: {
       get(this: ProxyThis): AppliedAnimationStyle[] {
         const node = raw(this, internals)

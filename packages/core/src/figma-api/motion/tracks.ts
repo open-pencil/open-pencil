@@ -228,7 +228,7 @@ function assertValueKinds(method: string, base: KeyframeValue, keyframes: readon
 
 /** The Motion members of `MotionNodeMixin` that work on keyframe tracks and timelines. */
 export function installMotionNodeProxyAccessors(
-  prototype: object,
+  layer: object,
   internals: NodeProxyInternals
 ): void {
   const tracksOf = <B>(
@@ -244,7 +244,7 @@ export function installMotionNodeProxyAccessors(
     }
     return bindings
   }
-  Object.defineProperties(prototype, {
+  Object.defineProperties(layer, {
     manualKeyframeTracks: {
       get(this: ProxyThis): ManualKeyframeTracks {
         return tracksOf<ManualKeyframeBinding>(this, pluginBinding) as ManualKeyframeTracks
