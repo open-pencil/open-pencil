@@ -50,6 +50,15 @@ describe('fills', () => {
     expect(applyGradientTransform(transform, { x: 0.9, y: 0.8 }).x).toBeCloseTo(1)
   })
 
+  test('builds a linear gradient across a line with no height, as the renderer draws one', () => {
+    const paint = paintOf(
+      { fillType: 1, gradient: gradient(0, '{0, 0.5}', '{1, 0.5}') },
+      frame(0, 0, 100, 0)
+    )
+    const transform = expectDefined(paint.gradientTransform)
+    expect(Object.values(transform).every(Number.isFinite)).toBe(true)
+  })
+
   test('turns an angular gradient clockwise from three o’clock about the centre', () => {
     const paint = paintOf(
       { fillType: 1, gradient: gradient(2, '{0.5, 0}', '{0.5, 1}') },

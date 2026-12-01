@@ -13,7 +13,7 @@ import { styleLinks } from './assets'
 import { addSource, count, mask, placement, styled, type Build } from './fields'
 import type { FileFormat, SketchLayerOf } from './model'
 import { solidPaint } from './style'
-import { textStyleFields } from './text'
+import { textColor, textStyleFields } from './text'
 
 type Instance = SketchLayerOf<'symbolInstance'>
 
@@ -119,7 +119,8 @@ const applyLayerStyle: Apply = (build, target, value) => {
   const style = typeof value === 'string' ? build.assets.layerStyles.get(value) : undefined
   if (typeof value !== 'string' || !style) return false
   const fields = styled(style.value, target, build)
-  update(build, target, { ...fields, ...styleLinks(build.assets, value, fields) })
+  const linked = styleLinks(build.assets, value, { ...target, ...fields })
+  update(build, target, { ...fields, ...linked })
   return true
 }
 
@@ -127,10 +128,13 @@ const applyTextStyle: Apply = (build, target, value) => {
   if (typeof value !== 'string') return false
   const attributes = build.assets.textStyles.get(value)?.value.textStyle?.encodedAttributes
   if (!attributes) return false
+  const color = textColor(attributes, build.assets.variables)
+  const { 'fills/0/color': _old, ...bindings } = target.boundVariables
   update(build, target, {
     ...textStyleFields(attributes, build.fonts),
     styleRuns: [],
-    fills: [solidPaint(attributes.MSAttributedStringColorAttribute)],
+    fills: color.fills,
+    boundVariables: { ...bindings, ...color.boundVariables },
     textStyleId: build.assets.styles.get(value)?.text?.id ?? null
   })
   return true
@@ -145,20 +149,20 @@ const applyFillColor =
     return true
   }
 
-const OVERRIDES: Partial<Record<string, Apply>> = {
-  stringValue: applyText,
-  symbolID: applySymbol,
-  image: applyImage,
-  layerStyle: applyLayerStyle,
-  textStyle: applyTextStyle,
-  fillColor: applyFillColor(0),
-  textColor: applyFillColor(0)
-}
+const OVERRIDES = new Map<string, Apply>([
+  ['stringValue', applyText],
+  ['symbolID', applySymbol],
+  ['image', applyImage],
+  ['layerStyle', applyLayerStyle],
+  ['textStyle', applyTextStyle],
+  ['fillColor', applyFillColor(0)],
+  ['textColor', applyFillColor(0)]
+])
 
 /** Applies one override to the copy it names; false for a property this reader does not apply. */
 function applyOverride(build: Build, target: SceneNode, { property, value }: Override): boolean {
   const colorFill = /^color:fill-(\d+)$/u.exec(property)
-  const apply = colorFill ? applyFillColor(Number(colorFill[1])) : OVERRIDES[property]
+  const apply = colorFill ? applyFillColor(Number(colorFill[1])) : OVERRIDES.get(property)
   return apply ? apply(build, target, value) : false
 }
 

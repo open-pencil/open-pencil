@@ -3,7 +3,7 @@ import * as v from 'valibot'
 
 import type { FileFormat, SketchLayerOf, SketchPage, SketchStyle } from './model'
 
-/** The oldest file format Sketch's published types describe, written by Sketch 43 to 101. */
+/** The oldest file format Sketch's published types describe; older files are refused. */
 export const OLDEST_FORMAT = 121
 
 const rectSchema = v.looseObject({
@@ -157,10 +157,30 @@ function readPage(entries: ReadonlyMap<string, Uint8Array>, path: string): Sketc
   return page
 }
 
+/**
+ * The most a document's archive may hold once unpacked. Every page and image is kept in memory, and
+ * a browser tab cannot hold much more than this beside the renderer's own copies.
+ */
+export const MAX_UNPACKED_BYTES = 1024 ** 3
+
 function unzip(bytes: Uint8Array): ReadonlyMap<string, Uint8Array> {
+  let unpacked = 0
   try {
-    return new Map(Object.entries(unzipSync(bytes)))
-  } catch {
+    const entries = unzipSync(bytes, {
+      // fflate reads each size from the archive's directory before it inflates the entry.
+      filter: ({ originalSize }) => {
+        unpacked += originalSize
+        if (unpacked > MAX_UNPACKED_BYTES) {
+          throw new SketchFileError(
+            'This .sketch file unpacks to more than 1 GB and cannot be opened.'
+          )
+        }
+        return true
+      }
+    })
+    return new Map(Object.entries(entries))
+  } catch (error) {
+    if (error instanceof SketchFileError) throw error
     throw new SketchFileError(
       'This is not a .sketch file from Sketch 43 or later. Open it in Sketch and save it again.'
     )

@@ -80,14 +80,15 @@ const GRADIENT_TYPES = {
  * A gradient in the layer's unit square. A linear one runs from `from` to `to`. A radial one is
  * centred on `from` and reaches `to`; its other radius is `elipseLength` times as long on screen,
  * square to the first. An angular one ignores its ends and turns clockwise from three o'clock about
- * the layer's centre, its angles even on screen. Measured against sketchtool 2025.3 renders.
+ * the layer's centre, its angles even on screen. Measured against sketchtool 2025.3 renders. A
+ * side of length 0 counts as 1, as the renderer scales the unit square (`canvas/fills/paint.ts`).
  */
 function gradientTransform(type: GradientFillType, gradient: FileFormat.Gradient, box: Size) {
   const from = parsePoint(gradient.from)
   const to = parsePoint(gradient.to)
-  if (type === 'GRADIENT_LINEAR') return linearGradientTransform(from, to, box.width, box.height)
-  const width = Math.max(box.width, 1e-6)
-  const height = Math.max(box.height, 1e-6)
+  const width = box.width || 1
+  const height = box.height || 1
+  if (type === 'GRADIENT_LINEAR') return linearGradientTransform(from, to, width, height)
   if (type === 'GRADIENT_ANGULAR') {
     return ellipticalGradientTransform(
       { x: 0.5, y: 0.5 },

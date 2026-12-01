@@ -6,6 +6,8 @@ import {
   color,
   fill,
   font,
+  frame,
+  gradient,
   layer,
   readLayers,
   rectangle,
@@ -47,6 +49,17 @@ describe('shared styles', () => {
       ]
     })
     expect(children[0].fillStyleId).toBeNull()
+  })
+
+  test('links a layer of any shape to the gradient style it shows', () => {
+    const radial = style({
+      fills: [fill({ fillType: 1, gradient: gradient(1, '{0.5, 0.5}', '{1, 0.5}', 1) })]
+    })
+    const { children } = readLayers(
+      [rectangle({ frame: frame(0, 0, 200, 100), sharedStyleID: 'glow', style: radial })],
+      { layerStyles: [sharedStyle('glow', 'Glow', radial)] }
+    )
+    expect(children[0].fillStyleId).not.toBeNull()
   })
 
   test('makes a text style of a shared text style and links the text using it', () => {

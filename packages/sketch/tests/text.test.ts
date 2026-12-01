@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { color, fill, font, readLayers, style, text } from './helpers/archive'
+import { color, fill, font, readLayers, style, swatch, text } from './helpers/archive'
 
 const references = [
   {
@@ -56,6 +56,38 @@ describe('fonts', () => {
     expect(readText(text('A', font('Unknown-Face', 12)))).toMatchObject({
       fontFamily: 'Unknown-Face'
     })
+  })
+})
+
+describe('text colour variables', () => {
+  const blue = color(0, 0.4, 1)
+  const run = (location: number, swatchID?: string) => ({
+    location,
+    length: 2,
+    attributes: font('SFPro-Regular', 12, {
+      MSAttributedStringColorAttribute: swatchID ? { ...blue, swatchID } : blue
+    })
+  })
+  const readRuns = (...runs: ReturnType<typeof run>[]) =>
+    readLayers([text('aabbcc', runs)], {
+      swatches: [swatch('brand', 'Brand', blue), swatch('link', 'Link', blue)]
+    })
+
+  test('binds each run’s colour to its own swatch, even where swatches share a colour', () => {
+    const { graph, children } = readRuns(run(0, 'brand'), run(2, 'link'), run(4, 'brand'))
+    const [node] = children
+    const variable = (id: string | undefined) => graph.variables.get(id ?? '')?.name
+    expect(variable(node.boundVariables['fills/0/color'])).toBe('Brand')
+    expect(node.styleRuns).toHaveLength(1)
+    expect(node.styleRuns[0].start).toBe(2)
+    expect(variable(node.styleRuns[0].style.boundVariables?.['fills/0/color'])).toBe('Link')
+  })
+
+  test('keeps a run of a plain colour apart from the text’s bound colour', () => {
+    const [node] = readRuns(run(0, 'brand'), run(2)).children
+    expect(node.styleRuns).toEqual([
+      { start: 2, length: 2, style: { fills: [expect.objectContaining({ type: 'SOLID' })] } }
+    ])
   })
 })
 

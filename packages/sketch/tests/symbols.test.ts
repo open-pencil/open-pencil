@@ -10,7 +10,9 @@ import {
   frame,
   readLayers,
   rectangle,
+  sharedStyle,
   style,
+  swatch,
   symbolInstance,
   symbolMaster,
   text
@@ -156,6 +158,49 @@ describe('overrides', () => {
     ])
     const [badge] = graph.getChildren(named(graph, children[4], 'Cell').id)
     expect(graph.getNode(expectDefined(badge.componentId))?.name).toBe('old')
+  })
+
+  test('gives text the colour of the text style an override sets, unbound from its old swatch', () => {
+    const brand = color(0, 0.4, 1)
+    const attributes = font('SFPro-Regular', 20, {
+      MSAttributedStringColorAttribute: color(1, 0, 0)
+    })
+    const { graph, children } = readLayers(
+      [
+        symbolMaster('row', [
+          text(
+            'Hi',
+            font('SFPro-Regular', 12, {
+              MSAttributedStringColorAttribute: { ...brand, swatchID: 'brand' }
+            }),
+            { name: 'Label', do_objectID: 'label' }
+          )
+        ]),
+        symbolInstance('row', { label_textStyle: 'title' })
+      ],
+      {
+        swatches: [swatch('brand', 'Brand', brand)],
+        textStyles: [
+          sharedStyle(
+            'title',
+            'Title',
+            style({ textStyle: { _class: 'textStyle', encodedAttributes: attributes } })
+          )
+        ]
+      }
+    )
+    const node = named(graph, children[1], 'Label')
+    expect(node.fills[0]).toMatchObject({ color: { r: 1, g: 0, b: 0, a: 1 } })
+    expect(node.boundVariables['fills/0/color']).toBeUndefined()
+  })
+
+  test('counts an override of a property no handler has, even one every object inherits', () => {
+    const { skipped } = readLayers([
+      symbolMaster('row', [label('Default')]),
+      symbolInstance('row', { label___proto__: 'x', label_toString: 'x' })
+    ])
+    expect(skipped.get('override __proto__')).toBe(1)
+    expect(skipped.get('override toString')).toBe(1)
   })
 
   test('counts overrides that name a layer the symbol no longer has, as Sketch ignores them', () => {

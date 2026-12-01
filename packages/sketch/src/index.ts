@@ -1,4 +1,5 @@
 export {
+  MAX_UNPACKED_BYTES,
   OLDEST_FORMAT,
   readSketchArchive,
   SketchFileError,

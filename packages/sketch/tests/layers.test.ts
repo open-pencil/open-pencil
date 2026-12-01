@@ -11,7 +11,9 @@ import {
   readLayers,
   rectangle,
   shapePath,
-  style
+  sharedStyle,
+  style,
+  swatch
 } from './helpers/archive'
 
 const red = style({ fills: [fill()] })
@@ -56,6 +58,31 @@ describe('frames', () => {
     expect(node.fills).toEqual([
       { type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 0.5, visible: true }
     ])
+  })
+
+  test('moves a fill’s colour variable and its style link along when the background goes under it', () => {
+    const brand = color(1, 0, 0)
+    const fills = style({ fills: [fill({ color: { ...brand, swatchID: 'brand' } })] })
+    const { graph, children } = readLayers(
+      [
+        layer('artboard', {
+          layers: [],
+          hasBackgroundColor: true,
+          backgroundColor: color(1, 1, 1),
+          sharedStyleID: 'card',
+          style: fills
+        })
+      ],
+      {
+        swatches: [swatch('brand', 'Brand', brand)],
+        layerStyles: [sharedStyle('card', 'Card', fills)]
+      }
+    )
+    const [node] = children
+    expect(node.fills.map((paint) => paint.color.g)).toEqual([1, 0])
+    expect(node.boundVariables['fills/0/color']).toBeUndefined()
+    expect(graph.variables.get(node.boundVariables['fills/1/color'] ?? '')?.name).toBe('Brand')
+    expect(node.fillStyleId).toBeNull()
   })
 
   test('reads a 2025 frame, which shows what overflows only with clipping behaviour 2', () => {

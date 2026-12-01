@@ -2,6 +2,7 @@ import { isEqual } from 'es-toolkit'
 
 import type { Effect, Fill, SceneGraph, SceneNode, SharedStyleType } from '@open-pencil/scene-graph'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
 import type { SketchArchive, SketchSharedStyle } from './archive'
@@ -11,7 +12,8 @@ import { textStyleFields, type SketchFonts } from './text'
 
 /** The shared styles a Sketch style became, by the kind of style each is here, with what each holds. */
 export interface StyleLinks {
-  fill?: { id: string; fills: Fill[] }
+  /** A paint style, with the fills it gives a layer of a size, since gradients follow the layer's shape. */
+  fill?: { id: string; fillsFor(size: Size): Fill[] }
   effect?: { id: string; effects: Effect[] }
   text?: { id: string; fields: Partial<SceneNode> }
 }
@@ -55,16 +57,17 @@ function styleNode(
  * A Sketch layer style holds paints and effects together; here they are a paint style and an
  * effect style, each made only when the Sketch style has some. A layer linked to the Sketch style
  * links both. Its borders stay the layer's own, since a stroke style would be a second paint style
- * by the same name.
+ * by the same name. A paint style belongs to no layer, so it keeps its gradients as a square layer
+ * shows them; a layer of another shape is compared with the style at its own size.
  */
 function layerStyle(graph: SceneGraph, style: SketchSharedStyle, images: SketchImages): StyleLinks {
-  const box = { width: 100, height: 100 }
-  const paints = fills(style.value, box, images)
+  const fillsFor = (size: Size) => fills(style.value, size, images)
+  const paints = fillsFor({ width: 1, height: 1 })
   const shadowsAndBlurs = effects(style.value)
   const links: StyleLinks = {}
   if (paints.length > 0) {
     const id = styleNode(graph, 'FILL', `${style.do_objectID}:fill`, style.name, { fills: paints })
-    links.fill = { id, fills: paints }
+    links.fill = { id, fillsFor }
   }
   if (shadowsAndBlurs.length > 0) {
     const id = `${style.do_objectID}:effect`
@@ -98,8 +101,10 @@ export function styleLinks(
     Object.entries(text.fields).every(([key, value]) =>
       isEqual(node[key as keyof SceneNode], value)
     )
+  const size = { width: node.width ?? 0, height: node.height ?? 0 }
   return {
-    fillStyleId: links?.fill && isEqual(node.fills, links.fill.fills) ? links.fill.id : null,
+    fillStyleId:
+      links?.fill && isEqual(node.fills, links.fill.fillsFor(size)) ? links.fill.id : null,
     effectStyleId:
       links?.effect && isEqual(node.effects, links.effect.effects) ? links.effect.id : null,
     textStyleId: text && matchesText ? text.id : null

@@ -2,7 +2,12 @@ import { describe, expect, test } from 'bun:test'
 
 import { strToU8, zipSync } from 'fflate'
 
-import { parseSketchFile, readSketchArchive, SketchFileError } from '@open-pencil/sketch'
+import {
+  MAX_UNPACKED_BYTES,
+  parseSketchFile,
+  readSketchArchive,
+  SketchFileError
+} from '@open-pencil/sketch'
 
 import { group, readLayers, rectangle, sketchArchive } from './helpers/archive'
 
@@ -20,6 +25,20 @@ describe('readSketchArchive', () => {
   test('names the file a broken archive misses', () => {
     expect(() => readSketchArchive(zipSync({ 'meta.json': strToU8('{"version":146}') }))).toThrow(
       'This .sketch file has no document.json'
+    )
+  })
+
+  test('refuses an archive that declares more than it may unpack, before inflating it', () => {
+    const archive = sketchArchive([], { files: { 'images/a.png': new Uint8Array(64) } })
+    const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength)
+    // Each central directory header (signature 0x02014b50) records its entry's unpacked size at +24.
+    for (let offset = 0; offset + 4 <= archive.byteLength; offset++) {
+      if (view.getUint32(offset, true) === 0x02014b50) {
+        view.setUint32(offset + 24, MAX_UNPACKED_BYTES / 2, true)
+      }
+    }
+    expect(() => readSketchArchive(archive)).toThrow(
+      'This .sketch file unpacks to more than 1 GB and cannot be opened.'
     )
   })
 

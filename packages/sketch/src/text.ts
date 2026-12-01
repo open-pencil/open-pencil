@@ -117,11 +117,15 @@ function decoration(attributes: RunAttributes): TextDecoration {
   return 'NONE'
 }
 
-/** The character style a run's attributes give; its colour is the text's fill unless the layer fills it. */
+/**
+ * The character style a run's attributes give. Its colour is the text's fill, bound to the colour
+ * variable its swatch became, unless the layer fills the text.
+ */
 function runStyle(
   attributes: RunAttributes,
   fonts: SketchFonts,
-  layerFilled: boolean
+  layerFilled: boolean,
+  variables: ReadonlyMap<string, string> = new Map()
 ): CharacterStyleOverride {
   const font = attributes.MSAttributedStringFontAttribute.attributes
   const paragraph = attributes.paragraphStyle
@@ -136,7 +140,20 @@ function runStyle(
       attributes.MSAttributedStringTextTransformAttribute,
       'ORIGINAL'
     ),
-    ...(layerFilled ? {} : { fills: [solidPaint(attributes.MSAttributedStringColorAttribute)] })
+    ...(layerFilled ? {} : textColor(attributes, variables))
+  }
+}
+
+/** A text colour as the text's fill, bound to the colour variable its swatch became. */
+export function textColor(
+  attributes: RunAttributes,
+  variables: ReadonlyMap<string, string>
+): Pick<CharacterStyleOverride, 'fills' | 'boundVariables'> {
+  const swatch = attributes.MSAttributedStringColorAttribute?.swatchID
+  const variable = swatch ? variables.get(swatch) : undefined
+  return {
+    fills: [solidPaint(attributes.MSAttributedStringColorAttribute)],
+    ...(variable ? { boundVariables: { 'fills/0/color': variable } } : {})
   }
 }
 
@@ -169,7 +186,10 @@ const STYLE_KEYS = [
   'fills'
 ] as const satisfies readonly (keyof CharacterStyleOverride)[]
 
-/** What a run changes from the layer's own style. */
+/**
+ * What a run changes from the layer's own style. A run whose colour binds otherwise than the
+ * layer's keeps its fills and their binding, or lack of one, even where the colours look alike.
+ */
 function difference(
   run: CharacterStyleOverride,
   base: CharacterStyleOverride
@@ -177,6 +197,10 @@ function difference(
   const changed: Record<string, unknown> = {}
   for (const key of STYLE_KEYS) {
     if (!isEqual(run[key], base[key])) changed[key] = run[key]
+  }
+  if (!isEqual(run.boundVariables, base.boundVariables)) {
+    changed.fills = run.fills
+    if (run.boundVariables) changed.boundVariables = run.boundVariables
   }
   return changed
 }
@@ -202,15 +226,6 @@ function paragraphFields(
   }
 }
 
-/** The colour variable a run's colour names. */
-function colorVariable(
-  attributes: RunAttributes,
-  variables: ReadonlyMap<string, string>
-): string | undefined {
-  const swatch = attributes.MSAttributedStringColorAttribute?.swatchID
-  return swatch ? variables.get(swatch) : undefined
-}
-
 /**
  * A text layer's content and style. The first run's attributes are the layer's, and later runs
  * keep what they change; Sketch counts runs in UTF-16 code units, as JavaScript strings do. A
@@ -228,7 +243,7 @@ export function applyText(
   const encoded = layer.style?.textStyle?.encodedAttributes
   const baseAttributes: RunAttributes | undefined = runs.at(0)?.attributes ?? encoded
   if (!baseAttributes) return
-  const base = runStyle(baseAttributes, fonts, layerFilled)
+  const base = runStyle(baseAttributes, fonts, layerFilled, variables)
 
   Object.assign(node, {
     text: string,
@@ -244,15 +259,12 @@ export function applyText(
     ...paragraphFields(layer, baseAttributes),
     autoRename: !layer.nameIsFixed
   } satisfies Partial<SceneNode>)
-  if (!layerFilled && base.fills) {
-    node.fills = base.fills
-    const variable = colorVariable(baseAttributes, variables)
-    if (variable) node.boundVariables = { ...node.boundVariables, 'fills/0/color': variable }
-  }
+  if (base.fills) node.fills = base.fills
+  if (base.boundVariables) node.boundVariables = { ...node.boundVariables, ...base.boundVariables }
 
   const styleRuns: StyleRun[] = []
   for (const run of runs.slice(1)) {
-    const style = difference(runStyle(run.attributes, fonts, layerFilled), base)
+    const style = difference(runStyle(run.attributes, fonts, layerFilled, variables), base)
     if (!isEmptyObject(style)) {
       styleRuns.push({ start: run.location, length: run.length, style })
     }

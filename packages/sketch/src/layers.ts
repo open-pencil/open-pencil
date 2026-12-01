@@ -1,6 +1,7 @@
-import type { NodeType, SceneNode, WindingRule } from '@open-pencil/scene-graph'
+import type { Fill, NodeType, SceneNode, WindingRule } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { fitEnclosingGroups } from '@open-pencil/scene-graph/group-bounds'
+import { listBindingsAfterEdit } from '@open-pencil/scene-graph/variables'
 
 import { styleLinks } from './assets'
 import { lookup } from './enums'
@@ -32,15 +33,37 @@ const BOOLEAN_OPERATIONS = {
   3: 'EXCLUDE'
 } as const satisfies Record<FileFormat.BooleanOperation, BooleanOperation | 'NONE'>
 
+/** Style fields with `background` painted below the style's fills, their bindings moved along. */
+function withBackground(
+  style: Partial<SceneNode>,
+  background: readonly Fill[]
+): Partial<SceneNode> {
+  if (background.length === 0) return style
+  const fills = style.fills ?? []
+  return {
+    ...style,
+    fills: [...background, ...fills],
+    boundVariables: listBindingsAfterEdit(style.boundVariables ?? {}, 'fills', [
+      ...background.map(() => null),
+      ...fills.map((_, index) => index)
+    ])
+  }
+}
+
+/**
+ * A node for `layer` with its style, and `background` below its fills. A shared style links only
+ * when the final fields still match it.
+ */
 export function create(
   type: NodeType,
   layer: SketchLayer,
   parentId: string,
   build: Build,
-  fields: Partial<SceneNode> = {}
+  fields: Partial<SceneNode> = {},
+  background: readonly Fill[] = []
 ): SceneNode {
   const { boundVariables, ...own } = fields
-  const style = styled(layer.style, layer.frame, build)
+  const style = withBackground(styled(layer.style, layer.frame, build), background)
   const merged: Partial<SceneNode> = {
     ...placement(layer),
     ...style,
@@ -129,11 +152,14 @@ export function frame(
       : []
   const isSymbol = layer._class === 'symbolMaster'
   if (isSymbol) build.masters.set(layer.symbolID, layer)
-  const node = create(isSymbol ? 'COMPONENT' : 'FRAME', layer, parentId, build, {
-    clipsContent: layer.clippingBehavior !== 2,
-    ...styleCorners(layer.style)
-  })
-  if (background.length > 0) node.fills = [...background, ...node.fills]
+  const node = create(
+    isSymbol ? 'COMPONENT' : 'FRAME',
+    layer,
+    parentId,
+    build,
+    { clipsContent: layer.clippingBehavior !== 2, ...styleCorners(layer.style) },
+    background
+  )
   if (isSymbol) build.components.set(layer.symbolID, node.id)
   createChildren(layer.layers, node.id, build)
   return node
