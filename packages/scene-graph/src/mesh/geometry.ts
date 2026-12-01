@@ -1,3 +1,4 @@
+import { cubicPoint } from '../cubic'
 import type { Color, Vector } from '../primitives'
 import type { MeshGradient, MeshPoint, MeshSide } from './schema'
 
@@ -64,18 +65,6 @@ export function meshPointSides(mesh: Pick<MeshGradient, 'columns' | 'rows'>, ind
   })
 }
 
-function cubic(p0: Vector, p1: Vector, p2: Vector, p3: Vector, t: number): Vector {
-  const s = 1 - t
-  const a = s * s * s
-  const b = 3 * t * s * s
-  const c = 3 * t * t * s
-  const d = t * t * t
-  return {
-    x: a * p0.x + b * p1.x + c * p2.x + d * p3.x,
-    y: a * p0.y + b * p1.y + c * p2.y + d * p3.y
-  }
-}
-
 function plus(a: Vector, b: Vector): Vector {
   return { x: a.x + b.x, y: a.y + b.y }
 }
@@ -84,7 +73,7 @@ function plus(a: Vector, b: Vector): Vector {
 function edgeAt(mesh: MeshGradient, from: number, to: number, side: MeshSide, t: number) {
   const a = mesh.points[from].position
   const b = mesh.points[to].position
-  return cubic(
+  return cubicPoint(
     a,
     plus(a, meshHandle(mesh, from, side)),
     plus(b, meshHandle(mesh, to, OPPOSITE[side])),

@@ -810,3 +810,5 @@ ru:slides.sizeWide
 ru:slides.sizeStandard
 zh-cn:slides.sizeWide
 zh-cn:slides.sizeStandard
+de:panels.spec
+de:tools.spec

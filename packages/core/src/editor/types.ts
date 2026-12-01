@@ -46,6 +46,7 @@ export type Tool =
   | 'STAR'
   | 'TEXT'
   | 'STICKY'
+  | 'SPEC'
   | 'SHAPE_WITH_TEXT'
   | 'CONNECTOR'
   | 'PEN'

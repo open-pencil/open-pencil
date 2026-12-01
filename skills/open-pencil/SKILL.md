@@ -344,6 +344,7 @@ Discover available tools and their arguments from the connected server or browse
 - **`get_codegen_prompt`** — retrieve OpenPencil's current JSX/codegen guidance.
 - **`undo` / `redo`** — revert or reapply your newest change; they refuse to touch the user's edits.
 - **`list_documents` / `activate_document`** — discover open tabs and show the one you worked on.
+- **`create_spec` / `get_spec` / `edit_spec`** — write design documentation as a spec: Markdown on the canvas, one layer per block, with `::instance{component="Button" variant="Primary"}` blocks that render real instances. Read with `get_spec`, then change part of it with `edit_spec`'s `old_string`/`new_string`.
 
 ## JSX Rendering
 

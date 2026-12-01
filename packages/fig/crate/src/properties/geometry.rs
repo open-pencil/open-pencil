@@ -3,6 +3,9 @@
 //! (`packages/fig/src/instance-overrides/resize.ts`), and a uniform scale multiplies them
 //! (`scale/layout.ts`).
 
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
 use serde::Deserialize;
 use typed_index_collections::{TiSlice, TiVec};
 
@@ -22,7 +25,7 @@ pub struct Geometry {
 }
 
 /// The fields of an entry the replay reads; the rest are skipped in the bytes.
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, Clone)]
 #[serde(default)]
 struct Placed {
     size: Option<Vector>,
@@ -212,6 +215,8 @@ impl Properties<'_> {
         // The size each occurrence had before its latest record layer: its component's size.
         let mut before: TiVec<OccurrenceId, Option<[f64; 2]>> =
             vec![None; occurrences.len()].into();
+        // Each entry's placement, read once: a component's records place every instance of it.
+        let mut read: HashMap<Source, Placed> = HashMap::new();
         for step in &self.expansion.steps {
             match *step {
                 Step::Layer(layer) => {
@@ -227,7 +232,11 @@ impl Properties<'_> {
                     {
                         before[at] = geometry[at].size;
                     }
-                    let placed: Placed = self.decode(span)?;
+                    let placed = match read.entry(layer.source) {
+                        Entry::Occupied(found) => found.into_mut(),
+                        Entry::Vacant(slot) => slot.insert(self.decode(span)?),
+                    }
+                    .clone();
                     let (shape, place) = (&mut geometry[at], &mut placement[at]);
                     let kept = |field| keeps(&layer, field);
                     if let Some(size) = placed.size.filter(|_| kept(NodeField::Size)) {

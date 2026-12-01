@@ -61,6 +61,7 @@ export default defineConfig(
       'slots/index': './src/slots/index.ts',
       snap: './src/snap.ts',
       'source-metadata': './src/source-metadata.ts',
+      'specs/index': './src/specs/index.ts',
       'statuses/index': './src/statuses/index.ts',
       strokes: './src/strokes.ts',
       'text/index': './src/text/index.ts',

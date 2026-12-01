@@ -9,6 +9,7 @@ export interface SidebarLabels {
   selection: string
   shapes: string
   text: string
+  specs: string
   pen: string
   vectorEditing: string
   icons: string
@@ -228,6 +229,7 @@ export const EN: SidebarLabels = {
   selection: 'Selection & Manipulation',
   shapes: 'Drawing Shapes',
   text: 'Text Editing',
+  specs: 'Specs',
   pen: 'Pen Tool',
   vectorEditing: 'Vector Editing',
   layers: 'Layers & Pages',
@@ -266,6 +268,7 @@ export const DE: SidebarLabels = {
   selection: 'Auswahl & Bearbeitung',
   shapes: 'Formen zeichnen',
   text: 'Textbearbeitung',
+  specs: 'Specs',
   pen: 'Stiftwerkzeug',
   vectorEditing: 'Vektorbearbeitung',
   layers: 'Ebenen & Seiten',
@@ -304,6 +307,7 @@ export const IT: SidebarLabels = {
   selection: 'Selezione e manipolazione',
   shapes: 'Disegno forme',
   text: 'Modifica testo',
+  specs: 'Specifiche',
   pen: 'Strumento penna',
   vectorEditing: 'Modifica vettoriale',
   layers: 'Livelli e pagine',
@@ -342,6 +346,7 @@ export const FR: SidebarLabels = {
   selection: 'Sélection et manipulation',
   shapes: 'Dessiner des formes',
   text: 'Édition de texte',
+  specs: 'Spécifications',
   pen: 'Outil plume',
   vectorEditing: 'Édition vectorielle',
   layers: 'Calques et pages',
@@ -380,6 +385,7 @@ export const ES: SidebarLabels = {
   selection: 'Selección y manipulación',
   shapes: 'Dibujar formas',
   text: 'Edición de texto',
+  specs: 'Especificaciones',
   pen: 'Herramienta pluma',
   vectorEditing: 'Edición vectorial',
   layers: 'Capas y páginas',
@@ -418,6 +424,7 @@ export const PL: SidebarLabels = {
   selection: 'Zaznaczanie i edycja',
   shapes: 'Rysowanie kształtów',
   text: 'Edycja tekstu',
+  specs: 'Specyfikacje',
   pen: 'Narzędzie pióro',
   vectorEditing: 'Edycja wektorów',
   layers: 'Warstwy i strony',
@@ -456,6 +463,7 @@ export const RU: SidebarLabels = {
   selection: 'Выделение и редактирование',
   shapes: 'Рисование фигур',
   text: 'Редактирование текста',
+  specs: 'Спецификации',
   pen: 'Инструмент «Перо»',
   vectorEditing: 'Редактирование векторов',
   layers: 'Слои и страницы',

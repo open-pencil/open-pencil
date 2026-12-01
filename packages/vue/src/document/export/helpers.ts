@@ -83,6 +83,21 @@ export function createExportTargetState(editor: Editor, selectedIds: ComputedRef
       ? (selectedNodeName.value ?? 'Export')
       : currentPageName.value
   )
+  /**
+   * The formats every target exports: a format for some kinds of layer only, such as Markdown
+   * for a spec, is offered when each selected layer is one, and never for a page.
+   */
+  const formatOptions = useSceneComputed(() =>
+    EXPORT_FORMAT_OPTIONS.filter(({ value }) => {
+      const format = io.getFormat(value)
+      if (!format?.exportsNode) return true
+      if (activeTarget.value === 'page') return false
+      return targetIds.value.every((id) => {
+        const node = editor.graph.getNode(id)
+        return !!node && !!format.exportsNode?.(node)
+      })
+    })
+  )
   const activeSettings = useSceneComputed(() => {
     const firstId = targetIds.value[0]
     return firstId ? [...(editor.graph.getNode(firstId)?.exportSettings ?? [])] : []
@@ -105,6 +120,7 @@ export function createExportTargetState(editor: Editor, selectedIds: ComputedRef
     currentPageName,
     activeName,
     activeSettings,
+    formatOptions,
     mixed
   }
 }

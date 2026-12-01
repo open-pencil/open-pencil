@@ -763,6 +763,12 @@ function resolveNodeType(nc: NodeChange): NodeType | 'DOCUMENT' | 'VARIABLE' {
   ) {
     return 'COMPONENT_SET'
   }
+  // A spec is written as a frame marked as one, its blocks as the frame's children.
+  if (
+    nodeType === 'FRAME' &&
+    readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType) === 'SPEC'
+  )
+    return 'SPEC'
   if (isFrameStoredGroup(nc)) {
     return 'GROUP'
   }
