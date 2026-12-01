@@ -75,7 +75,7 @@ pub struct Occurrence {
 }
 
 /// The entry whose fields a layer applies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Source {
     /// A record: the one the occurrence places, or a component it expanded.
     Record(RecordId),
