@@ -1,4 +1,4 @@
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import {
   hasShaderEffect,
@@ -11,6 +11,7 @@ import {
   withShaderPaints,
   type ShaderPaint
 } from '@open-pencil/scene-graph/shaders'
+import { randomHex } from '@open-pencil/std/random'
 
 import type { EditorContext, EditorOptions } from '#core/editor/types'
 
@@ -66,10 +67,39 @@ function shownShaders(node: SceneNode): ShownShader[] {
   return [...paints, ...effects]
 }
 
+/** Whether a layer other than `id` shows the shader of `image`, as a copy of the layer does. */
+function showsElsewhere(graph: SceneGraph, id: string, image: string): boolean {
+  for (const node of graph.getAllNodes()) {
+    if (node.id !== id && readShaderPaints(node).some((shader) => shader.image === image))
+      return true
+  }
+  return false
+}
+
+/** `node`'s paints and Shader effects, those showing the shader of `image` showing `next`. */
+function withShaderImage(
+  node: SceneNode,
+  image: string,
+  next: string
+): Pick<SceneNode, 'fills' | 'strokes' | 'effects'> {
+  const paint = <T extends Fill>(item: T): T =>
+    item.type === 'IMAGE' && item.imageHash === image ? { ...item, imageHash: next } : item
+  return {
+    fills: node.fills.map(paint),
+    strokes: node.strokes.map(paint),
+    effects: node.effects.map((effect) =>
+      effect.shader?.image === image
+        ? { ...effect, shader: { ...effect.shader, image: next } }
+        : effect
+    )
+  }
+}
+
 /**
  * Keeps every shader paint's still frame drawn for its preset and its layer's size. A frame is
  * redrawn when its preset changes or its layer settles at a new size, and stored under the
- * image the paint already shows, so undoing any edit keeps paint and shader together. Frames
+ * image the paint already shows, so undoing any edit keeps paint and shader together; a copy of
+ * the layer showing that image too takes an image of its own when it draws. Frames
  * are drawn one at a time, since each one takes the GPU.
  */
 export function createShaderFrames(
@@ -77,8 +107,12 @@ export function createShaderFrames(
   options?: Pick<EditorOptions, 'shaderRasterizer'>
 ) {
   let rasterizer: ShaderRasterizer | null = options?.shaderRasterizer ?? null
-  /** What this session drew under each image, which outranks a saved frame's size. */
-  const drawn = new Map<string, string>()
+  /**
+   * What this session drew under each image and for which layer, which outranks a saved frame's
+   * size. A Shader effect's frame drawn for another layer, as a copy's original, is the copy's too
+   * only until the copy changes.
+   */
+  const drawn = new Map<string, { key: string; id: string }>()
   /**
    * How many times each layer with a Shader effect has drawn differently this session, which its
    * effect's frame follows. A saved frame is current until the layer first changes.
@@ -100,8 +134,8 @@ export function createShaderFrames(
 
   function isCurrent(shown: ShownShader, node: SceneNode): boolean {
     const { shader, input } = shown
-    const key = drawn.get(shader.image)
-    if (key !== undefined) return key === frameKey(shown, node)
+    const entry = drawn.get(shader.image)
+    if (entry && (entry.id === node.id || !input)) return entry.key === frameKey(shown, node)
     if (input && versions.has(node.id)) return false
     return isShaderFrameCurrent(shader, node) && ctx.graph.images.has(shader.image)
   }
@@ -168,25 +202,29 @@ export function createShaderFrames(
     const now = graph === ctx.graph ? graph.getNode(id) : undefined
     const current = now && shownShaders(now).find((item) => item.shader.image === shader.image)
     if (!bytes || !now || !current || frameKey(current, now) !== key) return
-    graph.images.set(shader.image, bytes)
-    drawn.set(shader.image, key)
-    for (const renderer of ctx.getRenderers()) renderer.forgetImage(shader.image)
+    // A copy of a layer shows its shaders' images until one of them draws a frame of its own.
+    const image = showsElsewhere(graph, id, shader.image) ? randomHex(20) : shader.image
+    const renamed = image === shader.image ? null : withShaderImage(now, shader.image, image)
+    const shows = renamed ?? now
+    graph.images.set(image, bytes)
+    drawn.set(image, { key, id })
+    for (const renderer of ctx.getRenderers()) renderer.forgetImage(image)
+    const pluginData = withShaderPaints(
+      now,
+      [...shows.fills, ...shows.strokes],
+      [
+        {
+          ...current.shader,
+          image,
+          frame: { ...size, preset: shaderPresetKey(current.shader.preset) }
+        }
+      ],
+      shows.effects
+    )
     // Not an edit of its own: the frame follows the preset and size an edit set.
     storing = id
     try {
-      graph.updateNode(id, {
-        pluginData: withShaderPaints(
-          now,
-          [...now.fills, ...now.strokes],
-          [
-            {
-              ...current.shader,
-              frame: { ...size, preset: shaderPresetKey(current.shader.preset) }
-            }
-          ],
-          now.effects
-        )
-      })
+      graph.updateNode(id, renamed ? { ...renamed, pluginData } : { pluginData })
     } finally {
       storing = null
     }

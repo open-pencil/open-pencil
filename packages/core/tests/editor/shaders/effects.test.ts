@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { createEditor, type Editor } from '@open-pencil/core'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type Effect, type Fill } from '@open-pencil/scene-graph'
+import { copyEffects } from '@open-pencil/scene-graph/copy'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { shaderOfEffect, type ShaderPreset } from '@open-pencil/scene-graph/shaders'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -148,6 +149,45 @@ describe('shader effects', () => {
     editor.graph.updateNode(childId, { fills: [{ ...RED, color: { r: 0, g: 1, b: 0, a: 1 } }] })
     await editor.settleShaderFrames()
     expect(drawn).toHaveLength(2)
+  })
+
+  test('the input leaves out a drop shadow that falls inside the layer’s box', async () => {
+    const { editor, id, drawn } = setup()
+    // Without a fill, the child's shadow would show inside the box, 8 pixels below the child.
+    editor.graph.updateNode(id, { fills: [], effects: [SHADOW, { ...SHADOW, type: 'LAYER_BLUR' }] })
+    editor.setShaderEffect([id], 1, WAVE)
+    await editor.settleShaderFrames()
+
+    expect(editor.graph.getNode(id)?.effects[0]).toEqual(SHADOW)
+    const bytes = expectDefined(drawn.at(-1)?.input, 'input')
+    expect(pixelAt(bytes, 10, 10)).toEqual([255, 0, 0, 255])
+    expect(pixelAt(bytes, 10, 30)[3]).toBe(0)
+  })
+
+  test('a copy of the layer draws its frame under an image of its own', async () => {
+    const { editor, id, read } = setup()
+    editor.setShaderEffect([id], 0, WAVE)
+    await editor.settleShaderFrames()
+    const original = read()
+    const image = expectDefined(original.effects[0].shader).image
+    // A copy shows the same shader entries and image until its content changes.
+    const copy = editor.graph.createNode('FRAME', expectDefined(original.parentId), {
+      width: original.width,
+      height: original.height,
+      fills: [RED],
+      effects: copyEffects(original.effects),
+      pluginData: structuredClone(original.pluginData)
+    })
+    editor.graph.updateNode(copy.id, { fills: [{ ...RED, color: { r: 0, g: 1, b: 0, a: 1 } }] })
+    await editor.settleShaderFrames()
+
+    const copied = expectDefined(editor.graph.getNode(copy.id))
+    const own = expectDefined(copied.effects[0].shader).image
+    expect(own).not.toBe(image)
+    expect(shaderOfEffect(copied, copied.effects[0])?.preset).toEqual(WAVE)
+    expect(editor.graph.images.has(own)).toBe(true)
+    expect(read().effects[0].shader?.image).toBe(image)
+    expect(shaderOfEffect(read(), read().effects[0])).not.toBeNull()
   })
 
   test('the input leaves out the Shader effect itself', () => {
