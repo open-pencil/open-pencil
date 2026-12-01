@@ -4,7 +4,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { behaviourOwner, findLayerByPath } from '@open-pencil/scene-graph/behaviours'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 
-import type { ComponentModel } from './model'
+import type { ComponentElement, ComponentModel, ComponentNode, GeneratedKind } from './model'
 import { placementOnly, referenceValues, shownText, type UsedLayer } from './references'
 import { slugValues, textOf, type ChoiceModel } from './repeats'
 
@@ -75,4 +75,25 @@ export function groupItems(
     placementOnly(element)
   }
   return { item, used, choice: { options: values, default: chosen } }
+}
+
+/** Whether a node is an accordion item's trigger, which Radix and Reka put in a header. */
+export function isAccordionTrigger(node: ComponentNode, kind: GeneratedKind): boolean {
+  return kind === 'accordionItem' && node.type === 'element' && node.part === 'trigger'
+}
+
+/**
+ * Whether the design draws a box around an accordion item's trigger alone, as a kit draws the
+ * item's header: that box is then the header, rather than one wrapped around the trigger, which
+ * would lay the trigger out apart from the box the design sizes it in.
+ */
+export function drawsAccordionHeader(node: ComponentElement, kind: GeneratedKind): boolean {
+  const [only] = node.children
+  return (
+    !node.part &&
+    !node.slot &&
+    !node.shader &&
+    node.children.length === 1 &&
+    isAccordionTrigger(only, kind)
+  )
 }

@@ -234,6 +234,14 @@ describe('generated Vue components', () => {
     expect(await render(component)).toMatch(/<h3[^>]*style="margin:0;font:inherit;?"/)
   })
 
+  test('an accordion item’s drawn header is the heading its trigger is in', async () => {
+    const { component } = await generate(accordionComponent({ header: true }))
+    const html = await render(component)
+    // One heading per item, the row the design draws, holding the trigger itself.
+    expect(html.match(/<h3/g)).toHaveLength(2)
+    expect(html).toMatch(/<h3[^>]*style="margin:0;font:inherit;?"[^>]*class="disclosure__header"/)
+  })
+
   test('a button sets its other variant properties as data attributes', async () => {
     const { component } = await generate(buttonSet())
     const large = await render(component, { size: 'Large' })

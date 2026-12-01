@@ -97,8 +97,11 @@ export function inputLayers(bound: readonly StateElement[]): InputLayers | null 
 
 /** What the library sets on a part it places itself, which the design's drawn place gives way to. */
 const PLACED: Partial<Record<GeneratedKind, Record<string, readonly string[]>>> = {
-  slider: { range: ['left', 'right', 'width'], thumb: ['left', 'right', 'transform'] },
-  progress: { indicator: ['width'] }
+  slider: {
+    range: ['left', 'right', 'width'],
+    thumb: ['position', 'top', 'right', 'bottom', 'left', 'transform']
+  },
+  progress: { indicator: ['left', 'right', 'width', 'transform'] }
 }
 
 /**

@@ -8,6 +8,7 @@ import { camelCase } from 'es-toolkit/string'
 import { es, jsx } from '@open-pencil/emit'
 import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
+import { drawsAccordionHeader, isAccordionTrigger } from '../groups'
 import {
   FIELD_KINDS,
   type ComponentElement,
@@ -58,6 +59,7 @@ const isNativeButton = (node: ComponentElement, kind: GeneratedKind) =>
 
 /** A Radix primitive's part, a native button, or the design's tag. */
 function tagOf(node: ComponentElement, kind: GeneratedKind): string {
+  if (drawsAccordionHeader(node, kind)) return `${PRIMITIVE('Accordion')}.Header`
   const radix = RADIX[kind]
   const part = node.part ? radix?.parts[node.part] : undefined
   if (radix && part) return `${PRIMITIVE(radix.namespace)}.${part}`
@@ -243,35 +245,38 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
       jsx.attribute(name, jsx.stringValue(value))
     ),
     ...partAttributes(node, uses),
+    ...(drawsAccordionHeader(node, kind) ? [jsx.attribute('style', HEADING_STYLE)] : []),
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
     ...bindingAttributes(node, kind, native)
   ]
   const inline = wordsOnly(node)
-  // Radix puts an accordion item's trigger in a header, which carries the heading level.
-  const header = kind === 'accordionItem' && node.part === 'trigger'
-  const childDepth = depth + (header ? 2 : 1)
-  const content = node.children.map((child) => element(child, uses, childDepth))
+  const childDepth = depth + 1
+  // Radix puts an accordion item's trigger in a header, which carries the heading level: the
+  // box the design draws around it, or one wrapped around it where the design draws none.
+  const headed = drawsAccordionHeader(node, kind)
+  const content = node.children.map((child) =>
+    isAccordionTrigger(child, kind) && !headed
+      ? jsx.element(
+          `${PRIMITIVE('Accordion')}.Header`,
+          [jsx.attribute('style', HEADING_STYLE)],
+          [element(child, uses, childDepth + 1)],
+          childDepth
+        )
+      : element(child, uses, childDepth)
+  )
   const shader = node.shader ? [shaderCanvas(node.shader, uses, childDepth)] : []
   const drawn = drawing(
     jsx.element(
       tagOf(node, kind),
       attributes,
       [...shader, ...(node.slot ? [slotContent(node.slot, content, childDepth)] : content)],
-      depth + (header ? 1 : 0),
+      depth,
       inline
     ),
     node.layerId,
     uses
   )
-  const shown = header
-    ? jsx.element(
-        `${PRIMITIVE('Accordion')}.Header`,
-        [jsx.attribute('style', HEADING_STYLE)],
-        [drawn],
-        depth
-      )
-    : drawn
-  return node.shownBy ? whenShown(node.shownBy, shown) : shown
+  return node.shownBy ? whenShown(node.shownBy, drawn) : drawn
 }
 
 const LOGICAL = (operator: '&&' | '??', left: es.SyntaxNode, right: es.SyntaxNode) => ({

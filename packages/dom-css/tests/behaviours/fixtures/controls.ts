@@ -235,7 +235,7 @@ export function badgeToggleSet() {
 }
 
 /** A collapsible whose content shows only when open. */
-export function collapsibleSet(graph?: SceneGraph) {
+export function collapsibleSet(graph?: SceneGraph, { header = false } = {}) {
   return componentSet(
     'Disclosure',
     { Open: ['No', 'Yes'] },
@@ -245,7 +245,11 @@ export function collapsibleSet(graph?: SceneGraph) {
       parts: { trigger: 'trigger-slot', content: 'content-slot' }
     },
     (graph, variant, { Open }) => {
-      const trigger = graph.createNode('FRAME', variant, {
+      // A row around the trigger alone, as a kit draws an accordion item's header.
+      const row = header
+        ? graph.createNode('FRAME', variant, { name: 'Header', layoutMode: 'HORIZONTAL' }).id
+        : variant
+      const trigger = graph.createNode('FRAME', row, {
         name: 'Trigger',
         componentPropertyReferences: slot('trigger-slot'),
         width: 40,
