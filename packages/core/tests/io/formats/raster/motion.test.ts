@@ -246,3 +246,37 @@ test('a layer exported apart from its auto layout is laid out among the siblings
   const red = (x: number) => pixels.data[(10 * pixels.width + x) * 4]
   expect([85, 100, 115].map(red)).toEqual([255, 0, 255])
 })
+
+test('selected layers that share an auto layout move each other in an export', async () => {
+  // A hugging row holds a red square that widens from 40 to 60 and a black one after it.
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const row = graph.createNode('FRAME', pageId, {
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'HUG',
+    counterAxisSizing: 'HUG'
+  })
+  const widening = graph.createNode('RECTANGLE', row.id, {
+    width: 40,
+    height: 40,
+    fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+    keyframeTracks: { width: linear(60, 60) }
+  })
+  const after = graph.createNode('RECTANGLE', row.id, {
+    width: 40,
+    height: 40,
+    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+  })
+  computeAllLayouts(graph)
+  const pixels = await withHeadlessExport(async (renderer, ck) =>
+    renderNodesToPixels(ck, renderer, graph, pageId, [widening.id, after.id], {
+      scale: 1,
+      time: 0.5
+    })
+  )
+  if (!pixels) throw new Error('Nothing drawn')
+  // The red square spans x 0–60 and the black one 60–100.
+  expect(pixels.width).toBe(100)
+  const red = (x: number) => pixels.data[(20 * pixels.width + x) * 4]
+  expect([50, 70, 95].map(red)).toEqual([255, 0, 0])
+})

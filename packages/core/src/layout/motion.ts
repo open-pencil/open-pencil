@@ -1,3 +1,4 @@
+import { uniq } from 'es-toolkit/array'
 import { pick } from 'es-toolkit/object'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -42,33 +43,50 @@ function layoutContext(graph: SceneGraph, id: string): string {
   return current?.id ?? id
 }
 
+/** `id` and the layers above it, up to and including `top`. */
+function chainUpTo(graph: SceneGraph, id: string, top: string): string[] {
+  const chain: string[] = []
+  for (let node = graph.getNode(id); node; node = graph.getNode(node.parentId ?? '')) {
+    chain.push(node.id)
+    if (node.id === top) break
+  }
+  return chain
+}
+
 /**
- * The animated layers under `rootId` with the places and sizes layout gives every layer once
+ * The animated layers under `rootIds` with the places and sizes layout gives every layer once
  * the animated sizes, padding and gaps are applied, as Figma lays an auto layout out again as
- * its keyframes play (live 2026-12-01: animated padding and spacing move the children). Layout
- * runs once on a copy of the root and the auto layouts around it, so the document is left as it is.
+ * its keyframes play (live 2026-12-01: animated padding and spacing move the children), an
+ * imported instance's included. Layout runs once, on one copy of the roots and the auto layouts
+ * around them, so roots that share a layout move each other and the document is left as it is.
+ * The auto layouts around a root that layout moves are given too, for an export that draws the
+ * root apart from them.
  */
 export function withMotionLayout(
   graph: SceneGraph,
-  rootId: string,
+  rootIds: readonly string[],
   layers: ReadonlyMap<string, AnimatedLayer>
 ): Map<string, AnimatedLayer> {
   const result = new Map(layers)
   const moving = [...layers].filter(([, layer]) => laysOut(layer))
   if (moving.length === 0) return result
+  const contexts = new Map(rootIds.map((id) => [id, layoutContext(graph, id)]))
   const { graph: copy } = extractExportGraph(graph, {
     scope: 'selection',
-    nodeIds: [layoutContext(graph, rootId)]
+    nodeIds: uniq([...contexts.values()])
   })
   for (const [id, layer] of moving) copy.updateNode(id, pick(layer.fields, LAYOUT_FIELDS))
+  // The motion pass lays out the instances it changes, which a load leaves as their file saved.
+  const relaid = new Set(moving.flatMap(([id]) => chainUpTo(copy, id, '')))
   layOutScopesOnce(
     copy,
-    moving.map(([id]) => id)
+    moving.map(([id]) => id),
+    relaid
   )
-  const visit = (id: string) => {
+  const record = (id: string) => {
     const before = graph.getNode(id)
     const after = copy.getNode(id)
-    if (!before || !after) return
+    if (!before || !after) return undefined
     // Measured against what layout was given: a sampled size layout restores is a change too.
     const given = { ...before, ...pick(layers.get(id)?.fields ?? {}, ['width', 'height']) }
     const moved = PLACEMENT.filter((field) => after[field] !== given[field])
@@ -79,8 +97,14 @@ export function withMotionLayout(
         transform: layer?.transform ?? STILL
       })
     }
-    for (const child of before.childIds) visit(child)
+    return before
   }
-  visit(rootId)
+  const visit = (id: string) => {
+    for (const child of record(id)?.childIds ?? []) visit(child)
+  }
+  for (const [id, context] of contexts) {
+    visit(id)
+    for (const above of chainUpTo(graph, id, context).slice(1)) record(above)
+  }
   return result
 }

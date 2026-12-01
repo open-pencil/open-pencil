@@ -115,7 +115,7 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
     const slide = graph.getNode(slideId)
     if (!slide || !animates(slideId)) return new Map()
     const time = timelinePosition(motionTimeline(slide), elapsed)
-    return withMotionLayout(graph, slideId, animatedLayersAt(graph, slideId, time))
+    return withMotionLayout(graph, [slideId], animatedLayersAt(graph, slideId, time))
   }
 
   /** Whether the slide's timeline still moves `elapsed` seconds after it appeared. */

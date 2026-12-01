@@ -129,16 +129,24 @@ export function layOutPreparedText(
   if (scopes.length > 0) graph.withLayoutMutations(() => layOutScopesOnce(graph, uniq(scopes)))
 }
 
-/** Lays out each scope's layers, then each auto layout around them once, the deepest first. */
-export function layOutScopesOnce(graph: SceneGraph, scopes: readonly string[]): void {
+/**
+ * Lays out each scope's layers, then each auto layout around them once, the deepest first. An
+ * imported instance keeps the layout its file saved unless `relaidInstances` names it.
+ */
+export function layOutScopesOnce(
+  graph: SceneGraph,
+  scopes: readonly string[],
+  relaidInstances: ReadonlySet<string> = new Set()
+): void {
   const depths = new Map<string, number>()
   for (const id of scopes) {
-    computeAllLayouts(graph, id)
+    computeSubtreeLayouts(graph, id, relaidInstances)
     const chain: SceneNode[] = []
     for (let node = graph.getNode(id); node?.parentId;) {
       const parent = graph.getNode(node.parentId)
       // An imported instance keeps the layout its file saved, so nothing above it moves either.
-      if (!parent || preservesImportedInstanceLayout(parent)) break
+      if (!parent || (preservesImportedInstanceLayout(parent) && !relaidInstances.has(parent.id)))
+        break
       chain.push(parent)
       node = parent
     }

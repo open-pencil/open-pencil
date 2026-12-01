@@ -374,15 +374,15 @@ function sampledAt(graph: SceneGraph, nodeIds: string[], time: number): SceneGra
 /**
  * The layers under `nodeIds` that animate, as the document draws them `time` seconds in: laid out
  * among all their siblings, before the export leaves any out. A selected layer inside another
- * takes its motion from that one's, which lays it out with its ancestors.
+ * takes its motion from that one's, which lays it out with its ancestors, and selected layers
+ * that share an auto layout are laid out together.
  */
 function motionOf(graph: SceneGraph, nodeIds: readonly string[], time: number) {
   const roots = nodeIds.filter(
     (id) => !nodeIds.some((other) => other !== id && graph.isDescendant(id, other))
   )
-  return new Map(
-    roots.flatMap((id) => [...withMotionLayout(graph, id, animatedLayersAt(graph, id, time))])
-  )
+  const layers = new Map(roots.flatMap((id) => [...animatedLayersAt(graph, id, time)]))
+  return withMotionLayout(graph, roots, layers)
 }
 
 /**
@@ -404,7 +404,18 @@ function inExportAxes(
     const from = source.getNode(node?.parentId ?? '')
     const to = render.getNode(placed?.parentId ?? '')
     if (!layer || !node || !placed || !from || !to) continue
-    const axes = relativeTo(getWorldMatrix(to, render), getWorldMatrix(from, source))
+    // The parent as drawn at the moment, moved by any auto layout around it.
+    const asDrawn = {
+      getNode: (nodeId: string) => {
+        const found = source.getNode(nodeId)
+        const fields = layers.get(nodeId)?.fields
+        return found && fields ? { ...found, ...fields } : found
+      }
+    }
+    const axes = relativeTo(
+      getWorldMatrix(to, render),
+      getWorldMatrix(asDrawn.getNode(from.id) ?? from, asDrawn)
+    )
     const origin = Matrix.mapPoint(axes, { x: 0, y: 0 })
     const moved = Matrix.mapPoint(axes, layer.transform)
     const corner = Matrix.mapPoint(
