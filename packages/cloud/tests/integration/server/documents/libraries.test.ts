@@ -174,6 +174,22 @@ describe('Cloud libraries', () => {
       })
       expect(first.library.versionId).toBe(source.versionId)
       expect(first.download.url).not.toBe(newest.download.url)
+
+      // Home marks the document as the library, and its history the versions published.
+      const { documents } = await context.api.documents.list({
+        params: { workspaceId: context.workspaceId }
+      })
+      expect(documents.find((document) => document.id === source.documentId)?.library).toEqual({
+        libraryId: 'brand',
+        name: 'Brand'
+      })
+      const history = await context.api.versions.list({
+        params: { documentId: source.documentId },
+        query: {}
+      })
+      expect(
+        history.versions.filter((version) => version.library).map((version) => version.id)
+      ).toEqual([next.versionId, source.versionId])
     } finally {
       await context.runtime.close()
     }

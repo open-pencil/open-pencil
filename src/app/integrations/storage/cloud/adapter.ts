@@ -108,7 +108,8 @@ export function createCloudStorageAdapter(
         kind: document.kind,
         updatedAt: document.updatedAt,
         metadataAuthoritative: true,
-        revision: document.currentRevisionId
+        revision: document.currentRevisionId,
+        library: document.library ? { name: document.library.name } : null
       }))
     },
 

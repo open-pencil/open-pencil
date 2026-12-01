@@ -74,6 +74,13 @@ export type DocumentAccess = v.InferOutput<typeof documentAccessSchema>
 export const documentKindSchema = v.picklist(['design', 'board', 'slides'])
 export type CloudDocumentKind = v.InferOutput<typeof documentKindSchema>
 
+/** A library a document or version was published as: its ID and name. */
+export const publishedLibraryNameSchema = v.object({
+  libraryId: v.string(),
+  name: v.string()
+})
+export type PublishedLibraryName = v.InferOutput<typeof publishedLibraryNameSchema>
+
 export const documentSummarySchema = v.object({
   id: v.pipe(v.string(), v.uuid()),
   workspaceId: v.pipe(v.string(), v.uuid()),
@@ -85,7 +92,12 @@ export const documentSummarySchema = v.object({
   currentRevisionId: v.nullable(v.pipe(v.string(), v.uuid())),
   version: v.number(),
   createdAt: v.string(),
-  updatedAt: v.string()
+  updatedAt: v.string(),
+  /**
+   * The library the document was last published as, which its workspace lists; listings say, and
+   * servers from before libraries say none.
+   */
+  library: v.optional(v.nullable(publishedLibraryNameSchema))
 })
 export type DocumentSummary = v.InferOutput<typeof documentSummarySchema>
 
