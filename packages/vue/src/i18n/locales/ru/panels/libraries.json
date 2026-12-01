@@ -11,7 +11,12 @@
   "enableLibrary": "Включить библиотеку",
   "disableLibrary": "Отключить библиотеку",
   "noLibraries": "Нет опубликованных библиотек",
-  "libraryAssetCount": "Ресурсы: {count}",
+  "libraryAssetCount": {
+    "one": "{count} ресурс",
+    "few": "{count} ресурса",
+    "many": "{count} ресурсов"
+  },
+  "libraryLicense": "Лицензия {license}",
   "libraryInstanceCount": "Экземпляры: {count}",
   "libraryUpdateAvailable": "Доступно обновление",
   "applyLibraryUpdate": "Применить обновление",
@@ -42,6 +47,7 @@
   "publishingLibrary": "Публикация…",
   "publishLibraryHelp": "Опубликуйте компоненты, стили и переменные этого файла как неизменяемую версию.",
   "libraryId": "Идентификатор библиотеки",
+  "libraryIdTaken": "Библиотеку этого файла публикует другой файл. Задайте ему собственный ID.",
   "libraryName": "Название библиотеки",
   "revisionDescription": "Описание редакции",
   "libraryPublishFailed": "Не удалось опубликовать библиотеку.",
@@ -57,7 +63,11 @@
   "cancel": "Отмена",
   "localLibraries": "Локальные",
   "storageLibraries": "Хранилище",
+  "workspaceLibraries": "Рабочее пространство",
   "storageNotConfigured": "Хранилище не настроено",
   "storageLibrariesUnavailable": "Этот поставщик хранилища не поддерживает библиотеки",
+  "workspaceLibrariesUnavailable": "Откройте документ из рабочего пространства Cloud, чтобы использовать его библиотеки",
+  "communityLibraries": "Сообщество",
+  "communityLibrariesDescription": "Публикуются галереей OpenPencil Cloud для любого документа. Новые версии, которые публикует галерея, появляются как обновления.",
   "preferLibrary": "Предпочитать эту библиотеку"
 }

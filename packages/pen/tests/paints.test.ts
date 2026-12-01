@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { PenNode } from '@open-pencil/pen'
 import { gradientPoint } from '@open-pencil/scene-graph/gradient'
+import { meshOfPaint } from '@open-pencil/scene-graph/mesh'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
@@ -101,5 +102,44 @@ describe('parsePenFile — fills', () => {
 
   test('skips paints it cannot draw instead of painting them black', () => {
     expect(fillsOf([{ type: 'mesh_gradient', columns: 2 }, '#FF0000'])).toHaveLength(1)
+    expect(fillsOf([{ type: 'shader', url: './effect.glsl' }, '#FF0000'])).toHaveLength(1)
+  })
+
+  test('reads a mesh gradient as a mesh paint, handles and all', () => {
+    const node = getNodeOrThrow(
+      parseDocument([
+        {
+          id: 'shape',
+          type: 'rectangle',
+          width: 200,
+          height: 100,
+          fill: {
+            type: 'mesh_gradient',
+            columns: 2,
+            rows: 2,
+            opacity: 0.5,
+            colors: ['#FF0000', '#00FF00', '#0000FF', '#FFFFFF80'],
+            points: [[0, 0], { position: [1, 0], leftHandle: [-0.4, 0.1] }, [0, 1], [1, 1]]
+          }
+        }
+      ]),
+      'shape'
+    )
+    const fill = expectDefined(node.fills[0], 'mesh paint')
+    expect(fill).toMatchObject({ type: 'IMAGE', opacity: 0.5, visible: true })
+    const { mesh } = expectDefined(meshOfPaint(node, fill), 'mesh')
+    expect(mesh.columns).toBe(2)
+    expect(mesh.points[1]).toEqual({ position: { x: 1, y: 0 }, left: { x: -0.4, y: 0.1 } })
+    expect(mesh.colors[3]).toEqual({ r: 1, g: 1, b: 1, a: 128 / 255 })
+  })
+
+  test('drops a mesh with a point that is not a position, and reads the rest', () => {
+    const fill = { type: 'mesh_gradient', colors: ['#000'], points: [null] }
+    expect(fillsOf([fill, '#FF0000'])).toHaveLength(1)
+  })
+
+  test('drops a mesh whose points do not fill its grid, as pen.dev does', () => {
+    const fill = { type: 'mesh_gradient', columns: 3, rows: 2, colors: ['#000'], points: [[0, 0]] }
+    expect(fillsOf(fill)).toEqual([])
   })
 })

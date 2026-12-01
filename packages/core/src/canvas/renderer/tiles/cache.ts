@@ -21,6 +21,11 @@ export interface CachedTile {
   contentGeneration: number
   lastUsed: number
   bytes: number
+  /**
+   * Whether what lies under the tile changed since it was drawn: it is planned as a missing tile
+   * is, but keeps drawing until its replacement lands rather than leave a hole.
+   */
+  outdated?: boolean
 }
 
 const DEFAULT_MAX_TILE_BYTES = 128 * 1024 * 1024
@@ -251,9 +256,15 @@ export class TileImageCache {
     }
   }
 
+  /**
+   * Marks the page's tiles under `bounds` outdated and the rest current. An outdated tile is
+   * rendered again as urgently as a missing one, but keeps drawing until its replacement lands;
+   * dropping it would show the page's background there meanwhile, a flicker where a large layer
+   * changes, such as a spec whose text starts or stops being edited.
+   */
   invalidateBounds(pageId: string, bounds: TileWorldBounds, contentGeneration: number): number {
     let invalidated = 0
-    for (const [id, entry] of this.entries) {
+    for (const entry of this.entries.values()) {
       if (entry.key.pageId !== pageId) continue
       const size = tileWorldSize(entry.key.level)
       const minX = entry.key.x * size
@@ -264,17 +275,21 @@ export class TileImageCache {
         minX + size <= bounds.minX ||
         minY + size <= bounds.minY
       ) {
-        entry.contentGeneration = contentGeneration
+        if (!entry.outdated) entry.contentGeneration = contentGeneration
         continue
       }
-      this.entries.delete(id)
+      entry.contentGeneration = contentGeneration - 1
+      entry.outdated = true
       invalidated++
     }
     return invalidated
   }
 
+  /** Marks every tile current but the outdated ones, which stay due until replaced. */
   advanceGeneration(contentGeneration: number): void {
-    for (const entry of this.entries.values()) entry.contentGeneration = contentGeneration
+    for (const entry of this.entries.values()) {
+      entry.contentGeneration = entry.outdated ? contentGeneration - 1 : contentGeneration
+    }
   }
 
   clear(): void {

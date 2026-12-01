@@ -125,6 +125,7 @@ ja:automation.mcpFailureUnreachable
 ja:automation.noConnections
 ja:automation.restart
 ja:automation.rootDirectory
+ja:automation.portDescription
 ja:automation.rootDirectoryDescription
 ja:automation.selectionScopeDescription
 ja:automation.serverURL
@@ -215,6 +216,9 @@ ja:panels.colorHintHsb
 ja:panels.colorHintHsl
 ja:panels.colorHintOkhcl
 ja:panels/libraries.libraryId
+ja:panels/libraries.communityLibrariesDescription
+ja:panels/libraries.libraryIdTaken
+ja:panels/libraries.workspaceLibrariesUnavailable
 ja:panels/pickers.localFontsAccessHint
 ja:panels/pickers.photoKeyDescription
 ja:panels.sizingFillFr
@@ -366,6 +370,7 @@ zh-cn:automation.mcpFailureTimeout
 zh-cn:automation.mcpFailureUnknown
 zh-cn:automation.mcpFailureUnreachable
 zh-cn:automation.noConnections
+zh-cn:automation.portDescription
 zh-cn:automation.restart
 zh-cn:automation.rootDirectory
 zh-cn:automation.rootDirectoryDescription
@@ -456,6 +461,9 @@ zh-cn:panels.colorHintHsb
 zh-cn:panels.colorHintHsl
 zh-cn:panels.colorHintOkhcl
 zh-cn:panels/libraries.libraryId
+zh-cn:panels/libraries.communityLibrariesDescription
+zh-cn:panels/libraries.libraryIdTaken
+zh-cn:panels/libraries.workspaceLibrariesUnavailable
 zh-cn:panels/pickers.localFontsAccessHint
 zh-cn:panels/pickers.photoKeyDescription
 zh-cn:panels.sizingFillFr
@@ -787,7 +795,9 @@ ja:settings.nameImportedIconsDescription
 zh-cn:settings.nameImportedIcons
 zh-cn:settings.nameImportedIconsDescription
 ja:settings.importingDescription
+ja:settings.windowFrameDescription
 zh-cn:settings.importingDescription
+zh-cn:settings.windowFrameDescription
 ja:cloud/portal.pendingHiddenEmail
 zh-cn:cloud/portal.pendingHiddenEmail
 ja:files.openURLHeading
@@ -803,3 +813,9 @@ zh-cn:files.openURLUnsupported
 zh-cn:menu.openURL
 ja:cloud/embed.openInEditor
 zh-cn:cloud/embed.openInEditor
+ja:panels.specEditMarkdown
+ja:panels.specCopyMarkdown
+ja:panels.specMarkdownDescription
+zh-cn:panels.specEditMarkdown
+zh-cn:panels.specCopyMarkdown
+zh-cn:panels.specMarkdownDescription

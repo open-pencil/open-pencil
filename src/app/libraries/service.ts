@@ -68,6 +68,10 @@ export class LibraryService implements ComponentCatalog {
   readonly #catalog: LibraryCatalog
   readonly #routedCatalog: RoutedLibraryCatalog | null
   readonly #summaries = shallowRef<LibrarySummary[]>([])
+  /** Which of the listed libraries come from the community gallery. */
+  readonly #communityIds = shallowRef<ReadonlySet<string>>(new Set())
+  /** Where libraries come from now, kept reactive so labels and toggles follow a switch. */
+  readonly #source = shallowRef<LibraryCatalogSource>('local')
   readonly #enabledAssets = shallowRef<EnabledLibraryAsset[]>([])
   readonly #updates = shallowRef<LibraryUpdateSummary[]>([])
   readonly #watched = new WeakSet<EditorStore>()
@@ -76,6 +80,8 @@ export class LibraryService implements ComponentCatalog {
   readonly #updateImpacts = shallowRef(new Map<string, LibraryUpdateImpact>())
   readonly #revisionCache = new Map<string, ComponentLibraryRevision>()
   #activeEditor: EditorStore | null = null
+  /** Points the catalog at an editor's workspace, when Cloud registered how. */
+  #followWorkspace: ((editor: EditorStore, service: LibraryService) => void) | null = null
 
   constructor(catalog?: LibraryCatalog) {
     if (catalog) {
@@ -89,21 +95,41 @@ export class LibraryService implements ComponentCatalog {
   }
 
   get catalogSource(): LibraryCatalogSource {
-    return this.#routedCatalog?.source ?? 'local'
+    return this.#source.value
   }
 
-  useLocalCatalog(): void {
+  /** Reads this browser's libraries; `remember` keeps that as the person's choice of source. */
+  useLocalCatalog({ remember = true }: { remember?: boolean } = {}): void {
     this.#routedCatalog?.useLocal()
-    writeLibraryCatalogSource('local')
+    this.#source.value = this.#routedCatalog?.source ?? 'local'
+    if (remember) writeLibraryCatalogSource('local')
   }
 
-  useStorageCatalog(catalog: LibraryCatalog): void {
-    this.#routedCatalog?.useStorage(catalog)
-    writeLibraryCatalogSource('storage')
+  useRemoteCatalog(source: Exclude<LibraryCatalogSource, 'local'>, catalog: LibraryCatalog): void {
+    this.#routedCatalog?.useRemote(source, catalog)
+    this.#source.value = this.#routedCatalog?.source ?? 'local'
+    writeLibraryCatalogSource(source)
+  }
+
+  /**
+   * Lists the community gallery's libraries beside the chosen source's, to use read-only; Cloud
+   * registers the gallery when it starts, so a build without Cloud lists none.
+   */
+  useCommunityCatalog(catalog: LibraryCatalog | null): void {
+    this.#routedCatalog?.useCommunity(catalog && markRaw(catalog))
   }
 
   get summaries() {
     return this.#summaries
+  }
+
+  get communityLibraryIds() {
+    return this.#communityIds
+  }
+
+  #showSummaries(summaries: LibrarySummary[]): void {
+    this.#summaries.value = summaries
+    this.#communityIds.value = this.#routedCatalog?.communityLibraryIds ?? new Set()
   }
 
   get enabledAssets() {
@@ -119,7 +145,7 @@ export class LibraryService implements ComponentCatalog {
   }
 
   async listLibraries(): Promise<LibrarySummary[]> {
-    this.#summaries.value = await this.#catalog.listLibraries()
+    this.#showSummaries(await this.#catalog.listLibraries())
     return this.#summaries.value
   }
 
@@ -159,7 +185,16 @@ export class LibraryService implements ComponentCatalog {
   }
 
   bindEditor(editor: EditorStore): void {
+    this.#followWorkspace?.(editor, this)
     this.#activeEditor = editor
+  }
+
+  /**
+   * How tools that bind an editor follow its Cloud workspace's libraries; Cloud registers it when
+   * it starts, so a build without Cloud never does.
+   */
+  followWorkspacesWith(follow: (editor: EditorStore, service: LibraryService) => void): void {
+    this.#followWorkspace = follow
   }
 
   async insertComponent(
@@ -189,7 +224,7 @@ export class LibraryService implements ComponentCatalog {
     const read = ++this.#reads
     const summaries = await this.#catalog.listLibraries()
     if (read !== this.#reads) return
-    this.#summaries.value = summaries
+    this.#showSummaries(summaries)
     const assets: EnabledLibraryAsset[] = []
     for (const binding of editor.graph.enabledLibraries.values()) {
       if (!binding.enabled) continue
@@ -364,11 +399,33 @@ export class LibraryService implements ComponentCatalog {
     await this.refresh(editor)
   }
 
+  /**
+   * The library the document is published as, brought up to date with a catalog that keeps one
+   * library per document, as a Cloud workspace does: a newer revision there is the document's own,
+   * from a publish whose answer was lost, so it becomes the one the next publish follows. Null when
+   * the library's ID belongs to another document, as it does for a copy of the library's file,
+   * which then publishes as a library of its own.
+   */
+  async reconcilePublication(
+    editor: EditorStore
+  ): Promise<ReturnType<typeof readSourceLibraryPublication>> {
+    const publication = readSourceLibraryPublication(editor.graph)
+    if (!publication) return null
+    const state = await this.#routedCatalog?.publicationState(publication.libraryId)
+    if (!state) return publication
+    if (state.owner === 'other') return null
+    if (state.owner === 'none' || !state.revisionId || state.revisionId === publication.revisionId)
+      return publication
+    const current = { ...publication, revisionId: state.revisionId }
+    writeSourceLibraryPublication(editor.graph, current)
+    return current
+  }
+
   async discoverPublicationChanges(editor: EditorStore): Promise<{
     publication: ReturnType<typeof readSourceLibraryPublication>
     changes: LibraryAssetChange[]
   }> {
-    const publication = readSourceLibraryPublication(editor.graph)
+    const publication = await this.reconcilePublication(editor)
     if (!publication) return { publication: null, changes: [] }
     const previous = await this.#getRevision(publication.libraryId, publication.revisionId)
     const { changes } = await discoverPublishableLibraryChanges(previous, editor.graph)
@@ -384,7 +441,9 @@ export class LibraryService implements ComponentCatalog {
       selectedAssetKeys: ReadonlySet<string>
     }
   ): Promise<ComponentLibraryRevision> {
-    const publication = readSourceLibraryPublication(editor.graph)
+    const reconciled = await this.reconcilePublication(editor)
+    // Published under another ID, as a copy of a library's file is, the document starts a library.
+    const publication = reconciled?.libraryId === input.libraryId ? reconciled : null
     let revision: ComponentLibraryRevision
     if (publication) {
       const previous = await this.#getRevision(publication.libraryId, publication.revisionId)
@@ -425,7 +484,7 @@ export class LibraryService implements ComponentCatalog {
       catalogSource: this.catalogSource
     })
     this.#cacheRevision(revision)
-    this.#summaries.value = await this.#catalog.listLibraries()
+    this.#showSummaries(await this.#catalog.listLibraries())
     return revision
   }
 
@@ -433,7 +492,7 @@ export class LibraryService implements ComponentCatalog {
     ensureLibraryAssetKeys(input.graph, input.assetIds)
     const revision = await this.#catalog.publishRevision(input)
     this.#cacheRevision(revision)
-    this.#summaries.value = await this.#catalog.listLibraries()
+    this.#showSummaries(await this.#catalog.listLibraries())
     return revision
   }
 

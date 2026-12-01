@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { LibraryAssetChange } from '@open-pencil/core/library'
 import {
@@ -9,6 +9,7 @@ import {
 } from '@open-pencil/core/library'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { followWorkspaceLibraries } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
 import { publishLibraryDialogOpen, useLibraryService } from '@/app/libraries'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -43,6 +44,18 @@ const changeLabels = computed(() => ({
   removed: libraryMessages.value.libraryChangeRemoved
 }))
 const publication = computed(() => readSourceLibraryPublication(editor.graph))
+/** The library this file publishes, once checked against the catalog; its ID can't change. */
+const ownPublication = shallowRef<ReturnType<typeof readSourceLibraryPublication>>(null)
+/** The file holds the ID of a library another file publishes, as a copy of that file does. */
+const idTaken = ref(false)
+const destinationLabel = computed(
+  () =>
+    ({
+      local: libraryMessages.value.localLibraries,
+      storage: libraryMessages.value.storageLibraries,
+      cloud: libraryMessages.value.workspaceLibraries
+    })[service.catalogSource]
+)
 const visibleChanges = computed(() => {
   const normalized = query.value.trim().toLowerCase()
   return normalized
@@ -56,19 +69,38 @@ const selectionState = computed<boolean | 'indeterminate'>(() => {
   return selectedVisible === visibleKeys.length ? true : 'indeterminate'
 })
 
+/** Counts openings, so a read from one the dialog was reopened past changes nothing. */
+let opening = 0
+
 watch(publishLibraryDialogOpen, async (open) => {
   if (!open) return
+  const request = ++opening
+  // Publishing to a workspace goes to the document open now, whichever tab chose Workspace.
+  followWorkspaceLibraries(editor, service)
   error.value = ''
   query.value = ''
+  // A read that fails shows no rows, so nothing from an earlier opening can be published.
+  changes.value = []
+  selectedKeys.value = new Set()
   loading.value = true
-  const existing = publication.value
-  libraryId.value = existing?.libraryId ?? libraryId.value
-  libraryName.value = existing?.name ?? editor.graph.getNode(editor.graph.rootId)?.name ?? ''
+  const recorded = publication.value
+  libraryId.value = recorded?.libraryId ?? libraryId.value
+  libraryName.value = recorded?.name ?? editor.graph.getNode(editor.graph.rootId)?.name ?? ''
+  idTaken.value = false
   try {
-    if (existing) {
-      const discovered = await service.discoverPublicationChanges(editor)
+    const discovered = recorded ? await service.discoverPublicationChanges(editor) : null
+    if (request !== opening) return
+    ownPublication.value = discovered?.publication ?? null
+    if (discovered?.publication) {
+      // The file publishes this library, so its ID is the recorded one, whatever was typed.
+      libraryId.value = discovered.publication.libraryId
       changes.value = discovered.changes
     } else {
+      // A copy of a library's file holds that library's ID, which another file publishes.
+      if (recorded) {
+        idTaken.value = true
+        libraryId.value = ''
+      }
       ensureLibraryAssetKeys(editor.graph)
       changes.value = publishableLibraryAssets(editor.graph).map((asset) => ({
         kind: 'added' as const,
@@ -77,10 +109,11 @@ watch(publishLibraryDialogOpen, async (open) => {
     }
     selectedKeys.value = new Set(changes.value.map((change) => change.asset.key))
   } catch (cause) {
+    if (request !== opening) return
     error.value =
       cause instanceof Error ? cause.message : libraryMessages.value.libraryPublishFailed
   } finally {
-    loading.value = false
+    if (request === opening) loading.value = false
   }
 })
 
@@ -137,7 +170,13 @@ async function publish() {
       <div class="grid grid-cols-2 gap-3">
         <label class="flex flex-col gap-1.5 text-xs text-muted">
           {{ libraryMessages.libraryId }}
-          <AppInput v-model="libraryId" required size="md" :disabled="!!publication" />
+          <AppInput
+            v-model="libraryId"
+            required
+            size="md"
+            :disabled="loading || !!ownPublication"
+          />
+          <span v-if="idTaken">{{ libraryMessages.libraryIdTaken }}</span>
         </label>
         <label class="flex flex-col gap-1.5 text-xs text-muted">
           {{ libraryMessages.libraryName }}
@@ -158,11 +197,7 @@ async function publish() {
         class="flex items-center justify-between rounded-lg border border-border bg-input px-3 py-2 text-xs"
       >
         <span class="text-muted">{{ libraryMessages.libraryDestination }}</span>
-        <span>{{
-          service.catalogSource === 'storage'
-            ? libraryMessages.storageLibraries
-            : libraryMessages.localLibraries
-        }}</span>
+        <span>{{ destinationLabel }}</span>
       </div>
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
         <div class="flex items-center gap-2 border-b border-border px-3 py-2 text-xs font-medium">

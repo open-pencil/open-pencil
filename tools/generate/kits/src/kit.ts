@@ -29,6 +29,9 @@ export const PAGE_PREFIX = 'page:'
 /** The id that marks an element as shown in another mode of the kit's variables, likewise. */
 export const MODE_PREFIX = 'mode:'
 
+/** What a layer the page marks as the document's thumbnail is named, before the page it goes on. */
+export const THUMBNAIL_PREFIX = 'thumbnail:'
+
 /**
  * A variant property's value for a use of a kit component: the value, or the value an attribute
  * of what the use renders maps to once it has mounted, as a radio's `data-state` says whether
@@ -42,6 +45,12 @@ export interface KitInstance {
   /** The variant of the set it is, by its properties. */
   variant?: Record<string, KitVariantValue>
 }
+
+/**
+ * The attribute of a part its control shows and hides, which is drawn hidden in its place while
+ * closed, as a browser lays it out once open.
+ */
+export const REVEALED = 'data-kit-revealed'
 
 /** The attribute a use writes its variant in while it depends on what the use renders. */
 export const VARIANT_FROM = 'data-kit-variant-from'
@@ -83,18 +92,27 @@ export interface KitMarks {
   /** Props for an element whose layer shows the mode `name` of the kit's variables. */
   mode: (name: string) => { id: string }
   /**
+   * Props for an element that becomes the document's thumbnail, the picture the gallery and link
+   * previews show, placed beside what the page `page` holds.
+   */
+  thumbnail: (page: string) => { id: string }
+  /**
    * Props for the element that holds a component set's variants, named `name`: in rows of
    * `columns` cells of one `cell` size when given, so labels beside them line up, else wrapping.
    */
   set: (name: string, options?: { columns?: number; cell?: KitCell }) => SetProps
   /**
    * Props that make a component a variant with these properties, in `state` when it is one of
-   * them, behaving as the control its Radix root is when `behaviour` binds it.
+   * them, behaving as the control its Radix root is when `behaviour` binds it. `element` names
+   * the Reka UI element it is where its Radix part is drawn as another: a tab trigger with a
+   * selected look of its own is a `Tabs.Tab`.
    */
   variant: (
     properties: Readonly<Record<string, string>>,
-    options?: { state?: KitState; behaviour?: KitBehaviour }
+    options?: { state?: KitState; behaviour?: KitBehaviour; element?: string }
   ) => VariantProps
+  /** Props for an element whose text is the component's text property `name`. */
+  text: (name: string) => Record<string, string>
 }
 
 /** Where a kit's sources are once installed, as its own CLI or package manager lays them out. */
@@ -107,6 +125,11 @@ export interface KitSources {
   modules: Record<string, string>
   /** Import aliases the kit's modules use, such as a project's `@`, as folders. */
   aliases: Record<string, string>
+  /**
+   * Modules the kit's examples import that its installer leaves out, by name, each as the source
+   * of what stands in for it, such as a framework's link rendering as a plain `<a>`.
+   */
+  standIns: Record<string, string>
   /** What installed them, such as `shadcn@4.23.1`, which the document records. */
   installer: string
   /** What the kit's documentation says about each of its components, by module name. */
@@ -121,10 +144,23 @@ export interface KitDoc {
 }
 
 /**
- * What the page is told about the kit beside its modules: what installed it, its docs, and the
- * custom properties its theme declares on the root, with the colors among them.
+ * A work a kit is made from, which its document credits wherever it is shown: what it is, who
+ * made it, where it lives, and the license it is used under as an SPDX identifier.
  */
-export type KitAbout = Pick<KitSources, 'installer' | 'docs'> & { theme: KitTheme }
+export interface KitCredit {
+  name: string
+  author: string
+  url: string
+  license: string
+}
+
+/**
+ * What the page is told about the kit beside its modules: what installed it, its docs, the license
+ * the document is shared under and the works it credits, and the custom properties its theme
+ * declares on the root, with the colors among them.
+ */
+export type KitAbout = Pick<KitSources, 'installer' | 'docs'> &
+  Pick<KitDefinition, 'license' | 'credits'> & { theme: KitTheme }
 
 /** The custom properties a kit's theme declares on its root, by what they hold. */
 export interface KitTheme {
@@ -139,6 +175,10 @@ export type KitModules = Readonly<Record<string, Readonly<Record<string, unknown
 export interface KitDefinition {
   /** The document's name. */
   name: string
+  /** The license the document is shared under, as an SPDX identifier. */
+  license: string
+  /** The works the kit is made from, which the document credits, in the order it lists them. */
+  credits: readonly KitCredit[]
   /** The module whose default export draws the page: `(marks, modules, about) => element`. */
   page: string
   /** The ways the page is styled, each a mode of the kit's variables, as its themes switch. */
@@ -157,17 +197,21 @@ export interface KitDefinition {
 export function createKitMarks(attributes: {
   set: string
   component: string
+  reka: string
   behaviour: string
   instance: string
   variant: string
+  text: string
 }): KitMarks {
   return {
+    text: (name) => ({ [attributes.text]: name }),
     instance: (of, variant) => ({
       [attributes.instance]: of,
       ...(variant ? { [attributes.variant]: variantName(variant) } : {})
     }),
     page: (name) => ({ id: `${PAGE_PREFIX}${name}` }),
     mode: (name) => ({ id: `${MODE_PREFIX}${name}` }),
+    thumbnail: (page) => ({ id: `${THUMBNAIL_PREFIX}${page}` }),
     set: (name, { columns, cell } = {}): SetProps => ({
       [attributes.set]: name,
       style:
@@ -188,8 +232,9 @@ export function createKitMarks(attributes: {
               padding: '16px'
             }
     }),
-    variant(properties, { state, behaviour } = {}) {
+    variant(properties, { state, behaviour, element } = {}) {
       const props: VariantProps = { [attributes.component]: variantName(properties) }
+      if (element) props[attributes.reka] = element
       const forced = state && FORCED[state]
       if (forced) props['data-force-state'] = forced
       if (state === 'Disabled') props.disabled = true

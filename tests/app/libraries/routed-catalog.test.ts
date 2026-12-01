@@ -5,9 +5,10 @@ import 'fake-indexeddb/auto'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import type { LibraryObjectStore } from '@/app/integrations/storage'
-import { LocalLibraryCatalog } from '@/app/libraries/catalog/local'
 import { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
 import { StorageLibraryCatalog } from '@/app/libraries/catalog/storage'
+
+import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
 
 class MemoryObjects implements LibraryObjectStore {
   readonly values = new Map<string, Uint8Array>()
@@ -28,18 +29,6 @@ class MemoryObjects implements LibraryObjectStore {
   }
 }
 
-type CatalogDatabaseName = NonNullable<ConstructorParameters<typeof LocalLibraryCatalog>[0]>
-
-/**
- * `LocalLibraryCatalog` infers its database-name parameter from the app's single default name, so
- * the parameter reads as that one literal even though any name opens a database. Each case needs
- * its own, so the widening happens here once, with the reason written down.
- */
-function isolatedCatalog(): LocalLibraryCatalog {
-  const databaseName: string = `library-cache-${crypto.randomUUID()}`
-  return new LocalLibraryCatalog(databaseName as CatalogDatabaseName)
-}
-
 function graph() {
   const result = new SceneGraph()
   result.createNode('COMPONENT', result.getPages()[0].id, {
@@ -53,9 +42,9 @@ describe('routed library catalog', () => {
   test('caches remote revisions for offline retrieval', async () => {
     const objects = new MemoryObjects()
     const remote = new StorageLibraryCatalog(objects)
-    const local = isolatedCatalog()
+    const local = isolatedLibraryCache()
     const routed = new RoutedLibraryCatalog(local)
-    routed.useStorage(remote)
+    routed.useRemote('storage', remote)
     const published = await routed.publishRevision({
       libraryId: 'design-system',
       name: 'Design system',
@@ -73,9 +62,9 @@ describe('routed library catalog', () => {
   test('does not replace corrupted remote revisions with cached data', async () => {
     const objects = new MemoryObjects()
     const remote = new StorageLibraryCatalog(objects)
-    const local = isolatedCatalog()
+    const local = isolatedLibraryCache()
     const routed = new RoutedLibraryCatalog(local)
-    routed.useStorage(remote)
+    routed.useRemote('storage', remote)
     const published = await routed.publishRevision({
       libraryId: 'design-system',
       name: 'Design system',

@@ -55,6 +55,7 @@ import {
 } from '#core/tools/read'
 import type { ToolDef } from '#core/tools/schema'
 import { createSlides, getDeck, moveSlides, setAnimations, setSlides } from '#core/tools/slides'
+import { createSpec, editSpec, getSpec, setSpec } from '#core/tools/specs'
 import { getStatuses, setStatus } from '#core/tools/statuses'
 import {
   arrangeNodes,
@@ -113,6 +114,11 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   addComment,
   replyToComment,
   resolveComment,
+  // Specs
+  createSpec,
+  getSpec,
+  editSpec,
+  setSpec,
   getStatuses,
   setStatus,
   // Slides

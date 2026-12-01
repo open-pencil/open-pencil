@@ -50,11 +50,16 @@ const tabBarTheme = {
         trigger: 'text-muted hover:text-surface',
         close: 'opacity-0'
       }
+    },
+    // The desktop title bar (`src/app/shell/title-bar`) is as tall as Figma desktop's.
+    titleBar: {
+      true: { root: 'h-9.5' }
     }
   },
   defaultVariants: {
     active: false,
-    home: false
+    home: false,
+    titleBar: false
   }
 }
 

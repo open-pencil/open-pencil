@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, watch } from 'vue'
+import { computed, nextTick, watch } from 'vue'
 
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -38,6 +38,7 @@ const {
   section,
   loading,
   ready,
+  workspaceAvailable,
   showAllPages,
   applying,
   visibleUpdateGroups,
@@ -50,8 +51,25 @@ const {
 watch(open, (isOpen) => {
   if (isOpen) section.value = initialSection
 })
+/** The chosen source's libraries, then the community gallery's under a heading of their own. */
+const libraryGroups = computed(() => {
+  const community = service.communityLibraryIds.value
+  const summaries = service.summaries.value
+  return [
+    {
+      id: 'source',
+      community: false,
+      libraries: summaries.filter((library) => !community.has(library.libraryId))
+    },
+    {
+      id: 'community',
+      community: true,
+      libraries: summaries.filter((library) => community.has(library.libraryId))
+    }
+  ].filter((group) => group.libraries.length > 0)
+})
 function selectSource(value: string) {
-  if (value === 'local' || value === 'storage') void setSource(value)
+  if (value === 'local' || value === 'storage' || value === 'cloud') void setSource(value)
 }
 
 function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
@@ -109,37 +127,59 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
             :label="libraryMessages.browseLibraries"
             :options="[
               { value: 'local', label: libraryMessages.localLibraries },
-              { value: 'storage', label: libraryMessages.storageLibraries }
+              { value: 'storage', label: libraryMessages.storageLibraries },
+              {
+                value: 'cloud',
+                label: libraryMessages.workspaceLibraries,
+                disabled: !workspaceAvailable
+              }
             ]"
             @update:model-value="selectSource"
           />
-          <div
-            v-for="library in service.summaries.value"
-            :key="library.libraryId"
-            class="flex items-center gap-3 border-b border-border py-3"
+          <section
+            v-for="group in libraryGroups"
+            :key="group.id"
+            :aria-labelledby="group.community ? 'community-libraries-heading' : undefined"
           >
-            <icon-lucide-library class="size-4 text-component" />
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-xs text-surface">{{ library.name }}</p>
-              <p class="text-3xs text-muted">
-                {{ libraryMessages.libraryAssetCount({ count: library.assetCount }) }}
+            <template v-if="group.community">
+              <h3 id="community-libraries-heading" class="mt-4 text-xs font-semibold text-surface">
+                {{ libraryMessages.communityLibraries }}
+              </h3>
+              <p class="mb-1 text-3xs text-muted">
+                {{ libraryMessages.communityLibrariesDescription }}
               </p>
-            </div>
-            <IconButton
-              v-if="editor.graph.enabledLibraries.get(library.libraryId)?.enabled"
-              :label="libraryMessages.preferLibrary"
-              @click="preferLibrary(library.libraryId)"
+            </template>
+            <div
+              v-for="library in group.libraries"
+              :key="library.libraryId"
+              class="flex items-center gap-3 border-b border-border py-3"
             >
-              <icon-lucide-star class="size-4" />
-            </IconButton>
-            <AppButton variant="outline" @click="toggleLibrary(library.libraryId)">
-              {{
-                editor.graph.enabledLibraries.get(library.libraryId)?.enabled
-                  ? libraryMessages.disableLibrary
-                  : libraryMessages.enableLibrary
-              }}
-            </AppButton>
-          </div>
+              <icon-lucide-library class="size-4 text-component" />
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-xs text-surface">{{ library.name }}</p>
+                <p class="text-3xs text-muted">
+                  {{ libraryMessages.libraryAssetCount(library.assetCount) }}
+                  <template v-if="library.license">
+                    · {{ libraryMessages.libraryLicense({ license: library.license }) }}
+                  </template>
+                </p>
+              </div>
+              <IconButton
+                v-if="editor.graph.enabledLibraries.get(library.libraryId)?.enabled"
+                :label="libraryMessages.preferLibrary"
+                @click="preferLibrary(library.libraryId)"
+              >
+                <icon-lucide-star class="size-4" />
+              </IconButton>
+              <AppButton variant="outline" @click="toggleLibrary(library.libraryId)">
+                {{
+                  editor.graph.enabledLibraries.get(library.libraryId)?.enabled
+                    ? libraryMessages.disableLibrary
+                    : libraryMessages.enableLibrary
+                }}
+              </AppButton>
+            </div>
+          </section>
           <AppPlaceholder
             v-if="!loading && service.summaries.value.length === 0"
             :label="libraryMessages.noLibraries"

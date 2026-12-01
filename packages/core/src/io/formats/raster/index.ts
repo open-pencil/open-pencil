@@ -2,14 +2,14 @@ export { computeContentBounds } from '#core/canvas/renderer/visual-bounds'
 export {
   exportBounds,
   fittedLayerRenderer,
-  MAX_RASTER_PIXELS,
-  oversizedRaster,
   rasterSize,
   renderNodesToImage,
+  renderNodesToPixels,
   type RasterExportFormat,
   type ScaledLayerRender,
   type ExportFormat
 } from './render'
+export { MAX_RASTER_PIXELS, oversizedRaster, type RasterPixels } from './surface'
 export {
   coverFrame,
   renderCover,

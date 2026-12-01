@@ -94,7 +94,12 @@ export async function sceneGraphFromStyledHTML(
   const tinted = await drawInlineSVGs(graph, svgs, styled, options.matchIcon)
   const bindLayer = options.theme && bindThemeVariables(graph, options.theme, sources, svgs, tinted)
   applyCSSTransforms(graph, transforms)
-  options.createComponents?.(graph, sources, styled)
+  if (options.createComponents) {
+    options.createComponents(graph, sources, styled)
+    // Components hold some layers in frames of their own, such as a group's items, which take
+    // their size from what they hold, and hide some, such as a closed accordion item's content.
+    layoutAuthoredNodes(graph, pageIds)
+  }
   if (options.pageWindow) {
     for (const page of graph.getPages()) {
       const frame = frameAsWindow(graph, page, options.pageWindow, background)

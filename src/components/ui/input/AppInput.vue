@@ -1,7 +1,7 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends string | number">
 import { Primitive } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { normalizeClass, useAttrs, useSlots, useTemplateRef, type HTMLAttributes } from 'vue'
+import { normalizeClass, useSlots, useTemplateRef, type HTMLAttributes } from 'vue'
 
 import { inputAdornment, inputTheme } from '@open-pencil/theme'
 
@@ -49,7 +49,6 @@ const {
 const LEFT_TO_RIGHT_TYPES = new Set<AppInputProps['type']>(['number', 'url', 'email', 'password'])
 
 defineOptions({ inheritAttrs: false })
-const attrs = useAttrs()
 const input = useTemplateRef<HTMLInputElement>('input')
 defineExpose({
   focus: (options?: FocusOptions) => input.value?.focus(options),
@@ -73,7 +72,7 @@ function inputClass() {
   })
 }
 
-const modelValue = defineModel<string | number>({ required: true })
+const modelValue = defineModel<T>({ required: true })
 const emit = defineEmits<{
   change: []
   enter: [event: KeyboardEvent]
@@ -96,7 +95,7 @@ const emit = defineEmits<{
     /></span>
     <input
       ref="input"
-      v-bind="attrs"
+      v-bind="$attrs"
       :id="id"
       v-model="modelValue"
       :type="type"

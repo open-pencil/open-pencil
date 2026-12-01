@@ -16,7 +16,7 @@ OpenPencil lee archivos `.pen`, pero no los escribe. La primera vez que guardas,
 
 ## Qué se conserva
 
-- Marcos, formas y trazados, con sus rellenos, trazos y efectos.
+- Marcos, formas y trazados, con sus rellenos, trazos y efectos, degradados de malla incluidos.
 - El texto y el diseño: filas, columnas, espaciados y rellenos interiores.
 - Los componentes y sus instancias, con los cambios hechos en cada instancia.
 - Los temas, como colecciones de [variables](./variables). Las opciones de tema que tus variables combinan, como el modo de color y la densidad, comparten una colección cuyos modos son sus combinaciones; una opción por sí sola recibe su propia colección.

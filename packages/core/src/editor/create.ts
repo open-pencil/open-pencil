@@ -42,6 +42,8 @@ import { createGuideActions } from './guides'
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
 import { createLineEndActions } from './line-ends'
+import { createMeshActions } from './mesh/actions'
+import { createMeshFrames } from './mesh/frames'
 import { createMovePolicy } from './move-policy'
 import { createNodeActions } from './nodes/actions'
 import { createPageActions } from './pages'
@@ -56,6 +58,7 @@ import { createPenResumeActions } from './shapes/pen/resume'
 import { createShapeWithTextActions } from './shapes/with-text'
 import { createEditorSignals } from './signals'
 import { createSlideActions } from './slides'
+import { createSpecActions, createSpecMarkdownRecorder } from './specs'
 import { createDefaultEditorState } from './state'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
@@ -64,7 +67,7 @@ import { createTextActions } from './text'
 import { createPendingTextLayout } from './text/pending-layout'
 import { createTextSelectionStyle } from './text/selection-style'
 import { createFigJamTextActions } from './text/typeface'
-import { createThumbnailActions } from './thumbnail'
+import { createThumbnailActions } from './thumbnails/document'
 import type { EditorContext, EditorOptions, EditorState, Tool } from './types'
 import { createUndoActions } from './undo'
 import { createVariableActions } from './variables/actions'
@@ -201,6 +204,7 @@ export function createEditor(options?: EditorOptions) {
   const viewport = createViewportActions(ctx)
   const selection = createSelectionActions(ctx)
   const shaderFrames = createShaderFrames(ctx, options)
+  const meshFrames = createMeshFrames(ctx)
   const pages = createPageActions(ctx, shaderFrames)
   const guides = createGuideActions(ctx)
   const designIssues = createDesignIssueActions(ctx)
@@ -227,6 +231,8 @@ export function createEditor(options?: EditorOptions) {
   const vectorize = createVectorizeActions(ctx)
   const icons = createIconActions(ctx)
   const stickies = createStickyActions(ctx, nodes)
+  const specs = createSpecActions(ctx)
+  createSpecMarkdownRecorder(ctx)
   const shapesWithText = createShapeWithTextActions(ctx, nodes)
   const figJamText = createFigJamTextActions(ctx, nodes, { ...stickies, ...shapesWithText })
   const figJamColors = createFigJamColorActions(ctx, nodes)
@@ -245,6 +251,7 @@ export function createEditor(options?: EditorOptions) {
   const connectorStyles = createConnectorStyleActions(ctx, nodes)
   const lineEnds = createLineEndActions(ctx, nodes.beginNodePreview)
   const shaders = createShaderActions(ctx, nodes)
+  const meshes = createMeshActions(ctx, nodes)
   const alignment = createAlignmentActions(ctx)
   const canvasViews = createCanvasViewActions(ctx)
   const presenting = createPresentActions(ctx)
@@ -292,6 +299,7 @@ export function createEditor(options?: EditorOptions) {
       shapes.pencilCancel()
       state.gradientEdit = null
       state.blurRampEdit = null
+      state.meshEdit = null
     },
     endPathContinuation: () => {
       if (state.penState?.resumingNodeId) shapes.penCommit(false)
@@ -347,6 +355,7 @@ export function createEditor(options?: EditorOptions) {
     stopFontResolutionEvents()
     stopFontLoadEvents()
     stopUnblockEvents()
+    meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
     // A presentation's frames and timer, and a build preview's frames, would go on asking to draw.
     presenting.stopPresenting()
@@ -493,6 +502,7 @@ export function createEditor(options?: EditorOptions) {
     ...icons,
     ...slides,
     ...stickies,
+    ...specs,
     ...shapesWithText,
     ...figJamText,
     ...figJamColors,
@@ -508,7 +518,9 @@ export function createEditor(options?: EditorOptions) {
     ...lineEnds,
     ...connectorStyles,
     ...shaders,
+    ...meshes,
     ...shaderFrames,
+    settleMeshFrames: meshFrames.settleMeshFrames,
 
     // Variables
     ...variables,

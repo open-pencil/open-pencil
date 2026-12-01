@@ -42,7 +42,7 @@ export function getPageColor(page: Page) {
   })
 }
 
-/** Every text layer on the current page, at any depth: its text and the family it is set in. */
+/** Every text layer on the current page, at any depth: its text and the family and weight it is set in. */
 export function getPageTexts(page: Page) {
   return page.evaluate(() => {
     const store = window.openPencil?.getStore?.()
@@ -50,7 +50,11 @@ export function getPageTexts(page: Page) {
     return store.graph
       .flattenTree(store.state.currentPageId)
       .filter(({ node }) => node.type === 'TEXT')
-      .map(({ node }) => ({ text: node.text, fontFamily: node.fontFamily }))
+      .map(({ node }) => ({
+        text: node.text,
+        fontFamily: node.fontFamily,
+        fontWeight: node.fontWeight
+      }))
   })
 }
 

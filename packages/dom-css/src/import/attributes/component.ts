@@ -13,6 +13,10 @@ import type { DesignElement } from '#dom-css/types'
  *
  * Outside its component, an element marked `instance` with a component's or set's name is an
  * instance of it, of the variant whose properties `variant` names, such as `Checked=On`.
+ *
+ * `hidden` hides an element's layer, which the page lays out and shows: a hidden layer takes no
+ * room, as `visibility: hidden` keeps, so a closed accordion item's content, drawn in its place
+ * and marked, is there to show without its parent leaving room for it.
  */
 export const COMPONENT_ATTRIBUTES = {
   set: 'data-op-component-set',
@@ -23,7 +27,8 @@ export const COMPONENT_ATTRIBUTES = {
   reka: 'data-op-reka',
   behaviour: 'data-op-behaviour',
   instance: 'data-op-instance',
-  variant: 'data-op-variant'
+  variant: 'data-op-variant',
+  hidden: 'data-op-hidden'
 } as const
 
 /** The marks that only say more about another, which an element without that one ignores. */

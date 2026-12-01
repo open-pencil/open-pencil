@@ -1,5 +1,7 @@
 export { analyzeClusters, calcClusterConfidence } from './analyze/clusters'
+export type { AnalyzeClustersResult, LayerCluster } from './analyze/clusters'
 export { analyzeColors } from './analyze/colors'
+export type { AnalyzeColorsResult, SimilarColorCluster } from './analyze/colors'
 export {
   diffApply,
   diffChanges,
@@ -26,4 +28,6 @@ export type {
   OverlapSeverity
 } from './analyze/overlaps'
 export { analyzeSpacing } from './analyze/spacing'
+export type { AnalyzeSpacingResult, SpacingValue } from './analyze/spacing'
 export { analyzeTypography } from './analyze/typography'
+export type { AnalyzeTypographyResult, TypographyStyle } from './analyze/typography'

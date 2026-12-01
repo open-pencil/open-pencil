@@ -1,4 +1,4 @@
-import { params } from '@nanostores/i18n'
+import { count, params } from '@nanostores/i18n'
 
 /** Messages for the assets panel and the library manager, update review, and publish dialogs. */
 export const libraryPanelMessageDefaults = {
@@ -14,7 +14,8 @@ export const libraryPanelMessageDefaults = {
   enableLibrary: 'Enable library',
   disableLibrary: 'Disable library',
   noLibraries: 'No published libraries',
-  libraryAssetCount: params('{count} assets'),
+  libraryAssetCount: count({ one: '{count} asset', many: '{count} assets' }),
+  libraryLicense: params('{license} License'),
   libraryInstanceCount: params('Instances: {count}'),
   libraryUpdateAvailable: 'Update available',
   applyLibraryUpdate: 'Apply update',
@@ -47,6 +48,7 @@ export const libraryPanelMessageDefaults = {
   publishLibraryHelp:
     'Publish this file’s components, styles, and variables as an immutable revision.',
   libraryId: 'Library ID',
+  libraryIdTaken: 'Another file publishes this file’s library. Give it an ID of its own.',
   libraryName: 'Library name',
   revisionDescription: 'Revision description',
   libraryPublishFailed: 'Failed to publish library',
@@ -62,7 +64,12 @@ export const libraryPanelMessageDefaults = {
   cancel: 'Cancel',
   localLibraries: 'Local',
   storageLibraries: 'Storage',
+  workspaceLibraries: 'Workspace',
   storageNotConfigured: 'Storage is not configured',
   storageLibrariesUnavailable: 'This storage provider does not support libraries',
+  workspaceLibrariesUnavailable: 'Open a document from a Cloud workspace to use its libraries',
+  communityLibraries: 'Community',
+  communityLibrariesDescription:
+    'Published by the OpenPencil Cloud gallery for any document to use. New versions the gallery publishes show up as updates.',
   preferLibrary: 'Prefer this library'
 } as const

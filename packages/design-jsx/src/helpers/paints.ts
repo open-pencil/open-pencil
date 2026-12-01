@@ -13,6 +13,14 @@ import {
   IDENTITY_GRADIENT_TRANSFORM,
   type GradientTransformRows
 } from '@open-pencil/scene-graph/gradient'
+import {
+  createMeshPaint,
+  meshGradientSchema,
+  MESH_GRID_LIMIT,
+  MESH_GRID_MIN,
+  uniformMesh,
+  type MeshPoint
+} from '@open-pencil/scene-graph/mesh'
 import { paintTransformSchema } from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 import {
@@ -22,6 +30,7 @@ import {
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
 
+import { type MeshFill, type ShaderFill } from '../overrides/fills'
 import { parseScriptInput } from '../schema'
 
 export type PaintColor = string | Color
@@ -118,16 +127,6 @@ export function gradient(
   }
 }
 
-/** A paint that draws a shader, carrying its preset until the layer it fills stores it. */
-export interface ShaderFill extends Fill {
-  shader: ShaderPreset
-}
-
-/** Whether a paint value came from {@link shader}. */
-export function isShaderFill(value: Fill): value is ShaderFill {
-  return 'shader' in value
-}
-
 const shaderInputSchema = v.union(
   [
     shaderPresetSchema,
@@ -164,6 +163,98 @@ export function shader(
   }
 }
 
+/** A point of a mesh in the layer's unit square, or an offset of a handle from its point. */
+export type MeshVector = readonly [number, number]
+
+export interface MeshInput {
+  columns: number
+  rows: number
+  /** A colour per point, row by row from the top left. */
+  colors: PaintColor[]
+  /**
+   * Where each point sits, row by row; a uniform grid when left out. A point is its position, or
+   * its position with handles towards its neighbours; a missing handle is automatic.
+   */
+  points?: (
+    | MeshVector
+    | {
+        position: MeshVector
+        left?: MeshVector
+        right?: MeshVector
+        top?: MeshVector
+        bottom?: MeshVector
+      }
+  )[]
+}
+
+const meshVectorSchema = v.pipe(
+  v.tuple([v.number(), v.number()]),
+  v.transform(([x, y]) => ({ x, y }))
+)
+
+const meshPointInputSchema = v.union([
+  v.pipe(
+    meshVectorSchema,
+    v.transform((position): MeshPoint => ({ position }))
+  ),
+  v.object({
+    position: meshVectorSchema,
+    left: v.optional(meshVectorSchema),
+    right: v.optional(meshVectorSchema),
+    top: v.optional(meshVectorSchema),
+    bottom: v.optional(meshVectorSchema)
+  })
+])
+
+const meshSizeSchema = v.pipe(
+  v.number(),
+  v.integer(),
+  v.minValue(MESH_GRID_MIN),
+  v.maxValue(MESH_GRID_LIMIT)
+)
+
+// The grid's size and counts are checked before an even grid is built for missing points, so a
+// huge or mismatched grid is refused rather than allocated.
+const meshInputSchema = v.pipe(
+  v.object({
+    columns: meshSizeSchema,
+    rows: meshSizeSchema,
+    colors: v.array(colorSchema),
+    points: v.optional(v.array(meshPointInputSchema))
+  }),
+  v.check(
+    ({ columns, rows, colors, points }) =>
+      colors.length === columns * rows && (points === undefined || points.length === colors.length),
+    'Expected a colour, and a point if points are given, for each of columns × rows'
+  ),
+  v.transform(({ columns, rows, colors, points }) => {
+    const parsed = colors.map(toColor)
+    if (points) return { columns, rows, colors: parsed, points }
+    return uniformMesh(columns, rows, (column, row) => parsed[row * columns + column])
+  }),
+  meshGradientSchema
+)
+
+/**
+ * A paint that draws a mesh gradient: a grid of points, each with a colour, such as
+ * `mesh({ columns: 2, rows: 2, colors: ['#f97316', '#8b5cf6', '#facc15', '#06b6d4'] })`.
+ */
+export function mesh(input: MeshInput, options: SolidPaintOptions = {}): MeshFill {
+  const parsed = parseScriptInput(
+    "mesh() expects { columns, rows, colors } with a colour per point, such as { columns: 2, rows: 2, colors: ['#f97316', '#8b5cf6', '#facc15', '#06b6d4'] }",
+    meshInputSchema,
+    input
+  )
+  const { paint } = createMeshPaint(parsed)
+  return {
+    ...paint,
+    opacity: options.opacity ?? 1,
+    visible: options.visible ?? true,
+    blendMode: options.blendMode,
+    mesh: parsed
+  }
+}
+
 export function linearGradient(stops: PaintStop[], options?: GradientPaintOptions): Fill {
   return gradient('GRADIENT_LINEAR', stops, options)
 }
@@ -179,3 +270,5 @@ export function angularGradient(stops: PaintStop[], options?: GradientPaintOptio
 export function diamondGradient(stops: PaintStop[], options?: GradientPaintOptions): Fill {
   return gradient('GRADIENT_DIAMOND', stops, options)
 }
+
+export type { MeshFill, ShaderFill }

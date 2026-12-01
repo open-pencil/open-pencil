@@ -17,6 +17,8 @@ export { gridNudge } from './nudge'
 export { figJamColoredLayers, figJamToolbarKind, type FigJamToolbarKind } from './figjam/toolbar'
 export { createDefaultEditorSharedState } from './state/shared'
 export { editedGradient, editedGradientLayout } from './handles/gradient'
+export { editedMesh, editedMeshLayout } from './handles/mesh'
+export { meshPaintChanges } from './mesh/actions'
 export {
   blurRampHandleAt,
   BLUR_RAMP_HANDLE,
@@ -40,6 +42,14 @@ export {
   pickEditorViewState
 } from './state/view'
 export { createDefaultEditorState, createEditor } from './create'
+export {
+  LayerThumbnails,
+  type LayerThumbnail,
+  type LayerThumbnailHost,
+  type LayerThumbnailListener,
+  type LayerThumbnailOptions,
+  type LayerThumbnailRequest
+} from './thumbnails/layers'
 export { DEFAULT_VIEWPORT_CHROME, type ViewportInsets } from './viewport/actions'
 export { executeAtomicTool, type AtomicToolOptions } from './history/atomic-tool'
 export { isEmptyDocumentChange, type DocumentChange } from './history/document-change'
@@ -127,5 +137,6 @@ export type {
   ShapeHandleHover,
   BlurRampEdit,
   GradientEdit,
+  MeshEdit,
   Tool
 } from './types'

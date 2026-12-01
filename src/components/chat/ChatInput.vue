@@ -202,8 +202,10 @@ const selectedProfileName = computed(
         <template v-if="isACPProvider">
           <ChatAgentModeSelect v-if="agentCategories.mode" :category="agentCategories.mode" />
           <ChatAgentAccess v-if="agentCategories.access" :category="agentCategories.access" />
-          <span class="flex-1" />
-          <ChatAgentModelMenu :access="agentCategories.access" />
+          <!-- The model control folds by the room left to it, not by the row's. -->
+          <div class="@container/model flex min-w-0 flex-1 justify-end">
+            <ChatAgentModelMenu :access="agentCategories.access" />
+          </div>
         </template>
         <template v-else>
           <ChatProfileSelect>

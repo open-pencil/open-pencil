@@ -11,7 +11,11 @@
   "enableLibrary": "Habilitar biblioteca",
   "disableLibrary": "Deshabilitar biblioteca",
   "noLibraries": "No hay bibliotecas publicadas",
-  "libraryAssetCount": "{count} recursos",
+  "libraryAssetCount": {
+    "one": "{count} recurso",
+    "many": "{count} recursos"
+  },
+  "libraryLicense": "Licencia {license}",
   "libraryInstanceCount": "Instancias: {count}",
   "libraryUpdateAvailable": "Actualización disponible",
   "applyLibraryUpdate": "Aplicar actualización",
@@ -42,6 +46,7 @@
   "publishingLibrary": "Publicación…",
   "publishLibraryHelp": "Publique los componentes, estilos y variables de este archivo como una revisión inmutable.",
   "libraryId": "ID de biblioteca",
+  "libraryIdTaken": "Otro archivo publica la biblioteca de este archivo. Dale un ID propio.",
   "libraryName": "Nombre de la biblioteca",
   "revisionDescription": "Descripción de la revisión",
   "libraryPublishFailed": "No se pudo publicar la biblioteca",
@@ -57,7 +62,11 @@
   "cancel": "Cancelar",
   "localLibraries": "Local",
   "storageLibraries": "Almacenamiento",
+  "workspaceLibraries": "Espacio de trabajo",
   "storageNotConfigured": "El almacenamiento no está configurado",
   "storageLibrariesUnavailable": "Este proveedor de almacenamiento no admite bibliotecas.",
+  "workspaceLibrariesUnavailable": "Abre un documento de un espacio de trabajo de Cloud para usar sus bibliotecas",
+  "communityLibraries": "Comunidad",
+  "communityLibrariesDescription": "Publicadas por la galería de OpenPencil Cloud para usarlas en cualquier documento. Las nuevas versiones que publica la galería aparecen como actualizaciones.",
   "preferLibrary": "Preferir esta biblioteca"
 }

@@ -27,7 +27,7 @@ A library always carries every style and variable collection in the file. Change
 2. Turn the library on in **Browse libraries**.
 3. Place its components from **Assets** as you place your own.
 
-A component brings the styles and variables it uses. They can't be edited here: change them in the library's file and publish again. Instances stay editable like any other.
+A component brings the styles and variables it uses. Its styles can't be edited here. Its variables can, but taking an update of the library, or placing another of its components that uses them, puts back the library's values, so change them in the library's file and publish again to keep the change. Instances stay editable like any other.
 
 ## Update to a New Version
 
@@ -40,6 +40,19 @@ Instances keep the changes you made to them, also on layers the library renamed.
 
 ## Where Libraries Live
 
-**Local** libraries stay in this browser or app. **Storage** libraries live in the [S3-compatible bucket](./cloud-storage) you set up, so other people can use them. Switch between them at the top of **Browse libraries**.
+**Local** libraries stay in this browser or app. **Storage** libraries live in the [S3-compatible bucket](./cloud-storage) you set up, so other people can use them. **Workspace** libraries live in the OpenPencil Cloud workspace of the file you have open. Switch between them at the top of **Browse libraries**.
+
+### Workspace Libraries
+
+On Cloud, a library is a file of the workspace. Publishing it saves the file, adds a named version to its history, and publishes that version, so the library's versions are the file's.
+
+- Anyone in the workspace can use its libraries. Only people who can edit a library's file can publish it.
+- Each library ID belongs to one file of the workspace, the first published under it, and stays its own while the file is in Trash. A copy of a library's file publishes as a library of its own: **Publish library** asks it for a new ID.
+- Moving the file to Trash takes the library out of the workspace's list. Files that use it keep the versions they have.
+- Versions a library was published at stay in the file's history, also on plans that keep 30 days of it, since files that use the library may still need them.
+
+### Community Libraries
+
+Libraries published by the OpenPencil Cloud gallery, such as **shadcn/ui**, show under **Community** in **Browse libraries**, whichever source you choose and without signing in. Any file can turn them on, place their components, and take their updates as the gallery publishes new versions. They can't be published from your files. Each library shows its license beside its asset count, and its gallery page credits the projects it is made from; shadcn/ui comes under the MIT License, and its file's cover credits shadcn/ui, Radix Primitives, Lucide, and Geist.
 
 Versions you've used are kept on your computer, so their components still show and can be placed while you're offline. A file keeps the library versions it uses when you save it, and opens the same way even when the library can't be reached.

@@ -163,7 +163,8 @@ function importStyle(
  * Brings the styles, variables, collections, and images that `layers` of `revision` use into
  * `graph` as the library's, and returns how the revision's references name them there. A collection the
  * document already has from the library, by key, is reused and takes the revision's values, as
- * does a style; both are read-only copies, so nothing of the document's own changes.
+ * does a style. A style's copy is read-only; a variable's stays editable until the next import,
+ * an update or placing another component that uses it, puts the library's values back.
  */
 export function importLibraryResources(
   graph: SceneGraph,

@@ -14,6 +14,7 @@ export function createDefaultEditorSharedState(): EditorSharedState {
     showSizeLabels: true,
     gradientEdit: null,
     blurRampEdit: null,
+    meshEdit: null,
     presenceCursors: [],
     documentName: 'Untitled',
     designIssues: null,

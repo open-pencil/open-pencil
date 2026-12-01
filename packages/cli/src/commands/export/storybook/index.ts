@@ -14,7 +14,7 @@ import {
 
 import { uniq } from 'es-toolkit'
 
-import { BUILTIN_IO_FORMATS, IORegistry, vectorElement } from '@open-pencil/core/io'
+import { vectorElement } from '@open-pencil/core/io'
 import {
   exportStorybook,
   STORYBOOK_FRAMEWORKS,
@@ -28,7 +28,7 @@ import { requireFile } from '#cli/app/client'
 import { requestedPage } from '#cli/app/target'
 import { applyExportFontPolicy } from '#cli/commands/export/font-policy'
 import { ok, printError } from '#cli/format'
-import { loadDocument, populateWholeDocument, requirePage } from '#cli/headless'
+import { cliIO as io, loadDocument, populateWholeDocument, requirePage } from '#cli/headless'
 
 import { documentFolder, storyFonts } from './fonts'
 import { readManifest, writeManifest, type StoryManifest, type StoryOwner } from './manifest'
@@ -54,8 +54,6 @@ interface StorybookArgs {
   /** `none` ships no font files with the stories. */
   fonts?: string
 }
-
-const io = new IORegistry(BUILTIN_IO_FORMATS)
 
 function isStorybookFramework(value: string): value is StorybookFramework {
   return STORYBOOK_FRAMEWORKS.some((framework) => framework === value)

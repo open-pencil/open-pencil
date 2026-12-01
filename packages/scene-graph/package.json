@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/scene-graph",
-  "version": "0.17.0",
+  "version": "0.18.0-beta.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -225,6 +225,12 @@
       "import": "./dist/matrix.js",
       "default": "./dist/matrix.js"
     },
+    "./mesh": {
+      "types": "./dist/mesh/index.d.ts",
+      "bun": "./src/mesh/index.ts",
+      "import": "./dist/mesh/index.js",
+      "default": "./dist/mesh/index.js"
+    },
     "./mutation-impact": {
       "types": "./dist/mutation-impact.d.ts",
       "bun": "./src/mutation-impact.ts",
@@ -351,6 +357,12 @@
       "import": "./dist/source-metadata.js",
       "default": "./dist/source-metadata.js"
     },
+    "./specs": {
+      "types": "./dist/specs/index.d.ts",
+      "bun": "./src/specs/index.ts",
+      "import": "./dist/specs/index.js",
+      "default": "./dist/specs/index.js"
+    },
     "./statuses": {
       "types": "./dist/statuses/index.d.ts",
       "bun": "./src/statuses/index.ts",
@@ -430,6 +442,9 @@
   },
   "scripts": {
     "build": "bunx tsdown --config tsdown.config.ts",
+    "build:wasm": "bun scripts/wasm.ts",
+    "check:crates": "cargo deny --manifest-path crate/Cargo.toml check",
+    "check:rust": "cargo fmt --manifest-path crate/Cargo.toml --check && cargo clippy --manifest-path crate/Cargo.toml --target wasm32-unknown-unknown --profile wasm --features exports -- -D warnings && cargo clippy --manifest-path crate/Cargo.toml --profile wasm --all-targets -- -D warnings && cargo test --manifest-path crate/Cargo.toml",
     "check": "bun run typecheck && bun run test && bun run build",
     "prepack": "bun run build",
     "test": "bun test tests",

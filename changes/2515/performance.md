@@ -1,0 +1,1 @@
+- Changing a layer inside a filled frame with a drop shadow, such as a card or a spec, redraws only where the layer changed instead of the whole frame and its shadow.

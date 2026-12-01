@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import {
   clearRecentFiles,
+  forgetMissingRecentFiles,
   forgetRecentFile,
   recentDocumentKind,
   recentDocuments,
@@ -12,7 +13,13 @@ import {
   type RecentDocument
 } from '@/app/recent-files'
 
-afterEach(() => clearRecentFiles())
+import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
+
+afterEach(async () => {
+  await clearTauriMocks()
+  Reflect.deleteProperty(globalThis, 'window')
+  await clearRecentFiles()
+})
 
 describe('recent documents', () => {
   test('keeps the latest local file first without duplicates', () => {
@@ -110,5 +117,52 @@ describe('recent documents', () => {
       }
     ]
     expect(legacy.map(recentDocumentKind)).toEqual(['board', 'design', 'design'])
+  })
+
+  test('forgets files the system reports missing', async () => {
+    rememberRecentFile('/tmp/deleted.fig', 'design')
+    rememberRecentFile('/tmp/kept.fig', 'design')
+    rememberRecentStorageDocument(
+      { providerId: 's3-compatible', documentId: 'remote-1' },
+      'Remote design',
+      'design'
+    )
+    await mockTauriIPC((cmd, args) => {
+      expect(cmd).toBe('missing_recent_files')
+      expect(args).toEqual({ paths: ['/tmp/kept.fig', '/tmp/deleted.fig'] })
+      return ['/tmp/deleted.fig']
+    })
+
+    await forgetMissingRecentFiles()
+
+    expect(recentFiles.value.map((document) => document.name)).toEqual([
+      'Remote design',
+      'kept.fig'
+    ])
+  })
+
+  test('keeps a file opened again while it was checked', async () => {
+    rememberRecentFile('/tmp/restored.fig', 'design')
+    const checked = recentDocuments.value[0]
+    await mockTauriIPC(() => {
+      // Saved again under the same path while the check ran.
+      recentDocuments.value = [{ ...checked, updatedAt: '2099-01-01T00:00:00.000Z' }]
+      return ['/tmp/restored.fig']
+    })
+
+    await forgetMissingRecentFiles()
+
+    expect(recentFiles.value.map((document) => document.name)).toEqual(['restored.fig'])
+  })
+
+  test('keeps every file when the check fails', async () => {
+    rememberRecentFile('/tmp/kept.fig', 'design')
+    await mockTauriIPC(() => {
+      throw new Error('check failed')
+    })
+
+    await forgetMissingRecentFiles()
+
+    expect(recentFiles.value.map((document) => document.name)).toEqual(['kept.fig'])
   })
 })

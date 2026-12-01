@@ -29,6 +29,8 @@ describe('Tauri file actions', () => {
                 'dio',
                 'mmd',
                 'mermaid',
+                'md',
+                'markdown',
                 'html',
                 'htm',
                 'xhtml'

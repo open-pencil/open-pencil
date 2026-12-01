@@ -16,6 +16,7 @@ import {
 } from '@open-pencil/scene-graph/transfer'
 
 import {
+  existingAssetKey,
   libraryAssetKey,
   libraryCollectionAsset,
   libraryLayerAsset,
@@ -42,6 +43,10 @@ const VOLATILE_NODE_FIELDS = new Set([
   'libraryLayerId'
 ])
 
+/**
+ * The layers `rootIds` hold and the components their instances use. A variant comes with its
+ * whole component set, the asset a consumer updates and switches the instance's variant within.
+ */
 function collectNodeClosure(graph: SceneGraph, rootIds: string[]): Set<string> {
   const ids = new Set<string>()
   const pending = [...rootIds]
@@ -52,7 +57,10 @@ function collectNodeClosure(graph: SceneGraph, rootIds: string[]): Set<string> {
     if (!node) continue
     ids.add(id)
     for (const childId of node.childIds) pending.push(childId)
-    if (node.componentId) pending.push(node.componentId)
+    if (!node.componentId) continue
+    const component = graph.getNode(node.componentId)
+    const parent = component?.parentId ? graph.getNode(component.parentId) : undefined
+    pending.push(parent?.type === 'COMPONENT_SET' ? parent.id : node.componentId)
   }
   return ids
 }
@@ -233,6 +241,20 @@ function normalizedLibraryField(key: string, value: unknown): unknown {
   return value
 }
 
+/**
+ * The asset an instance of `component` depends on. A variant is not published on its own: the set
+ * is the asset a library lists and a consumer updates, so a variant with no key of its own takes
+ * the set's. One that already has a key keeps it, as does every component outside a set, so a
+ * library that already published under that key keeps the same content hash.
+ */
+function instanceDependencyKey(graph: SceneGraph, component: SceneNode): string {
+  if (!existingAssetKey(component)) {
+    const parent = component.parentId ? graph.getNode(component.parentId) : undefined
+    if (parent?.type === 'COMPONENT_SET') return libraryAssetKey(parent)
+  }
+  return libraryAssetKey(component)
+}
+
 export function canonicalLibraryNode(
   graph: SceneGraph,
   node: SceneNode,
@@ -253,7 +275,7 @@ export function canonicalLibraryNode(
   const component = node.componentId ? graph.getNode(node.componentId) : undefined
   const dependencyKey =
     component?.type === 'COMPONENT' || component?.type === 'COMPONENT_SET'
-      ? libraryAssetKey(component)
+      ? instanceDependencyKey(graph, component)
       : null
   const dependency =
     component && dependencyKey && !dependencyStack.has(component.id)

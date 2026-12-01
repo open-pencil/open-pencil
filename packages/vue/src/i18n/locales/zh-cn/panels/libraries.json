@@ -11,7 +11,10 @@
   "enableLibrary": "启用库",
   "disableLibrary": "禁用库",
   "noLibraries": "没有发布的库",
-  "libraryAssetCount": "{count} 个资源",
+  "libraryAssetCount": {
+    "many": "{count} 个资源"
+  },
+  "libraryLicense": "{license} 许可证",
   "libraryInstanceCount": "实例：{count}",
   "libraryUpdateAvailable": "有可用更新",
   "applyLibraryUpdate": "应用更新",
@@ -42,6 +45,7 @@
   "publishingLibrary": "正在发布…",
   "publishLibraryHelp": "将此文件的组件、样式和变量发布为不可变修订版。",
   "libraryId": "库 ID",
+  "libraryIdTaken": "另一个文件正在发布此文件的库。请为它设置一个自己的 ID。",
   "libraryName": "库名称",
   "revisionDescription": "修订说明",
   "libraryPublishFailed": "发布库失败",
@@ -57,7 +61,11 @@
   "cancel": "取消",
   "localLibraries": "本地",
   "storageLibraries": "存储",
+  "workspaceLibraries": "工作区",
   "storageNotConfigured": "存储未配置",
   "storageLibrariesUnavailable": "该存储提供商不支持库",
+  "workspaceLibrariesUnavailable": "打开 Cloud 工作区中的文档以使用其库",
+  "communityLibraries": "社区",
+  "communityLibrariesDescription": "由 OpenPencil Cloud 画廊发布，任何文档均可使用。画廊发布的新版本会显示为更新。",
   "preferLibrary": "优先使用此库"
 }

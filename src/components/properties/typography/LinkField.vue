@@ -19,7 +19,7 @@ const { nodeId } = defineProps<{ nodeId: string }>()
 
 const editor = useEditor()
 const typography = useMessages('panels/typography')
-const input = useTemplateRef<InstanceType<typeof AppInput>>('input')
+const input = useTemplateRef<{ focus: () => void; select: () => void }>('input')
 
 const link = computed<HyperlinkTarget | null>(() => {
   void editor.state.sceneVersion

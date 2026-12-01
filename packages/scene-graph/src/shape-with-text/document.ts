@@ -1,4 +1,5 @@
 import { pointAt, subPiece, type ConnectorPiece } from '../connectors/pieces'
+import { KAPPA } from '../geometry'
 import type { PolygonOutlineCommand } from '../polygon'
 import type { Vector } from '../primitives'
 
@@ -11,8 +12,6 @@ const WAVE_LEFT = 16
 const WAVE_RIGHT = 15
 const WAVE_CREST = 31
 const LEAST_HEIGHT = 80
-/** Bezier handle length for a quarter circle. */
-const KAPPA = 0.5522847498
 /** Steps that measure a stretch of curve, and halvings that find where a length ends. */
 const LENGTH_STEPS = 32
 const SEARCH_STEPS = 30
