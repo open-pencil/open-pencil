@@ -2,7 +2,11 @@ import type { Ref } from 'vue'
 
 import { editsHandlesOnly, type Editor } from '@open-pencil/core'
 
-import { handleBendHandleMove, resolveBendTargetHandle } from '#vue/canvas/vector-input/bend'
+import {
+  finishBend,
+  handleBendHandleMove,
+  resolveBendTargetHandle
+} from '#vue/canvas/vector-input/bend'
 import type { DragState } from '#vue/shared/input/types'
 import {
   finishNodeEditMarquee,
@@ -48,8 +52,12 @@ export function handleNodeEditPointerUp(drag: Ref<DragState | null>, editor: Edi
   const current = drag.value
   if (!current) return false
   if (current.type === 'bend-handle') {
+    finishBend(current, editor)
     editor.setSnapGuides([])
-    if (current.lockedMode === null) editor.nodeEditZeroVertexHandles(current.vertexIndex)
+    // A click takes the handles away; a drag that never started the bend leaves them, as in Figma.
+    if (current.lockedMode === null && !current.moved) {
+      editor.nodeEditZeroVertexHandles(current.vertexIndex)
+    }
     editor.commitNodeEditChanges()
     drag.value = null
     return true
