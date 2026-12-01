@@ -195,7 +195,7 @@ const LINKED_KINDS: ReadonlySet<SpecBlockKind> = new Set(['paragraph', 'heading'
 /**
  * The tree of a block a spec recorded: Comark's of its Markdown, read with the spec's link
  * `definitions` so a reference link keeps its URL, or an empty paragraph for a paragraph with no
- * words yet, whose Markdown is empty.
+ * words yet, whose Markdown is empty or only link definitions.
  */
 export async function recordedBlockTree(
   block: SpecBlock,
@@ -203,7 +203,8 @@ export async function recordedBlockTree(
 ): Promise<ElementNode | null> {
   const linked = definitions && LINKED_KINDS.has(block.kind)
   const { node } = await parseSpecBlock(linked ? `${block.source}\n\n${definitions}` : block.source)
-  return node ?? (block.kind === 'paragraph' && !block.source.trim() ? ['p', {}] : null)
+  // A paragraph with no words yet reads as no element, even with link definitions it carries.
+  return node ?? (block.kind === 'paragraph' ? ['p', {}] : null)
 }
 
 /** One block's kind and Comark tree, read from the Markdown it is written as. */

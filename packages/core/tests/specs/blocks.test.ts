@@ -223,4 +223,8 @@ test('a list left whole for a paragraph keeps the link definitions it carried', 
   const result = await applied(graph, node, await splitSpecBlock(prose(graph, node, 0), 0))
   expect(result.kinds).toEqual(['paragraph', 'paragraph'])
   expect(result.markdown).toBe('[d]: /docs\n\nSee [docs][d].\n')
+
+  // Typed into, the paragraph writes its words after the definitions it carries.
+  type(graph, node, 0, 'Typed')
+  expect(await readSpecMarkdown(graph, node)).toBe('[d]: /docs\n\nTyped\n\nSee [docs][d].\n')
 })
