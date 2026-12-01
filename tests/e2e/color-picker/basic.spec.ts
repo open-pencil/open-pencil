@@ -192,9 +192,10 @@ test('okhcl channels preserve intent metadata while updating the fill', async ()
 })
 
 test('switching paint types keeps the tab row where it was', async () => {
-  // Tall enough for every type to fit below the swatch; one that does not is shifted up to fit.
+  // Tall enough for every type to fit below the swatch, the image's adjustments included; one that
+  // does not is shifted up to fit.
   const viewport = page.viewportSize()
-  await page.setViewportSize({ width: viewport?.width ?? 1280, height: 1000 })
+  await page.setViewportSize({ width: viewport?.width ?? 1280, height: 1200 })
   await page.keyboard.press('Escape')
   await canvas.clearCanvas()
   await canvas.drawRect(100, 100, 160, 120)
@@ -240,6 +241,12 @@ test('a gradient stop’s colour opens a picker beside this one, and one undo pu
   const picker = page.locator('[data-picker-content]')
   await picker.first().getByRole('button', { name: 'Edit color' }).last().click()
   await expect(picker).toHaveCount(2)
+  // Measured once the stop's picker has finished scaling in.
+  await picker
+    .last()
+    .evaluate((element) =>
+      Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished))
+    )
   const [outer, stop] = await Promise.all([
     picker.first().boundingBox(),
     picker.last().boundingBox()
