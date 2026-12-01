@@ -39,6 +39,21 @@ function marked(graph: SceneGraph, sources: LayerSources, attribute: string): Ma
   return found
 }
 
+/**
+ * Whether a layer is in an element the page marks as an instance, before any component: the
+ * instance's component owns the properties marked in it, and the instance overrides them.
+ */
+function inMarkedInstance(graph: SceneGraph, sources: LayerSources, node: SceneNode): boolean {
+  const parentOf = (layer: SceneNode) =>
+    layer.parentId ? graph.getNode(layer.parentId) : undefined
+  for (let parent = parentOf(node); parent; parent = parentOf(parent)) {
+    if (parent.type === 'COMPONENT') return false
+    const element = sources.get(parent.id)
+    if (element && Object.hasOwn(element.attrs, COMPONENT_ATTRIBUTES.instance)) return true
+  }
+  return false
+}
+
 function bindProperty(
   graph: SceneGraph,
   node: SceneNode,
@@ -204,15 +219,17 @@ export function createMarkedComponents(
   }
   for (const set of sets) createSet(graph, set)
 
-  for (const { node, name } of marked(graph, sources, COMPONENT_ATTRIBUTES.text)) {
+  const own = (attribute: string) =>
+    marked(graph, sources, attribute).filter(({ node }) => !inMarkedInstance(graph, sources, node))
+  for (const { node, name } of own(COMPONENT_ATTRIBUTES.text)) {
     const layer = textLayer(graph, node)
     bindProperty(graph, layer, { name, type: 'TEXT', defaultValue: layer.text }, 'TEXT')
   }
-  for (const { node, name } of marked(graph, sources, COMPONENT_ATTRIBUTES.visible)) {
+  for (const { node, name } of own(COMPONENT_ATTRIBUTES.visible)) {
     const defaultValue = String(node.visible)
     bindProperty(graph, node, { name, type: 'BOOLEAN', defaultValue }, 'VISIBLE')
   }
-  for (const { node, name } of marked(graph, sources, COMPONENT_ATTRIBUTES.slot)) {
+  for (const { node, name } of own(COMPONENT_ATTRIBUTES.slot)) {
     bindSlot(graph, node, name)
   }
   // A group control's items are instances of the control they each are, made once the parts
