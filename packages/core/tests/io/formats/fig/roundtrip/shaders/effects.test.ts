@@ -4,6 +4,7 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
+import { createSticky } from '@open-pencil/scene-graph/generated'
 import { OPEN_PENCIL_PLUGIN_ID } from '@open-pencil/scene-graph/plugin-data'
 import {
   createShaderEffect,
@@ -110,6 +111,25 @@ test('a Shader effect whose frame was never drawn still comes back from a .fig',
   ])
 })
 
+test('a sticky drawn through a Shader effect is written transparent under its frame', async () => {
+  const graph = new SceneGraph()
+  const sticky = createSticky(graph, graph.getPages()[0].id, { text: 'Note' })
+  const { effect, shader } = createShaderEffect(PRESET)
+  graph.images.set(shader.image, PNG)
+  const effects = [...sticky.effects, effect]
+  graph.updateNode(sticky.id, {
+    effects,
+    pluginData: withShaderPaints(sticky, [], [shader], effects)
+  })
+  const { nodeChanges } = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
+  const layer = expectDefined(nodeChanges.find((record) => record.type === 'STICKY'))
+  const frame = expectDefined(
+    nodeChanges.find((record) => record.locked && record.name === layer.name)
+  )
+  expect(layer.opacity).toBe(0)
+  expect(frame.opacity).toBe(1)
+})
+
 /** The card, its opacity and its inner shadow's radius bound to variables. */
 function boundCard() {
   const graph = card()
@@ -135,6 +155,21 @@ test('a .fig gives Figma the opacity variable on the frame, the layer staying tr
   }
   expect(fields(true)).toContain('OPACITY')
   expect(fields(false)).not.toContain('OPACITY')
+})
+
+test('the frame taking the opacity variable resolves it in the mode the layer sets', async () => {
+  const graph = boundCard()
+  const collection = expectDefined([...graph.variableCollections.values()][0])
+  const dim = expectDefined(graph.createMode(collection.id, 'Dim'))
+  const node = expectDefined([...graph.getAllNodes()].find((found) => found.name === 'Card'))
+  graph.updateNode(node.id, { variableModes: { [collection.id]: dim } })
+  const { nodeChanges } = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
+  const record = (locked: boolean) =>
+    expectDefined(
+      nodeChanges.find((found) => found.name === 'Card' && Boolean(found.locked) === locked)
+    )
+  expect(record(false).variableModeBySetMap).toBeDefined()
+  expect(record(true).variableModeBySetMap).toEqual(record(false).variableModeBySetMap)
 })
 
 test('reading the .fig back keeps the variables of the layer’s opacity and later effects', async () => {

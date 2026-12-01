@@ -1121,13 +1121,7 @@ export function sceneNodeToKiwiWithContext(
     nc.pluginRelaunchData = serializePluginRelaunchData(node.pluginRelaunchData)
   }
 
-  const result: KiwiNodeChange[] = [generatedFrameRecord(context, node, nc) ?? nc]
-  const children = exportedChildren(node, context)
-  for (let i = 0; i < children.length; i++) {
-    // A child's subtree can hold more records than an engine takes arguments.
-    for (const record of context.sceneNodeToKiwi(children[i], guid, i, localIdCounter, context))
-      result.push(record)
-  }
+  // The frame standing in for the layer makes it transparent before a generated frame copies it.
   const frame = shaderEffectFrameRecord(
     context,
     node,
@@ -1135,6 +1129,13 @@ export function sceneNodeToKiwiWithContext(
     () => nextSiblingOrderKey(context, node, childIndex),
     localIdCounter
   )
+  const result: KiwiNodeChange[] = [generatedFrameRecord(context, node, nc) ?? nc]
+  const children = exportedChildren(node, context)
+  for (let i = 0; i < children.length; i++) {
+    // A child's subtree can hold more records than an engine takes arguments.
+    for (const record of context.sceneNodeToKiwi(children[i], guid, i, localIdCounter, context))
+      result.push(record)
+  }
   if (frame) result.push(frame)
   return result
 }

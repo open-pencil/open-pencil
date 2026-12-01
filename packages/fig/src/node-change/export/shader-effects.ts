@@ -94,15 +94,20 @@ export function shaderEffectFrameRecord(
 }
 
 /**
- * Moves the layer's opacity variable to the frame standing in for it: Figma resolves it on the
- * frame it shows, and the layer stays transparent. Reading the file back takes it from the frame.
+ * Moves the layer's opacity variable to the frame standing in for it, with the modes the layer
+ * sets: Figma resolves it on the frame it shows, and the layer stays transparent. Reading the file
+ * back takes it from the frame.
  */
 function moveOpacityBinding(nc: KiwiNodeChange, record: KiwiNodeChange): void {
+  let moved = false
   for (const map of ['variableConsumptionMap', 'parameterConsumptionMap'] as const) {
     const entries = nc[map]?.entries
     const opacity = entries?.filter((entry) => entry.variableField === 'OPACITY') ?? []
     if (!entries || opacity.length === 0) continue
     record[map] = { entries: opacity }
     nc[map] = { ...nc[map], entries: entries.filter((entry) => entry.variableField !== 'OPACITY') }
+    moved = true
   }
+  if (moved && nc.variableModeBySetMap)
+    record.variableModeBySetMap = structuredClone(nc.variableModeBySetMap)
 }

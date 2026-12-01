@@ -31,8 +31,8 @@ function framesByImage(nodes: readonly SceneNode[]): Map<string, SceneNode> {
 /**
  * Puts back the Shader effects a `.fig` written for Figma held as frames standing in for their
  * layers (`shaderEffectFrameRecord`): each layer takes its effect back at its place, with the
- * effects' variables after it one place later, and its own opacity, or the opacity variable its
- * frame took. The frames whose layers took their effects back are removed; one whose layer is gone
+ * effects' variables after it one place later, and the opacity of the frame showing it, with any
+ * variable the frame took, or without a frame its own opacity. The frames whose layers took their effects back are removed; one whose layer is gone
  * stays, as Figma shows it.
  */
 export function restoreBakedShaderEffects(graph: SceneGraph, nodes: readonly SceneNode[]): void {
@@ -55,7 +55,8 @@ export function restoreBakedShaderEffects(graph: SceneGraph, nodes: readonly Sce
     if (frame) restoredFrames.add(frame.id)
     const frameOpacity = frame?.boundVariables.opacity
     if (frameOpacity) boundVariables = { ...boundVariables, opacity: frameOpacity }
-    const opacity = frameOpacity ? frame.opacity : baked[0].opacity
+    // The frame shows the layer's opacity in Figma, where it may have been changed.
+    const opacity = frame ? frame.opacity : baked[0].opacity
     const restored = shaders.map(({ baked: _baked, ...shader }) => shader)
     graph.updateNode(node.id, {
       effects,
