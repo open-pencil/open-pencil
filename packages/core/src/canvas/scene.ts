@@ -23,7 +23,8 @@ import {
   holdsMovingLayer,
   layerMotionOffset,
   layerMotionMatrix,
-  turnsOrScales
+  turnsOrScales,
+  withStrokeTrim
 } from './layer-motion'
 import { drawLayoutGrids } from './layout-grids'
 import { renderMaskedChildIds } from './masks'
@@ -458,13 +459,9 @@ export function renderNode(
         const drawContent = () => {
           const textureSaves = texture ? beginTexture(r, canvas, node, texture) : 0
           try {
-            const trim = r.strokeTrim
-            r.strokeTrim = overlays.motion?.get(node.id)?.trim ?? null
-            try {
+            withStrokeTrim(r, node, overlays, () =>
               renderNodeContent(r, canvas, graph, node, overlays)
-            } finally {
-              r.strokeTrim = trim
-            }
+            )
             drawLayoutGrids(r, canvas, node)
             renderChildren(
               r,
