@@ -1,4 +1,10 @@
+import { invoke } from '@tauri-apps/api/core'
 import { readText, writeHtml, writeText } from '@tauri-apps/plugin-clipboard-manager'
+import { compact } from 'es-toolkit'
+import { basename } from 'pathe'
+import * as v from 'valibot'
+
+import { imageHeader } from '@open-pencil/scene-graph/images'
 
 import { isTauri } from '@/app/tauri/env'
 
@@ -17,4 +23,27 @@ export async function writeTauriClipboardText(text: string) {
 export async function readTauriClipboardText() {
   if (!isTauri()) return null
   return readText()
+}
+
+const clipboardPathsSchema = v.array(v.string())
+
+/**
+ * The pictures and SVG files copied in Finder, Explorer, or a file manager, which the webview
+ * never sees, read through the app while the clipboard still lists them.
+ */
+export async function readTauriClipboardImageFiles(): Promise<File[]> {
+  if (!isTauri()) return []
+  const paths = v.parse(clipboardPathsSchema, await invoke('clipboard_image_files'))
+  const files = await Promise.all(
+    paths.map(async (path) => {
+      const buffer = await invoke<ArrayBuffer>('read_clipboard_image_file', { path }).catch(
+        () => null
+      )
+      if (!buffer) return null
+      // An SVG has no header to read; Core knows it by its name.
+      const type = imageHeader(new Uint8Array(buffer))?.type ?? ''
+      return new File([buffer], basename(path), { type })
+    })
+  )
+  return compact(files)
 }
