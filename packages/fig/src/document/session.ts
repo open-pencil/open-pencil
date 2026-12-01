@@ -85,7 +85,8 @@ function restoreAssemblyState(
     componentIds: new Map(checkpoint.componentIds),
     savedSizeNodes: new Set(checkpoint.savedSizeNodeIds),
     propertyCopies: (sourceId) => reader.propertyCopies(sourceId),
-    keyframeTrack: (trackId) => reader.keyframeTrack(trackId)
+    keyframeTrack: (trackId) => reader.keyframeTrack(trackId),
+    motionPreset: (instanceId) => reader.motionPreset(instanceId)
   }
 }
 

@@ -375,6 +375,7 @@ export function cloneNodeProps(
     animation: structuredClone(src.animation),
     keyframeTracks: structuredClone(src.keyframeTracks),
     timeline: structuredClone(src.timeline),
+    motionPresets: structuredClone(src.motionPresets),
     connectorStart: src.connectorStart ? copyConnectorEndpoint(src.connectorStart) : null,
     connectorEnd: src.connectorEnd ? copyConnectorEndpoint(src.connectorEnd) : null,
     connectorControlPoints: structuredClone(src.connectorControlPoints),

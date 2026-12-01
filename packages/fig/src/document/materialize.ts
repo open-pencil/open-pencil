@@ -26,7 +26,9 @@ import { generatedFrameCodec } from '../node-change/generated/codecs'
 import {
   keyframeTracksOf,
   MOTION_RECORD_TYPES,
-  type KeyframeTrackLookup
+  motionPresetsOf,
+  type KeyframeTrackLookup,
+  type MotionPresetLookup
 } from '../node-change/motion'
 import { readNodeChangePluginData } from '../node-change/plugin-data'
 import { linkSlideAnimations } from '../node-change/slides'
@@ -107,6 +109,8 @@ export interface AssemblyState {
   propertyCopies: (sourceId: string) => PropertyCopies
   /** A keyframe track's records by the track's GUID, which animated layers name. */
   keyframeTrack: KeyframeTrackLookup
+  /** A motion preset instance's records by its GUID, which layers applying it name. */
+  motionPreset: MotionPresetLookup
 }
 
 /** Definition types already in the graph; only needed once, or after a resume. */
@@ -183,7 +187,8 @@ function createAssemblyState(
     componentIds: new Map(),
     savedSizeNodes: new Set(),
     propertyCopies: (sourceId) => reader.propertyCopies(sourceId),
-    keyframeTrack: (trackId) => reader.keyframeTrack(trackId)
+    keyframeTrack: (trackId) => reader.keyframeTrack(trackId),
+    motionPreset: (instanceId) => reader.motionPreset(instanceId)
   }
   applyDocumentMetadata(graph, document)
   for (const [hash, bytes] of options.images ?? []) graph.images.set(hash, bytes.slice())
@@ -303,10 +308,17 @@ function materializeReaderInto(
   const linked: Array<{ node: SceneNode; record: NodeChange }> = []
   /** Slides, whose records name the layers they animate. */
   const slides: NodeChange[] = []
-  /** The keyframe tracks a layer's record names, read from the track records apart from it. */
+  /**
+   * The keyframe tracks and presets a layer's record names, read from the records apart from it
+   * that hold them.
+   */
   const motion = (record: NodeChange): Partial<SceneNode> => {
     const keyframeTracks = keyframeTracksOf(record, state.keyframeTrack)
-    return Object.keys(keyframeTracks).length > 0 ? { keyframeTracks } : {}
+    const motionPresets = motionPresetsOf(record, state.motionPreset)
+    return {
+      ...(Object.keys(keyframeTracks).length > 0 && { keyframeTracks }),
+      ...(motionPresets.length > 0 && { motionPresets })
+    }
   }
   const createShells = (occurrence: InstanceOccurrence, parentId: string): void => {
     if (occurrence.mainComponentId !== null) return

@@ -219,6 +219,7 @@ export function createDefaultNode(
     animation: null,
     keyframeTracks: {},
     timeline: null,
+    motionPresets: [],
     shapeUserHeight: 0,
     shapeTruncates: false,
     componentId: null,

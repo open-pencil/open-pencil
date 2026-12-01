@@ -14,6 +14,7 @@ import {
 import { liveVariable } from '../variables/motion'
 import { effectFieldValue } from './effects'
 import { motionFieldRest, motionTarget, type MotionTarget } from './fields'
+import { layerTracks } from './presets'
 import type { Keyframe, KeyframeTrack, KeyframeValue } from './types'
 
 /**
@@ -165,9 +166,10 @@ export function layerMotionAt(
 ): Map<string, KeyframeValue> {
   const values = new Map<string, KeyframeValue>()
   const easingOf = (keyframe: Keyframe) => keyframeEasing(graph, node.id, keyframe)
-  for (const [address, track] of Object.entries(node.keyframeTracks)) {
+  // Each track works on what the tracks before it on the field left, from the field's own value.
+  for (const [address, track] of layerTracks(node)) {
     const target = motionTarget(address)
-    const base = target && motionBaseValue(node, target)
+    const base = values.get(address) ?? (target && motionBaseValue(node, target))
     const value = trackValueAt(track, time, easingOf)
     if (base && value) values.set(address, applyKeyframeOperation(track, base, value))
   }
@@ -184,7 +186,7 @@ export function motionAt(
   const visit = (id: string) => {
     const node = graph.getNode(id)
     if (!node) return
-    if (Object.keys(node.keyframeTracks).length > 0)
+    if (Object.keys(node.keyframeTracks).length > 0 || node.motionPresets.length > 0)
       layers.set(id, layerMotionAt(node, time, graph))
     for (const child of node.childIds) visit(child)
   }
@@ -195,7 +197,6 @@ export function motionAt(
 /** When a layer's last keyframe plays, in seconds; 0 for a layer without keyframes. */
 export function layerMotionEnd(node: SceneNode): number {
   let end = 0
-  for (const track of Object.values(node.keyframeTracks))
-    end = Math.max(end, track.keyframes.at(-1)?.time ?? 0)
+  for (const [, track] of layerTracks(node)) end = Math.max(end, track.keyframes.at(-1)?.time ?? 0)
   return end
 }

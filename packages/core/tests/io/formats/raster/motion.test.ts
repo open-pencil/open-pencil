@@ -164,3 +164,29 @@ test('an auto layout lays its children out again as its padding and spacing anim
   // The document keeps its layout as it was.
   expect(graph.getChildren(row.id).map((child) => child.x)).toEqual([0, 40])
 })
+
+test('a layer’s motion preset plays in an export as Figma plays it', async () => {
+  // Figma's position preset a fifth of the way through: 200 px back, Ease out at 0.308.
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const frame = graph.createNode('FRAME', pageId, {
+    width: 400,
+    height: 20,
+    fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
+  })
+  graph.createNode('RECTANGLE', frame.id, {
+    x: 200,
+    y: 5,
+    width: 10,
+    height: 10,
+    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+    motionPresets: [{ kind: 'position', settings: {}, offset: 0 }]
+  })
+  const pixels = await withHeadlessExport(async (renderer, ck) =>
+    renderNodesToPixels(ck, renderer, graph, pageId, [frame.id], { scale: 1, time: 0.1 })
+  )
+  if (!pixels) throw new Error('Nothing drawn')
+  const red = (x: number) => pixels.data[(10 * pixels.width + x) * 4]
+  // The square's left edge is at 200 - 200 × (1 - 0.308) ≈ 62.
+  expect([58, 66, 70, 76].map(red)).toEqual([255, 0, 0, 255])
+})
