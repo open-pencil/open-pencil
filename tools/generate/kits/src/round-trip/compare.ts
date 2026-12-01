@@ -55,7 +55,7 @@ function clipped(box: Box, clip: Box | null): Box {
 /**
  * The variant's visible layers in drawing order, each placed relative to the variant where the
  * layers that clip it leave it showing: a progress bar's indicator drawn full width and moved
- * out of its track shows as one as wide as its value.
+ * out of its track shows as one as wide as its value. Text is where its words are.
  */
 function seenLayers(graph: SceneGraph, root: SceneNode): Seen[] {
   const origin = graph.getAbsolutePosition(root.id)
@@ -67,7 +67,8 @@ function seenLayers(graph: SceneGraph, root: SceneNode): Seen[] {
     const own = { x: at.x - origin.x, y: at.y - origin.y, width: node.width, height: node.height }
     const shown = clipped(own, clip)
     seen.push({
-      ...shown,
+      // Text keeps its own box, as words moved under a clip show moved.
+      ...(node.type === 'TEXT' ? own : shown),
       color: colorOf(node),
       opacity: Math.round(opacity * 100) / 100,
       text: node.type === 'TEXT' ? node.text : null
