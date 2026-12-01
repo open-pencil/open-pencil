@@ -101,6 +101,7 @@ test('changes that reach the Rust inputs run the Rust jobs', () => {
   expect(touchesRust(['packages/new/crate/Cargo.toml'], RUST_INPUTS)).toBe(true)
   // So does the configuration Rust tools read.
   expect(touchesRust(['clippy.toml'], RUST_INPUTS)).toBe(true)
+  expect(touchesRust(['.clippy.toml'], RUST_INPUTS)).toBe(true)
   expect(touchesRust(['packages/new/deny.toml'], RUST_INPUTS)).toBe(true)
   expect(touchesRust(['desktop/rustfmt.toml'], RUST_INPUTS)).toBe(true)
 })

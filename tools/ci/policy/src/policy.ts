@@ -35,6 +35,7 @@ export function classifyPaths(
 const RUST_CONFIG = new Set([
   'Cargo.toml',
   'clippy.toml',
+  '.clippy.toml',
   'rustfmt.toml',
   '.rustfmt.toml',
   'deny.toml',
