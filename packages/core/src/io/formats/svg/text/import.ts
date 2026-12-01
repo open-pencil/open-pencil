@@ -20,10 +20,31 @@ import type {
 } from '#core/vector/vectorize/svg/to-vectors'
 
 const ALIGN = { start: 'LEFT', middle: 'CENTER', end: 'RIGHT' } as const
+/** SVG text imports as Regular below this weight and as Bold from it, as Figma imports it. */
+const BOLD_FROM = 600
+const REGULAR_WEIGHT = 400
+const BOLD_WEIGHT = 700
 /** How much of its width a text anchored this way sits left of `x`. */
 const ANCHOR_OFFSET = { start: 0, middle: 0.5, end: 1 } as const
 
 type Run = VectorizedTextPiece['runs'][number]
+
+/**
+ * The text with each run's weight as SVG import takes it: Regular or Bold, as Figma imports SVG
+ * text. Figma also imports bold italic text upright; here the slant is kept.
+ */
+export function importedTextWeights(texts: VectorizedText[]): VectorizedText[] {
+  return texts.map((text) => ({
+    ...text,
+    pieces: text.pieces.map((piece) => ({
+      ...piece,
+      runs: piece.runs.map((run) => ({
+        ...run,
+        fontWeight: run.fontWeight >= BOLD_FROM ? BOLD_WEIGHT : REGULAR_WEIGHT
+      }))
+    }))
+  }))
+}
 
 /** A run's style in the text's own units; `scale` takes SVG units to the import's. */
 function runStyle(
