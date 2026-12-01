@@ -119,6 +119,7 @@
   "applyShaderPreset": "Anwenden",
   "invalidShaderPreset": "Kein Shaders-Preset",
   "shaderNeedsWebGPU": "Dieser Browser hat kein WebGPU, daher zeigen Shader ihr gespeichertes Bild.",
+  "figmaShaderEffect": "Ein Figma-Shader. Er bleibt für Figma erhalten und zeichnet hier nichts.",
   "stops": "Stopps",
   "addStop": "Stopp hinzufügen",
   "addShaderStops": "Farbstopps verwenden",

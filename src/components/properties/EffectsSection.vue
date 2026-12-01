@@ -86,7 +86,8 @@ function effectShaderPreset(node: SceneNode | null, effect: Effect): ShaderPrese
 
 /**
  * Switches effect `index` to `type`. A Shader effect starts from a filter that shows on any
- * content, set with its preset in one step; the other types change only the effect.
+ * content, set with its preset in one step, where no other row holds the layer's one; the other
+ * types change only the effect.
  */
 function setEffectType(
   patch: (index: number, changes: Partial<Effect>) => void,
@@ -96,6 +97,7 @@ function setEffectType(
   type: Effect['type']
 ) {
   if (type === 'SHADER') {
+    if (!effectsCtx.shaderSlotFree(node?.effects ?? [], index)) return
     store.setShaderEffect(nodeIds, index, DEFAULT_SHADER_FILTER_PRESET)
     return
   }
@@ -579,6 +581,14 @@ function effectPreview(effect: Effect): Fill {
             data-property="effect-shader"
             @update="store.setShaderEffect(selectedNodeIds, index, $event)"
           />
+
+          <p
+            v-else-if="effect.type === 'SHADER'"
+            class="px-3 text-xs text-muted"
+            data-property="effect-figma-shader"
+          >
+            {{ panels.figmaShaderEffect }}
+          </p>
 
           <TextureSettings
             v-else-if="effect.type === 'TEXTURE'"

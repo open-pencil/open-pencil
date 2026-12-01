@@ -119,6 +119,7 @@
   "applyShaderPreset": "Zastosuj",
   "invalidShaderPreset": "To nie jest preset shaders",
   "shaderNeedsWebGPU": "Ta przeglądarka nie obsługuje WebGPU, więc shadery pokazują zapisaną klatkę.",
+  "figmaShaderEffect": "Shader z Figmy. Zostaje zachowany dla Figmy i tutaj niczego nie rysuje.",
   "stops": "Punkty",
   "addStop": "Dodaj punkt",
   "addShaderStops": "Użyj punktów koloru",

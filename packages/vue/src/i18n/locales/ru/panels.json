@@ -142,6 +142,7 @@
   "applyShaderPreset": "Применить",
   "invalidShaderPreset": "Это не пресет shaders",
   "shaderNeedsWebGPU": "В этом браузере нет WebGPU, поэтому шейдеры показывают сохранённый кадр.",
+  "figmaShaderEffect": "Шейдер Figma. Он сохраняется для Figma и здесь ничего не рисует.",
   "stops": "Точки",
   "addStop": "Добавить точку",
   "addShaderStops": "Использовать опорные цвета",

@@ -440,6 +440,7 @@
   "applyShaderPreset": "تطبيق",
   "invalidShaderPreset": "ليس إعدادًا مسبقًا للمظلّلات",
   "shaderNeedsWebGPU": "لا يدعم هذا المتصفح WebGPU، لذا تعرض المظلّلات إطارها المحفوظ.",
+  "figmaShaderEffect": "مظلّل من Figma. يُحتفظ به لـ Figma ولا يرسم شيئًا هنا.",
   "stops": "نقاط التوقف",
   "addStop": "إضافة نقطة توقف",
   "addShaderStops": "استخدام نقاط الألوان",

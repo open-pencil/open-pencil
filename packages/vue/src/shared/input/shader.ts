@@ -22,38 +22,38 @@ export function tryStartShaderDrag(
   setDrag: (drag: DragState) => void
 ): boolean {
   const edit = editor.state.shaderEdit
-  const edited = editedShader(editor.graph, edit)
-  if (!edit || !edited) return false
+  if (!edit || !editedShader(editor.graph, edit)) return false
   const pressed = shaderHandleAt(shaderHandleLayout(editor.graph, edit, editor.state), {
     x: sx,
     y: sy
   })
   if (!pressed) return false
   const handle = pressed
-  const { node, shader } = edited
   const preview = editor.beginNodePreview('Edit shader')
 
   function update(screenX: number, screenY: number) {
-    const current = editor.graph.getNode(node.id)
-    if (!current || !edit) return
+    // Read again on each move, so a write to the shader during the drag, such as its frame being
+    // stored, is kept rather than overwritten with the shader as the drag found it.
+    const latest = editedShader(editor.graph, edit)
+    if (!latest || !edit) return
+    const { node, shader, component } = latest
     const local = createSceneGeometry(editor.graph).screenToLocal(
-      current,
+      node,
       { x: screenX, y: screenY },
       editor.state
     )
-    const component = shader.preset.components.at(edit.component)
-    if (!local || !component) return
-    const moved = withShaderHandleAt(component, handle, local, current)
+    if (!local) return
+    const moved = withShaderHandleAt(component, handle, local, node)
     const preset = {
       ...shader.preset,
       components: shader.preset.components.map((item, at) => (at === edit.component ? moved : item))
     }
     preview.update(node.id, {
       pluginData: withShaderPaints(
-        current,
-        [...current.fills, ...current.strokes],
+        node,
+        [...node.fills, ...node.strokes],
         [{ ...shader, preset }],
-        current.effects
+        node.effects
       )
     })
   }

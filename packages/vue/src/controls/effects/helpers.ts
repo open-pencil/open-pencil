@@ -86,6 +86,14 @@ export function effectOptionsFor(effects: readonly Effect[], index: number) {
   return effectOptions().filter((option) => !taken.has(option.value))
 }
 
+/**
+ * Whether the row at `index` can become the layer's Shader effect: no other row holds it. A Figma
+ * shader row lists Shader as its own type, and still takes none while another row holds it.
+ */
+export function shaderSlotFree(effects: readonly Effect[], index: number): boolean {
+  return !effects.some((effect, i) => i !== index && effect.type === 'SHADER' && takesOnly(effect))
+}
+
 export function isShadow(type: string) {
   return type === 'DROP_SHADOW' || type === 'INNER_SHADOW'
 }

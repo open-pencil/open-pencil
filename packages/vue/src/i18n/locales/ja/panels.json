@@ -161,6 +161,7 @@
   "applyShaderPreset": "適用",
   "invalidShaderPreset": "shaders のプリセットではありません",
   "shaderNeedsWebGPU": "このブラウザーは WebGPU に対応していないため、シェーダーは保存されたフレームを表示します。",
+  "figmaShaderEffect": "Figma のシェーダーです。Figma 用に保持され、ここでは何も描画しません。",
   "stops": "カラーピッカーの分岐点",
   "addStop": "分岐点を追加",
   "addShaderStops": "カラーストップを使う",

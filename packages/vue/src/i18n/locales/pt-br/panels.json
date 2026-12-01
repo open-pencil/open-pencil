@@ -416,6 +416,7 @@
   "applyShaderPreset": "Aplicar",
   "invalidShaderPreset": "Não é uma predefinição de shaders",
   "shaderNeedsWebGPU": "Este navegador não tem WebGPU, então os shaders mostram o quadro salvo.",
+  "figmaShaderEffect": "Um shader do Figma. Ele é mantido para o Figma e não desenha nada aqui.",
   "stops": "Pontos",
   "addStop": "Adicionar ponto",
   "addShaderStops": "Usar paradas de cor",
