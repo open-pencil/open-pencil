@@ -8,7 +8,7 @@ import {
   TRANSPARENT
 } from '@open-pencil/scene-graph/constants'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
-import { hasLayoutGridAlignment } from '@open-pencil/scene-graph/layout'
+import { enforcedAspectRatio, hasLayoutGridAlignment } from '@open-pencil/scene-graph/layout'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { POINT_COUNT_RANGE } from '@open-pencil/scene-graph/polygon'
@@ -230,7 +230,7 @@ export function mapAlignSelf(align?: string): LayoutAlignSelf {
   }
 }
 
-function mapConstraint(c?: string): ConstraintType {
+export function mapConstraint(c?: string): ConstraintType {
   switch (c) {
     case 'CENTER':
       return 'CENTER'
@@ -472,7 +472,7 @@ function convertTextProps(nc: NodeChange, blobs: Uint8Array[]): TextProps {
       | 'RIGHT'
       | 'JUSTIFIED',
     textAlignVertical: (nc.textAlignVertical ?? 'TOP') as TextAlignVertical,
-    textAutoResize: (nc.textAutoResize ?? 'NONE') as TextAutoResize,
+    textAutoResize: mapTextAutoResize(nc),
     textCase: (nc.textCase ?? 'ORIGINAL') as TextCase,
     ...convertTextDecorationProps(nc),
     leadingTrim: (nc.leadingTrim ?? 'NONE') as SceneNode['leadingTrim'],
@@ -568,6 +568,20 @@ function targetAspectRatio(nc: NodeChange): SceneNode['targetAspectRatio'] {
   const value = nc.targetAspectRatio?.value
   if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.y)) return null
   return { x: value.x, y: value.y }
+}
+
+function mapTextAutoResize(nc: NodeChange): TextAutoResize {
+  return (nc.textAutoResize ?? 'NONE') as TextAutoResize
+}
+
+export function recordAspectRatio(nc: NodeChange): number | null {
+  const type = mapNodeType(nc.type)
+  if (type === 'DOCUMENT' || type === 'VARIABLE') return null
+  return enforcedAspectRatio({
+    type,
+    targetAspectRatio: targetAspectRatio(nc),
+    textAutoResize: mapTextAutoResize(nc)
+  })
 }
 
 function convertLayoutProps(
