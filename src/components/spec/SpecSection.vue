@@ -9,6 +9,7 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { useEditorStore } from '@/app/editor/active-store'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import { AppDialogCancel, AppFormDialog } from '@/components/ui/dialog'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
@@ -71,24 +72,25 @@ const unchanged = computed(() => draft.value === opened.value)
 
 <template>
   <PanelSection :label="panels.spec">
-    <div class="flex flex-wrap gap-1.5">
-      <AppButton size="sm" variant="outline" data-test-id="spec-edit-markdown" @click="edit">
-        {{ panels.specEditMarkdown }}
-      </AppButton>
+    <template #actions>
       <AppCopyButton
-        variant="ghost"
+        icon
         :value="() => markdownOf(nodeId)"
         :label="panels.specCopyMarkdown"
         :copied-label="common.copied"
       />
-      <AppButton
-        size="sm"
-        variant="ghost"
+      <IconButton
+        :label="panels.specExportMarkdown"
+        data-test-id="spec-export-markdown"
         @click="store.exportTarget({ scope: 'node', nodeId }, 'md')"
       >
-        {{ panels.specExportMarkdown }}
-      </AppButton>
-    </div>
+        <icon-lucide-download class="size-3.5" />
+      </IconButton>
+    </template>
+    <AppButton variant="soft" data-test-id="spec-edit-markdown" @click="edit">
+      <icon-lucide-pencil class="size-3.5" />
+      {{ panels.specEditMarkdown }}
+    </AppButton>
     <AppFormDialog
       v-model:open="editing"
       size="lg"
