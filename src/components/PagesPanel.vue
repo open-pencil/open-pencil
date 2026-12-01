@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { templateRef } from '@vueuse/core'
 import { ContextMenuContent, ContextMenuItem, ContextMenuPortal } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, ref, watch, type ComponentPublicInstance } from 'vue'
+import { computed, ref, type ComponentPublicInstance } from 'vue'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { useInlineRename } from '@open-pencil/vue/editor/inline-rename'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { PageListRoot } from '@open-pencil/vue/primitives/PageList'
 import { useFlatReorderDrag } from '@open-pencil/vue/shared/drag'
 
@@ -14,6 +13,7 @@ import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { presenceByPage } from '@/app/presence/registry'
 import { appPreferences } from '@/app/settings/preferences/store'
 import PageIssueBadge from '@/components/design-check/PageIssueBadge.vue'
+import PageRenameRow from '@/components/pages/PageRenameRow.vue'
 import PagePresenceHover from '@/components/presence/PagePresenceHover.vue'
 import PresenceMarkers from '@/components/presence/PresenceMarkers.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -31,9 +31,9 @@ interface PageActions {
   move: (pageId: string, index: number) => void
 }
 
-const pageInput = templateRef<HTMLInputElement>('pageInput')
 const rename = useInlineRename((id, name) => pageActions.value?.rename(id, name))
-const { panels, pages: pageMessages } = useI18n()
+const panels = useMessages('panels')
+const pageMessages = useMessages('pages')
 const menuCls = useMenuUI({
   content: 'min-w-36',
   item: 'justify-start gap-2'
@@ -64,10 +64,6 @@ const pageReorder = useFlatReorderDrag<PageItem>({
 function setPageActions(renamePage: (pageId: string, name: string) => void) {
   pageActions.value = { rename: renamePage }
 }
-
-watch(pageInput, (input) => {
-  if (input) void rename.focusInput(input)
-})
 
 function startRename(pg: PageItem, renamePage: (pageId: string, name: string) => void) {
   setPageActions(renamePage)
@@ -128,21 +124,17 @@ function setupPageRowRef(
                   data-test-id="pages-drop-indicator"
                   :class="pageStyles(pg, currentPageId).dropIndicator()"
                 />
-                <div
+                <PageRenameRow
                   v-if="rename.editingId.value === pg.id"
-                  :class="pageStyles(pg, currentPageId).renameRow()"
-                >
-                  <icon-lucide-file :class="pageStyles(pg, currentPageId).icon()" />
-                  <input
-                    ref="pageInput"
-                    data-test-id="pages-item-input"
-                    :aria-label="pageMessages.pageNameLabel"
-                    :class="pageStyles(pg, currentPageId).renameInput()"
-                    :value="pg.name"
-                    @blur="rename.commit(pg.id, $event)"
-                    @keydown.stop="rename.onKeydown"
-                  />
-                </div>
+                  :page-id="pg.id"
+                  :name="pg.name"
+                  :rename="rename"
+                  :ui="{
+                    row: pageStyles(pg, currentPageId).renameRow(),
+                    icon: pageStyles(pg, currentPageId).icon(),
+                    input: pageStyles(pg, currentPageId).renameInput()
+                  }"
+                />
                 <div
                   v-else-if="isDivider(pg)"
                   data-test-id="pages-divider"

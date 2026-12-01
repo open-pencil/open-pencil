@@ -1,0 +1,20 @@
+{
+  "requestTitle": "権限リクエスト",
+  "runCommand": "{agent} にこのコマンドの実行を許可しますか？",
+  "changeFile": "{agent} にこのファイルの変更を許可しますか？",
+  "deleteFile": "{agent} にこのファイルの削除を許可しますか？",
+  "readFile": "{agent} にこのファイルの読み取りを許可しますか？",
+  "openPage": "{agent} にこのページを開くことを許可しますか？",
+  "useTool": "{agent} に {tool} の使用を許可しますか？",
+  "modeTitle": "確認せずにツールを実行しますか？",
+  "modeRequest": "{mode}モードでは、{agent}は事前に確認せずにコマンドを実行し、ファイルを変更します。",
+  "modeAllow": "モードを切り替え",
+  "modeKeep": "引き続き確認する",
+  "moreWaiting": "ほかに{count}件待機中",
+  "fileTitle": "エージェントにファイルの使用を許可しますか？",
+  "fileRead": "{client}が{path}の読み取りを求めています。",
+  "fileWrite": "{client}が{path}への書き込みを求めています。",
+  "fileSomeAgent": "エージェント",
+  "fileAllow": "許可",
+  "fileRefuse": "許可しない"
+}

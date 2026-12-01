@@ -1,4 +1,4 @@
-# Licenses the crates compiled into the desktop app may carry (`bun run check:licenses:desktop`).
+# Licenses the crates compiled into the desktop app may carry (`bun run check:crates:desktop`).
 # The MPL-2.0 crates are file-level copyleft, met by the notices the release bundles with the app
 # (`notices` in tools/release/release-packages), which name every crate's source. They accept the
 # licenses allowed here.
@@ -28,3 +28,36 @@ allow = [
 confidence-threshold = 0.9
 # Only system-deps' build scripts use it, so it is never compiled into the app.
 exceptions = [{ allow = ["Apache-2.0 WITH LLVM-exception"], crate = "target-lexicon" }]
+
+# Published advisories (RustSec) and yanked crates fail the check.
+[advisories]
+yanked = "deny"
+ignore = [
+  # tauri-plugin-updater 2.13.1, the latest 2.x, still depends on zip 4. The updater extracts only
+  # archives whose signature it has checked against the app's public key.
+  { id = "RUSTSEC-2026-0367", reason = "zip 4 through tauri-plugin-updater, signed archives only" },
+  { id = "RUSTSEC-2026-0368", reason = "zip 4 through tauri-plugin-updater, signed archives only" },
+  { id = "RUSTSEC-2026-0369", reason = "zip 4 through tauri-plugin-updater, signed archives only" },
+  { id = "RUSTSEC-2026-0429", reason = "zip 4 through tauri-plugin-updater, signed archives only" },
+  { id = "RUSTSEC-2026-0545", reason = "zip 4 through tauri-plugin-updater, signed archives only" },
+  { id = "RUSTSEC-2026-0548", reason = "zip 4 through tauri-plugin-updater, signed archives only" },
+  # Unmaintained, with no maintained release to move to, through Tauri's own dependencies.
+  { id = "RUSTSEC-2024-0370", reason = "proc-macro-error, a build-time macro of gtk 0.18 under Tauri on Linux" },
+  { id = "RUSTSEC-2026-0370", reason = "zvariant, through zbus under tauri-plugin-notification" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names, through zbus under tauri-plugin-notification" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive, through zbus under tauri-plugin-notification" },
+]
+
+# Tauri's dependency tree holds several versions of many crates, which the app cannot choose.
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+# Crates come from crates.io, or from the forks and repositories named here.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = [
+  "https://github.com/tauri-apps/fix-path-env-rs",
+]

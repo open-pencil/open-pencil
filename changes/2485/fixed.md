@@ -1,0 +1,1 @@
+- Saving a Cloud file that someone moved to Trash before its first save no longer fails over and over: its status says it is in Cloud Trash, and Try again saves it once restored.

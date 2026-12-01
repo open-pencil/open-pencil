@@ -3,21 +3,28 @@ import { TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, useTemplateRef, watch } from 'vue'
 
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { animationsEnabled } from '@/app/shell/motion'
+import {
+  tabBarIsTitleBar,
+  titleBar,
+  titleBarStyle,
+  windowButtonsShown
+} from '@/app/shell/title-bar'
 import { openNewFileTab, useTabsStore } from '@/app/tabs'
 import { DOCUMENT_KIND_ICONS } from '@/components/document/kinds'
 import PreparationIndicator from '@/components/preparation/tab/PreparationIndicator.vue'
+import WindowControls from '@/components/shell/WindowControls.vue'
 import { useScrollOverflow } from '@/components/ui/list/useScrollOverflow'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import tabBarTheme from '@/theme/tabs/bar'
 
-const { files } = useI18n()
+const files = useMessages('files')
 
 const { tabs, activeTabId, switchTab, closeTab } = useTabsStore()
 const tabBarStyles = tv(tabBarTheme)
-const baseStyles = tabBarStyles()
+const baseStyles = computed(() => tabBarStyles({ titleBar: tabBarIsTitleBar.value }))
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
 const { overflowing, overflowStart, overflowEnd, scrollTowardHidden } = useScrollOverflow(
@@ -73,7 +80,9 @@ function onClose(e: MouseEvent, tabId: string) {
     v-model="modelValue"
     data-slot="tab-bar"
     activation-mode="automatic"
+    :data-tauri-drag-region="tabBarIsTitleBar ? 'deep' : undefined"
     :class="baseStyles.root()"
+    :style="titleBarStyle"
   >
     <div
       ref="scroller"
@@ -87,6 +96,7 @@ function onClose(e: MouseEvent, tabId: string) {
           :key="tab.id"
           data-slot="tab-item"
           :data-active="tab.isActive || undefined"
+          :data-tauri-drag-region="tabBarIsTitleBar ? 'false' : undefined"
           :class="tabBarStyles({ active: tab.isActive, home: tab.isHome }).item()"
           @mousedown="onMiddleClick($event, tab.id, tab.isHome)"
         >
@@ -163,5 +173,9 @@ function onClose(e: MouseEvent, tabId: string) {
         <icon-lucide-plus :class="baseStyles.newIcon()" />
       </button>
     </Tip>
+    <WindowControls
+      v-if="titleBar === 'window-controls' && windowButtonsShown"
+      class="ltr:ms-auto"
+    />
   </TabsRoot>
 </template>

@@ -6,12 +6,12 @@ import { basename } from 'pathe'
 import { decode } from 'ufo'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
-import { readBoundedBody } from '@open-pencil/core/io/remote'
+import { MAX_REMOTE_FILE_BYTES, readBoundedBody } from '@open-pencil/core/io/remote'
 import { errorMessage, isAbortError } from '@open-pencil/std/errors'
 import { anySignal } from '@open-pencil/std/timing'
 
 import { setOpenPencilOpenFileHandler } from '@/app/browser-bridge'
-import { resolveBrowserFileURL, MAX_REMOTE_DOCUMENT_BYTES } from '@/app/document/io/browser'
+import { resolveBrowserFileURL } from '@/app/document/io/browser'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { rememberRecentFile } from '@/app/recent-files'
@@ -80,7 +80,7 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
   const response = await fetch(url, { ...init, signal })
   if (!response.ok)
     throw new Error(`Failed to fetch file: ${response.status} ${response.statusText}`)
-  const bytes = await readBoundedBody(response, MAX_REMOTE_DOCUMENT_BYTES, {
+  const bytes = await readBoundedBody(response, MAX_REMOTE_FILE_BYTES, {
     onExceeded: () => controller.abort()
   })
   if (bytes.byteLength === 0) {
@@ -140,12 +140,46 @@ export async function chooseTauriOpenPaths(): Promise<string[]> {
   return typeof paths === 'string' ? [paths] : paths
 }
 
-/** Opens the design file at `path` on desktop, and resolves with its tab's store. */
-export async function openFileFromPath(path: string): Promise<EditorStore | undefined> {
+/** What the fs plugin answers for a file the editor was not given. */
+function isForbiddenPath(error: unknown): boolean {
+  return errorMessage(error).startsWith('forbidden path')
+}
+
+/**
+ * The file at `path`, or the one the person picks there when the editor was not given it, as a
+ * recent file from before the editor reached only the files it was given. The Open dialog
+ * starts at the file, so one click gives it back. Null when the person cancels.
+ */
+async function readOrPickDesignFile(path: string): Promise<{ file: File; path: string } | null> {
+  try {
+    return { file: await readTauriDesignFile(path), path }
+  } catch (error) {
+    if (!isForbiddenPath(error)) throw error
+  }
+  const picked = await open({
+    defaultPath: path,
+    filters: [{ name: 'Design file', extensions: READABLE_DOCUMENT_EXTENSIONS }]
+  })
+  if (typeof picked !== 'string') return null
+  return { file: await readTauriDesignFile(picked), path: picked }
+}
+
+/**
+ * Opens the design file at `path` on desktop, and resolves with its tab's store. One the person
+ * asked for, as from Open Recent, is picked again in the Open dialog when the editor was not given
+ * it; an agent's file was given when the person allowed the agent to open it.
+ */
+export async function openFileFromPath(
+  path: string,
+  { askAgain = false }: { askAgain?: boolean } = {}
+): Promise<EditorStore | undefined> {
   if (!isTauri()) return undefined
-  const file = await readTauriDesignFile(path)
-  const store = await openFileInNewTab(file, { path })
-  rememberRecentFile(path, store.state.documentKind)
+  const read = askAgain
+    ? await readOrPickDesignFile(path)
+    : { file: await readTauriDesignFile(path), path }
+  if (!read) return undefined
+  const store = await openFileInNewTab(read.file, { path: read.path })
+  rememberRecentFile(read.path, store.state.documentKind)
   return store
 }
 
@@ -178,7 +212,7 @@ export async function openFileDialog() {
           {
             description: 'Design file',
             accept: {
-              'application/octet-stream': ['.fig', '.jam'],
+              'application/octet-stream': ['.fig', '.jam', '.deck'],
               'application/json': ['.pen'],
               'text/html': ['.html', '.htm'],
               'application/xhtml+xml': ['.xhtml'],

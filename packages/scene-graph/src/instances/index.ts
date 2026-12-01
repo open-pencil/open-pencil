@@ -1,5 +1,13 @@
+import { omitBy } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
+
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
+import {
+  collectResizeDescendants,
+  computeConstrainedResizeChanges,
+  sharedResizeSnapshot
+} from '../resize'
 import {
   detachOwnedSlotContent,
   restoreOwnedSlotContent,
@@ -34,7 +42,8 @@ import {
   copyProp,
   sourceInTargetCoordinates,
   syncChildren,
-  updateSyncedProps
+  updateSyncedProps,
+  withSyncedStyleBindings
 } from './sync'
 
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './cycles'
@@ -72,10 +81,58 @@ export function createInstance(
   const instance = graph.createNode('INSTANCE', parentId, { ...props, ...overrides, componentId })
 
   cloneChildrenWithMapping(graph, component.id, instance.id)
+  // The copies arrive at the component's size; an instance created at another one places them by
+  // their constraints, as resizing it afterwards does.
+  placeCopiedChildrenForSize(graph, component, instance)
   // A copy shows its bound paints in its own context, not as its component's paints hold them.
   applyBoundPaintColorsIn(graph, instance.id)
 
   return instance
+}
+
+/**
+ * Places a new instance's copies as its own size asks, from the size the component gave them.
+ * Cloning writes them at the component's size, in the instance's coordinates, so an instance
+ * created straight at another size would otherwise keep every layer at the component's size and
+ * place, while resizing it to the same size scales them; Figma scales a copy's `scale` layers
+ * however it reaches that size.
+ */
+function placeCopiedChildrenForSize(
+  graph: SceneGraph,
+  component: SceneNode,
+  instance: SceneNode
+): void {
+  if (instance.childIds.length === 0) return
+  // The component's size in the copies' coordinates, which a scaled instance holds apart.
+  const from = sourceInTargetCoordinates(component, instance.componentScale)
+  if (from.width === instance.width && from.height === instance.height) return
+  // The copies are new and every pass writes new geometry, so the snapshots need no copies of it.
+  const originals = collectResizeDescendants(graph, instance.id, sharedResizeSnapshot)
+  if (!originals) return
+  // An auto layout frame places its own constrained layers for the size it has, which a pass
+  // only gives it as it writes; each pass starts from the snapshots, so the placement repeats
+  // until no such frame changes size, one level deeper each time.
+  for (let pass = 0; pass <= originals.size; pass++) {
+    const changes = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
+    const resizesLayout = [...changes].some(([id, change]) => resizesLayoutFrame(graph, id, change))
+    for (const [id, change] of changes) writeChanged(graph, id, change)
+    if (!resizesLayout) return
+  }
+}
+
+/** Writes only what differs: the plan places every layer, most of them where they already are. */
+function writeChanged(graph: SceneGraph, id: string, change: Partial<SceneNode>): void {
+  const node = graph.nodes.get(id)
+  if (!node) return
+  const changed = omitBy(change, (value, key) => node[key] === value)
+  if (!isEmptyObject(changed)) graph.updateNode(id, changed)
+}
+
+function resizesLayoutFrame(graph: SceneGraph, id: string, change: Partial<SceneNode>): boolean {
+  const node = graph.nodes.get(id)
+  if (!node || node.layoutMode === 'NONE') return false
+  const { width = node.width, height = node.height } = change
+  return width !== node.width || height !== node.height
 }
 
 export function populateInstanceChildren(
@@ -234,17 +291,19 @@ function syncInstancesOf(
   if (syncing.has(componentId)) return
   syncing.add(componentId)
   try {
-    groupCopyRemovals(graph, (removals) => {
-      for (const instance of instances) {
-        const source = sourceInTargetCoordinates(component, instance.componentScale)
-        const { updates, kept } = ownSyncedProps(graph, instance, source)
-        // An instance that hugs its layers sizes to what it shows, not to the component.
-        keepOwnContentSize(graph, updates, instance, source)
-        updateSyncedProps(graph, instance, updates, kept)
-        const context = createInstanceSyncContext(instance.id, instance.instanceOverrides)
-        syncChildren(graph, component.id, instance.id, instance.instanceOverrides, context)
-        removeLeftoverCopies(graph, context, removals)
-      }
+    withSyncedStyleBindings(graph, () => {
+      groupCopyRemovals(graph, (removals) => {
+        for (const instance of instances) {
+          const source = sourceInTargetCoordinates(component, instance.componentScale)
+          const { updates, kept } = ownSyncedProps(graph, instance, source)
+          // An instance that hugs its layers sizes to what it shows, not to the component.
+          keepOwnContentSize(graph, updates, instance, source)
+          updateSyncedProps(graph, instance, updates, kept)
+          const context = createInstanceSyncContext(instance.id, instance.instanceOverrides)
+          syncChildren(graph, component.id, instance.id, instance.instanceOverrides, context)
+          removeLeftoverCopies(graph, context, removals)
+        }
+      })
     })
   } finally {
     syncing.delete(componentId)

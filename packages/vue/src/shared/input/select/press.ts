@@ -1,6 +1,8 @@
 import {
+  canvasRootId,
   editedBlurRamp,
   editedGradient,
+  editedMesh,
   resolveEditorProfile,
   type Editor
 } from '@open-pencil/core'
@@ -11,6 +13,7 @@ import { tryStartConnectorEndDrag } from '#vue/shared/input/connector/end'
 import { tryStartConnectorLineDrag } from '#vue/shared/input/connector/line'
 import { tryStartGradientDrag } from '#vue/shared/input/gradient'
 import { tryStartLineEndDrag } from '#vue/shared/input/line/end'
+import { tryStartMeshDrag } from '#vue/shared/input/mesh'
 import { tryStartSelectionResize } from '#vue/shared/input/resize/selection'
 import { tryStartResize } from '#vue/shared/input/resize/start'
 import { tryStartScale } from '#vue/shared/input/scale'
@@ -22,6 +25,7 @@ import {
   selectionIsLocked
 } from '#vue/shared/input/select/move'
 import { tryStartShapeHandleDrag } from '#vue/shared/input/shape-handles'
+import { createSlidesDrag, selectionIsSlides } from '#vue/shared/input/slides/drag'
 import { tryStartStickyScale } from '#vue/shared/input/sticky/scale'
 import type { DragState } from '#vue/shared/input/types'
 import { handleNodeEditDown } from '#vue/shared/input/vector'
@@ -42,12 +46,16 @@ function startMarquee(cx: number, cy: number, editor: Editor, setDrag: (d: DragS
   const selectsSection = editor.state.selectedIds.size === 0
   editor.exitContainers()
   editor.clearSelection()
-  const container = editor.graph.hitTestOpenContainer(cx, cy, editor.state.currentPageId)
+  const container = editor.graph.hitTestOpenContainer(
+    cx,
+    cy,
+    canvasRootId(editor.graph, editor.state)
+  )
   setDrag({ type: 'marquee', startX: cx, startY: cy, containerId: container?.id, selectsSection })
 }
 
 /**
- * Starts dragging a gradient handle, or else the selection's corner radius, resize, or rotation
+ * Starts dragging a gradient or mesh handle, or else the selection's corner radius, resize, or rotation
  * handles. A layer's label takes the press before rotation but after resizing, as in Figma; a
  * read-only document has no handles.
  */
@@ -65,9 +73,11 @@ function tryStartHandleDrag(
   if (resolveEditorProfile(editor.state).layerEdits !== 'all') return false
   if (tryStartGradientDrag(editor, sx, sy, setDrag)) return true
   if (tryStartBlurRampDrag(editor, sx, sy, setDrag)) return true
-  // An open gradient's or blur's handles replace the layer's selection handles, which then do not
-  // respond.
+  if (tryStartMeshDrag(editor, sx, sy, setDrag)) return true
+  // An open gradient's, mesh's, or blur's handles replace the layer's selection handles, which
+  // then do not respond.
   if (editedGradient(editor.graph, editor.state.gradientEdit)) return false
+  if (editedMesh(editor.graph, editor.state.meshEdit)) return false
   if (editedBlurRamp(editor.graph, editor.state.blurRampEdit)) return false
   if (tryStartShapeHandleDrag(editor, sx, sy, altKey, setDrag)) return true
   if (tryStartConnectorEndDrag(editor, sx, sy, setDrag)) return true
@@ -165,6 +175,12 @@ function pressLayers(
     if (shiftPressedSelectedId) {
       editor.select([shiftPressedSelectedId], true)
     }
+    return
+  }
+
+  // Slides keep the deck's layout, so dragging them picks a new place in it.
+  if (selectionIsSlides(editor)) {
+    setDrag(createSlidesDrag(editor, sx, sy, shiftPressedSelectedId))
     return
   }
 

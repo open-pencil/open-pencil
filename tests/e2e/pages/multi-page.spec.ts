@@ -153,8 +153,8 @@ test('double-click page to rename', async () => {
   await item.dblclick()
 
   const input = editor.page.getByTestId('pages-item-input')
-  await expect(input).toBeVisible()
-  await input.fill('My Page')
+  await expect(input).toBeFocused()
+  await editor.page.keyboard.type('My Page')
   await input.press('Enter')
 
   await editor.canvas.waitForRender()
@@ -212,6 +212,20 @@ test('cannot delete the last page', async () => {
   await pageRows().first().click({ button: 'right' })
   await expect(editor.page.getByTestId('pages-context-delete')).toHaveAttribute('data-disabled', '')
 
+  editor.canvas.assertNoErrors()
+})
+
+test('page context menu renames a page in a focused field', async () => {
+  await pageRows().first().click({ button: 'right' })
+  await editor.page.getByTestId('pages-context-rename').click()
+
+  const input = editor.page.getByTestId('pages-item-input')
+  await expect(input).toBeFocused()
+  await editor.page.keyboard.type('From Menu')
+  await editor.page.keyboard.press('Enter')
+
+  await editor.canvas.waitForRender()
+  expect((await getPages()).some((page) => page.name === 'From Menu')).toBe(true)
   editor.canvas.assertNoErrors()
 })
 

@@ -13,7 +13,10 @@ import {
   getAxisAlignedWorldBounds
 } from '@open-pencil/scene-graph/coordinate'
 import { fitEnclosingGroups, undoGroupFit } from '@open-pencil/scene-graph/group-bounds'
+import { isEmptyBoolean } from '@open-pencil/scene-graph/layout'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
+import { expectDefined } from '@open-pencil/test-support/assert'
+import { polygonBlob } from '@open-pencil/test-support/geometry'
 
 // Live Figma 126: a group holding a rectangle, then a mask ellipse, then a larger rectangle
 // measures 0,0 150×150, and moving the masked rectangle leaves it unchanged.
@@ -154,4 +157,141 @@ test("a connector's free end stays put on the canvas as its group refits, and co
 
   if (fit) undoGroupFit(graph, fit)
   expect(graph.getNode(connector.id)?.connectorEnd?.position).toEqual({ x: 300, y: 300 })
+})
+
+test('a boolean with no operands does not pull its group to its corner', () => {
+  const graph = new SceneGraph()
+  const group = graph.createNode('GROUP', graph.getPages()[0].id, { width: 1, height: 1 })
+  graph.createNode('BOOLEAN_OPERATION', group.id, { x: 0, y: 0, width: 0, height: 0 })
+  graph.createNode('RECTANGLE', group.id, { x: 40, y: 30, width: 20, height: 10 })
+
+  fitEnclosingGroups(graph, [group.id])
+  const { x, y, width, height } = graph.getNode(group.id) ?? group
+  expect({ x, y, width, height }).toEqual({ x: 40, y: 30, width: 20, height: 10 })
+})
+
+test('a boolean with no operands that keeps its saved fill counts in its group', () => {
+  const graph = new SceneGraph()
+  const group = graph.createNode('GROUP', graph.getPages()[0].id, { width: 1, height: 1 })
+  graph.createNode('BOOLEAN_OPERATION', group.id, {
+    x: 0,
+    y: 0,
+    width: 10,
+    height: 10,
+    fillGeometry: [
+      {
+        windingRule: 'NONZERO',
+        commandsBlob: polygonBlob([
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+          { x: 10, y: 10 }
+        ])
+      }
+    ]
+  })
+  graph.createNode('RECTANGLE', group.id, { x: 40, y: 30, width: 20, height: 10 })
+
+  fitEnclosingGroups(graph, [group.id])
+  const { x, y, width, height } = graph.getNode(group.id) ?? group
+  expect({ x, y, width, height }).toEqual({ x: 0, y: 0, width: 60, height: 40 })
+})
+
+// Live Figma, 2026-11-29: a boolean whose operands are all removed stays as 0,0 0×0 in its parent.
+test('a boolean that loses its last operand drops its saved fill and box until undone', () => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const fillGeometry = [
+    {
+      windingRule: 'NONZERO' as const,
+      commandsBlob: polygonBlob([
+        { x: 0, y: 0 },
+        { x: 40, y: 0 },
+        { x: 40, y: 40 }
+      ])
+    }
+  ]
+  const boolean = graph.createNode('BOOLEAN_OPERATION', pageId, {
+    x: 200,
+    y: 100,
+    width: 40,
+    height: 40,
+    fillGeometry
+  })
+  const operand = graph.createNode('RECTANGLE', boolean.id, { width: 40, height: 40 })
+  const placed = () => {
+    const { x, y, width, height, fillGeometry: fill } = graph.getNode(boolean.id) ?? boolean
+    return { x, y, width, height, fills: fill.length }
+  }
+
+  graph.deleteNode(operand.id)
+  const fit = expectDefined(fitEnclosingGroups(graph, [boolean.id]), 'fit')
+
+  expect(placed()).toEqual({ x: 0, y: 0, width: 0, height: 0, fills: 0 })
+  expect(isEmptyBoolean(graph.getNode(boolean.id) ?? boolean)).toBe(true)
+  undoGroupFit(graph, fit)
+  expect(placed()).toEqual({ x: 200, y: 100, width: 40, height: 40, fills: 1 })
+})
+
+test('an empty boolean mask still hides the layers above it from its group', () => {
+  const graph = new SceneGraph()
+  const group = graph.createNode('GROUP', graph.getPages()[0].id, { width: 1, height: 1 })
+  graph.createNode('RECTANGLE', group.id, { x: 10, y: 10, width: 20, height: 10 })
+  graph.createNode('BOOLEAN_OPERATION', group.id, { x: 0, y: 0, width: 0, height: 0, isMask: true })
+  graph.createNode('RECTANGLE', group.id, { x: 100, y: 100, width: 20, height: 20 })
+
+  fitEnclosingGroups(graph, [group.id])
+  const { x, y, width, height } = graph.getNode(group.id) ?? group
+  expect({ x, y, width, height }).toEqual({ x: 10, y: 10, width: 20, height: 10 })
+})
+
+test('a boolean with no operands whose saved fill is not finite stays out of its group', () => {
+  const graph = new SceneGraph()
+  const group = graph.createNode('GROUP', graph.getPages()[0].id, { width: 1, height: 1 })
+  graph.createNode('BOOLEAN_OPERATION', group.id, {
+    x: 0,
+    y: 0,
+    width: 10,
+    height: 10,
+    fillGeometry: [
+      {
+        windingRule: 'NONZERO',
+        commandsBlob: polygonBlob([
+          { x: Number.NaN, y: 0 },
+          { x: 10, y: 0 },
+          { x: 10, y: 10 }
+        ])
+      }
+    ]
+  })
+  graph.createNode('RECTANGLE', group.id, { x: 40, y: 30, width: 20, height: 10 })
+
+  fitEnclosingGroups(graph, [group.id])
+  const { x, y, width, height } = graph.getNode(group.id) ?? group
+  expect({ x, y, width, height }).toEqual({ x: 40, y: 30, width: 20, height: 10 })
+})
+
+test('a boolean with no operands and no size does not pull its group to its corner', () => {
+  const graph = new SceneGraph()
+  const group = graph.createNode('GROUP', graph.getPages()[0].id, { width: 1, height: 1 })
+  graph.createNode('BOOLEAN_OPERATION', group.id, {
+    x: 5,
+    y: 5,
+    width: 0,
+    height: 0,
+    fillGeometry: [
+      {
+        windingRule: 'NONZERO',
+        commandsBlob: polygonBlob([
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+          { x: 10, y: 10 }
+        ])
+      }
+    ]
+  })
+  graph.createNode('RECTANGLE', group.id, { x: 40, y: 30, width: 20, height: 10 })
+
+  fitEnclosingGroups(graph, [group.id])
+  const { x, y, width, height } = graph.getNode(group.id) ?? group
+  expect({ x, y, width, height }).toEqual({ x: 40, y: 30, width: 20, height: 10 })
 })

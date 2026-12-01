@@ -1,0 +1,1 @@
+- Live controls in Preview and presentations draw their text in the same Inter as the canvas on desktop systems with Inter installed, so text no longer changes width when a slide finishes its transition (#2501).

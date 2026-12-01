@@ -1,0 +1,1 @@
+- The desktop font picker marks the italic faces of installed fonts such as Inter and Avenir Next as italic (#2442).

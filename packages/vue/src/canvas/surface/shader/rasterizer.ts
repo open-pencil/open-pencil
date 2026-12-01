@@ -1,5 +1,5 @@
 import type { ShaderRasterizer } from '@open-pencil/core'
-import { shaderFrameEncoding } from '@open-pencil/scene-graph/shaders'
+import { stillFrameEncoding } from '@open-pencil/scene-graph/paints'
 
 /** Whether this browser can draw shaders, which need WebGPU. */
 export function canDrawShaders(): boolean {
@@ -22,7 +22,7 @@ async function encodeFrame(canvas: HTMLCanvasElement): Promise<Blob | null> {
   if (!context) return null
   context.drawImage(canvas, 0, 0)
   const { data } = context.getImageData(0, 0, copy.width, copy.height)
-  const { type, quality } = shaderFrameEncoding(data)
+  const { type, quality } = stillFrameEncoding(data)
   return new Promise<Blob | null>((resolve) => {
     copy.toBlob(resolve, type, quality)
   })
@@ -30,7 +30,7 @@ async function encodeFrame(canvas: HTMLCanvasElement): Promise<Blob | null> {
 
 /**
  * Draws shader frames with the `shaders` library's preset renderer on a detached WebGPU canvas,
- * one at a time, and encodes each as `shaderFrameEncoding` picks from its pixels. The library is loaded on the first frame, so documents
+ * one at a time, and encodes each as `stillFrameEncoding` picks from its pixels. The library is loaded on the first frame, so documents
  * without shaders never fetch it. Null where the browser has no WebGPU.
  */
 export function createShaderRasterizer(): ShaderRasterizer | null {

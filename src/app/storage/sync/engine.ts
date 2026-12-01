@@ -12,6 +12,7 @@ import {
   activeStorageProviderID,
   openStorageAdapter,
   storageLocationOf,
+  StorageDocumentInTrashError,
   StorageRevisionConflictError,
   StorageUnavailableError
 } from '@/app/integrations/storage'
@@ -19,8 +20,8 @@ import { evictLocalFigCache } from '@/app/storage/cache-eviction'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
 import { getOutbox } from '@/app/storage/sync/outbox'
 import { setUploadProgress } from '@/app/storage/sync/progress'
-import { setPendingSyncCount, setSyncUI } from '@/app/storage/sync/status'
-import { PARKED_ATTEMPT_AT, type OutboxJob } from '@/app/storage/sync/types'
+import { setPendingSyncCount, setSyncUI, syncUIState } from '@/app/storage/sync/status'
+import { isParkedJob, PARKED_ATTEMPT_AT, type OutboxJob } from '@/app/storage/sync/types'
 import { emitStorageWorkspaceEvent } from '@/app/storage/workspace/events'
 
 const MAX_ATTEMPTS = 8
@@ -83,6 +84,9 @@ async function runJob(job: OutboxJob): Promise<void> {
   if (!meta.hasFig) return
   const fig = await store.readFig(job.canvasId)
   if (!fig || fig.byteLength === 0) throw new Error('Local document missing for sync')
+  const cover = await store.readCover(job.canvasId, meta.revision)
+  // A save between these reads would pair one file with another's cover; its own job uploads it.
+  if ((await store.getMeta(job.canvasId))?.revision !== meta.revision) return
   setUploadProgress(job.canvasId, 0)
   let written: { revision: string | null }
   try {
@@ -96,7 +100,7 @@ async function runJob(job: OutboxJob): Promise<void> {
       ({ transferredBytes, totalBytes }) => {
         if (totalBytes) setUploadProgress(job.canvasId, transferredBytes / totalBytes)
       },
-      { baseRevision: meta.remoteRevision ?? null }
+      { baseRevision: meta.remoteRevision ?? null, cover }
     )
   } finally {
     setUploadProgress(job.canvasId, null)
@@ -143,15 +147,18 @@ async function pumpOnce(): Promise<void> {
     return
   }
 
-  setSyncUI('syncing')
   const now = Date.now()
   // Single-flight globally for simplicity (large figs)
   const job = jobs.find((j) => j.nextAttemptAt <= now)
   if (!job) {
+    // Nothing is due, so the state stays as the last job left it, such as a save waiting in Trash;
+    // once only work waiting for the person is left, the queue has settled on those failures.
+    if (jobs.every(isParkedJob) && syncUIState.value === 'syncing') setSyncUI('error')
     const delay = nextSyncWakeDelay(jobs, now)
     if (delay != null) scheduleWake(delay)
     return
   }
+  setSyncUI('syncing')
 
   try {
     await runJob(job)
@@ -186,6 +193,26 @@ async function pumpOnce(): Promise<void> {
           kind: 'changed'
         })
       }
+      scheduleWake(50)
+      return
+    }
+    if (error instanceof StorageDocumentInTrashError) {
+      // Saves wait for the person to restore the file and try again, which wakes parked work.
+      await getLocalCanvasStore().updateMeta(job.canvasId, {
+        syncStatus: 'trashed',
+        lastSyncError: message
+      })
+      await outbox.update({ ...job, nextAttemptAt: PARKED_ATTEMPT_AT })
+      const trashed = await getLocalCanvasStore().getMeta(job.canvasId)
+      if (trashed) {
+        emitStorageWorkspaceEvent({
+          ...storageLocationOf(trashed),
+          documentId: job.canvasId,
+          kind: 'changed'
+        })
+      }
+      setSyncUI('error', message)
+      // Other work carries on: the next pump finds the queue's next due job and wakes for it.
       scheduleWake(50)
       return
     }
@@ -278,13 +305,13 @@ export async function kickSyncEngine(): Promise<void> {
   } finally {
     pumping = false
   }
-  // A job enqueued mid-pump can slip past the loop's exit check while its
-  // kick was swallowed by the pumping guard — re-wake if work is already due.
+  // A wake or an enqueue's kick can land mid-pump and be swallowed by the pumping guard, so wake
+  // for the queue's next deadline: soon for work already due, later for work on backoff.
   // (Skip offline — pumpOnce owns those wakes — and errors, which keep their
   // 5s backoff; re-waking would clobber it into a tight retry loop.)
   if (pumpFailed || !isOnline()) return
-  const jobs = await getOutbox().list()
-  if (jobs.some((job) => job.nextAttemptAt <= Date.now())) scheduleWake(250)
+  const delay = nextSyncWakeDelay(await getOutbox().list())
+  if (delay != null) scheduleWake(delay)
 }
 
 export async function enqueuePutCanvas(canvasId: string, revision: number): Promise<void> {

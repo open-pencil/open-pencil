@@ -1,6 +1,11 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { openTour } from '#tests/helpers/demo'
 
-const editor = useEditorSetup('/demo')
+const editor = useEditorSetup('/demo?test')
+
+test.beforeAll(async ({ tour }) => {
+  await openTour(editor.page, tour)
+})
 
 function layerRows() {
   return editor.page.locator('[data-node-id]')

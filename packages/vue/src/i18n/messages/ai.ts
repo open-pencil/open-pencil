@@ -1,7 +1,5 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 export const aiMessageDefaults = {
   jumpToLatest: 'Jump to latest',
   chatSettings: 'Chat',
@@ -155,8 +153,6 @@ export const aiMessageDefaults = {
   changePreviewMedium: 'Medium (480 px)',
   changePreviewLarge: 'Large (960 px)',
   unknownTool: 'Unknown tool',
-  permissionRequestTitle: 'Permission request',
-  permissionRequest: params('{tool} is requesting permission.'),
   baseURLPlaceholder: 'Base URL (e.g. http://localhost:11434/v1)',
   modelIDPlaceholder: 'Model ID (e.g. llama-3.3-70b)',
   provider: 'AI Provider',
@@ -585,5 +581,3 @@ export const aiMessageDefaults = {
   skillErrorNoDescription: 'The SKILL.md frontmatter has no description.',
   skillErrorNoName: 'The SKILL.md frontmatter has no name.'
 } as const
-
-export const aiMessages = i18n('ai', aiMessageDefaults)

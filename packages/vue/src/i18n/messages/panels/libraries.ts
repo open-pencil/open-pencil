@@ -1,9 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-/**
- * Messages of the `panels` namespace for the assets panel and the library manager, update review,
- * and publish dialogs.
- */
+/** Messages for the assets panel and the library manager, update review, and publish dialogs. */
 export const libraryPanelMessageDefaults = {
   searchLocalComponents: 'Search local components',
   assetView: 'Asset view',
@@ -65,7 +62,9 @@ export const libraryPanelMessageDefaults = {
   cancel: 'Cancel',
   localLibraries: 'Local',
   storageLibraries: 'Storage',
+  workspaceLibraries: 'Workspace',
   storageNotConfigured: 'Storage is not configured',
   storageLibrariesUnavailable: 'This storage provider does not support libraries',
+  workspaceLibrariesUnavailable: 'Open a document from a Cloud workspace to use its libraries',
   preferLibrary: 'Prefer this library'
 } as const

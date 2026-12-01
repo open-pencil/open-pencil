@@ -38,6 +38,21 @@ describe('find_nodes', () => {
     const result = tool.execute(figma, { type: 'RECTANGLE' }) as ToolResult
     expect(result.count).toBe(2)
   })
+
+  test('takes every layer type, and counts all matches past the limit', () => {
+    const { figma } = setupToolTest()
+    const union = figma.union([figma.createRectangle(), figma.createEllipse()], figma.currentPage)
+    figma.createRectangle()
+
+    const tool = getTool('find_nodes')
+    expect(tool.execute(figma, { type: 'BOOLEAN_OPERATION' })).toMatchObject({
+      count: 1,
+      nodes: [{ id: union.id }]
+    })
+    const limited = tool.execute(figma, { type: 'RECTANGLE', limit: 1 }) as ToolResult
+    expect(limited.count).toBe(2)
+    expect(limited.nodes).toHaveLength(1)
+  })
 })
 
 describe('query_nodes', () => {
@@ -228,9 +243,42 @@ describe('get_node', () => {
     expect(result.width).toBe(100)
     expect(result.height).toBe(50)
   })
+
+  test("names the node's parent, and its rotation and lock when set", async () => {
+    const { figma } = setupToolTest()
+    const frame = figma.createFrame()
+    frame.name = 'Card'
+    const rect = figma.createRectangle()
+    frame.appendChild(rect)
+    rect.rotation = 30
+    rect.locked = true
+
+    const result = (await getTool('get_node').execute(figma, { id: rect.id })) as ToolResult
+    expect(result).toMatchObject({
+      parent: { id: frame.id, name: 'Card', type: 'FRAME' },
+      locked: true
+    })
+    expect(result.rotation).toBeCloseTo(30)
+    expect(await getTool('get_node').execute(figma, { id: frame.id })).toMatchObject({
+      parent: { id: figma.currentPage.id, type: 'PAGE' }
+    })
+  })
 })
 
 describe('get_page_tree', () => {
+  test('names the page by name and id; depth 1 is the top level only', async () => {
+    const { figma } = setupToolTest()
+    const card = figma.createFrame()
+    card.appendChild(figma.createRectangle())
+
+    const result = await getTool('get_page_tree').execute(figma, { depth: 1 })
+    expect(result).toEqual({
+      page: figma.currentPage.name,
+      pageId: figma.currentPage.id,
+      children: [{ id: card.id, type: 'FRAME', name: card.name, w: card.width, h: card.height }]
+    })
+  })
+
   test('includes the text of TEXT nodes', async () => {
     const { figma } = setupToolTest()
     const card = figma.createFrame()

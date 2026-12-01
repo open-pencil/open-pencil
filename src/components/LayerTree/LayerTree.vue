@@ -2,7 +2,7 @@
 import { useElementSize, useScroll } from '@vueuse/core'
 import { TreeItem, TreeVirtualizer, ContextMenuPortal } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, nextTick, useAttrs, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, useTemplateRef, watch } from 'vue'
 
 import { useInlineRename } from '@open-pencil/vue/editor/inline-rename'
 import {
@@ -54,7 +54,6 @@ const { ui } = defineProps<{ ui?: LayerTreeUI }>()
 
 const { rowHeight, indent, nameStart, buttons, badge, badgeTextSize, issueMark } =
   useLayerTreeGeometry()
-const attrs = useAttrs()
 const styles = tv(layerTreeTheme)()
 provideLayerTreeUI(() => ui)
 const store = useEditorStore()
@@ -276,7 +275,7 @@ function onFocusOut(event: FocusEvent, actions: LayerTreeRootActions) {
       <!-- The trigger covers the pinned row too, so right-clicking it opens the layer menu. -->
       <AppContextMenuTrigger as-child @contextmenu="onLayerRightClick">
         <div
-          v-bind="attrs"
+          v-bind="$attrs"
           class="relative min-h-0 flex-1 overflow-hidden px-1"
           @focusin="scope.actions.setFocused(true)"
           @focusout="onFocusOut($event, scope.actions)"

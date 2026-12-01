@@ -11,7 +11,10 @@
 //! `__NV_DISABLE_EXPLICIT_SYNC=1` avoids the error and keeps WebKit's DMABUF renderer. It is set
 //! only where the crash can happen, so fixed systems keep explicit sync.
 // The decision is plain logic its tests check on every platform; only Linux applies it.
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#![cfg_attr(
+    not(target_os = "linux"),
+    expect(dead_code, reason = "only Linux applies the decision its tests check")
+)]
 
 use std::ffi::OsStr;
 
