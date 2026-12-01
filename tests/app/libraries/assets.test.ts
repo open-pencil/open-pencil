@@ -1,0 +1,90 @@
+import { describe, expect, test } from 'bun:test'
+
+import { createLibraryRevision } from '@open-pencil/core/library'
+import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
+import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
+import { expectDefined } from '@open-pencil/test-support/assert'
+
+import {
+  createLibraryAssetSource,
+  type EnabledLibraryRevision,
+  type LibraryAssetTarget
+} from '@/app/libraries/assets'
+
+const RED = { r: 1, g: 0, b: 0, a: 1 }
+
+function solid(): Fill {
+  return { type: 'SOLID', color: RED, opacity: 1, visible: true }
+}
+
+/** A library publishing a fill style and a color token that aliases another. */
+async function library(): Promise<EnabledLibraryRevision> {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const brand = graph.createCollection('Brand')
+  const red = graph.createVariable('red', 'COLOR', brand.id, RED)
+  graph.createVariable('accent', 'COLOR', brand.id, { aliasId: red.id })
+  graph.createVariable('radius', 'FLOAT', brand.id, 4)
+  const style = graph.createNode('RECTANGLE', page.id, {
+    name: 'Danger',
+    sharedStyleType: 'FILL',
+    fills: [solid()]
+  })
+  style.source.id = 'S:danger,'
+  const revision = await createLibraryRevision({ libraryId: 'ds', name: 'Acme UI', graph })
+  return { libraryId: 'ds', revision }
+}
+
+function sourceFor(graph: SceneGraph, enabled: EnabledLibraryRevision[]) {
+  const changes: string[] = []
+  const target: LibraryAssetTarget = { graph, enabled, changed: () => changes.push('changed') }
+  return { source: createLibraryAssetSource(() => target), changes }
+}
+
+describe('library styles and variables for pickers', () => {
+  test('offers a library’s styles and variables of the asked kind, named by library', async () => {
+    const graph = new SceneGraph()
+    const { source } = sourceFor(graph, [await library()])
+
+    expect(source.styles('fill')).toEqual([
+      expect.objectContaining({ libraryName: 'Acme UI', name: 'Danger' })
+    ])
+    expect(source.styles('text')).toEqual([])
+    expect(
+      source
+        .variables(['COLOR'])
+        .map((option) => option.name)
+        .sort()
+    ).toEqual(['accent', 'red'])
+    const red = source.variables(['COLOR']).find((option) => option.name === 'red')
+    expect(red).toMatchObject({ collection: 'Brand', color: RED })
+    expect(source.variables(['FLOAT']).map((option) => option.name)).toEqual(['radius'])
+  })
+
+  test('brings one in on use, and no longer offers what the file holds', async () => {
+    const graph = new SceneGraph()
+    const { source, changes } = sourceFor(graph, [await library()])
+    const danger = source.styles('fill')[0]
+    const accent = source.variables(['COLOR']).find((option) => option.name === 'accent')
+    if (!danger || !accent) throw new Error('The library offers nothing')
+
+    const styleId = expectDefined(source.importStyle(danger.id))
+    const variableId = expectDefined(source.importVariable(accent.id))
+
+    expect(getSharedStyles(graph, 'fill').map((style) => style.id)).toEqual([styleId])
+    expect(graph.resolveColorVariable(variableId)).toEqual(RED)
+    expect(changes).toEqual(['changed', 'changed'])
+    // What came in is the file's now; the alias it brought is too.
+    expect(source.styles('fill')).toEqual([])
+    expect(source.variables(['COLOR'])).toEqual([])
+  })
+
+  test('offers nothing and brings nothing in without a document', async () => {
+    const enabled = [await library()]
+    const source = createLibraryAssetSource(() => null)
+    const option = sourceFor(new SceneGraph(), enabled).source.styles('fill')[0]
+
+    expect(source.styles('fill')).toEqual([])
+    expect(source.importStyle(option?.id ?? '')).toBeUndefined()
+  })
+})

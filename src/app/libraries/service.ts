@@ -31,9 +31,11 @@ import type {
   ComponentCatalogLibraryAsset
 } from '@open-pencil/core/tools'
 import { appendAll } from '@open-pencil/std/arrays'
+import type { LibraryAssetSource } from '@open-pencil/vue/controls/library-assets'
 
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
+import { createLibraryAssetSource, type EnabledLibraryRevision } from '@/app/libraries/assets'
 import { LocalLibraryCatalog } from '@/app/libraries/catalog/local'
 import { RoutedLibraryCatalog, type LibraryCatalogSource } from '@/app/libraries/catalog/routed'
 import {
@@ -71,6 +73,11 @@ export class LibraryService implements ComponentCatalog {
   /** Where libraries come from now, kept reactive so labels and toggles follow a switch. */
   readonly #source = shallowRef<LibraryCatalogSource>('local')
   readonly #enabledAssets = shallowRef<EnabledLibraryAsset[]>([])
+  /** The revisions the shown document uses, whose styles and variables pickers offer. */
+  readonly #enabledRevisions = shallowRef<{
+    editor: EditorStore
+    revisions: EnabledLibraryRevision[]
+  } | null>(null)
   readonly #updates = shallowRef<LibraryUpdateSummary[]>([])
   readonly #watched = new WeakSet<EditorStore>()
   /** Counts reads of a document's libraries, so one finishing after a newer one is dropped. */
@@ -165,6 +172,21 @@ export class LibraryService implements ComponentCatalog {
     writeLibraryPriority(libraryId, priority)
   }
 
+  /**
+   * The styles and variables of the active document's libraries, as its pickers offer them; the
+   * libraries are those the last read of that document found.
+   */
+  readonly assetSource: LibraryAssetSource = createLibraryAssetSource(() => {
+    const enabled = this.#enabledRevisions.value
+    const editor = getActiveEditorStoreOrNull()
+    if (!enabled || !editor || enabled.editor !== editor) return null
+    return {
+      graph: editor.graph,
+      enabled: enabled.revisions,
+      changed: () => editor.requestRender()
+    }
+  })
+
   bindEditor(editor: EditorStore): void {
     this.#followWorkspace?.(editor, this)
     this.#activeEditor = editor
@@ -207,9 +229,11 @@ export class LibraryService implements ComponentCatalog {
     if (read !== this.#reads) return
     this.#summaries.value = summaries
     const assets: EnabledLibraryAsset[] = []
+    const revisions: EnabledLibraryRevision[] = []
     for (const binding of editor.graph.enabledLibraries.values()) {
       if (!binding.enabled) continue
       const revision = await this.#getRevision(binding.libraryId, binding.revisionId)
+      revisions.push({ libraryId: binding.libraryId, revision })
       appendAll(
         assets,
         revision.manifest.assets.filter(isLibraryComponentAsset).map((asset) => ({
@@ -224,6 +248,7 @@ export class LibraryService implements ComponentCatalog {
     }
     if (read !== this.#reads) return
     this.#enabledAssets.value = assets
+    this.#enabledRevisions.value = { editor, revisions }
     await this.refreshUpdates(editor)
   }
 
