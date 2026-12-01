@@ -47,7 +47,9 @@ export function withMotionLayout(
     const before = graph.getNode(id)
     const after = copy.getNode(id)
     if (!before || !after) return
-    const moved = PLACEMENT.filter((field) => after[field] !== before[field])
+    // Measured against what layout was given: a sampled size layout restores is a change too.
+    const given = { ...before, ...pick(layers.get(id)?.fields ?? {}, ['width', 'height']) }
+    const moved = PLACEMENT.filter((field) => after[field] !== given[field])
     if (moved.length > 0) {
       const layer = result.get(id)
       result.set(id, {
