@@ -57,7 +57,9 @@
   "cancel": "Abbrechen",
   "localLibraries": "Lokal",
   "storageLibraries": "Speicher",
+  "workspaceLibraries": "Arbeitsbereich",
   "storageNotConfigured": "Der Speicher ist nicht konfiguriert",
   "storageLibrariesUnavailable": "Dieser Speicheranbieter unterstützt keine Bibliotheken",
+  "workspaceLibrariesUnavailable": "Öffne ein Dokument aus einem Cloud-Arbeitsbereich, um dessen Bibliotheken zu verwenden",
   "preferLibrary": "Diese Bibliothek bevorzugen"
 }

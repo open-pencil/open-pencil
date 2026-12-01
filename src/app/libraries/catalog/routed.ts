@@ -8,7 +8,8 @@ import {
 
 import type { LocalLibraryCatalog } from './local'
 
-export type LibraryCatalogSource = 'local' | 'storage'
+/** Where libraries come from: this browser, the storage bucket set up, or a Cloud workspace. */
+export type LibraryCatalogSource = 'local' | 'storage' | 'cloud'
 
 export class RoutedLibraryCatalog implements LibraryCatalog {
   readonly #local: LocalLibraryCatalog
@@ -27,9 +28,9 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
     this.#source = 'local'
   }
 
-  useStorage(remote: LibraryCatalog): void {
+  useRemote(source: Exclude<LibraryCatalogSource, 'local'>, remote: LibraryCatalog): void {
     this.#remote = remote
-    this.#source = 'storage'
+    this.#source = source
   }
 
   async listLibraries(): Promise<LibrarySummary[]> {

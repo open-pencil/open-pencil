@@ -215,6 +215,7 @@ ja:panels.colorHintHsb
 ja:panels.colorHintHsl
 ja:panels.colorHintOkhcl
 ja:panels/libraries.libraryId
+ja:panels/libraries.workspaceLibrariesUnavailable
 ja:panels/pickers.localFontsAccessHint
 ja:panels/pickers.photoKeyDescription
 ja:panels.sizingFillFr
@@ -456,6 +457,7 @@ zh-cn:panels.colorHintHsb
 zh-cn:panels.colorHintHsl
 zh-cn:panels.colorHintOkhcl
 zh-cn:panels/libraries.libraryId
+zh-cn:panels/libraries.workspaceLibrariesUnavailable
 zh-cn:panels/pickers.localFontsAccessHint
 zh-cn:panels/pickers.photoKeyDescription
 zh-cn:panels.sizingFillFr

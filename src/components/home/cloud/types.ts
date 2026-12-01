@@ -34,6 +34,8 @@ export type CloudDocumentRow = {
   /** Shared beyond the workspace, with people or a link. */
   shared?: boolean
   permission: 'edit' | 'view'
+  /** The library the document is published as in its workspace. */
+  libraryName?: string
 }
 
 /** A document in Trash as Home lists it. */

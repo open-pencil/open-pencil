@@ -57,7 +57,9 @@
   "cancel": "Anuluj",
   "localLibraries": "Lokalny",
   "storageLibraries": "Przechowywanie",
+  "workspaceLibraries": "Obszar roboczy",
   "storageNotConfigured": "Magazyn nie jest skonfigurowany",
   "storageLibrariesUnavailable": "Ten dostawca pamięci masowej nie obsługuje bibliotek",
+  "workspaceLibrariesUnavailable": "Otwórz dokument z obszaru roboczego Cloud, aby korzystać z jego bibliotek",
   "preferLibrary": "Preferuj tę bibliotekę"
 }

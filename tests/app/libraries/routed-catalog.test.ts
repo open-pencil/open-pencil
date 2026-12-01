@@ -55,7 +55,7 @@ describe('routed library catalog', () => {
     const remote = new StorageLibraryCatalog(objects)
     const local = isolatedCatalog()
     const routed = new RoutedLibraryCatalog(local)
-    routed.useStorage(remote)
+    routed.useRemote('storage', remote)
     const published = await routed.publishRevision({
       libraryId: 'design-system',
       name: 'Design system',
@@ -75,7 +75,7 @@ describe('routed library catalog', () => {
     const remote = new StorageLibraryCatalog(objects)
     const local = isolatedCatalog()
     const routed = new RoutedLibraryCatalog(local)
-    routed.useStorage(remote)
+    routed.useRemote('storage', remote)
     const published = await routed.publishRevision({
       libraryId: 'design-system',
       name: 'Design system',

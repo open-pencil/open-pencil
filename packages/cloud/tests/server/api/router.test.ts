@@ -30,6 +30,12 @@ function services() {
       }
     },
     documents: {
+      libraries: {
+        list: async () => [],
+        download: notUsed,
+        createUpload: notUsed,
+        publish: notUsed
+      },
       cleanupExpiredUploads: async () => 0,
       list: async () => [],
       listShared: async () => [],

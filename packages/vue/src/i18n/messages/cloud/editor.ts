@@ -372,6 +372,9 @@ export const cloudMessageDefaults = {
   ),
   homeTrashMoveDescription:
     'It moves to Trash for everyone who can open it. You can restore it from there for a while.',
+  homeTrashLibraryDescription: params(
+    'The file goes to Trash for everyone who can open it, and its library {name} leaves the workspace. Files that use the library keep the versions they have.'
+  ),
   homeSignIn: 'Sign in…',
   homeStorage: 'Storage',
   homeStorageSettings: 'Storage settings',
@@ -403,6 +406,7 @@ export const cloudMessageDefaults = {
   homeNewDesign: 'New design',
   homeViewOnlyTip: 'You can view this file',
   homeSharedTip: 'Shared with people outside the workspace',
+  homeLibraryTip: params('Published as the library {name}'),
   homeShared: 'Shared',
   syncSynced: 'Saved to Cloud',
   syncUploading: 'Uploading changes…',
@@ -434,6 +438,7 @@ export const cloudMessageDefaults = {
   versionHistory: 'Version history',
   closeVersionHistory: 'Close version history',
   currentVersion: 'Current version',
+  versionPublishedAsLibrary: params('Published as {name}'),
   addToVersionHistory: 'Add to version history',
   editVersionInfo: 'Edit version info',
   versionTitle: 'Title',

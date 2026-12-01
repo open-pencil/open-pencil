@@ -19,6 +19,7 @@ export const CLOUD_API_ERROR_STATUS = {
   cleanup_pending: 409,
   already_member: 409,
   slug_conflict: 409,
+  library_taken: 409,
   invalid_upload: 422,
   wrong_document_kind: 422,
   invalid_enrollment_transition: 409,
@@ -54,6 +55,9 @@ export const DOCUMENT_ERRORS = {
   invalid_upload: {},
   purge_failed: {}
 } satisfies ErrorMap
+
+/** What a library route may answer besides a document's errors. */
+export const LIBRARY_ERRORS = { library_taken: {} } satisfies ErrorMap
 
 /** What a comment route may answer besides its result, on top of its document's or share's. */
 export const COMMENT_ERRORS = { comment_limit_reached: {}, comment_conflict: {} } satisfies ErrorMap

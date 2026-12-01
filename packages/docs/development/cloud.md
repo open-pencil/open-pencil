@@ -120,6 +120,30 @@ keeps on its own, and versions someone named (`document_version`, one per revisi
   freed file's row stays until the object store deletes it, so a failed delete is retried. With
   the `revision_history` entitlement off, a workspace keeps 30 days of versions, as on a free plan.
 
+### Libraries
+
+A workspace's libraries are its documents published as libraries; no table holds them apart. The
+editor builds a library revision's file, as it does for local and S3 libraries, and publishing on
+Cloud names a version of the document and records that file on it (`document_version.library_*`).
+
+- Publishing saves the document, names the version (Save to version history), uploads the file as
+  an upload of kind `library`, and commits it with `POST
+  /api/documents/:id/versions/:versionId/library`. The file counts in the workspace's storage like
+  a revision's. Only the document's editors publish.
+- A library's ID belongs to the first document of the workspace published under it until that
+  document is deleted forever, so restoring it from Trash never finds its ID taken; another is
+  refused with `library_taken`, and publishes of one ID take turns under an advisory lock. A
+  revision names the one it follows, and the server refuses it with `revision_conflict` unless
+  that is still the library's newest, or when the version already holds a revision.
+- `GET /api/workspaces/:id/libraries` lists each library at its newest published version, leaving
+  out documents in Trash or taken down. `GET /api/workspaces/:id/libraries/:libraryId` downloads
+  its newest revision or the one `revisionId` names, for anyone in the workspace.
+- Pruning a workspace's history to 30 days keeps every version a library was published at, since
+  files that use the library still name them. Deleting the document frees their files with the
+  rest of its own, and storage reconciliation counts them.
+- In the editor, **Workspace** in Manage libraries follows the open document's workspace; a
+  document not on Cloud reads this browser's libraries while the choice stays for the next one.
+
 ### Comments
 
 A Cloud document's comments live on the server (`comment_thread`, `comment`), not in its file: a

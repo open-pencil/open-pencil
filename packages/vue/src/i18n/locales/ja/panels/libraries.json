@@ -57,7 +57,9 @@
   "cancel": "キャンセル",
   "localLibraries": "ローカル",
   "storageLibraries": "ストレージ",
+  "workspaceLibraries": "ワークスペース",
   "storageNotConfigured": "ストレージが構成されていません",
   "storageLibrariesUnavailable": "このストレージ プロバイダーはライブラリをサポートしていません",
+  "workspaceLibrariesUnavailable": "Cloud のワークスペースのドキュメントを開くと、そのライブラリを使えます",
   "preferLibrary": "このライブラリを優先"
 }
