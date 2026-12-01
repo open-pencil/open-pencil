@@ -27,6 +27,8 @@ jobs:
       statuses: read
     outputs:
       scope: ${{ steps.classify.outputs.scope }}
+      # Whether the change reaches what the Rust crates and native app contracts are built from.
+      rust: ${{ steps.classify.outputs.rust }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,6 +115,9 @@ jobs:
 
       - name: Typecheck test suites
         run: bun run check:test-types
+
+      - name: Typecheck native interaction tests
+        run: bun run check:native-test
 
       - name: Load every browser spec
         run: bun run check:specs
@@ -219,6 +224,11 @@ jobs:
       - name: Test repository tooling
         run: bun run test:tools
 
+      # The UI kits are drawn with the HTML engine, whose module the workspace setup restores; a
+      # stale one is built here.
+      - name: Test drawing UI kits from their components
+        run: bun packages/html-engine/scripts/wasm.ts && bun run test:kits
+
       - name: Detect duplicated product code and test helpers
         run: bun run test:dupes && bun run test:dupes:helpers
 
@@ -243,7 +253,7 @@ jobs:
   native-test-contracts:
     name: Native app contracts
     needs: changes
-    if: needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud'
+    if: (needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud') && needs.changes.outputs.rust == 'true'
     # The desktop crate's unit tests build Tauri's dependencies, minutes on a cold cache.
     timeout-minutes: 30
     runs-on: ubuntu-24.04
@@ -275,9 +285,6 @@ jobs:
 
       - uses: ./.github/actions/setup/workspace
 
-      - name: Typecheck native interaction tests
-        run: bun run check:native-test
-
       - name: Generate native brand assets
         run: bun run generate:icons --target desktop
 
@@ -307,7 +314,7 @@ jobs:
   rust-crates:
     name: Rust crates
     needs: changes
-    if: needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud'
+    if: (needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud') && needs.changes.outputs.rust == 'true'
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
@@ -372,10 +379,6 @@ jobs:
       - name: Build the HTML engine's WebAssembly module
         working-directory: packages/html-engine
         run: bun run build:wasm
-
-      # The UI kits are drawn with the HTML engine, which this job builds.
-      - name: Test drawing UI kits from their components
-        run: bun run test:kits
 
       - name: Build the .fig reader's WebAssembly module
         working-directory: packages/fig
