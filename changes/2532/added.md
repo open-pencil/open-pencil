@@ -1,1 +1,0 @@
-- Specs edit like a document from the keyboard: Enter splits a block or leaves a list, Backspace joins a block to the one above, the arrow keys move between blocks, and typing `#`, `##`, `###`, `-`, `1.`, `[]`, or `>` and a space at the start of a paragraph turns it into a heading, list, to-do, or quote, as in Figma.
