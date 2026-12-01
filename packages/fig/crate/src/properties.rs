@@ -251,17 +251,20 @@ impl<'a> Properties<'a> {
         Ok(properties)
     }
 
-    /// An entry's bytes, or `None` for a layer whose values are not an entry's.
-    fn span(&self, source: Source) -> Option<Span> {
+    /// An entry's bytes, or `None` for a layer whose values are not an entry's. A source names an
+    /// entry by its position in this document; one past its records, overrides, or derived data
+    /// is an error.
+    fn span(&self, source: Source) -> crate::Result<Option<Span>> {
         let index = self.index;
-        match source {
+        let found = match source {
             Source::Record(record) | Source::DefaultName(Some(record)) => {
-                Some(index.records[record].span)
+                index.records.get(record).map(|record| record.span)
             }
-            Source::Override(at) => Some(index.overrides[at as usize].span),
-            Source::Derived(at) => Some(index.derived[at as usize].span),
-            _ => None,
-        }
+            Source::Override(at) => index.overrides.get(at as usize).map(|entry| entry.span),
+            Source::Derived(at) => index.derived.get(at as usize).map(|entry| entry.span),
+            _ => return Ok(None),
+        };
+        found.map(Some).ok_or(Error::NoOccurrence)
     }
 
     /// Decodes the `NodeChange` at `span` into `T`, which reads only the fields it names.
@@ -379,7 +382,7 @@ impl<'a> Properties<'a> {
     fn assignments(&self, list: u32) -> crate::Result<Vec<ComponentPropAssignment>> {
         let mut assignments = Vec::new();
         for &source in &self.expansion.assignment_lists[list as usize] {
-            let Some(span) = self.span(source) else {
+            let Some(span) = self.span(source)? else {
                 continue;
             };
             let found: Assignments = self.decode(span)?;
@@ -447,21 +450,10 @@ impl<'a> Properties<'a> {
     }
 
     /// The entry a layer applies, decoded whole: every field it holds, whichever the layer keeps.
-    /// `None` for a layer whose values are not an entry's, such as bound values. A source names
-    /// an entry by its position in this document, so it must come from this document's steps;
-    /// one past its records, overrides, or derived data is an error.
+    /// `None` for a layer whose values are not an entry's, such as bound values. A source must
+    /// come from this document's steps (`span`).
     pub fn entry(&self, source: Source) -> crate::Result<Option<NodeChange>> {
-        let index = self.index;
-        let found = match source {
-            Source::Record(record) | Source::DefaultName(Some(record)) => {
-                index.records.get(record).map(|record| record.span)
-            }
-            Source::Override(at) => index.overrides.get(at as usize).map(|entry| entry.span),
-            Source::Derived(at) => index.derived.get(at as usize).map(|entry| entry.span),
-            _ => return Ok(None),
-        };
-        let span = found.ok_or(Error::NoOccurrence)?;
-        self.decode(span).map(Some)
+        self.span(source)?.map(|span| self.decode(span)).transpose()
     }
 
     pub fn of(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
