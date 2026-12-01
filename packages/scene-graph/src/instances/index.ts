@@ -26,7 +26,8 @@ import {
   cloneInstanceOverrideState,
   getInstanceOverride,
   hasInstanceOverride as hasNodeInstanceOverride,
-  setInstanceOverride
+  setInstanceOverride,
+  type InstanceOverrideState
 } from './overrides'
 import {
   bindingProtection,
@@ -183,11 +184,13 @@ function recordNestedSwap(graph: SceneGraph, instance: SceneNode, componentId: s
 function adoptTemplateOverrides(graph: SceneGraph, copy: SceneNode): void {
   const template = copy.componentId ? graph.getNode(copy.componentId) : undefined
   if (template?.type !== 'INSTANCE') return
+  const adopted: [string, Iterable<string>][] = []
   for (const { node } of graph.flattenTree(copy.id)) {
     if (node.id === copy.id || !node.componentId) continue
     const fields = template.instanceOverrides.descendants.get(node.componentId)
-    if (fields?.size) recordInstanceOverride(graph, node.id, fields.keys())
+    if (fields?.size) adopted.push([node.id, fields.keys()])
   }
+  recordInstanceOverrides(graph, adopted)
 }
 
 export interface SwapInstanceOptions {
@@ -424,21 +427,34 @@ export function recordInstanceOverride(
   nodeId: string,
   fields: Iterable<string>
 ): void {
-  const instance = findInstanceAncestor(graph, nodeId)
-  if (!instance) return
+  recordInstanceOverrides(graph, [[nodeId, fields]])
+}
 
-  const relevant = [...fields].filter((field) =>
-    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field)
-  )
-
-  const added = relevant.filter(
-    (field) => !hasNodeInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
-  )
-  if (added.length === 0) return
-
-  // A new state rather than an edit of the old one, so a preview that captured the old state
-  // puts it back on cancel.
-  const overrides = cloneInstanceOverrideState(instance.instanceOverrides)
-  for (const field of added) setInstanceOverride(overrides, instance.id, nodeId, field)
-  graph.updateNode(instance.id, { instanceOverrides: overrides })
+/**
+ * Records the fields each layer overrides, as `recordInstanceOverride` does for one, with one
+ * new override state per instance that owns any of them.
+ */
+export function recordInstanceOverrides(
+  graph: SceneGraph,
+  entries: Iterable<readonly [nodeId: string, fields: Iterable<string>]>
+): void {
+  const changed = new Map<SceneNode, InstanceOverrideState>()
+  for (const [nodeId, fields] of entries) {
+    const instance = findInstanceAncestor(graph, nodeId)
+    if (!instance) continue
+    const current = changed.get(instance) ?? instance.instanceOverrides
+    const added = [...fields].filter(
+      (field) =>
+        (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) &&
+        !hasNodeInstanceOverride(current, instance.id, nodeId, field)
+    )
+    if (added.length === 0) continue
+    // A new state rather than an edit of the old one, so a preview that captured the old state
+    // puts it back on cancel.
+    const overrides = changed.get(instance) ?? cloneInstanceOverrideState(current)
+    for (const field of added) setInstanceOverride(overrides, instance.id, nodeId, field)
+    changed.set(instance, overrides)
+  }
+  for (const [instance, overrides] of changed)
+    graph.updateNode(instance.id, { instanceOverrides: overrides })
 }

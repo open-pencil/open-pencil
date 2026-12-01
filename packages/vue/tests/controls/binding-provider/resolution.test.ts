@@ -1,11 +1,13 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
 
 import { resolveEffectiveBindingValue } from '#vue/controls/binding-provider/resolution'
 
+const editor = createEditor()
+afterEach(() => editor.dispose())
+
 test('a formula bound to a field is worked out in the layer’s mode, not left unresolved', () => {
-  const editor = createEditor()
   const page = editor.graph.getPages()[0]
   if (!page) throw new Error('No page')
   const collection = editor.graph.createCollection('Theme')
