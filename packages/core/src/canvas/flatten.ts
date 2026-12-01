@@ -3,7 +3,10 @@ import { isEqual } from 'es-toolkit'
 import type { Fill, SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { copyEffects, copyFills, copyStrokes } from '@open-pencil/scene-graph/copy'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import { isGradientFill } from '@open-pencil/scene-graph/gradient'
+import { imageSize, imageTransformOnLayer } from '@open-pencil/scene-graph/images'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import type { Rect } from '@open-pencil/scene-graph/primitives'
 import { mergeVectorNetworks } from '@open-pencil/scene-graph/vector-network'
 
 import { canContainFlattenableChildren, flattenSourcePath, placedPath } from './boolean'
@@ -93,30 +96,33 @@ export function flattenNodesToVectorProps(
   nodes: SceneNode[]
 ): VectorFlattenProps | null {
   const leaves = flattenLeaves(graph, inDrawOrder(graph, nodes))
-  const placed: PaintedPath[] = []
+  const placed: (PaintedPath & { leaf: FlattenLeaf })[] = []
   try {
-    for (const { node, matrix } of leaves) {
-      const pieces = flattenPieces(renderer, graph, node)
+    for (const leaf of leaves) {
+      const pieces = flattenPieces(renderer, graph, leaf.node)
       if (!pieces) return null
       for (const { path, fills } of pieces) {
-        placed.push({ path: placedPath(renderer, path, matrix), fills })
+        placed.push({ path: placedPath(renderer, path, leaf.matrix), fills, leaf })
         path.delete()
       }
     }
     const drawn = placed.filter(({ path }) => !path.isEmpty())
     const box = pathBounds(drawn.map(({ path }) => path))
-    const top = leaves.at(-1)?.node
-    if (!box || !top) return null
-    const networks = drawn.map(({ path, fills }) => ({
-      fills,
+    const topLeaf = leaves.at(-1)
+    if (!box || !topLeaf) return null
+    const top = topLeaf.node
+    const networks = drawn.map(({ path, fills, leaf }) => ({
+      fills: fillsOnVector(graph, fills, leaf, box),
       network: pathToNetwork(renderer, path, box)
     }))
     const filled = networks.filter(({ network }) => network.regions.length > 0)
     const alike = filled.every(({ fills }) => isEqual(fills, filled[0].fills))
+    const vectorFills =
+      (alike ? filled.at(0)?.fills : undefined) ?? fillsOnVector(graph, top.fills, topLeaf, box)
     return {
       name: leaves.length === 1 ? top.name : 'Vector',
       ...box,
-      fills: copyFills((alike ? filled.at(0)?.fills : undefined) ?? top.fills),
+      fills: copyFills(vectorFills),
       vectorNetwork: mergeVectorNetworks(
         networks.map(({ fills, network }) => (alike ? network : withRegionFills(network, fills)))
       ),
@@ -128,6 +134,61 @@ export function flattenNodesToVectorProps(
   } finally {
     for (const { path } of placed) path.delete()
   }
+}
+
+const UNIT_MAP_TOLERANCE = 1e-9
+
+function isIdentityMap(map: Mat3): boolean {
+  return Matrix.identity().every(
+    (value, index) => Math.abs(map[index] - value) < UNIT_MAP_TOLERANCE
+  )
+}
+
+/**
+ * `leaf`'s `fills` rewritten to draw on the flattened vector, whose box is `box`, exactly where
+ * they drew on the leaf: gradients and images are placed in their layer's box, which the vector's
+ * outgrows. A tile keeps its scale, as a tile paint has no origin to move.
+ */
+function fillsOnVector(graph: SceneGraph, fills: Fill[], leaf: FlattenLeaf, box: Rect): Fill[] {
+  const { node, matrix } = leaf
+  const parentToNode = Matrix.invert(matrix)
+  if (!parentToNode || !(node.width > 0 && node.height > 0)) return fills
+  const vectorToNode = Matrix.multiply(parentToNode, Matrix.translated(box.x, box.y))
+  const vectorUnitToNodeUnit = Matrix.multiply(
+    Matrix.scaled(1 / node.width, 1 / node.height),
+    vectorToNode,
+    Matrix.scaled(box.width, box.height)
+  )
+  if (isIdentityMap(vectorUnitToNodeUnit)) return fills
+  return fills.map((fill) => {
+    if (isGradientFill(fill.type) && fill.gradientTransform) {
+      return {
+        ...fill,
+        gradientTransform: Matrix.toAffine(
+          Matrix.multiply(Matrix.fromAffine(fill.gradientTransform), vectorUnitToNodeUnit)
+        )
+      }
+    }
+    if (fill.type === 'IMAGE' && fill.imageScaleMode !== 'TILE') {
+      return imageFillOnVector(graph, fill, node, box, vectorToNode)
+    }
+    return fill
+  })
+}
+
+function imageFillOnVector(
+  graph: SceneGraph,
+  fill: Fill,
+  node: SceneNode,
+  box: Rect,
+  vectorToNode: Mat3
+): Fill {
+  const bytes = fill.imageHash ? graph.images.get(fill.imageHash) : undefined
+  const size = bytes ? imageSize(bytes) : null
+  const imageTransform =
+    size && imageTransformOnLayer(fill, node, box, vectorToNode, size.width, size.height)
+  if (!imageTransform) return fill
+  return { ...fill, imageScaleMode: 'CROP', imageTransform, imageRotation: 0 }
 }
 
 /** `network` with every region filled with `fills`. */
