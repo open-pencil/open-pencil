@@ -532,7 +532,10 @@ export function renderShape(
   graph: SceneGraph
 ): void {
   const effects = shapeEffects(node)
-  if (r.viewportImageRendering || effects.length === 0) {
+  // A layer drawn as a timeline animates it is a copy with other fields at each moment, which a
+  // picture recorded for the layer would not show.
+  const standIn = graph.getNode(node.id) !== node
+  if (r.viewportImageRendering || effects.length === 0 || standIn) {
     r.renderShapeUncached(canvas, node, graph)
     return
   }
