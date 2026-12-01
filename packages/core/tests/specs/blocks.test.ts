@@ -34,7 +34,8 @@ function prose(graph: SceneGraph, node: SceneNode, index: number) {
 /** The spec's Markdown once `edit` is drawn, and the kind of each block. */
 async function applied(graph: SceneGraph, node: SceneNode, edit: SpecBlockEdit | null) {
   if (!edit) throw new Error('Expected an edit')
-  await replaceSpecBlocks(graph, node.id, edit.index, edit.count, edit.blocks)
+  const replaced = node.childIds.slice(edit.index, edit.index + edit.count)
+  await replaceSpecBlocks(graph, node.id, replaced, edit.blocks)
   return {
     markdown: await readSpecMarkdown(graph, node),
     kinds: graph.getChildren(node.id).map((layer) => readSpecBlock(layer)?.kind),
@@ -87,6 +88,26 @@ describe('Enter in a spec block', () => {
     const result = await applied(graph, node, await splitSpecBlock(prose(graph, node, 0), 8))
     expect(result.kinds).toEqual(['list', 'paragraph'])
     expect(result.markdown).toBe('- one\n- two\n')
+  })
+
+  test('on an empty to-do leaves the list, its box with it', async () => {
+    const { graph, node } = await spec('- [ ] one\n')
+    const list = graph.getChildren(node.id)[0]
+    graph.updateNode(list.id, {
+      text: `${list.text}\n⬜ `,
+      textParagraphs: [...list.textParagraphs, list.textParagraphs[0]]
+    })
+    const caret = graph.getChildren(node.id)[0].text.length
+    const result = await applied(graph, node, await splitSpecBlock(prose(graph, node, 0), caret))
+    expect(result.kinds).toEqual(['list', 'paragraph'])
+    expect(result.markdown).toBe('- [ ] one\n')
+  })
+
+  test('on a code fence keeps the link definitions the paragraph carried', async () => {
+    const { graph, node } = await spec('[d]: /docs\n\nIntro\n\nSee [docs][d].\n')
+    type(graph, node, 0, '```')
+    const result = await applied(graph, node, await splitSpecBlock(prose(graph, node, 0), 3))
+    expect(result.markdown).toBe('[d]: /docs\n\n```\n\n```\n\nSee [docs][d].\n')
   })
 
   test('elsewhere in a list is the text editor’s', async () => {
@@ -160,4 +181,17 @@ describe('typed shorthand', () => {
     type(graph, node, 0, '#hash')
     expect(await shorthandSpecBlock(prose(graph, node, 0), 1)).toBeNull()
   })
+})
+
+test('blocks are replaced only while the layers they were computed against are in place', async () => {
+  const { graph, node } = await spec('One\n\nTwo\n')
+  const edit = await splitSpecBlock(prose(graph, node, 0), 3)
+  if (!edit) throw new Error('Expected an edit')
+  const replaced = node.childIds.slice(edit.index, edit.index + edit.count)
+  // A drawing before it puts another block first.
+  await renderSpecMarkdown(graph, node.id, 'Zero\n\nOne\n\nTwo\n')
+  graph.deleteNode(replaced[0])
+  expect(replaceSpecBlocks(graph, node.id, replaced, edit.blocks)).rejects.toThrow('changed')
+  await replaceSpecBlocks(graph, node.id, replaced, edit.blocks).catch(() => undefined)
+  expect(await readSpecMarkdown(graph, node)).toBe('Zero\n\nTwo\n')
 })

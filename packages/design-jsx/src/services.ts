@@ -47,8 +47,9 @@ export interface DesignJSXServices<Artwork> {
   /** The tight bounds of a vector network, its curves included, which size a `<Vector>`. */
   vectorBounds(network: VectorNetwork): Rect
   /**
-   * `<Text markdown>`: Markdown as a text's characters, ranges, and paragraphs over `base`. An
-   * engine without it renders everything else and refuses only `<Text markdown>`.
+   * `<Text markdown>`: reads the Markdown of every such text a render holds before it draws, for
+   * a reader that then gives each one's characters, ranges, and paragraphs over its own style.
+   * An engine without it renders everything else and refuses only `<Text markdown>`.
    */
   markdown?: MarkdownService
   /**
@@ -58,8 +59,11 @@ export interface DesignJSXServices<Artwork> {
   spec?(graph: SceneGraph, specId: string, markdown: string): Promise<void>
 }
 
-/** Markdown as a text's characters, ranges, and paragraphs, relative to its own style. */
-export type MarkdownService = (
+/** Reads Markdown sources, as an engine reads them asynchronously, for a reader of them. */
+export type MarkdownService = (sources: readonly string[]) => Promise<MarkdownReader>
+
+/** Markdown read beforehand as a text's characters, ranges, and paragraphs over `base`. */
+export type MarkdownReader = (
   source: string,
   base: Pick<SceneNode, 'fontSize' | 'fontWeight'>
 ) => Pick<SceneNode, 'text' | 'styleRuns' | 'textParagraphs'>

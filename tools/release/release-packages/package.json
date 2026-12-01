@@ -23,6 +23,7 @@
     "citty": "^0.2.2",
     "es-toolkit": "^1.52.0",
     "js-base64": "^3.9.3",
+    "mdast-util-from-markdown": "^2.0.3",
     "sigstore": "^5.0.0",
     "valibot": "^1.5.0"
   },

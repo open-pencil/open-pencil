@@ -6,7 +6,9 @@ import { recordEditAsync } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { replaceSpecBlocks } from '#core/specs'
 import {
+  isEmptyLine,
   joinSpecBlock,
+  lastLineStart,
   proseBlock,
   shorthandSpecBlock,
   splitSpecBlock,
@@ -52,6 +54,11 @@ function offsetInSpec(graph: SceneGraph, node: SceneNode, spec: SceneNode): Vect
  * of blocks is one undo step after the typing before it, its Markdown written by Comark.
  */
 export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEditing) {
+  /** The text being edited now, read afresh after an edit waited. */
+  function editingText(): string | null {
+    return ctx.state.editingTextId
+  }
+
   function editedBlock(): EditedBlock | null {
     const id = ctx.state.editingTextId
     const editor = ctx.getTextEditor()
@@ -94,23 +101,34 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     const graph = ctx.graph
     const { prose, spec } = edited
     const typed = prose.text.text
+    // The layers the edit is computed against, which it replaces only while they are in place.
+    const layers = [...spec.childIds]
     const edit = await compute
     const current = graph.getNode(prose.layer.id)
     if (!edit || ctx.graph !== graph || ctx.state.editingTextId !== prose.layer.id) return
     if (current?.text !== typed) return
     text.commitTextEdit()
-    await recordEditAsync(ctx, { label }, async () => {
-      await replaceSpecBlocks(graph, spec.id, edit.index, edit.count, edit.blocks)
-      ctx.runLayoutForNode(spec.id)
-    })
-    const focus = edit.focus
-    const layer = focus ? graph.getNode(spec.childIds[edit.index + focus.block] ?? '') : undefined
-    const typedInto = layer && specBlockText(graph, layer)
-    if (focus && typedInto) {
-      editAt(typedInto, focus.tail)
-    } else {
-      const before = neighbour(spec, edit.index, -1)
-      if (before) editAt(before, 0)
+    const replaced = layers.slice(edit.index, edit.index + edit.count)
+    let drawn: SceneNode[]
+    try {
+      drawn = await recordEditAsync(ctx, { label }, async () => {
+        const result = await replaceSpecBlocks(graph, spec.id, replaced, edit.blocks)
+        ctx.runLayoutForNode(spec.id)
+        return result
+      })
+    } catch {
+      // The spec changed while Comark wrote the blocks: the edit undid itself, the typing stays.
+      ctx.requestRender()
+      return
+    }
+    // Typing goes on in the blocks unless another text was started meanwhile.
+    if (!editingText()) {
+      const layer = edit.focus ? drawn[edit.focus.block] : undefined
+      const typedInto = layer && specBlockText(graph, layer)
+      const index = spec.childIds.indexOf(drawn[0]?.id ?? '')
+      const before = index === -1 ? undefined : neighbour(spec, index, -1)
+      if (edit.focus && typedInto) editAt(typedInto, edit.focus.tail)
+      else if (before) editAt(before, 0)
     }
     ctx.requestRender()
   }
@@ -126,8 +144,7 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     const { prose, caret } = edited
     if (prose.block.kind === 'list' || prose.block.kind === 'quote') {
       const value = prose.text.text
-      const lastLine = value.lastIndexOf('\n') + 1
-      if (caret !== value.length || value.slice(lastLine) !== '') return null
+      if (caret !== value.length || !isEmptyLine(value.slice(lastLineStart(value)))) return null
     }
     return apply('Split block', edited, splitSpecBlock(prose, caret))
   }
@@ -163,18 +180,20 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     if (!edited) return false
     const { prose, caret, editor, spec } = edited
     const length = prose.text.text.length
-    const leaves: Record<SpecBlockDirection, () => boolean> = {
-      up: () => editor.caretOnEdgeLine('first'),
-      down: () => editor.caretOnEdgeLine('last'),
-      left: () => caret === 0,
-      right: () => caret === length
-    }
-    if (!leaves[direction]()) return false
-    const backward = direction === 'up' || direction === 'left'
+    // In right-to-left text, the left arrow goes on to later characters, as the editor moves it.
+    const rtl = editor.state?.textDirection === 'RTL'
+    const backward =
+      direction === 'up' || (direction === 'left' ? !rtl : direction === 'right' && rtl)
+    const leaves =
+      direction === 'up' || direction === 'down'
+        ? editor.caretOnEdgeLine(backward ? 'first' : 'last')
+        : caret === (backward ? 0 : length)
+    if (!leaves) return false
     const target = neighbour(spec, prose.index, backward ? -1 : 1)
     if (!target) return false
     if (direction === 'left' || direction === 'right') {
-      editAt(target, direction === 'left' ? 0 : target.text.length)
+      // Into the end of the block before, or the start of the block after.
+      editAt(target, backward ? 0 : target.text.length)
       return true
     }
     // Up and down keep the caret's place across, as they do between lines.

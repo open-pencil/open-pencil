@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import * as v from 'valibot'
 
 import { OPEN_PENCIL_PLUGIN_ID } from '@open-pencil/scene-graph/plugin-data'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { joinSpecBlocks, specBlockSchema } from '@open-pencil/scene-graph/specs'
 
 import { toolDriver } from './tool-driver'
@@ -34,6 +35,21 @@ export function specDriver(page: () => Page) {
           store.clearSelection()
         },
         { markdown, x, y }
+      )
+    },
+
+    /** Probe: the page point of a spec block's first line, `x` units in from its left. */
+    blockPoint(specId: string, index: number, x = 40): Promise<Vector> {
+      return page().evaluate(
+        ({ specId, index, x }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          const block = store.graph.getChildren(specId).at(index)
+          if (!block) throw new Error(`Spec ${specId} has no block ${index}`)
+          const at = store.graph.getAbsolutePosition(block.id)
+          return { x: at.x + x, y: at.y + 12 }
+        },
+        { specId, index, x }
       )
     },
 

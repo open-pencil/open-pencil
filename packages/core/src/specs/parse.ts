@@ -1,4 +1,4 @@
-import type { ComarkPlugin, ElementNode, MarkdownExitPlugin, Node } from 'comark/core'
+import type { ComarkPlugin, ElementNode, MarkdownExitPlugin } from 'comark/core'
 import { createMarkdownParser } from 'comark/core'
 import attributes from 'comark/plugins/attributes'
 import components from 'comark/plugins/components'
@@ -6,6 +6,8 @@ import taskList from 'comark/plugins/task-list'
 import { renderMarkdown } from 'comark/render'
 
 import type { SpecBlock, SpecBlockKind } from '@open-pencil/scene-graph/specs'
+
+import { isMarkdownElement, markdownChildren } from '#core/text/markdown/tree'
 
 /** The component name an `::instance` block is written with. */
 export const SPEC_INSTANCE_COMPONENT = 'instance'
@@ -39,22 +41,13 @@ const BLOCK_KINDS: Readonly<Record<string, SpecBlockKind>> = {
   [SPEC_INSTANCE_COMPONENT]: 'instance'
 }
 
-export function isElement(node: Node | undefined): node is ElementNode {
-  return Array.isArray(node)
-}
-
-/** An element's children, after its tag and attributes. */
-export function childrenOf(node: ElementNode): Node[] {
-  const [, , ...children] = node
-  return children
-}
-
-/** A block's kind from Comark's tree of it: raw for Markdown it has no block of its own for. */
 export function specBlockKind(node: ElementNode | null): SpecBlockKind {
   if (!node) return 'raw'
   const kind = BLOCK_KINDS[node[0]] ?? 'raw'
   // A paragraph with an image keeps it only as Markdown, so it is kept as written.
-  const image = childrenOf(node).some((child) => isElement(child) && child[0] === 'img')
+  const image = markdownChildren(node).some(
+    (child) => isMarkdownElement(child) && child[0] === 'img'
+  )
   return kind === 'paragraph' && image ? 'raw' : kind
 }
 
@@ -108,7 +101,7 @@ async function parseBlock(source: string): Promise<ElementNode | null> {
       tokens = captured
     }
   })(source)
-  const element = parsed.nodes.find(isElement)
+  const element = parsed.nodes.find(isMarkdownElement)
   if (element) return element
   const opening = tokens.find((token) => token.level === 0 && token.nesting === 1 && token.tag)
   return opening ? [opening.tag, {}] : null
@@ -143,7 +136,7 @@ export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock
   // own, stays with it; Markdown of no block at all stays as one block of its own.
   if (starts.length > 0) starts[0] = 0
   else if (markdown.trim()) starts.push(0)
-  const nodes = parsed.nodes.filter(isElement)
+  const nodes = parsed.nodes.filter(isMarkdownElement)
   const sources = starts.map((from, order) =>
     blockLines(lines.slice(from, starts[order + 1] ?? lines.length))
   )

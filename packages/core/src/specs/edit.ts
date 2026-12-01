@@ -10,6 +10,7 @@ import {
   trimParagraphStyles
 } from '@open-pencil/scene-graph/text'
 
+import { TASK_OPEN } from '#core/text/markdown/read'
 import { adjustRunsForDelete } from '#core/text/style-runs'
 
 import { SPEC_PROSE_KINDS } from './blocks'
@@ -111,6 +112,17 @@ async function written(
 
 const EMPTY_PARAGRAPH: ElementNode = ['p', {}]
 
+/** Whether a line of a list or quote holds nothing: no words, or only an open task's box. */
+export function isEmptyLine(line: string): boolean {
+  const words = line.trim()
+  return words === '' || words === TASK_OPEN
+}
+
+/** The last line of a text, from the character after its last line break. */
+export function lastLineStart(text: string): number {
+  return text.lastIndexOf('\n') + 1
+}
+
 /**
  * Enter at `caret` in a prose block, with nothing selected. A paragraph or heading splits there,
  * the part after a heading a paragraph; a paragraph holding only a code fence, such as
@@ -124,15 +136,16 @@ export async function splitSpecBlock(
 ): Promise<SpecBlockEdit | null> {
   const { block, text, index } = prose
   const length = text.text.length
+  const definitions = await blockDefinitions(block.source)
   if (block.kind === 'paragraph' && !text.text.includes('\n')) {
     const fence = await parseSpecBlock(text.text)
     if (fence.kind === 'code' && fence.node) {
-      return { index, count: 1, blocks: [await written(fence.node)], focus: { block: 0, tail: 0 } }
+      const code = await written(fence.node, definitions)
+      return { index, count: 1, blocks: [code], focus: { block: 0, tail: 0 } }
     }
   }
   const original = await recordedBlockTree(block)
   if (!original) return null
-  const definitions = await blockDefinitions(block.source)
   if (block.kind === 'paragraph' || block.kind === 'heading') {
     const after = sliceText(text, caret, length)
     const blocks = [
@@ -145,9 +158,9 @@ export async function splitSpecBlock(
     ]
     return { index, count: 1, blocks, focus: { block: 1, tail: after.text.length } }
   }
-  // An empty last line of a list or quote leaves it.
-  const lastLine = text.text.lastIndexOf('\n') + 1
-  if (caret !== length || text.text.slice(lastLine) !== '') return null
+  // An empty last line of a list or quote leaves it, an open task's box going with it.
+  const lastLine = lastLineStart(text.text)
+  if (caret !== length || !isEmptyLine(text.text.slice(lastLine))) return null
   const paragraph = await written(EMPTY_PARAGRAPH, { after: definitions.after })
   if (lastLine === 0) return { index, count: 1, blocks: [paragraph], focus: { block: 0, tail: 0 } }
   const kept = await written(textBlock(sliceText(text, 0, lastLine - 1), original), {

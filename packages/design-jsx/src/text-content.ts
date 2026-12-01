@@ -18,7 +18,7 @@ import {
 import { minOf } from '@open-pencil/std/arrays'
 
 import { parseScriptInput } from './schema'
-import type { MarkdownService } from './services'
+import type { MarkdownReader } from './services'
 import { isTreeNode, type TreeNode } from './tree'
 
 /** `<Span>`: characters of a text styled apart from the rest of it. */
@@ -206,7 +206,7 @@ export function textContentFields(
   props: Record<string, unknown>,
   overrides: Partial<SceneNode>,
   spanOverrides: SpanOverrides,
-  markdown?: MarkdownService
+  markdown?: MarkdownReader
 ): TextContentFields {
   if (props.markdown === true) return markdownContentFields(tree, props, overrides, markdown)
   if (!tree.children.some(isTextContent)) {
@@ -268,13 +268,23 @@ function markdownContentFields(
   tree: TreeNode,
   props: Record<string, unknown>,
   overrides: Partial<SceneNode>,
-  markdown: MarkdownService | undefined
+  markdown: MarkdownReader | undefined
 ): TextContentFields {
   if (tree.children.some(isTreeNode))
     throw new Error('<Text markdown> holds only its Markdown text, not <Span> or <Paragraph>')
   if (!markdown) throw new Error('<Text markdown> needs the renderer to read Markdown')
-  const childText = tree.children.filter((c): c is string => typeof c === 'string').join('')
-  const source = childText || (typeof props.text === 'string' ? props.text : '')
   const base = createDefaultNode(() => '', 'TEXT', overrides)
-  return markdown(withoutSharedIndent(source), base)
+  return markdown(markdownSource(tree, props), base)
+}
+
+/** The Markdown a `<Text markdown>` holds: its text children or its `text`, unindented. */
+function markdownSource(tree: TreeNode, props: Record<string, unknown>): string {
+  const childText = tree.children.filter((c): c is string => typeof c === 'string').join('')
+  return withoutSharedIndent(childText || (typeof props.text === 'string' ? props.text : ''))
+}
+
+/** The Markdown of every `<Text markdown>` in `tree`, which a render reads before it draws. */
+export function markdownSources(tree: TreeNode): string[] {
+  const own = tree.props.markdown === true ? [markdownSource(tree, tree.props)] : []
+  return [...own, ...tree.children.filter(isTreeNode).flatMap(markdownSources)]
 }

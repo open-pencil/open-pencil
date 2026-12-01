@@ -87,6 +87,14 @@ export function defineTool<P extends v.ObjectEntries, R>(
     input: v.StrictObjectSchema<P, undefined>
     inputExposure?: Partial<Record<keyof P & string, ToolExposure>>
     execution: ToolExecution & (R extends PromiseLike<unknown> ? { kind: 'async' } : unknown)
+    /**
+     * What a call reads asynchronously before it runs, so its `execute` stays synchronous, such
+     * as Markdown, which Comark reads; it runs before the fonts are collected.
+     */
+    prepare?: (
+      figma: FigmaAPI,
+      args: v.InferOutput<v.StrictObjectSchema<P, undefined>>
+    ) => Promise<void>
     /** The fonts a call's text edits need loaded first; text edits refuse unloaded fonts. */
     fonts?: (
       figma: FigmaAPI,
@@ -109,11 +117,12 @@ export function defineTool<P extends v.ObjectEntries, R>(
       return def.execution.mutation !== 'none'
     },
     async loadFonts(figma, args) {
-      if (!fonts) return
+      if (!fonts && !def.prepare) return
       // Wrong arguments are for `execute` to report.
       const parsed = v.safeParse(def.input, args)
       if (!parsed.success) return
-      for (const font of fonts(figma, parsed.output)) await figma.loadFontAsync(font)
+      await def.prepare?.(figma, parsed.output)
+      for (const font of fonts?.(figma, parsed.output) ?? []) await figma.loadFontAsync(font)
     },
     execute: (figma, args) => def.execute(figma, parseToolArgs(def.name, def.input, args))
   }

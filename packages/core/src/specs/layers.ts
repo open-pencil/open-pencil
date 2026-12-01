@@ -22,17 +22,18 @@ import {
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { renderTree } from '#core/design-jsx/renderer'
+import { codeText } from '#core/text/markdown/read'
+import { markdownChildren } from '#core/text/markdown/tree'
 
 import { proseFields, SPEC_PROSE_KINDS } from './blocks'
 import {
   blockDefinitions,
   blockMarkdown,
-  childrenOf,
   parseSpecBlocks,
   recordedBlockTree,
   type ParsedSpecBlock
 } from './parse'
-import { codeBlock, codeBlockText, textBlock } from './text'
+import { codeBlock, textBlock } from './text'
 
 const BLOCK_NAMES: Readonly<Record<SpecBlock['kind'], string>> = {
   heading: 'Heading',
@@ -124,7 +125,7 @@ function staticBlockLayer(
         width: innerWidth(spec),
         ...specCodeFrameFields()
       })
-      textLayer(graph, spec, frame.id, 'code', { text: codeBlockText(node) })
+      textLayer(graph, spec, frame.id, 'code', { text: codeText(node) })
       return frame
     }
     case 'rule':
@@ -234,7 +235,7 @@ export async function drawSpecBlocks(
 }
 
 /** The renders of each spec still running, so the next starts once the last has finished. */
-const rendering = new WeakMap<SceneGraph, Map<string, Promise<void>>>()
+const rendering = new WeakMap<SceneGraph, Map<string, Promise<unknown>>>()
 
 /**
  * Draws a spec's Markdown as its sublayers (`drawSpecBlocks`). Renders of one spec run one after
@@ -268,35 +269,38 @@ export function queueSpecBlocks(
 }
 
 /**
- * Replaces `count` of a spec's blocks from `index` with `blocks`, after any drawing of the spec
- * still running. A prose block takes over the text layer of a replaced block of its kind, so a
- * block split, joined, or turned into another keeps its layer where it can; the other blocks are
- * left as they are.
+ * Replaces the blocks the layers `replaced` draw, in a run of the spec, with `blocks`, after any
+ * drawing of the spec still running. A prose block takes over the text layer of a replaced block
+ * of its kind, so a block split, joined, or turned into another keeps its layer where it can; the
+ * other blocks are left as they are. Resolves to the layers drawn, in order, and refuses when the
+ * layers are no longer a run of the spec, as a drawing before it can leave them.
  */
 export function replaceSpecBlocks(
   graph: SceneGraph,
   specId: string,
-  index: number,
-  count: number,
+  replaced: readonly string[],
   blocks: readonly ParsedSpecBlock[]
-): Promise<void> {
+): Promise<SceneNode[]> {
   return queueDrawing(graph, specId, async () => {
     const spec = graph.getNode(specId)
-    if (spec?.type !== 'SPEC') return
-    const removed = compact(
-      spec.childIds.slice(index, index + count).map((id) => graph.getNode(id))
-    )
+    if (spec?.type !== 'SPEC') throw new Error('The spec is gone')
+    const index = spec.childIds.indexOf(replaced[0] ?? '')
+    const run = spec.childIds.slice(index, index + replaced.length)
+    if (index === -1 || !isEqual(run, replaced))
+      throw new Error('The spec changed before its blocks were replaced')
+    const removed = compact(run.map((id) => graph.getNode(id)))
     const drawn: SceneNode[] = []
     for (const block of blocks)
       drawn.push(takeOver(graph, removed, block) ?? (await createBlockLayer(graph, spec, block)))
     for (const layer of removed) graph.deleteNode(layer.id)
     for (const [offset, layer] of drawn.entries())
       graph.insertChildAt(layer.id, spec.id, index + offset)
+    return drawn
   })
 }
 
 /** Runs `draw` once the drawing of the same spec still running has finished. */
-function queueDrawing(graph: SceneGraph, specId: string, draw: () => Promise<void>): Promise<void> {
+function queueDrawing<T>(graph: SceneGraph, specId: string, draw: () => Promise<T>): Promise<T> {
   let renders = rendering.get(graph)
   if (!renders) {
     renders = new Map()
@@ -363,7 +367,7 @@ function editedInstance(
   const attributes = instanceAttributes(graph, layer, written)
   if (!attributes || isEqual(attributes, written)) return null
   // Comark writes each as the attribute syntax fits it: inline, or a YAML block of props.
-  return [node[0], attributes, ...childrenOf(node)]
+  return [node[0], attributes, ...markdownChildren(node)]
 }
 
 function drawsAs(text: SceneNode, fields: Partial<SceneNode>): boolean {
@@ -384,7 +388,7 @@ function editedTree(
   const text = typedText(graph, layer)
   if (!text) return null
   if (block.kind === 'code') {
-    return text.text === codeBlockText(node) ? null : codeBlock(text.text, node)
+    return text.text === codeText(node) ? null : codeBlock(text.text, node)
   }
   if (!SPEC_PROSE_KINDS.has(block.kind) || drawsAs(text, proseFields(node))) return null
   return textBlock(text, node)
