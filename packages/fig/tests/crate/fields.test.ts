@@ -74,6 +74,31 @@ function documentOf(records: NodeChange[]) {
   return { componentOf, instancesOf, addOverride, nested }
 }
 
+/**
+ * A freeform component placed on a page, its first three sized layers, and its instance there
+ * with the saved layout of its layers dropped, so the instance's constraints place them.
+ */
+function placedFreeformComponent(records: NodeChange[]) {
+  const { componentOf, instancesOf } = documentOf(records)
+  const parentOf = (record: NodeChange) =>
+    record.parentIndex?.guid && guidToString(record.parentIndex.guid)
+  for (const component of records) {
+    const { guid, size, stackMode } = component
+    if (component.type !== 'SYMBOL' || !guid || !size || (stackMode && stackMode !== 'NONE')) {
+      continue
+    }
+    const id = guidToString(guid)
+    const layers = records.filter((record) => parentOf(record) === id && record.size)
+    const instance = instancesOf(component).find((candidate) => !componentOf(candidate))
+    if (layers.length < 3 || !instance) {
+      continue
+    }
+    instance.derivedSymbolData = undefined
+    return { size, layers: layers.slice(0, 3), instance }
+  }
+  throw new Error('gold-preview.fig places no freeform component with three layers')
+}
+
 /** The definition a layer's field binds through its parameter map. */
 function boundDefinition(record: NodeChange, field: string): GUID | undefined {
   const entry = record.parameterConsumptionMap?.entries?.find(
@@ -89,6 +114,37 @@ describe('field values from the Rust reader', () => {
       expectSameFields(await readFieldsWithBoth(readFixtureBytes(name)))
     })
   }
+
+  test("keep a locked aspect ratio when an instance's size moves its layers", async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { size, layers, instance } = placedFreeformComponent(records)
+      const [wide, tall, stretched] = layers
+      Object.assign(wide, {
+        horizontalConstraint: 'STRETCH',
+        verticalConstraint: 'CENTER',
+        targetAspectRatio: { value: { x: 3, y: 2 } }
+      })
+      Object.assign(tall, {
+        horizontalConstraint: 'MAX',
+        verticalConstraint: 'SCALE',
+        targetAspectRatio: { value: { x: 1, y: 2 } }
+      })
+      Object.assign(stretched, { horizontalConstraint: 'STRETCH', verticalConstraint: 'STRETCH' })
+      instance.size = { x: size.x + 41.5, y: size.y + 17.25 }
+    })
+    expectSameFields(pages)
+  })
+
+  test('turn a layer over when an instance squeezes Left & right past zero', async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { layers, instance } = placedFreeformComponent(records)
+      for (const layer of layers) {
+        Object.assign(layer, { horizontalConstraint: 'STRETCH', verticalConstraint: 'STRETCH' })
+      }
+      instance.size = { x: 1, y: 1 }
+    })
+    expectSameFields(pages)
+  })
 
   test("take an outer instance's assignment over an inner instance's explicit value", async () => {
     const pages = await fieldsAfter('gold-preview.fig', (records) => {
