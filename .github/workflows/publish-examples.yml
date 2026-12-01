@@ -42,9 +42,10 @@ jobs:
         with:
           persist-credentials: false
 
+      # Only Core and what it depends on: the tools read Cloud's client and contract from source.
       - uses: ./.github/actions/setup/workspace
         with:
-          packages: 'true'
+          packages: '@open-pencil/core'
 
       # The tour is the editor's demo document, whose shader fills draw in a headless Chromium.
       - uses: ./.github/actions/setup/playwright

@@ -63,6 +63,32 @@ export function orderPackagesByDependencies(packages: WorkspacePackage[]): Works
 }
 
 /**
+ * The packages named and every workspace package they need built before them, in the given order;
+ * a name that is not a workspace package is an error, so a typo does not build nothing.
+ */
+export function packagesWithDependencies(
+  packages: WorkspacePackage[],
+  names: readonly string[]
+): WorkspacePackage[] {
+  const packageByName = new Map(packages.map((pkg) => [pkg.manifest.name, pkg]))
+  const needed = new Set<string>()
+  const pending = [...names]
+  for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+    if (needed.has(name)) continue
+    const pkg = packageByName.get(name)
+    if (!pkg) {
+      if (names.includes(name)) throw new Error(`No public workspace package is named ${name}`)
+      continue
+    }
+    needed.add(name)
+    for (const field of DEPENDENCY_FIELDS) {
+      for (const dependency of Object.keys(pkg.manifest[field] ?? {})) pending.push(dependency)
+    }
+  }
+  return packages.filter((pkg) => needed.has(pkg.manifest.name))
+}
+
+/**
  * Packages grouped into levels: each level depends only on earlier ones, so a level's packages
  * can build at the same time.
  */
