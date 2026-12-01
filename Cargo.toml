@@ -21,6 +21,12 @@ repository = "https://github.com/open-pencil/open-pencil"
 homepage = "https://openpencil.dev"
 publish = false
 
+# The workspace's published crates, for the crates that depend on them; `cargo package` keeps the
+# version and drops the path.
+[workspace.dependencies]
+open-pencil-fig = { version = "0.2.0", path = "packages/fig/crate" }
+open-pencil-scene-graph = { version = "0.1.0", path = "packages/scene-graph/crate" }
+
 # Pedantic lints for crates that read untrusted input (casts that truncate, wrap, or lose a sign)
 # and a few that keep the code uniform. A crate opts in with `[lints] workspace = true`.
 [workspace.lints.clippy]
