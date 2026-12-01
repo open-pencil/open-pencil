@@ -110,3 +110,36 @@ test('a kept component keeps its own copy of a set that dropped the variant it u
   const placed = expectDefined(next.graph.getChildren(kept.id)[0])
   expect(next.graph.getNode(placed.componentId ?? '')?.name).toBe('Variant=outline')
 })
+
+test('a kept component draws the published set when the set drops a variant it does not use', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const set = graph.createNode('COMPONENT_SET', page, { name: 'Badge', componentKey: 'badge' })
+  const plain = graph.createNode('COMPONENT', set.id, {
+    name: 'Variant=default',
+    width: 10,
+    componentPropertyValues: { Variant: 'default' }
+  })
+  const outline = graph.createNode('COMPONENT', set.id, {
+    name: 'Variant=outline',
+    componentPropertyValues: { Variant: 'outline' }
+  })
+  const host = graph.createNode('COMPONENT', page, { name: 'Host', componentKey: 'host' })
+  graph.createInstance(plain.id, host.id)
+  const first = await publish(graph)
+  graph.deleteNode(outline.id)
+  graph.updateNode(plain.id, { width: 30 })
+
+  const next = await createSelectiveLibraryRevision({
+    previous: first,
+    sourceGraph: graph,
+    selectedAssetKeys: new Set(['badge']),
+    name: 'Design system'
+  })
+
+  expect(named(next.graph, 'Variant=default').map((node) => node.width)).toEqual([30])
+  expect(named(next.graph, 'Variant=outline')).toEqual([])
+  const kept = expectDefined(named(next.graph, 'Host')[0])
+  const placed = expectDefined(next.graph.getChildren(kept.id)[0])
+  expect(next.graph.getNode(placed.componentId ?? '')?.width).toBe(30)
+})

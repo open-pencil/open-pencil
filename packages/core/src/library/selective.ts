@@ -3,8 +3,11 @@ import { copyImages } from '@open-pencil/scene-graph/images'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
 import {
   copyVariableTables,
+  instanceSwapPropertyIds,
   layerDependencies,
+  type ReferenceResolvers,
   remapCopiedReferences,
+  resolvedReferences,
   variableDependencies
 } from '@open-pencil/scene-graph/transfer'
 
@@ -60,15 +63,46 @@ interface CopiedAssets {
 }
 
 /**
+ * The layers each tree under `roots` names: the components its instances draw, swap in, or offer
+ * through swap properties, and the layers its overrides and connectors point at.
+ */
+function namedLayers(graph: SceneGraph, roots: Iterable<SceneNode>): Map<string, Set<string>> {
+  const swapProperties = instanceSwapPropertyIds(graph.getAllNodes())
+  const named = new Map<string, Set<string>>()
+  for (const root of roots) {
+    const ids = new Set<string>()
+    const record = (id: string) => {
+      ids.add(id)
+      return id
+    }
+    const resolve: ReferenceResolvers = {
+      component: record,
+      layer: record,
+      endpoint: record,
+      variable: (id) => id
+    }
+    const visit = (node: SceneNode) => {
+      resolvedReferences(node, node, resolve, swapProperties)
+      for (const child of graph.getChildren(node.id)) visit(child)
+    }
+    visit(root)
+    named.set(root.id, ids)
+  }
+  return named
+}
+
+/**
  * The layers of `root`, a component or set of `source`, paired with those of `held`, the copy of
- * the same definition `target` already holds, by the library layer each draws. Undefined when a
- * component in it has no pair, such as a variant the held copy no longer has.
+ * the same definition `target` already holds, by the library layer each draws. Undefined when
+ * the held copy is another definition, or lacks a component of it that `used` names, such as a
+ * variant a kept asset draws; a component nothing uses may go, as an unused variant can.
  */
 function pairHeldDefinition(
   source: SceneGraph,
   root: SceneNode,
   target: SceneGraph,
-  held: SceneNode
+  held: SceneNode,
+  used: ReadonlySet<string>
 ): Map<string, string> | undefined {
   const byLayer = new Map<string, string>()
   const index = (node: SceneNode) => {
@@ -80,7 +114,7 @@ function pairHeldDefinition(
   const pair = (node: SceneNode): boolean => {
     const match = node.libraryLayerId ? byLayer.get(node.libraryLayerId) : undefined
     if (match) pairs.set(node.id, match)
-    else if (node.type === 'COMPONENT' || node.type === 'COMPONENT_SET') return false
+    else if (node === root || used.has(node.id)) return false
     return source.getChildren(node.id).every(pair)
   }
   return pair(root) ? pairs : undefined
@@ -88,9 +122,9 @@ function pairHeldDefinition(
 
 /**
  * Copies `assets` of `source` into `target`, with the components and styles they use, and the
- * images those paint with. A component they use that `heldComponents` already has, as a published asset
- * brought it, is drawn from there rather than copied again: a revision holds one definition of
- * each component, so a kept asset draws the version published beside it. Variables are only
+ * images those paint with. A component they use that `heldComponents` already has, as a published
+ * asset brought it, is drawn from there rather than copied again: a revision holds one definition
+ * of each component, so a kept asset draws the version published beside it. Variables are only
  * gathered: which revision each collection comes from is decided once every asset is in.
  */
 function copyAssets(
@@ -110,11 +144,16 @@ function copyAssets(
       libraryDependencyRoots(source, asset).map((root) => [root.id, root] as const)
     )
   )
+  // What a tree names from inside itself is drawn by the held copy's own layers instead.
+  const named = namedLayers(source.graph, roots.values())
+  const usedOutside = (rootId: string) =>
+    new Set([...named].flatMap(([id, ids]) => (id === rootId ? [] : [...ids])))
   for (const root of roots.values()) {
     const key = libraryDefinitionSource(source, root.id)?.identity.assetKey
     const heldId = key && !assetIds.has(root.id) ? heldComponents.get(key) : undefined
     const heldRoot = heldId ? target.getNode(heldId) : undefined
-    const paired = heldRoot && pairHeldDefinition(source.graph, root, target, heldRoot)
+    const paired =
+      heldRoot && pairHeldDefinition(source.graph, root, target, heldRoot, usedOutside(root.id))
     if (paired) {
       for (const [id, heldLayer] of paired) aliases.set(id, heldLayer)
       continue
