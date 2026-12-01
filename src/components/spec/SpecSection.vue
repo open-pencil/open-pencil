@@ -15,7 +15,7 @@ import { errorMessage } from '@open-pencil/std/errors'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import LinkField from '@/components/properties/typography/LinkField.vue'
+import LinkField from '@/components/links/LinkField.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
 import { AppDialogCancel, AppFormDialog } from '@/components/ui/dialog'
