@@ -3,6 +3,7 @@ import { isEmptyBoolean, layoutSizing } from '@open-pencil/scene-graph/layout'
 import { resolveNodeLayoutDirection } from '@open-pencil/scene-graph/text/direction'
 import type { LayoutNode } from '@open-pencil/taffy'
 
+import { holdFillMinimum } from './axis-sizing'
 import { configureAbsoluteChild, createLayoutNode, mapGridTrack, setLayoutPadding } from './node'
 
 function configureAsGrid(
@@ -45,6 +46,8 @@ export function createGridChildNode(graph: SceneGraph, child: SceneNode): Layout
     else item.style.width = child.width
     if (layoutSizing(graph, child, 'VERTICAL') === 'FILL') item.style.alignSelf = 'stretch'
     else item.style.height = child.height
+    const parent = child.parentId ? graph.getNode(child.parentId) : undefined
+    if (parent) holdFillMinimum(item, child, parent)
   }
   return item
 }
