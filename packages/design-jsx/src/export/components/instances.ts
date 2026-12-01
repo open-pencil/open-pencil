@@ -1,5 +1,5 @@
 import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '#design-jsx/definitions'
-import { designJSXHelpers } from '#design-jsx/helpers'
+import { designJSXHelpers } from '#design-jsx/helpers/index'
 import { countBy, isEmptyObject, isEqual } from 'es-toolkit'
 
 import { es } from '@open-pencil/emit'
