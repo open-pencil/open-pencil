@@ -141,6 +141,24 @@ export function createShaderFrames(
   }
 
   /**
+   * Whether `node`, a new layer, shows a Shader effect frame it shares with a layer whose content
+   * changed since drawing it, as a copy made before its original redrew does; that frame shows the
+   * original's old content.
+   */
+  function copiesStaleFrame(node: SceneNode): boolean {
+    const images = new Set(
+      shownShaders(node).flatMap(({ shader, input }) => (input ? [shader.image] : []))
+    )
+    if (images.size === 0) return false
+    for (const other of ctx.graph.getAllNodes()) {
+      if (other.id === node.id) continue
+      for (const shown of shownShaders(other))
+        if (shown.input && images.has(shown.shader.image) && !isCurrent(shown, other)) return true
+    }
+    return false
+  }
+
+  /**
    * Marks what `id` and every layer around it with a Shader effect draw as changed. The walk visits
    * at most as many layers as the graph holds, as `closest` does, so a parent cycle cannot hang it.
    */
@@ -295,6 +313,7 @@ export function createShaderFrames(
 
   ctx.onEditorEvent('node:created', (node) => {
     if (readShaderPaints(node).length > 0) schedule(node.id)
+    if (copiesStaleFrame(node)) versions.set(node.id, (versions.get(node.id) ?? 0) + 1)
     changedWithin(node.parentId)
   })
   ctx.onEditorEvent('node:updated', (id, changes) => {

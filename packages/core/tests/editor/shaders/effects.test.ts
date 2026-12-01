@@ -123,6 +123,19 @@ describe('shader effects', () => {
     expect(read().effects).toEqual([SHADOW])
   })
 
+  test('a selected layer whose Shader effect is in another row keeps its one Shader effect', () => {
+    const { editor, id, read } = setup()
+    const other = editor.graph.createNode('RECTANGLE', expectDefined(read().parentId), {
+      effects: [SHADOW, SHADOW]
+    })
+    editor.setShaderEffect([other.id], 1, WAVE)
+    editor.setShaderEffect([id, other.id], 0, TWIRL)
+
+    expect(read().effects[0].type).toBe('SHADER')
+    const effects = expectDefined(editor.graph.getNode(other.id)).effects
+    expect(effects.map((effect) => effect.type)).toEqual(['DROP_SHADOW', 'SHADER'])
+  })
+
   test('takes in the layer upright, opaque, without its shadow, at the frame’s size', async () => {
     const { editor, id, drawn } = setup()
     editor.setShaderEffect([id], 0, WAVE)
@@ -188,6 +201,28 @@ describe('shader effects', () => {
     expect(editor.graph.images.has(own)).toBe(true)
     expect(read().effects[0].shader?.image).toBe(image)
     expect(shaderOfEffect(read(), read().effects[0])).not.toBeNull()
+  })
+
+  test('a copy made before its edited original redraws draws a frame of its own', async () => {
+    const { editor, id, read, drawn } = setup()
+    editor.setShaderEffect([id], 0, WAVE)
+    await editor.settleShaderFrames()
+    const GREEN: Fill = { ...RED, color: { r: 0, g: 1, b: 0, a: 1 } }
+    editor.graph.updateNode(id, { fills: [GREEN] })
+    const original = read()
+    const copy = editor.graph.createNode('FRAME', expectDefined(original.parentId), {
+      width: original.width,
+      height: original.height,
+      fills: [GREEN],
+      effects: copyEffects(original.effects),
+      pluginData: structuredClone(original.pluginData)
+    })
+    await editor.settleShaderFrames()
+
+    expect(drawn).toHaveLength(3)
+    const copied = expectDefined(editor.graph.getNode(copy.id))
+    expect(copied.effects[0].shader?.image).not.toBe(read().effects[0].shader?.image)
+    expect(pixelAt(expectDefined(drawn[2].input, 'input'), 0, 0)).toEqual([0, 255, 0, 255])
   })
 
   test('the input leaves out the Shader effect itself', () => {

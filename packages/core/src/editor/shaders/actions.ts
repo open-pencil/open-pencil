@@ -4,6 +4,7 @@ import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
 import {
   createShaderEffect,
   createShaderPaint,
+  isFigmaShaderEffect,
   shaderOfEffect,
   shaderOfPaint,
   withShaderPaints,
@@ -76,6 +77,11 @@ export function createShaderActions(ctx: EditorContext, nodes: NodeActions) {
     const node = ctx.graph.getNode(nodeId)
     const previous = node?.effects.at(index)
     if (!node || !previous) return
+    // A layer holds one Shader effect; one that has it in another row keeps it there.
+    const elsewhere = node.effects.some(
+      (effect, at) => at !== index && effect.type === 'SHADER' && !isFigmaShaderEffect(effect)
+    )
+    if (elsewhere) return
     const existing = shaderOfEffect(node, previous)
     const { effect, shader } = existing
       ? { effect: previous, shader: { image: existing.image, preset: structuredClone(preset) } }
@@ -108,8 +114,9 @@ export function createShaderActions(ctx: EditorContext, nodes: NodeActions) {
 
   /**
    * Makes effect `index` on each of `nodeIds` draw its layer through `preset`, as one undo step: a
-   * Shader effect keeps its image and takes the new preset, any other effect becomes a new one.
-   * Frames are drawn once the edit settles.
+   * Shader effect keeps its image and takes the new preset, any other effect becomes a new one. A
+   * layer whose Shader effect is in another row is left as it is. Frames are drawn once the edit
+   * settles.
    */
   function setShaderEffect(nodeIds: readonly string[], index: number, preset: ShaderPreset): void {
     ctx.undo.beginBatch('Set shader effect')
