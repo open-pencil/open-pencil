@@ -30,6 +30,12 @@ export interface HTMLEngineLayoutOptions {
   modes?: readonly Record<string, string>[]
 }
 
+/** What a synchronous layout takes: it fetches nothing, so every request the document makes fails. */
+export type HTMLEngineSyncLayoutOptions = Omit<
+  HTMLEngineLayoutOptions,
+  'fetch' | 'requestTimeoutMs'
+>
+
 /** A capture, with one per further mode the layout was asked for. */
 export type HTMLEngineLayout = HTMLEngineCapture & { modes: HTMLEngineCapture[] }
 
@@ -119,6 +125,8 @@ export class HTMLEngine {
   readonly #encoder = new TextEncoder()
   readonly #decoder = new TextDecoder()
   #layouts = createMutex()
+  /** Whether a layout is waiting for its requests, holding the one document the module has open. */
+  #pending = false
 
   private constructor(exports: EngineExports) {
     this.#exports = exports
@@ -224,7 +232,7 @@ export class HTMLEngine {
     return size ? [[url, resource.url], `raster ${size[0]}x${size[1]}`] : null
   }
 
-  async #layout(html: string, options: HTMLEngineLayoutOptions): Promise<HTMLEngineLayout> {
+  #open(html: string, options: HTMLEngineSyncLayoutOptions): void {
     checkViewport(options.viewport)
     const { width, height } = options.viewport
     this.#withText(html, (htmlPointer, htmlLength) =>
@@ -233,14 +241,9 @@ export class HTMLEngine {
       )
     )
     if (options.rootAttributes) this.#restyle(options.rootAttributes)
-    // Answers can ask for more, such as a stylesheet's fonts, so pump until nothing is waiting.
-    const rasters = new Map<string, string>()
-    for (let requests = this.#pump(); requests.length > 0; requests = this.#pump()) {
-      const answers = await Promise.all(requests.map(([id, url]) => this.#answer(id, url, options)))
-      for (const [urls, kind] of answers.filter((answer) => answer !== null)) {
-        for (const key of urls) rasters.set(key, kind)
-      }
-    }
+  }
+
+  #captureModes(options: HTMLEngineSyncLayoutOptions, rasters: ReadonlyMap<string, string>) {
     const capture = this.#capture(options)
     restoreImageKinds(capture, rasters, options.baseURL)
     const modes = (options.modes ?? []).map((attributes) => {
@@ -248,6 +251,26 @@ export class HTMLEngine {
       return this.#capture(options)
     })
     return { ...capture, modes }
+  }
+
+  async #layout(html: string, options: HTMLEngineLayoutOptions): Promise<HTMLEngineLayout> {
+    this.#open(html, options)
+    this.#pending = true
+    try {
+      // Answers can ask for more, such as a stylesheet's fonts, so pump until nothing is waiting.
+      const rasters = new Map<string, string>()
+      for (let requests = this.#pump(); requests.length > 0; requests = this.#pump()) {
+        const answers = await Promise.all(
+          requests.map(([id, url]) => this.#answer(id, url, options))
+        )
+        for (const [urls, kind] of answers.filter((answer) => answer !== null)) {
+          for (const key of urls) rasters.set(key, kind)
+        }
+      }
+      return this.#captureModes(options, rasters)
+    } finally {
+      this.#pending = false
+    }
   }
 
   /** Gives the root element exactly these attributes and restyles the document. */
@@ -264,6 +287,21 @@ export class HTMLEngine {
     )
     if (!parsed.success) throw new Error('The HTML engine captured a document in an unknown shape')
     return parsed.output
+  }
+
+  /**
+   * Lays the document out at once, failing every resource it asks for, as a stylesheet's
+   * `@import` or a font, and captures it. The module holds one open document, which a layout
+   * waiting for its requests is still reading, so this throws while one is; a caller that needs
+   * both keeps an engine of its own for this (`createHTMLEngine`).
+   */
+  layoutSync(html: string, options: HTMLEngineSyncLayoutOptions): HTMLEngineLayout {
+    if (this.#pending) throw new Error('The HTML engine is laying out another document')
+    this.#open(html, options)
+    for (let requests = this.#pump(); requests.length > 0; requests = this.#pump()) {
+      for (const [id] of requests) this.#exports.fail(id)
+    }
+    return this.#captureModes(options, new Map())
   }
 
   /** Lays the document out once every resource it asks for is answered, and captures it. */
