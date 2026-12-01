@@ -93,7 +93,16 @@ describe('library styles and variables for pickers', () => {
 
     // Brought in again, the same copy comes back, so layers bound to it follow it again.
     const again = expectDefined(source.variables(['FLOAT'])[0])
+    // Reported before it is rewritten, so undo can put the deleted copy back.
+    const reported: string[] = []
+    const stop = graph.observeNodeChanges({
+      before: () => undefined,
+      created: () => undefined,
+      beforeRecord: (kind, recordId) => reported.push(`${kind}:${recordId}`)
+    })
     expect(source.importVariable(again.id)).toBe(id)
+    stop()
+    expect(reported).toContain(`variable:${id}`)
     expect(graph.getLiveVariables().map((variable) => variable.id)).toEqual([id])
     expect(source.variables(['FLOAT'])).toEqual([])
   })

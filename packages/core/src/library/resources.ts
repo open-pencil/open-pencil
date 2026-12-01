@@ -224,6 +224,7 @@ export function importLibraryResources(
   // Values name other variables and modes, so they are written once every copy exists.
   for (const [variable, copy] of imported) {
     const collection = graph.variableCollections.get(copy.collectionId)
+    graph.willChangeVariable(copy.id)
     Object.assign(copy, {
       ...structuredClone(variable),
       id: copy.id,
