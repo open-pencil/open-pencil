@@ -3,10 +3,12 @@
 //! which field or paint each record binds to which variable, and the value each takes in the
 //! modes its layer is in.
 
+mod apply;
 mod fields;
 mod passes;
 mod read;
 
-pub use fields::{Field, PaintList, Target};
+pub use apply::apply;
+pub use fields::{EffectProperty, Field, PaintList, Target};
 pub use passes::{BoundValue, LayerValues, bound_values};
 pub use read::{Binding, bindings};

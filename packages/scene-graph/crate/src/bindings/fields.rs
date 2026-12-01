@@ -42,6 +42,8 @@ pub enum Field {
     LetterSpacing,
     LineHeight,
     FontFamily,
+    /// A text style's weight, which its `FONT_STYLE` entry binds to a number variable.
+    FontWeight,
 }
 
 /// Each field with the `VariableField` a record binds it by.
@@ -103,6 +105,14 @@ impl Field {
         !matches!(self, Self::Text | Self::Visible | Self::FontFamily)
     }
 
+    /// A length a text style scales with the instance its text is in (`isTextStyleLength`).
+    pub fn is_text_style_length(self) -> bool {
+        matches!(
+            self,
+            Self::FontSize | Self::LineHeight | Self::LetterSpacing
+        )
+    }
+
     /// A text length, which a bound number sets in pixels (`TEXT_LENGTH_FIELDS`).
     pub fn is_text_length(self) -> bool {
         matches!(self, Self::LineHeight | Self::LetterSpacing)
@@ -117,11 +127,49 @@ pub enum PaintList {
     Strokes,
 }
 
-/// What a binding sets: a layer field, or the color of one of its paints.
+/// A property of an effect a variable binds: every shadow property, and a blur's radius.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EffectProperty {
+    Color,
+    Radius,
+    Spread,
+    OffsetX,
+    OffsetY,
+}
+
+impl EffectProperty {
+    pub const ALL: [Self; 5] = [
+        Self::Color,
+        Self::Radius,
+        Self::Spread,
+        Self::OffsetX,
+        Self::OffsetY,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Color => "color",
+            Self::Radius => "radius",
+            Self::Spread => "spread",
+            Self::OffsetX => "offsetX",
+            Self::OffsetY => "offsetY",
+        }
+    }
+}
+
+/// What a binding sets: a layer field, the color of one of its paints, or a property of one of
+/// its effects, by its index among the effects the scene graph models.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Target {
     Field(Field),
-    Paint { list: PaintList, index: usize },
+    Paint {
+        list: PaintList,
+        index: usize,
+    },
+    Effect {
+        index: usize,
+        property: EffectProperty,
+    },
 }
 
 impl Target {
@@ -139,6 +187,7 @@ impl Target {
                 };
                 format!("{list}/{index}/color")
             }
+            Self::Effect { index, property } => format!("effects/{index}/{}", property.name()),
         }
     }
 }

@@ -3,7 +3,7 @@
 
 use open_pencil_fig::model::{NodeChange, VariableData, VariableDataMapEntry};
 
-use super::fields::{Field, PaintList, Target};
+use super::fields::{EffectProperty, Field, PaintList, Target};
 use crate::variables::Id;
 use crate::variables::formula::MAX_FORMULA_DEPTH;
 
@@ -208,7 +208,92 @@ pub fn bindings(record: &NodeChange) -> Vec<Binding> {
             }
         }
     }
+    // Effects bind by their index among the effects the scene graph models; a shadow binds
+    // every property, any other effect its radius (`effectBindingsFromKiwi`).
+    let mut index = 0;
+    for effect in record.effects().into_iter().flatten() {
+        let ty = effect.r#type.as_ref().map(name_of).unwrap_or_default();
+        let shadow = matches!(ty.as_str(), "DROP_SHADOW" | "INNER_SHADOW");
+        let modeled = shadow
+            || matches!(
+                ty.as_str(),
+                "LAYER_BLUR" | "BACKGROUND_BLUR" | "FOREGROUND_BLUR" | "GLASS" | "NOISE" | "GRAIN"
+            );
+        if !modeled {
+            continue;
+        }
+        for property in EffectProperty::ALL {
+            if !shadow && property != EffectProperty::Radius {
+                continue;
+            }
+            let data = match property {
+                EffectProperty::Color => &effect.color_var,
+                EffectProperty::Radius => &effect.radius_var,
+                EffectProperty::Spread => &effect.spread_var,
+                EffectProperty::OffsetX => &effect.x_var,
+                EffectProperty::OffsetY => &effect.y_var,
+            };
+            let guid = data
+                .as_ref()
+                .and_then(|data| data.value.as_ref())
+                .and_then(|value| value.alias.as_ref())
+                .and_then(|alias| alias.guid.as_ref());
+            if let Some(guid) = guid {
+                let target = Target::Effect { index, property };
+                bindings.retain(|known| known.target != target);
+                bindings.push(Binding {
+                    target,
+                    variable: guid_id(guid),
+                    multiplier: 1.0,
+                });
+            }
+        }
+        index += 1;
+    }
     bindings
+}
+
+/// The text fields a text style's record binds: those a layer's table names, and its weight,
+/// which `FONT_STYLE` binds when it names a number variable (`textStyleBoundVariables`).
+pub fn text_style_bindings(style: &NodeChange) -> Vec<Binding> {
+    let mut found = bindings(style);
+    for entry in consumption_entries(style) {
+        let weight = entry
+            .variable_field
+            .as_ref()
+            .is_some_and(|field| name_of(field) == "FONT_STYLE")
+            && entry
+                .variable_data
+                .as_ref()
+                .and_then(|data| data.resolved_data_type.as_ref())
+                .is_some_and(|ty| name_of(ty) == "FLOAT");
+        let variable = entry
+            .variable_data
+            .as_deref()
+            .and_then(|data| linear(data, 0).ok().flatten())
+            .and_then(|linear| linear.reference.flatten());
+        if let (true, Some(variable)) = (weight, variable) {
+            found.retain(|known| known.target != Target::Field(Field::FontWeight));
+            found.push(Binding {
+                target: Target::Field(Field::FontWeight),
+                variable,
+                multiplier: 1.0,
+            });
+        }
+    }
+    found.retain(|binding| {
+        matches!(
+            binding.target,
+            Target::Field(
+                Field::FontFamily
+                    | Field::FontWeight
+                    | Field::FontSize
+                    | Field::LineHeight
+                    | Field::LetterSpacing
+            )
+        )
+    });
+    found
 }
 
 /// The units each numeric binding a record declares records: its multiplier, opacity as a

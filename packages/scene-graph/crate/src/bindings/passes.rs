@@ -10,11 +10,11 @@ use std::rc::Rc;
 use open_pencil_fig::Document;
 use open_pencil_fig::expand::{Expansion, OccurrenceId, Source, Step};
 use open_pencil_fig::index::RecordId;
-use open_pencil_fig::model::{NodeChange, NodeType, Paint};
+use open_pencil_fig::model::{NodeChange, NodeType, Paint, StyleType};
 use serde::Serialize;
 
-use super::fields::{Field, PaintList, Target};
-use super::read::{Binding, bindings, consumption_entries, declared_units};
+use super::fields::{EffectProperty, Field, PaintList, Target};
+use super::read::{Binding, bindings, consumption_entries, declared_units, text_style_bindings};
 use crate::variables::text::{variable_text, variable_truthy};
 use crate::variables::{Color, Id, Literal, Memo, Variables};
 
@@ -35,6 +35,8 @@ pub enum BoundValue {
         color: Color,
         opacity: f64,
     },
+    /// An effect's color, alpha included.
+    Color(Color),
 }
 
 /// The values one layer takes from its bindings, by target.
@@ -359,6 +361,62 @@ impl Passes<'_> {
         }
     }
 
+    /// What a text's style binds, resolved in the text's modes, its lengths scaled with the
+    /// instance it is in; these replace the values of the text's own bindings of those fields
+    /// (`applyDocumentTextStyleBindings`).
+    fn text_style(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
+        let layer = self.layer(occurrence);
+        if !layer.text {
+            return;
+        }
+        let index = &self.document.index;
+        let Some(style) = layer
+            .record
+            .style_id_for_text()
+            .and_then(|reference| reference.guid.as_ref())
+            .and_then(|guid| {
+                index.find(u64::from(guid.session_id) << 32 | u64::from(guid.local_id))
+            })
+        else {
+            return;
+        };
+        let style = self.record(style);
+        if style.style_type() != Some(&StyleType::Text) {
+            return;
+        }
+        for binding in text_style_bindings(&style) {
+            let Target::Field(field) = binding.target else {
+                continue;
+            };
+            if !field.is_numeric() {
+                continue;
+            }
+            let Some(Literal::Number(value)) = self.resolve_for(occurrence, &binding.variable)
+            else {
+                continue;
+            };
+            let scale = if field.is_text_style_length() {
+                layer.layout_scale
+            } else {
+                1.0
+            };
+            let value = value * scale;
+            if !value.is_finite() {
+                continue;
+            }
+            let value = if field.is_text_length() {
+                BoundValue::Length {
+                    value,
+                    unit: "PIXELS",
+                }
+            } else {
+                BoundValue::Number(value)
+            };
+            values.retain(|(target, _)| *target != binding.target);
+            values.push((binding.target, value));
+        }
+    }
+
     /// The colors of bound paints an instance copies from its component, in the instance's own
     /// modes (`applyDocumentPaintBindings`). Other bound paints keep the colors Figma saved.
     fn paints(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
@@ -388,6 +446,31 @@ impl Passes<'_> {
                     opacity: color.a,
                 }),
             ));
+        }
+    }
+
+    /// Bound effect properties in the layer's modes, its lengths scaled with the instance it is
+    /// in (`applyDocumentEffectBindings`). A file saves the default mode's values even on a
+    /// layer set to another mode, so these are resolved again.
+    fn effects(&self, occurrence: OccurrenceId, values: &mut Vec<(Target, BoundValue)>) {
+        let layer = self.layer(occurrence);
+        for binding in &layer.bindings {
+            let Target::Effect { property, .. } = binding.target else {
+                continue;
+            };
+            let value = match (property, self.resolve_for(occurrence, &binding.variable)) {
+                (EffectProperty::Color, Some(Literal::Color(color))) => BoundValue::Color(color),
+                (EffectProperty::Color, _) | (_, None) => continue,
+                (_, Some(Literal::Number(length))) => {
+                    let length = length * layer.layout_scale;
+                    if !length.is_finite() {
+                        continue;
+                    }
+                    BoundValue::Number(length)
+                }
+                (_, Some(_)) => continue,
+            };
+            values.push((binding.target, value));
         }
     }
 
@@ -610,7 +693,9 @@ pub fn bound_values(
     for occurrence in expansion.occurrences.keys() {
         let mut values = Vec::new();
         passes.numbers(occurrence, &mut values);
+        passes.text_style(occurrence, &mut values);
         passes.paints(occurrence, &mut values);
+        passes.effects(occurrence, &mut values);
         passes.texts_and_visibility(occurrence, &mut values);
         if !values.is_empty() {
             layer_values.push(LayerValues { occurrence, values });
