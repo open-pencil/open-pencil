@@ -394,6 +394,15 @@ describe('community gallery', () => {
       `/api/community/${kit}/objects?${new URLSearchParams({ checksum: older.checksum, version: next.versionId })}`
     )
     expect(elsewhere.status).toBe(404)
+    // A version renamed to a checkpoint still holds the library listed at it.
+    await server.ownerAPI.versions.update({
+      params: { documentId: kit, versionId: release.versionId },
+      body: { name: null }
+    })
+    const unnamed = await server.request(
+      `/api/community/${kit}/objects?${new URLSearchParams({ checksum: older.checksum, version: release.versionId })}`
+    )
+    expect(unnamed.status).toBe(200)
     expect(
       await outcome(
         server.visitorAPI.community.library({ params: { libraryId: 'brand' }, query: {} })

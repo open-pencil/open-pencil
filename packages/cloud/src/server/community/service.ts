@@ -161,6 +161,19 @@ export function createCommunityService(
      */
     async object(documentId: string, checksum: string, versionId?: string) {
       const row = await find(documentId)
+      // A version a library was published at holds that library's file, which stays readable
+      // while the library is listed, also once the version is no longer named.
+      const library = versionId
+        ? await database
+            .selectFrom('documentVersion')
+            .innerJoin('storageObject', 'storageObject.id', 'documentVersion.libraryObjectId')
+            .select('storageObject.objectKey')
+            .where('documentVersion.id', '=', versionId)
+            .where('documentVersion.documentId', '=', documentId)
+            .where('storageObject.checksum', '=', checksum)
+            .executeTakeFirst()
+        : undefined
+      if (library) return objects.read(library.objectKey)
       const revisionId = versionId
         ? (await versions.downloadNamedShared(documentId, versionId)).document.revisionId
         : row.revisionId
@@ -186,19 +199,7 @@ export function createCommunityService(
             .where('revisionImage.revisionId', '=', revisionId)
             .where('revisionImage.checksum', '=', checksum)
             .executeTakeFirst()
-      // A named version a library was published at holds that library's file too.
-      const library =
-        file || image || !versionId
-          ? null
-          : await database
-              .selectFrom('documentVersion')
-              .innerJoin('storageObject', 'storageObject.id', 'documentVersion.libraryObjectId')
-              .select('storageObject.objectKey')
-              .where('documentVersion.id', '=', versionId)
-              .where('documentVersion.documentId', '=', documentId)
-              .where('storageObject.checksum', '=', checksum)
-              .executeTakeFirst()
-      const key = file?.objectKey ?? image?.objectKey ?? library?.objectKey
+      const key = file?.objectKey ?? image?.objectKey
       return key ? objects.read(key) : null
     },
 
