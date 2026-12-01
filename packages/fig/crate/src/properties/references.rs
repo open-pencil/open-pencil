@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use super::{guid_value, maps, records};
+use super::{maps, records};
 use crate::index::{Index, RecordId};
 use crate::model::{AssetRef, GUID, NodeChange, NodeValue, VariableData};
 
@@ -101,7 +101,7 @@ impl Resolver<'_, '_> {
             return;
         }
         if let Some(record) = asset.and_then(|asset| self.assets.resolve(asset)) {
-            *guid = Some(guid_value(self.index.records[record].guid));
+            *guid = Some(GUID::unpacked(self.index.records[record].guid));
         }
     }
 

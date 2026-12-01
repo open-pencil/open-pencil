@@ -10,16 +10,8 @@ import {
   resolveVariableInModes,
   VariableResolutionError
 } from '@open-pencil/scene-graph/variables'
-import { repoPath } from '@open-pencil/test-support/paths'
 
-/** The raw exports `packages/scene-graph/crate/src/wasm.rs` gives a host. */
-interface VariablesCrateExports {
-  memory: WebAssembly.Memory
-  alloc(length: number): number
-  read_variables(pointer: number, length: number): number
-  result(): number
-  result_length(): number
-}
+import { difference, readWithCrate } from './crate'
 
 /** A variable's value in one mode: strictly resolved or the code it fails with, and as drawn. */
 const resolutionSchema = v.object({
@@ -39,37 +31,9 @@ export const crateVariablesSchema = v.object({
 })
 export type CrateVariables = v.InferOutput<typeof crateVariablesSchema>
 
-let compiled: Promise<WebAssembly.Module> | undefined
-
-/** The module `bun run build:wasm` in `packages/scene-graph` builds; `test:shadow` builds it first. */
-function module(): Promise<WebAssembly.Module> {
-  compiled ??= Bun.file(repoPath('packages/scene-graph/wasm/scene-graph.wasm'))
-    .arrayBuffer()
-    .then((bytes) => WebAssembly.compile(bytes))
-  return compiled
-}
-
-function isExports(
-  value: WebAssembly.Exports
-): value is WebAssembly.Exports & VariablesCrateExports {
-  return value.memory instanceof WebAssembly.Memory && typeof value.read_variables === 'function'
-}
-
-/** Reads a `.fig` file's variables with the scene graph crate, in an instance of its own. */
-export async function readVariablesWithCrate(file: Uint8Array): Promise<CrateVariables> {
-  const instance = await WebAssembly.instantiate(await module(), {})
-  const crate = instance.exports
-  if (!isExports(crate)) throw new Error('scene-graph.wasm does not export the variables reader')
-  const pointer = crate.alloc(file.length)
-  new Uint8Array(crate.memory.buffer, pointer, file.length).set(file)
-  const length = crate.read_variables(pointer, file.length)
-  const text = new TextDecoder().decode(
-    new Uint8Array(crate.memory.buffer, crate.result(), length < 0 ? crate.result_length() : length)
-  )
-  if (length < 0) throw new Error(text)
-  const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), crateVariablesSchema), text)
-  if (!parsed.success) throw new Error('read_variables wrote an unexpected shape')
-  return parsed.output
+/** Reads a `.fig` file's variables with the scene graph crate. */
+export function readVariablesWithCrate(file: Uint8Array): Promise<CrateVariables> {
+  return readWithCrate(file, 'read_variables', crateVariablesSchema)
 }
 
 type Materialize = typeof materializeVariableResources
@@ -149,8 +113,6 @@ const reported = (diagnostics: readonly Record<string, unknown>[]) =>
     [(diagnostic) => JSON.stringify(diagnostic)]
   )
 
-const brief = (value: unknown) => (JSON.stringify(value) ?? 'nothing').slice(0, 200)
-
 /**
  * Where the crate's reading of a file's variables differs from the TypeScript reader's: each
  * collection, variable, and diagnostic, and every variable resolved in every mode, up to `limit`
@@ -164,7 +126,7 @@ export function variableDifferences(
   const differences: string[] = []
   const differ = (what: string, expected: unknown, actual: unknown) => {
     if (differences.length < limit && !isEqual(expected, actual))
-      differences.push(`${what}: reader ${brief(expected)}, crate ${brief(actual)}`)
+      differences.push(difference(what, expected, actual))
   }
   differ('collections', byId(reader.collections), byId(crate.collections))
   differ('variables', byId(reader.variables), byId(crate.variables))

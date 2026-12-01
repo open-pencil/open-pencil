@@ -87,7 +87,7 @@ impl Properties<'_> {
                     if matches!(layer.source, Source::DefaultName(_)) {
                         continue;
                     }
-                    let Some(span) = self.span(layer.source) else {
+                    let Some(span) = self.span(layer.source)? else {
                         continue;
                     };
                     let at = layer.target;
