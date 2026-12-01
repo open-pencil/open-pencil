@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/core",
-  "version": "0.17.0",
+  "version": "0.18.0-beta.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -266,7 +266,7 @@
     "rbush": "^4.0.1",
     "sucrase": "^3.35.1",
     "svgpath": "^2.6.0",
-    "twirlwind": "^0.4.1",
+    "twirlwind": "^0.4.2",
     "ufo": "^1.6.4",
     "unifont": "1.0.3",
     "valibot": "^1.5.0",

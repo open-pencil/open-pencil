@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import {
   resetStorageProviderRegistryForTests,
+  StorageDocumentInTrashError,
   StorageProviderRegistry,
   StorageRevisionConflictError,
   type StorageAdapter,
@@ -17,6 +18,8 @@ import {
   persistStorageCanvasLocally,
   replaceStoredVersion,
   resetOutboxForTests,
+  resumeStorageSync,
+  syncUIState,
   takeStoredVersion
 } from '@/app/storage/sync'
 
@@ -35,6 +38,8 @@ function revisionedProvider() {
   const covers: (number[] | null)[] = []
   // The Cloud adapter can report a conflict without being able to name the newer revision.
   let conflictsNameRevision = true
+  /** Ids of documents in the provider's Trash, which take no saves. */
+  const trashed = new Set<string>()
   const adapter: StorageAdapter = {
     async testConnection() {
       return { ok: true, message: '' }
@@ -56,6 +61,7 @@ function revisionedProvider() {
       const current = documents.get(id)
       const base = options?.baseRevision ?? null
       writes.push({ id, base })
+      if (trashed.has(id)) throw new StorageDocumentInTrashError('In Trash')
       covers.push(options?.cover ? [...options.cover] : null)
       if (current && current.revision !== base) {
         throw new StorageRevisionConflictError(conflictsNameRevision ? current.revision : null)
@@ -76,6 +82,7 @@ function revisionedProvider() {
     documents,
     writes,
     covers,
+    trashed,
     hideConflictRevisions() {
       conflictsNameRevision = false
     },
@@ -181,6 +188,30 @@ describe('storage revisions', () => {
     expect(await store.getMeta('canvas-2')).toMatchObject({ syncStatus: 'synced' })
     const parked = (await getOutbox().list()).filter((job) => job.canvasId === 'canvas-1')
     expect(parked.map((job) => job.nextAttemptAt)).toEqual([Number.MAX_SAFE_INTEGER])
+  })
+
+  test('waits for a file in Trash to be restored, then saves it on a retry', async () => {
+    provider.trashed.add('canvas-1')
+    await save('canvas-1', [1])
+    // A later pump with nothing due leaves the failure showing.
+    await kickSyncEngine()
+    expect(syncUIState.value).toBe('error')
+    await save('canvas-2', [5])
+
+    expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'trashed' })
+    expect(await store.getMeta('canvas-2')).toMatchObject({ syncStatus: 'synced' })
+    const parked = (await getOutbox().list()).filter((job) => job.canvasId === 'canvas-1')
+    expect(parked.map((job) => job.nextAttemptAt)).toEqual([Number.MAX_SAFE_INTEGER])
+    expect(provider.writes.filter((write) => write.id === 'canvas-1')).toHaveLength(1)
+    // Another file's save does not leave the queue looking busy over the one in Trash.
+    await kickSyncEngine()
+    expect(syncUIState.value).toBe('error')
+
+    provider.trashed.delete('canvas-1')
+    await resumeStorageSync()
+    await drain()
+    expect(await store.getMeta('canvas-1')).toMatchObject({ syncStatus: 'synced' })
+    expect([...(provider.documents.get('canvas-1')?.bytes ?? [])]).toEqual([1])
   })
 
   test('taking the stored version discards local edits and their pending upload', async () => {

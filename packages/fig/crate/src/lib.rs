@@ -12,7 +12,7 @@
 //! for page in 0..document.index.pages.len() {
 //!     let expansion = document.expand_page(page).expect("the page exists");
 //!     let values = document.properties(&expansion)?;
-//!     for layer in 0..expansion.occurrences.len() as u32 {
+//!     for layer in expansion.occurrences.keys() {
 //!         let fields = values.of(layer)?;
 //!         println!("{:?}", fields.name());
 //!     }
@@ -61,7 +61,8 @@ pub enum Error {
     Message,
     /// A record that is its own ancestor.
     ParentCycle,
-    /// An expansion of another document, or an occurrence past an expansion's end.
+    /// An expansion of another document, an occurrence past an expansion's end, or a layer
+    /// source past the document's entries.
     NoOccurrence,
 }
 
@@ -130,10 +131,25 @@ impl Document {
     /// for the layers that used it and expands to nothing.
     pub fn expand_record(&self, guid: u64) -> Option<Expansion<'_>> {
         let record = self.index.find(guid)?;
-        if self.index.records[record as usize].flags & index::DELETED_STYLE != 0 {
+        if self.index.records[record]
+            .flags
+            .contains(index::RecordFlags::DELETED_STYLE)
+        {
             return None;
         }
         Some(Expansion::record(&self.index, self.left_out(), record))
+    }
+
+    /// A record whole, decoded from the message: every field the file gives it.
+    pub fn record(&self, record: index::RecordId) -> Result<model::NodeChange> {
+        let span = self.index.records[record].span;
+        kiwi::from_message(
+            &self.schema,
+            &self.message,
+            span.start as usize,
+            self.index.ids.node_change,
+        )
+        .map_err(|_| Error::Message)
     }
 
     /// The field values of an expanded page's occurrences.
@@ -162,9 +178,17 @@ mod tests {
             Some(Error::NoOccurrence)
         );
         let values = document.properties(&expansion).unwrap();
-        let count = u32::try_from(expansion.occurrences.len()).unwrap();
-        assert!(values.of(count - 1).is_ok());
-        assert_eq!(values.of(count).err(), Some(Error::NoOccurrence));
+        let end = expansion.occurrences.next_key();
+        assert!(values.of(expand::OccurrenceId(end.0 - 1)).is_ok());
+        assert_eq!(values.of(end).err(), Some(Error::NoOccurrence));
+        assert_eq!(
+            values.entry(expand::Source::Override(u32::MAX)).err(),
+            Some(Error::NoOccurrence)
+        );
+        assert_eq!(
+            values.entry(expand::Source::Derived(u32::MAX)).err(),
+            Some(Error::NoOccurrence)
+        );
     }
 
     #[test]

@@ -97,6 +97,24 @@ describe('controls a page marks with Reka UI elements', () => {
     expect(thumbs).toEqual(['Thumb', 'Thumb'])
   })
 
+  test('take an accordion item’s header as its header part', async () => {
+    const item = (open: 'Off' | 'On') =>
+      `<div data-op-component="Open=${open}" data-op-reka="Accordion.Item" data-op-behaviour="{}" style="${COLUMN}">
+        <h3 data-op-reka="Accordion.Header" style="display:flex;margin:0">
+          <button data-op-reka="Accordion.Trigger" style="flex:1;border:0">Billing</button>
+        </h3>
+        <div data-op-reka="Accordion.Content" style="height:20px">Monthly</div>
+      </div>`
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component-set="Item">${item('Off')}${item('On')}</div>`,
+      { components: true }
+    )
+    const set = named(graph, 'Item')
+    const behaviour = readBehaviour(set)
+    expect(Object.keys(behaviour?.parts ?? {}).sort()).toEqual(['content', 'header', 'trigger'])
+    expect(behaviour && missingBindings(graph, set, behaviour)).toEqual([])
+  })
+
   test('refuse a part of another control, or one outside any', async () => {
     const other = `<div data-op-component-set="Switch">${switchVariant('Off', 'Slider.Thumb')}</div>`
     await expect(readHTMLDocument(other, { components: true })).rejects.toThrow(

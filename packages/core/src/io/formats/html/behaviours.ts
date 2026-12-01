@@ -297,11 +297,6 @@ function bindMarkedPart(
   if (role?.role === 'root' || role?.role === 'repeat') return
   // A part of an element the page marks as an instance is the instance's component's.
   if (insideInstance(graph, sources, node)) return
-  // A wrapper with no state of its own, such as an accordion item's header, is a plain frame.
-  if (role?.role === 'frame') {
-    graph.updateNode(node.id, { name: partName(type) })
-    return
-  }
   const control = controlOf(graph, marks, node, type)
   if (!control) return
   if (role?.role !== 'part') throw new Error(`<${type}> is not read from HTML yet`)

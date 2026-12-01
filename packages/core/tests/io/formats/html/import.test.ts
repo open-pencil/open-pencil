@@ -348,6 +348,14 @@ describe('reading HTML', () => {
     expect(inside(titled).find((node) => node.type === 'TEXT')?.fontSize).toBe(32)
   })
 
+  test('draws inline SVG text at the weight CSS gives it, not as an SVG file imports it', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div style="font-family:'${TEST_FAMILY}'"><svg width="100" height="50"><text x="0" y="40" font-weight="500">Hi</text></svg></div>`
+    )
+    const text = [...graph.getAllNodes()].find((node) => node.type === 'TEXT')
+    expect(text?.fontWeight).toBe(500)
+  })
+
   test('centers a block capped by its maximum width at that width, keeping auto layout', async () => {
     const { graph } = await readHTMLDocument(
       `<div style="width:600px"><div style="max-width:300px;margin:0 auto">` +

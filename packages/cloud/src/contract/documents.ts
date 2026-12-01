@@ -2,7 +2,7 @@ import * as v from 'valibot'
 
 export const CLOUD_PROTOCOL_MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 
-const checksumSchema = v.pipe(v.string(), v.regex(/^[A-Za-z0-9+/]{43}=$/))
+export const checksumSchema = v.pipe(v.string(), v.regex(/^[A-Za-z0-9+/]{43}=$/))
 
 /** Whether a value is a SHA-256 checksum as the server names stored objects, base64 encoded. */
 export function isCloudChecksum(value: string): boolean {
@@ -27,7 +27,7 @@ export const CLOUD_API_MAX_BODY_BYTES = 8 * 1024 * 1024
 export const CLOUD_IMAGE_NAME_PATTERN = /^[A-Za-z0-9._-]{1,128}$/
 const imageNameSchema = v.pipe(v.string(), v.regex(CLOUD_IMAGE_NAME_PATTERN))
 
-const objectDownloadSchema = v.object({
+export const objectDownloadSchema = v.object({
   url: v.pipe(v.string(), v.url()),
   method: v.literal('GET'),
   headers: v.record(v.string(), v.string()),
@@ -74,6 +74,13 @@ export type DocumentAccess = v.InferOutput<typeof documentAccessSchema>
 export const documentKindSchema = v.picklist(['design', 'board', 'slides'])
 export type CloudDocumentKind = v.InferOutput<typeof documentKindSchema>
 
+/** A library a document or version was published as: its ID and name. */
+export const publishedLibraryNameSchema = v.object({
+  libraryId: v.string(),
+  name: v.string()
+})
+export type PublishedLibraryName = v.InferOutput<typeof publishedLibraryNameSchema>
+
 export const documentSummarySchema = v.object({
   id: v.pipe(v.string(), v.uuid()),
   workspaceId: v.pipe(v.string(), v.uuid()),
@@ -85,7 +92,12 @@ export const documentSummarySchema = v.object({
   currentRevisionId: v.nullable(v.pipe(v.string(), v.uuid())),
   version: v.number(),
   createdAt: v.string(),
-  updatedAt: v.string()
+  updatedAt: v.string(),
+  /**
+   * The library the document was last published as, which its workspace lists; listings say, and
+   * servers from before libraries say none.
+   */
+  library: v.optional(v.nullable(publishedLibraryNameSchema))
 })
 export type DocumentSummary = v.InferOutput<typeof documentSummarySchema>
 
@@ -253,18 +265,19 @@ export const completedUploadPartSchema = v.object({
   etag: v.pipe(v.string(), v.minLength(1), v.maxLength(255))
 })
 
+/** The parts of a multipart upload, which its commit names. */
+export const multipartCommitSchema = v.object({
+  uploadId: v.pipe(v.string(), v.minLength(1)),
+  parts: v.pipe(v.array(completedUploadPartSchema), v.minLength(1), v.maxLength(10_000))
+})
+
 export const commitUploadSchema = v.object({
   checksum: checksumSchema,
   /** The document title captured with this revision; omitted by older clients. */
   name: v.optional(createDocumentSchema.entries.name),
   /** What the uploaded file is, which the document takes; omitted by older clients. */
   kind: v.optional(documentKindSchema),
-  multipart: v.optional(
-    v.object({
-      uploadId: v.pipe(v.string(), v.minLength(1)),
-      parts: v.pipe(v.array(completedUploadPartSchema), v.minLength(1), v.maxLength(10_000))
-    })
-  ),
+  multipart: v.optional(multipartCommitSchema),
   /**
    * The revision's cover, a PNG of at most `CLOUD_COVER_SIZE` stored in the workspace as its images
    * are; omitted when the save drew none.

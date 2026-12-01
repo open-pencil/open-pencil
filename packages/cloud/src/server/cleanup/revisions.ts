@@ -43,7 +43,7 @@ export type RevisionCompactionService = {
  * Keeps a document's stored history to its versions. A save that is neither the document's
  * current state nor kept by a version is deleted once it is older than the grace period, and its
  * file with it when nothing else uses it; a workspace without full history first loses the
- * versions older than its 30 days.
+ * versions older than its 30 days, except those a library was published at.
  */
 export function createRevisionCompactionService(
   database: Kysely<CloudDatabase>,
@@ -83,6 +83,8 @@ export function createRevisionCompactionService(
             .where('version.createdAt', '<', start)
             // The document's current state stays listed however old it is.
             .whereRef('version.revisionId', '!=', 'document.currentRevisionId')
+            // So does each version a library was published at, which files using it still name.
+            .where('version.libraryObjectId', 'is', null)
             .limit(batchSize)
         )
         .executeTakeFirst()

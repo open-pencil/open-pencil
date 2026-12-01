@@ -2,8 +2,7 @@
 //! `occurrence/claims.ts` in `packages/fig/src/instance-overrides/`).
 
 use super::{Named, Properties, cleared, maps, records, styles};
-use crate::expand::{Bound, INHERITED, Layer, MODES, SCALED, SIZE, Source};
-use crate::index::NONE;
+use crate::expand::{Bound, FieldFilter, Layer, Source};
 use crate::kiwi::Span;
 use crate::model::{NodeChange, NodeField, TextData};
 
@@ -57,12 +56,13 @@ impl Replay {
                 }
                 // The variant set's name, else the replacement's own; a replacement without a
                 // name leaves the layer none.
-                let set = if record == NONE {
-                    None
-                } else {
-                    let named: Named =
-                        properties.decode(properties.index.records[record as usize].span)?;
-                    named.name
+                let set = match record {
+                    Some(record) => {
+                        let named: Named =
+                            properties.decode(properties.index.records[record].span)?;
+                        named.name
+                    }
+                    None => None,
                 };
                 self.props
                     .set_name(set.or_else(|| self.name_before.clone()));
@@ -100,12 +100,14 @@ impl Replay {
         layer: Layer,
         source: Source,
     ) -> crate::Result<()> {
-        let Some(span) = properties.span(source) else {
+        let Some(span) = properties.span(source)? else {
             return Ok(());
         };
         // A property layer, or an instance's claim on its own modes, is a claim.
-        let claim = matches!(source, Source::Override(_)) || layer.only & MODES != 0;
-        let own = matches!(source, Source::Record(_)) && layer.only & (SCALED | SIZE | MODES) == 0;
+        let claim =
+            matches!(source, Source::Override(_)) || layer.only.contains(FieldFilter::MODES);
+        let own =
+            matches!(source, Source::Record(_)) && !layer.only.intersects(FieldFilter::PLACED);
         if own {
             self.name_before = self.props.name().cloned();
         }
@@ -128,8 +130,8 @@ impl Replay {
         }
         // A scaled instance restores its own distances from its record as its component
         // properties bound it: the bound text, and no glyphs saved for other characters.
-        if layer.only & SCALED != 0
-            && layer.only & INHERITED == 0
+        if layer.only.contains(FieldFilter::SCALED)
+            && !layer.only.contains(FieldFilter::INHERITED)
             && let Some((text, _)) = self.bound.and_then(|bound| bound.text)
         {
             let own = patch.take_text_data();

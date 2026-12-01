@@ -28,12 +28,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use serde::Deserialize;
+use typed_index_collections::TiVec;
 
 use crate::Error;
-use crate::expand::{
-    Expansion, INHERITED, Layer, MODES, SCALED, SIZE, SWAPPED_PAINT, Source, Step,
-};
-use crate::index::{Index, NO_GUID, NONE, STYLE};
+use crate::expand::{Expansion, FieldFilter, Layer, OccurrenceId, Source, Step};
+use crate::index::{Index, NO_GUID, RecordFlags, RecordId};
 use crate::kiwi::{Schema, Span, from_message, from_message_where};
 use crate::model::{
     ComponentPropAssignment, ComponentPropDef, GUID, Matrix, NodeChange, NodeField, StyleId, Vector,
@@ -132,12 +131,12 @@ const PREPARED_FIELDS: &[NodeField] = &[
 /// Whether a layer applies a field of its entry.
 fn keeps(layer: &Layer, field: NodeField) -> bool {
     let only = layer.only;
-    let kept = (only & INHERITED == 0 || !UNINHERITED.contains(&field))
-        && (only & SWAPPED_PAINT == 0
+    let kept = (!only.contains(FieldFilter::INHERITED) || !UNINHERITED.contains(&field))
+        && (!only.contains(FieldFilter::SWAPPED_PAINT)
             || !matches!(field, NodeField::FillPaints | NodeField::StyleIdForFill))
-        && (only & SCALED == 0 || SCALED_FIELDS.contains(&field))
-        && (only & SIZE == 0 || field == NodeField::Size)
-        && (only & MODES == 0 || field == NodeField::VariableModeBySetMap);
+        && (!only.contains(FieldFilter::SCALED) || SCALED_FIELDS.contains(&field))
+        && (!only.contains(FieldFilter::SIZE) || field == NodeField::Size)
+        && (!only.contains(FieldFilter::MODES) || field == NodeField::VariableModeBySetMap);
     kept && match layer.source {
         Source::Override(_) => !STRUCTURAL_FIELDS.contains(&field),
         Source::Derived(_) => DERIVED_FIELDS.contains(&field),
@@ -181,15 +180,15 @@ pub struct Properties<'a> {
     /// Step indices of scales, grouped by owner as `layers` is.
     scale_start: Vec<u32>,
     scales: Vec<u32>,
-    pub geometry: Vec<Geometry>,
+    pub geometry: TiVec<OccurrenceId, Geometry>,
     assets: references::Assets<'a>,
     /// The model's field for each field of the file's `NodeChange`, by position.
     node_fields: Vec<Option<NodeField>>,
     /// Whole records prepared as the reader prepares them, by record: styles, and the records
     /// a claim clearing a style is completed from.
-    prepared: RefCell<HashMap<u32, Rc<NodeChange>>>,
+    prepared: RefCell<HashMap<RecordId, Rc<NodeChange>>>,
     /// Records being prepared, so a style reached again while it is prepared names nothing.
-    preparing: RefCell<Vec<u32>>,
+    preparing: RefCell<Vec<RecordId>>,
 }
 
 impl<'a> Properties<'a> {
@@ -200,11 +199,11 @@ impl<'a> Properties<'a> {
         message: &'a [u8],
     ) -> crate::Result<Self> {
         let count = expansion.occurrences.len();
-        let group = |key: &dyn Fn(&Step) -> Option<u32>| {
+        let group = |key: &dyn Fn(&Step) -> Option<OccurrenceId>| {
             let mut start = vec![0u32; count + 1];
             for step in &expansion.steps {
                 if let Some(target) = key(step) {
-                    start[target as usize + 1] += 1;
+                    start[usize::from(target) + 1] += 1;
                 }
             }
             for at in 1..start.len() {
@@ -214,8 +213,9 @@ impl<'a> Properties<'a> {
             let mut grouped = vec![0u32; start[count] as usize];
             for (at, step) in expansion.steps.iter().enumerate() {
                 if let Some(target) = key(step) {
-                    grouped[next[target as usize] as usize] = at as u32;
-                    next[target as usize] += 1;
+                    let target = usize::from(target);
+                    grouped[next[target] as usize] = at as u32;
+                    next[target] += 1;
                 }
             }
             (start, grouped)
@@ -237,7 +237,7 @@ impl<'a> Properties<'a> {
             layers,
             scale_start,
             scales,
-            geometry: Vec::new(),
+            geometry: TiVec::new(),
             assets: references::Assets::new(index, message),
             node_fields: schema.definitions[index.ids.node_change]
                 .fields
@@ -251,18 +251,20 @@ impl<'a> Properties<'a> {
         Ok(properties)
     }
 
-    /// An entry's bytes, or `None` for a layer whose values are not an entry's.
-    fn span(&self, source: Source) -> Option<Span> {
+    /// An entry's bytes, or `None` for a layer whose values are not an entry's. A source names an
+    /// entry by its position in this document; one past its records, overrides, or derived data
+    /// is an error.
+    fn span(&self, source: Source) -> crate::Result<Option<Span>> {
         let index = self.index;
-        match source {
-            Source::Record(record) => Some(index.records[record as usize].span),
-            Source::Override(at) => Some(index.overrides[at as usize].span),
-            Source::Derived(at) => Some(index.derived[at as usize].span),
-            Source::DefaultName(record) if record != NONE => {
-                Some(index.records[record as usize].span)
+        let found = match source {
+            Source::Record(record) | Source::DefaultName(Some(record)) => {
+                index.records.get(record).map(|record| record.span)
             }
-            _ => None,
-        }
+            Source::Override(at) => index.overrides.get(at as usize).map(|entry| entry.span),
+            Source::Derived(at) => index.derived.get(at as usize).map(|entry| entry.span),
+            _ => return Ok(None),
+        };
+        found.map(Some).ok_or(Error::NoOccurrence)
     }
 
     /// Decodes the `NodeChange` at `span` into `T`, which reads only the fields it names.
@@ -310,8 +312,8 @@ impl<'a> Properties<'a> {
     }
 
     /// A record whole.
-    fn record(&self, record: u32) -> crate::Result<NodeChange> {
-        self.decode(self.index.records[record as usize].span)
+    fn record(&self, record: RecordId) -> crate::Result<NodeChange> {
+        self.decode(self.index.records[record].span)
     }
 
     /// Readies an entry's fields as the reader readies a record: property records normalized,
@@ -336,9 +338,10 @@ impl<'a> Properties<'a> {
         }
     }
 
-    /// A record whole and prepared, once per record; `None` while it is being prepared, as a
-    /// style reached again through its own references.
-    fn prepared(&self, record: u32) -> crate::Result<Option<Rc<NodeChange>>> {
+    /// A record whole and prepared as the reader prepares a record it reads, library references
+    /// resolved, once per record; `None` while it is being prepared, as a style reached again
+    /// through its own references.
+    pub fn prepared(&self, record: RecordId) -> crate::Result<Option<Rc<NodeChange>>> {
         if let Some(found) = self.prepared.borrow().get(&record) {
             return Ok(Some(found.clone()));
         }
@@ -362,10 +365,13 @@ impl<'a> Properties<'a> {
     /// would otherwise nest a preparation per layer.
     fn style(&self, reference: &StyleId) -> Option<Rc<NodeChange>> {
         let record = match &reference.guid {
-            Some(guid) => self.index.find(guid_of(guid))?,
+            Some(guid) => self.index.find_guid(guid)?,
             None => self.assets.style(reference.asset_ref.as_deref()?)?,
         };
-        if self.index.records[record as usize].flags & STYLE == 0 {
+        if !self.index.records[record]
+            .flags
+            .contains(RecordFlags::STYLE)
+        {
             return None;
         }
         self.prepared(record).ok().flatten()
@@ -376,7 +382,7 @@ impl<'a> Properties<'a> {
     fn assignments(&self, list: u32) -> crate::Result<Vec<ComponentPropAssignment>> {
         let mut assignments = Vec::new();
         for &source in &self.expansion.assignment_lists[list as usize] {
-            let Some(span) = self.span(source) else {
+            let Some(span) = self.span(source)? else {
                 continue;
             };
             let found: Assignments = self.decode(span)?;
@@ -387,7 +393,7 @@ impl<'a> Properties<'a> {
                     .and_then(|typed| typed.value.as_ref())
                     .and_then(|value| value.slot_content_id_value.as_ref())
                     .and_then(|slot| slot.guid.as_ref())
-                    .map(guid_of)
+                    .map(GUID::packed)
                     .filter(|&guid| guid != NO_GUID);
                 content.is_none_or(|guid| self.index.find(guid).is_some())
             }));
@@ -396,20 +402,18 @@ impl<'a> Properties<'a> {
     }
 
     /// The completed property definitions of a record's ancestors, nearest first.
-    fn ancestor_definitions(&self, record: u32) -> crate::Result<Vec<Vec<ComponentPropDef>>> {
+    fn ancestor_definitions(&self, record: RecordId) -> crate::Result<Vec<Vec<ComponentPropDef>>> {
         let mut chain = Vec::new();
-        let mut at = self.index.find(self.index.records[record as usize].parent);
+        let mut at = self.index.find(self.index.records[record].parent);
         // Records hold no parent cycles (`Error::ParentCycle`), so the chain ends.
         while let Some(ancestor) = at {
             chain.push(ancestor);
-            at = self
-                .index
-                .find(self.index.records[ancestor as usize].parent);
+            at = self.index.find(self.index.records[ancestor].parent);
         }
         // Outermost first, so each is completed from the ones above it.
         let mut completed: Vec<Vec<ComponentPropDef>> = Vec::new();
         for &ancestor in chain.iter().rev() {
-            let found: Definitions = self.decode(self.index.records[ancestor as usize].span)?;
+            let found: Definitions = self.decode(self.index.records[ancestor].span)?;
             let mut definitions = found.list.unwrap_or_default();
             let outer: Vec<Vec<ComponentPropDef>> = completed.iter().rev().cloned().collect();
             records::inherit(&mut definitions, &outer);
@@ -420,28 +424,43 @@ impl<'a> Properties<'a> {
     }
 
     /// Every field of one occurrence, as the TypeScript reader's `properties`.
-    pub fn of(&self, occurrence: u32) -> crate::Result<NodeChange> {
+    /// The steps one occurrence's fields come from, in the order they happened: its layers, and
+    /// the scales of the instances it is inside.
+    pub fn steps(&self, occurrence: OccurrenceId) -> crate::Result<Vec<Step>> {
         let expansion = self.expansion;
-        let at = occurrence as usize;
-        if at >= expansion.occurrences.len() {
+        if occurrence >= expansion.occurrences.next_key() {
             return Err(Error::NoOccurrence);
         }
-        // Its layers, and the scales of the instances it is inside, in the order they happened.
+        let at = usize::from(occurrence);
         let mut steps: Vec<u32> =
             self.layers[self.layer_start[at] as usize..self.layer_start[at + 1] as usize].to_vec();
         let mut owner = occurrence;
-        while owner != NONE {
-            let o = owner as usize;
+        while owner != OccurrenceId::NONE {
+            let o = usize::from(owner);
             steps.extend_from_slice(
                 &self.scales[self.scale_start[o] as usize..self.scale_start[o + 1] as usize],
             );
-            owner = expansion.occurrences[o].parent;
+            owner = expansion.occurrences[owner].parent;
         }
         steps.sort_unstable();
+        Ok(steps
+            .into_iter()
+            .map(|step| expansion.steps[step as usize])
+            .collect())
+    }
 
+    /// The entry a layer applies, decoded whole: every field it holds, whichever the layer keeps.
+    /// `None` for a layer whose values are not an entry's, such as bound values. A source must
+    /// come from this document's steps (`span`).
+    pub fn entry(&self, source: Source) -> crate::Result<Option<NodeChange>> {
+        self.span(source)?.map(|span| self.decode(span)).transpose()
+    }
+
+    pub fn of(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {
+        let expansion = self.expansion;
         let mut replay = Replay::new();
-        for step in steps {
-            match expansion.steps[step as usize] {
+        for step in self.steps(occurrence)? {
+            match step {
                 Step::Layer(layer) => replay.layer(self, layer)?,
                 Step::Scale { factor, .. } => scale(&mut replay.props, factor),
                 Step::Resize { .. } => {}
@@ -450,7 +469,7 @@ impl<'a> Properties<'a> {
         let mut props = replay.props;
 
         // Sizes and positions come from the page-wide replay.
-        let geometry = self.geometry[at];
+        let geometry = self.geometry[occurrence];
         props.set_size(geometry.size.map(|[x, y]| Vector { x, y }));
         props.set_transform(
             geometry
@@ -465,24 +484,12 @@ impl<'a> Properties<'a> {
                 }),
         );
         // An instance names the component it finally expands, though the file may lack it.
-        let guid = expansion.occurrences[at].expands;
+        let guid = expansion.occurrences[occurrence].expands;
         if guid != NO_GUID
             && let Some(data) = props.symbol_data_mut()
         {
-            data.symbol_id = Some(guid_value(guid));
+            data.symbol_id = Some(GUID::unpacked(guid));
         }
         Ok(props)
-    }
-}
-
-/// A `GUID` as one number, its session in the high half.
-fn guid_of(guid: &GUID) -> u64 {
-    u64::from(guid.session_id) << 32 | u64::from(guid.local_id)
-}
-
-fn guid_value(guid: u64) -> GUID {
-    GUID {
-        session_id: (guid >> 32) as u32,
-        local_id: guid as u32,
     }
 }

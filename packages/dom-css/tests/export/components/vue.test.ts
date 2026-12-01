@@ -234,6 +234,14 @@ describe('generated Vue components', () => {
     expect(await render(component)).toMatch(/<h3[^>]*style="margin:0;font:inherit;?"/)
   })
 
+  test('an accordion item’s header part is the heading its trigger is in', async () => {
+    const { component } = await generate(accordionComponent({ header: 'part' }))
+    const html = await render(component)
+    // One heading per item, the row the design draws, holding the trigger itself.
+    expect(html.match(/<h3/g)).toHaveLength(2)
+    expect(html).toMatch(/<h3[^>]*style="margin:0;font:inherit;?"[^>]*class="disclosure__header"/)
+  })
+
   test('a button sets its other variant properties as data attributes', async () => {
     const { component } = await generate(buttonSet())
     const large = await render(component, { size: 'Large' })
@@ -341,6 +349,14 @@ describe('generated Vue form controls', () => {
     // Its root is a span, which lays out as the block the design draws.
     expect(css.get('.volume')?.display).toBe('block')
     expect(css.get('.volume .volume__thumb')?.['box-sizing']).toBe('border-box')
+  })
+
+  test('a slider thumb keeps its offset across the track, which Reka does not set', async () => {
+    const slider = sliderComponent()
+    const thumb = [...slider.graph.getAllNodes()].find(({ name }) => name === 'Thumb')
+    if (thumb) slider.graph.updateNode(thumb.id, { y: -4 })
+    const css = styleOf((await generate(slider)).files, 'Volume.vue')
+    expect(css.get('.volume .volume__thumb')).toMatchObject({ position: 'absolute', top: '-4px' })
   })
 
   test("a progress bar's indicator reaches the value's share of its range", async () => {

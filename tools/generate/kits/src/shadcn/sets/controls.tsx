@@ -58,7 +58,7 @@ export const CONTROL_SETS: Record<string, DrawSet> = {
       }
     ]
   },
-  'toggle-group': (ui, { variant, instance }) => {
+  'toggle-group': (ui, { variant, instance, text }) => {
     const ToggleGroup = ui('ToggleGroup')
     const ToggleGroupItem = ui('ToggleGroupItem')
     const options = ['Bold', 'Italic', 'Underline']
@@ -82,7 +82,7 @@ export const CONTROL_SETS: Record<string, DrawSet> = {
                   { state, behaviour: checked('Pressed') }
                 )}
               >
-                Item
+                <span {...text('Label')}>Item</span>
               </ToggleGroupItem>
             </ToggleGroup>
           ))
@@ -105,7 +105,7 @@ export const CONTROL_SETS: Record<string, DrawSet> = {
                   State: 'Default'
                 })}
               >
-                {option}
+                <span {...text('Label')}>{option}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -113,7 +113,7 @@ export const CONTROL_SETS: Record<string, DrawSet> = {
       }
     ]
   },
-  accordion: (ui, { variant, instance }) => {
+  accordion: (ui, { variant, instance, text }) => {
     const Accordion = ui('Accordion')
     const AccordionItem = ui('AccordionItem')
     const AccordionTrigger = ui('AccordionTrigger')
@@ -143,8 +143,13 @@ export const CONTROL_SETS: Record<string, DrawSet> = {
                 className={border === 'On' ? 'w-80 border-b' : 'w-80'}
                 {...variant({ Border: border, Open: value }, { behaviour: open })}
               >
-                <AccordionTrigger>{questions[0][0]}</AccordionTrigger>
-                <AccordionContent>{questions[0][1]}</AccordionContent>
+                <AccordionTrigger>
+                  <span {...text('Question')}>{questions[0][0]}</span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  {/* A block of its own, as the answer is the content's text layer alone. */}
+                  <p {...text('Answer')}>{questions[0][1]}</p>
+                </AccordionContent>
               </AccordionItem>
             </Accordion>
           ))
@@ -169,8 +174,12 @@ export const CONTROL_SETS: Record<string, DrawSet> = {
                   Open: index === 0 ? 'On' : 'Off'
                 })}
               >
-                <AccordionTrigger>{question}</AccordionTrigger>
-                <AccordionContent>{answer}</AccordionContent>
+                <AccordionTrigger>
+                  <span {...text('Question')}>{question}</span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <p {...text('Answer')}>{answer}</p>
+                </AccordionContent>
               </AccordionItem>
             ))}
           </Accordion>

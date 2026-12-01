@@ -206,18 +206,24 @@ function part({ island, role, base }: RoleContext<Extract<ControlRole, { type: '
   return fieldRole(island, role, base) ?? base()
 }
 
-/** A collapsible's trigger and content, or an accordion item's when it is one. */
+/**
+ * A collapsible's header, trigger, and content, or an accordion item's when it is one. An item's
+ * trigger is in a heading: the header the design draws, or one of its own where it draws none.
+ */
 function disclosurePart(
   island: IslandRenderContext,
   role: Extract<ControlRole, { type: 'part' }>,
   base: RoleContext['base']
 ): VNode {
   const inAccordion = groupOf(island.roles, role.control)?.kind === 'accordion'
+  // Reka's header takes its child's element, so the drawn header is the heading itself.
+  if (role.part === 'header')
+    return inAccordion ? asChild(AccordionHeader, {}, () => base({ tag: 'h3' })) : base()
   if (role.part === 'trigger') {
     const trigger = () => base({ tag: 'button', props: { type: 'button' } })
-    return inAccordion
-      ? asChild(AccordionHeader, {}, () => asChild(AccordionTrigger, {}, trigger))
-      : asChild(CollapsibleTrigger, {}, trigger)
+    if (!inAccordion) return asChild(CollapsibleTrigger, {}, trigger)
+    const triggered = () => asChild(AccordionTrigger, {}, trigger)
+    return 'header' in role.control.parts ? triggered() : asChild(AccordionHeader, {}, triggered)
   }
   if (role.part === 'content')
     return asChild(inAccordion ? AccordionContent : CollapsibleContent, {}, () => base())

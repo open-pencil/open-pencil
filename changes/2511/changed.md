@@ -1,0 +1,1 @@
+- SVG import brings text in as Regular below weight 600 and as Bold from 600, as Figma does, instead of the nearest of nine weights; italic is kept, and inline SVG in HTML import keeps the weights the page gives it (#2511).

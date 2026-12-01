@@ -1,1 +1,0 @@
-- HTML import holds tab panels written under `Tabs.Root` in its panels slot, and hides a layer the page marks `data-op-hidden` without leaving room for it, so a closed panel is there for preview to show (#2457).

@@ -376,6 +376,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "bincode"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "36eaf5d7b090263e8150820482d5d93cd964a81e4019913c972f4edcc6edb740"
+dependencies = [
+ "serde",
+ "unty",
+]
+
+[[package]]
 name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3762,11 +3772,14 @@ dependencies = [
 name = "open-pencil-fig"
 version = "0.1.0"
 dependencies = [
+ "bitflags 2.13.2",
  "miniz_oxide 0.9.1",
  "rawzip",
+ "rustc-hash",
  "serde",
  "serde_bytes",
  "serde_json",
+ "typed-index-collections",
  "zrip-core",
  "zrip-decode",
  "zrip-encode",
@@ -3800,23 +3813,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-pencil-scene-graph"
+version = "0.1.0"
+dependencies = [
+ "open-pencil-fig",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "open_pencil"
-version = "0.17.0"
+version = "0.18.0-beta.1"
 dependencies = [
  "fix-path-env",
  "fontique 0.11.1",
+ "getrandom 0.3.4",
  "gtk",
+ "hex",
+ "hmac",
  "httparse",
  "keyring",
  "notify",
  "objc2-core-foundation",
  "objc2-core-text",
- "read-fonts 0.41.0",
+ "parking_lot",
  "reqwest 0.12.28",
  "security-framework",
  "semver",
  "serde",
  "serde_json",
+ "serde_with",
+ "sha2",
  "swift-rs",
  "tauri",
  "tauri-build",
@@ -3832,12 +3859,13 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tauri-plugin-wdio-webdriver",
+ "tempfile",
+ "thiserror 2.0.20",
  "tokio",
  "url",
  "webkit2gtk-sys",
  "which",
  "windows 0.62.2",
- "write-fonts",
  "zstd",
 ]
 
@@ -6872,6 +6900,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "typed-index-collections"
+version = "3.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "898160f1dfd383b4e92e17f0512a7d62f3c51c44937b23b6ffc3a1614a8eaccd"
+dependencies = [
+ "bincode",
+ "serde",
+]
+
+[[package]]
 name = "typeid"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6938,6 +6976,12 @@ name = "untrusted"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+
+[[package]]
+name = "unty"
+version = "0.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d49784317cd0d1ee7ec5c716dd598ec5b4483ea832a2dced265471cc0f690ae"
 
 [[package]]
 name = "url"
@@ -7987,19 +8031,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
-]
-
-[[package]]
-name = "write-fonts"
-version = "0.50.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cae90d1d9f6d1d36ef116b0b1e651a6d7c12ba925439d4d06ff9adc94662a3d8"
-dependencies = [
- "font-types",
- "indexmap 2.14.2",
- "kurbo",
- "log",
- "read-fonts 0.41.0",
 ]
 
 [[package]]

@@ -8,3 +8,4 @@ pub mod opener;
 pub mod snap_layouts;
 #[cfg(target_os = "macos")]
 pub mod window;
+pub mod windows;

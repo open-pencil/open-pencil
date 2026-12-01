@@ -1,2 +1,0 @@
-- Undoing a variable binding change no longer brings back other bindings the layer lost since (#2439).
-- A text range bound to a library variable the `.fig` does not hold keeps its binding when the text is edited and saved (#2439).

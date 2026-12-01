@@ -63,7 +63,7 @@ function namePriority(platform: number, language: number): number {
 
 /**
  * The string the name table holds for `nameId`, by `namePriority`, skipping a record that is
- * blank or that no decoder reads, as the desktop app reads names (`desktop/src/fonts/names.rs`).
+ * blank or that no decoder reads. Every host reads installed fonts' names through this.
  */
 function fontName(view: DataView, name: TableRecord, nameId: number): string | null {
   const end = name.offset + name.length

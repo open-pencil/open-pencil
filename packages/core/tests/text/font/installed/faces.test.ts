@@ -8,8 +8,12 @@ import {
   describeInstalledFace,
   hasOnlyUndrawableFaces,
   installedFaceRank,
+  installedFaceStyles,
+  installedFamilies,
   type InstalledFace
 } from '#core/text/font/installed/faces'
+import { memoryFontReader, readSfntFaces, readTableSubset } from '#core/text/font/installed/sfnt'
+import { fontTableView } from '#core/text/font/variation'
 
 type TestFace = InstalledFace<string>
 
@@ -54,7 +58,12 @@ describe('chooseInstalledFace', () => {
       installed({ family: 'Sans', style: 'Condensed Bold', weight: 700, normalWidth: false }),
       installed({ family: 'Sans', style: 'Bold', weight: 700 }),
       installed({ family: 'Sans', style: 'Light Italic', weight: 300, italic: true }),
-      installed({ family: 'Flex', style: 'Regular', weightAxis: [100, 900], instances: ['Medium'] })
+      installed({
+        family: 'Flex',
+        style: 'Regular',
+        weightAxis: [100, 900],
+        instances: [{ name: 'Medium', weight: 500 }]
+      })
     ]
     expect(chooseInstalledFace(faces, 'Sans', 'Bold')?.style).toBe('Bold')
     expect(chooseInstalledFace(faces, 'Sans', 'Light Italic')?.style).toBe('Light Italic')
@@ -99,6 +108,17 @@ describe('describeInstalledFace', () => {
     return describeInstalledFace((await readFile(path)).buffer)
   }
 
+  test("takes the weight of a font without an OS/2 table from head's bold bit", async () => {
+    const reader = memoryFontReader(new Uint8Array(await readFile(FONT_FIXTURES.interSemiBold)))
+    const [face] = await readSfntFaces(reader)
+    const font = await readTableSubset(reader, face, ['name', 'head'])
+    const head = font && fontTableView(font, 'head')
+    if (!font || !head) throw new Error('the fixture has name and head tables')
+    expect(describeInstalledFace(font)?.weight).toBe(400)
+    head.setUint16(44, head.getUint16(44) | 1)
+    expect(describeInstalledFace(font)?.weight).toBe(700)
+  })
+
   test("reads a face's names, weight, and variation axis from its font", async () => {
     const variable = await describe_(FONT_FIXTURES.interVariable)
     expect(variable).toMatchObject({
@@ -110,7 +130,7 @@ describe('describeInstalledFace', () => {
       weightAxis: [100, 900],
       listed: null
     })
-    expect(variable?.instances).toContain('SemiBold')
+    expect(variable?.instances).toContainEqual({ name: 'SemiBold', weight: 600 })
   })
 
   test('lists a face under its legacy family where that names another one', async () => {
@@ -154,7 +174,7 @@ describe('installedFaceRank', () => {
       style: 'Italic',
       italic: true,
       weightAxis: [100, 900],
-      instances: ['Bold']
+      instances: [{ name: 'Bold', weight: 700 }]
     })
     expect(installedFaceRank(italic, 'Bold')).toBeNull()
     expect(installedFaceRank(italic, 'Bold Italic')).not.toBeNull()
@@ -162,7 +182,12 @@ describe('installedFaceRank', () => {
 
   test('picks the upright face for a weight even when an italic file names it first', () => {
     const faces = [
-      installed({ family: 'Flex', style: 'Italic', italic: true, instances: ['Bold'] }),
+      installed({
+        family: 'Flex',
+        style: 'Italic',
+        italic: true,
+        instances: [{ name: 'Bold', weight: 700 }]
+      }),
       installed({ family: 'Flex', style: 'Bold', weight: 700 })
     ]
     expect(chooseInstalledFace(faces, 'Flex', 'Bold')?.italic).toBe(false)
@@ -175,5 +200,73 @@ describe('hasOnlyUndrawableFaces', () => {
     expect(hasOnlyUndrawableFaces(faces, 'PingFang SC')).toBe(true)
     expect(hasOnlyUndrawableFaces(faces, 'Missing Sans')).toBe(false)
     expect(hasOnlyUndrawableFaces([...faces, ...HIRAGINO], 'Hiragino Sans')).toBe(false)
+  })
+})
+
+describe('installedFaceStyles', () => {
+  test('lists a variable face by its instances and a static one by its name', () => {
+    const variable = installed({
+      family: 'Retina Sans',
+      style: 'Retina',
+      instances: [{ name: 'Retina', weight: 450 }]
+    })
+    expect(installedFaceStyles(variable)).toEqual([{ style: 'Retina', weight: 450, italic: false }])
+    expect(installedFaceStyles(installed({ family: 'Plain', style: 'Book', weight: 350 }))).toEqual(
+      [{ style: 'Book', weight: 350, italic: false }]
+    )
+  })
+
+  test("keeps a variable face's own style when no instance names it", () => {
+    const variable = installed({
+      family: 'Optical',
+      style: 'Text',
+      instances: [{ name: 'Display', weight: 400 }]
+    })
+    expect(installedFaceStyles(variable).map((face) => face.style)).toEqual(['Display', 'Text'])
+  })
+
+  test('takes an instance as italic when the face is or its name says so', () => {
+    const roman = installed({
+      family: 'Flex',
+      style: 'Regular',
+      instances: [{ name: 'Bold Italic', weight: 700 }]
+    })
+    expect(installedFaceStyles(roman)[0]).toEqual({
+      style: 'Bold Italic',
+      weight: 700,
+      italic: true
+    })
+  })
+})
+
+describe('installedFamilies', () => {
+  test('lists faces under the family their font names, each style and slant once', () => {
+    // Windows lists each optical size of Segoe UI Variable as a family; the font names one.
+    const segoe = (style: string) =>
+      installed({
+        family: 'Segoe UI Variable',
+        style,
+        listed: { family: `Segoe UI Variable ${style}`, style: 'Regular' },
+        instances: ['Bold Display', 'Regular', 'Light Small'].map((name) => ({ name, weight: 400 }))
+      })
+    const families = installedFamilies([
+      segoe('Display'),
+      installed({ family: 'Plain Sans', style: 'Book' }),
+      segoe('Text'),
+      installed({ family: 'Plain Sans', style: 'Bold', weight: 700 }),
+      installed({ family: 'Plain Sans', style: 'Bold', weight: 700, italic: true })
+    ])
+    expect(families.map(({ family, faces }) => [family, faces.map((face) => face.style)])).toEqual([
+      ['Plain Sans', ['Book', 'Bold', 'Bold']],
+      ['Segoe UI Variable', ['Bold Display', 'Regular', 'Light Small', 'Display', 'Text']]
+    ])
+  })
+
+  test("leaves out the platform's own dot-named families", () => {
+    const families = installedFamilies([
+      installed({ family: '.SF NS', style: 'Regular' }),
+      installed({ family: 'Arial', style: 'Regular' })
+    ])
+    expect(families.map((family) => family.family)).toEqual(['Arial'])
   })
 })

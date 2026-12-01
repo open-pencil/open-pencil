@@ -148,15 +148,17 @@ Or from source: `bun packages/mcp/src/index.ts` / `npx tsx packages/mcp/src/inde
 Security defaults:
 
 - Unix socket and discovery files are created with owner-only permissions on macOS and Linux.
-- TCP binds to `127.0.0.1` and uses port 7600 by default.
+- TCP binds to `127.0.0.1` and uses port 7600 by default. The desktop app starts its server on the port set in Settings › MCP, or on `OPENPENCIL_MCP_PORT` when the app is started with it; if another program holds that port, Settings says so and asks for another one.
+- A server on another port keeps its own socket and discovery file, `mcp-<port>.sock` and `mcp-<port>.json`, so it runs beside one on port 7600, such as a development server. The CLI and the stdio server reach the server whose port `OPENPENCIL_MCP_PORT` names, and the one on port 7600 without it.
 - Authentication is enabled by default with a generated token stored in the private discovery file.
 - The discovery file holds two tokens. `authToken` is the server's own: the app, the CLI, and the stdio server use it, and it also opens `/rpc` and `/files`, which the tool settings do not limit. `clientToken` opens `/mcp` only, and other routes answer it with `403 insufficient_scope`. Give an MCP client you connect over HTTP the `clientToken`, so it gets the tools as configured and nothing else; the app does the same for the coding agents it starts.
 - `eval` is disabled.
+- The desktop app starts its own server and keeps the server's token: the editor gets an app token, which only registers it, and the client token. Before a tool reads or writes a file a client named, such as `open_document`, `save_document` with a path, or an export to a path, the server asks the desktop app, which asks you in a window of its own; an answer holds until the server stops. A package that starts no programs, such as the Snap, uses a server you start yourself.
 - File operations are limited to `OPENPENCIL_MCP_ROOT` (defaults to the current working directory) and reject symlink escapes.
 - The browser app reaches those files through the server: `open_document` reads one, and `save_document` or `create_document` with a path writes a copy, so a document opened in the browser keeps saving where it did before.
 - Only the desktop app's own origin (`tauri://localhost` and its `http(s)://tauri.localhost` variants) is allowed by default, so a server you start yourself works from the app without extra configuration. Set `OPENPENCIL_MCP_CORS_ORIGIN` to a comma-separated list to allow other origins, such as a worktree dev server.
 
-Set `PORT=0` to disable TCP on macOS and Linux. Windows requires TCP. Set `OPENPENCIL_MCP_SOCKET` to override the Unix socket path, or `OPENPENCIL_MCP_DISCOVERY_PATH` to override the discovery file location. To provide a stable token, set `OPENPENCIL_MCP_AUTH_TOKEN`; an explicitly empty value disables authentication and should only be used with a trusted local socket.
+Set `PORT=0` to disable TCP on macOS and Linux. Windows requires TCP. Set `OPENPENCIL_MCP_SOCKET` to override the Unix socket path, or `OPENPENCIL_MCP_DISCOVERY_PATH` to override the discovery file location. To provide a stable token, set `OPENPENCIL_MCP_AUTH_TOKEN`; an explicitly empty value disables authentication and should only be used with a trusted local socket. `OPENPENCIL_MCP_TOKENLESS_CLIENTS=1` lets MCP clients connect to `/mcp` without a token while every other route keeps needing one, `OPENPENCIL_MCP_APP_TOKEN` sets a token that only registers the app, and `OPENPENCIL_MCP_CONSENT=stdio` makes the server ask the program that started it, over its standard streams, before a tool reads or writes a file it was given.
 
 Endpoints are available over both active transports:
 
@@ -167,12 +169,12 @@ Endpoints are available over both active transports:
 ## Workflow
 
 1. **Discover targets** — call `list_documents` first when more than one document or page may be open. It returns stable `document_id` and page IDs.
-2. **Open** — `open_document` to load an existing `.fig`, or `create_document` for a blank canvas. `list_recent_documents` lists recently opened files inside the MCP root to reopen. These return target metadata for the opened or created document.
+2. **Open** — `open_document` to load an existing `.fig`, or `create_document` for a blank design, or a board or slide deck with `kind: "board"` or `"slides"`. `list_recent_documents` lists recently opened files inside the MCP root to reopen. These return target metadata for the opened or created document.
 3. **Read** — `get_page_tree`, `find_nodes`, `get_node`, `list_pages`
 4. **Create** — `create_shape`, `render` (JSX)
 5. **Modify** — `set_fill`, `set_stroke`, `set_layout`, `update_node`, `set_effects`
 6. **Structure** — `reparent_node`, `group_nodes`, `clone_nodes`, `delete_nodes`
-7. **Save** — `save_document` to write back to `.fig`
+7. **Save** — `save_document` to write back to `.fig` for a design, `.jam` for a board, or `.deck` for slides
 8. **Close** — `close_document` to close an open document tab. With unsaved changes it fails unless `unsaved` is `"save"` or `"discard"`; it never prompts in the app.
 
 `undo` and `redo` step back through the agent's own changes, and `activate_document` brings a tab to the front when the user should see it.
@@ -199,10 +201,10 @@ OpenPencil currently registers 100+ shared design tools, plus MCP-only document 
 
 | Tool                    | Description                                                                                          |
 | ----------------------- | ---------------------------------------------------------------------------------------------------- |
-| `open_document`         | Open a `.fig` file for editing                                                                       |
+| `open_document`         | Open a `.fig`, `.jam`, `.deck`, or `.pen` file for editing                                           |
 | `close_document`        | Close an open document tab; `unsaved: "save"` or `"discard"` decides what happens to unsaved changes |
-| `save_document`         | Save the current document to a `.fig` file                                                           |
-| `create_document`       | Create a new empty document                                                                          |
+| `save_document`         | Save the current document to its `.fig`, `.jam`, or `.deck` file                                     |
+| `create_document`       | Create a new empty design, board, or slide deck: `kind`, or else the kind `path` saves as            |
 | `list_documents`        | List open app documents/tabs and their pages                                                         |
 | `list_recent_documents` | List recently opened files inside the MCP root, newest first, up to the app's recent files limit     |
 | `activate_document`     | Bring a document tab to the front, optionally on a given page                                        |
@@ -314,11 +316,11 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 
 ### Viewport
 
-| Tool           | Description                                                                  |
-| -------------- | ---------------------------------------------------------------------------- |
-| `get_viewport` | Get current viewport position and zoom level                                 |
-| `set_viewport` | Set viewport position and zoom                                               |
-| `zoom_to_fit`  | Scroll and zoom the view to fit layers on the current page, up to 100%       |
+| Tool           | Description                                                            |
+| -------------- | ---------------------------------------------------------------------- |
+| `get_viewport` | Get current viewport position and zoom level                           |
+| `set_viewport` | Set viewport position and zoom                                         |
+| `zoom_to_fit`  | Scroll and zoom the view to fit layers on the current page, up to 100% |
 
 ### Variables
 
@@ -375,13 +377,13 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 
 These are listed while a deck is open: `list_documents` reports each document's kind, and the tool list changes when a deck opens or closes.
 
-| Tool             | Description                                                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Tool             | Description                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `get_deck`       | Outline the deck on the current page: sections, slides with numbers, notes, text, transitions, and animated layers |
-| `create_slides`  | Add empty slides after a slide or at the end, optionally as a new section                                           |
-| `move_slides`    | Move slides after another, to the start, or into a section of their own                                             |
-| `set_slides`     | Set speaker notes, skipping, and the transition, whose duration and easing may follow variables                     |
-| `set_animations` | Animate layers as steps of their slide's build, or stop animating them                                              |
+| `create_slides`  | Add empty slides after a slide or at the end, optionally as a new section                                          |
+| `move_slides`    | Move slides after another, to the start, or into a section of their own                                            |
+| `set_slides`     | Set speaker notes, skipping, and the transition, whose duration and easing may follow variables                    |
+| `set_animations` | Animate layers as steps of their slide's build, or stop animating them                                             |
 
 ### Navigation
 

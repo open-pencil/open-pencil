@@ -1,6 +1,6 @@
 {
   "name": "open-pencil-app",
-  "version": "0.17.0",
+  "version": "0.18.0-beta.1",
   "private": true,
   "license": "MIT",
   "workspaces": [
@@ -222,7 +222,6 @@
     "@tauri-apps/plugin-opener": "^2.7.0",
     "@tauri-apps/plugin-os": "^2.3.2",
     "@tauri-apps/plugin-process": "^2.3.1",
-    "@tauri-apps/plugin-shell": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.13.1",
     "@trystero-p2p/mqtt": "^0.26.0",
     "@unhead/vue": "^2.1.17",
@@ -365,6 +364,7 @@
   },
   "overrides": {
     "@codemirror/view": "6.43.9",
+    "cross-spawn": "7.1.2",
     "protobufjs": "7.5.5",
     "websocket-driver": "0.7.5"
   },

@@ -197,6 +197,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'setHostRestrictions',
   'setReadOnly',
   'setShaderRasterizer',
+  'settleMeshFrames',
   'settleShaderFrames',
   'subscribeToGraph',
   'textSelectionChanged'

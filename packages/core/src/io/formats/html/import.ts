@@ -25,16 +25,13 @@ import {
   pageResourceFetch
 } from '#core/io/remote'
 import type { IOFormatAdapter } from '#core/io/types'
+import { faceStyleName } from '#core/text/font/names'
 
 import { createMarkedComponents } from './components'
-import {
-  registerFallbackFont,
-  registerLayerFonts,
-  registerPageFontFace,
-  resolvePageFontFamilies
-} from './fonts'
+import { registerFallbackFont, registerLayerFonts, resolvePageFontFamilies } from './fonts'
 import { HTML_IMPORT_VIEWPORT, sceneGraphFromStyledHTML } from './layers'
 import { htmlImportPageName } from './naming'
+import { pageFaceFiles } from './page-fonts'
 
 export interface ReadHTMLOptions {
   /** A stylesheet applied after the document's own `<style>` blocks. */
@@ -164,6 +161,7 @@ export async function readHTMLDocument(
   await registerFallbackFont(engine)
   // The page's own fonts, from its `@font-face` rules, which its text may name first.
   const pageFamilies = new Map<string, string>()
+  const faces = pageFaceFiles()
   const baseURL = options.baseURL ?? (options.readAsset ? ASSET_BASE_URL : undefined)
   const fetchResource = pageResourceFetch(pageFetch(options.readAsset, isWebPage(baseURL)))
   const runtime = createHTMLEngineRuntime({
@@ -171,7 +169,10 @@ export async function readHTMLDocument(
     baseURL,
     fetch: fetchResource,
     onFontFace: async (face) => {
-      await registerPageFontFace(face)
+      const { buffer, byteOffset, byteLength } = face.bytes
+      const data = buffer.slice(byteOffset, byteOffset + byteLength)
+      const style = faceStyleName(face.family, face.weight, face.italic)
+      if (data instanceof ArrayBuffer) await faces.register(face.family, style, data, face.order)
       pageFamilies.set(face.family.toLowerCase(), face.family)
     }
   })

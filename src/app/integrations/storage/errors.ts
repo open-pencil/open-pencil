@@ -17,3 +17,11 @@ export class StorageRevisionConflictError extends Error {
 export class StorageUnavailableError extends Error {
   override readonly name = 'StorageUnavailableError'
 }
+
+/**
+ * The provider holds the document in its Trash, so it takes no saves. Work waits until the person
+ * restores it and tries again, rather than counting as failed attempts.
+ */
+export class StorageDocumentInTrashError extends Error {
+  override readonly name = 'StorageDocumentInTrashError'
+}

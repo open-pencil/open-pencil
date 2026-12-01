@@ -1,6 +1,7 @@
 import type * as DesignTypes from './types'
 
 export { exportStorybook, STORY_MODES, STORYBOOK_FRAMEWORKS } from './export/storybook/export'
+export { variantStories, type PointerState, type VariantStory } from './export/storybook/variants'
 export { createBrowserCSSRuntime, createCSSRuntime } from './runtime'
 export { attachImages, backgroundImageURLs } from './runtime/resources'
 export { parseHTMLDocument } from './import/markup'

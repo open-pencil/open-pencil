@@ -14,6 +14,7 @@ import { LabelCache } from '#core/canvas/labels/cache'
 import * as LabelHitTest from '#core/canvas/labels/hit-test'
 import { LabelParagraphCache } from '#core/canvas/labels/paragraphs'
 import { labelHitOptions } from '#core/canvas/labels/style'
+import { createMeshCache } from '#core/canvas/mesh/fill'
 import { createDashEffectCache } from '#core/canvas/overlays/outline'
 import { NodePathCaches } from '#core/canvas/paths/cache'
 import { forgetPatternTarget, invalidatePatternTargets } from '#core/canvas/patterns/tiles'
@@ -132,6 +133,8 @@ export class SkiaRenderer {
   imageFilterCache = createImageFilterCache()
   maskFilterCache = createMaskFilterCache()
   glassMaps = createGlassMapCache()
+  /** Mesh gradients drawn and read, kept between frames. */
+  readonly meshes = createMeshCache()
   /** Dashes the overlay pass draws with, kept between frames. */
   readonly dashEffects = createDashEffectCache()
   private readonly colors = new Map<string, Float32Array>()

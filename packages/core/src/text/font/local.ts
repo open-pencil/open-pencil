@@ -1,17 +1,14 @@
 import { compact, differenceWith, groupBy, uniqBy } from 'es-toolkit'
 import { createNanoEvents } from 'nanoevents'
 
-import {
-  normalizeFontFamily,
-  parseFontStyle,
-  styleSpelling
-} from '@open-pencil/scene-graph/font-style'
+import { normalizeFontFamily, styleSpelling } from '@open-pencil/scene-graph/font-style'
 
 import { IS_BROWSER } from '#core/constants'
 import type { FamilyFace } from '#core/text/font/faces'
 import {
   describeInstalledFace,
   installedFaceRank,
+  installedFaceStyles,
   type InstalledFaceTraits
 } from '#core/text/font/installed/faces'
 import { SharedReads } from '#core/text/font/reads'
@@ -194,19 +191,10 @@ function listedInstance(data: ArrayBuffer, style: string): NamedInstance | undef
     : undefined
 }
 
-/** The faces a font file names, by its own names: a variable font's instances, else its style. */
-function ownFaces(data: ArrayBuffer, style: string): FamilyFace[] {
-  const italic = parseFontStyle(style).italic
-  const instances = namedInstances(data)
-  if (instances.length === 0) return [{ ...parseFontStyle(style), style }]
-  return instances.map((instance) => {
-    const parsed = parseFontStyle(instance.name)
-    return {
-      style: instance.name,
-      weight: instance.variations.find(({ axis }) => axis === 'wght')?.value ?? parsed.weight,
-      italic: italic || parsed.italic
-    }
-  })
+/** The faces a font file names, by its own names, as every host lists installed faces. */
+function ownFaces(data: ArrayBuffer): FamilyFace[] {
+  const traits = describeInstalledFace(data)
+  return traits ? installedFaceStyles(traits) : []
 }
 
 /**
@@ -320,7 +308,7 @@ export class OwnFaceNames {
       faces: []
     }
     const added = differenceWith(
-      ownFaces(data, own.style),
+      ownFaces(data),
       known.faces,
       (candidate, face) =>
         styleSpelling(candidate.style) === styleSpelling(face.style) &&
@@ -370,11 +358,13 @@ export class OwnFaceNames {
 
   /**
    * The face of the family closest to `style` by `installedFaceRank`, as every host picks one:
-   * the faces are read one at a time, and the first named so ends the search.
+   * the faces are read one at a time, and the first named so ends the search. A face that cannot
+   * be read is passed over; the error of the first is thrown only when no face was found.
    */
   async find(fonts: FontData[], family: string, style: string): Promise<ArrayBuffer | null> {
     const generation = this.learned
     let closest: { font: FontData; data: ArrayBuffer; rank: number } | null = null
+    let unread: { error: unknown } | null = null
     for (const font of candidatesFor(fonts, family, style)) {
       const known = this.names.get(font.postscriptName)
       if (known === null) continue
@@ -382,7 +372,13 @@ export class OwnFaceNames {
         const rank = faceRank(known, font, family, style)
         if (rank === null || (closest && rank >= closest.rank)) continue
       }
-      const data = await fontBytes(font)
+      let data: ArrayBuffer
+      try {
+        data = await fontBytes(font)
+      } catch (error) {
+        unread ??= { error }
+        continue
+      }
       const names =
         known ??
         (generation === this.learned ? this.remember(font, data) : describeInstalledFace(data))
@@ -391,7 +387,10 @@ export class OwnFaceNames {
       closest = { font, data, rank }
       if (rank === 0) break
     }
-    if (!closest) return null
+    if (!closest) {
+      if (unread) throw unread.error
+      return null
+    }
     const request = { family, style, listed: false }
     await this.learnFamily(fonts, closest.font, closest.data, request, generation)
     return closest.data

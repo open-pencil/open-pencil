@@ -10,7 +10,7 @@ mod references;
 use std::collections::HashSet;
 
 use crate::expand::{Choice, Expansion};
-use crate::index::{GuidMap, GuidSet, Index, NO_GUID};
+use crate::index::{GuidMap, GuidSet, Index, NO_GUID, RecordId};
 use references::{References, parent_of};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -20,7 +20,7 @@ enum Walk {
 }
 
 /// A record and its descendants, in layer order.
-fn subtree(index: &Index, record: u32) -> Vec<u32> {
+fn subtree(index: &Index, record: RecordId) -> Vec<RecordId> {
     let mut order = Vec::new();
     let mut pending = vec![record];
     while let Some(next) = pending.pop() {
@@ -34,7 +34,7 @@ fn subtree(index: &Index, record: u32) -> Vec<u32> {
 fn definition_of(index: &Index, guid: u64) -> Option<u64> {
     let mut current = Some(guid);
     while let Some(id) = current {
-        let record = &index.records[index.find(id)? as usize];
+        let record = &index.records[index.find(id)?];
         if record.ty == index.ids.symbol {
             return Some(id);
         }
@@ -51,7 +51,7 @@ fn terminal_component(index: &Index, guid: u64) -> u64 {
         let Some(record) = index.find(current) else {
             return current;
         };
-        let record = &index.records[record as usize];
+        let record = &index.records[record];
         if record.ty != index.ids.instance || record.component == NO_GUID {
             return current;
         }
@@ -61,13 +61,14 @@ fn terminal_component(index: &Index, guid: u64) -> u64 {
 }
 
 /// The document's outermost records: its document record first, then any other parentless one.
-fn roots(index: &Index) -> Vec<u32> {
-    let parentless = (0u32..)
-        .zip(&index.records)
+fn roots(index: &Index) -> Vec<RecordId> {
+    let parentless = index
+        .records
+        .iter_enumerated()
         .filter(|(_, record)| index.find(record.parent).is_none());
     let (documents, others): (Vec<_>, Vec<_>) =
         parentless.partition(|(_, record)| record.ty == index.ids.document);
-    let mut documents: Vec<u32> = documents.into_iter().map(|(at, _)| at).collect();
+    let mut documents: Vec<RecordId> = documents.into_iter().map(|(at, _)| at).collect();
     documents.extend(others.into_iter().map(|(at, _)| at));
     documents
 }
@@ -109,11 +110,11 @@ impl Repair<'_> {
     }
 
     /// The components defined directly inside `component`'s definition, as choices it holds.
-    fn held_definitions(&self, component: u64, order: &[u32]) -> Vec<Choice> {
+    fn held_definitions(&self, component: u64, order: &[RecordId]) -> Vec<Choice> {
         let index = self.index;
         order
             .iter()
-            .map(|&at| &index.records[at as usize])
+            .map(|&at| &index.records[at])
             .filter(|record| {
                 record.guid != component
                     && record.ty == index.ids.symbol
@@ -131,7 +132,7 @@ impl Repair<'_> {
     /// The choices `component`'s definition makes as it now expands, in layer order.
     fn discover(
         &self,
-        record: u32,
+        record: RecordId,
         component: u64,
         layer: &GuidMap<u64, usize>,
         nested: &[Choice],
@@ -166,19 +167,19 @@ impl Repair<'_> {
     fn is_component(&self, guid: u64) -> bool {
         self.index
             .find(guid)
-            .is_some_and(|at| self.index.records[at as usize].ty == self.index.ids.symbol)
+            .is_some_and(|at| self.index.records[at].ty == self.index.ids.symbol)
     }
 
-    fn walk(&mut self, record: u32, entered_by: Option<u64>) {
+    fn walk(&mut self, record: RecordId, entered_by: Option<u64>) {
         let index = self.index;
-        let component = index.records[record as usize].guid;
+        let component = index.records[record].guid;
         self.state.insert(component, Walk::Walking);
         self.stack.push((component, entered_by));
         let order = subtree(index, record);
         let layer: GuidMap<u64, usize> = order
             .iter()
             .enumerate()
-            .map(|(at, &id)| (index.records[id as usize].guid, at))
+            .map(|(at, &id)| (index.records[id].guid, at))
             .collect();
         // A component defined inside this one is expanded with it, so it is walked where it lies.
         let nested = self.held_definitions(component, &order);
@@ -246,7 +247,7 @@ pub fn left_out(index: &Index) -> GuidSet {
     };
     for root in roots(index) {
         for at in subtree(index, root) {
-            let record = &index.records[at as usize];
+            let record = &index.records[at];
             if record.ty == index.ids.symbol
                 && repair.references.reaching.contains(&record.guid)
                 && !repair.state.contains_key(&record.guid)

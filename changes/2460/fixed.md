@@ -1,1 +1,0 @@
-- HTML import keeps a flex item sized to its content, such as `width: fit-content`, at its own width instead of stretching it, and draws the text of a list that keeps its padding where the page does, with markers outside its lines in that padding (#2460).

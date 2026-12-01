@@ -15,6 +15,7 @@ export default {
     title: 'min-w-0 truncate font-semibold text-surface',
     description: 'line-clamp-3 min-w-0 break-words text-surface/80',
     author: 'min-w-0 truncate text-2xs text-muted',
+    library: 'flex min-w-0 items-center gap-1 text-2xs text-component',
     time: 'text-2xs text-muted',
     actions:
       'invisible absolute top-1.5 inset-e-3 group-focus-within/item:visible group-hover/item:visible group-data-[selected]/item:visible group-data-[menu-open]/item:visible',

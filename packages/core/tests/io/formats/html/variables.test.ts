@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { bound, KIT, kit, named, THEME, values, VARIABLES } from '#core-tests/helpers/html/kit'
 
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
+import { variableUnit } from '@open-pencil/dom-css/export'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 describe('variables from custom properties', () => {
@@ -18,6 +19,40 @@ describe('variables from custom properties', () => {
     if (!primary) throw new Error('No variable primary')
     expect(values(graph, 'line')).toEqual([{ aliasId: primary.id }, { aliasId: primary.id }])
     expect(values(graph, 'scaled')).toEqual([16, 16])
+  })
+
+  test('keep a plain number a number, as a line height is, and a length in pixels', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>:root { --leading: 1.5; --gap: 8px }</style>
+      <p style="line-height: var(--leading); margin: var(--gap)">Text</p>`,
+      { variables: { collection: 'Theme', modes: [{ name: 'Light' }] } }
+    )
+    const variable = (name: string) => {
+      const found = [...graph.variables.values()].find((each) => each.name === name)
+      if (!found) throw new Error(`No variable ${name}`)
+      return found
+    }
+    // Tokens write a number without a unit, as 1.5px would set lines 1.5 pixels apart.
+    expect([variableUnit(variable('leading')), variableUnit(variable('gap'))]).toEqual([
+      'none',
+      'px'
+    ])
+  })
+
+  test('keep a number a length where another mode has it as one', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>:root { --step: 1.5 } :root.wide { --step: 8px }</style>
+      <p style="margin: calc(var(--step) * 1px)">Text</p>`,
+      {
+        variables: {
+          collection: 'Theme',
+          modes: [{ name: 'Narrow' }, { name: 'Wide', rootAttributes: { class: 'wide' } }]
+        }
+      }
+    )
+    const step = [...graph.variables.values()].find((each) => each.name === 'step')
+    if (!step) throw new Error('No variable step')
+    expect(variableUnit(step)).toBe('px')
   })
 
   test('bind the paints, radii, and shadows that name them', async () => {

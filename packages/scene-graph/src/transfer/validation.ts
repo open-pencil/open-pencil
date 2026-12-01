@@ -1,8 +1,9 @@
 import type { SceneGraph } from '../graph'
 import { createDefaultNode } from '../node-defaults'
+import { sharedStyleLayers } from '../shared-styles'
 import type { ComponentPropertyType } from '../types'
 import type { GraphTransferPlan } from './apply'
-import { variableIdentityReferences } from './identity'
+import { heldTransferCollections, variableIdentityReferences } from './identity'
 import { prepareNodeTransfer } from './nodes'
 
 /** Revalidate mutable plan references without allocating or registering destination nodes. */
@@ -24,18 +25,25 @@ export function validateTransferReferences(target: SceneGraph, plan: GraphTransf
       properties.set(definition.id, definition.id)
       propertyTypes.set(definition.id, definition.type)
     }
-  const collections = new Map(plan.collections.map((collection) => [collection.id, collection]))
-  const styles = new Map(
-    [...nodes.values()].flatMap((node) =>
-      node.sharedStyleType !== null && node.source.id ? [[node.source.id, node.source.id]] : []
+  const planCollections = [...plan.collections, ...heldTransferCollections(target, plan)]
+  const collections = new Map(planCollections.map((collection) => [collection.id, collection]))
+  const heldStyles = sharedStyleLayers(target)
+  for (const id of plan.reused.styles)
+    if (!heldStyles.has(id)) throw new Error(`Missing reused transfer style ${id}`)
+  const styles = new Map([
+    ...plan.reused.styles.map((id) => [id, id] as const),
+    ...[...nodes.values()].flatMap((node) =>
+      node.sharedStyleType !== null && node.source.id
+        ? [[node.source.id, node.source.id] as const]
+        : []
     )
-  )
+  ])
   const references = {
     nodes: identities,
     styles,
     properties,
     propertyTypes,
-    ...variableIdentityReferences(plan.variables, plan.collections)
+    ...variableIdentityReferences(plan.variables, planCollections, plan.reused.variables)
   }
   for (const node of nodes.values()) {
     prepareNodeTransfer(node, references)

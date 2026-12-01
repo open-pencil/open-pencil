@@ -212,26 +212,36 @@ async function claimDocuments(
   })
 }
 
-/** The files only this document's revisions hold, which destroying it frees. */
+/**
+ * The files only this document's revisions hold, and those of the libraries it was published as,
+ * which destroying it frees.
+ */
 export async function documentObjects(
   database: Kysely<CloudDatabase> | Transaction<CloudDatabase>,
   documentId: string
 ): Promise<StoredRevisionObject[]> {
   const rows = await database
-    .selectFrom('documentRevision')
-    .innerJoin('storageObject', 'storageObject.id', 'documentRevision.storageObjectId')
+    .selectFrom('documentVersion')
+    .innerJoin('storageObject', 'storageObject.id', 'documentVersion.libraryObjectId')
     .select(['storageObject.id', 'storageObject.objectKey', 'storageObject.byteSize'])
-    .where('documentRevision.documentId', '=', documentId)
-    .where((expression) =>
-      expression.not(
-        expression.exists(
-          expression
-            .selectFrom('documentRevision as otherRevision')
-            .select('otherRevision.id')
-            .whereRef('otherRevision.storageObjectId', '=', 'storageObject.id')
-            .where('otherRevision.documentId', '!=', documentId)
+    .where('documentVersion.documentId', '=', documentId)
+    .union((union) =>
+      union
+        .selectFrom('documentRevision')
+        .innerJoin('storageObject', 'storageObject.id', 'documentRevision.storageObjectId')
+        .select(['storageObject.id', 'storageObject.objectKey', 'storageObject.byteSize'])
+        .where('documentRevision.documentId', '=', documentId)
+        .where((expression) =>
+          expression.not(
+            expression.exists(
+              expression
+                .selectFrom('documentRevision as otherRevision')
+                .select('otherRevision.id')
+                .whereRef('otherRevision.storageObjectId', '=', 'storageObject.id')
+                .where('otherRevision.documentId', '!=', documentId)
+            )
+          )
         )
-      )
     )
     .execute()
   return rows.map((row) => ({ ...row, byteSize: Number(row.byteSize) }))

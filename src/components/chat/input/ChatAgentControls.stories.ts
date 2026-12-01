@@ -50,14 +50,66 @@ const CODEX_OWN: AgentChoices = {
   collaboration_mode: 'default'
 }
 
-/** One Codex profile on the Design role, so each story keeps its own composer choices. */
-function codexSettings(profileId: AIModelProfileId, name = 'Codex'): AIModelSettings {
+/** What Claude Code offers: its efforts, and its modes, Plan among them. */
+const CLAUDE: AgentModelChoices = {
+  thought_level: {
+    name: 'Effort',
+    current: 'default',
+    values: ['default', 'low', 'medium', 'high', 'max'].map((id) => ({
+      id,
+      name: id[0].toUpperCase() + id.slice(1)
+    }))
+  },
+  mode: {
+    name: 'Mode',
+    current: 'default',
+    values: [
+      {
+        id: 'default',
+        name: 'Manual',
+        description: 'Always ask before making changes'
+      },
+      {
+        id: 'acceptEdits',
+        name: 'Accept edits',
+        description: 'Automatically accept all file edits'
+      },
+      {
+        id: 'plan',
+        name: 'Plan',
+        description: 'Create a plan before making changes'
+      },
+      {
+        id: 'auto',
+        name: 'Auto',
+        description: 'Claude handles permission decisions'
+      },
+      {
+        id: 'bypassPermissions',
+        name: 'Bypass permissions',
+        description: 'Accepts all permissions'
+      }
+    ]
+  }
+}
+
+const CLAUDE_OWN: AgentChoices = { thought_level: 'default', mode: 'default' }
+
+const AGENTS = {
+  codex: { name: 'Codex', offered: CODEX, own: CODEX_OWN },
+  'claude-code': { name: 'Claude Code', offered: CLAUDE, own: CLAUDE_OWN }
+} as const
+
+type Agent = keyof typeof AGENTS
+
+/** One agent's profile on the Design role, so each story keeps its own composer choices. */
+function agentSettings(agent: Agent, profileId: AIModelProfileId, name: string): AIModelSettings {
   return {
     version: 1,
     connections: [
       {
-        id: 'connection-codex',
-        providerID: 'acp:codex',
+        id: `connection-${agent}`,
+        providerID: `acp:${agent}`,
         customBaseURL: '',
         customAPIType: 'completions',
         credentialProfileId: ''
@@ -67,7 +119,7 @@ function codexSettings(profileId: AIModelProfileId, name = 'Codex'): AIModelSett
       {
         id: profileId,
         name,
-        connectionId: 'connection-codex',
+        connectionId: `connection-${agent}`,
         modelID: '',
         customModelID: '',
         maxOutputTokens: 16384,
@@ -75,11 +127,18 @@ function codexSettings(profileId: AIModelProfileId, name = 'Codex'): AIModelSett
         capabilities: ['tools']
       }
     ],
-    assignments: { design: profileId, review: 'design', fast: 'design', vision: null }
+    assignments: {
+      design: profileId,
+      review: 'design',
+      fast: 'design',
+      vision: null
+    }
   }
 }
 
 interface Args {
+  /** Codex unless named. */
+  agent?: Agent
   /** The profile's name, which a long one shortens in the row. */
   name?: string
   /** The composer's model area, as narrow and wide chat panels leave it. */
@@ -91,13 +150,19 @@ interface Args {
 const meta = {
   title: 'App/Chat/Agent Controls',
   beforeEach: (context) => {
-    const { profileId, choices, name } = context.args
+    const { agent = 'codex', profileId, choices, name } = context.args
+    const { offered, own } = AGENTS[agent]
     const previous = modelSettingsSnapshot()
-    replaceAIModelSettings(codexSettings(profileId, name))
-    // The session opened on Codex's own values, which a changed choice differs from.
-    agentSessionChoices.value = { profileId, modelID: '', choices: CODEX, defaults: CODEX_OWN }
-    // Every option starts from Codex's own, so a choice made in an earlier run does not carry over.
-    chooseAgentOptions({ ...CODEX_OWN, ...choices })
+    replaceAIModelSettings(agentSettings(agent, profileId, name ?? AGENTS[agent].name))
+    // The session opened on the agent's own values, which a changed choice differs from.
+    agentSessionChoices.value = {
+      profileId,
+      modelID: '',
+      choices: offered,
+      defaults: own
+    }
+    // Every option starts from the agent's own, so a choice from an earlier run does not carry over.
+    chooseAgentOptions({ ...own, ...choices })
     return () => {
       agentSessionChoices.value = null
       replaceAIModelSettings(previous)
@@ -105,14 +170,15 @@ const meta = {
   },
   render: (args) => ({
     components: { ChatAgentAccess, ChatAgentModelMenu, ChatAgentModeSelect },
-    setup: () => ({ args }),
+    setup: () => ({ args, codex: (args.agent ?? 'codex') === 'codex' }),
     template: `
       <div class="rounded-xl bg-input p-2" :style="{ width: args.width }">
         <div data-slot="agent-controls" class="@container flex min-w-0 items-center gap-0.5">
-          <ChatAgentModeSelect category="collaboration_mode" />
-          <ChatAgentAccess category="mode" />
-          <span class="flex-1" />
-          <ChatAgentModelMenu access="mode" />
+          <ChatAgentModeSelect :category="codex ? 'collaboration_mode' : 'mode'" />
+          <ChatAgentAccess v-if="codex" category="mode" />
+          <div class="@container/model flex min-w-0 flex-1 justify-end">
+            <ChatAgentModelMenu :access="codex ? 'mode' : null" />
+          </div>
         </div>
       </div>`
   })
@@ -141,7 +207,11 @@ export const Extended: Story = {
 
 /** Plan with full access and the highest effort: access widened past Codex's own shows on the row. */
 export const ExtendedPlanning: Story = {
-  args: { width: '22rem', choices: planning, profileId: 'model-codex-extended-plan' },
+  args: {
+    width: '22rem',
+    choices: planning,
+    profileId: 'model-codex-extended-plan'
+  },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector('[data-test-id="chat-agent-access"]')).toBeVisible()
   }
@@ -159,5 +229,47 @@ export const CompactLongName: Story = {
     choices: {},
     profileId: 'model-codex-long',
     name: 'Codex for the design system'
+  }
+}
+
+/** Claude Code in Manual, its own mode: the mode's name beside its shield. */
+export const ClaudeManual: Story = {
+  args: {
+    agent: 'claude-code',
+    width: '22rem',
+    choices: {},
+    profileId: 'model-claude-manual'
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('combobox', { name: /^Mode/ }))
+    await userEvent.click(within(document.body).getByRole('option', { name: /^Plan/ }))
+    await expect(chatAgentChoices.value.mode).toBe('plan')
+  }
+}
+
+/** A mode that never asks shows in the warning colour, not as a focused control. */
+export const ClaudeBypass: Story = {
+  args: {
+    agent: 'claude-code',
+    width: '22rem',
+    choices: { mode: 'bypassPermissions' },
+    profileId: 'model-claude-bypass'
+  },
+  play: async ({ canvasElement }) => {
+    const trigger = within(canvasElement).getByRole('combobox', {
+      name: /^Mode/
+    })
+    await expect(trigger).toHaveAttribute('data-risky', 'true')
+  }
+}
+
+/** A narrow composer: the mode keeps its icon, and the model its icon. */
+export const ClaudeCompact: Story = {
+  args: {
+    agent: 'claude-code',
+    width: '10rem',
+    choices: { mode: 'bypassPermissions' },
+    profileId: 'model-claude-compact'
   }
 }

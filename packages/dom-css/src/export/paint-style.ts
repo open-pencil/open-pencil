@@ -10,7 +10,8 @@ import {
   projectedStroke,
   strokeIsDashed,
   strokeColorToCSS,
-  strokeDrawsAsShadows
+  strokeDrawsAsShadows,
+  strokeIsShadows
 } from './css'
 
 /** A field's CSS: its token reference where one is faithful, otherwise the literal value. */
@@ -96,6 +97,20 @@ export function strokeShadows(
       ...(widths[side] > 0 && inside < 1 ? [band(false, 1 - inside)] : [])
     ]
   })
+}
+
+/**
+ * The shadows a layer's stroke draws as, or none where it stays a border; see
+ * `strokeIsShadows`. An image covers an inset shadow, so its stroke stays a border.
+ */
+export function strokeAsShadows(
+  node: SceneNode,
+  css: FieldCSS,
+  profile: ColorProfile,
+  { preview, image }: { preview: boolean; image: boolean }
+): string[] | undefined {
+  if (image || !strokeIsShadows(node, preview)) return undefined
+  return strokeShadows(node, css, profile)
 }
 
 /** Each side's weight field, and the way a shadow moves to show a band along that side. */

@@ -1,7 +1,7 @@
 import { uniqBy } from 'es-toolkit'
 
 import type { DesignDocument } from '@open-pencil/dom-css'
-import type { HTMLEngine, HTMLEngineFontFace } from '@open-pencil/html-engine'
+import type { HTMLEngine } from '@open-pencil/html-engine'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import {
   CSS_GENERIC_FONT_FAMILIES,
@@ -133,9 +133,13 @@ async function registerFace(
   const drawn = await drawnFace(face.family, face.style, characters)
   if (!drawn) return false
   if (drawn.standIn) fonts.standIns.add(faceKey(face))
-  const file = new Uint8Array(drawn.face)
-  engine.addFont(file, face.family)
-  fonts.files.set(face.family, [...(fonts.files.get(face.family) ?? []), file])
+  // A web font split by `unicode-range` lays out with every file it has, as its text draws.
+  const shards = drawn.standIn ? [] : fontManager.shardData(face.family, face.style)
+  for (const data of [drawn.face, ...shards]) {
+    const file = new Uint8Array(data)
+    engine.addFont(file, face.family)
+    fonts.files.set(face.family, [...(fonts.files.get(face.family) ?? []), file])
+  }
   return true
 }
 
@@ -241,19 +245,4 @@ export async function resolvePageFontFamilies(
     }
     style['font-family'] = quotedFamily(await family)
   }
-}
-
-/**
- * Registers a font a page's `@font-face` rule loads with the font manager, under the family and
- * the face the rule declares, so the layers draw the page's text in the font it set it in.
- */
-export async function registerPageFontFace(face: HTMLEngineFontFace): Promise<void> {
-  const { buffer, byteOffset, byteLength } = face.bytes
-  const data = buffer.slice(byteOffset, byteOffset + byteLength)
-  if (!(data instanceof ArrayBuffer)) return
-  await fontManager.markLoaded(
-    face.family,
-    faceStyleName(face.family, face.weight, face.italic),
-    data
-  )
 }
