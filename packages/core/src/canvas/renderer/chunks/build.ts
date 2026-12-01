@@ -1,4 +1,4 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { nodeHasRadius, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
@@ -12,6 +12,7 @@ import {
   computeContentBounds,
   worldNodeVisualBounds
 } from '#core/canvas/renderer/visual-bounds'
+import { shadowIncludesChildren } from '#core/canvas/shadows/silhouette'
 import { isFiniteVisualBounds } from '#core/geometry/render-bounds'
 
 export type RenderChunkKind = 'self' | 'subtree'
@@ -91,6 +92,15 @@ export function nodeRequiresAtomicChunk(graph: SceneGraph, node: SceneNode): boo
 }
 
 /**
+ * Whether a container's effect draws from what its children draw. A drop shadow does unless the
+ * container's own fill covers everything they draw, as a card's or a spec's does, when it is cast
+ * from the fill alone; every other effect does.
+ */
+function drawsFromChildren(graph: SceneGraph, container: SceneNode, effect: Effect): boolean {
+  return effect.type !== 'DROP_SHADOW' || shadowIncludesChildren(graph, container)
+}
+
+/**
  * Whether a change to `node`, inside the subtree chunk rooted at `rootId`, draws only where the
  * layer itself draws. A mask clips the layers above it, hidden or not, as the change may be what
  * hid it; a boolean operation draws its result from its operands; a container's shadows and blurs are cast from what its children draw. Under none
@@ -106,9 +116,12 @@ export function changeStaysWithinLayer(
   let parent = node.parentId ? graph.getNode(node.parentId) : undefined
   while (parent && !seen.has(parent.id)) {
     seen.add(parent.id)
+    const container = parent
     if (
-      parent.type === 'BOOLEAN_OPERATION' ||
-      parent.effects.some((effect) => effect.visible) ||
+      container.type === 'BOOLEAN_OPERATION' ||
+      container.effects.some(
+        (effect) => effect.visible && drawsFromChildren(graph, container, effect)
+      ) ||
       parent.childIds.some((childId) => graph.getNode(childId)?.isMask === true)
     ) {
       return false
