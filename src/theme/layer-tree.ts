@@ -4,7 +4,8 @@ const layerTreeTheme = {
   slots: {
     // No padding here: scrolled names would show through it beside the buttons pinned to the edge.
     viewport: 'h-full overflow-auto text-2xs',
-    row: 'group/row relative flex w-full cursor-pointer items-center gap-(--layer-row-gap) rounded border-none bg-panel text-start text-2xs text-surface hover:bg-hover',
+    // The background is a variable so the edge fade beside the trailing part can end in it.
+    row: 'group/row relative flex w-full cursor-pointer items-center gap-(--layer-row-gap) rounded border-none bg-(--layer-row-bg) text-start text-2xs text-surface',
     // Everything before the buttons, indented by depth. The indent is here and not on the row,
     // since a sticky part stays inside its row's padding and the buttons must reach the edge.
     content: 'flex h-full min-w-0 flex-1 items-center gap-(--layer-row-gap)',
@@ -22,8 +23,12 @@ const layerTreeTheme = {
     moreModes: 'shrink-0 ps-1 opacity-70',
     // The issue mark and buttons stay at the panel's edge however far the rows scroll sideways.
     // While they show, they sit on the row's own background so a long name runs under them.
-    trailing:
+    // While the rows run past the panel's edge, names and badges fade out at the edge, or just
+    // before this part while it shows, as a cut name fades.
+    trailing: [
       'sticky inset-e-0 flex shrink-0 items-center gap-(--layer-row-gap) pe-(--layer-row-gap) [&_[data-issue-severity]]:size-(--layer-row-issue-mark)',
+      'before:pointer-events-none before:absolute before:inset-y-0 before:end-0 before:hidden before:w-(--layer-row-name-fade) before:from-transparent before:to-(--layer-row-bg) in-data-overflow-end:before:block ltr:before:bg-linear-to-r rtl:before:bg-linear-to-l'
+    ],
     actions: 'flex shrink-0 items-center gap-(--layer-row-action-gap)',
     action: [
       'flex size-(--layer-row-action) items-center justify-center rounded text-current hover:bg-white/15',
@@ -38,8 +43,10 @@ const layerTreeTheme = {
   },
   variants: {
     selected: {
-      true: { row: 'bg-panel-selected text-on-accent hover:bg-panel-selected' },
-      false: { row: 'bg-panel text-surface hover:bg-hover' }
+      true: { row: 'text-on-accent [--layer-row-bg:var(--color-panel-selected)]' },
+      false: {
+        row: 'text-surface [--layer-row-bg:var(--color-panel)] hover:[--layer-row-bg:var(--color-hover)]'
+      }
     },
     focused: {
       true: {},
@@ -71,8 +78,11 @@ const layerTreeTheme = {
       false: {}
     },
     trailingShown: {
-      true: { trailing: 'bg-inherit' },
-      false: { trailing: 'group-focus-within/row:bg-inherit group-hover/row:bg-inherit' }
+      true: { trailing: 'bg-inherit before:end-full' },
+      false: {
+        trailing:
+          'group-focus-within/row:bg-inherit group-hover/row:bg-inherit group-focus-within/row:before:end-full group-hover/row:before:end-full'
+      }
     },
     actionsVisible: {
       true: {},
@@ -89,7 +99,7 @@ const layerTreeTheme = {
     },
     childDropTarget: {
       true: {
-        row: 'bg-accent/15 text-surface'
+        row: 'text-surface [--layer-row-bg:color-mix(in_oklab,var(--color-accent)_15%,var(--color-panel))] hover:[--layer-row-bg:color-mix(in_oklab,var(--color-accent)_15%,var(--color-panel))]'
       },
       false: {}
     },
@@ -110,7 +120,7 @@ const layerTreeTheme = {
     {
       selected: true,
       focused: false,
-      class: { row: 'bg-panel-selected-muted text-surface hover:bg-panel-selected-muted' }
+      class: { row: 'text-surface [--layer-row-bg:var(--color-panel-selected-muted)]' }
     },
     // A hidden layer dims while its name still reads at 4.5:1. Once selected, fading the row would
     // fade its highlight too, so only the icon dims.

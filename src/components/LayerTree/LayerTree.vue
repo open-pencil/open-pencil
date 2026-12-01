@@ -20,6 +20,7 @@ import {
 import { useEditorStore } from '@/app/editor/active-store'
 import { layerIssueMarks, showsLayerIssueMark } from '@/app/editor/design-check/layers'
 import { appPreferences } from '@/app/settings/preferences/store'
+import { useScrollOverflow } from '@/components/ui/list/useScrollOverflow'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
 import layerTreeTheme from '@/theme/layer-tree'
@@ -72,6 +73,8 @@ const viewport = useTemplateRef<HTMLElement>('viewport')
 /** How far the rows are scrolled, for the pinned top-level row. */
 const { y: scrollTop } = useScroll(viewport)
 const { width: viewportWidth } = useElementSize(viewport)
+// Rows fade out at the panel's edge while they run past it.
+const { overflowEnd } = useScrollOverflow(viewport)
 const measureText = createTextMeasure()
 const root = useTemplateRef<InstanceType<typeof LayerTreeRoot>>('root')
 let pendingScrollPosition: number | undefined
@@ -298,6 +301,7 @@ function onFocusOut(event: FocusEvent, actions: LayerTreeRootActions) {
         <div
           v-bind="$attrs"
           class="relative min-h-0 flex-1 overflow-hidden px-1"
+          :data-overflow-end="overflowEnd || undefined"
           @focusin="scope.actions.setFocused(true)"
           @focusout="onFocusOut($event, scope.actions)"
         >
