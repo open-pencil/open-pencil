@@ -16,6 +16,8 @@ import {
 import {
   createMeshPaint,
   meshGradientSchema,
+  MESH_GRID_LIMIT,
+  MESH_GRID_MIN,
   uniformMesh,
   type MeshPoint
 } from '@open-pencil/scene-graph/mesh'
@@ -204,17 +206,31 @@ const meshPointInputSchema = v.union([
   })
 ])
 
+const meshSizeSchema = v.pipe(
+  v.number(),
+  v.integer(),
+  v.minValue(MESH_GRID_MIN),
+  v.maxValue(MESH_GRID_LIMIT)
+)
+
+// The grid's size and counts are checked before an even grid is built for missing points, so a
+// huge or mismatched grid is refused rather than allocated.
 const meshInputSchema = v.pipe(
   v.object({
-    columns: v.number(),
-    rows: v.number(),
+    columns: meshSizeSchema,
+    rows: meshSizeSchema,
     colors: v.array(colorSchema),
     points: v.optional(v.array(meshPointInputSchema))
   }),
+  v.check(
+    ({ columns, rows, colors, points }) =>
+      colors.length === columns * rows && (points === undefined || points.length === colors.length),
+    'Expected a colour, and a point if points are given, for each of columns × rows'
+  ),
   v.transform(({ columns, rows, colors, points }) => {
     const parsed = colors.map(toColor)
-    const grid = uniformMesh(columns, rows, (column, row) => parsed[row * columns + column])
-    return { ...grid, colors: parsed, points: points ?? grid.points }
+    if (points) return { columns, rows, colors: parsed, points }
+    return uniformMesh(columns, rows, (column, row) => parsed[row * columns + column])
   }),
   meshGradientSchema
 )

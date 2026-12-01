@@ -106,6 +106,16 @@ describe('mesh paints', () => {
     expect(sceneNodeToJSX(source.id, graph)).not.toContain('points')
   })
 
+  test('a huge grid is refused before any of it is built', async () => {
+    const graph = new SceneGraph()
+    await expect(
+      renderJSX(
+        graph,
+        "<Frame bg={mesh({ columns: 1000000000, rows: 2, colors: ['#000', '#000', '#000', '#000'] })} />"
+      )
+    ).rejects.toThrow(/mesh\(\) expects/)
+  })
+
   test('a mesh whose colours do not fill its grid says what it expects', async () => {
     const graph = new SceneGraph()
     await expect(

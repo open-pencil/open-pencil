@@ -133,6 +133,11 @@ describe('parsePenFile — fills', () => {
     expect(mesh.colors[3]).toEqual({ r: 1, g: 1, b: 1, a: 128 / 255 })
   })
 
+  test('drops a mesh with a point that is not a position, and reads the rest', () => {
+    const fill = { type: 'mesh_gradient', colors: ['#000'], points: [null] }
+    expect(fillsOf([fill, '#FF0000'])).toHaveLength(1)
+  })
+
   test('drops a mesh whose points do not fill its grid, as pen.dev does', () => {
     const fill = { type: 'mesh_gradient', columns: 3, rows: 2, colors: ['#000'], points: [[0, 0]] }
     expect(fillsOf(fill)).toEqual([])

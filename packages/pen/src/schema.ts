@@ -64,7 +64,7 @@ const meshPointSchema = v.union([
   })
 ])
 
-const meshGradientPaintSchema = v.looseObject({
+export const meshGradientPaintSchema = v.looseObject({
   type: v.literal('mesh_gradient'),
   ...paintBase,
   opacity: v.optional(numSchema),

@@ -36,6 +36,7 @@ import type {
   PenPaints,
   PenSides
 } from './schema'
+import { meshGradientPaintSchema } from './schema'
 import {
   bindIfVar,
   resolveBoolean,
@@ -147,7 +148,9 @@ function meshGradientPaint(
   ctx: VarContext,
   node: SceneNode | undefined
 ): Fill | null {
-  if (!node || !paint.points || !paint.colors) return null
+  // A malformed mesh, such as one with a point that is not a position, reads as another paint
+  // type; it is dropped here as pen.dev drops it.
+  if (!node || !v.is(meshGradientPaintSchema, paint) || !paint.points || !paint.colors) return null
   const parsed = v.safeParse(meshGradientSchema, {
     columns: paint.columns ?? 2,
     rows: paint.rows ?? 2,
