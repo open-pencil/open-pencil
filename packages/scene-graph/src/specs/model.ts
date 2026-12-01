@@ -2,19 +2,9 @@ import type { SceneGraph } from '../graph'
 import { readPluginData, withPluginData } from '../plugin-data/field'
 import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import type { SceneNode } from '../types'
-import type { SpecBlock, SpecContent } from './schema'
+import type { SpecBlock } from './schema'
 
 type WithPluginData = Pick<SceneNode, 'pluginData'>
-
-/** A spec's Markdown, or null for a layer that is no spec or keeps none readable. */
-export function readSpec(node: WithPluginData): SpecContent | null {
-  return readPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.spec) ?? null
-}
-
-/** The node's plugin data with the spec's Markdown set. */
-export function withSpec(node: WithPluginData, content: SpecContent): SceneNode['pluginData'] {
-  return withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.spec, content)
-}
 
 /** The block a spec's sublayer draws, or null for any other layer. */
 export function readSpecBlock(node: WithPluginData): SpecBlock | null {

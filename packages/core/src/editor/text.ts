@@ -10,14 +10,13 @@ import {
 import { isNodeFontLoaded } from '#core/canvas/text'
 import { textAutoResizeChanges } from '#core/layout/text-auto-resize'
 import { getTextMeasurer, withTextMeasurer } from '#core/layout/text-measurement'
-import { syncSpecText } from '#core/specs/layers'
 import type { TextEditorState } from '#core/text/editor'
 import { hasGlyphOutlines } from '#core/text/font/glyphs'
 import { prepareTextFonts } from '#core/text/prepare'
 
 import { applyBoundTextEdit } from './components/authoring/text-edit'
 import { fitEmptyLabelToPlaceholder } from './connectors/label-edit'
-import { recordEdit } from './history/edit'
+import { recordSpecTextEdit } from './specs'
 import { applyGeneratedTextNameEdit } from './text/name'
 import { pathTextEditChanges } from './text/path-edit'
 import {
@@ -277,10 +276,9 @@ export function createTextActions(ctx: EditorContext) {
         applyBoundTextEdit(ctx, result.nodeId, after.text)
         applyGeneratedTextNameEdit(ctx, result.nodeId, after.text)
       }
-      // A spec's block writes its Markdown back from its text, in the same step.
-      const edited = ctx.graph.getNode(result.nodeId)
-      if (edited) recordEdit(ctx, { label: 'Edit text' }, () => syncSpecText(ctx.graph, edited))
     })
+    // A spec's block records the Markdown Comark writes from its text, in this step.
+    recordSpecTextEdit(ctx, result.nodeId)
   }
 
   function commitTextEdit() {

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import * as v from 'valibot'
 
 import { OPEN_PENCIL_PLUGIN_ID } from '@open-pencil/scene-graph/plugin-data'
-import { specBlockSchema, specContentSchema } from '@open-pencil/scene-graph/specs'
+import { joinSpecBlocks, specBlockSchema } from '@open-pencil/scene-graph/specs'
 
 import { toolDriver } from './tool-driver'
 
@@ -10,12 +10,12 @@ export interface SpecState {
   id: string
   x: number
   y: number
+  /** The Markdown its blocks recorded, which a block typed into records once Comark wrote it. */
   markdown: string
   /** Each block's kind and the text its layer shows, in order. */
   blocks: { id: string; kind: string; text: string }[]
 }
 
-const specContent = v.pipe(v.string(), v.parseJson(), specContentSchema)
 const specBlock = v.pipe(v.string(), v.parseJson(), specBlockSchema)
 
 /** Specs on a page shown at 100% with its origin 100 px into the canvas. */
@@ -55,7 +55,6 @@ export function specDriver(page: () => Page) {
             id: spec.id,
             x: spec.x,
             y: spec.y,
-            spec: entry(spec, 'spec'),
             blocks: store.graph.getChildren(spec.id).map((layer) => ({
               id: layer.id,
               block: entry(layer, 'specBlock'),
@@ -67,17 +66,20 @@ export function specDriver(page: () => Page) {
             }))
           }))
       }, OPEN_PENCIL_PLUGIN_ID)
-      return stored.map((spec) => ({
-        id: spec.id,
-        x: spec.x,
-        y: spec.y,
-        markdown: v.parse(specContent, spec.spec).source,
-        blocks: spec.blocks.map((layer) => ({
+      return stored.map((spec) => {
+        const blocks = spec.blocks.map((layer) => ({
+          ...v.parse(specBlock, layer.block),
           id: layer.id,
-          kind: v.parse(specBlock, layer.block).kind,
           text: layer.text
         }))
-      }))
+        return {
+          id: spec.id,
+          x: spec.x,
+          y: spec.y,
+          markdown: joinSpecBlocks(blocks),
+          blocks: blocks.map(({ id, kind, text }) => ({ id, kind, text }))
+        }
+      })
     }
   }
 }

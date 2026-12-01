@@ -278,12 +278,12 @@ export const markdownFormat: IOFormatAdapter<'md'> = {
     const nodeId = singleExportNode(request.target)
     const node = nodeId ? request.graph.getNode(nodeId) : undefined
     if (node?.type !== 'SPEC') throw new Error('Only a spec exports as Markdown')
-    const { specMarkdown } = await import('#core/specs')
+    const { readSpecMarkdown } = await import('#core/specs')
     return {
       format: 'md',
       mimeType: 'text/markdown',
       extension: 'md',
-      data: specMarkdown(node),
+      data: await readSpecMarkdown(request.graph, node),
       encoding: 'utf8'
     }
   }

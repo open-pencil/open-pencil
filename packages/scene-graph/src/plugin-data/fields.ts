@@ -11,7 +11,7 @@ import { iconSchema, iconTintSchema } from '../icons/schema'
 import { meshPaintSchema } from '../mesh/schema'
 import type { Rect } from '../primitives'
 import { shaderPaintSchema } from '../shaders/schema'
-import { specBlockSchema, specContentSchema } from '../specs/schema'
+import { specBlockSchema } from '../specs/schema'
 import { nodeStatusSchema, statusWorkflowSchema } from '../statuses/schema'
 import {
   MODE_ATTRIBUTE_PATTERN,
@@ -242,8 +242,6 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   shader: jsonPluginDataField('shader', 'content', shaderPaintSchema),
   /** One entry per paint that draws a mesh gradient, matched to its image paint by the frame's hash. */
   mesh: jsonPluginDataField('mesh', 'content', meshPaintSchema),
-  /** A spec's Markdown, on the SPEC node. */
-  spec: jsonPluginDataField('spec', 'content', specContentSchema),
   /** The block a spec's sublayer draws, on each sublayer of a spec. */
   specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema)
 } satisfies Record<string, PluginDataKey>

@@ -1,17 +1,17 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { SPEC_WIDTH, specFrameFields } from '@open-pencil/scene-graph/generated'
-import { readSpec, withSpec } from '@open-pencil/scene-graph/specs'
+import { joinSpecBlocks, specBlockLayers } from '@open-pencil/scene-graph/specs'
 
 import { readElementProps, specPropsSchema } from './schema'
 import type { TreeNode } from './tree'
 
 /**
  * `<Spec markdown="# Title">`: a Markdown document on the canvas, drawn as one layer per block.
- * Rendering makes the spec with its Markdown; the engine's `spec` service draws its blocks.
+ * Rendering makes the spec; the engine's `spec` service draws its Markdown as its blocks.
  */
 export const SPEC_ELEMENT = 'spec'
 
-/** The spec an element describes, with `layer`'s fields and its Markdown, its blocks not drawn yet. */
+/** The spec an element describes, with `layer`'s fields, its blocks not drawn yet. */
 export function renderSpecNode(
   graph: SceneGraph,
   tree: TreeNode,
@@ -24,15 +24,18 @@ export function renderSpecNode(
     width: props.w ?? SPEC_WIDTH,
     height: 1,
     ...specFrameFields(),
-    ...layer,
-    pluginData: withSpec({ pluginData: [] }, { source: props.markdown ?? '' })
+    ...layer
   })
 }
 
-/** A spec's own props as `<Spec>` writes them, after its name and position: its width and Markdown. */
-export function specProps(node: SceneNode): Array<[string, unknown]> {
+/**
+ * A spec's own props as `<Spec>` writes them, after its name and position: its width and the
+ * Markdown its blocks recorded.
+ */
+export function specProps(graph: SceneGraph, node: SceneNode): Array<[string, unknown]> {
   const props: Array<[string, unknown]> = []
   if (node.width !== SPEC_WIDTH) props.push(['w', node.width])
-  props.push(['markdown', readSpec(node)?.source ?? ''])
+  const markdown = joinSpecBlocks(specBlockLayers(graph, node).map(({ block }) => block))
+  props.push(['markdown', markdown])
   return props
 }

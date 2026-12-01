@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
-import { createSpecNode, renderSpecMarkdown, specMarkdown } from '@open-pencil/core/specs'
+import { createSpecNode, readSpecMarkdown, renderSpecMarkdown } from '@open-pencil/core/specs'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 import { uint8ArrayToArrayBuffer } from '@open-pencil/test-support/paths'
@@ -17,7 +17,7 @@ test('a spec saves to .fig as a frame with its layers and opens again as a spec'
   const parsed = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(graph)))
   const reopened = [...parsed.getAllNodes()].find((node) => node.type === 'SPEC')
   if (!reopened) throw new Error('the spec did not open as a spec')
-  expect(specMarkdown(reopened)).toBe(markdown)
+  expect(await readSpecMarkdown(parsed, reopened)).toBe(markdown)
   expect(
     parsed.getChildren(reopened.id).map((layer) => [layer.type, readSpecBlock(layer)?.kind])
   ).toEqual([

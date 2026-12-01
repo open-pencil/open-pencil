@@ -43,7 +43,7 @@ import {
 } from './nodes'
 import {
   createSpec,
-  readSpecMarkdown,
+  getSpecMarkdown,
   replaceSpecMarkdown,
   writeSpecMarkdown,
   type NewSpec
@@ -275,9 +275,9 @@ export class OpenPencilAPI {
     return this.#figma.wrapNode(spec.id)
   }
 
-  /** A spec's Markdown, as written or as its edited blocks write it back. */
-  getSpecMarkdown(node: NodeRef): string {
-    return readSpecMarkdown(this.#graph, node)
+  /** A spec's Markdown: each block's as written, or as Comark writes it from text typed into it. */
+  async getSpecMarkdown(node: NodeRef): Promise<string> {
+    return getSpecMarkdown(this.#graph, node)
   }
 
   /** Replaces a spec's Markdown; blocks that did not change keep their layers. */

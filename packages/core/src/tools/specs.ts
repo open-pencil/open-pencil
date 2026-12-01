@@ -45,11 +45,11 @@ export const getSpec = defineTool({
   name: 'get_spec',
   description:
     "Read a spec's Markdown, with the edits people made in its blocks. Read it before edit_spec.",
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: { kind: 'async', mutation: 'none' },
   input: v.strictObject({ id: specIdSchema }),
-  execute: (figma, { id }) => {
+  execute: async (figma, { id }) => {
     try {
-      return { markdown: new OpenPencilAPI(figma).getSpecMarkdown(id) }
+      return { markdown: await new OpenPencilAPI(figma).getSpecMarkdown(id) }
     } catch (error) {
       return toolFailure(error)
     }

@@ -22,7 +22,7 @@ import {
 } from '../overrides'
 import { placeVectorPaths } from '../overrides/vector'
 import type { LayerRefs } from '../refs'
-import { readElementProps, readLayerProps, type LayerProps } from '../schema'
+import { readElementProps, readLayerProps, specPropsSchema, type LayerProps } from '../schema'
 import type { DesignJSXServices, MarkdownService } from '../services'
 import { SPEC_ELEMENT } from '../specs'
 import { isTextContent, TEXT_CONTENT_NAMES, textContentFields } from '../text-content'
@@ -361,7 +361,8 @@ async function renderSpecElement<Artwork>(
   const element = elementOwnLayer(SPEC_ELEMENT)
   if (!element) throw new Error('<Spec> is not defined')
   const spec = renderOwnLayerElement(graph, tree, parentId, element, context)
-  await services.spec(graph, spec.id)
+  const { markdown } = readElementProps(specPropsSchema, tree.props)
+  await services.spec(graph, spec.id, markdown ?? '')
   return spec
 }
 

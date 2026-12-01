@@ -2,10 +2,9 @@
 import { useClipboard } from '@vueuse/core'
 import { computed, ref } from 'vue'
 
-import { specMarkdown } from '@open-pencil/core/specs'
+import { readSpecMarkdown } from '@open-pencil/core/specs'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useMessages } from '@open-pencil/vue/i18n'
-import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -20,21 +19,28 @@ const { nodeId } = defineProps<{ nodeId: string }>()
 const store = useEditorStore()
 const panels = useMessages('panels')
 const common = useMessages('common')
-const markdown = useSceneComputed(() => {
+/** The spec's Markdown now: each block's as written, or as Comark writes it from typed text. */
+async function currentMarkdown(): Promise<string> {
   const node = store.graph.getNode(nodeId)
-  return node ? specMarkdown(node) : ''
-})
+  return node ? readSpecMarkdown(store.graph, node) : ''
+}
 
 const editing = ref(false)
+const opened = ref('')
 const draft = ref('')
 const saving = ref(false)
 const error = ref<string | null>(null)
 const { copy } = useClipboard({ legacy: true })
 
-function edit() {
-  draft.value = markdown.value
+async function edit() {
+  opened.value = await currentMarkdown()
+  draft.value = opened.value
   error.value = null
   editing.value = true
+}
+
+async function copyMarkdown() {
+  await copy(await currentMarkdown())
 }
 
 async function save() {
@@ -49,7 +55,7 @@ async function save() {
   }
 }
 
-const unchanged = computed(() => draft.value === markdown.value)
+const unchanged = computed(() => draft.value === opened.value)
 </script>
 
 <template>
@@ -58,7 +64,7 @@ const unchanged = computed(() => draft.value === markdown.value)
       <AppButton size="sm" variant="outline" data-test-id="spec-edit-markdown" @click="edit">
         {{ panels.specEditMarkdown }}
       </AppButton>
-      <AppButton size="sm" variant="ghost" @click="copy(markdown)">
+      <AppButton size="sm" variant="ghost" @click="copyMarkdown">
         {{ panels.specCopyMarkdown }}
       </AppButton>
       <AppButton

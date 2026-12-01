@@ -38,7 +38,7 @@ test('D places a spec with its corner at the click, typing into its title', asyn
   await editor.page.keyboard.type('Checkout')
   await editor.page.keyboard.press('Escape')
   await editor.canvas.waitForRender()
-  expect((await lastSpec()).markdown).toBe('# Checkout\n')
+  await expect.poll(async () => (await lastSpec()).markdown).toBe('# Checkout\n')
 })
 
 test('a block is typed into where it is double-clicked, and only its Markdown changes', async () => {
@@ -66,11 +66,15 @@ test('a block is typed into where it is double-clicked, and only its Markdown ch
   expect(await spec.focus()).toMatchObject({ selected: [before.id], editing: before.blocks[0].id })
   await editor.page.keyboard.press('Escape')
 
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\n* star bullet\n\nPay now. Or later.\n')
   const after = await lastSpec()
-  expect(after.markdown).toBe('# Title\n\n* star bullet\n\nPay now. Or later.\n')
   expect(after.blocks.map((block) => block.id)).toEqual(before.blocks.map((block) => block.id))
 
   await editor.page.keyboard.press('ControlOrMeta+z')
   await editor.canvas.waitForRender()
-  expect((await lastSpec()).markdown).toBe('# Title\n\n* star bullet\n\nPay now.\n')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\n* star bullet\n\nPay now.\n')
 })

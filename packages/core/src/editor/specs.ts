@@ -3,12 +3,41 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import type { EditorContext } from '#core/editor/types'
 import { pushCreatedSubtreesUndo } from '#core/editor/undo'
-import { appendSpecBlock, createSpecNode, renderSpecMarkdown } from '#core/specs'
+import {
+  appendSpecBlock,
+  blockLayerMarkdown,
+  createSpecNode,
+  recordBlockMarkdown,
+  renderSpecMarkdown,
+  specBlockOf
+} from '#core/specs'
 
-import { recordEditAsync } from './history/edit'
+import { recordEdit, recordEditAsync } from './history/edit'
 
 /** The heading a new spec starts with, selected so typing replaces it. */
 const NEW_SPEC_TITLE = 'Untitled'
+
+/**
+ * Records the Markdown of the spec block `textId` is in once Comark has written it from the text
+ * just typed, in the step of that typing. Comark writes Markdown asynchronously; a step that has
+ * moved on by then, as after an undo, keeps the block as it is, whose Markdown readers then
+ * write from its text themselves.
+ */
+export function recordSpecTextEdit(ctx: EditorContext, textId: string): void {
+  const text = ctx.graph.getNode(textId)
+  const found = text && specBlockOf(ctx.graph, text)
+  if (!found) return
+  const step = ctx.undo.peekUndo()
+  const { layer } = found
+  const record = async () => {
+    const source = await blockLayerMarkdown(ctx.graph, layer)
+    if (!step || !ctx.graph.getNode(layer.id)) return
+    recordEdit(ctx, { label: 'Edit text', joinStep: step }, () =>
+      recordBlockMarkdown(ctx.graph, layer, source)
+    )
+  }
+  void record()
+}
 
 /** Spec commands: placing a new spec and replacing its Markdown. */
 export function createSpecActions(ctx: EditorContext) {
@@ -27,7 +56,8 @@ export function createSpecActions(ctx: EditorContext) {
     })
     const title = appendSpecBlock(ctx.graph, spec, {
       kind: 'heading',
-      source: `# ${NEW_SPEC_TITLE}`
+      source: `# ${NEW_SPEC_TITLE}`,
+      node: ['h1', {}, NEW_SPEC_TITLE]
     })
     ctx.runLayoutForNode(spec.id)
     pushCreatedSubtreesUndo(ctx, 'Create spec', [spec.id], previousSelection)

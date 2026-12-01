@@ -26,18 +26,9 @@ export type SpecBlockKind = (typeof SPEC_BLOCK_KINDS)[number]
 
 const sourceSchema = v.pipe(v.string(), v.maxLength(MAX_SPEC_SOURCE_LENGTH))
 
-/** A spec's own Markdown, on the SPEC node. */
-export interface SpecContent {
-  source: string
-}
-
-export const specContentSchema: v.GenericSchema<unknown, SpecContent> = v.object({
-  source: sourceSchema
-})
-
 /**
  * One block of a spec, on the sublayer that draws it: its kind and the Markdown it was written
- * as, which the spec's Markdown repeats until the block is edited.
+ * as. A spec's Markdown is its blocks' in order; a block typed into records its new Markdown.
  */
 export interface SpecBlock {
   kind: SpecBlockKind

@@ -1,7 +1,12 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 import { layoutAuthoredNodes } from '#core/layout'
-import { createSpecNode, renderSpecMarkdown, replaceInMarkdown, specMarkdown } from '#core/specs'
+import {
+  createSpecNode,
+  readSpecMarkdown,
+  renderSpecMarkdown,
+  replaceInMarkdown
+} from '#core/specs'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 import { nodeOf, type NodeRef } from './behaviours'
@@ -44,8 +49,8 @@ export async function createSpec(
   return spec
 }
 
-export function readSpecMarkdown(graph: SceneGraph, ref: NodeRef): string {
-  return specMarkdown(specOf(graph, ref))
+export function getSpecMarkdown(graph: SceneGraph, ref: NodeRef): Promise<string> {
+  return readSpecMarkdown(graph, specOf(graph, ref))
 }
 
 export async function writeSpecMarkdown(
@@ -63,7 +68,7 @@ export async function replaceSpecMarkdown(
   newText: string
 ): Promise<string> {
   const spec = specOf(graph, ref)
-  const markdown = replaceInMarkdown(specMarkdown(spec), oldText, newText)
+  const markdown = replaceInMarkdown(await readSpecMarkdown(graph, spec), oldText, newText)
   await draw(graph, spec, markdown)
   return markdown
 }

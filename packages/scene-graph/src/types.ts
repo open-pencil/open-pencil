@@ -156,8 +156,8 @@ export type NodeType =
   | 'SLIDE_ROW'
   | 'SLIDE_GRID'
   /**
-   * A Markdown document on the canvas. Its Markdown is kept in its `spec` plugin data, and its
-   * sublayers are generated from it, one per block (`generated/spec.ts`).
+   * A Markdown document on the canvas, drawn as generated sublayers, one per block, each keeping
+   * the Markdown it was written as in its `specBlock` plugin data (`generated/spec.ts`).
    */
   | 'SPEC'
   /**

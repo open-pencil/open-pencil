@@ -1,15 +1,22 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { SPEC_WIDTH, specFrameFields } from '@open-pencil/scene-graph/generated'
-import { readSpec } from '@open-pencil/scene-graph/specs'
 
-export { codeText, SPEC_PROSE_KINDS } from './blocks'
-export { appendSpecBlock, renderSpecMarkdown, syncSpecText } from './layers'
-export { parseSpecBlocks, SPEC_INSTANCE_COMPONENT } from './parse'
-
-/** A spec's Markdown, or an empty string for a layer that is no spec. */
-export function specMarkdown(node: SceneNode): string {
-  return node.type === 'SPEC' ? (readSpec(node)?.source ?? '') : ''
-}
+export { SPEC_PROSE_KINDS } from './blocks'
+export {
+  appendSpecBlock,
+  blockLayerMarkdown,
+  readSpecMarkdown,
+  recordBlockMarkdown,
+  recordedSpecMarkdown,
+  renderSpecMarkdown,
+  specBlockOf
+} from './layers'
+export {
+  parseSpecBlock,
+  parseSpecBlocks,
+  SPEC_INSTANCE_COMPONENT,
+  type ParsedSpecBlock
+} from './parse'
 
 /** A new, empty spec; draw its Markdown with `renderSpecMarkdown` and lay it out. */
 export function createSpecNode(

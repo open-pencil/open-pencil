@@ -121,7 +121,7 @@ const OWN_ELEMENTS: Record<
     props: [
       ...(node.name === 'Spec' ? [] : [['name', node.name] satisfies JSXProp]),
       ...positionProps(node, graph),
-      ...specProps(node).map(([key, value]): JSXProp => [key, plainValue(value)]),
+      ...specProps(graph, node).map(([key, value]): JSXProp => [key, plainValue(value)]),
       ...presenceProps(node)
     ],
     textLayer: null
