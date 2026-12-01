@@ -48,6 +48,7 @@ import {
 
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './cycles'
 export { findInstanceAncestor, instanceMainComponent } from './main-component'
+export { copySources, findCopy, resolveCopyPath } from './lookup'
 export {
   INSTANCE_FOLLOWED_FIELDS,
   INSTANCE_OVERRIDE_FIELDS,

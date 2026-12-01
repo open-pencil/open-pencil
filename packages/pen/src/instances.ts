@@ -4,13 +4,12 @@ import { isEqual } from 'es-toolkit/predicate'
 import { generateId, type SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import {
   detachInstance,
-  findInstanceAncestor,
   INSTANCE_OVERRIDE_FIELDS,
   populateInstanceChildren,
   recordInstanceOverride,
+  resolveCopyPath,
   swapInstanceComponent
 } from '@open-pencil/scene-graph/instances'
-import { copiedComponentLayerId } from '@open-pencil/scene-graph/instances/overrides'
 import { isNumericVariableBindingField } from '@open-pencil/scene-graph/variables'
 
 import { applyPenProperties, createSceneNode, fieldsSetBy, type Build } from './nodes'
@@ -20,54 +19,12 @@ import type { Theme } from './variables'
 /** Fills an instance read from `.pen`, after the instances inside its component. */
 type Populate = (id: string) => void
 
-/** Adds `start` and the layers it was copied from, nearest first. */
-function addSourceChain(graph: SceneGraph, found: Set<string>, start: string | null): void {
-  let id = start
-  while (id && !found.has(id)) {
-    found.add(id)
-    id = graph.getNode(id)?.componentId ?? null
-  }
-}
-
-/**
- * The layers a copy was made from, nearest first, through copies of copies. A swap replaces a
- * copy's `componentId`, as a theme re-read does when it swaps an icon onto the glyph component for
- * that theme, so the layer its instance recorded it copies is followed too.
- */
-function sources(graph: SceneGraph, node: SceneNode): Set<string> {
-  const found = new Set<string>()
-  addSourceChain(graph, found, node.componentId)
-  const owner = node.parentId ? findInstanceAncestor(graph, node.parentId) : undefined
-  if (owner) {
-    addSourceChain(
-      graph,
-      found,
-      copiedComponentLayerId(owner.instanceOverrides, owner.id, node) ?? null
-    )
-  }
-  return found
-}
-
-/** The copy in `root`'s layers made from the pen.dev layer `sourceId`, at any depth. */
-function findCopy(graph: SceneGraph, root: SceneNode, sourceId: string): SceneNode | undefined {
-  const queue = graph.getChildren(root.id)
-  for (const node of queue) {
-    if (sources(graph, node).has(sourceId)) return node
-    for (const child of graph.getChildren(node.id)) queue.push(child)
-  }
-  return undefined
-}
-
 /**
  * The layer an override's key names: pen.dev IDs separated by `/`, each one inside the copy of the
  * instance the one before it names.
  */
 function resolvePath(graph: SceneGraph, instance: SceneNode, path: string): SceneNode | undefined {
-  let current: SceneNode | undefined = instance
-  for (const id of path.split('/')) {
-    current = current ? findCopy(graph, current, id) : undefined
-  }
-  return current
+  return resolveCopyPath(graph, instance, path.split('/'))
 }
 
 /** A theme laid over another, axis by axis. The one on top wins where both set an axis. */
