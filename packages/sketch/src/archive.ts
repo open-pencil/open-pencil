@@ -167,9 +167,10 @@ function unzip(bytes: Uint8Array): ReadonlyMap<string, Uint8Array> {
   let unpacked = 0
   try {
     const entries = unzipSync(bytes, {
-      // fflate reads each size from the archive's directory before it inflates the entry.
-      filter: ({ originalSize }) => {
-        unpacked += originalSize
+      // fflate reads both sizes from the archive's directory before it unpacks the entry: it
+      // inflates into `originalSize` bytes, and copies a stored entry's `size` bytes as they are.
+      filter: ({ size, originalSize }) => {
+        unpacked += Math.max(size, originalSize)
         if (unpacked > MAX_UNPACKED_BYTES) {
           throw new SketchFileError(
             'This .sketch file unpacks to more than 1 GB and cannot be opened.'

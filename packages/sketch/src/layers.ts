@@ -69,9 +69,17 @@ export function create(
     ...style,
     ...mask(layer),
     ...own,
-    ...outlineMask(layer),
-    boundVariables: { ...style.boundVariables, ...boundVariables }
+    ...outlineMask(layer)
   }
+  // Fills that replace the style's, such as a text's run colour, drop the style's fill bindings.
+  const styleBound: Record<string, string> = style.boundVariables ?? {}
+  const styleBindings =
+    merged.fills === style.fills
+      ? styleBound
+      : Object.fromEntries(
+          Object.entries(styleBound).filter(([field]) => !field.startsWith('fills/'))
+        )
+  merged.boundVariables = { ...styleBindings, ...boundVariables }
   const node = build.graph.createNode(type, parentId, {
     ...merged,
     ...styleLinks(build.assets, layer.sharedStyleID, merged)

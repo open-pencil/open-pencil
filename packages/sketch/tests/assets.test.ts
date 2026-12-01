@@ -51,15 +51,26 @@ describe('shared styles', () => {
     expect(children[0].fillStyleId).toBeNull()
   })
 
-  test('links a layer of any shape to the gradient style it shows', () => {
-    const radial = style({
-      fills: [fill({ fillType: 1, gradient: gradient(1, '{0.5, 0.5}', '{1, 0.5}', 1) })]
+  const gradientStyle = (type: number, from: string, to: string) =>
+    style({ fills: [fill({ fillType: 1, gradient: gradient(type, from, to, 1) })] })
+  const readWide = (value: ReturnType<typeof style>) =>
+    readLayers([rectangle({ frame: frame(0, 0, 200, 100), sharedStyleID: 'look', style: value })], {
+      layerStyles: [sharedStyle('look', 'Look', value)]
     })
-    const { children } = readLayers(
-      [rectangle({ frame: frame(0, 0, 200, 100), sharedStyleID: 'glow', style: radial })],
-      { layerStyles: [sharedStyle('glow', 'Glow', radial)] }
-    )
-    expect(children[0].fillStyleId).not.toBeNull()
+
+  test('links a layer of any shape to a top-to-bottom gradient style, taking its fills', () => {
+    const { graph, children } = readWide(gradientStyle(0, '{0.5, 0}', '{0.5, 1}'))
+    const [node] = children
+    const shared = graph.getSharedStyleNode(expectDefined(node.fillStyleId), 'FILL')
+    expect(node.fills).toEqual(expectDefined(shared).fills)
+  })
+
+  test('keeps a radial gradient its own on a layer whose shape the style would change', () => {
+    const value = gradientStyle(1, '{0.5, 0.5}', '{1, 0.5}')
+    const [node] = readWide(value).children
+    const [own] = readLayers([rectangle({ frame: frame(0, 0, 200, 100), style: value })]).children
+    expect(node.fillStyleId).toBeNull()
+    expect(node.fills).toEqual(own.fills)
   })
 
   test('makes a text style of a shared text style and links the text using it', () => {

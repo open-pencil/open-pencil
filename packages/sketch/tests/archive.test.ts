@@ -11,6 +11,25 @@ import {
 
 import { group, readLayers, rectangle, sketchArchive } from './helpers/archive'
 
+const TOO_LARGE = 'This .sketch file unpacks to more than 1 GB and cannot be opened.'
+
+/**
+ * `archive` with the sizes its central directory declares for every entry replaced: each header
+ * (signature 0x02014b50) records the packed size at +20 and the unpacked size at +24.
+ */
+function withDeclaredSizes(
+  archive: Uint8Array,
+  sizes: { packed: number | undefined; unpacked: number }
+): Uint8Array {
+  const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength)
+  for (let offset = 0; offset + 4 <= archive.byteLength; offset++) {
+    if (view.getUint32(offset, true) !== 0x02014b50) continue
+    if (sizes.packed !== undefined) view.setUint32(offset + 20, sizes.packed, true)
+    view.setUint32(offset + 24, sizes.unpacked, true)
+  }
+  return archive
+}
+
 describe('readSketchArchive', () => {
   test('refuses a file that is not a ZIP archive, as Sketch 42 and earlier wrote', () => {
     expect(() => readSketchArchive(strToU8('SQLite format 3'))).toThrow(SketchFileError)
@@ -29,17 +48,17 @@ describe('readSketchArchive', () => {
   })
 
   test('refuses an archive that declares more than it may unpack, before inflating it', () => {
-    const archive = sketchArchive([], { files: { 'images/a.png': new Uint8Array(64) } })
-    const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength)
-    // Each central directory header (signature 0x02014b50) records its entry's unpacked size at +24.
-    for (let offset = 0; offset + 4 <= archive.byteLength; offset++) {
-      if (view.getUint32(offset, true) === 0x02014b50) {
-        view.setUint32(offset + 24, MAX_UNPACKED_BYTES / 2, true)
-      }
-    }
-    expect(() => readSketchArchive(archive)).toThrow(
-      'This .sketch file unpacks to more than 1 GB and cannot be opened.'
+    const archive = withDeclaredSizes(
+      sketchArchive([], { files: { 'images/a.png': new Uint8Array(64) } }),
+      { packed: undefined, unpacked: MAX_UNPACKED_BYTES / 2 }
     )
+    expect(() => readSketchArchive(archive)).toThrow(TOO_LARGE)
+  })
+
+  test('counts a stored entry by the bytes it copies, whatever unpacked size it declares', () => {
+    const stored = zipSync({ 'images/a.png': new Uint8Array(64) }, { level: 0 })
+    const archive = withDeclaredSizes(stored, { packed: MAX_UNPACKED_BYTES * 2, unpacked: 0 })
+    expect(() => readSketchArchive(archive)).toThrow(TOO_LARGE)
   })
 
   test('refuses a layer without the fields every layer has', () => {

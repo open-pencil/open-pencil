@@ -83,6 +83,15 @@ describe('text colour variables', () => {
     expect(variable(node.styleRuns[0].style.boundVariables?.['fills/0/color'])).toBe('Link')
   })
 
+  test('drops the swatch of a layer fill that is off when the runs’ colour paints the text', () => {
+    const off = fill({ isEnabled: false, color: { ...blue, swatchID: 'brand' } })
+    const [node] = readLayers([text('aa', [run(0)], { style: style({ fills: [off] }) })], {
+      swatches: [swatch('brand', 'Brand', blue)]
+    }).children
+    expect(node.fills).toHaveLength(1)
+    expect(node.boundVariables['fills/0/color']).toBeUndefined()
+  })
+
   test('keeps a run of a plain colour apart from the text’s bound colour', () => {
     const [node] = readRuns(run(0, 'brand'), run(2)).children
     expect(node.styleRuns).toEqual([

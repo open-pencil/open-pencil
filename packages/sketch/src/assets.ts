@@ -2,7 +2,6 @@ import { isEqual } from 'es-toolkit'
 
 import type { Effect, Fill, SceneGraph, SceneNode, SharedStyleType } from '@open-pencil/scene-graph'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
-import type { Size } from '@open-pencil/scene-graph/primitives'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
 import type { SketchArchive, SketchSharedStyle } from './archive'
@@ -12,8 +11,7 @@ import { textStyleFields, type SketchFonts } from './text'
 
 /** The shared styles a Sketch style became, by the kind of style each is here, with what each holds. */
 export interface StyleLinks {
-  /** A paint style, with the fills it gives a layer of a size, since gradients follow the layer's shape. */
-  fill?: { id: string; fillsFor(size: Size): Fill[] }
+  fill?: { id: string; fills: Fill[] }
   effect?: { id: string; effects: Effect[] }
   text?: { id: string; fields: Partial<SceneNode> }
 }
@@ -57,17 +55,17 @@ function styleNode(
  * A Sketch layer style holds paints and effects together; here they are a paint style and an
  * effect style, each made only when the Sketch style has some. A layer linked to the Sketch style
  * links both. Its borders stay the layer's own, since a stroke style would be a second paint style
- * by the same name. A paint style belongs to no layer, so it keeps its gradients as a square layer
- * shows them; a layer of another shape is compared with the style at its own size.
+ * by the same name. A paint style holds one gradient transform for every layer, while a Sketch
+ * gradient follows its layer's proportions; the style keeps its gradients as a square layer shows
+ * them, and links only the layers they draw alike on.
  */
 function layerStyle(graph: SceneGraph, style: SketchSharedStyle, images: SketchImages): StyleLinks {
-  const fillsFor = (size: Size) => fills(style.value, size, images)
-  const paints = fillsFor({ width: 1, height: 1 })
+  const paints = fills(style.value, { width: 1, height: 1 }, images)
   const shadowsAndBlurs = effects(style.value)
   const links: StyleLinks = {}
   if (paints.length > 0) {
     const id = styleNode(graph, 'FILL', `${style.do_objectID}:fill`, style.name, { fills: paints })
-    links.fill = { id, fillsFor }
+    links.fill = { id, fills: paints }
   }
   if (shadowsAndBlurs.length > 0) {
     const id = `${style.do_objectID}:effect`
@@ -82,6 +80,23 @@ function textStyle(graph: SceneGraph, style: SketchSharedStyle, fonts: SketchFon
   if (!attributes) return {}
   const fields = textStyleFields(attributes, fonts)
   return { text: { id: styleNode(graph, 'TEXT', style.do_objectID, style.name, fields), fields } }
+}
+
+/** Rounding left in a gradient transform built for a layer of another size and inverted. */
+const ROUNDING = 1e-9
+
+/**
+ * Whether two paints draw alike. A linear gradient colours each point by how far along the line
+ * it lies, the first row of its transform (`canvas/fills/paint.ts`), so its second row may differ.
+ */
+function paintsAlike(a: Fill, b: Fill): boolean {
+  const { gradientTransform: first, ...restOfA } = a
+  const { gradientTransform: second, ...restOfB } = b
+  if (a.type !== 'GRADIENT_LINEAR' || !first || !second) return isEqual(a, b)
+  const firstRow = [first.m00 - second.m00, first.m01 - second.m01, first.m02 - second.m02]
+  return (
+    isEqual(restOfA, restOfB) && firstRow.every((difference) => Math.abs(difference) <= ROUNDING)
+  )
 }
 
 /**
@@ -101,14 +116,23 @@ export function styleLinks(
     Object.entries(text.fields).every(([key, value]) =>
       isEqual(node[key as keyof SceneNode], value)
     )
-  const size = { width: node.width ?? 0, height: node.height ?? 0 }
-  return {
-    fillStyleId:
-      links?.fill && isEqual(node.fills, links.fill.fillsFor(size)) ? links.fill.id : null,
+  const fill = links?.fill
+  const fillsAlike =
+    fill !== undefined &&
+    node.fills?.length === fill.fills.length &&
+    node.fills.every((paint, index) => paintsAlike(paint, fill.fills[index]))
+  const linked: Partial<SceneNode> = {
+    fillStyleId: null,
     effectStyleId:
       links?.effect && isEqual(node.effects, links.effect.effects) ? links.effect.id : null,
     textStyleId: text && matchesText ? text.id : null
   }
+  if (fill && fillsAlike) {
+    // A layer that draws as its paint style does takes the style's fills, so the two stay equal.
+    linked.fills = fill.fills
+    linked.fillStyleId = fill.id
+  }
+  return linked
 }
 
 /** Makes the document's shared styles and colour variables, before any layer links them. */

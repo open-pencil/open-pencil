@@ -119,7 +119,7 @@ const applyLayerStyle: Apply = (build, target, value) => {
   const style = typeof value === 'string' ? build.assets.layerStyles.get(value) : undefined
   if (typeof value !== 'string' || !style) return false
   const fields = styled(style.value, target, build)
-  const linked = styleLinks(build.assets, value, { ...target, ...fields })
+  const linked = styleLinks(build.assets, value, fields)
   update(build, target, { ...fields, ...linked })
   return true
 }
