@@ -351,6 +351,14 @@ describe('generated Vue form controls', () => {
     expect(css.get('.volume .volume__thumb')?.['box-sizing']).toBe('border-box')
   })
 
+  test('a slider thumb keeps its offset across the track, which Reka does not set', async () => {
+    const slider = sliderComponent()
+    const thumb = [...slider.graph.getAllNodes()].find(({ name }) => name === 'Thumb')
+    if (thumb) slider.graph.updateNode(thumb.id, { y: -4 })
+    const css = styleOf((await generate(slider)).files, 'Volume.vue')
+    expect(css.get('.volume .volume__thumb')).toMatchObject({ position: 'absolute', top: '-4px' })
+  })
+
   test("a progress bar's indicator reaches the value's share of its range", async () => {
     const { component } = await generate(progressComponent())
     expect(await render(component)).toMatch(

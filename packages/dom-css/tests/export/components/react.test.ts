@@ -276,14 +276,14 @@ describe('generated React form controls', () => {
     }
     expect((await rules(progress)).some((rule) => rule.left === '-150px')).toBe(false)
     // Radix places the thumb in a box of its own, which the thumb sits in as drawn.
-    const thumb = (await rules(sliderComponent())).find(
+    const slider = sliderComponent()
+    const drawn = [...slider.graph.getAllNodes()].find(({ name }) => name === 'Thumb')
+    if (drawn) slider.graph.updateNode(drawn.id, { y: -4 })
+    const thumb = (await rules(slider)).find(
       (rule) => rule.width === '20px' && rule.height === '20px'
     )
-    expect(thumb && [thumb.position, thumb.left, thumb.top]).toEqual([
-      undefined,
-      undefined,
-      undefined
-    ])
+    expect(thumb).toBeDefined()
+    for (const property of ['position', 'left', 'top']) expect(thumb?.[property]).toBeUndefined()
   })
 
   test('a number field is a native number input between steppers named for what they do', async () => {

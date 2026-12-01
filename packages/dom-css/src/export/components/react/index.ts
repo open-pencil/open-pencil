@@ -35,6 +35,7 @@ import {
   NUMBER_STATE,
   partAttributes,
   prepend,
+  radixPlacement,
   STEPPERS
 } from './fields'
 import { PRIMITIVE, RADIX, radixImport, ROOT_ATTRIBUTES, SINGLE_PROPS } from './radix'
@@ -316,7 +317,8 @@ const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
  * `radix-ui` package, its variants' state styles in a CSS module, and props that extend the
  * Radix root's with its other variant properties.
  */
-export const reactComponent: ComponentGenerator = async (component, options = {}) => {
+export const reactComponent: ComponentGenerator = async (drawn, options = {}) => {
+  const component = radixPlacement(drawn)
   const styling = options.styling ?? 'css'
   const stylesPath = `${component.name}.module.css`
   const classOf = componentClasses(component, styling)
