@@ -19,9 +19,10 @@ import {
   CloudLibraryTakenError,
   type CloudLibraryCatalogTarget
 } from '@/app/libraries/catalog/cloud'
-import { LocalLibraryCatalog } from '@/app/libraries/catalog/local'
 import { RoutedLibraryCatalog } from '@/app/libraries/catalog/routed'
 import { LibraryService } from '@/app/libraries/service'
+
+import { isolatedLibraryCache } from '#tests/helpers/libraries/cache'
 
 const WORKSPACE = 'workspace'
 const EXPIRES = '2027-01-01T00:00:00.000Z'
@@ -211,18 +212,9 @@ describe('Cloud library catalog', () => {
   })
 })
 
-type CatalogDatabaseName = NonNullable<ConstructorParameters<typeof LocalLibraryCatalog>[0]>
-
 /** The library service publishing to the workspace from `documentId`, with a cache of its own. */
-/** This browser's library cache, in a database of its own for each case. */
-function isolatedLocal(): LocalLibraryCatalog {
-  // The local catalog names one database by default, so its parameter reads as that literal.
-  const databaseName: string = `library-cache-${crypto.randomUUID()}`
-  return new LocalLibraryCatalog(databaseName as CatalogDatabaseName)
-}
-
 function serviceFor(workspace: ReturnType<typeof memoryWorkspace>, documentId: string) {
-  const routed = new RoutedLibraryCatalog(isolatedLocal())
+  const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
   const { catalog } = catalogFor(workspace, documentId)
   routed.useRemote('cloud', catalog)
   return { service: new LibraryService(routed), catalog }
@@ -307,7 +299,7 @@ describe('publishing from a Cloud document', () => {
 
   test('keeps the recorded publication where libraries are not kept per document', async () => {
     const editor = createEditorStore(sourceGraph())
-    const service = new LibraryService(new RoutedLibraryCatalog(isolatedLocal()))
+    const service = new LibraryService(new RoutedLibraryCatalog(isolatedLibraryCache()))
     const published = await service.publishSelected(editor, everything)
     expect((await service.reconcilePublication(editor))?.revisionId).toBe(
       published.manifest.revisionId

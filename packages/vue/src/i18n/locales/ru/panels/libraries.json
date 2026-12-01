@@ -66,5 +66,7 @@
   "storageNotConfigured": "Хранилище не настроено",
   "storageLibrariesUnavailable": "Этот поставщик хранилища не поддерживает библиотеки",
   "workspaceLibrariesUnavailable": "Откройте документ из рабочего пространства Cloud, чтобы использовать его библиотеки",
+  "communityLibraries": "Сообщество",
+  "communityLibrariesDescription": "Публикуются галереей OpenPencil Cloud для любого документа. Новые версии, которые публикует галерея, появляются как обновления.",
   "preferLibrary": "Предпочитать эту библиотеку"
 }

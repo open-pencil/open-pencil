@@ -65,5 +65,7 @@
   "storageNotConfigured": "El almacenamiento no está configurado",
   "storageLibrariesUnavailable": "Este proveedor de almacenamiento no admite bibliotecas.",
   "workspaceLibrariesUnavailable": "Abre un documento de un espacio de trabajo de Cloud para usar sus bibliotecas",
+  "communityLibraries": "Comunidad",
+  "communityLibrariesDescription": "Publicadas por la galería de OpenPencil Cloud para usarlas en cualquier documento. Las nuevas versiones que publica la galería aparecen como actualizaciones.",
   "preferLibrary": "Preferir esta biblioteca"
 }

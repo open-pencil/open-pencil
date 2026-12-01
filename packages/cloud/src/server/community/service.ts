@@ -1,5 +1,7 @@
 import {
   communityThumbnailPath,
+  type CloudLibrary,
+  type CloudLibraryDownload,
   type CommunityDocument,
   type CommunityDownload,
   type CommunityVersion,
@@ -7,6 +9,11 @@ import {
 } from '#cloud/contract'
 import { isBannedNow, userIdText, type CloudDatabase } from '#cloud/server/db'
 import { DocumentNotFoundError, type DocumentService } from '#cloud/server/documents'
+import {
+  downloadLibraryRevision,
+  LIBRARY_COLUMNS,
+  libraryOf
+} from '#cloud/server/documents/libraries'
 import type { DocumentVersionService } from '#cloud/server/documents/versions'
 import type { ObjectStore } from '#cloud/server/objects'
 import type { Kysely } from 'kysely'
@@ -67,6 +74,19 @@ export function createCommunityService(
       )
   }
 
+  /**
+   * The versions gallery documents published as libraries: a library is the gallery's for as long
+   * as its document is, so a takedown or a move out of the workspace hides it with the document.
+   */
+  function publishedLibraries() {
+    const documents = published().select('document.id as galleryDocumentId')
+    return database
+      .selectFrom('documentVersion')
+      .innerJoin(documents.as('gallery'), 'gallery.galleryDocumentId', 'documentVersion.documentId')
+      .select(LIBRARY_COLUMNS)
+      .where('documentVersion.libraryObjectId', 'is not', null)
+  }
+
   /** A document of the gallery, or not found for any other, so nothing outside it shows. */
   async function find(documentId: string) {
     if (!workspaceId) throw new DocumentNotFoundError()
@@ -109,6 +129,24 @@ export function createCommunityService(
       return { document: named.document, version: communityVersion(named.version) }
     },
 
+    /** The libraries gallery documents publish, by name, each at its newest revision. */
+    async libraries(): Promise<CloudLibrary[]> {
+      if (!workspaceId) return []
+      const rows = await publishedLibraries()
+        .distinctOn('documentVersion.libraryId')
+        .orderBy('documentVersion.libraryId')
+        .orderBy('documentVersion.libraryPublishedAt', 'desc')
+        .execute()
+      return rows.map((row) => libraryOf(row)).sort((a, b) => a.name.localeCompare(b.name))
+    },
+
+    /** A revision of a gallery library, its newest by default, with where to download its file. */
+    async library(libraryId: string, revisionId?: string): Promise<CloudLibraryDownload> {
+      if (!workspaceId) throw new DocumentNotFoundError()
+      const documentIds = published().clearSelect().select('document.id')
+      return downloadLibraryRevision({ database, objects, documentIds, libraryId, revisionId })
+    },
+
     /** Links for the images a gallery document's live room names. */
     async imageLinks(documentId: string, checksums: string[]) {
       await find(documentId)
@@ -117,11 +155,25 @@ export function createCommunityService(
 
     /**
      * A stored part of a gallery document, as it is now or in one of its named versions: its
-     * file, or one of its images, by checksum. Null for a checksum that revision does not hold,
-     * so nothing else in storage can be read through the gallery.
+     * file, one of its images, or the library file a named version was published with, by
+     * checksum. Null for a checksum that revision does not hold, so nothing else in storage can be
+     * read through the gallery.
      */
     async object(documentId: string, checksum: string, versionId?: string) {
       const row = await find(documentId)
+      // A version a library was published at holds that library's file, which stays readable
+      // while the library is listed, also once the version is no longer named.
+      const library = versionId
+        ? await database
+            .selectFrom('documentVersion')
+            .innerJoin('storageObject', 'storageObject.id', 'documentVersion.libraryObjectId')
+            .select('storageObject.objectKey')
+            .where('documentVersion.id', '=', versionId)
+            .where('documentVersion.documentId', '=', documentId)
+            .where('storageObject.checksum', '=', checksum)
+            .executeTakeFirst()
+        : undefined
+      if (library) return objects.read(library.objectKey)
       const revisionId = versionId
         ? (await versions.downloadNamedShared(documentId, versionId)).document.revisionId
         : row.revisionId

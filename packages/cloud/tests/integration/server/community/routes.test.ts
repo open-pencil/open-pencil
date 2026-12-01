@@ -4,7 +4,7 @@ import { contractClient, outcome } from '#cloud-tests/helpers/contract'
 import { createCloudTestDatabase } from '#cloud-tests/helpers/database'
 import { createMemoryObjectStore } from '#cloud-tests/helpers/objects'
 import { COVER_PNG, saveDocument, THUMBNAIL_PNG } from '#cloud-tests/helpers/save'
-import { fetchCommunityExample, fetchCommunityTour } from '#cloud/client'
+import { cloudChecksum, fetchCommunityExample, fetchCommunityTour } from '#cloud/client'
 import { CLOUD_COVER_MAX_BYTES } from '#cloud/contract'
 import {
   createBetterAuthAdapter,
@@ -84,6 +84,44 @@ async function gallery() {
     return named.version.id
   }
 
+  /** Publishes a named version as the library `libraryId`, its file holding `label`. */
+  async function publishLibrary(
+    target: { documentId: string; versionId: string },
+    libraryId: string,
+    label: string,
+    previousRevisionId: string | null = null
+  ) {
+    const bytes = new TextEncoder().encode(JSON.stringify({ label }))
+    const checksum = await cloudChecksum(bytes)
+    const upload = await ownerAPI.libraries.createUpload({
+      params: { documentId: target.documentId },
+      body: { byteSize: bytes.byteLength, checksum, contentType: 'application/json' }
+    })
+    const row = await runtime.database
+      .selectFrom('upload')
+      .select('objectKey')
+      .where('id', '=', upload.id)
+      .executeTakeFirstOrThrow()
+    await objects.store.write({
+      key: row.objectKey,
+      bytes,
+      checksum,
+      contentType: 'application/json'
+    })
+    const library = {
+      libraryId,
+      revisionId: `${libraryId}-${label}`,
+      previousRevisionId,
+      name: libraryId,
+      assetCount: 2
+    }
+    await ownerAPI.libraries.publish({
+      params: target,
+      body: { uploadId: upload.id, checksum, library }
+    })
+    return { ...library, checksum }
+  }
+
   const communityId = await workspace('Community')
   const studioId = await workspace('Studio')
   const community = app({ ...config, community: { workspaceId: communityId } }, false)
@@ -94,6 +132,7 @@ async function gallery() {
     document,
     save,
     nameVersion,
+    publishLibrary,
     objects,
     visitor: testClient(community),
     visitorAPI: contractClient(community),
@@ -306,6 +345,73 @@ describe('community gallery', () => {
     // Nothing outside the gallery, whatever checksum is named.
     expect((await object(secret, await checksumOf(secret))).status).toBe(404)
     expect((await object(tour, 'not-a-checksum')).status).toBe(400)
+  })
+
+  test('lists the libraries gallery documents publish, and hands their files to any page', async () => {
+    const server = await gallery()
+    const kit = await server.document(server.workspace.community, 'shadcn/ui')
+    const first = await server.save(kit, null, 'first')
+    const release = { documentId: kit, versionId: await server.nameVersion(kit, '0.17.0') }
+    const published = await server.publishLibrary(release, 'shadcn-ui', 'first')
+    await server.save(kit, first, 'second')
+    const next = { documentId: kit, versionId: await server.nameVersion(kit, '0.18.0') }
+    await server.publishLibrary(next, 'shadcn-ui', 'second', published.revisionId)
+    // A library of a private workspace is not the gallery's.
+    const secret = await server.document(server.workspace.studio, 'Brand')
+    await server.save(secret, null, 'brand')
+    const brand = { documentId: secret, versionId: await server.nameVersion(secret, 'Brand') }
+    await server.publishLibrary(brand, 'brand', 'brand')
+
+    const listed = await server.visitorAPI.community.libraries()
+    expect(listed.headers['cache-control']).toBe('public, max-age=300')
+    const fromAnyPage = await server.request('/api/community/libraries', {
+      headers: { Origin: 'https://docs.example.com' }
+    })
+    expect(fromAnyPage.headers.get('access-control-allow-origin')).toBe('*')
+    expect(
+      listed.body.libraries.map(({ libraryId, revisionId }) => [libraryId, revisionId])
+    ).toEqual([['shadcn-ui', 'shadcn-ui-second']])
+    const newest = await server.visitorAPI.community.library({
+      params: { libraryId: 'shadcn-ui' },
+      query: {}
+    })
+    expect(newest.library.versionId).toBe(next.versionId)
+    const older = await server.visitorAPI.community.library({
+      params: { libraryId: 'shadcn-ui' },
+      query: { revisionId: published.revisionId }
+    })
+    expect(older.library.versionId).toBe(release.versionId)
+
+    // Its file, through the gallery's route for any page, as the version it was published at.
+    const file = await server.request(
+      `/api/community/${kit}/objects?${new URLSearchParams({ checksum: older.checksum, version: release.versionId })}`,
+      { headers: { Origin: 'http://localhost:5173' } }
+    )
+    expect(file.status).toBe(200)
+    expect(new TextDecoder().decode(await file.arrayBuffer())).toBe('{"label":"first"}')
+    // Not as another version, which holds a library file of its own.
+    const elsewhere = await server.request(
+      `/api/community/${kit}/objects?${new URLSearchParams({ checksum: older.checksum, version: next.versionId })}`
+    )
+    expect(elsewhere.status).toBe(404)
+    // A version renamed to a checkpoint still holds the library listed at it.
+    await server.ownerAPI.versions.update({
+      params: { documentId: kit, versionId: release.versionId },
+      body: { name: null }
+    })
+    const unnamed = await server.request(
+      `/api/community/${kit}/objects?${new URLSearchParams({ checksum: older.checksum, version: release.versionId })}`
+    )
+    expect(unnamed.status).toBe(200)
+    expect(
+      await outcome(
+        server.visitorAPI.community.library({ params: { libraryId: 'brand' }, query: {} })
+      )
+    ).toMatchObject({ status: 404 })
+
+    // A document taken out of the gallery takes its library with it.
+    await server.ownerAPI.documents.remove({ params: { documentId: kit } })
+    expect((await server.visitorAPI.community.libraries()).body.libraries).toEqual([])
   })
 
   test('lets any page read the gallery and the discovery, without an account', async () => {

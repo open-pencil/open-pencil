@@ -6,6 +6,7 @@ import { Scanner } from '@tailwindcss/oxide'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
+import { ensureLibraryAssetKeys } from '@open-pencil/core/library'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 
@@ -97,6 +98,9 @@ export async function buildKitGraph(kit: KitDefinition): Promise<SceneGraph> {
   })
   showModes(graph, kit.name)
   splitPages(graph)
+  // Keys from the components' names, so a library published from the kit keeps each one's
+  // identity from one build to the next, as instances of it update by them.
+  ensureLibraryAssetKeys(graph)
   return graph
 }
 

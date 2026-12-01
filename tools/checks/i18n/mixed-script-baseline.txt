@@ -216,6 +216,7 @@ ja:panels.colorHintHsb
 ja:panels.colorHintHsl
 ja:panels.colorHintOkhcl
 ja:panels/libraries.libraryId
+ja:panels/libraries.communityLibrariesDescription
 ja:panels/libraries.libraryIdTaken
 ja:panels/libraries.workspaceLibrariesUnavailable
 ja:panels/pickers.localFontsAccessHint
@@ -460,6 +461,7 @@ zh-cn:panels.colorHintHsb
 zh-cn:panels.colorHintHsl
 zh-cn:panels.colorHintOkhcl
 zh-cn:panels/libraries.libraryId
+zh-cn:panels/libraries.communityLibrariesDescription
 zh-cn:panels/libraries.libraryIdTaken
 zh-cn:panels/libraries.workspaceLibrariesUnavailable
 zh-cn:panels/pickers.localFontsAccessHint

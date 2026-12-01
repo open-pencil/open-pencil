@@ -69,5 +69,7 @@
   "storageNotConfigured": "لم يُهيّأ التخزين",
   "storageLibrariesUnavailable": "لا يدعم مزوّد التخزين هذا المكتبات",
   "workspaceLibrariesUnavailable": "افتح مستندًا من مساحة عمل على Cloud لاستخدام مكتباتها",
+  "communityLibraries": "المجتمع",
+  "communityLibrariesDescription": "ينشرها معرض OpenPencil Cloud ليستخدمها أي مستند. تظهر الإصدارات الجديدة التي ينشرها المعرض كتحديثات.",
   "preferLibrary": "تفضيل هذه المكتبة"
 }
