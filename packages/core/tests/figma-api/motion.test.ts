@@ -182,3 +182,31 @@ test('a layer inside an instance takes its motion from its component, as Figma r
   )
   expect(copy.manualKeyframeTracks).toEqual({})
 })
+
+test('a layer of a library definition refuses a track before its slot content is claimed', () => {
+  const { api } = scene()
+  const card = api.createComponent()
+  card.createSlot().appendChild(api.createRectangle())
+  const library = api.createComponent()
+  library.appendChild(card.createInstance())
+  const graph = graphOf(api)
+  graph.updateNode(library.id, {
+    librarySource: {
+      identity: { libraryId: 'design-system', assetKey: 'card', revisionId: 'r1' },
+      sourceNodeId: 'source',
+      readOnly: true
+    }
+  })
+  const slot = library.findOne((node) => node.type === 'SLOT' && node.parent?.type === 'INSTANCE')
+  const content = slot && 'children' in slot ? slot.children[0] : undefined
+  if (!content) throw new Error('Missing slot content')
+  const followed = graph.getNode(content.id)?.componentId
+  expect(followed).toBeTruthy()
+  const track = {
+    keyframes: [{ timelinePosition: 0, value: { type: 'FLOAT' as const, value: 0 } }]
+  }
+  expect(() =>
+    content.applyManualKeyframeTrack({ type: 'PROPERTY', name: 'OPACITY' }, track)
+  ).toThrow('belongs to library design-system')
+  expect(graph.getNode(content.id)?.componentId).toBe(followed)
+})

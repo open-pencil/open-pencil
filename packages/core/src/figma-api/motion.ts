@@ -26,7 +26,6 @@ import {
   type MotionTarget
 } from '@open-pencil/scene-graph/motion'
 
-import { assertNodeEditable } from '#core/editor/capabilities'
 import {
   applyLayerChanges,
   hostFitOptions,
@@ -328,7 +327,6 @@ export function installMotionNodeProxyAccessors(
         if (!frame || frame.id !== id) throw invalid(method, `No timeline ${id}`, 'id')
         if (typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0)
           throw invalid(method, 'Expected a duration greater than zero', 'duration')
-        assertNodeEditable(graph, frame.id)
         prepareFollowedFieldEdit(graph, frame, null, 'timeline')
         applyLayerChanges(
           graph,
