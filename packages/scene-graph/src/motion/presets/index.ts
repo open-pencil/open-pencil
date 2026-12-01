@@ -2,7 +2,7 @@ import type { SceneNode } from '#scene-graph/types'
 
 import type { KeyframeOperation, KeyframeTrack, KeyframeValue } from '../types'
 import {
-  directionOf,
+  presetDirection,
   numberOf,
   presetEasing,
   textOf,
@@ -15,6 +15,9 @@ export {
   MOTION_PRESET_KINDS,
   MOTION_PRESET_STYLE_IDS,
   motionPresetSettings,
+  presetDirection,
+  presetEasing,
+  presetSetting,
   type MotionPreset,
   type MotionPresetKind,
   type MotionPresetSetting,
@@ -57,7 +60,7 @@ function positionTracks(preset: MotionPreset): Record<string, KeyframeTrack> {
     )
     return { 'motion/translation': span(preset, 'OFFSET', start, end) }
   }
-  const way = directionOf(textOf(preset, 'direction'))
+  const way = presetDirection(textOf(preset, 'direction'))
   const distance = numberOf(preset, 'distance')
   const away = vector(way.x * distance, way.y * distance)
   const home = vector(0, 0)

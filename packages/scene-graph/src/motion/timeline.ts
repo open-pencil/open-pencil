@@ -22,6 +22,13 @@ export function hasKeyframes(node: Pick<SceneNode, 'keyframeTracks'>): boolean {
   return Object.values(node.keyframeTracks).some((track) => track.keyframes.length > 0)
 }
 
+/** Whether a file keeps motion records for a layer: its keyframe tracks or its presets'. */
+export function hasMotionRecords(
+  node: Pick<SceneNode, 'keyframeTracks' | 'motionPresets'>
+): boolean {
+  return hasKeyframes(node) || node.motionPresets.length > 0
+}
+
 /** The easing Figma gives a keyframe added without one: a symmetric curve, (0.5, 0, 0.5, 1). */
 export function defaultKeyframeEasing(): Easing {
   return { easing: 'CUSTOM_CUBIC', bezier: { x1: 0.5, y1: 0, x2: 0.5, y2: 1 } }

@@ -46,8 +46,10 @@ export function keyframeTrackId(data: VariableDataEntry | undefined): string | u
   if (expression?.expressionFunction !== 'KEYFRAME') return undefined
   const reference = v.safeParse(keyframeTrackReferenceSchema, expression.expressionArguments?.[1])
   if (!reference.success) return undefined
-  const parameter = reference.output.value.keyframeTrackParameterValue.parameters.at(0)
-  const guid = parameter?.value?.manual?.keyframeTrackId.guid
+  // A field a preset animates too names the preset's track beside its own.
+  const guid = reference.output.value.keyframeTrackParameterValue.parameters.find(
+    (parameter) => parameter.value?.manual
+  )?.value?.manual?.keyframeTrackId.guid
   return guid && guidToString(guid)
 }
 
@@ -55,6 +57,12 @@ type Fields = Record<string, unknown>
 const fieldsOf = (value: unknown): Fields =>
   typeof value === 'object' && value !== null ? (value as Fields) : {}
 const entriesOf = (value: unknown): Fields[] => (Array.isArray(value) ? value.map(fieldsOf) : [])
+
+/** Whether a field's value is animated by a track: a layer's own, or a preset's. */
+export function isKeyframeExpression(data: unknown): boolean {
+  const value = fieldsOf(fieldsOf(data).value)
+  return fieldsOf(value.expressionValue).expressionFunction === 'KEYFRAME'
+}
 
 /** The tracks a record's fields name, as track GUIDs by the address of what each animates. */
 export function keyframeTrackReferences(record: NodeChange): Map<string, string> {

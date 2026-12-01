@@ -33,7 +33,6 @@ import {
 import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 
 import { compressFigCanvas } from './compress'
-import { savedMotionPresetsFor } from './motion-presets'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from './patch'
 import { withFigExportRuntime } from './runtime'
 import { exportSchema } from './schema'
@@ -237,16 +236,6 @@ async function writeFigFile(
       blobs
     )
     appendAll(nodeChanges, saved)
-    appendAll(
-      nodeChanges,
-      savedMotionPresetsFor(
-        nodeChanges,
-        archived?.motionPresets ?? { records: [], blobs: [] },
-        internalCanvasGuid,
-        () => fractionalPosition(next++),
-        blobs
-      )
-    )
     placeKeyframeTracks(
       keyframeRecords,
       internalCanvasGuid,

@@ -1,7 +1,14 @@
 import { clamp } from 'es-toolkit/math'
 
 import { segmentProgress } from '../segment'
-import { directionOf, flagOf, numberOf, presetEasing, textOf, type MotionPreset } from './settings'
+import {
+  presetDirection,
+  flagOf,
+  numberOf,
+  presetEasing,
+  textOf,
+  type MotionPreset
+} from './settings'
 
 /** What a text stagger moves as one piece: a character, a word, a line, or a paragraph. */
 export type StaggerGrouping =
@@ -175,7 +182,7 @@ export function staggerPieceAt(
 ): StaggerPieceMotion {
   const progress = pieceProgress(preset, step, steps, time)
   const away = textOf(preset, 'animationDirection') === 'out' ? progress : 1 - progress
-  const way = directionOf(textOf(preset, 'direction'))
+  const way = presetDirection(textOf(preset, 'direction'))
   const distance = flagOf(preset, 'positionEnabled') ? numberOf(preset, 'distance') * away : 0
   // A clockwise turn comes in from the other way round, as the rotation preset's does.
   const turn = textOf(preset, 'rotationDirection') === 'counterClockwise' ? 1 : -1

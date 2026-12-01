@@ -33,6 +33,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { exportCanvasGuides } from '../canvas-guides'
 import { instanceExportAddress, snapshotInstanceGeometry } from '../instance/geometry'
+import { serializeMotionPresets } from '../motion/presets/write'
 import { serializeKeyframeTracks, serializeMotionTimeline } from '../motion/write'
 import { modeledEffectIndexes } from '../paint'
 import {
@@ -1111,6 +1112,7 @@ export function sceneNodeToKiwiWithContext(
   mergeParameterBindings(nc)
   applyRawFigmaNodeFields(context, node, nc)
   serializeKeyframeTracks(context, node, nc, localIdCounter)
+  serializeMotionPresets(context, node, nc, localIdCounter)
   serializeMotionTimeline(node, nc)
   applyVariableModes(context, node, nc)
 

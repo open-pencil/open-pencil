@@ -186,33 +186,34 @@ export const MOTION_PRESET_STYLE_IDS: Record<MotionPresetKind, string> = {
 const own = <T>(settings: Record<string, T>, name: string) =>
   Object.hasOwn(settings, name) ? settings[name] : undefined
 
-export function settingOf(preset: MotionPreset, name: string): MotionPresetSetting | undefined {
+/** A preset's setting: its own, or the preset's default. */
+export function presetSetting(preset: MotionPreset, name: string): MotionPresetSetting | undefined {
   return own(preset.settings, name) ?? own(SETTINGS[preset.kind], name)?.default
 }
 
 export const numberOf = (preset: MotionPreset, name: string) => {
-  const value = settingOf(preset, name)
+  const value = presetSetting(preset, name)
   return typeof value === 'number' ? value : 0
 }
 export const textOf = (preset: MotionPreset, name: string) => {
-  const value = settingOf(preset, name)
+  const value = presetSetting(preset, name)
   return typeof value === 'string' ? value : ''
 }
 
 /** A preset's easing: its own, or Figma's default, Ease out. */
 export function presetEasing(preset: MotionPreset): Easing {
-  const easing = settingOf(preset, 'easing')
+  const easing = presetSetting(preset, 'easing')
   return typeof easing === 'object' && isEasing(easing) ? easing : easingPreset('OUT_CUBIC')
 }
 
 /** A preset's switch: its own, or the preset's default. */
-export const flagOf = (preset: MotionPreset, name: string) => settingOf(preset, name) === true
+export const flagOf = (preset: MotionPreset, name: string) => presetSetting(preset, name) === true
 
 /**
  * The way a position preset's direction moves a layer from its place, by the sides it names:
  * `left`, `top_right`, and so on; Left when it names none.
  */
-export function directionOf(name: string): Vector {
+export function presetDirection(name: string): Vector {
   const toward = (back: string, forward: string) =>
     Number(name.includes(forward)) - Number(name.includes(back))
   const way = { x: toward('left', 'right'), y: toward('top', 'bottom') }
