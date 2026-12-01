@@ -1,0 +1,28 @@
+import { expect, test } from 'bun:test'
+
+import { renderJSX } from '@open-pencil/core/design-jsx'
+import { readSpecMarkdown } from '@open-pencil/core/specs'
+import { sceneNodeToJSX } from '@open-pencil/design-jsx'
+import { readSpecBlock } from '@open-pencil/scene-graph/specs'
+import { makeSceneGraph } from '@open-pencil/test-support/scene'
+
+test('<Spec> draws its Markdown as blocks, and exports as the Markdown it keeps', async () => {
+  const graph = makeSceneGraph()
+  const [result] = await renderJSX(graph, '<Spec x={40} markdown={"# Title\\n\\nWords.\\n"} />')
+  const spec = graph.getNode(result.id)
+  if (!spec) throw new Error('No spec rendered')
+  expect(spec.type).toBe('SPEC')
+  expect(await readSpecMarkdown(graph, spec)).toBe('# Title\n\nWords.\n')
+  expect(graph.getChildren(spec.id).map((layer) => readSpecBlock(layer)?.kind)).toEqual([
+    'heading',
+    'paragraph'
+  ])
+
+  const jsx = sceneNodeToJSX(spec.id, graph)
+  const again = makeSceneGraph()
+  const [rendered] = await renderJSX(again, jsx)
+  const reread = again.getNode(rendered.id)
+  if (!reread) throw new Error('No spec rendered from the export')
+  expect(await readSpecMarkdown(again, reread)).toBe('# Title\n\nWords.\n')
+  expect(reread.x).toBe(40)
+})

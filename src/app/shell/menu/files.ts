@@ -97,6 +97,14 @@ function isSupportedDesignFile(fileName: string): boolean {
 }
 
 /** Whether a file is an HTML page by its name, which opens or is placed as layers. */
+/** Markdown, which the canvas places as a spec and File → Open opens as one. */
+export const MARKDOWN_EXTENSIONS = ['md', 'markdown'] as const
+
+export function isMarkdownFile(fileName: string): boolean {
+  const lowerName = fileName.toLowerCase()
+  return MARKDOWN_EXTENSIONS.some((extension) => lowerName.endsWith(`.${extension}`))
+}
+
 export function isDOMDocumentFile(fileName: string): boolean {
   const lowerName = fileName.toLowerCase()
   return DOM_DOCUMENT_EXTENSIONS.some((extension) => lowerName.endsWith(`.${extension}`))

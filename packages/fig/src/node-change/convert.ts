@@ -747,6 +747,12 @@ function resolveNodeType(nc: NodeChange): NodeType | 'DOCUMENT' | 'VARIABLE' {
   ) {
     return 'COMPONENT_SET'
   }
+  // A spec is written as a frame marked as one, its blocks as the frame's children.
+  if (
+    nodeType === 'FRAME' &&
+    readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType) === 'SPEC'
+  )
+    return 'SPEC'
   // Figma stores plain groups as FRAME node-changes flagged with resizeToFit.
   // Auto-layout "hug" frames instead use stackPrimarySizing/stackCounterSizing and
   // always carry a stackMode, so guard on the absence of auto-layout — a real group

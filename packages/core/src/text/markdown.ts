@@ -38,12 +38,14 @@ const CODE_BOLD_FROM = 600
 
 type Style = CharacterStyleOverride
 
-interface Segment {
+/** A stretch of a paragraph's characters and their style over the text's own. */
+export interface Segment {
   text: string
   style: Style
 }
 
-interface Paragraph {
+/** One paragraph of a text: its segments and its list style. */
+export interface Paragraph {
   segments: Segment[]
   style: TextParagraphStyle
 }
@@ -173,7 +175,7 @@ function linked(style: Style, url: string): Style {
 }
 
 /** Paragraphs of segments, a hard break inside one starting another of the same style. */
-function splitBreaks(segments: Segment[], style: TextParagraphStyle): Paragraph[] {
+export function splitBreaks(segments: Segment[], style: TextParagraphStyle): Paragraph[] {
   const paragraphs: Paragraph[] = [{ segments: [], style }]
   for (const segment of segments) {
     const lines = segment.text.split('\n')
@@ -278,9 +280,20 @@ function ownStyle(style: Style, base: MarkdownBase): Style {
 export function markdownText(markdown: string, base: MarkdownBase): MarkdownText {
   const root = fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })
   const reading = { base, definitions: linkDefinitions(root) }
-  const paragraphs = blocks(root.children, {}, PLAIN_PARAGRAPH, reading, 0)
-  if (paragraphs.length === 0) return { text: '', styleRuns: [], textParagraphs: [] }
+  return paragraphsText(blocks(root.children, {}, PLAIN_PARAGRAPH, reading, 0), (style) =>
+    ownStyle(style, base)
+  )
+}
 
+/**
+ * Paragraphs as a text's characters, ranges, and paragraph styles, a newline apart, each run
+ * keeping what `own` keeps of its segment's style.
+ */
+export function paragraphsText(
+  paragraphs: readonly Paragraph[],
+  own: (style: Style) => Style
+): MarkdownText {
+  if (paragraphs.length === 0) return { text: '', styleRuns: [], textParagraphs: [] }
   const runs: StyleRun[] = []
   let text = ''
   for (const [index, paragraph] of paragraphs.entries()) {
@@ -290,7 +303,7 @@ export function markdownText(markdown: string, base: MarkdownBase): MarkdownText
         ? [...paragraph.segments, { text: '\n', style: paragraph.segments.at(-1)?.style ?? {} }]
         : paragraph.segments
     for (const segment of segments) {
-      appendStyleRun(runs, text.length, segment.text.length, ownStyle(segment.style, base))
+      appendStyleRun(runs, text.length, segment.text.length, own(segment.style))
       text += segment.text
     }
   }

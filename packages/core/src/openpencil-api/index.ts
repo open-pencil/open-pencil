@@ -41,10 +41,18 @@ import {
   writeTextDirection,
   writeTextMarkdown
 } from './nodes'
+import {
+  createSpec,
+  getSpecMarkdown,
+  replaceSpecMarkdown,
+  writeSpecMarkdown,
+  type NewSpec
+} from './specs'
 import { getStatus, listStatuses, setStatus, type StatusInfo } from './statuses'
 import { bindVariable, unbindVariable, type VariableRef } from './variables'
 
 export { BehaviourHandle, type NodeRef } from './behaviours'
+export type { NewSpec } from './specs'
 export type { StatusInfo } from './statuses'
 export type { VariableRef } from './variables'
 export {
@@ -254,5 +262,34 @@ export class OpenPencilAPI {
    */
   setTextMarkdown(node: NodeRef, markdown: string): void {
     writeTextMarkdown(this.#graph, node, markdown)
+  }
+
+  /**
+   * Places a spec, a Markdown document on the canvas drawn as one layer per block, on the
+   * current page or in `parent`. Blocks are Comark Markdown: headings, paragraphs, lists, task
+   * lists, quotes, code, rules, and `::instance{component="Button" variant="Primary"}` for an
+   * instance with the props design JSX's `<Instance>` takes.
+   */
+  async createSpec(markdown: string, options: NewSpec = {}): Promise<FigmaNodeProxy> {
+    const spec = await createSpec(this.#graph, this.#figma.currentPageId, markdown, options)
+    return this.#figma.wrapNode(spec.id)
+  }
+
+  /** A spec's Markdown: each block's as written, or as Comark writes it from text typed into it. */
+  async getSpecMarkdown(node: NodeRef): Promise<string> {
+    return getSpecMarkdown(this.#graph, node)
+  }
+
+  /** Replaces a spec's Markdown; blocks that did not change keep their layers. */
+  async setSpecMarkdown(node: NodeRef, markdown: string): Promise<void> {
+    await writeSpecMarkdown(this.#graph, node, markdown)
+  }
+
+  /**
+   * Replaces `oldText`, which must occur exactly once in the spec's Markdown, with `newText`,
+   * and returns the new Markdown.
+   */
+  async editSpecMarkdown(node: NodeRef, oldText: string, newText: string): Promise<string> {
+    return replaceSpecMarkdown(this.#graph, node, oldText, newText)
   }
 }
