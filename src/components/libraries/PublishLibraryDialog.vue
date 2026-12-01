@@ -87,6 +87,8 @@ watch(publishLibraryDialogOpen, async (open) => {
     const discovered = recorded ? await service.discoverPublicationChanges(editor) : null
     ownPublication.value = discovered?.publication ?? null
     if (discovered?.publication) {
+      // The file publishes this library, so its ID is the recorded one, whatever was typed.
+      libraryId.value = discovered.publication.libraryId
       changes.value = discovered.changes
     } else {
       // A copy of a library's file holds that library's ID, which another file publishes.
@@ -162,7 +164,12 @@ async function publish() {
       <div class="grid grid-cols-2 gap-3">
         <label class="flex flex-col gap-1.5 text-xs text-muted">
           {{ libraryMessages.libraryId }}
-          <AppInput v-model="libraryId" required size="md" :disabled="!!ownPublication" />
+          <AppInput
+            v-model="libraryId"
+            required
+            size="md"
+            :disabled="loading || !!ownPublication"
+          />
           <span v-if="idTaken">{{ libraryMessages.libraryIdTaken }}</span>
         </label>
         <label class="flex flex-col gap-1.5 text-xs text-muted">
