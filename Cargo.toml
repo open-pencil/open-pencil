@@ -4,7 +4,14 @@
 # One lockfile, one toolchain (`rust-toolchain.toml`), and one `target/`.
 [workspace]
 resolver = "3"
-members = ["crates/open-pencil", "desktop", "packages/fig/crate", "packages/fig/model-gen", "packages/html-engine/crate"]
+members = [
+  "crates/open-pencil",
+  "desktop",
+  "packages/fig/crate",
+  "packages/fig/model-gen",
+  "packages/html-engine/crate",
+  "packages/scene-graph/crate",
+]
 
 # Crates publish only where their manifest says so.
 [workspace.package]
