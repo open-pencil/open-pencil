@@ -8,7 +8,6 @@ import type { Color, Matrix, Rect, Vector } from './primitives'
 import type { ShapeWithTextType } from './shape-with-text/kinds'
 import type { LayerAnimation, SlideSettings } from './slides/types'
 
-export type { Keyframe, KeyframeTrack, KeyframeValue, MotionTimeline } from './motion/types'
 
 export interface SceneGraphEvents {
   'node:created': (node: SceneNode) => void
