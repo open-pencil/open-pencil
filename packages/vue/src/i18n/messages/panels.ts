@@ -289,6 +289,13 @@ export const panelMessageDefaults = {
   colorProfileAssign: 'Assign',
   colorProfileConvert: 'Convert',
 
+  spec: 'Spec',
+  specEditMarkdown: 'Edit Markdown',
+  specCopyMarkdown: 'Copy Markdown',
+  specExportMarkdown: 'Export .md',
+  specMarkdownDescription:
+    'Blocks that stay the same keep their layers. Use ::instance{component="Name"} for a component instance.',
+
   sticky: 'Sticky note',
   stickyColor: 'Color',
   stickyColorWhite: 'White',

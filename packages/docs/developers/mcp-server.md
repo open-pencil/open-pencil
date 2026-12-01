@@ -366,6 +366,17 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | `reply_to_comment` | Answer a thread, which reopens it if it was resolved                                                               |
 | `resolve_comment`  | Resolve a thread once its feedback is addressed, or reopen it                                                      |
 
+### Specs
+
+A spec is a Markdown document on the canvas, drawn as one layer per block. Its Markdown is what agents read and edit.
+
+| Tool          | Description                                                                                         |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| `create_spec` | Place a spec from Comark Markdown on the current page or in a parent; returns its ID                |
+| `get_spec`    | Read a spec's Markdown, with the edits people made in its blocks                                    |
+| `edit_spec`   | Replace `old_string`, which must occur exactly once, with `new_string`, as a file edit does         |
+| `set_spec`    | Replace a spec's whole Markdown; blocks that stay the same keep their layers                        |
+
 ### Statuses
 
 | Tool            | Description                                                                                                                |

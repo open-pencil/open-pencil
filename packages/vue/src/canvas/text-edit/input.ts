@@ -1,7 +1,11 @@
 import { getNodeEditCapability, resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { LAYER_HIT_PAD } from '@open-pencil/core/constants'
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { generatedFrameOwner, generatedFrameText } from '@open-pencil/scene-graph/generated'
+import {
+  generatedFrameKind,
+  generatedFrameOwner,
+  generatedFrameText
+} from '@open-pencil/scene-graph/generated'
 
 import type { CanvasLabelKind } from '#vue/canvas/labels/edit'
 import type { DragState } from '#vue/shared/input/types'
@@ -50,6 +54,12 @@ export function createTextEditInput(options: TextEditInputOptions) {
     if (localX < 0 || localY < 0 || localX > editNode.width || localY > editNode.height) {
       editor.commitTextEdit()
       const hit = hitTestLayer(cx, cy, true)
+      // Another block of a spec is typed into where the click landed, the spec staying selected.
+      const owner = hit && generatedFrameOwner(editor.graph, hit)
+      if (hit && owner && generatedFrameKind(owner)?.textSelection === 'caret') {
+        startGeneratedTextEditing(owner, hit, cx, cy)
+        return editor.state.editingTextId !== null
+      }
       if (hit?.type === 'TEXT' && hit.id !== editNode.id) {
         startTextEditingAt(hit, cx, cy, 'caret')
         return true
@@ -91,14 +101,28 @@ export function createTextEditInput(options: TextEditInputOptions) {
     }
   }
 
-  /** Edits a sticky note's body or a connector's label with all of it selected, as FigJam does. */
-  function startGeneratedTextEditing(frame: SceneNode) {
-    const body = generatedFrameText(editor.graph, frame)
+  /**
+   * Edits a generated frame's text: a sticky note's body or a connector's label with all of it
+   * selected, as FigJam does, or the spec block `sublayer` sits in with the caret at the click.
+   */
+  function startGeneratedTextEditing(
+    frame: SceneNode,
+    sublayer: SceneNode,
+    cx: number,
+    cy: number
+  ) {
+    const body = generatedFrameText(editor.graph, frame, sublayer)
     if (!body) return
     editor.select([frame.id])
     editor.startTextEditing(body.id)
     if (editor.state.editingTextId !== body.id) return
-    editor.textEditor?.selectAll()
+    const textEd = editor.textEditor
+    if (generatedFrameKind(frame)?.textSelection === 'caret') {
+      const abs = editor.graph.getAbsolutePosition(body.id)
+      textEd?.setCursorAt(cx - abs.x, cy - abs.y, false)
+    } else {
+      textEd?.selectAll()
+    }
     editor.textSelectionChanged()
   }
 
@@ -197,8 +221,8 @@ export function createTextEditInput(options: TextEditInputOptions) {
       return
     }
 
-    if (generatedFrameText(editor.graph, hit)) {
-      startGeneratedTextEditing(hit)
+    if (generatedFrameText(editor.graph, hit, found)) {
+      startGeneratedTextEditing(hit, found, cx, cy)
       return
     }
 

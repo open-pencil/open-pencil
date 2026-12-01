@@ -3,6 +3,7 @@ import IconCircle from '~icons/lucide/circle'
 import IconColumns from '~icons/lucide/columns-3'
 import IconComponentSet from '~icons/lucide/component'
 import IconComponent from '~icons/lucide/diamond'
+import IconSpec from '~icons/lucide/file-text'
 import IconFrame from '~icons/lucide/frame'
 import IconGrid from '~icons/lucide/grid-3x3'
 import IconGroup from '~icons/lucide/group'
@@ -51,6 +52,7 @@ export const toolIcons: Record<Tool, Component> = {
   PENCIL: IconPencil,
   TEXT: IconType,
   STICKY: IconStickyNote,
+  SPEC: IconSpec,
   SHAPE_WITH_TEXT: IconShapes,
   CONNECTOR: IconSpline,
   HAND: IconHand,
@@ -72,6 +74,7 @@ export const NODE_ICONS: Partial<Record<string, typeof IconSquare>> = {
   VECTOR: IconPenTool,
   RECTANGLE: IconSquare,
   STICKY: IconStickyNote,
+  SPEC: IconSpec,
   CONNECTOR: IconSpline
 }
 

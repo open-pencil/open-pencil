@@ -3,6 +3,7 @@ import type { SceneGraph } from '../graph'
 import type { NodeType, SceneNode } from '../types'
 import type { GeneratedFrameKind } from './kind'
 import { SHAPE_WITH_TEXT_KIND } from './shape-with-text'
+import { SPEC_KIND } from './spec'
 import { STICKY_KIND } from './sticky'
 
 /**
@@ -17,7 +18,8 @@ import { STICKY_KIND } from './sticky'
 const GENERATED_FRAME_KINDS = {
   SHAPE_WITH_TEXT: SHAPE_WITH_TEXT_KIND,
   STICKY: STICKY_KIND,
-  CONNECTOR: CONNECTOR_KIND
+  CONNECTOR: CONNECTOR_KIND,
+  SPEC: SPEC_KIND
 } satisfies Partial<Record<NodeType, GeneratedFrameKind>>
 
 /** The layer types that are generated frames, for tables that must cover each of them. */
@@ -43,9 +45,16 @@ export function generatedFrameOwner(graph: SceneGraph, node: SceneNode): SceneNo
   return node.parentId ? graph.closest(node.parentId, isGeneratedFrame) : undefined
 }
 
-/** The text a generated frame edits in place: a sticky note's body or a connector's label. */
-export function generatedFrameText(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
-  return generatedFrameKind(node)?.text(graph, node)
+/**
+ * The text a generated frame edits in place: a sticky note's body, a connector's label, or the
+ * block of a spec that holds `sublayer`.
+ */
+export function generatedFrameText(
+  graph: SceneGraph,
+  node: SceneNode,
+  sublayer?: SceneNode
+): SceneNode | undefined {
+  return generatedFrameKind(node)?.text(graph, node, sublayer)
 }
 
 /**
@@ -85,4 +94,5 @@ export function layerResizes(node: Pick<SceneNode, 'type'>): boolean {
 
 export type { GeneratedFrameKind } from './kind'
 export * from './shape-with-text'
+export * from './spec'
 export * from './sticky'

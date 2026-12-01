@@ -156,6 +156,11 @@ export type NodeType =
   | 'SLIDE_ROW'
   | 'SLIDE_GRID'
   /**
+   * A Markdown document on the canvas. Its Markdown is kept in its `spec` plugin data, and its
+   * sublayers are generated from it, one per block (`generated/spec.ts`).
+   */
+  | 'SPEC'
+  /**
    * A Figma shader's definition on the internal page, which a shader paint names: its library key,
    * version and property definitions. OpenPencil keeps it for Figma and never draws it.
    */

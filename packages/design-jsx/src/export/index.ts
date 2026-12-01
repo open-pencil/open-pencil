@@ -20,6 +20,7 @@ import { shapeWithTextProps } from '../figjam/shapes-with-text'
 import { stickyBodyLayer, stickyProps } from '../figjam/stickies'
 import { refDeclarations } from '../refs'
 import { updatesInPlaceAs } from '../render/reconcile'
+import { specProps } from '../specs'
 import { instanceProps } from './components/instances'
 import { propertyBindingProps, withPropertyBindings } from './components/properties'
 import {
@@ -114,6 +115,16 @@ const OWN_ELEMENTS: Record<
       ...presenceProps(node)
     ],
     textLayer: shapeWithTextLabel(graph, node)
+  }),
+  // A spec writes its Markdown, which its blocks are drawn from.
+  SPEC: (graph, node) => ({
+    props: [
+      ...(node.name === 'Spec' ? [] : [['name', node.name] satisfies JSXProp]),
+      ...positionProps(node, graph),
+      ...specProps(node).map(([key, value]): JSXProp => [key, plainValue(value)]),
+      ...presenceProps(node)
+    ],
+    textLayer: null
   }),
   CONNECTOR: (graph, node, scope) => ({
     props: connectorProps(graph, node, scope).map(([key, value]): JSXProp => [
