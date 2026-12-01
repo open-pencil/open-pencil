@@ -55,6 +55,10 @@ const easingText = useMessages('variables/easing')
 const ui = tv(tableTheme)()
 /** Figma does not show a variable the file adds to a library's collection; such a row says so. */
 const libraryCollection = computed(() => isLibraryCollection(collection))
+/** A library's own variable is the library's to change, as in Figma; one the file added is its. */
+function locked(row: TokenRow): boolean {
+  return libraryCollection.value && !!row.variable.key
+}
 
 const modes = computed(() =>
   modeIds ? collection.modes.filter((mode) => modeIds.includes(mode.modeId)) : collection.modes
@@ -129,6 +133,8 @@ function isEditing(id: string, modeId?: string) {
 }
 
 function startRename(id: string) {
+  const row = groups.flatMap((group) => group.rows).find((item) => item.variable.id === id)
+  if (row && locked(row)) return
   editing.value = { id }
 }
 
@@ -142,6 +148,7 @@ function commitName(row: TokenRow, text: string) {
 
 /** Numbers, timings and text edit in place; other values and aliases open the inspector instead. */
 function editableValue(row: TokenRow, modeId: string) {
+  if (locked(row)) return false
   const value = row.variable.valuesByMode[modeId]
   const aliased = typeof value === 'object' && ('aliasId' in value || 'expression' in value)
   return !aliased && INLINE_TYPES.has(row.variable.type)
