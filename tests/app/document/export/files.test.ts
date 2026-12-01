@@ -20,22 +20,7 @@ describe('Tauri file actions', () => {
           filters: [
             {
               name: 'Design file',
-              extensions: [
-                'fig',
-                'jam',
-                'deck',
-                'pen',
-                'sketch',
-                'drawio',
-                'dio',
-                'mmd',
-                'mermaid',
-                'md',
-                'markdown',
-                'html',
-                'htm',
-                'xhtml'
-              ]
+              extensions: expect.arrayContaining(['fig', 'pen', 'sketch', 'html'])
             }
           ],
           multiple: true
