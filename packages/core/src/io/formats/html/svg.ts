@@ -33,7 +33,7 @@ import {
   INITIAL_PAINT,
   withComputedPaint
 } from '#core/io/formats/svg/styles/computed'
-import { prepareSVGStyles } from '#core/io/formats/svg/styles/engine'
+import { prepareSVGStyles, withLoadedStylesheets } from '#core/io/formats/svg/styles/engine'
 import { svgViewportAttributes } from '#core/vector/vectorize/svg/transform'
 
 import { designElements } from './elements'
@@ -279,7 +279,7 @@ export async function drawInlineSVGs(
       element.attrs.id ? [[element.attrs.id, element] as const] : []
     )
   )
-  const drawn = [...svgs].flatMap(([frameId, element]) => {
+  const marked = [...svgs].flatMap(([frameId, element]) => {
     const frame = graph.getNode(frameId)
     if (!frame || frame.width <= 0 || frame.height <= 0) return []
     const box = { width: frame.width, height: frame.height }
@@ -287,8 +287,9 @@ export async function drawInlineSVGs(
     const markup = own ? elementSVGMarkup(own, box) : svgMarkup(element, byId, box)
     return markup ? [{ frameId, element, box, markup, paint: own?.paint }] : []
   })
-  // An image's SVG is drawn as a file is, with its own stylesheets.
-  await Promise.all(drawn.map(({ markup }) => prepareSVGStyles(markup)))
+  // An image's SVG is drawn as a file is, with its own stylesheets, as an icon or as artwork.
+  await Promise.all(marked.map(({ markup }) => prepareSVGStyles(markup)))
+  const drawn = marked.map((entry) => ({ ...entry, markup: withLoadedStylesheets(entry.markup) }))
   const unnamed = drawn.filter(({ element }) => !iconName(element))
   const matched = matchIcon ? await matchIcon(unnamed.map(({ markup }) => markup)) : []
   const found = new Map(unnamed.map(({ frameId }, i) => [frameId, matched[i] ?? null]))

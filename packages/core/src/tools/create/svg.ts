@@ -38,7 +38,8 @@ export const importSVG = defineTool({
   execute: async (figma, args) => {
     if (!args.svg || typeof args.svg !== 'string') return { error: 'svg parameter is required' }
 
-    await prepareSVGStyles(args.svg)
+    // The engine loads outside the import's edit, so an edit made meanwhile stays out of its undo step.
+    await graphOf(figma).waitOutsideEdit(prepareSVGStyles(args.svg))
     const data = prepareSVGImport(args.svg, { defaultColor: args.color })
     // Text is measured and placed as it is created, so its fonts load first.
     await graphOf(figma).waitOutsideEdit(

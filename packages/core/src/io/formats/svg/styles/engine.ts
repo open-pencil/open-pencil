@@ -1,7 +1,7 @@
 import type { HTMLEngine } from '@open-pencil/html-engine'
 import { createHTMLEngine } from '@open-pencil/html-engine/styles'
 
-import { hasStylesheet } from './sheets'
+import { hasStylesheet, withStylesheetStyles } from './sheets'
 
 /** The engine SVG import styles stylesheets with, once loaded: one of its own, laid out at once. */
 let engine: HTMLEngine | null = null
@@ -29,6 +29,14 @@ async function load(): Promise<void> {
   } catch {
     loading = null
   }
+}
+
+/**
+ * SVG markup with its stylesheets applied once their engine is loaded (`loadSVGStyles`), and as it
+ * is until then (`withStylesheetStyles`).
+ */
+export function withLoadedStylesheets(markup: string): string {
+  return engine ? withStylesheetStyles(markup, engine) : markup
 }
 
 /** Loads the engine when SVG markup has stylesheets for it to apply (`loadSVGStyles`). */

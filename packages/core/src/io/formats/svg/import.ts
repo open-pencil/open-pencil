@@ -19,8 +19,7 @@ import {
 
 import { parseSVGDocument } from './document'
 import { parseSVGSize, svgRootId } from './metadata'
-import { svgStyleEngine } from './styles/engine'
-import { withStylesheetStyles } from './styles/sheets'
+import { withLoadedStylesheets } from './styles/engine'
 import { createSVGText, importedTextWeights } from './text/import'
 
 export type SVGImportData = SVGVectorizeResult &
@@ -54,8 +53,7 @@ export function prepareSVGImport(
 ): SVGImportData | null {
   if (!parseSVGDocument(source)) return null
   // Stylesheets apply once their engine is loaded (`loadSVGStyles`); until then they are skipped.
-  const styleEngine = svgStyleEngine()
-  const markup = styleEngine ? withStylesheetStyles(source, styleEngine) : source
+  const markup = withLoadedStylesheets(source)
   const sized = parseSVGSize(markup, { width: 0, height: 0 }).width > 0
   const { width, height } = parseSVGSize(markup)
   const vectorized = svgToVectorPaths(

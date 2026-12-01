@@ -243,14 +243,27 @@ export class HTMLEngine {
     if (options.rootAttributes) this.#restyle(options.rootAttributes)
   }
 
-  #captureModes(options: HTMLEngineSyncLayoutOptions, rasters: ReadonlyMap<string, string>) {
+  /** Captures the document, then each further mode, `restyled` running after each restyle. */
+  #captureModes(
+    options: HTMLEngineSyncLayoutOptions,
+    rasters: ReadonlyMap<string, string>,
+    restyled: () => void = () => undefined
+  ) {
     const capture = this.#capture(options)
     restoreImageKinds(capture, rasters, options.baseURL)
     const modes = (options.modes ?? []).map((attributes) => {
       this.#restyle(attributes)
+      restyled()
       return this.#capture(options)
     })
     return { ...capture, modes }
+  }
+
+  /** Fails every request the open document makes, and any those failures lead it to make. */
+  #failRequests(): void {
+    for (let requests = this.#pump(); requests.length > 0; requests = this.#pump()) {
+      for (const [id] of requests) this.#exports.fail(id)
+    }
   }
 
   async #layout(html: string, options: HTMLEngineLayoutOptions): Promise<HTMLEngineLayout> {
@@ -260,10 +273,16 @@ export class HTMLEngine {
       // Answers can ask for more, such as a stylesheet's fonts, so pump until nothing is waiting.
       const rasters = new Map<string, string>()
       for (let requests = this.#pump(); requests.length > 0; requests = this.#pump()) {
-        const answers = await Promise.all(
+        // Every answer settles before the layout ends, so none reaches the next document.
+        const settled = await Promise.allSettled(
           requests.map(([id, url]) => this.#answer(id, url, options))
         )
-        for (const [urls, kind] of answers.filter((answer) => answer !== null)) {
+        const failed = settled.find((answer) => answer.status === 'rejected')
+        if (failed) throw failed.reason
+        const answers = settled.flatMap((answer) =>
+          answer.status === 'fulfilled' && answer.value ? [answer.value] : []
+        )
+        for (const [urls, kind] of answers) {
           for (const key of urls) rasters.set(key, kind)
         }
       }
@@ -298,10 +317,9 @@ export class HTMLEngine {
   layoutSync(html: string, options: HTMLEngineSyncLayoutOptions): HTMLEngineLayout {
     if (this.#pending) throw new Error('The HTML engine is laying out another document')
     this.#open(html, options)
-    for (let requests = this.#pump(); requests.length > 0; requests = this.#pump()) {
-      for (const [id] of requests) this.#exports.fail(id)
-    }
-    return this.#captureModes(options, new Map())
+    this.#failRequests()
+    // A mode can ask for more, as a background picture only it shows.
+    return this.#captureModes(options, new Map(), () => this.#failRequests())
   }
 
   /** Lays the document out once every resource it asks for is answered, and captures it. */

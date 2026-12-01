@@ -143,7 +143,7 @@ function layoutOf(node: HTMLEngineNode): DesignLayout | undefined {
 
 export function documentHTML(body: string, cssText: string): string {
   // `</style` would end the stylesheet early.
-  const css = cssText.replaceAll(/<\/style/gi, '<\\/style')
+  const css = cssText.replaceAll(/<\/(style)/gi, '<\\/$1')
   return `<!doctype html><html><head><style>${css}</style></head><body>${body}</body></html>`
 }
 
@@ -327,7 +327,7 @@ export function styledDocument(
 }
 
 /**
- * `document` styled by `cssText` and the stylesheets it holds, at once: as a runtime's
+ * `document` styled by `cssText` and the `<style>` elements in it, at once: as a runtime's
  * `computeStyles`, but fetching nothing, so a stylesheet's `@import`, a font, or a picture it
  * asks for is left out, and images keep no pictures. `engine` must be one no other layout uses
  * meanwhile (`createHTMLEngine`).

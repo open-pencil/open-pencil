@@ -62,12 +62,25 @@ function takesArtworkColor(element: DesignElement, artwork: ArtworkColor): boole
   return own.color === artwork.color && own.reference === artwork.reference
 }
 
-/** The properties an element does not inherit, where its values are not their initial ones. */
-function ownStyles(style: DesignElement['computedStyle']): Record<string, string> {
+/**
+ * Whether the element sets a property itself, as an attribute or inline, which the import reads
+ * over what it inherits: CSS's value then has to be written, even one equal to what it inherits.
+ */
+function setsItself(element: DesignElement, property: string): boolean {
+  return (
+    property in element.attrs ||
+    (element.inlineStyle !== undefined && property in element.inlineStyle)
+  )
+}
+
+/** The properties an element does not inherit, where it sets them or they are not initial. */
+function ownStyles(element: DesignElement): Record<string, string> {
   const own: Record<string, string> = {}
   for (const [property, initial] of Object.entries(OWN_PROPERTIES)) {
-    const value = style?.[property]?.trim()
-    if (value !== undefined && value !== initial) own[property] = value
+    const value = element.computedStyle?.[property]?.trim()
+    if (value !== undefined && (value !== initial || setsItself(element, property))) {
+      own[property] = value
+    }
   }
   return own
 }
@@ -75,9 +88,9 @@ function ownStyles(style: DesignElement['computedStyle']): Record<string, string
 /**
  * An SVG element with the styles CSS computes for it written into its `style`, and its children
  * likewise: the paint, text, and visibility its page's or its own stylesheets give it, over its
- * presentation attributes as a browser cascades them. Only a value that differs from what the
- * element inherits, or for opacity and display from their initial value, is written, so the
- * markup stays as it was where no stylesheet changes it. A paint the runtime
+ * presentation attributes as a browser cascades them. A value is written where it differs from
+ * what the element inherits, or for opacity and display from their initial value, and wherever
+ * the element sets the property itself, so CSS's value replaces the attribute it overrides. A paint the runtime
  * computes to `currentcolor`, as the HTML engine reports it, stays `currentColor`, and an element
  * whose color is not the color the markup gives it has that color written, so only the
  * artwork's tints it. `inherited.color` is the color the markup gives, unset for the artwork's.
@@ -96,10 +109,10 @@ export function withComputedPaint(
     const value = current ? 'currentColor' : computed
     const parent = inherited[property]
     own[property] = value ?? parent
-    if (value === undefined || value === parent) continue
+    if (value === undefined || (value === parent && !setsItself(element, property))) continue
     paint[property] = value
   }
-  Object.assign(paint, ownStyles(style))
+  Object.assign(paint, ownStyles(element))
   // An element with a color of its own, even one of the same value, paints `currentColor` in it,
   // which the markup's `color` says, so only the artwork's color tints the artwork. Inside an
   // element the markup gives another color, the artwork's color is written too, as the markup

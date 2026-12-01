@@ -86,6 +86,30 @@ describe('SVG import applies the SVG’s own stylesheets', async () => {
     expect(imported.heavy).toMatchObject({ weight: 700 })
   })
 
+  test('replaces an attribute with a rule equal to what the element inherits or starts from', () => {
+    const imported = layers(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 10">
+      <style>.red { fill: #FF0000 } .solid { opacity: 1 } .shown { display: inline }</style>
+      <g fill="#FF0000"><rect id="inGroup" class="red" fill="#0000FF" width="10" height="10"/></g>
+      <rect id="reset" class="solid" opacity="0.3" x="10" width="10" height="10"/>
+      <rect id="unhidden" class="shown" display="none" x="20" width="10" height="10"/>
+    </svg>`)
+
+    expect(imported.inGroup).toMatchObject({ fill: '#FF0000' })
+    expect(imported.reset).toMatchObject({ opacity: 1 })
+    expect(imported.unhidden).toMatchObject({ visible: true })
+  })
+
+  test('matches selectors that count siblings, its stylesheet among them', () => {
+    const imported = layers(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10">
+      <style>rect:nth-child(2) { fill: #FF0000 } *::before { content: ''; display: block }</style>
+      <rect id="second" width="10" height="10"/>
+      <rect id="third" x="10" width="10" height="10"/>
+    </svg>`)
+
+    expect(imported.second).toMatchObject({ fill: '#FF0000' })
+    expect(imported.third).toMatchObject({ fill: '#000000' })
+  })
+
   test('applies what it can of a sheet that imports another, without fetching it', () => {
     const imported = layers(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
       <style>@import url("https://example.com/more.css"); .st0 { fill: #FF0000 }</style>
