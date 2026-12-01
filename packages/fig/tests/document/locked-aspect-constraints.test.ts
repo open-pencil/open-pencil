@@ -184,3 +184,71 @@ describe('constraints in a resized instance keep a locked aspect ratio', () => {
     })
   }
 })
+
+function lockedGroupDocument(group: Pick<NodeChange, 'type' | 'resizeToFit'>): NodeChange[] {
+  const ids = new RecordIds()
+  const document = ids.guid()
+  const page = ids.guid()
+  const component = ids.guid()
+  const groupId = ids.guid()
+  return [
+    { guid: document, type: 'DOCUMENT' },
+    { guid: page, type: 'CANVAS', parentIndex: { guid: document, position: '!' } },
+    {
+      guid: component,
+      type: 'SYMBOL',
+      size: { x: 100, y: 100 },
+      parentIndex: { guid: page, position: '!' }
+    },
+    {
+      guid: groupId,
+      ...group,
+      size: { x: 100, y: 100 },
+      transform: at(0, 0),
+      horizontalConstraint: 'CENTER',
+      verticalConstraint: 'SCALE',
+      targetAspectRatio: { value: { x: 1, y: 1 } },
+      parentIndex: { guid: component, position: '!' }
+    },
+    {
+      guid: ids.guid(),
+      type: 'RECTANGLE',
+      size: { x: 50, y: 50 },
+      transform: at(0, 0),
+      parentIndex: { guid: groupId, position: '!' }
+    },
+    {
+      guid: ids.guid(),
+      type: 'INSTANCE',
+      size: { x: 100, y: 200 },
+      parentIndex: { guid: page, position: '"' },
+      symbolData: { symbolID: component }
+    }
+  ]
+}
+
+describe("a resized instance leaves a locked group's layers in place", () => {
+  const groups = {
+    'a group record': { type: 'GROUP' },
+    'a frame that fits its layers': { type: 'FRAME', resizeToFit: true }
+  } as const
+  for (const [name, group] of Object.entries(groups)) {
+    test(name, () => {
+      const { graph } = materializeDocument(lockedGroupDocument(group))
+      const instance = [...graph.getAllNodes()].find((node) => node.type === 'INSTANCE')
+      if (!instance) {
+        throw new Error('Missing instance')
+      }
+      const [placed] = graph.getChildren(instance.id)
+      const [layer] = graph.getChildren(placed.id)
+      const origin = graph.getAbsolutePosition(instance.id)
+      const position = graph.getAbsolutePosition(layer.id)
+      expect({ x: position.x - origin.x, y: position.y - origin.y }).toEqual({ x: 0, y: 0 })
+      expect({ x: placed.x, width: placed.width, height: placed.height }).toEqual({
+        x: 0,
+        width: 100,
+        height: 200
+      })
+    })
+  }
+})

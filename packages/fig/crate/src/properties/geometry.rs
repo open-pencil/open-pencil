@@ -40,6 +40,8 @@ struct Placed {
     target_aspect_ratio: Option<OptionalVector>,
     #[serde(rename = "textAutoResize")]
     text_auto_resize: Option<TextAutoResize>,
+    #[serde(rename = "resizeToFit")]
+    resize_to_fit: Option<bool>,
 }
 
 /// What a resize reads of a layer besides its geometry.
@@ -52,6 +54,7 @@ struct Placement {
     node_type: Option<NodeType>,
     target_aspect_ratio: Option<Vector>,
     text_auto_resize: Option<TextAutoResize>,
+    resize_to_fit: bool,
 }
 
 impl Placement {
@@ -61,11 +64,16 @@ impl Placement {
             target.x.is_finite() && target.y.is_finite() && target.x > 0.0 && target.y > 0.0;
         let sized_by_content = !matches!(self.text_auto_resize, None | Some(TextAutoResize::None));
         let holds = match self.node_type {
-            Some(NodeType::Document | NodeType::Variable) => false,
+            Some(NodeType::Document | NodeType::Variable | NodeType::Group) => false,
+            Some(NodeType::Frame) => !self.is_frame_stored_group(),
             Some(NodeType::Text | NodeType::TextPath) => !sized_by_content,
             _ => true,
         };
         (positive && holds).then(|| target.x / target.y)
+    }
+
+    fn is_frame_stored_group(&self) -> bool {
+        self.resize_to_fit && !self.auto_layout
     }
 }
 
@@ -265,6 +273,12 @@ impl Properties<'_> {
                         .filter(|_| kept(NodeField::TextAutoResize))
                     {
                         place.text_auto_resize = Some(resize);
+                    }
+                    if let Some(fits) = placed
+                        .resize_to_fit
+                        .filter(|_| kept(NodeField::ResizeToFit))
+                    {
+                        place.resize_to_fit = fits;
                     }
                 }
                 Step::Scale { owner, factor } => {

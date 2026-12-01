@@ -595,7 +595,9 @@ function mapTextAutoResize(nc: NodeChange): TextAutoResize {
 
 export function recordAspectRatio(nc: NodeChange): number | null {
   const type = mapNodeType(nc.type)
-  if (type === 'DOCUMENT' || type === 'VARIABLE') return null
+  if (type === 'DOCUMENT' || type === 'VARIABLE' || isGroupRecord(nc)) {
+    return null
+  }
   return enforcedAspectRatio({
     type,
     targetAspectRatio: targetAspectRatio(nc),
@@ -761,19 +763,23 @@ function resolveNodeType(nc: NodeChange): NodeType | 'DOCUMENT' | 'VARIABLE' {
   ) {
     return 'COMPONENT_SET'
   }
-  // Figma stores plain groups as FRAME node-changes flagged with resizeToFit.
-  // Auto-layout "hug" frames instead use stackPrimarySizing/stackCounterSizing and
-  // always carry a stackMode, so guard on the absence of auto-layout — a real group
-  // never has one. This keeps component-sets and auto-layout frames from being
-  // misclassified as groups.
-  if (
-    nodeType === 'FRAME' &&
-    nc.resizeToFit === true &&
-    (nc.stackMode === undefined || nc.stackMode === 'NONE')
-  ) {
+  if (isFrameStoredGroup(nc)) {
     return 'GROUP'
   }
   return nodeType
+}
+
+// Figma saves a plain group as a FRAME with resizeToFit; a hugging auto-layout frame has a stackMode.
+function isFrameStoredGroup(nc: NodeChange): boolean {
+  return (
+    mapNodeType(nc.type) === 'FRAME' &&
+    nc.resizeToFit === true &&
+    (nc.stackMode === undefined || nc.stackMode === 'NONE')
+  )
+}
+
+function isGroupRecord(nc: NodeChange): boolean {
+  return mapNodeType(nc.type) === 'GROUP' || isFrameStoredGroup(nc)
 }
 
 /** Fields whose saved NaN means something: wrapped lines spaced as the items are. */

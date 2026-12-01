@@ -135,6 +135,28 @@ describe('field values from the Rust reader', () => {
     expectSameFields(pages)
   })
 
+  test("leave a group's aspect ratio unlocked when an instance's size moves its layers", async () => {
+    const pages = await fieldsAfter('gold-preview.fig', (records) => {
+      const { size, layers, instance } = placedFreeformComponent(records)
+      const [group, framed, autoLayout] = layers
+      const locked = {
+        horizontalConstraint: 'CENTER',
+        verticalConstraint: 'SCALE',
+        targetAspectRatio: { value: { x: 1, y: 1 } }
+      } as const
+      Object.assign(group, { ...locked, type: 'GROUP' })
+      Object.assign(framed, { ...locked, type: 'FRAME', resizeToFit: true, stackMode: 'NONE' })
+      Object.assign(autoLayout, {
+        ...locked,
+        type: 'FRAME',
+        resizeToFit: true,
+        stackMode: 'HORIZONTAL'
+      })
+      instance.size = { x: size.x, y: size.y * 2 }
+    })
+    expectSameFields(pages)
+  })
+
   test('turn a layer over when an instance squeezes Left & right past zero', async () => {
     const pages = await fieldsAfter('gold-preview.fig', (records) => {
       const { layers, instance } = placedFreeformComponent(records)
