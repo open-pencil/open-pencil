@@ -213,7 +213,12 @@ function renderMaskNodeContent(
     r.opacityPaint.setImageFilter(null)
   }
   applyNodeTransforms(canvas, node, overlays)
-  renderNodeContent(r, canvas, graph, asMaskShape(node), {})
+  // A mask's strokes trim and its text's pieces move as they do where it is drawn.
+  withStrokeTrim(r, node, overlays, () =>
+    withTextStagger(r, canvas, node, overlays, () =>
+      renderNodeContent(r, canvas, graph, asMaskShape(node), {})
+    )
+  )
   // A group or frame used as a mask masks with what its layers draw, as in Figma.
   renderChildren(
     r,

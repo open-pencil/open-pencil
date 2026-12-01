@@ -15,10 +15,15 @@ await renderer.loadFonts()
 afterAll(() => renderer.destroy())
 
 /** Two black H's 60 px apart, at y 50, staggered in from 40 px above, linearly, over 0.5 s. */
-function scene(settings: MotionPreset['settings'] = {}) {
+function scene(settings: MotionPreset['settings'] = {}, masked = false) {
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0], 'page')
-  const text = graph.createNode('TEXT', page.id, {
+  // Masked, the text is the mask of a black frame-wide square, which shows only through it.
+  const parent = masked
+    ? graph.createNode('FRAME', page.id, { width: WIDTH, height: HEIGHT, fills: [] }).id
+    : page.id
+  const text = graph.createNode('TEXT', parent, {
+    ...(masked && { isMask: true }),
     x: 20,
     y: 50,
     width: 120,
@@ -36,12 +41,18 @@ function scene(settings: MotionPreset['settings'] = {}) {
       }
     ]
   })
-  return { graph, pageId: page.id, textId: text.id }
+  if (masked)
+    graph.createNode('RECTANGLE', parent, {
+      width: WIDTH,
+      height: HEIGHT,
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+    })
+  return { graph, pageId: page.id, textId: masked ? parent : text.id }
 }
 
 /** Each half of the frame's ink, as how dark it is in all and the middle of its rows. */
-function inkAt(settings: MotionPreset['settings'], time: number | null) {
-  const { graph, pageId, textId } = scene(settings)
+function inkAt(settings: MotionPreset['settings'], time: number | null, masked = false) {
+  const { graph, pageId, textId } = scene(settings, masked)
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.WHITE)
   renderer.renderSceneToCanvas(canvas, graph, pageId, {
@@ -110,4 +121,10 @@ test('a clipped text stagger shows each character only where it rests', () => {
   expect(second.mass).toBe(0)
   expect(first.mass).toBeGreaterThan(0)
   expect(first.mass).toBeLessThan(still[0].mass * 0.75)
+})
+
+test('a staggered text mask reveals what it masks where its pieces move', () => {
+  const [first, second] = inkAt({}, 1 / 6, true)
+  expect(first.y - still[0].y).toBeCloseTo(-20, 0)
+  expect(second.y - still[1].y).toBeCloseTo(-40, 0)
 })
