@@ -8,7 +8,7 @@ import {
 } from '@open-pencil/scene-graph/motion'
 import {
   layerAtRest,
-  layerFrame,
+  layerFrameAt,
   resolveSlideTransition,
   slideBuild,
   slideRows,
@@ -288,10 +288,17 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
       return moveOn(now)
     },
 
-    /** Whether something is still moving at `now`, so the caller keeps drawing. */
+    /**
+     * Whether the picture changes at `now`, so the caller keeps drawing: something moves, or the
+     * slide on show plays its timeline.
+     */
+    animating(now: number): boolean {
+      return player.moving(now) || timelineMoving(slides[index], now - shownAt)
+    },
+
+    /** Whether a build step or a transition is under way at `now`. */
     moving(now: number): boolean {
       if (running && now < running.start + running.seconds) return true
-      if (timelineMoving(slides[index], now - shownAt)) return true
       return stepping !== null && now < stepping.start + (steps[stepping.index]?.seconds ?? 0)
     },
 
@@ -341,11 +348,8 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
           if (elapsed <= 0) layers.set(layer.id, layerAtRest(animation, false))
           else if (elapsed >= layer.seconds) layers.set(layer.id, layerAtRest(animation, true))
           else {
-            const motion = resolveMotion(graph, animation, layer.id)
-            layers.set(
-              layer.id,
-              layerFrame(animation, easingPosition(motion.easing, elapsed, motion.duration))
-            )
+            const { easing } = resolveMotion(graph, animation, layer.id)
+            layers.set(layer.id, layerFrameAt(animation, easing, elapsed, layer.seconds))
           }
         }
       }

@@ -43,7 +43,10 @@ export function segmentProgress(easing: Easing, seconds: number, duration: numbe
   if (easing.easing === 'HOLD') return 0
   if (easingSpring(easing)) return segmentSpringPosition(easing, seconds, duration)
   const bezier = easingBezier(easing)
-  return bezier ? bezierPosition(bezier, seconds / duration) : seconds / duration
+  const progress = seconds / duration
+  // A curve along the diagonal is linear: exact, without solving it.
+  if (!bezier || (bezier.x1 === bezier.y1 && bezier.x2 === bezier.y2)) return progress
+  return bezierPosition(bezier, progress)
 }
 
 function mixColor(from: Color, to: Color, progress: number): Color {

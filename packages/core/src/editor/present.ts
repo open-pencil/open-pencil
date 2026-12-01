@@ -62,7 +62,7 @@ export function createPresentActions(ctx: EditorContext) {
     current.tick(now)
     report(now)
     ctx.requestRepaint()
-    if (current.moving(now)) {
+    if (current.animating(now)) {
       cancelFrame = nextFrame(() => {
         cancelFrame = null
         schedule()

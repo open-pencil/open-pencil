@@ -232,14 +232,16 @@ describe('presenting a frame that animates', () => {
     expect(opacityAt(player, 10.5, box.id)).toBeCloseTo(0.5, 6)
     // The default timeline is 2 s long and loops.
     expect(opacityAt(player, 12.25, box.id)).toBeCloseTo(0.25, 6)
-    expect(player.moving(100)).toBe(true)
+    expect(player.animating(100)).toBe(true)
+    // A timeline is no step: the build is not under way.
+    expect(player.moving(100)).toBe(false)
   })
 
   test('a timeline that plays once stops at its end; one waiting for a trigger stays at its start', () => {
     const once = animatedDeck({ duration: 1.5, autoplay: true, loop: false, muted: false })
     once.player.start(0)
     expect(opacityAt(once.player, 5, once.box.id)).toBe(1)
-    expect(once.player.moving(5)).toBe(false)
+    expect(once.player.animating(5)).toBe(false)
     const waiting = animatedDeck({ duration: 2, autoplay: false, loop: true, muted: false })
     waiting.player.start(0)
     expect(opacityAt(waiting.player, 0.5, waiting.box.id)).toBe(0)
