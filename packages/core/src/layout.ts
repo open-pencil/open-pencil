@@ -130,7 +130,7 @@ export function layOutPreparedText(
 }
 
 /** Lays out each scope's layers, then each auto layout around them once, the deepest first. */
-function layOutScopesOnce(graph: SceneGraph, scopes: readonly string[]): void {
+export function layOutScopesOnce(graph: SceneGraph, scopes: readonly string[]): void {
   const depths = new Map<string, number>()
   for (const id of scopes) {
     computeAllLayouts(graph, id)

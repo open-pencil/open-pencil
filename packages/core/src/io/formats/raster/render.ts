@@ -339,7 +339,7 @@ function nodesRasterTarget(
           graph,
           extracted.graph,
           nodeIds,
-          motionOf(extracted.graph, nodeIds, options.time)
+          motionOf(graph, nodeIds, options.time)
         )
       }
     })
@@ -371,10 +371,17 @@ function sampledAt(graph: SceneGraph, nodeIds: string[], time: number): SceneGra
   return copy
 }
 
-/** The layers under `nodeIds` that animate, as they are drawn `time` seconds in. */
+/**
+ * The layers under `nodeIds` that animate, as the document draws them `time` seconds in: laid out
+ * among all their siblings, before the export leaves any out. A selected layer inside another
+ * takes its motion from that one's, which lays it out with its ancestors.
+ */
 function motionOf(graph: SceneGraph, nodeIds: readonly string[], time: number) {
+  const roots = nodeIds.filter(
+    (id) => !nodeIds.some((other) => other !== id && graph.isDescendant(id, other))
+  )
   return new Map(
-    nodeIds.flatMap((id) => [...withMotionLayout(graph, id, animatedLayersAt(graph, id, time))])
+    roots.flatMap((id) => [...withMotionLayout(graph, id, animatedLayersAt(graph, id, time))])
   )
 }
 

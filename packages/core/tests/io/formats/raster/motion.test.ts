@@ -135,8 +135,8 @@ test('a layer its timeline widens under a turned parent fills the export of that
   }
 })
 
-test('an auto layout lays its children out again as its padding and spacing animate', async () => {
-  // Figma's export of this row at 0.5 s (2026-12-01): squares at x 50 and 140.
+/** A row whose padding and spacing grow by 100 over 1 s, holding two black 40 px squares. */
+function animatedRow() {
   const graph = new SceneGraph()
   const pageId = graph.getPages()[0].id
   const row = graph.createNode('FRAME', pageId, {
@@ -155,14 +155,33 @@ test('an auto layout lays its children out again as its padding and spacing anim
       fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
     })
   computeAllLayouts(graph)
+  return { graph, pageId, row }
+}
+
+/** The red channel along the row's squares, exporting `nodeIds` 0.5 s in. */
+async function rowRedAt(graph: SceneGraph, pageId: string, nodeIds: string[]) {
   const pixels = await withHeadlessExport(async (renderer, ck) =>
-    renderNodesToPixels(ck, renderer, graph, pageId, [row.id], { scale: 1, time: 0.5 })
+    renderNodesToPixels(ck, renderer, graph, pageId, nodeIds, { scale: 1, time: 0.5 })
   )
   if (!pixels) throw new Error('Nothing drawn')
   const red = (x: number) => pixels.data[(20 * pixels.width + x) * 4]
-  expect([45, 55, 85, 95, 135, 145, 175, 185].map(red)).toEqual([255, 0, 0, 255, 255, 0, 0, 255])
+  return [45, 55, 85, 95, 135, 145, 175, 185].map(red)
+}
+
+test('an auto layout lays its children out again as its padding and spacing animate', async () => {
+  // Figma's export of this row at 0.5 s (2026-12-01): squares at x 50 and 140.
+  const { graph, pageId, row } = animatedRow()
+  expect(await rowRedAt(graph, pageId, [row.id])).toEqual([255, 0, 0, 255, 255, 0, 0, 255])
   // The document keeps its layout as it was.
   expect(graph.getChildren(row.id).map((child) => child.x)).toEqual([0, 40])
+})
+
+test('a layer exported with the auto layout holding it is placed by that layout', async () => {
+  const { graph, pageId, row } = animatedRow()
+  // The square animates too, so its own motion is there to stand in for the row's.
+  graph.updateNode(row.childIds[0], { keyframeTracks: { opacity: linear(1, 1) } })
+  const nodeIds = [row.id, ...row.childIds]
+  expect(await rowRedAt(graph, pageId, nodeIds)).toEqual([255, 0, 0, 255, 255, 0, 0, 255])
 })
 
 test('a layer’s motion preset plays in an export as Figma plays it', async () => {
@@ -189,4 +208,41 @@ test('a layer’s motion preset plays in an export as Figma plays it', async () 
   const red = (x: number) => pixels.data[(10 * pixels.width + x) * 4]
   // The square's left edge is at 200 - 200 × (1 - 0.308) ≈ 62.
   expect([58, 66, 70, 76].map(red)).toEqual([255, 0, 0, 255])
+})
+
+test('a layer exported apart from its auto layout is laid out among the siblings it leaves', async () => {
+  // A 300 px row holds a fixed 100 px layer and a 200 px filling frame that centres a square.
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const row = graph.createNode('FRAME', pageId, {
+    width: 300,
+    height: 40,
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'FIXED'
+  })
+  graph.createNode('RECTANGLE', row.id, { width: 100, height: 40 })
+  const fill = graph.createNode('FRAME', row.id, {
+    width: 200,
+    height: 40,
+    layoutGrow: 1,
+    layoutMode: 'HORIZONTAL',
+    primaryAxisAlign: 'CENTER',
+    fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }],
+    keyframeTracks: { paddingTop: linear(0, 0) }
+  })
+  graph.createNode('RECTANGLE', fill.id, {
+    width: 20,
+    height: 20,
+    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+  })
+  computeAllLayouts(graph)
+  const pixels = await withHeadlessExport(async (renderer, ck) =>
+    renderNodesToPixels(ck, renderer, graph, pageId, [fill.id], { scale: 1, time: 0.5 })
+  )
+  if (!pixels) throw new Error('Nothing drawn')
+  // Centred in 200 px, the square spans x 90–110 of the export.
+  expect(pixels.width).toBe(200)
+  const red = (x: number) => pixels.data[(10 * pixels.width + x) * 4]
+  expect([85, 100, 115].map(red)).toEqual([255, 0, 255])
 })

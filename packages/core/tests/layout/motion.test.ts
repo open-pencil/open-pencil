@@ -38,3 +38,27 @@ test('a sampled size layout restores is the size the layer draws at', () => {
   const layers = withMotionLayout(graph, row.id, animatedLayersAt(graph, row.id, 0.5))
   expect(layers.get(child.id)?.fields.width).toBe(100)
 })
+
+test('a layer laid out among siblings keeps the room they leave it', () => {
+  // A 300 px row holds a fixed 100 px layer and a filling frame, 200 px wide.
+  const graph = new SceneGraph()
+  const row = graph.createNode('FRAME', graph.getPages()[0].id, {
+    width: 300,
+    height: 100,
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'FIXED'
+  })
+  graph.createNode('RECTANGLE', row.id, { width: 100, height: 40 })
+  const fill = graph.createNode('FRAME', row.id, {
+    width: 200,
+    height: 40,
+    layoutGrow: 1,
+    layoutMode: 'HORIZONTAL',
+    keyframeTracks: { paddingLeft: linear(10, 10) }
+  })
+  computeAllLayouts(graph)
+  expect(fill.width).toBe(200)
+  const layers = withMotionLayout(graph, fill.id, animatedLayersAt(graph, fill.id, 0.5))
+  expect(layers.get(fill.id)?.fields.width ?? fill.width).toBe(200)
+})
