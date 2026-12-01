@@ -45,7 +45,8 @@ function elementChildren(capture: HTMLEngineCapture): Map<number, number[]> {
  * Elements the HTML parser inserts around others where the markup leaves them out, such as the
  * `tbody` around a table's rows; a serialized document need not hold them.
  */
-const IMPLIED_WRAPPERS = new Set(['tbody'])
+/** Elements the HTML parser inserts around others: a table's rows, and a `col` written outside a `colgroup`. */
+const IMPLIED_WRAPPERS = new Set(['tbody', 'colgroup'])
 
 /**
  * Each element of the document with the captured element it was laid out as: matched in order

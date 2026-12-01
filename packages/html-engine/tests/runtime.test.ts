@@ -3,6 +3,7 @@ import { join } from 'node:path'
 
 import { htmlToDesignDocument, type DesignDocument, type DesignElement } from '@open-pencil/dom-css'
 import { createHTMLEngineRuntime, loadHTMLEngine } from '@open-pencil/html-engine'
+import { computeStylesSync, createHTMLEngine } from '@open-pencil/html-engine/styles'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
@@ -31,6 +32,35 @@ async function styled(html: string, baseURL?: string) {
 }
 
 describe('the HTML engine runtime', () => {
+  test('styles a col written outside a colgroup, and the rows after it', async () => {
+    const element = (
+      tagName: string,
+      attrs: Record<string, string>,
+      children: DesignElement[] = []
+    ): DesignElement => ({
+      type: 'element',
+      tagName,
+      attrs,
+      children
+    })
+    // A document built without the HTML parser, which would have wrapped the col in a colgroup.
+    const document: DesignDocument = {
+      type: 'document',
+      children: [
+        element('table', {}, [
+          element('col', { id: 'column', style: 'opacity: 0.5' }),
+          element('tbody', {}, [
+            element('tr', {}, [element('td', { id: 'cell', style: 'opacity: 0.25' })])
+          ])
+        ])
+      ]
+    }
+    const styled = computeStylesSync(await createHTMLEngine(), document)
+
+    expect(elementById(styled, 'column').computedStyle?.opacity).toBe('0.5')
+    expect(elementById(styled, 'cell').computedStyle?.opacity).toBe('0.25')
+  })
+
   test('gives each element its computed style and its box', async () => {
     const document = await styled(
       `<style>.row { display: flex; gap: 10px; overflow: hidden }</style>
