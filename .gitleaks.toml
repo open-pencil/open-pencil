@@ -61,8 +61,13 @@ regexes = [
   '''"fileKey"'''
 ]
 
-[[allowlists]]
+# Rule allowlists check each finding; a global one with paths skips those files whole.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
 description = "Figma's hosted motion preset keys are public library identifiers"
+condition = "AND"
 regexTarget = "line"
 paths = [
   '''packages/fig/src/node-change/motion/presets/write\.ts''',
