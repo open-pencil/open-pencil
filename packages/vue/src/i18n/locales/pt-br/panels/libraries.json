@@ -8,6 +8,10 @@
   "manageLibraries": "Gerenciar bibliotecas",
   "manageLibrariesDescription": "Navegue pelas bibliotecas e revise as atualizações disponíveis neste arquivo.",
   "reviewLibraryUpdates": "Revisar atualizações da biblioteca",
+  "libraryUpdatesAvailable": {
+    "one": "Uma biblioteca usada por este arquivo tem uma atualização",
+    "many": "{count} bibliotecas usadas por este arquivo têm atualizações"
+  },
   "enableLibrary": "Ativar biblioteca",
   "disableLibrary": "Desativar biblioteca",
   "noLibraries": "Nenhuma biblioteca publicada",

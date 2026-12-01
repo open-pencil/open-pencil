@@ -8,6 +8,10 @@
   "manageLibraries": "Gestire le librerie",
   "manageLibrariesDescription": "Sfoglia le librerie ed esamina gli aggiornamenti disponibili in questo file.",
   "reviewLibraryUpdates": "Esamina gli aggiornamenti della libreria",
+  "libraryUpdatesAvailable": {
+    "one": "Una libreria usata da questo file ha un aggiornamento",
+    "many": "{count} librerie usate da questo file hanno aggiornamenti"
+  },
   "enableLibrary": "Abilita libreria",
   "disableLibrary": "Disabilita libreria",
   "noLibraries": "Nessuna libreria pubblicata",

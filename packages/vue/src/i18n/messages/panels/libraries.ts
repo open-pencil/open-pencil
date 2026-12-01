@@ -11,6 +11,10 @@ export const libraryPanelMessageDefaults = {
   manageLibraries: 'Manage libraries',
   manageLibrariesDescription: 'Browse libraries and review updates available in this file.',
   reviewLibraryUpdates: 'Review library updates',
+  libraryUpdatesAvailable: count({
+    one: 'A library this file uses has an update',
+    many: '{count} libraries this file uses have updates'
+  }),
   enableLibrary: 'Enable library',
   disableLibrary: 'Disable library',
   noLibraries: 'No published libraries',
