@@ -40,6 +40,6 @@ The instance is an instance like any other on the canvas: double-click into it t
 ## Share a Spec
 
 - **Copy Markdown** copies the spec's Markdown.
-- **Export .md** saves it as a file.
+- In the **Export** section, add an export and choose **MD** to save it as a `.md` file.
 
 Agents read and edit specs the same way, with the `get_spec` and `edit_spec` tools. See [MCP server](/developers/mcp-server#specs).

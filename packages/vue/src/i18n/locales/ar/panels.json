@@ -309,7 +309,6 @@
   "spec": "مواصفة",
   "specEditMarkdown": "تحرير Markdown",
   "specCopyMarkdown": "نسخ Markdown",
-  "specExportMarkdown": "تصدير .md",
   "specDocumentReplaced": "استُبدل المستند أثناء فتح هذا. افتح «تحرير Markdown» مجددًا.",
   "specMarkdownDescription": "تحتفظ الكتل التي لم تتغير بطبقاتها. استخدم ::instance{component=\"Name\"} لنسخة من مكوّن.",
   "sticky": "ملاحظة لاصقة",

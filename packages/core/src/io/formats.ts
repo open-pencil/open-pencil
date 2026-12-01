@@ -262,6 +262,7 @@ export const markdownFormat: IOFormatAdapter<'md'> = {
     const ext = lowerExt(fileName)
     return ext === 'md' || ext === 'markdown' || mimeType === 'text/markdown'
   },
+  exportsNode: (node) => node.type === 'SPEC',
   async readDocument(input) {
     // A Markdown file opens as a spec on a page of its own, named after the file.
     const graph = new SceneGraph()

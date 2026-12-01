@@ -461,7 +461,6 @@
   "spec": "规格",
   "specEditMarkdown": "编辑 Markdown",
   "specCopyMarkdown": "复制 Markdown",
-  "specExportMarkdown": "导出 .md",
   "specDocumentReplaced": "打开期间文档已被替换。请重新打开“编辑 Markdown”。",
   "specMarkdownDescription": "未变的块会保留其图层。使用 ::instance{component=\"Name\"} 插入组件实例。",
   "sticky": "便利贴",

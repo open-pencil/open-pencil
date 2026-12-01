@@ -811,11 +811,9 @@ ja:cloud/embed.openInEditor
 zh-cn:cloud/embed.openInEditor
 ja:panels.specEditMarkdown
 ja:panels.specCopyMarkdown
-ja:panels.specExportMarkdown
 ja:panels.specMarkdownDescription
 zh-cn:panels.specEditMarkdown
 zh-cn:panels.specCopyMarkdown
-zh-cn:panels.specExportMarkdown
 zh-cn:panels.specMarkdownDescription
 ja:panels.specDocumentReplaced
 zh-cn:panels.specDocumentReplaced

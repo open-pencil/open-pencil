@@ -467,7 +467,6 @@
   "spec": "Specifica",
   "specEditMarkdown": "Modifica Markdown",
   "specCopyMarkdown": "Copia Markdown",
-  "specExportMarkdown": "Esporta .md",
   "specDocumentReplaced": "Il documento è stato sostituito mentre questo era aperto. Riapri Modifica Markdown.",
   "specMarkdownDescription": "I blocchi invariati mantengono i loro livelli. Usa ::instance{component=\"Name\"} per un'istanza di componente.",
   "sticky": "Nota adesiva",

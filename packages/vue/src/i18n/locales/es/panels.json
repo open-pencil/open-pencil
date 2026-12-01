@@ -467,7 +467,6 @@
   "spec": "Especificación",
   "specEditMarkdown": "Editar Markdown",
   "specCopyMarkdown": "Copiar Markdown",
-  "specExportMarkdown": "Exportar .md",
   "specDocumentReplaced": "El documento se reemplazó mientras esto estaba abierto. Vuelve a abrir Editar Markdown.",
   "specMarkdownDescription": "Los bloques que no cambian conservan sus capas. Usa ::instance{component=\"Name\"} para una instancia de componente.",
   "sticky": "Nota adhesiva",

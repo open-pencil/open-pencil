@@ -467,7 +467,6 @@
   "spec": "Spec",
   "specEditMarkdown": "Markdown bearbeiten",
   "specCopyMarkdown": "Markdown kopieren",
-  "specExportMarkdown": "Als .md exportieren",
   "specDocumentReplaced": "Das Dokument wurde ersetzt, während dies geöffnet war. Öffne „Markdown bearbeiten“ erneut.",
   "specMarkdownDescription": "Unveränderte Blöcke behalten ihre Ebenen. ::instance{component=\"Name\"} fügt eine Komponenteninstanz ein.",
   "sticky": "Haftnotiz",

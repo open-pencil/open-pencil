@@ -473,7 +473,6 @@
   "spec": "Specyfikacja",
   "specEditMarkdown": "Edytuj Markdown",
   "specCopyMarkdown": "Kopiuj Markdown",
-  "specExportMarkdown": "Eksportuj .md",
   "specDocumentReplaced": "Dokument został zastąpiony, gdy to było otwarte. Otwórz ponownie Edytuj Markdown.",
   "specMarkdownDescription": "Niezmienione bloki zachowują swoje warstwy. Użyj ::instance{component=\"Name\"}, aby wstawić instancję komponentu.",
   "sticky": "Karteczka",
