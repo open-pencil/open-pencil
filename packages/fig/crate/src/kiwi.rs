@@ -1,5 +1,10 @@
-//! Kiwi's binary schema and a cursor over a message encoded with it. Nothing is decoded into
-//! values here: callers read the fields they need and the cursor skips the rest.
+//! Kiwi's binary schema and a cursor over a message encoded with it. Callers read the fields
+//! they need and the cursor skips the rest; [`from_message`] decodes a message into Rust types
+//! through serde.
+
+mod de;
+
+pub use de::{Error as DecodeError, from_message, from_message_where};
 
 /// A message, or a schema, ended early or holds a value its schema does not allow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,13 +47,22 @@ pub struct Definition {
     by_id: Vec<u32>,
 }
 
+impl Definition {
+    /// A message field by its id on the wire, with its index; damaged when no field has it.
+    pub(crate) fn field_by_id(&self, id: u32) -> Result<(usize, &Field)> {
+        let index = self.by_id.get(id as usize).ok_or(Malformed)?;
+        let index = index.checked_sub(1).ok_or(Malformed)? as usize;
+        Ok((index, self.fields.get(index).ok_or(Malformed)?))
+    }
+}
+
 #[derive(Debug)]
 pub struct Schema {
     pub definitions: Vec<Definition>,
 }
 
 impl Schema {
-    pub fn parse(bytes: &[u8]) -> Result<Schema> {
+    pub fn parse(bytes: &[u8]) -> Result<Self> {
         let mut reader = Reader::new(bytes);
         let count = reader.varuint()?;
         let mut definitions = Vec::new();
@@ -85,7 +99,7 @@ impl Schema {
                 }
                 let mut by_id = vec![0; largest as usize + 1];
                 for (index, field) in fields.iter().enumerate() {
-                    by_id[field.id as usize] = index as u32 + 1;
+                    by_id[field.id as usize] = u32::try_from(index + 1).map_err(|_| Malformed)?;
                 }
                 by_id
             } else {
@@ -99,7 +113,7 @@ impl Schema {
             });
         }
         // Every field type names a primitive or a definition; enum members carry none.
-        let count = definitions.len() as i32;
+        let count = i32::try_from(definitions.len()).map_err(|_| Malformed)?;
         let typed = definitions
             .iter()
             .filter(|definition| definition.kind != DefinitionKind::Enum)
@@ -109,7 +123,7 @@ impl Schema {
                 return Err(Malformed);
             }
         }
-        let schema = Schema { definitions };
+        let schema = Self { definitions };
         if schema.has_struct_cycle() || schema.has_empty_struct() {
             return Err(Malformed);
         }
@@ -200,6 +214,12 @@ const MAX_LOOKUP_ENTRIES: usize = 1 << 20;
 const MAX_DEPTH: u32 = 64;
 
 /// A cursor over an encoded message.
+/// Text as a TypeScript `TextDecoder` reads it: without one leading byte order mark, and with
+/// U+FFFD for bytes that are not UTF-8.
+pub(crate) fn text(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
+    String::from_utf8_lossy(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes))
+}
+
 pub struct Reader<'a> {
     data: &'a [u8],
     pub position: usize,
@@ -249,14 +269,14 @@ impl<'a> Reader<'a> {
     pub fn varint(&mut self) -> Result<i32> {
         let value = self.varuint()?;
         Ok(if value & 1 == 0 {
-            (value >> 1) as i32
+            (value >> 1).cast_signed()
         } else {
-            !(value >> 1) as i32
+            (!(value >> 1)).cast_signed()
         })
     }
 
     #[inline]
-    fn varuint64(&mut self) -> Result<u64> {
+    pub fn varuint64(&mut self) -> Result<u64> {
         let mut shift = 0;
         let mut value = 0u64;
         loop {
@@ -302,8 +322,8 @@ impl<'a> Reader<'a> {
         let length = length.ok_or(Malformed)?;
         self.position = start + length + 1;
         Ok(Span {
-            start: start as u32,
-            length: length as u32,
+            start: u32::try_from(start).map_err(|_| Malformed)?,
+            length: u32::try_from(length).map_err(|_| Malformed)?,
         })
     }
 
@@ -338,7 +358,8 @@ impl<'a> Reader<'a> {
                 self.varuint64()?;
             }
             _ => {
-                let definition = schema.definitions.get(ty as usize).ok_or(Malformed)?;
+                let at = usize::try_from(ty).map_err(|_| Malformed)?;
+                let definition = schema.definitions.get(at).ok_or(Malformed)?;
                 match definition.kind {
                     DefinitionKind::Enum => {
                         self.varuint()?;
@@ -354,7 +375,7 @@ impl<'a> Reader<'a> {
                         skipped?;
                     }
                     DefinitionKind::Message => {
-                        self.message(schema, ty as usize, |_, _| Ok(false))?
+                        self.message(schema, at, |_, _| Ok(false))?;
                     }
                 }
             }
@@ -363,10 +384,15 @@ impl<'a> Reader<'a> {
     }
 
     pub fn skip_field(&mut self, schema: &Schema, field: &Field) -> Result<()> {
-        if !field.is_array {
-            return self.skip(schema, field.ty);
+        self.skip_typed(schema, field.ty, field.is_array)
+    }
+
+    /// Skips a value of a type, an array of them where `is_array`.
+    pub fn skip_typed(&mut self, schema: &Schema, ty: i32, is_array: bool) -> Result<()> {
+        if !is_array {
+            return self.skip(schema, ty);
         }
-        if field.ty == BYTE {
+        if ty == BYTE {
             let length = self.varuint()? as usize;
             let end = self.position.checked_add(length).ok_or(Malformed)?;
             if end > self.data.len() {
@@ -381,7 +407,7 @@ impl<'a> Reader<'a> {
             return Err(Malformed);
         }
         for _ in 0..count {
-            self.skip(schema, field.ty)?;
+            self.skip(schema, ty)?;
         }
         Ok(())
     }
@@ -401,7 +427,7 @@ impl<'a> Reader<'a> {
         &mut self,
         schema: &Schema,
         definition: usize,
-        mut visit: impl FnMut(&mut Reader<'a>, usize) -> Result<bool>,
+        mut visit: impl FnMut(&mut Self, usize) -> Result<bool>,
     ) -> Result<()> {
         let definition = &schema.definitions[definition];
         self.enter()?;
@@ -410,10 +436,9 @@ impl<'a> Reader<'a> {
             if id == 0 {
                 break Ok(());
             }
-            let index = *definition.by_id.get(id as usize).ok_or(Malformed)?;
-            let index = index.checked_sub(1).ok_or(Malformed)? as usize;
+            let (index, field) = definition.field_by_id(id)?;
             if !visit(self, index)? {
-                self.skip_field(schema, &definition.fields[index])?;
+                self.skip_field(schema, field)?;
             }
         };
         self.depth -= 1;
@@ -421,7 +446,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads an array of values, handing the cursor to `each` once per element.
-    pub fn array(&mut self, mut each: impl FnMut(&mut Reader<'a>) -> Result<()>) -> Result<()> {
+    pub fn array(&mut self, mut each: impl FnMut(&mut Self) -> Result<()>) -> Result<()> {
         for _ in 0..self.varuint()? {
             each(self)?;
         }
@@ -486,10 +511,10 @@ mod tests {
             .unwrap();
         assert_eq!(seen, [5]);
         let mut reader = Reader::new(&message);
-        reader.skip(&schema, point as i32).unwrap();
+        reader.skip(&schema, i32::try_from(point).unwrap()).unwrap();
         assert_eq!(reader.position, message.len());
         assert_eq!(
-            Reader::new(&message[..4]).skip(&schema, point as i32),
+            Reader::new(&message[..4]).skip(&schema, i32::try_from(point).unwrap()),
             Err(Malformed)
         );
     }

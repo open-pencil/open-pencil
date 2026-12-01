@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/html-engine",
-  "version": "0.17.0",
+  "version": "0.18.0-beta.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -34,8 +34,8 @@
     "build": "bun run build:wasm && bunx tsdown --config tsdown.config.ts",
     "build:wasm": "bun scripts/wasm.ts",
     "check": "bun run typecheck && bun run build",
-    "check:licenses": "cargo deny --manifest-path crate/Cargo.toml check licenses",
-    "check:rust": "cargo fmt --manifest-path crate/Cargo.toml --check && cargo clippy --manifest-path crate/Cargo.toml --target wasm32-unknown-unknown --profile wasm -- -D warnings && cargo clippy --manifest-path crate/Cargo.toml --profile wasm -- -D warnings",
+    "check:crates": "cargo deny --manifest-path crate/Cargo.toml check",
+    "check:rust": "cargo fmt --manifest-path crate/Cargo.toml --check && cargo clippy --manifest-path crate/Cargo.toml --target wasm32-unknown-unknown --profile wasm -- -D warnings && cargo clippy --manifest-path crate/Cargo.toml --profile wasm --all-targets -- -D warnings && cargo test --manifest-path crate/Cargo.toml",
     "prepack": "bun run build",
     "typecheck": "bunx tsc --noEmit -p tsconfig.json"
   },

@@ -13,12 +13,14 @@ import {
   applyCornerRadii,
   applyRing,
   applyFlexGap,
+  clipsOverflow,
   applyPadding,
   applyPositioning,
   fillsFromStyle,
   setNodeBox
 } from './box'
 import { hasBoxStyle } from './boxes'
+import { flattenContentsBoxes } from './contents'
 import { mergedStyle, pickStyle } from './css-values'
 import {
   alignBlocksInFlow,
@@ -35,6 +37,7 @@ import {
   hiddenPart,
   splitOutOfFlow,
   isRightToLeft,
+  isUnseen,
   textLayerAlign,
   type FlowKind,
   type ParentFlow
@@ -75,7 +78,7 @@ import {
   type CSSCharacterStyle
 } from './text'
 import { decoratedStyle } from './text/decoration'
-import { isTextLikeElement, textContent } from './text/elements'
+import { isTextLikeElement, textBoxStyle, textContent } from './text/elements'
 import { cssTransform, type CSSTransforms } from './transform'
 import type { LayerSources } from './variables/bindings'
 
@@ -124,8 +127,7 @@ function applyElementStyle(
 
   applyCornerRadii(node, style, element.layout?.box ?? node)
 
-  const overflow = pickStyle(style, 'overflow')
-  if (overflow === 'hidden' || overflow === 'clip') node.clipsContent = true
+  if (clipsOverflow(style)) node.clipsContent = true
 
   const alignSelf = parseCSSAlignSelf(pickStyle(style, 'align-self')) ?? 'AUTO'
   if (alignSelf !== 'AUTO') node.layoutAlignSelf = alignSelf
@@ -168,6 +170,11 @@ function applyTextStyle(node: SceneNode, style: DesignStyleDeclaration): void {
   // Lays out as one line through its sizing; the line limit is for truncating it, as an
   // export writes it back as `nowrap`.
   if (pickStyle(style, 'white-space') === 'nowrap') node.maxLines = 1
+
+  // An element of text aligns across its flow as a box does; text that runs in a box has only
+  // the styles it inherits, which this is not.
+  const alignSelf = parseCSSAlignSelf(pickStyle(style, 'align-self')) ?? 'AUTO'
+  if (alignSelf !== 'AUTO') node.layoutAlignSelf = alignSelf
 }
 
 /**
@@ -289,12 +296,12 @@ function createElementNode(
 ): SceneNode | null {
   const style = decoratedStyle(element, around)
   const display = elementDisplay(element, style)
-  if (display === 'none' || isTableColumn(display)) return null
+  if (display === 'none' || isTableColumn(display) || isUnseen(element)) return null
   if (isInlineSVG(element) || isSVGArtwork(element))
     return createSVGFrame(graph, parentId, element, parentFlow, recorded)
   if (
     isTextLikeElement(element) &&
-    !hasBoxStyle(element, style, parentFlow) &&
+    !hasBoxStyle(element, textBoxStyle(element, style), parentFlow) &&
     element.children.every((child) => child.type === 'text')
   ) {
     const text = createTextNode(graph, parentId, textContent(element), style, display, parentFlow)
@@ -546,6 +553,7 @@ export function designDocumentToLayers(
 
   page.name = options.pageName ?? 'DesignDOM'
 
+  flattenContentsBoxes(document)
   for (const child of document.children) {
     createDesignNode(graph, page.id, child, 'none', recorded)
   }
@@ -565,7 +573,7 @@ export function designDocumentToSceneGraph(
 
 export { elementSVG, imagePicture, type ElementSVG, type ImagePicture } from './pictures'
 export { placeLayersFromLayout, type CapturedBox, type CapturedBoxes } from './placement'
-export { COMPONENT_ATTRIBUTES, isMarked }
+export { COMPONENT_ATTRIBUTES, isMarked, isUnseen }
 export { bindThemeVariables, type LayerSources } from './variables/bindings'
 export type { HTMLTheme, ThemeMode } from './variables/theme'
 export { applyCSSTransforms, type CSSTransform, type CSSTransforms } from './transform'

@@ -40,9 +40,18 @@ const shardFontCache = new WeakMap<ArrayBuffer, HarfBuzzFont | null>()
 
 /** Whether a shard of a style, one of `FontManager.shardData`'s files, maps `character`. */
 export function shardCovers(data: ArrayBuffer, character: string): boolean {
-  if (!isHarfBuzzLoaded()) return false
-  const parsed = shardFont(data)
-  return parsed !== null && glyphIndex(parsed, character) !== 0
+  return shardGlyph(data, character) !== null
+}
+
+/** The glyph a shard of a style maps `character` to, with the shard as HarfBuzz reads it. */
+function shardGlyph(
+  data: ArrayBuffer,
+  character: string
+): { shard: HarfBuzzFont; glyph: number } | null {
+  if (!isHarfBuzzLoaded()) return null
+  const shard = shardFont(data)
+  const glyph = shard ? glyphIndex(shard, character) : 0
+  return shard && glyph !== 0 ? { shard, glyph } : null
 }
 
 function shardFont(data: ArrayBuffer): HarfBuzzFont | null {
@@ -54,7 +63,8 @@ function shardFont(data: ArrayBuffer): HarfBuzzFont | null {
   return parsed
 }
 
-function getParsedFont(family: string, style: string): HarfBuzzFont | null {
+/** A loaded face as HarfBuzz reads it, parsed once per file; null until it and HarfBuzz load. */
+export function getParsedFont(family: string, style: string): HarfBuzzFont | null {
   if (!isHarfBuzzLoaded()) return null
   const key = `${family}|${style}`
   const bytes = fontManager.loadedData(family, style)
@@ -86,6 +96,18 @@ function glyphAdvanceUnits(parsed: HarfBuzzFont, glyphId: number): number {
     parsed.advances.set(glyphId, advance)
   }
   return advance
+}
+
+/**
+ * A character's advance in ems from the first shard of a face that maps it, the subsets a web
+ * font split by `unicode-range` holds beside the face's own file; null when none does.
+ */
+function shardAdvance(shards: readonly ArrayBuffer[], character: string): number | null {
+  for (const data of shards) {
+    const found = shardGlyph(data, character)
+    if (found) return glyphAdvanceUnits(found.shard, found.glyph) / found.shard.face.upem
+  }
+  return null
 }
 
 /** A glyph's advance in the font's default instance, at `fontSize`. */
@@ -152,9 +174,17 @@ export function measureTextWithFont(
   const { ascender, descender, lineGap } = lineMetrics(parsed)
   const lineH = lineHeight ?? Math.ceil((ascender - descender + lineGap) * scale)
 
+  // The face's own glyphs in its units, scaled once; a character only a shard holds, in ems.
+  const shards = fontManager.shardData(family, style)
   let units = 0
-  for (const character of text) units += glyphAdvanceUnits(parsed, glyphIndex(parsed, character))
-  const singleLineWidth = units * scale
+  let shardEms = 0
+  for (const character of text) {
+    const own = glyphIndex(parsed, character)
+    const shard = own === 0 ? shardAdvance(shards, character) : null
+    if (shard === null) units += glyphAdvanceUnits(parsed, own)
+    else shardEms += shard
+  }
+  const singleLineWidth = units * scale + shardEms * fontSize
 
   if (maxWidth && maxWidth > 0 && singleLineWidth > maxWidth) {
     const lines = Math.ceil(singleLineWidth / maxWidth)

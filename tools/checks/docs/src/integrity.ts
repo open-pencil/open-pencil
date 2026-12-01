@@ -116,14 +116,29 @@ function shadowedBy(docsRoot: string, from: string): string | null {
     : null
 }
 
+/**
+ * Cloudflare counts every rule after the first wildcard as dynamic and reads at most 100 of those,
+ * so plain rules placed after one are silently dropped once the count runs out.
+ */
+function validateRedirectOrder(redirects: { from: string }[]): string[] {
+  const wildcard = redirects.find((redirect) => /[*:]/.test(redirect.from))?.from
+  if (!wildcard) return []
+  return redirects
+    .slice(redirects.findIndex((redirect) => redirect.from === wildcard))
+    .filter((redirect) => !/[*:]/.test(redirect.from))
+    .map(
+      (redirect) =>
+        `Redirect '${redirect.from}' follows the wildcard rule '${wildcard}'; put wildcard rules last.`
+    )
+}
+
 function validateRedirects(docsRoot: string, redirectsPath: string): string[] {
   if (!existsSync(redirectsPath)) return [`Missing redirects file '${redirectsPath}'.`]
 
-  const errors: string[] = []
   const source = readFileSync(redirectsPath, 'utf8')
   const redirects = parseCloudflareRedirects(source)
+  const errors = validateRedirectOrder(redirects)
   const seenSources = new Set<string>()
-
   for (const redirect of redirects) {
     const status = redirect.status ?? 302
     if (seenSources.has(redirect.from)) {
@@ -269,9 +284,9 @@ function validateGuideImages(docsRoot: string, markdownFiles: readonly string[])
     const page = relative(docsRoot, file)
     // The tags the page renders, not those its code examples show.
     const markup: string[] = []
-    visit(fromMarkdown(readFileSync(file, 'utf8')) as Root, 'html', (node) =>
+    visit(fromMarkdown(readFileSync(file, 'utf8')) as Root, 'html', (node) => {
       markup.push(node.value)
-    )
+    })
     for (const [tag] of markup.join('\n').matchAll(GUIDE_IMAGE)) {
       if (!/\salt="[^"]+"/.test(tag)) errors.push(`${page} has a guide picture without alt text.`)
       for (const [, name] of tag.matchAll(/\s(?:name|other)="([^"]+)"/g)) {
@@ -279,6 +294,31 @@ function validateGuideImages(docsRoot: string, markdownFiles: readonly string[])
           const image = `public/guide/${name}/${theme}.webp`
           if (!existsSync(join(docsRoot, image))) errors.push(`${page} shows missing '${image}'.`)
         }
+      }
+    }
+  }
+  return errors
+}
+
+const KEYS = /<Keys\b[^>]*>/g
+/** Key names of two words; `Keys` splits on spaces, so they take a non-breaking space. */
+const TWO_WORD_KEY = /\b(?:Page (?:Up|Down)|Caps Lock|Num Lock|Scroll Lock|Print Screen)\b/
+
+/** `Keys` shows one key per space-separated name, so a two-word key must not contain a space. */
+function validateKeys(docsRoot: string, markdownFiles: readonly string[]): string[] {
+  const errors: string[] = []
+  for (const file of markdownFiles) {
+    const markup: string[] = []
+    // A block body: a number returned to `visit` is read as the index to go on from.
+    visit(fromMarkdown(readFileSync(file, 'utf8')) as Root, 'html', (node) => {
+      markup.push(node.value)
+    })
+    for (const [tag] of markup.join('\n').matchAll(KEYS)) {
+      const key = TWO_WORD_KEY.exec(tag)?.[0]
+      if (key) {
+        errors.push(
+          `${relative(docsRoot, file)} splits '${key}' into two keys; join it with a non-breaking space.`
+        )
       }
     }
   }
@@ -318,6 +358,7 @@ export function checkDocsIntegrity(options: DocsIntegrityOptions): DocsIntegrity
     ...validateSidebarLinks(docsRoot, options.sidebarLinks),
     ...validateRedirects(docsRoot, options.redirectsPath),
     ...validateGuideImages(docsRoot, markdownFiles),
+    ...validateKeys(docsRoot, markdownFiles),
     ...placeholderErrors,
     ...suspectErrors
   ].sort()

@@ -3,6 +3,7 @@ import { useHead } from '@unhead/vue'
 import { usePreferredDark } from '@vueuse/core'
 import { computed, onMounted, onUnmounted, shallowRef, watchEffect } from 'vue'
 
+import { readEmbedderOrigin, serveEmbedder } from '@open-pencil/embed'
 import { provideEditor } from '@open-pencil/vue'
 import { CanvasRoot, CanvasSurface } from '@open-pencil/vue/canvas'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -18,7 +19,9 @@ import { createEmbedEditor } from '@/app/embed/editor'
 
 /**
  * A Cloud document inside another site's page: the canvas, read-only, with its pages, a way to
- * fit it, and a link that opens it in the editor. Nothing here asks who the visitor is.
+ * fit it, and a link that opens it in the editor. Nothing here asks who the visitor is. A page
+ * that names its origin with `?embedder=` hears when the document shows, through the protocol the
+ * self-hosted app speaks; an embed only shows, so it opens, exports, and saves nothing.
  */
 const t = useMessages('cloud/embed')
 const editor = createEmbedEditor()
@@ -26,6 +29,11 @@ provideEditor(editor)
 
 const address = new URL(globalThis.location.href)
 const source = readEmbedSource(address)
+const embedder = readEmbedderOrigin(address.search)
+const page =
+  embedder && window.parent !== window
+    ? serveEmbedder({ origin: embedder, listener: window, page: window.parent, handlers: {} })
+    : null
 const prefersDark = usePreferredDark()
 const requested = address.searchParams.get('theme')
 const theme = computed(() => {
@@ -63,6 +71,7 @@ async function open() {
       onRestart: () => void open()
     })
     shown.value = 'open'
+    page?.tell('opened', { name: opened.value.name })
   } catch (error) {
     if (controller.signal.aborted) return
     console.warn('[Embed] Opening the document failed:', error)
@@ -72,6 +81,7 @@ async function open() {
 
 onMounted(() => void open())
 onUnmounted(() => {
+  page?.close()
   opening?.abort()
   opened.value?.close()
   editor.dispose()

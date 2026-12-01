@@ -68,6 +68,8 @@ export class LibraryService implements ComponentCatalog {
   readonly #catalog: LibraryCatalog
   readonly #routedCatalog: RoutedLibraryCatalog | null
   readonly #summaries = shallowRef<LibrarySummary[]>([])
+  /** Where libraries come from now, kept reactive so labels and toggles follow a switch. */
+  readonly #source = shallowRef<LibraryCatalogSource>('local')
   readonly #enabledAssets = shallowRef<EnabledLibraryAsset[]>([])
   readonly #updates = shallowRef<LibraryUpdateSummary[]>([])
   readonly #watched = new WeakSet<EditorStore>()
@@ -76,6 +78,8 @@ export class LibraryService implements ComponentCatalog {
   readonly #updateImpacts = shallowRef(new Map<string, LibraryUpdateImpact>())
   readonly #revisionCache = new Map<string, ComponentLibraryRevision>()
   #activeEditor: EditorStore | null = null
+  /** Points the catalog at an editor's workspace, when Cloud registered how. */
+  #followWorkspace: ((editor: EditorStore, service: LibraryService) => void) | null = null
 
   constructor(catalog?: LibraryCatalog) {
     if (catalog) {
@@ -89,17 +93,20 @@ export class LibraryService implements ComponentCatalog {
   }
 
   get catalogSource(): LibraryCatalogSource {
-    return this.#routedCatalog?.source ?? 'local'
+    return this.#source.value
   }
 
-  useLocalCatalog(): void {
+  /** Reads this browser's libraries; `remember` keeps that as the person's choice of source. */
+  useLocalCatalog({ remember = true }: { remember?: boolean } = {}): void {
     this.#routedCatalog?.useLocal()
-    writeLibraryCatalogSource('local')
+    this.#source.value = this.#routedCatalog?.source ?? 'local'
+    if (remember) writeLibraryCatalogSource('local')
   }
 
-  useStorageCatalog(catalog: LibraryCatalog): void {
-    this.#routedCatalog?.useStorage(catalog)
-    writeLibraryCatalogSource('storage')
+  useRemoteCatalog(source: Exclude<LibraryCatalogSource, 'local'>, catalog: LibraryCatalog): void {
+    this.#routedCatalog?.useRemote(source, catalog)
+    this.#source.value = this.#routedCatalog?.source ?? 'local'
+    writeLibraryCatalogSource(source)
   }
 
   get summaries() {
@@ -159,7 +166,16 @@ export class LibraryService implements ComponentCatalog {
   }
 
   bindEditor(editor: EditorStore): void {
+    this.#followWorkspace?.(editor, this)
     this.#activeEditor = editor
+  }
+
+  /**
+   * How tools that bind an editor follow its Cloud workspace's libraries; Cloud registers it when
+   * it starts, so a build without Cloud never does.
+   */
+  followWorkspacesWith(follow: (editor: EditorStore, service: LibraryService) => void): void {
+    this.#followWorkspace = follow
   }
 
   async insertComponent(

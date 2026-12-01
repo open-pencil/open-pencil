@@ -11,8 +11,11 @@ import type {
   TransactionalEmailPayloadByKind
 } from '#cloud/email'
 import type * as OAuth from '#cloud/server/oauth/tables'
+import type { UsageTables } from '#cloud/server/usage/tables'
 import type { Account, Session } from 'better-auth'
 import type { ColumnType, Generated, Insertable, Selectable, Updateable } from 'kysely'
+
+import type { DocumentVersionTable } from './document-version'
 
 export type TimestampColumn = ColumnType<Date, Date | string | undefined, Date | string | null>
 
@@ -211,6 +214,8 @@ export interface DocumentRevisionTable {
   documentId: string
   parentRevisionId: string | null
   storageObjectId: string
+  /** The workspace image drawn as the revision's cover, or null for none; see migration 022. */
+  coverChecksum: Generated<string | null>
   createdBy: string
   createdAt: TimestampColumn
 }
@@ -234,19 +239,7 @@ export interface RevisionImageTable {
 }
 
 /** A revision kept in the document's history; see migration 021. */
-export interface DocumentVersionTable {
-  id: string
-  documentId: string
-  revisionId: string
-  kind: 'checkpoint' | 'named'
-  name: string | null
-  description: string | null
-  createdBy: string
-  restoredFromVersionId: string | null
-  createdAt: TimestampColumn
-}
-
-export type UploadKind = 'revision' | 'image'
+export type UploadKind = 'revision' | 'image' | 'library'
 
 export interface UploadTable {
   id: string
@@ -524,7 +517,7 @@ export interface InvitationSendTable {
   sentAt: TimestampColumn
 }
 
-export interface CloudDatabase {
+export interface CloudDatabase extends UsageTables {
   account: Account
   session: Session
   twoFactor: TwoFactorTable
@@ -595,3 +588,5 @@ export type StorageObject = Selectable<StorageObjectTable>
 export type NewStorageObject = Insertable<StorageObjectTable>
 export type Upload = Selectable<UploadTable>
 export type NewUpload = Insertable<UploadTable>
+
+export type { DocumentVersionTable } from './document-version'

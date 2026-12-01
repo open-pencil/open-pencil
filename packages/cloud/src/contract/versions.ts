@@ -1,6 +1,10 @@
 import * as v from 'valibot'
 
-import { documentDownloadSchema, documentSummarySchema } from './documents'
+import {
+  documentDownloadSchema,
+  documentSummarySchema,
+  publishedLibraryNameSchema
+} from './documents'
 
 /** How long a version's name may be; the history list shows the start of longer ones. */
 export const DOCUMENT_VERSION_NAME_MAX_LENGTH = 100
@@ -22,7 +26,9 @@ export const documentVersionSchema = v.object({
   /** The version this one restored, while that version is still in the history. */
   restoredFromVersionId: v.nullable(v.pipe(v.string(), v.uuid())),
   /** Whether the document holds this version now. */
-  current: v.boolean()
+  current: v.boolean(),
+  /** The library published at this version, which files using it may still name. */
+  library: v.optional(v.nullable(publishedLibraryNameSchema))
 })
 export type DocumentVersion = v.InferOutput<typeof documentVersionSchema>
 

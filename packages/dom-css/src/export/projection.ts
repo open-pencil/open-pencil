@@ -2,7 +2,6 @@ import { compact } from 'es-toolkit/array'
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { BLACK } from '@open-pencil/scene-graph/constants'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
 import { heldHugAxes, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
@@ -11,9 +10,7 @@ import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 import { DesignTokens, type CSSModes } from '../tokens/references'
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
 import {
-  cssColor,
   effectsToCSS,
-  fillToCSS,
   letterSpacingRoomCSS,
   letterSpacingToCSS,
   lineHeightToCSS,
@@ -25,10 +22,10 @@ import {
   addBackground,
   addImageStyle,
   addStroke,
-  strokeShadows,
+  strokeAsShadows,
   type FieldCSS
 } from './paint-style'
-import { addPositioning, constraintSizes, placement } from './position'
+import { addPositioning, cappedStretch, constraintSizes, placement } from './position'
 import {
   addFlexGap,
   addOverlapMargin,
@@ -39,9 +36,10 @@ import {
 } from './spacing'
 import {
   addTextBox,
+  addTextCase,
   addTextLines,
   insideRightToLeftFrame,
-  textCaseToCSS,
+  textColor,
   textElementContent,
   uniformLetterSpacing
 } from './text'
@@ -66,6 +64,8 @@ export interface SceneGraphToDesignOptions {
   canvasMetrics?: CanvasMetrics
   /** Hidden layers to project as shown, such as the tab panels a component reveals itself. */
   shown?: ReadonlySet<string>
+  /** Whether roots keep their place in their parents; false for roots a host places, as islands. */
+  placeRoots?: boolean
 }
 
 /** What the canvas measures and CSS would work out differently. */
@@ -240,13 +240,18 @@ function keepsSize(node: SceneNode, parent: SceneNode): boolean {
   return parent.layoutMode === 'VERTICAL' && heightIsLimited(parent)
 }
 
-/** Styles a node takes from its parent's layout, and its own rotation. */
+/** Styles a node takes from its parent's layout, where it aligns in it, and its own rotation. */
 function addLayoutChild(
   style: DesignStyleDeclaration,
   graph: SceneGraph,
   node: SceneNode,
   parent: SceneNode | undefined
 ): void {
+  // A text layer stretches across its flow as a frame does.
+  const capped = cappedStretch(node, parent)
+  const alignSelf = alignToCSS(node.layoutAlignSelf)
+  if (capped) style[capped] = '100%'
+  else if (alignSelf) style['align-self'] = alignSelf
   if (parent?.layoutMode === 'GRID') addGridPlacement(style, node)
   else if (parent && parent.layoutMode !== 'NONE' && node.layoutGrow > 0) style['flex-grow'] = '1'
   addOverlapMargin(style, graph, node, parent)
@@ -280,7 +285,7 @@ function layerBox(
 ): DesignStyleDeclaration {
   const style: DesignStyleDeclaration = {}
   addSize(style, graph, node, parent, css, preview)
-  addPositioning(style, node, parent, preview)
+  addPositioning(style, graph, node, parent, preview)
   addSizeConstraints(style, node, css)
   return style
 }
@@ -296,9 +301,10 @@ function styleFromSceneNode(
   const style = layerBox(graph, node, parent, css, metrics !== undefined)
   addBackground(style, node, css, profile)
   addImageStyle(style, node)
-  // An image covers an inset shadow, so its stroke stays a border.
-  const shadows =
-    metrics && tagNameForNode(node) !== 'img' ? strokeShadows(node, css, profile) : undefined
+  const shadows = strokeAsShadows(node, css, profile, {
+    preview: metrics !== undefined,
+    image: tagNameForNode(node) === 'img'
+  })
   if (!shadows) addStroke(style, node, css, profile)
   Object.assign(style, effectsToCSS(node.effects, css, profile))
   // The stroke paints over the layer's inner shadows, as on the canvas.
@@ -306,8 +312,6 @@ function styleFromSceneNode(
   if (node.opacity < 1) style.opacity = css('opacity', String(node.opacity))
   addCornerRadii(style, node, css)
   if (node.clipsContent) style.overflow = 'hidden'
-  const alignSelf = alignToCSS(node.layoutAlignSelf)
-  if (alignSelf) style['align-self'] = alignSelf
 
   addLayoutChild(style, graph, node, parent)
   // CSS inherits direction, so a left-to-right frame in a right-to-left one says so.
@@ -349,8 +353,7 @@ function styleFromTextNode(
   const style = layerBox(graph, node, parent, css, metrics !== undefined)
   addLayoutChild(style, graph, node, parent)
   addTextBox(style, node, parent, inheritsRightToLeft)
-  const color = fillToCSS(node.fills.at(0), profile)
-  style.color = color ? css('fills/0/color', color) : cssColor(BLACK, profile)
+  style.color = textColor(node, css, profile)
   style['font-family'] = node.fontFamily
   style['font-size'] = css('fontSize', px(node.fontSize))
   style['font-weight'] = String(node.fontWeight)
@@ -378,8 +381,7 @@ function styleFromTextNode(
     style['text-decoration-line'] =
       node.textDecoration === 'UNDERLINE' ? 'underline' : 'line-through'
   }
-  const textTransform = textCaseToCSS(node.textCase)
-  if (textTransform) style['text-transform'] = textTransform
+  addTextCase(style, node)
   addTextLines(style, node)
   return style
 }
@@ -422,6 +424,7 @@ interface ProjectionContext {
   vectorElement: VectorElementRenderer | undefined
   canvasMetrics: CanvasMetrics | undefined
   shown: ReadonlySet<string> | undefined
+  placeRoots: boolean
 }
 
 /**
@@ -456,7 +459,9 @@ function sceneNodeToDesignNode(
 ): DesignNode | null {
   if ((!node.visible && !context.shown?.has(node.id)) || node.internalOnly) return null
   const { graph, includeSourceIds, tokens, canvasMetrics: metrics } = context
-  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  // A root its host places is projected alone, as a page's top-level layer is.
+  const placed = (!root || context.placeRoots) && node.parentId
+  const parent = placed ? graph.getNode(placed) : undefined
   const entered = tokens?.enter(node, inherited, root)
   const modes = entered?.modes ?? inherited
   const attrs = { ...attrsForNode(graph, node, includeSourceIds), ...entered?.attrs }
@@ -531,21 +536,18 @@ function sceneNodeToDesignNode(
 
 function projectionContext(
   graph: SceneGraph,
-  {
-    includeSourceIds = true,
-    tokens = true,
-    vectorElement,
-    canvasMetrics,
-    shown
-  }: SceneGraphToDesignOptions
+  { includeSourceIds = true, tokens = true, placeRoots = true, ...rest }: SceneGraphToDesignOptions
 ): ProjectionContext {
+  const { vectorElement, canvasMetrics, shown } = rest
+  const designTokens = tokens ? new DesignTokens(graph) : undefined
   return {
     graph,
     includeSourceIds,
-    tokens: tokens ? new DesignTokens(graph) : undefined,
+    tokens: designTokens,
     vectorElement,
     canvasMetrics,
-    shown
+    shown,
+    placeRoots
   }
 }
 

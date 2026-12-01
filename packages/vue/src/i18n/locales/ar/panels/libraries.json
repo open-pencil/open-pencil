@@ -57,7 +57,9 @@
   "cancel": "إلغاء",
   "localLibraries": "محلية",
   "storageLibraries": "التخزين",
+  "workspaceLibraries": "مساحة العمل",
   "storageNotConfigured": "لم يُهيّأ التخزين",
   "storageLibrariesUnavailable": "لا يدعم مزوّد التخزين هذا المكتبات",
+  "workspaceLibrariesUnavailable": "افتح مستندًا من مساحة عمل على Cloud لاستخدام مكتباتها",
   "preferLibrary": "تفضيل هذه المكتبة"
 }

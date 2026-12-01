@@ -10,6 +10,7 @@ import {
   TOOL_SHORTCUTS
 } from '#core/editor/tool-registry'
 import type { Tool } from '#core/editor/types'
+import type { PlayerScene } from '#core/present/player'
 
 import {
   LAYER_EDIT_LEVELS,
@@ -49,6 +50,7 @@ type DocumentBehaviour = Pick<
   | 'lint'
   | 'rulers'
   | 'filmstrip'
+  | 'minimap'
   | 'panelsOpen'
 >
 
@@ -69,13 +71,14 @@ const DESIGN_BEHAVIOUR: DocumentBehaviour = {
   lint: true,
   rulers: true,
   filmstrip: false,
+  minimap: true,
   panelsOpen: true
 }
 
 const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
   design: DESIGN_BEHAVIOUR,
   // A slide is drawn with everything a design is.
-  slides: { ...DESIGN_BEHAVIOUR, toolKeys: DECK_TOOL_SHORTCUTS, filmstrip: true },
+  slides: { ...DESIGN_BEHAVIOUR, toolKeys: DECK_TOOL_SHORTCUTS, filmstrip: true, minimap: false },
   board: {
     edits: true,
     tools: BOARD_TOOLS,
@@ -90,6 +93,7 @@ const DOCUMENT_BEHAVIOURS: Readonly<Record<DocumentKind, DocumentBehaviour>> = {
     lint: false,
     rulers: false,
     filmstrip: false,
+    minimap: true,
     panelsOpen: false
   }
 }
@@ -100,7 +104,8 @@ const EDIT_BEHAVIOUR: ViewBehaviour = {
   editChrome: true,
   live: null,
   panels: true,
-  leaveTo: null
+  leaveTo: null,
+  presentation: null
 }
 
 /** A preview runs the design: the canvas only pans, and its controls take the pointer. */
@@ -111,12 +116,27 @@ function playBehaviour(revision: number): ViewBehaviour {
     editChrome: false,
     live: { revision },
     panels: false,
-    leaveTo: EDIT_VIEW
+    leaveTo: EDIT_VIEW,
+    presentation: null
+  }
+}
+
+/** A presentation shows the deck alone, as `scene` gives it: no tools, no chrome, no edits. */
+function presentBehaviour(scene: () => PlayerScene): ViewBehaviour {
+  return {
+    pointer: 'pan',
+    shortcuts: 'view',
+    editChrome: false,
+    live: null,
+    panels: false,
+    leaveTo: EDIT_VIEW,
+    presentation: scene
   }
 }
 
 function viewBehaviour(view: CanvasView): ViewBehaviour {
-  return view.id === 'play' ? playBehaviour(view.revision) : EDIT_BEHAVIOUR
+  if (view.id === 'play') return playBehaviour(view.revision)
+  return view.id === 'present' ? presentBehaviour(view.scene) : EDIT_BEHAVIOUR
 }
 
 /** The tools both offer; null offers every tool. */

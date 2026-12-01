@@ -79,3 +79,22 @@ test('variable transfer rejects missing references and target collisions before 
     'Colliding variable'
   )
 })
+
+test('variable transfer carries a deleted variable its collection no longer lists', () => {
+  const deleted: Variable = { ...structuredClone(variables[0]), id: 'gone', deleted: true }
+  const transfer = references()
+  transfer.variables.set('gone', 'new-gone')
+  const prepared = prepareVariableTransfer([...variables, deleted], collections, transfer)
+  expect(prepared.collections[0].variableIds).toEqual(['new-color', 'new-alias'])
+  expect(prepared.variables[2]).toMatchObject({
+    id: 'new-gone',
+    collectionId: 'new-set',
+    deleted: true
+  })
+
+  const listed = structuredClone(collections)
+  listed[0].variableIds.push('gone')
+  expect(() => prepareVariableTransfer([...variables, deleted], listed, transfer)).toThrow(
+    'Deleted variable gone listed'
+  )
+})

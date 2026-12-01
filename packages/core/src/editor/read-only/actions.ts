@@ -15,6 +15,8 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'findVariantByValues',
   // Applies component edits already made to their instances; it makes none of its own.
   'flushComponentSync',
+  'getBoundVariable',
+  'getBoundVariableIds',
   'getChildren',
   'getCollection',
   'getCollectionCount',
@@ -37,6 +39,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'getSelectedNode',
   'getSelectedNodes',
   'getShownStatus',
+  'getTextLink',
   'getTextSelectionStyle',
   'getVariable',
   'getVariableCount',
@@ -146,6 +149,17 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'stopPlay',
   'togglePlay',
 
+  // Presenting
+  'present',
+  'presentFrames',
+  'presentationScene',
+  'presentNext',
+  'presentPrevious',
+  'presentSlide',
+  'stopPresenting',
+  'previewBuild',
+  'stopBuildPreview',
+
   // Copying out
   'copySelectionAsJSX',
   'copySelectionAsSVG',
@@ -183,6 +197,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'setHostRestrictions',
   'setReadOnly',
   'setShaderRasterizer',
+  'settleMeshFrames',
   'settleShaderFrames',
   'subscribeToGraph',
   'textSelectionChanged'

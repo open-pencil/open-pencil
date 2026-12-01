@@ -57,7 +57,9 @@
   "cancel": "Annulla",
   "localLibraries": "Locale",
   "storageLibraries": "Archiviazione",
+  "workspaceLibraries": "Area di lavoro",
   "storageNotConfigured": "Lo spazio di archiviazione non è configurato",
   "storageLibrariesUnavailable": "Questo provider di archiviazione non supporta le librerie",
+  "workspaceLibrariesUnavailable": "Apri un documento da un’area di lavoro Cloud per usarne le librerie",
   "preferLibrary": "Preferisci questa libreria"
 }

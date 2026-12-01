@@ -40,6 +40,7 @@ export default defineConfig(
       'layout/index': './src/layout/index.ts',
       masks: './src/masks.ts',
       matrix: './src/matrix.ts',
+      'mesh/index': './src/mesh/index.ts',
       'mutation-impact': './src/mutation-impact.ts',
       'node-defaults': './src/node-defaults.ts',
       'order-keys': './src/order-keys.ts',

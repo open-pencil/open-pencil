@@ -8,6 +8,7 @@
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
+use serde_with::SerializeDisplay;
 use tauri::{Manager, ResourceId, Runtime, State, Webview};
 use tauri_plugin_updater::UpdaterExt;
 use url::Url;
@@ -68,25 +69,33 @@ pub struct UpdateMetadata {
     raw_json: serde_json::Value,
 }
 
+#[derive(Debug, thiserror::Error, SerializeDisplay)]
+pub enum UpdateError {
+    #[error("This build does not update itself")]
+    NotSelfUpdating,
+    #[error(transparent)]
+    Feed(#[from] url::ParseError),
+    #[error(transparent)]
+    Updater(#[from] tauri_plugin_updater::Error),
+}
+
 #[tauri::command]
 pub async fn check_for_update<R: Runtime>(
     webview: Webview<R>,
     capabilities: State<'_, DesktopCapabilities>,
     channel: UpdateChannel,
-) -> Result<Option<UpdateMetadata>, String> {
+) -> Result<Option<UpdateMetadata>, UpdateError> {
     // Without self-updates the updater plugin is not registered, and asking it would panic.
     if !capabilities.self_update {
-        return Err("This build does not update itself".into());
+        return Err(UpdateError::NotSelfUpdating);
     }
-    let feed = Url::parse(channel.feed()).map_err(|error| error.to_string())?;
+    let feed = Url::parse(channel.feed())?;
     let updater = webview
         .updater_builder()
-        .endpoints(vec![feed])
-        .map_err(|error| error.to_string())?
+        .endpoints(vec![feed])?
         .version_comparator(move |current, release| offers(channel, &current, &release.version))
-        .build()
-        .map_err(|error| error.to_string())?;
-    let Some(update) = updater.check().await.map_err(|error| error.to_string())? else {
+        .build()?;
+    let Some(update) = updater.check().await? else {
         return Ok(None);
     };
     // The feed's own date, as the plugin's check reports it, without parsing it again.

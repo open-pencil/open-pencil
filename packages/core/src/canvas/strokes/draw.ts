@@ -9,14 +9,16 @@ import {
   triangleCapPoints
 } from '@open-pencil/scene-graph/arrow-caps'
 import { nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
-import { strokeAlignShare } from '@open-pencil/scene-graph/geometry'
+import { drawsStroke, strokeAlignShare } from '@open-pencil/scene-graph/geometry'
 import { drawnImageHash } from '@open-pencil/scene-graph/images'
+import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import {
   applyGradientFill,
   applyImageFill,
+  applyPatternStroke,
   clearFillShader,
   clearStrokeShader
 } from '#core/canvas/fills/paint'
@@ -247,12 +249,13 @@ function fillHead(
 }
 
 /**
- * A gradient or image stroke paints through a shader, the way the same paint does as a fill.
+ * A gradient, image or pattern stroke paints through a shader, the way the same paint does as a
+ * fill.
  * Both paints get it: a vector stroke's outline and an arrowhead are filled shapes drawn with
  * `fillPaint`, so the shader has to be on whichever paint the draw helper reaches for.
  * Returns whether the stroke draws: a solid one paints through the paint's color, while a gradient
- * CanvasKit cannot build, as for a transform that holds no numbers, or an image not yet decoded is
- * skipped rather than drawn in that color, the way a fill is.
+ * CanvasKit cannot build, as for a transform that holds no numbers, an image not yet decoded, or a
+ * shader paint is skipped rather than drawn in that color, the way a fill is.
  */
 export function applyStrokeShader(
   r: SkiaRenderer,
@@ -272,11 +275,14 @@ export function applyStrokeShader(
   if (drawnImageHash(stroke)) {
     let applied = true
     for (const paint of [r.strokePaint, r.fillPaint]) {
-      applied = applyImageFill(r, stroke, node, graph, paint) && applied
+      applied = applyImageFill(r, stroke, node, graph, paint, stroke) && applied
     }
     return applied
   }
-  return true
+  if (stroke.type === 'PATTERN') {
+    applyPatternStroke(r, stroke, node, graph)
+  }
+  return !isFigmaShaderPaint(stroke)
 }
 
 export function setStrokeBlendMode(r: SkiaRenderer, mode: BlendMode | undefined): void {
@@ -297,7 +303,8 @@ export function forVisibleStrokes(
   draw: (stroke: Stroke, color: Color) => void
 ): void {
   for (const stroke of node.strokes) {
-    if (!stroke.visible) continue
+    // Skia would stroke a zero weight as a hairline.
+    if (!drawsStroke(node, stroke)) continue
     const draws = applyStrokeShader(r, stroke, node, graph)
     setStrokeBlendMode(r, stroke.blendMode)
     try {

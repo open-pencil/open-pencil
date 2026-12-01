@@ -8,6 +8,7 @@ import { camelCase } from 'es-toolkit/string'
 import { es, jsx } from '@open-pencil/emit'
 import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
+import { isAccordionHeader, needsOwnHeader } from '../groups'
 import {
   FIELD_KINDS,
   type ComponentElement,
@@ -34,6 +35,7 @@ import {
   NUMBER_STATE,
   partAttributes,
   prepend,
+  radixPlacement,
   STEPPERS
 } from './fields'
 import { PRIMITIVE, RADIX, radixImport, ROOT_ATTRIBUTES, SINGLE_PROPS } from './radix'
@@ -243,35 +245,38 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
       jsx.attribute(name, jsx.stringValue(value))
     ),
     ...partAttributes(node, uses),
+    // The heading around the trigger keeps its level but not its own margins.
+    ...(isAccordionHeader(node, kind) ? [jsx.attribute('style', HEADING_STYLE)] : []),
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
     ...bindingAttributes(node, kind, native)
   ]
   const inline = wordsOnly(node)
-  // Radix puts an accordion item's trigger in a header, which carries the heading level.
-  const header = kind === 'accordionItem' && node.part === 'trigger'
-  const childDepth = depth + (header ? 2 : 1)
-  const content = node.children.map((child) => element(child, uses, childDepth))
+  const childDepth = depth + 1
+  // Radix puts an accordion item's trigger in a header, which carries the heading level: the
+  // header the design draws, or one put around it where the design draws none.
+  const content = node.children.map((child) =>
+    needsOwnHeader(child, kind, uses.component.tree)
+      ? jsx.element(
+          `${PRIMITIVE('Accordion')}.Header`,
+          [jsx.attribute('style', HEADING_STYLE)],
+          [element(child, uses, childDepth + 1)],
+          childDepth
+        )
+      : element(child, uses, childDepth)
+  )
   const shader = node.shader ? [shaderCanvas(node.shader, uses, childDepth)] : []
   const drawn = drawing(
     jsx.element(
       tagOf(node, kind),
       attributes,
       [...shader, ...(node.slot ? [slotContent(node.slot, content, childDepth)] : content)],
-      depth + (header ? 1 : 0),
+      depth,
       inline
     ),
     node.layerId,
     uses
   )
-  const shown = header
-    ? jsx.element(
-        `${PRIMITIVE('Accordion')}.Header`,
-        [jsx.attribute('style', HEADING_STYLE)],
-        [drawn],
-        depth
-      )
-    : drawn
-  return node.shownBy ? whenShown(node.shownBy, shown) : shown
+  return node.shownBy ? whenShown(node.shownBy, drawn) : drawn
 }
 
 const LOGICAL = (operator: '&&' | '??', left: es.SyntaxNode, right: es.SyntaxNode) => ({
@@ -311,7 +316,8 @@ const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
  * `radix-ui` package, its variants' state styles in a CSS module, and props that extend the
  * Radix root's with its other variant properties.
  */
-export const reactComponent: ComponentGenerator = async (component, options = {}) => {
+export const reactComponent: ComponentGenerator = async (drawn, options = {}) => {
+  const component = radixPlacement(drawn)
   const styling = options.styling ?? 'css'
   const stylesPath = `${component.name}.module.css`
   const classOf = componentClasses(component, styling)

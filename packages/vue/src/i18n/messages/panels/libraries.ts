@@ -62,7 +62,9 @@ export const libraryPanelMessageDefaults = {
   cancel: 'Cancel',
   localLibraries: 'Local',
   storageLibraries: 'Storage',
+  workspaceLibraries: 'Workspace',
   storageNotConfigured: 'Storage is not configured',
   storageLibrariesUnavailable: 'This storage provider does not support libraries',
+  workspaceLibrariesUnavailable: 'Open a document from a Cloud workspace to use its libraries',
   preferLibrary: 'Prefer this library'
 } as const

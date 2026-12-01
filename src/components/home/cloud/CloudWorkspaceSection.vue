@@ -117,7 +117,8 @@ const rows = computed<CloudDocumentRow[]>(() =>
       uploadProgressByCanvas.value.has(document.id),
       online.value
     ),
-    permission: workspace.role === 'viewer' ? 'view' : 'edit'
+    permission: workspace.role === 'viewer' ? 'view' : 'edit',
+    libraryName: document.library?.name
   }))
 )
 const state = computed(() => {
@@ -143,6 +144,17 @@ function reviewConflicts() {
 }
 
 const deleting = shallowRef<StorageDocument | null>(null)
+/**
+ * What deleting the asked-about document does, said again for a library, which leaves the
+ * workspace with it; kept while the dialog animates closed.
+ */
+const deletingDescription = shallowRef<string>(t.value.homeTrashMoveDescription)
+watch(deleting, (document) => {
+  if (!document) return
+  deletingDescription.value = document.library
+    ? t.value.homeTrashLibraryDescription({ name: document.library.name })
+    : t.value.homeTrashMoveDescription
+})
 function requestDelete(row: CloudDocumentRow) {
   deleting.value = listed.value.find((candidate) => candidate.id === row.id) ?? null
 }
@@ -181,6 +193,6 @@ function refresh() {
   <DocumentDeleteDialog
     v-model:document="deleting"
     :location="location"
-    :description="t.homeTrashMoveDescription"
+    :description="deletingDescription"
   />
 </template>
