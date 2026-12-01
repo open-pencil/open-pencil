@@ -29,6 +29,9 @@ export const PAGE_PREFIX = 'page:'
 /** The id that marks an element as shown in another mode of the kit's variables, likewise. */
 export const MODE_PREFIX = 'mode:'
 
+/** What a layer the page marks as the document's thumbnail is named, before the page it goes on. */
+export const THUMBNAIL_PREFIX = 'thumbnail:'
+
 /**
  * A variant property's value for a use of a kit component: the value, or the value an attribute
  * of what the use renders maps to once it has mounted, as a radio's `data-state` says whether
@@ -88,6 +91,11 @@ export interface KitMarks {
   instance: (of: string, variant?: Readonly<Record<string, string>>) => VariantProps
   /** Props for an element whose layer shows the mode `name` of the kit's variables. */
   mode: (name: string) => { id: string }
+  /**
+   * Props for an element that becomes the document's thumbnail, the picture the gallery and link
+   * previews show, placed beside what the page `page` holds.
+   */
+  thumbnail: (page: string) => { id: string }
   /**
    * Props for the element that holds a component set's variants, named `name`: in rows of
    * `columns` cells of one `cell` size when given, so labels beside them line up, else wrapping.
@@ -203,6 +211,7 @@ export function createKitMarks(attributes: {
     }),
     page: (name) => ({ id: `${PAGE_PREFIX}${name}` }),
     mode: (name) => ({ id: `${MODE_PREFIX}${name}` }),
+    thumbnail: (page) => ({ id: `${THUMBNAIL_PREFIX}${page}` }),
     set: (name, { columns, cell } = {}): SetProps => ({
       [attributes.set]: name,
       style:

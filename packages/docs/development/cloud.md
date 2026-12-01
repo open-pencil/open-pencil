@@ -556,7 +556,7 @@ expression, and its credits: the works it is made from, each with its name, auth
 and license. A request changes only the fields it sends, and an empty list or null clears them.
 The gallery's pages list them under the description, its library listing gives each library its document's license for Manage libraries to show, linking each work and a single SPDX
 identifier's text on spdx.org. An example built from others' work, such as the shadcn/ui kit, takes
-both from its kit definition, whose cover credits the same works.
+both from its kit definition, whose cover credits the same works. The kit's cover page also holds a 2:1 frame of its own components chosen as the file's thumbnail (`marks.thumbnail`), which the pipeline draws as the gallery's cover and link preview.
 
 `[community] tour` names the gallery document editors open as their tour: discovery advertises it as
 `community.tourDocumentId`, and the editor and the docs landing download it with `fetchCommunityTour`

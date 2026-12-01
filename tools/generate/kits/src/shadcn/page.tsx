@@ -12,6 +12,7 @@ import { kitComponent, type KitAbout, type KitCell, type KitMarks, type KitModul
 import { RenderBoundary } from '../react/boundary'
 import { blockScreens } from './blocks'
 import { SETS, type UI } from './sets'
+import { thumbnail } from './thumbnail'
 import { STATES } from './variants'
 
 /** The order the components' pages come in. */
@@ -306,6 +307,7 @@ export default function page(marks: KitMarks, modules: KitModules, about: KitAbo
     <TooltipProvider>
       <div className="flex flex-col font-sans">
         {cover}
+        {thumbnail(marks, modules, about, 'Cover')}
         {foundations}
         {pages}
         {blocks}
