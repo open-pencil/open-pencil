@@ -59,13 +59,18 @@ function seenLayers(graph: SceneGraph, root: SceneNode): Seen[] {
     const at = graph.getAbsolutePosition(node.id)
     const own = { x: at.x - origin.x, y: at.y - origin.y, width: node.width, height: node.height }
     const shown = clipped(own, clip)
-    seen.push({
-      // Text keeps its own box, as words moved under a clip show moved.
-      ...(node.type === 'TEXT' ? own : shown),
-      color: colorOf(node),
-      opacity: Math.round(opacity * 100) / 100,
-      text: node.type === 'TEXT' ? node.text : null
-    })
+    // A box its clip leaves nothing of draws nothing, though what it holds may still show.
+    const sized = own.width > 0 && own.height > 0
+    const hidden = node.type !== 'TEXT' && sized && (shown.width === 0 || shown.height === 0)
+    if (!hidden) {
+      seen.push({
+        // Text keeps its own box, as words moved under a clip show moved.
+        ...(node.type === 'TEXT' ? own : shown),
+        color: colorOf(node),
+        opacity: Math.round(opacity * 100) / 100,
+        text: node.type === 'TEXT' ? node.text : null
+      })
+    }
     const inner = node.clipsContent ? shown : clip
     for (const child of graph.getChildren(node.id)) visit(child, opacity, inner)
   }
