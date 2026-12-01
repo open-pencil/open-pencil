@@ -17,7 +17,8 @@ pub mod program;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -103,12 +104,16 @@ pub struct HostProcesses {
     mcp_start: tokio::sync::Mutex<()>,
     /// How many times the editor's page reloaded, so a start that spans a reload is undone.
     page: AtomicU32,
+    /// The port of the MCP server recorded in `mcp`, 0 while none is; ACP sessions take only that
+    /// server under OpenPencil's name.
+    mcp_port: Arc<AtomicU16>,
 }
 
 struct McpRun {
     id: u32,
     request: ProgramRequest,
     tokens: mcp::McpTokens,
+    port: u16,
 }
 
 impl HostProcesses {
@@ -196,6 +201,16 @@ impl HostProcesses {
     fn mcp_id(&self) -> Option<u32> {
         self.mcp_lock().as_ref().map(|run| run.id)
     }
+
+    /// Forgets the MCP server `id` once it ends, and stops trusting its port, unless a later
+    /// server replaced it already.
+    fn forget_mcp(&self, id: u32) {
+        let mut mcp = self.mcp_lock();
+        if mcp.as_ref().is_some_and(|run| run.id == id) {
+            *mcp = None;
+            self.mcp_port.store(0, Ordering::SeqCst);
+        }
+    }
 }
 
 fn from_editor<R: Runtime>(
@@ -242,9 +257,19 @@ pub async fn host_start<R: Runtime>(
     }
     let workspace = agent_workspace_dir(&app)?;
     let origin = editor_origin(&webview.url().map_err(|e| e.to_string())?);
+    // Read for the MCP server alone, so a wrong value never keeps an agent from starting.
+    let mcp_port = if is_mcp {
+        std::env::var("OPENPENCIL_MCP_PORT")
+            .ok()
+            .map(|text| program::mcp_port(&text).map_err(|e| format!("OPENPENCIL_MCP_PORT: {e}")))
+            .transpose()?
+    } else {
+        None
+    };
     let launch = program.launch(&LaunchContext {
         workspace: &workspace,
         origin: &origin,
+        mcp_port,
     })?;
 
     let search_path = crate::agents::path::augment_path(
@@ -266,6 +291,7 @@ pub async fn host_start<R: Runtime>(
     // Only a request that can start replaces the server running now, which its clients use.
     if is_mcp {
         let previous = processes.mcp_lock().take();
+        processes.mcp_port.store(0, Ordering::SeqCst);
         if let Some(run) = previous {
             if let Some(process) = processes.lock().remove(&run.id) {
                 app.state::<Permissions>().ended(&app, run.id);
@@ -301,17 +327,22 @@ pub async fn host_start<R: Runtime>(
     }
     let (mut output, child) = command.spawn().map_err(|e| e.to_string())?;
 
+    let launched_port = match launch.protocol {
+        Protocol::Mcp(port) => port,
+        _ => 0,
+    };
     let (gate, agent) = match launch.protocol {
         Protocol::Acp(agent, refuses_tools) => (
             Gate::Acp(Box::new(AcpGate::new(
                 agent,
                 workspace.to_string_lossy().into_owned(),
                 refuses_tools,
+                Arc::clone(&processes.mcp_port),
             ))),
             agent.name(),
         ),
         Protocol::Harness => (Gate::Harness, "Pi"),
-        Protocol::Mcp => (Gate::Mcp, ""),
+        Protocol::Mcp(_) => (Gate::Mcp, ""),
         Protocol::Plain => (Gate::Plain, ""),
     };
     let id = processes.next.fetch_add(1, Ordering::Relaxed);
@@ -340,11 +371,14 @@ pub async fn host_start<R: Runtime>(
     );
     drop(running);
     if let Some(tokens) = tokens {
+        // Trusted while this run is recorded: its end or a replacement forgets the port.
         *processes.mcp_lock() = Some(McpRun {
             id,
             request: program,
             tokens,
+            port: launched_port,
         });
+        processes.mcp_port.store(launched_port, Ordering::SeqCst);
     }
 
     let app = app.clone();
@@ -361,11 +395,7 @@ pub async fn host_start<R: Runtime>(
                 CommandEvent::Terminated(payload) => {
                     app.state::<Permissions>().ended(&app, id);
                     let processes = app.state::<HostProcesses>();
-                    let mut mcp = processes.mcp_lock();
-                    if mcp.as_ref().is_some_and(|run| run.id == id) {
-                        *mcp = None;
-                    }
-                    drop(mcp);
+                    processes.forget_mcp(id);
                     if let Some(mut running) = app.state::<HostProcesses>().lock().remove(&id) {
                         let stdout = running.stdout_text.finish();
                         if !stdout.is_empty() {
@@ -494,11 +524,7 @@ pub fn host_kill<R: Runtime>(
     from_editor(&webview, &capabilities)?;
     app.state::<Permissions>().ended(&app, id);
     let processes = app.state::<HostProcesses>();
-    let mut mcp = processes.mcp_lock();
-    if mcp.as_ref().is_some_and(|run| run.id == id) {
-        *mcp = None;
-    }
-    drop(mcp);
+    processes.forget_mcp(id);
     let running = processes.lock().remove(&id);
     if let Some(running) = running {
         stop(&running);
@@ -699,7 +725,7 @@ fn give_editor<R: Runtime>(
         .map_err(|e| e.to_string())
 }
 
-/// The tokens the editor connects to the app's MCP server with, while it runs.
+/// The tokens and port the editor connects to the app's MCP server with, while it runs.
 #[tauri::command]
 pub fn mcp_tokens<R: Runtime>(
     app: AppHandle<R>,
@@ -711,7 +737,7 @@ pub fn mcp_tokens<R: Runtime>(
         .state::<HostProcesses>()
         .mcp_lock()
         .as_ref()
-        .map(|run| run.tokens.for_editor()))
+        .map(|run| run.tokens.for_editor(run.port)))
 }
 
 /// Puts a mode that never asks to the person; the editor's request goes on only if they allow it,
@@ -786,6 +812,29 @@ async fn wait<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trusts_the_mcp_port_only_while_its_run_is_recorded() {
+        let processes = HostProcesses::default();
+        let request: ProgramRequest = serde_json::from_value(serde_json::json!({
+            "kind": "mcpServer", "port": 7700, "tokenlessClients": false,
+            "root": "/", "disabledTools": [], "scope": "document"
+        }))
+        .unwrap();
+        *processes.mcp_lock() = Some(McpRun {
+            id: 2,
+            request,
+            tokens: mcp::McpTokens::generate().unwrap(),
+            port: 7700,
+        });
+        processes.mcp_port.store(7700, Ordering::SeqCst);
+        // An earlier server ending leaves the one that replaced it trusted.
+        processes.forget_mcp(1);
+        assert_eq!(processes.mcp_port.load(Ordering::SeqCst), 7700);
+        processes.forget_mcp(2);
+        assert_eq!(processes.mcp_port.load(Ordering::SeqCst), 0);
+        assert!(processes.mcp_lock().is_none());
+    }
 
     #[test]
     fn spells_out_the_origin_of_an_app_page() {

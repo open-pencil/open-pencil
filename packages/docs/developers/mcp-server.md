@@ -148,7 +148,8 @@ Or from source: `bun packages/mcp/src/index.ts` / `npx tsx packages/mcp/src/inde
 Security defaults:
 
 - Unix socket and discovery files are created with owner-only permissions on macOS and Linux.
-- TCP binds to `127.0.0.1` and uses port 7600 by default.
+- TCP binds to `127.0.0.1` and uses port 7600 by default. The desktop app starts its server on the port set in Settings › MCP, or on `OPENPENCIL_MCP_PORT` when the app is started with it; if another program holds that port, Settings says so and asks for another one.
+- A server on another port keeps its own socket and discovery file, `mcp-<port>.sock` and `mcp-<port>.json`, so it runs beside one on port 7600, such as a development server. The CLI and the stdio server reach the server whose port `OPENPENCIL_MCP_PORT` names, and the one on port 7600 without it.
 - Authentication is enabled by default with a generated token stored in the private discovery file.
 - The discovery file holds two tokens. `authToken` is the server's own: the app, the CLI, and the stdio server use it, and it also opens `/rpc` and `/files`, which the tool settings do not limit. `clientToken` opens `/mcp` only, and other routes answer it with `403 insufficient_scope`. Give an MCP client you connect over HTTP the `clientToken`, so it gets the tools as configured and nothing else; the app does the same for the coding agents it starts.
 - `eval` is disabled.
