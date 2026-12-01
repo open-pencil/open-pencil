@@ -13,6 +13,7 @@ import { AppDialogCancel, AppFormDialog } from '@/components/ui/dialog'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
 import MarkdownEditor from './MarkdownEditor.vue'
+import SpecFormatting from './SpecFormatting.vue'
 
 /** A selected spec's Markdown: edited as text, copied, or exported as a `.md` file. */
 const { nodeId } = defineProps<{ nodeId: string }>()
@@ -83,6 +84,7 @@ const unchanged = computed(() => draft.value === opened.value)
       <icon-lucide-pencil class="size-3.5" />
       {{ panels.specEditMarkdown }}
     </AppButton>
+    <SpecFormatting />
     <AppFormDialog
       v-model:open="editing"
       size="lg"

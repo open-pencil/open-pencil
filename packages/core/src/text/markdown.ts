@@ -45,6 +45,7 @@ const CODE_MEDIUM = 500
 /** How FigJam styles Markdown typed into a text in `base`'s style. */
 function figJamStyles(base: MarkdownBase): MarkdownStyles {
   return {
+    bold: (style) => ({ ...style, fontWeight: BOLD }),
     heading: (style, level) => {
       const scale = HEADING_SCALE[level]
       return {

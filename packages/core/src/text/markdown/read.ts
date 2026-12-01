@@ -43,6 +43,7 @@ export interface Paragraph {
  * sets code in Roboto Mono, a spec's block takes its heading size from the block.
  */
 export interface MarkdownStyles {
+  bold: (style: Style) => Style
   heading: (style: Style, level: number) => Style
   quote: (style: Style) => Style
   code: (style: Style) => Style
@@ -122,7 +123,7 @@ function inline(nodes: readonly Node[], style: Style, styles: MarkdownStyles): S
     switch (node[0]) {
       case 'strong':
       case 'b':
-        return inline(children, { ...style, fontWeight: BOLD }, styles)
+        return inline(children, styles.bold(style), styles)
       case 'em':
       case 'i':
         return inline(children, { ...style, italic: true }, styles)

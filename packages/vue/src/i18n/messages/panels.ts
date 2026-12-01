@@ -292,6 +292,12 @@ export const panelMessageDefaults = {
   spec: 'Spec',
   specEditMarkdown: 'Edit Markdown',
   specCopyMarkdown: 'Copy Markdown',
+  specBlock: 'Block',
+  specParagraph: 'Paragraph',
+  specHeading: params('Heading {level}'),
+  specTodoList: 'To-do list',
+  specQuote: 'Quote',
+  specCodeBlock: 'Code block',
   specDocumentReplaced:
     'The document was replaced while this was open, so this cannot be saved. Copy your text before closing.',
   specMarkdownDescription:

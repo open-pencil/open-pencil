@@ -36,6 +36,8 @@ Type shorthand at the start of a paragraph, followed by a space, to turn it into
 | `[]` | To-do list |
 | `>` | Quote |
 
+While you type in a block, the Spec section of the Design panel formats it with what Markdown can hold: **Block** turns it into a paragraph, a heading, a list, a to-do list, a quote, or a code block, and **Text formatting** makes the selected words bold, italic, struck through, or code. **Link** links them. Font, size, and color belong to the spec, so they are not offered.
+
 Inline Markdown takes its style as you type its closing mark: `**bold**`, `*italic*`, `~~strikethrough~~`, and `` `code` ``. Typing goes on in the paragraph's own style after it.
 
 Type ```` ``` ````, optionally with a language such as ```` ```ts ````, and press <Keys mac="Enter" other="Enter" /> for a code block. Each of these changes is one undo step, after the typing before it, so undo right after shorthand brings the typed characters back.

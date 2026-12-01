@@ -16,6 +16,7 @@ import {
   proseBlock,
   shorthandSpecBlock,
   splitSpecBlock,
+  turnSpecBlockInto,
   typedMark,
   type SpecBlockEdit
 } from '#core/specs/edit'
@@ -273,5 +274,41 @@ describe('typed inline Markdown', () => {
     expect(await marked('2 * 3 *')).toBeNull()
     expect(await marked('snake_case_')).toBeNull()
     expect(await marked('a * b')).toBeNull()
+  })
+})
+
+describe('turning a block into another type', () => {
+  async function turned(
+    markdown: string,
+    index: number,
+    type: Parameters<typeof turnSpecBlockInto>[4]
+  ) {
+    const { graph, node } = await spec(markdown)
+    const layer = graph.getChildren(node.id)[index]
+    const block = readSpecBlock(layer)
+    if (!block) throw new Error('Expected a block')
+    const text = layer.type === 'TEXT' ? layer : graph.getChildren(layer.id)[0]
+    return applied(graph, node, await turnSpecBlockInto(block, text, index, 0, type))
+  }
+
+  test('keeps the words and their marks, a heading’s bold included', async () => {
+    expect((await turned('Pay the **total** now\n', 0, 'heading2')).markdown).toBe(
+      '## Pay the **total** now\n'
+    )
+    expect((await turned('## Pay the **total**\n', 0, 'paragraph')).markdown).toBe(
+      'Pay the **total**\n'
+    )
+  })
+
+  test('makes lines items, and a to-do list’s boxes go when it becomes anything else', async () => {
+    expect((await turned('- one\n- two\n', 0, 'numbered')).markdown).toBe('1. one\n2. two\n')
+    expect((await turned('- [ ] ship it\n', 0, 'quote')).markdown).toBe('> ship it\n')
+  })
+
+  test('code keeps only its characters, either way', async () => {
+    expect((await turned('Run `pay()` now\n', 0, 'code')).markdown).toBe(
+      '```\nRun pay() now\n```\n'
+    )
+    expect((await turned('```ts\npay()\n```\n', 0, 'paragraph')).markdown).toBe('pay()\n')
   })
 })

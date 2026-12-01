@@ -1,4 +1,5 @@
 import type { ElementNode, Node } from 'comark/core'
+import { compact } from 'es-toolkit'
 
 import type {
   CharacterStyleOverride,
@@ -12,9 +13,11 @@ import {
   PLAIN_PARAGRAPH,
   withListType
 } from '@open-pencil/scene-graph/text'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import {
   BLOCK_TAGS,
+  BOLD,
   HEADING_TAGS,
   markdownParagraphs,
   ownStyle,
@@ -24,6 +27,7 @@ import {
   type MarkdownStyles
 } from '#core/text/markdown/read'
 import { isMarkdownElement, markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
+import { adjustRunsForDelete } from '#core/text/style-runs'
 
 type Style = CharacterStyleOverride
 
@@ -36,8 +40,23 @@ export type SpecTextBase = Pick<SceneNode, 'fontFamily' | 'fontWeight' | 'italic
 /** The text of a whole text layer, with its own style. */
 export type SpecTextLayer = SpecText & SpecTextBase
 
-/** How a spec's block styles what Markdown marks: its block sets a heading's size and a quote's italic. */
-export const SPEC_STYLES: MarkdownStyles = {
+/** A weight heavier than a block's own `weight`, which its bold words take. */
+export function heavierWeight(weight: number): number {
+  return weight < BOLD ? BOLD : 900
+}
+
+/**
+ * How a spec's block in `weight` styles what Markdown marks: its block sets a heading's size and
+ * a quote's italic, and bold is heavier than the block, so a heading's bold words show.
+ */
+export function specStyles(weight: number): MarkdownStyles {
+  return {
+    bold: (style) => ({ ...style, fontWeight: heavierWeight(weight) }),
+    ...SPEC_MARK_STYLES
+  }
+}
+
+const SPEC_MARK_STYLES: Omit<MarkdownStyles, 'bold'> = {
   heading: (style) => style,
   quote: (style) => style,
   code: (style) => ({ ...style, fontFamily: SPEC_CODE_FONT_FAMILY }),
@@ -55,7 +74,9 @@ export const SPEC_STYLES: MarkdownStyles = {
  * and lists as paragraphs.
  */
 export function blockText(node: ElementNode, base: SpecTextBase): SpecText {
-  return paragraphsText(markdownParagraphs([node], SPEC_STYLES), (style) => ownStyle(style, base))
+  return paragraphsText(markdownParagraphs([node], specStyles(base.fontWeight)), (style) =>
+    ownStyle(style, base)
+  )
 }
 
 /** How a stretch of characters is marked up, relative to its text's own style. */
@@ -91,13 +112,22 @@ function sameMarks(a: Marks, b: Marks): boolean {
   )
 }
 
-function marked(text: string, marks: Marks): Node {
-  let node: Node = marks.code ? ['code', {}, text] : text
+/**
+ * Characters with their marks as Comark's nodes. Spaces at a mark's edges stay outside it, as
+ * Markdown closes no emphasis after a space and would drop them.
+ */
+function marked(text: string, marks: Marks): Node[] {
+  const plain = !marks.code && !marks.italic && !marks.bold && !marks.strike && !marks.link
+  const words = text.trim()
+  if (plain || !words) return [text]
+  const before = text.slice(0, text.length - text.trimStart().length)
+  const after = text.slice(text.trimEnd().length)
+  let node: Node = marks.code ? ['code', {}, words] : words
   if (marks.italic) node = ['em', {}, node]
   if (marks.bold) node = ['strong', {}, node]
   if (marks.strike) node = ['del', {}, node]
   if (marks.link) node = ['a', { href: marks.link }, node]
-  return node
+  return compact([before, node, after])
 }
 
 /** Each line of a text as inline nodes, with its paragraph's style. */
@@ -115,7 +145,7 @@ function textLines(text: SpecTextLayer): { nodes: Node[]; paragraph: TextParagra
       const previous = marksOf(styles[start + offset - 1] ?? {}, text)
       if (offset < line.length && sameMarks(previous, marksOf(styles[start + offset] ?? {}, text)))
         continue
-      nodes.push(marked(line.slice(from, offset), previous))
+      appendAll(nodes, marked(line.slice(from, offset), previous))
       from = offset
     }
     start += line.length + 1
@@ -134,7 +164,9 @@ function taskBox(words: string): string | null {
 }
 
 /** Comark's task list classes, which its writer reads a checkbox item by. */
-const TASK_LIST = { class: 'contains-task-list' }
+/** The class Comark gives a to-do list. */
+export const TASK_LIST_CLASS = 'contains-task-list'
+const TASK_LIST = { class: TASK_LIST_CLASS }
 const TASK_ITEM = { class: 'task-list-item' }
 
 /**
@@ -303,6 +335,36 @@ export function textForBlock(text: SpecTextLayer, empty: ElementNode): SpecTextL
       withListType(paragraphStyleAt(text.textParagraphs, index), listType)
     )
   }
+}
+
+/**
+ * A text without the task boxes a to-do list's lines start with, as it reads once the list
+ * becomes a block of another kind; only a to-do list's boxes are its own.
+ */
+export function withoutTaskBoxes(text: SpecTextLayer, list: ElementNode): SpecTextLayer {
+  if (!isTaskList(list)) return text
+  let result = text
+  for (let line = paragraphCount(result.text) - 1; line >= 0; line--) {
+    const start = lineStart(result.text, line)
+    const box = taskBox(result.text.slice(start))
+    if (!box) continue
+    const length = result.text.slice(start + box.length).startsWith(' ')
+      ? box.length + 1
+      : box.length
+    result = {
+      ...result,
+      text: result.text.slice(0, start) + result.text.slice(start + length),
+      styleRuns: adjustRunsForDelete(result.styleRuns, start, length)
+    }
+  }
+  return result
+}
+
+/** Where line `index` of a text starts. */
+function lineStart(text: string, index: number): number {
+  let start = 0
+  for (let line = 0; line < index; line++) start = text.indexOf('\n', start) + 1
+  return start
 }
 
 /** A code block's tree with new text, in the language it was written in. */

@@ -10,7 +10,7 @@ import {
   trimParagraphStyles
 } from '@open-pencil/scene-graph/text'
 
-import { markdownParagraphs, TASK_OPEN } from '#core/text/markdown/read'
+import { HEADING_TAGS, markdownParagraphs, TASK_OPEN } from '#core/text/markdown/read'
 import { isMarkdownElement, markdownChildren } from '#core/text/markdown/tree'
 import { adjustRunsForDelete, applyStyleToRange, getStyleAt } from '#core/text/style-runs'
 
@@ -23,7 +23,16 @@ import {
   specBlockKind,
   type ParsedSpecBlock
 } from './parse'
-import { SPEC_STYLES, textBlock, textForBlock, type SpecTextLayer } from './text'
+import {
+  codeBlock,
+  emptyTaskList,
+  specStyles,
+  TASK_LIST_CLASS,
+  textBlock,
+  textForBlock,
+  withoutTaskBoxes,
+  type SpecTextLayer
+} from './text'
 
 /**
  * A run of a spec's blocks replaced by others, and where typing goes on: in `blocks[focus]`,
@@ -283,7 +292,7 @@ export async function typedMark(text: SpecTextLayer, caret: number): Promise<Typ
   const mark = parsed.node?.[0] === 'p' ? markdownChildren(parsed.node).at(-1) : undefined
   if (!isMarkdownElement(mark) || !MARK_TAGS.has(mark[0])) return null
   const words = value.slice(open + size, close)
-  const segment = markdownParagraphs([['p', {}, mark]], SPEC_STYLES)
+  const segment = markdownParagraphs([['p', {}, mark]], specStyles(text.fontWeight))
     .at(0)
     ?.segments.at(0)
   if (!segment || segment.text !== words) return null
@@ -304,5 +313,95 @@ export async function typedMark(text: SpecTextLayer, caret: number): Promise<Typ
     },
     caret: caret - 2 * size,
     typingStyle: open > 0 ? getStyleAt(text.styleRuns, open - 1) : {}
+  }
+}
+
+/** What a spec block can be turned into, as its Design panel offers it. */
+export const SPEC_BLOCK_TYPES = [
+  'paragraph',
+  'heading1',
+  'heading2',
+  'heading3',
+  'bulleted',
+  'numbered',
+  'todo',
+  'quote',
+  'code'
+] as const
+
+export type SpecBlockType = (typeof SPEC_BLOCK_TYPES)[number]
+
+/** The Markdown of an empty block of each type, which Comark reads for its tree. */
+const EMPTY_SOURCES: Readonly<Record<SpecBlockType, string>> = {
+  paragraph: '',
+  heading1: '#',
+  heading2: '##',
+  heading3: '###',
+  bulleted: '-',
+  numbered: '1.',
+  todo: '- [ ] x',
+  quote: '>',
+  code: '```'
+}
+
+/** The tree of an empty block of `type`, as Comark reads its Markdown. */
+async function emptyBlock(type: SpecBlockType): Promise<ElementNode> {
+  if (type === 'paragraph') return ['p', {}]
+  if (type === 'todo') return emptyTaskList()
+  const { node } = await parseSpecBlock(EMPTY_SOURCES[type])
+  if (!node) throw new Error(`Comark reads no ${type} block`)
+  return node
+}
+
+/** The type each heading level is offered as; deeper headings are the third level's. */
+const HEADING_TYPES: Readonly<Partial<Record<number, SpecBlockType>>> = {
+  1: 'heading1',
+  2: 'heading2'
+}
+
+/** The type of a block as its recorded tree has it; null for one no type stands for. */
+export async function specBlockType(block: SpecBlock): Promise<SpecBlockType | null> {
+  const node = await recordedBlockTree(block)
+  if (!node) return null
+  const [tag] = node
+  const level = HEADING_TAGS.get(tag)
+  if (level !== undefined) return HEADING_TYPES[level] ?? 'heading3'
+  if (tag === 'ul') return node[1].class === TASK_LIST_CLASS ? 'todo' : 'bulleted'
+  if (tag === 'ol') return 'numbered'
+  if (tag === 'blockquote') return 'quote'
+  if (tag === 'pre') return 'code'
+  return tag === 'p' ? 'paragraph' : null
+}
+
+/**
+ * A prose or code block turned into a block of `type`, keeping its words and, between prose
+ * blocks, their marks: lines become a list's items, a to-do list's boxes go when it becomes
+ * anything else, and code keeps only its characters. Typing goes on `tail` characters before the
+ * end, where it was.
+ */
+export async function turnSpecBlockInto(
+  block: SpecBlock,
+  text: SpecTextLayer,
+  index: number,
+  tail: number,
+  type: SpecBlockType
+): Promise<SpecBlockEdit | null> {
+  const original = await recordedBlockTree(block)
+  if (!original) return null
+  const target = await emptyBlock(type)
+  const definitions = await blockDefinitions(block.source)
+  const words = withoutTaskBoxes(text, original)
+  if (type === 'code') {
+    const code = await written(codeBlock(words.text, target), definitions)
+    return { index, count: 1, blocks: [code], focus: { block: 0, tail: 0 } }
+  }
+  // Code's characters carry none of the block's marks, so they become plain words.
+  const prose = block.kind === 'code' ? { ...words, styleRuns: [], textParagraphs: [] } : words
+  const tree = textBlock(textForBlock(prose, target), target)
+  return {
+    index,
+    count: 1,
+    blocks: [await written(tree, definitions)],
+    focus: { block: 0, tail: Math.min(tail, prose.text.length) }
   }
 }

@@ -1,10 +1,11 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { specBlockText } from '@open-pencil/scene-graph/generated'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
+import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 
 import { recordEdit, recordEditAsync } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
-import { replaceSpecBlocks, specBlockState } from '#core/specs'
+import { replaceSpecBlocks, specBlockOf, specBlockState } from '#core/specs'
 import {
   isEmptyLine,
   joinSpecBlock,
@@ -12,8 +13,10 @@ import {
   proseBlock,
   shorthandSpecBlock,
   splitSpecBlock,
+  turnSpecBlockInto as turnBlockInto,
   typedMark,
   type ProseBlock,
+  type SpecBlockType,
   type SpecBlockEdit
 } from '#core/specs/edit'
 import type { TextEditor } from '#core/text/editor'
@@ -36,6 +39,8 @@ interface EditedBlock {
   caret: number
   editor: TextEditor
   spec: SceneNode
+  /** The text typed into: the block's own layer, or a code block's text inside it. */
+  textId: string
 }
 
 /** A layer's offset from its spec's top-left, in the spec's own space. */
@@ -71,7 +76,7 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
       return null
     const prose = proseBlock(ctx.graph, node)
     const spec = node.parentId ? ctx.graph.getNode(node.parentId) : undefined
-    return prose && spec ? { prose, caret, editor, spec } : null
+    return prose && spec ? { prose, caret, editor, spec, textId: node.id } : null
   }
 
   /** The prose block nearest before (`step` -1) or after (+1) the block at `index`. */
@@ -102,13 +107,13 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     compute: Promise<SpecBlockEdit | null>
   ): Promise<void> {
     const graph = ctx.graph
-    const { prose, spec } = edited
+    const { prose, spec, textId } = edited
     const typed = prose.text.text
     // The layers the edit is computed against, which it replaces only while they are in place.
     const layers = [...spec.childIds]
     const edit = await compute
-    const current = graph.getNode(prose.layer.id)
-    if (!edit || ctx.graph !== graph || ctx.state.editingTextId !== prose.layer.id) return
+    const current = graph.getNode(textId)
+    if (!edit || ctx.graph !== graph || ctx.state.editingTextId !== textId) return
     if (current?.text !== typed) return
     text.commitTextEdit()
     // What each replaced block shows now, which a collaborator's edit before its turn would change.
@@ -126,7 +131,10 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
         return result
       })
     } catch {
-      // The spec changed while Comark wrote the blocks: the edit undid itself, the typing stays.
+      // The spec changed while Comark wrote the blocks: the edit undid itself, the typing stays,
+      // and typing goes on where it was unless another text was started meanwhile.
+      const layer = graph.getNode(textId)
+      if (!editingText() && layer) editAt(layer, typed.length - edited.caret)
       ctx.requestRender()
       return
     }
@@ -199,6 +207,26 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     })()
   }
 
+  /**
+   * Turns the block being typed into, prose or code, into a block of `type`, as the Design
+   * panel's Block field does, as one undo step after the typing before it.
+   */
+  function turnSpecBlockInto(type: SpecBlockType): Promise<void> | null {
+    const graph = ctx.graph
+    const id = ctx.state.editingTextId
+    const node = id ? graph.getNode(id) : undefined
+    const editor = ctx.getTextEditor()
+    const found = node && specBlockOf(graph, node)
+    const block = found ? readSpecBlock(found.layer) : null
+    if (!node || !editor || !found || !block) return null
+    const index = found.spec.childIds.indexOf(found.layer.id)
+    const caret = editor.caretIndex ?? node.text.length
+    const prose: ProseBlock = { layer: found.layer, block, text: node, index }
+    const edited: EditedBlock = { prose, caret, editor, spec: found.spec, textId: node.id }
+    const tail = node.text.length - caret
+    return apply('Turn into', edited, turnBlockInto(block, node, index, tail, type))
+  }
+
   /** After a typed space: turns a paragraph that starts with shorthand into its kind. */
   function applySpecShorthand(): Promise<void> | null {
     const edited = editedBlock()
@@ -248,6 +276,7 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     joinSpecBlockAtCaret,
     applySpecShorthand,
     applySpecInlineMark,
+    turnSpecBlockInto,
     moveIntoSpecBlock
   }
 }

@@ -226,12 +226,15 @@ export class TextEditor {
     this.typing = s ? { state: s, index: s.cursor, style } : null
   }
 
-  /** The style characters typed at `index` take, when one was set for the caret there. */
+  /**
+   * The style characters typed at `index` take, when one was set for the caret there. A
+   * composition keeps its start while the caret moves through what it composes, so the index,
+   * not the caret, says where the style holds.
+   */
   typingStyleAt(index: number): CharacterStyleOverride | null {
     const s = this._state
     const typing = this.typing
-    if (!s || !typing || typing.state !== s || typing.index !== index || s.cursor !== index)
-      return null
+    if (!s || !typing || typing.state !== s || typing.index !== index) return null
     return this.hasSelection() ? null : typing.style
   }
 

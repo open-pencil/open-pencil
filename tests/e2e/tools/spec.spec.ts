@@ -214,3 +214,28 @@ test('Enter over a selection replaces it and starts a block', async () => {
     ['paragraph', 'Body']
   ])
 })
+
+test('the Design panel formats the block being typed into with Markdown’s marks and types', async () => {
+  await spec.add('# Title\n\nPay the total now\n', 0, 0)
+  const placed = await lastSpec()
+  const start = await spec.blockPoint(placed.id, 1)
+  const point = spec.point(start.x, start.y)
+  await editor.canvas.click(point.x, point.y)
+  await doubleClick(start.x, start.y)
+  await editor.page.keyboard.press('End')
+  await editor.page.keyboard.press('Alt+ArrowLeft')
+  await editor.page.keyboard.press('Alt+Shift+ArrowLeft')
+
+  const formatting = editor.page.getByTestId('spec-formatting')
+  await formatting.locator('[data-mark="bold"]').click()
+  await expect(formatting.locator('[data-mark="bold"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\nPay the **total** now\n')
+
+  await editor.page.getByTestId('spec-block-type').click()
+  await editor.page.getByRole('option', { name: 'Heading 2' }).click()
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\n## Pay the **total** now\n')
+})
