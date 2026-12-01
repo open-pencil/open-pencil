@@ -123,3 +123,75 @@ test('a pasted preset applies as it was copied, with one definition for each kin
   expect(presets[0].settings).toMatchObject({ amount: 90, duration: 0.4, type: 'rotateIn' })
   expect(presets[1].settings).toMatchObject({ type: 'fadeOut', amount: 20 })
 })
+
+// As Figma writes a text stagger with every effect on, turning in and out (2026-12-02 capture).
+test.each([
+  [
+    'in',
+    [
+      ['MOTION_TRANSLATION_X', 0, 0],
+      ['MOTION_TRANSLATION_Y', -40, 0],
+      ['MOTION_ROTATION', -Math.PI, 0],
+      ['MOTION_SCALE_X', 1.2, 1],
+      ['MOTION_SCALE_Y', 1.2, 1],
+      ['OPACITY', 0, 1],
+      [null, 20, 0]
+    ]
+  ],
+  [
+    'out',
+    [
+      ['MOTION_TRANSLATION_X', 0, 0],
+      ['MOTION_TRANSLATION_Y', 0, -40],
+      ['MOTION_ROTATION', 0, Math.PI],
+      ['MOTION_SCALE_X', 1, 1.2],
+      ['MOTION_SCALE_Y', 1, 1.2],
+      ['OPACITY', 1, 0],
+      [null, 0, 20]
+    ]
+  ]
+] as const)(
+  'a text stagger turning %s writes a whole-text track for each effect',
+  async (direction, expected) => {
+    const graph = new SceneGraph()
+    const text = graph.createNode('TEXT', graph.getPages()[0].id, {
+      name: 'Box',
+      text: 'HH',
+      motionPresets: [
+        {
+          kind: 'text_stagger',
+          settings: {
+            animationDirection: direction,
+            rotationEnabled: true,
+            scaleEnabled: true,
+            opacityEnabled: true,
+            blurEnabled: true
+          },
+          offset: 0
+        }
+      ]
+    })
+    const { nodes } = expectDefined(
+      await parseFigmaClipboard(expectDefined(await buildFigmaClipboardHTML([text], graph)))
+    )
+    const layer = expectDefined(nodes.find((record) => record.name === 'Box'))
+    const fieldOf = new Map(
+      (layer.parameterConsumptionMap?.entries ?? []).flatMap((entry) =>
+        (parametersOf(entry.variableData) ?? []).map((parameter) => [
+          `${parameter.value?.animationPreset?.keyframeTrackId?.guid?.sessionID}:${parameter.value?.animationPreset?.keyframeTrackId?.guid?.localID}`,
+          entry.variableField
+        ])
+      )
+    )
+    const instance = expectDefined(
+      nodes.find((record) => record.type === 'ANIMATION_PRESET_INSTANCE')
+    )
+    const tracks = under(nodes, instance).map((track) => {
+      const [from, to] = under(nodes, track).map(floatOf)
+      return [fieldOf.get(key(track)) ?? null, from, to]
+    })
+    expect(tracks).toEqual(
+      expected.map(([field, from, to]) => [field, expect.closeTo(from, 5), expect.closeTo(to, 5)])
+    )
+  }
+)

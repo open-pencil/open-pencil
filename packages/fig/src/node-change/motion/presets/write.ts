@@ -7,15 +7,16 @@ import type { VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   motionPresetSettings,
-  presetDirection,
   presetEasing,
   presetSetting,
   presetTracks,
+  staggerPieceAt,
   type KeyframeTrack,
   type MotionPreset,
   type MotionPresetKind,
   type MotionPresetSetting,
-  type MotionPresetSettingSpec
+  type MotionPresetSettingSpec,
+  type StaggerPieceMotion
 } from '@open-pencil/scene-graph/motion'
 import type { GUID, Vector } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
@@ -266,7 +267,8 @@ const RADIANS = Math.PI / 180
 
 /** A track and the field it animates, by the address a layer's own track for it would have. */
 interface PresetSlot {
-  address: string
+  /** Null for a track Figma binds to no field, such as a text stagger's blur. */
+  address: string | null
   track: KeyframeTrack
 }
 
@@ -295,37 +297,46 @@ function figmaSlots(preset: MotionPreset): PresetSlot[] {
   return slots
 }
 
-/** A text stagger's whole-text tracks: its move as x then y, then its fade, when switched on. */
+/**
+ * A text stagger's whole-text tracks, as Figma writes them (2026-12-02): for each effect switched
+ * on, from how a piece starts to how it ends, in the order x, y, turn in radians clockwise, scale
+ * x and y, opacity, then blur, which no field is bound to.
+ */
 function staggerSlots(preset: MotionPreset): PresetSlot[] {
-  const setting = (name: string) => presetSetting(preset, name)
-  const out = setting('animationDirection') === 'out'
-  const duration = presetDuration(preset)
+  const end = preset.offset + presetDuration(preset)
+  // A single piece plays over the whole duration, as the whole text does.
+  const from = staggerPieceAt(preset, 0, 1, preset.offset)
+  const to = staggerPieceAt(preset, 0, 1, end)
   const easing = presetEasing(preset)
-  const between = (operation: KeyframeTrack['operation'], away: number, rest: number) => {
-    const [from, to] = out ? [rest, away] : [away, rest]
-    return {
-      operation,
-      keyframes: [
-        { time: preset.offset, value: float(from), easing },
-        { time: preset.offset + duration, value: float(to), easing }
-      ]
-    }
-  }
+  const track = (
+    operation: KeyframeTrack['operation'],
+    pick: (motion: StaggerPieceMotion) => number
+  ): KeyframeTrack => ({
+    operation,
+    keyframes: [
+      { time: preset.offset, value: float(pick(from)), easing },
+      { time: end, value: float(pick(to)), easing }
+    ]
+  })
+  const on = (effect: string) => presetSetting(preset, `${effect}Enabled`) === true
   const slots: PresetSlot[] = []
-  if (setting('positionEnabled') === true) {
-    const direction = setting('direction')
-    const way = presetDirection(typeof direction === 'string' ? direction : '')
-    const distance = Number(setting('distance'))
+  if (on('position'))
     slots.push(
-      { address: 'motion/translationX', track: between('OFFSET', way.x * distance, 0) },
-      { address: 'motion/translationY', track: between('OFFSET', way.y * distance, 0) }
+      { address: 'motion/translationX', track: track('OFFSET', (m) => m.x) },
+      { address: 'motion/translationY', track: track('OFFSET', (m) => m.y) }
     )
-  }
-  if (setting('opacityEnabled') === true)
+  if (on('rotation'))
     slots.push({
-      address: 'opacity',
-      track: between('SCALE', Number(setting('opacityAmount')) / 100, 1)
+      address: 'motion/rotation',
+      track: track('OFFSET', (m) => m.rotation * RADIANS)
     })
+  if (on('scale'))
+    slots.push(
+      { address: 'motion/scaleX', track: track('SCALE', (m) => m.scale) },
+      { address: 'motion/scaleY', track: track('SCALE', (m) => m.scale) }
+    )
+  if (on('opacity')) slots.push({ address: 'opacity', track: track('SCALE', (m) => m.opacity) })
+  if (on('blur')) slots.push({ address: null, track: track('OFFSET', (m) => m.blur) })
   return slots
 }
 
@@ -420,7 +431,7 @@ export function serializeMotionPresets(
         }))
       }
       const trackGuid = mintMotionGuid(context, localIdCounter)
-      if (!bindPresetTrack(node, nc, address, local, guid, trackGuid)) return
+      if (address !== null && !bindPresetTrack(node, nc, address, local, guid, trackGuid)) return
       const [trackRecord, ...keyframes] = trackRecords(
         context,
         trackGuid,
