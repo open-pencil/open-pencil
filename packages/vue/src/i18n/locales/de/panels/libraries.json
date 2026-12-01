@@ -15,6 +15,7 @@
     "one": "{count} Asset",
     "many": "{count} Assets"
   },
+  "libraryLicense": "{license}-Lizenz",
   "libraryInstanceCount": "Instanzen: {count}",
   "libraryUpdateAvailable": "Update verfügbar",
   "applyLibraryUpdate": "Update anwenden",

@@ -81,12 +81,69 @@ export const publishedLibraryNameSchema = v.object({
 })
 export type PublishedLibraryName = v.InferOutput<typeof publishedLibraryNameSchema>
 
+/** A short label a credit or license shows, such as a project's or its author's name. */
+const creditTextSchema = v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(100))
+
+/**
+ * A license as an SPDX identifier or expression, such as `MIT` or `MIT OR Apache-2.0`, which a
+ * page links to its text on spdx.org.
+ */
+export const documentLicenseSchema = v.pipe(
+  creditTextSchema,
+  v.regex(/^[A-Za-z0-9.+\-() ]+$/, 'A license is an SPDX identifier or expression')
+)
+
+/**
+ * Where a license's text is on spdx.org, for a single identifier such as `MIT`; null for an
+ * expression that combines several, which has no page of its own.
+ */
+export function spdxLicenseURL(license: string): string | null {
+  return /^[A-Za-z0-9.+-]+$/.test(license) ? `https://spdx.org/licenses/${license}.html` : null
+}
+
+/** The most works a document credits. */
+export const CLOUD_DOCUMENT_CREDITS_MAX = 20
+
+/**
+ * A work a document is made from, which every page that shows the document credits: what it is,
+ * who made it, where it lives, and the license it is used under.
+ */
+export const documentCreditSchema = v.object({
+  name: creditTextSchema,
+  author: creditTextSchema,
+  /** Only an HTTPS address, as pages link it. */
+  url: v.pipe(
+    v.string(),
+    v.maxLength(500),
+    v.url(),
+    v.startsWith('https://', 'A credit links to an HTTPS address')
+  ),
+  license: documentLicenseSchema
+})
+export type DocumentCredit = v.InferOutput<typeof documentCreditSchema>
+
+/** The works a document credits, in the order its pages list them. */
+export const documentCreditsSchema = v.pipe(
+  v.array(documentCreditSchema),
+  v.maxLength(CLOUD_DOCUMENT_CREDITS_MAX)
+)
+
+/**
+ * The license a document is shared under and the works it credits, as editors set them; servers
+ * from before licenses say none.
+ */
+export const documentLicensingEntries = {
+  license: v.optional(v.nullable(documentLicenseSchema), null),
+  credits: v.optional(documentCreditsSchema, [])
+}
+
 export const documentSummarySchema = v.object({
   id: v.pipe(v.string(), v.uuid()),
   workspaceId: v.pipe(v.string(), v.uuid()),
   name: v.string(),
   /** What the file is, as its editors put it; servers from before descriptions list none. */
   description: v.optional(v.nullable(v.string()), null),
+  ...documentLicensingEntries,
   /** A design unless said otherwise; servers from before boards list no kind. */
   kind: v.optional(documentKindSchema, 'design'),
   currentRevisionId: v.nullable(v.pipe(v.string(), v.uuid())),
@@ -188,11 +245,17 @@ export const CLOUD_COVER_SIZE = { width: 1920, height: 960 } as const
  */
 export const CLOUD_COVER_MAX_BYTES = 8 * 1024 * 1024
 
-/** What an editor may change about a document besides its file: its description, or null for none. */
+/**
+ * What an editor may change about a document besides its file: its description, its license, and
+ * the works it credits, each left as it is when the request leaves it out, and cleared with null
+ * or an empty list.
+ */
 export const updateDocumentSchema = v.object({
-  description: v.nullable(
-    v.pipe(v.string(), v.trim(), v.maxLength(CLOUD_DOCUMENT_DESCRIPTION_MAX_LENGTH))
-  )
+  description: v.optional(
+    v.nullable(v.pipe(v.string(), v.trim(), v.maxLength(CLOUD_DOCUMENT_DESCRIPTION_MAX_LENGTH)))
+  ),
+  license: v.optional(v.nullable(documentLicenseSchema)),
+  credits: v.optional(documentCreditsSchema)
 })
 export type UpdateDocumentInput = v.InferOutput<typeof updateDocumentSchema>
 

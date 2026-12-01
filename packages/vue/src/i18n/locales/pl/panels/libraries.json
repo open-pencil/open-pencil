@@ -16,6 +16,7 @@
     "few": "{count} zasoby",
     "many": "{count} zasobów"
   },
+  "libraryLicense": "Licencja {license}",
   "libraryInstanceCount": "Instancje: {count}",
   "libraryUpdateAvailable": "Dostępna aktualizacja",
   "applyLibraryUpdate": "Zastosuj aktualizację",

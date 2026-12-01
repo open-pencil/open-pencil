@@ -3,6 +3,7 @@ import * as v from 'valibot'
 import {
   checksumSchema,
   CLOUD_PROTOCOL_MAX_UPLOAD_BYTES,
+  documentLicenseSchema,
   multipartCommitSchema,
   objectDownloadSchema
 } from './documents'
@@ -53,6 +54,16 @@ export const cloudLibrarySchema = v.object({
   available: v.optional(v.boolean(), true)
 })
 export type CloudLibrary = v.InferOutput<typeof cloudLibrarySchema>
+
+/**
+ * A library the community gallery publishes, with the license its document is shared under, which
+ * the editor shows beside it; servers from before licenses say none.
+ */
+export const communityLibrarySchema = v.object({
+  ...cloudLibrarySchema.entries,
+  license: v.optional(v.nullable(documentLicenseSchema), null)
+})
+export type CommunityLibrary = v.InferOutput<typeof communityLibrarySchema>
 
 /** A library revision's file, where to download it, and what to check it against. */
 export const cloudLibraryDownloadSchema = v.object({

@@ -14,6 +14,7 @@
   "libraryAssetCount": {
     "many": "アセット {count} 件"
   },
+  "libraryLicense": "{license} ライセンス",
   "libraryInstanceCount": "インスタンス: {count}",
   "libraryUpdateAvailable": "利用可能なアップデート",
   "applyLibraryUpdate": "更新を適用",

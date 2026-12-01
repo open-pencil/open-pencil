@@ -2,6 +2,7 @@ import type { EnrollmentStatus } from '#cloud/admin/enrollment/service'
 import type {
   CloudSignInMethod,
   CommentEmailSetting,
+  DocumentCredit,
   DocumentPermission,
   WorkspaceRole
 } from '#cloud/contract'
@@ -96,6 +97,10 @@ export interface DocumentTable {
   name: string
   /** What the file is, in a few sentences, for the community gallery; see migration 020. */
   description: Generated<string | null>
+  /** The SPDX license it is shared under; see migration 025. */
+  license: Generated<string | null>
+  /** The works it credits; see migration 025. Written as JSON text, not a Postgres array. */
+  credits: ColumnType<DocumentCredit[] | null, string | null | undefined, string | null>
   /** A design or a board; see migration 027. */
   kind: Generated<'design' | 'board' | 'slides'>
   currentRevisionId: string | null
@@ -575,6 +580,7 @@ export type NewWorkspace = Insertable<WorkspaceTable>
 export type WorkspaceUpdate = Updateable<WorkspaceTable>
 export type Document = Selectable<DocumentTable>
 export type NewDocument = Insertable<DocumentTable>
+export type DocumentUpdate = Updateable<DocumentTable>
 export type DocumentRevision = Selectable<DocumentRevisionTable>
 export type DocumentVersion = Selectable<DocumentVersionTable>
 export type NewDocumentRevision = Insertable<DocumentRevisionTable>

@@ -533,9 +533,9 @@ token of that account.
 The tool builds each example in its manifest (`src/examples.ts`; the tour is the editor's demo
 document) and saves it as the editor does, through `saveCloudDocument` in
 `@open-pencil/cloud/client`: the document is created the first time, gets a new revision only when
-its file changed, takes the manifest's description when it differs, and, given a version, has its
-current state named after the release once. A run with the same files, descriptions, and version
-changes nothing.
+its file changed, takes the manifest's description, license, and credits when they differ, and,
+given a version, has its current state named after the release once. A run with the same files,
+descriptions, credits, and version changes nothing.
 
 An example the manifest gives a `library` ID is also a library: once its release is named, the tool
 publishes its components on that version as the editor publishes a Cloud library, with keys from
@@ -550,6 +550,13 @@ A document's description says what the file is, and editors set it with `PATCH
 /api/documents/:id`; it is not a change to the file, so the document's last change stays. The
 gallery's pages show it and give it to search engines and link previews, falling back to the newest
 named version's notes, which say what changed in that release.
+
+The same request sets the license a document is shared under, as an SPDX identifier or
+expression, and its credits: the works it is made from, each with its name, author, HTTPS address,
+and license. A request changes only the fields it sends, and an empty list or null clears them.
+The gallery's pages list them under the description, its library listing gives each library its document's license for Manage libraries to show, linking each work and a single SPDX
+identifier's text on spdx.org. An example built from others' work, such as the shadcn/ui kit, takes
+both from its kit definition, whose cover credits the same works. The kit's cover page also holds a 2:1 frame of its own components chosen as the file's thumbnail (`marks.thumbnail`), which the pipeline draws as the gallery's cover and link preview.
 
 `[community] tour` names the gallery document editors open as their tour: discovery advertises it as
 `community.tourDocumentId`, and the editor and the docs landing download it with `fetchCommunityTour`

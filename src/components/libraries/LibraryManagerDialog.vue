@@ -159,6 +159,9 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
                 <p class="truncate text-xs text-surface">{{ library.name }}</p>
                 <p class="text-3xs text-muted">
                   {{ libraryMessages.libraryAssetCount(library.assetCount) }}
+                  <template v-if="library.license">
+                    · {{ libraryMessages.libraryLicense({ license: library.license }) }}
+                  </template>
                 </p>
               </div>
               <IconButton

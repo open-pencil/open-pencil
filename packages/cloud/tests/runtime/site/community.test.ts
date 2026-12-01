@@ -41,6 +41,10 @@ function server(
             updatedAt: '2026-11-14T00:00:00.000Z',
             revisionId: REVISION_ID,
             thumbnailPath: `/api/community/thumbnails/${DOCUMENT_ID}/${REVISION_ID}`,
+            license: 'MIT',
+            credits: [
+              { name: 'shadcn/ui', author: 'shadcn', url: 'https://ui.shadcn.com', license: 'MIT' }
+            ],
             versions: [
               {
                 id: VERSION_ID,
@@ -157,6 +161,8 @@ describe('community pages', () => {
     expect(root).toContain('<h1>Tour &lt;of&gt; &quot;OpenPencil&quot;</h1>')
     expect(root).toContain(`href="/community/${DOCUMENT_ID}/open"`)
     expect(root).toContain('<time datetime="2026-11-14T00:00:00.000Z">0.17.0</time>')
+    expect(root).toContain('License: MIT')
+    expect(root).toContain('<a href="https://ui.shadcn.com">shadcn/ui</a> by shadcn, MIT')
     expect(root).not.toContain('<b>bold</b>')
   })
 
@@ -285,6 +291,8 @@ describe('community pages', () => {
       id: DOCUMENT_ID,
       name: 'Tour',
       description: 'A tour of the editor.',
+      license: null,
+      credits: [],
       kind: 'design',
       updatedAt: '2026-11-14T00:00:00.000Z',
       revisionId: REVISION_ID,

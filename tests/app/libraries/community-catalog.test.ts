@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto'
 import { noop, uniq } from 'es-toolkit'
 
 import { cloudChecksum } from '@open-pencil/cloud/client'
-import type { CloudLibrary } from '@open-pencil/cloud/contract'
+import type { CommunityLibrary } from '@open-pencil/cloud/contract'
 import { createLibraryRevision, type ComponentLibraryRevision } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
@@ -35,7 +35,7 @@ function kitGraph(width = 80) {
  * their files behind the gallery's objects route, by version and checksum.
  */
 function memoryGallery() {
-  const published: (CloudLibrary & { checksum: string; byteSize: number })[] = []
+  const published: (CommunityLibrary & { checksum: string; byteSize: number })[] = []
   const files = new Map<string, Uint8Array>()
   /** The addresses files were read from. */
   const reads: string[] = []
@@ -107,6 +107,7 @@ function memoryGallery() {
       documentId: GALLERY_DOCUMENT,
       versionId,
       available: true,
+      license: 'MIT',
       checksum,
       byteSize: bytes.byteLength
     })
@@ -138,7 +139,8 @@ describe('community libraries', () => {
 
     expect(await routed.listLibraries()).toMatchObject([
       { libraryId: 'brand' },
-      { libraryId: 'shadcn-ui', name: 'shadcn/ui', assetCount: 1 }
+      // The gallery's license comes with it, for the manager to show.
+      { libraryId: 'shadcn-ui', name: 'shadcn/ui', assetCount: 1, license: 'MIT' }
     ])
     expect([...routed.communityLibraryIds]).toEqual(['shadcn-ui'])
 

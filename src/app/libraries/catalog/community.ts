@@ -60,7 +60,11 @@ export class CommunityLibraryCatalog implements LibraryCatalog {
   async listLibraries(): Promise<LibrarySummary[]> {
     const server = await this.#connect()
     if (!server) return []
-    return (await server.client.listCommunityLibraries()).map(cloudLibrarySummary)
+    return (await server.client.listCommunityLibraries()).map((library) =>
+      library.license
+        ? { ...cloudLibrarySummary(library), license: library.license }
+        : cloudLibrarySummary(library)
+    )
   }
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {

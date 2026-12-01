@@ -1,6 +1,6 @@
 import {
   communityThumbnailPath,
-  type CloudLibrary,
+  type CommunityLibrary,
   type CloudLibraryDownload,
   type CommunityDocument,
   type CommunityDownload,
@@ -51,6 +51,8 @@ export function createCommunityService(
         'document.id',
         'document.name',
         'document.description',
+        'document.license',
+        'document.credits',
         'document.kind',
         'document.updatedAt',
         'document.currentRevisionId as revisionId',
@@ -79,11 +81,14 @@ export function createCommunityService(
    * as its document is, so a takedown or a move out of the workspace hides it with the document.
    */
   function publishedLibraries() {
-    const documents = published().select('document.id as galleryDocumentId')
+    const documents = published().select([
+      'document.id as galleryDocumentId',
+      'document.license as galleryLicense'
+    ])
     return database
       .selectFrom('documentVersion')
       .innerJoin(documents.as('gallery'), 'gallery.galleryDocumentId', 'documentVersion.documentId')
-      .select(LIBRARY_COLUMNS)
+      .select([...LIBRARY_COLUMNS, 'gallery.galleryLicense'])
       .where('documentVersion.libraryObjectId', 'is not', null)
   }
 
@@ -113,6 +118,8 @@ export function createCommunityService(
         id: row.id,
         name: row.name,
         description: row.description,
+        license: row.license,
+        credits: row.credits ?? [],
         kind: row.kind,
         updatedAt: new Date(row.updatedAt).toISOString(),
         revisionId: row.revisionId,
@@ -130,14 +137,16 @@ export function createCommunityService(
     },
 
     /** The libraries gallery documents publish, by name, each at its newest revision. */
-    async libraries(): Promise<CloudLibrary[]> {
+    async libraries(): Promise<CommunityLibrary[]> {
       if (!workspaceId) return []
       const rows = await publishedLibraries()
         .distinctOn('documentVersion.libraryId')
         .orderBy('documentVersion.libraryId')
         .orderBy('documentVersion.libraryPublishedAt', 'desc')
         .execute()
-      return rows.map((row) => libraryOf(row)).sort((a, b) => a.name.localeCompare(b.name))
+      return rows
+        .map((row) => ({ ...libraryOf(row), license: row.galleryLicense }))
+        .sort((a, b) => a.name.localeCompare(b.name))
     },
 
     /** A revision of a gallery library, its newest by default, with where to download its file. */

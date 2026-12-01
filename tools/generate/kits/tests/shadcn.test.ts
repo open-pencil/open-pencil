@@ -7,6 +7,7 @@ import { SHADCN_KIT } from '#kits/shadcn/kit'
 import { duplicateLibraryAssetKeys, publishableLibraryRoots } from '@open-pencil/core/library'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { missingBindings, readBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { documentThumbnail } from '@open-pencil/scene-graph/thumbnail'
 
 let graph: SceneGraph
 
@@ -26,6 +27,15 @@ function set(name: string): SceneNode {
 }
 
 describe('the shadcn/ui kit', () => {
+  test('makes a 2:1 frame of its own components the thumbnail, beside the cover', () => {
+    const thumbnail = documentThumbnail(graph)
+    if (!thumbnail) throw new Error('No thumbnail')
+    expect(graph.getNode(graph.pageOf(thumbnail.id) ?? '')?.name).toBe('Cover')
+    expect(thumbnail.width / thumbnail.height).toBe(2)
+    const instances = graph.flattenTree(thumbnail.id).filter(({ node }) => node.type === 'INSTANCE')
+    expect(instances.length).toBeGreaterThan(0)
+  })
+
   test('draws each component as a set of its variants', () => {
     expect(graph.getChildren(set('Button').id)).toHaveLength(72)
     expect(set('Switch').componentPropertyDefinitions.map(({ name }) => name)).toEqual([

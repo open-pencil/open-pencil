@@ -23,6 +23,8 @@ const document = {
   workspaceId,
   name: 'Homepage',
   description: null,
+  license: null,
+  credits: [],
   kind: 'board' as const,
   currentRevisionId: revisionId,
   version: 1,
