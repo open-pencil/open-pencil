@@ -1,0 +1,1 @@
+- A Ctrl/⌘-click on a point in vector edit mode curves a corner and makes a curved point a corner again, as Figma's Bend tool does (#2525).
