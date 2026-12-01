@@ -47,9 +47,37 @@ export function scopeLibraryUpdateGroups(
   })
 }
 
+/** An instance of a library asset from a revision older than the library's latest. */
+type OutdatedInstance = { nodeId: string; assetKey: string; revisionId: string }
+
+/** The document's instances from an older revision of each listed library, by library ID. */
+function outdatedInstances(
+  editor: EditorStore,
+  summaries: readonly LibrarySummary[]
+): Map<string, OutdatedInstance[]> {
+  const latest = new Map(summaries.map((summary) => [summary.libraryId, summary.latestRevisionId]))
+  const byLibrary = new Map<string, OutdatedInstance[]>()
+  for (const node of editor.graph.getAllNodes()) {
+    if (node.type !== 'INSTANCE' || !node.componentId) continue
+    const identity = libraryIdentityForComponent(editor.graph, node.componentId)
+    if (!identity) continue
+    const latestId = latest.get(identity.libraryId)
+    if (!latestId || identity.revisionId === latestId) continue
+    const instances = byLibrary.get(identity.libraryId) ?? []
+    instances.push({
+      nodeId: node.id,
+      assetKey: identity.assetKey,
+      revisionId: identity.revisionId
+    })
+    byLibrary.set(identity.libraryId, instances)
+  }
+  return byLibrary
+}
+
 /**
  * Groups the document's instances of each library asset whose content changed between the
- * revision the instance comes from and the library's latest one.
+ * revision the instance comes from and the library's latest one. Only the libraries the document
+ * has older instances of are read, so a listed library it does not use is never downloaded.
  */
 export async function collectLibraryUpdateGroups(
   editor: EditorStore,
@@ -57,30 +85,28 @@ export async function collectLibraryUpdateGroups(
   getRevision: LibraryRevisionReader
 ): Promise<LibraryAssetUpdateGroup[]> {
   const groups: LibraryAssetUpdateGroup[] = []
+  const outdated = outdatedInstances(editor, summaries)
   for (const summary of summaries) {
+    const instances = outdated.get(summary.libraryId)
+    if (!instances) continue
     const latest = await getRevision(summary.libraryId, summary.latestRevisionId)
     const assets = new Map(latest.manifest.assets.map((asset) => [asset.key, asset]))
     const previousAssetsByRevision = new Map<string, Map<string, string>>()
     const instancesByAsset = new Map<string, string[]>()
-    for (const node of editor.graph.getAllNodes()) {
-      if (node.type !== 'INSTANCE' || !node.componentId) continue
-      const identity = libraryIdentityForComponent(editor.graph, node.componentId)
-      if (identity?.libraryId !== summary.libraryId) continue
-      if (identity.revisionId === summary.latestRevisionId) continue
-      const { assetKey } = identity
+    for (const { nodeId, assetKey, revisionId } of instances) {
       const latestAsset = assets.get(assetKey)
       if (!latestAsset) continue
-      let previousAssets = previousAssetsByRevision.get(identity.revisionId)
+      let previousAssets = previousAssetsByRevision.get(revisionId)
       if (!previousAssets) {
-        const previous = await getRevision(summary.libraryId, identity.revisionId)
+        const previous = await getRevision(summary.libraryId, revisionId)
         previousAssets = new Map(
           previous.manifest.assets.map((asset) => [asset.key, asset.contentHash])
         )
-        previousAssetsByRevision.set(identity.revisionId, previousAssets)
+        previousAssetsByRevision.set(revisionId, previousAssets)
       }
       if (previousAssets.get(assetKey) === latestAsset.contentHash) continue
       const ids = instancesByAsset.get(assetKey) ?? []
-      ids.push(node.id)
+      ids.push(nodeId)
       instancesByAsset.set(assetKey, ids)
     }
     for (const [assetKey, instanceIds] of instancesByAsset) {

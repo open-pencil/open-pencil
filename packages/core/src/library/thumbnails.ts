@@ -1,7 +1,7 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { isLibraryComponentAsset } from './asset-keys'
-import type { ComponentLibraryRevision } from './types'
+import type { LibraryAssetDescriptor } from './types'
 
 /** The longest side of a library asset's thumbnail, in pixels. */
 export const LIBRARY_THUMBNAIL_SIZE = 256
@@ -16,16 +16,22 @@ export type LibraryThumbnailRenderer = (
   nodeId: string
 ) => Promise<Uint8Array | null>
 
-/** Gives each published component and set a thumbnail, for catalogs that cannot draw it. */
+/**
+ * Draws a thumbnail of each published component and set, for catalogs that cannot draw it, by
+ * asset key. Drawing may lay out the layers it draws, so the graph is hashed after it.
+ */
 export async function renderLibraryThumbnails(
-  revision: ComponentLibraryRevision,
+  graph: SceneGraph,
+  assets: readonly Pick<LibraryAssetDescriptor, 'key' | 'type' | 'sourceId'>[],
   render: LibraryThumbnailRenderer
-): Promise<void> {
-  for (const asset of revision.manifest.assets) {
+): Promise<Map<string, Uint8Array>> {
+  const thumbnails = new Map<string, Uint8Array>()
+  for (const asset of assets) {
     if (!isLibraryComponentAsset(asset)) continue
-    const pageId = revision.graph.pageOf(asset.sourceId)
+    const pageId = graph.pageOf(asset.sourceId)
     if (!pageId) continue
-    const png = await render(revision.graph, pageId, asset.sourceId)
-    if (png) asset.thumbnail = png
+    const png = await render(graph, pageId, asset.sourceId)
+    if (png) thumbnails.set(asset.key, png)
   }
+  return thumbnails
 }
