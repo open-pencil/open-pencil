@@ -405,6 +405,25 @@ function applyRawFigmaNodeFields(
   }
 }
 
+/**
+ * Where a main component kept for its instances sat, as Figma's "Restore main component" reads
+ * it. A layer deleted since keeps the GUID it was saved under.
+ */
+function applyDeletedFrom(
+  context: SceneNodeToKiwiContext,
+  node: SceneNode,
+  nc: KiwiNodeChange,
+  localIdCounter: { value: number }
+): void {
+  if (node.deletedFrom.length === 0) return
+  nc.ancestorPathBeforeDeletion = node.deletedFrom.flatMap((id) => {
+    const guid = context.graph.getNode(id)
+      ? getOrCreateNodeGuid(context, id, localIdCounter)
+      : parseGuidOrNull(id)
+    return guid ? [guid] : []
+  })
+}
+
 function applyInstancePayload(
   context: SceneNodeToKiwiContext,
   node: SceneNode,
@@ -1009,7 +1028,22 @@ function exportedChildren(node: SceneNode, context: SceneNodeToKiwiContext): Sce
   }
   return context.graph
     .getChildren(node.id)
-    .filter((child) => !child.internalOnly && child.sharedStyleType === null)
+    .filter(
+      (child) =>
+        !child.internalOnly &&
+        child.sharedStyleType === null &&
+        !isUnusedDeletedComponent(context.graph, child)
+    )
+}
+
+/**
+ * A deleted main component kept for its instances that none uses any more: a save leaves it out,
+ * as Figma's does.
+ */
+export function isUnusedDeletedComponent(graph: SceneGraph, node: SceneNode): boolean {
+  if (node.deletedFrom.length === 0) return false
+  const components = node.type === 'COMPONENT_SET' ? graph.getChildren(node.id) : [node]
+  return components.every((component) => graph.getInstances(component.id).length === 0)
 }
 
 /** Stroke geometry and lock state, which a layer's record and its instance claims both write. */
@@ -1090,6 +1124,7 @@ export function sceneNodeToKiwiWithContext(
   applyNodeStateProps(node, nc)
   applyNodeVisualProps(context, node, nc)
   applyComponentMetadata(context, node, nc, localIdCounter)
+  applyDeletedFrom(context, node, nc, localIdCounter)
   applyInstancePayload(context, node, nc, localIdCounter)
   if (node.type === 'COMPONENT_SET') {
     node.pluginData = withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.nodeType, node.type)

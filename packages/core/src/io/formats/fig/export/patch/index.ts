@@ -283,6 +283,7 @@ function planRecords(
   addComponentInstances(graph, records, add)
   addTransitionSlides(graph, changes, add)
   addAnimatedSlides(graph, changes, add)
+  addKeptComponents(graph, archived, add)
   const replaceVariables = changes.changedVariables.size > 0 || changes.collectionsChanged
   if (replaceVariables) addVariableUsers(graph, changes, add)
   const orderKeys = siblingPositions(graph, records)
@@ -306,7 +307,28 @@ function editedComponents(
     const guid = component ? archived.byNode.get(component.id) : undefined
     if (guid) components.add(guid)
   }
+  // A main component deleted since it loaded: pages not loaded yet may hold instances of it, and
+  // loading them builds it again on the internal page, as Figma keeps it for them.
+  for (const [sourceId, layerId] of readerCheckpoint(graph)?.componentIds ?? []) {
+    if (!graph.nodes.has(layerId)) components.add(sourceId)
+  }
   return [...components]
+}
+
+/**
+ * Main components kept on the internal page for their instances, and that page when the archive
+ * lacks it. A page load builds one there as the file's own state, which no edit records.
+ */
+function addKeptComponents(
+  graph: SceneGraph,
+  archived: ArchiveRecords,
+  add: (id: string) => unknown
+): void {
+  const internal = graph.getPages(true).find((page) => page.internalOnly)
+  if (!internal) return
+  const kept = graph.getChildren(internal.id).filter((child) => child.deletedFrom.length > 0)
+  if (kept.length > 0 && !archived.byNode.has(internal.id)) add(internal.id)
+  for (const child of kept) add(child.id)
 }
 
 /**

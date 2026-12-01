@@ -7,7 +7,7 @@ import {
   getAxisAlignedBoundsInParent,
   getNodeLocalMatrix
 } from '@open-pencil/scene-graph/coordinate'
-import { cycleSafeParent } from '@open-pencil/scene-graph/instances'
+import { cycleSafeParent, keepUsedMainComponents } from '@open-pencil/scene-graph/instances'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
@@ -412,9 +412,17 @@ export function createClipboardActions(ctx: EditorContext) {
     for (const entry of entries) entry.subtree = snapshotSubtree(ctx.graph, entry.id)
 
     const relayoutParents = () => ctx.runLayoutForParents(entries.map((entry) => entry.parentId))
+    const remove = () => {
+      // A main component that instances elsewhere still use moves to the internal page instead.
+      const kept = keepUsedMainComponents(
+        ctx.graph,
+        entries.map((entry) => entry.id)
+      )
+      for (const { id } of entries) if (!kept.has(id)) ctx.graph.deleteNode(id)
+    }
 
     const prevSelection = new Set(ctx.state.selectedIds)
-    for (const { id } of entries) ctx.graph.deleteNode(id)
+    remove()
     relayoutParents()
     const selectionAfter =
       nextSelection ?? new Set([...prevSelection].filter((id) => ctx.graph.getNode(id)))
@@ -422,7 +430,7 @@ export function createClipboardActions(ctx: EditorContext) {
     ctx.undo.push({
       label: 'Delete',
       forward: () => {
-        for (const { id } of entries) ctx.graph.deleteNode(id)
+        remove()
         relayoutParents()
         ctx.setSelectedIds(new Set(selectionAfter))
       },

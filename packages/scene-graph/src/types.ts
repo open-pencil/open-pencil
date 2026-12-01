@@ -1028,6 +1028,12 @@ export interface SceneNode {
   pluginRelaunchData: PluginRelaunchDataEntry[]
 
   internalOnly: boolean
+  /**
+   * Where a main component sat before it was deleted while instances still used it: the page and
+   * layers above it, outermost first, as Figma's "Restore main component" reads them. Such a
+   * component waits on the internal page; any other layer has none.
+   */
+  deletedFrom: string[]
 
   flipX: boolean
   flipY: boolean

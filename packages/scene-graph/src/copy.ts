@@ -357,6 +357,8 @@ export function cloneNodeProps(
     pluginData: copySpread(src.pluginData),
     pluginRelaunchData: copySpread(src.pluginRelaunchData),
     exportSettings: copySpread(src.exportSettings),
+    // A copy is a live layer, even of a main component kept for its instances.
+    deletedFrom: [],
     // Generated instance descendants have no status of their own.
     status: componentId === null ? src.status : null,
     componentPropertyValues: { ...src.componentPropertyValues },

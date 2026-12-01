@@ -782,6 +782,11 @@ function withFiniteNumbers(nc: NodeChange): NodeChange {
   return omitBy(nc, dropped)
 }
 
+/** Where a main component kept for its instances sat, as layer IDs. */
+function deletedFrom(nc: NodeChange): string[] {
+  return (nc.ancestorPathBeforeDeletion ?? []).map(guidToString)
+}
+
 /** A node change as scene node properties, with the kind of node it makes. */
 export type NodeChangeProps = Partial<SceneNode> & { nodeType: NodeType | 'DOCUMENT' | 'VARIABLE' }
 
@@ -806,6 +811,7 @@ export function nodeChangeToProps(
     visible: nc.visible ?? true,
     locked: nc.locked ?? false,
     internalOnly: nc.internalOnly === true || sharedStyleType(nc.styleType) !== null,
+    deletedFrom: deletedFrom(nc),
     blendMode: (nc.blendMode as Fill['blendMode']) ?? 'PASS_THROUGH',
     booleanOperation: mapBooleanOperation(nc),
     fills: convertFills(nc.fillPaints),

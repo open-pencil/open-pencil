@@ -2,6 +2,7 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { generateId, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
+import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 import { remapStyleRunReferences } from '@open-pencil/scene-graph/text'
 
 import {
@@ -100,6 +101,27 @@ export interface AssemblyState {
   definitionTypes?: Map<string, string>
   /** A variant's copies of its set's properties, read from its record by GUID. */
   propertyCopies: (sourceId: string) => PropertyCopies
+}
+
+/**
+ * Forgets components the user deleted since a load built them, as a resumed session never
+ * restores them, so a page whose instances need one builds it again.
+ */
+function forgetDeletedComponents({ graph, components }: AssemblyState): void {
+  for (const [sourceId, component] of components) {
+    if (!graph.getNode(component.materialized.root.id)) components.delete(sourceId)
+  }
+}
+
+/** The page and layers above a layer and the layer itself, outermost first. */
+function layerPath(graph: SceneGraph, layerId: string): string[] {
+  const path = [layerId]
+  let parent = graph.getNode(layerId)?.parentId
+  while (parent && parent !== graph.rootId) {
+    path.unshift(parent)
+    parent = graph.getNode(parent)?.parentId
+  }
+  return path
 }
 
 /** Definition types already in the graph; only needed once, or after a resume. */
@@ -225,6 +247,8 @@ export interface PageLoad {
   /** The graph may hold edits made since the file loaded, which new instances must take. */
   edited: boolean
   onProgress?: () => void
+  /** Pages earlier loads read, where a main component deleted since is not built again. */
+  loadedPageIds?: ReadonlySet<string>
 }
 
 /** Materialize what a reader selected into a new graph, or into `previous` for a page load. */
@@ -244,6 +268,7 @@ export function materializeReader(
   const readOptions = load.onProgress ? { ...options, onProgress: load.onProgress } : options
   const pages = reader.pages.map((page) => reader.readPage(page.id, readOptions))
   const state = previous ?? createAssemblyState(reader, options)
+  forgetDeletedComponents(state)
   const plan = reader.planComponents(pages, readOptions, (id) => state.components.has(id))
   return state.graph.applyImportedStateDuring(
     () => materializeReaderInto(pages, plan, blobs, state, load),
@@ -272,7 +297,7 @@ function materializeReaderInto(
   plan: ComponentConstruction[],
   blobs: Uint8Array[],
   state: AssemblyState,
-  { edited, onProgress }: PageLoad
+  { edited, onProgress, loadedPageIds }: PageLoad
 ): AssemblyState {
   const { graph, sources, components, savedSizeNodes, componentIds } = state
   const existingNodeIds = new Set(graph.nodes.keys())
@@ -341,7 +366,16 @@ function materializeReaderInto(
   }
   const buildComponent = (item: ComponentConstruction): void => {
     if (edited) reconcileOccurrenceStructure(item.occurrence, graph, components)
-    const parentId = sources.get(item.parentSourceId)
+    // A main component deleted from a loaded page, which instances this load places still use,
+    // is built on the internal page, where Figma keeps one for its instances. One whose page has
+    // not loaded yet goes back in its place, as any missing layer does.
+    const deletedLayer = componentIds.get(item.sourceId)
+    const deleted =
+      deletedLayer !== undefined &&
+      !graph.getNode(deletedLayer) &&
+      loadedPageIds?.has(item.pageSourceId) === true
+    const formerParentId = sources.get(item.parentSourceId)
+    const parentId = deleted ? internalCanvas(graph).id : formerParentId
     if (!parentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
     /** Definitions an earlier step built inside this one: they keep the layers they have. */
@@ -364,6 +398,7 @@ function materializeReaderInto(
       recordId
     })
     rememberDerivedSizes(built.nodes)
+    if (deleted && formerParentId) built.root.deletedFrom = layerPath(graph, formerParentId)
     if (edited) {
       reconcileLiveComponentEdits(graph, built)
       for (const id of definitionInstances(item.occurrence, built.nodes)) resync.add(id)

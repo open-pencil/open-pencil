@@ -1,7 +1,11 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { attachedConnectors } from '@open-pencil/scene-graph/connectors'
 import type { GroupFitOptions } from '@open-pencil/scene-graph/group-bounds'
-import { createsComponentCycle, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  createsComponentCycle,
+  keepUsedMainComponents,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import type { SkiaRenderer } from '#core/canvas'
@@ -328,7 +332,9 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     const parentId = this.#raw().parentId
     // Connectors go with a layer they attach to, as Figma removes them.
     const attached = attachedConnectors(this.#graph, [this[INTERNAL_ID]])
-    this.#graph.deleteNode(this[INTERNAL_ID])
+    // As in Figma, a main component that instances elsewhere still use moves to the internal page.
+    const kept = keepUsedMainComponents(this.#graph, [this[INTERNAL_ID]])
+    if (!kept.has(this[INTERNAL_ID])) this.#graph.deleteNode(this[INTERNAL_ID])
     for (const connector of attached) this.#graph.deleteNode(connector.id)
     fitGroupsAround(this.#graph, parentId, this[INTERNAL_API].groupFitOptions)
   }
