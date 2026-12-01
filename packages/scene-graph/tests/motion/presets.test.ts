@@ -46,6 +46,13 @@ describe('Figma’s motion presets', () => {
     })
   })
 
+  test('a diagonal direction slides on both axes', () => {
+    expect(at(0, preset('position', { direction: 'bottom_right' }))['motion/translation']).toEqual({
+      type: 'VECTOR',
+      value: { x: 200, y: 200 }
+    })
+  })
+
   test('custom position moves from its start to its end offset on its axis', () => {
     const custom = preset('position', { type: 'custom', axis: 'x', startX: -100, endX: 50 })
     expect(at(0, custom)['motion/translation']).toEqual({

@@ -105,16 +105,15 @@ function span(
 const float = (value: number): KeyframeValue => ({ type: 'FLOAT', value })
 const vector = (x: number, y: number): KeyframeValue => ({ type: 'VECTOR', value: { x, y } })
 
-/** The way each of the position preset's directions moves a layer from its place. */
-const DIRECTIONS: Record<string, Vector> = {
-  left: { x: -1, y: 0 },
-  right: { x: 1, y: 0 },
-  top: { x: 0, y: -1 },
-  bottom: { x: 0, y: 1 },
-  top_left: { x: -1, y: -1 },
-  top_right: { x: 1, y: -1 },
-  bottom_left: { x: -1, y: 1 },
-  bottom_right: { x: 1, y: 1 }
+/**
+ * The way a position preset's direction moves a layer from its place, by the sides it names:
+ * `left`, `top_right`, and so on; Left when it names none.
+ */
+function directionOf(name: string): Vector {
+  const toward = (back: string, forward: string) =>
+    Number(name.includes(forward)) - Number(name.includes(back))
+  const way = { x: toward('left', 'right'), y: toward('top', 'bottom') }
+  return way.x === 0 && way.y === 0 ? { x: -1, y: 0 } : way
 }
 
 function positionTracks(preset: MotionPreset): Record<string, KeyframeTrack> {
@@ -131,7 +130,7 @@ function positionTracks(preset: MotionPreset): Record<string, KeyframeTrack> {
     )
     return { 'motion/translation': span(preset, 'OFFSET', start, end) }
   }
-  const way = DIRECTIONS[textOf(preset, 'direction')] ?? DIRECTIONS.left
+  const way = directionOf(textOf(preset, 'direction'))
   const distance = numberOf(preset, 'distance')
   const away = vector(way.x * distance, way.y * distance)
   const home = vector(0, 0)
