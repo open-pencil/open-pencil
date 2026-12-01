@@ -104,7 +104,7 @@ export function variableModeChoices(
     (collection) =>
       collection.modes.length > 1 &&
       offered(collection) &&
-      (bound(collection.id) || !isUnusedLibraryCopy(collection, targets))
+      (!isUnusedLibraryCopy(collection, targets) || bound(collection.id))
   )
   const labels = collectionLabels(
     graph,
