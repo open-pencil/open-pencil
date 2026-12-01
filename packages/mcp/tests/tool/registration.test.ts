@@ -77,7 +77,9 @@ async function server(
           const { args } = body as { args: { name: string; args: Record<string, unknown> } }
           sent.push(args.args)
           const answer = results[args.name]
-          const result = typeof answer === 'function' ? (answer as AppAnswer)(args.args) : answer
+          // The app awaits a tool before it answers, async ones such as get_jsx included.
+          const result =
+            typeof answer === 'function' ? await (answer as AppAnswer)(args.args) : answer
           return { ok: true, result }
         }
       })

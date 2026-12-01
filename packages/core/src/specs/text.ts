@@ -9,7 +9,7 @@ import { SPEC_CODE_FONT_FAMILY } from '@open-pencil/scene-graph/generated'
 import { MAX_LIST_INDENTATION, PLAIN_PARAGRAPH } from '@open-pencil/scene-graph/text'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { paragraphsText, type Paragraph, type Segment } from '#core/text/markdown'
+import { paragraphsText, splitBreaks, type Paragraph, type Segment } from '#core/text/markdown'
 
 import { childrenOf, isElement } from './parse'
 
@@ -92,18 +92,6 @@ function inline(nodes: readonly Node[], style: Style): Segment[] {
   })
 }
 
-/** Paragraphs of segments, a line break inside one starting another of the same style. */
-function lines(segments: Segment[], style: TextParagraphStyle): Paragraph[] {
-  const paragraphs: Paragraph[] = [{ segments: [], style }]
-  for (const segment of segments) {
-    for (const [index, line] of segment.text.split('\n').entries()) {
-      if (index > 0) paragraphs.push({ segments: [], style })
-      if (line) paragraphs.at(-1)?.segments.push({ text: line, style: segment.style })
-    }
-  }
-  return paragraphs
-}
-
 /**
  * A list item's paragraphs: its words as one bullet, any later paragraph under it, and its nested
  * lists a level deeper. An item with no words before a nested list is a bullet of its own.
@@ -114,7 +102,7 @@ function itemParagraphs(item: ElementNode, bullet: TextParagraphStyle, depth: nu
   const flush = () => {
     if (words.length === 0 && paragraphs.length > 0) return
     const style = paragraphs.length === 0 ? bullet : PLAIN_PARAGRAPH
-    appendAll(paragraphs, lines(inline(words, {}), style))
+    appendAll(paragraphs, splitBreaks(inline(words, {}), style))
     words = []
   }
   for (const child of childrenOf(item)) {
@@ -148,7 +136,7 @@ function blocks(node: ElementNode, depth = 0): Paragraph[] {
   // A quote of several paragraphs holds them as elements; a short one holds its words.
   if (children.some((child) => isElement(child) && BLOCK_TAGS.has(child[0])))
     return children.filter(isElement).flatMap((child) => blocks(child, depth))
-  return lines(inline(children, {}), PLAIN_PARAGRAPH)
+  return splitBreaks(inline(children, {}), PLAIN_PARAGRAPH)
 }
 
 /** The style a run keeps: what differs from the text's own. */

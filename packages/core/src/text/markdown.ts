@@ -175,7 +175,7 @@ function linked(style: Style, url: string): Style {
 }
 
 /** Paragraphs of segments, a hard break inside one starting another of the same style. */
-function splitBreaks(segments: Segment[], style: TextParagraphStyle): Paragraph[] {
+export function splitBreaks(segments: Segment[], style: TextParagraphStyle): Paragraph[] {
   const paragraphs: Paragraph[] = [{ segments: [], style }]
   for (const segment of segments) {
     const lines = segment.text.split('\n')
