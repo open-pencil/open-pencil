@@ -3,7 +3,7 @@ import * as v from 'valibot'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { TRANSFORM_FIELDS as NODE_TRANSFORM_FIELDS } from '@open-pencil/scene-graph/fields'
-import { visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
+import { computeAccurateBounds, visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
 import { findInstanceAncestor, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { recapturedAspectRatio } from '@open-pencil/scene-graph/layout'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
@@ -17,6 +17,7 @@ import {
 } from '@open-pencil/scene-graph/resize'
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
+import { renameChanges } from '@open-pencil/scene-graph/text'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import {
@@ -46,7 +47,6 @@ import { syncVariantName } from '#core/figma-api/variants'
 import { figmaRotation } from '#core/geometry/figma'
 import { absoluteRenderBounds } from '#core/geometry/render-bounds'
 import { restoredHuggedSize } from '#core/layout/apply'
-import { computeAccurateBounds } from '#core/vector/curve-math'
 
 const TRANSFORM_FIELDS: ReadonlySet<string> = new Set(NODE_TRANSFORM_FIELDS)
 
@@ -126,7 +126,9 @@ export function installBasicNodeProxyAccessors(
         return raw(this, internals).name
       },
       set(this: ProxyThis, value: unknown) {
-        updateNode(this, internals, { name: parseFigma(v.string(), value, 'set_name', 'name') })
+        const name = parseFigma(v.string(), value, 'set_name', 'name')
+        // Naming a text layer stops its name following its text, as Figma's setter does.
+        updateNode(this, internals, renameChanges(raw(this, internals), name))
         // A variant's name holds its values, which the set's value lists follow.
         syncVariantName(graphOf(this), raw(this, internals))
       }

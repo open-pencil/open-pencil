@@ -8,8 +8,10 @@ import type {
   SerializedComponentLibraryRevision
 } from '@open-pencil/core/library'
 import {
+  assertPublishesOnLatest,
   createLibraryRevision,
   deserializeLibraryRevision,
+  librarySummary,
   serializeLibraryRevision
 } from '@open-pencil/core/library'
 
@@ -97,16 +99,7 @@ export class LocalLibraryCatalog implements LibraryCatalog {
       revision: serializeLibraryRevision(revision)
     })
     if (updateLatest) {
-      await transaction.objectStore('latest').put(
-        {
-          libraryId: manifest.libraryId,
-          name: manifest.name,
-          latestRevisionId: manifest.revisionId,
-          publishedAt: manifest.publishedAt,
-          assetCount: manifest.assets.length
-        },
-        manifest.libraryId
-      )
+      await transaction.objectStore('latest').put(librarySummary(manifest), manifest.libraryId)
     }
     await transaction.done
   }
@@ -117,9 +110,11 @@ export class LocalLibraryCatalog implements LibraryCatalog {
     const database = await this.#database.open()
     const transaction = database.transaction(['latest', 'revisions'], 'readwrite')
     const latest = await transaction.objectStore('latest').get(input.libraryId)
-    if ((input.previousRevisionId ?? null) !== (latest?.latestRevisionId ?? null)) {
+    try {
+      assertPublishesOnLatest(input.previousRevisionId, latest?.latestRevisionId)
+    } catch (error) {
       transaction.abort()
-      throw new Error('Library revision conflict: latest revision has changed')
+      throw error
     }
     const manifest = revision.manifest
     await transaction.objectStore('revisions').put({
@@ -127,16 +122,7 @@ export class LocalLibraryCatalog implements LibraryCatalog {
       revisionId: manifest.revisionId,
       revision: serializedRevision
     })
-    await transaction.objectStore('latest').put(
-      {
-        libraryId: manifest.libraryId,
-        name: manifest.name,
-        latestRevisionId: manifest.revisionId,
-        publishedAt: manifest.publishedAt,
-        assetCount: manifest.assets.length
-      },
-      manifest.libraryId
-    )
+    await transaction.objectStore('latest').put(librarySummary(manifest), manifest.libraryId)
     await transaction.done
     return revision
   }

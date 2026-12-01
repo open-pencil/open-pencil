@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use serde_with::SerializeDisplay;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Runtime, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::sync::oneshot;
@@ -21,6 +22,29 @@ const POLL_INTERVAL: Duration = Duration::from_millis(200);
 const QUIET_PERIOD: Duration = Duration::from_millis(1000);
 /// How long one script may take to answer before the page counts as unresponsive.
 const SCRIPT_LIMIT: Duration = Duration::from_secs(10);
+
+/// Why a page could not be rendered, as the editor shows it.
+#[derive(Debug, thiserror::Error, SerializeDisplay)]
+pub enum RenderError {
+    #[error("Not a web address: {0}")]
+    NotAnAddress(#[from] url::ParseError),
+    #[error("Only web pages can be rendered")]
+    NotWeb,
+    #[error("The render was cancelled")]
+    Cancelled,
+    #[error("Could not open the page: {0}")]
+    Opening(tauri::Error),
+    #[error("Could not open the page")]
+    NoWindow,
+    #[error(transparent)]
+    Script(#[from] tauri::Error),
+    #[error("The page stopped answering")]
+    Unanswered,
+    #[error("The page closed")]
+    Closed,
+    #[error("The page answered unreadably: {0}")]
+    Unreadable(#[from] serde_json::Error),
+}
 
 static NEXT_RENDER: AtomicU64 = AtomicU64::new(0);
 
@@ -55,27 +79,35 @@ fn is_web(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
 }
 
+/// The address a render opens: a web page's, never a file or another app's scheme.
+fn web_address(url: &str) -> Result<Url, RenderError> {
+    let url = Url::parse(url)?;
+    if is_web(&url) {
+        Ok(url)
+    } else {
+        Err(RenderError::NotWeb)
+    }
+}
+
 /// Runs `script` in the page and parses what it returns, or fails when it does not answer within
 /// `limit`.
 async fn evaluate<R: Runtime>(
     window: &WebviewWindow<R>,
     script: &str,
     limit: Duration,
-) -> Result<serde_json::Value, String> {
+) -> Result<serde_json::Value, RenderError> {
     let (sender, receiver) = oneshot::channel::<String>();
     let sender = Mutex::new(Some(sender));
-    window
-        .eval_with_callback(script, move |result| {
-            if let Some(sender) = sender.lock().ok().and_then(|mut slot| slot.take()) {
-                let _ = sender.send(result);
-            }
-        })
-        .map_err(|e| e.to_string())?;
+    window.eval_with_callback(script, move |result| {
+        if let Some(sender) = sender.lock().ok().and_then(|mut slot| slot.take()) {
+            let _ = sender.send(result);
+        }
+    })?;
     let answer = tokio::time::timeout(limit, receiver)
         .await
-        .map_err(|_| "The page stopped answering".to_owned())?
-        .map_err(|_| "The page closed".to_owned())?;
-    serde_json::from_str(&answer).map_err(|e| format!("The page answered unreadably: {e}"))
+        .map_err(|_| RenderError::Unanswered)?
+        .map_err(|_| RenderError::Closed)?;
+    Ok(serde_json::from_str(&answer)?)
 }
 
 /// Waits until the page has loaded, its fonts with it, and has gone `QUIET_PERIOD` without a change
@@ -113,7 +145,7 @@ async fn render<R: Runtime>(
     window: &WebviewWindow<R>,
     loaded: oneshot::Receiver<()>,
     request: &RenderRequest,
-) -> Result<serde_json::Value, String> {
+) -> Result<serde_json::Value, RenderError> {
     let deadline = Instant::now() + RENDER_LIMIT;
     // A page that never finishes loading is still read once the limit passes.
     let _ = tokio::time::timeout(RENDER_LIMIT, loaded).await;
@@ -174,11 +206,8 @@ fn build_render_window(app: &AppHandle) -> tauri::Result<RenderWindow> {
 pub async fn render_web_page(
     app: AppHandle,
     request: RenderRequest,
-) -> Result<serde_json::Value, String> {
-    let url = Url::parse(&request.url).map_err(|e| format!("Not a web address: {e}"))?;
-    if !is_web(&url) {
-        return Err("Only web pages can be rendered".to_owned());
-    }
+) -> Result<serde_json::Value, RenderError> {
+    let url = web_address(&request.url)?;
     // Registered before the render waits its turn, so a cancel that arrives meanwhile is not lost.
     let (cancel_sender, cancelled) = oneshot::channel::<()>();
     if let Ok(mut renders) = RENDERS.lock() {
@@ -186,7 +215,7 @@ pub async fn render_web_page(
     }
     let result = tokio::select! {
         result = render_in_window(&app, url, &request) => result,
-        _ = cancelled => Err("The render was cancelled".to_owned()),
+        _ = cancelled => Err(RenderError::Cancelled),
     };
     forget_render(&request.id);
     // A render cancelled while its page ran leaves the page; the next one, or this, blanks it.
@@ -212,14 +241,13 @@ async fn render_in_window(
     app: &AppHandle,
     url: Url,
     request: &RenderRequest,
-) -> Result<serde_json::Value, String> {
+) -> Result<serde_json::Value, RenderError> {
     let mut slot = RENDER_WINDOW.lock().await;
     if slot.is_none() {
-        *slot =
-            Some(build_render_window(app).map_err(|e| format!("Could not open the page: {e}"))?);
+        *slot = Some(build_render_window(app).map_err(RenderError::Opening)?);
     }
     let Some(render_window) = slot.as_ref() else {
-        return Err("Could not open the page".to_owned());
+        return Err(RenderError::NoWindow);
     };
     let (loaded_sender, loaded) = oneshot::channel::<()>();
     let opened = (|| {
@@ -235,7 +263,7 @@ async fn render_in_window(
     if let Err(error) = opened {
         // A window that no longer answers is made again for the next render.
         discard(&mut slot);
-        return Err(format!("Could not open the page: {error}"));
+        return Err(RenderError::Opening(error));
     }
     let result = render(&render_window.window, loaded, request).await;
     if blank(&render_window.window).is_err() {
@@ -278,10 +306,19 @@ mod tests {
 
     #[test]
     fn renders_only_web_addresses() {
-        assert!(is_web(&Url::parse("https://example.com/").unwrap()));
-        assert!(is_web(&Url::parse("http://localhost:3000/app").unwrap()));
-        assert!(!is_web(&Url::parse("file:///etc/passwd").unwrap()));
-        assert!(!is_web(&Url::parse("tauri://localhost/").unwrap()));
-        assert!(!is_web(&Url::parse("javascript:alert(1)").unwrap()));
+        for page in ["https://example.com/", "http://localhost:3000/app"] {
+            assert_eq!(web_address(page).unwrap().as_str(), page);
+        }
+        for other in [
+            "file:///etc/passwd",
+            "tauri://localhost/",
+            "javascript:alert(1)",
+        ] {
+            assert!(matches!(web_address(other), Err(RenderError::NotWeb)));
+        }
+        assert!(matches!(
+            web_address("not an address"),
+            Err(RenderError::NotAnAddress(_))
+        ));
     }
 }

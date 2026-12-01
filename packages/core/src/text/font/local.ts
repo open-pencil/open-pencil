@@ -1,21 +1,20 @@
 import { compact, differenceWith, groupBy, uniqBy } from 'es-toolkit'
 import { createNanoEvents } from 'nanoevents'
 
-import {
-  namesWeight,
-  namesWidth,
-  normalizeFontFamily,
-  parseFontStyle,
-  styleSpelling
-} from '@open-pencil/scene-graph/font-style'
+import { normalizeFontFamily, styleSpelling } from '@open-pencil/scene-graph/font-style'
 
 import { IS_BROWSER } from '#core/constants'
 import type { FamilyFace } from '#core/text/font/faces'
+import {
+  describeInstalledFace,
+  installedFaceRank,
+  installedFaceStyles,
+  type InstalledFaceTraits
+} from '#core/text/font/installed/faces'
 import { SharedReads } from '#core/text/font/reads'
 import type { FontInfo, LocalFontAccessState } from '#core/text/font/sources'
 import { listedLocalFont } from '#core/text/font/style'
 import {
-  fontAxes,
   fontFaceName,
   namedInstances,
   statNamer,
@@ -192,29 +191,10 @@ function listedInstance(data: ArrayBuffer, style: string): NamedInstance | undef
     : undefined
 }
 
-/** The faces a font file names, by its own names: a variable font's instances, else its style. */
-function ownFaces(data: ArrayBuffer, style: string): FamilyFace[] {
-  const italic = parseFontStyle(style).italic
-  const instances = namedInstances(data)
-  if (instances.length === 0) return [{ ...parseFontStyle(style), style }]
-  return instances.map((instance) => {
-    const parsed = parseFontStyle(instance.name)
-    return {
-      style: instance.name,
-      weight: instance.variations.find(({ axis }) => axis === 'wght')?.value ?? parsed.weight,
-      italic: italic || parsed.italic
-    }
-  })
-}
-
-/** The names a face's font gives itself, read from its name and fvar tables. */
-interface FaceNames {
-  family: string
-  style: string
-  /** A variable font's named instances, each spelled as `styleSpelling` spells it. */
-  instances: string[]
-  /** The range of a variable font's weight axis, if it has one. */
-  weights: { min: number; max: number } | null
+/** The faces a font file names, by its own names, as every host lists installed faces. */
+function ownFaces(data: ArrayBuffer): FamilyFace[] {
+  const traits = describeInstalledFace(data)
+  return traits ? installedFaceStyles(traits) : []
 }
 
 /**
@@ -226,7 +206,7 @@ interface FaceNames {
  * Each listed face's names are read once.
  */
 export class OwnFaceNames {
-  private readonly names = new Map<string, FaceNames | null>()
+  private readonly names = new Map<string, InstalledFaceTraits | null>()
   private readonly ownFaces = new Map<string, OwnFace>()
   private readonly ownFamilies = new Map<string, { family: string; faces: FamilyFace[] }>()
   private readonly events = createNanoEvents<{ change: () => void }>()
@@ -328,7 +308,7 @@ export class OwnFaceNames {
       faces: []
     }
     const added = differenceWith(
-      ownFaces(data, own.style),
+      ownFaces(data),
       known.faces,
       (candidate, face) =>
         styleSpelling(candidate.style) === styleSpelling(face.style) &&
@@ -376,39 +356,51 @@ export class OwnFaceNames {
     return this.events.on('change', listener)
   }
 
+  /**
+   * The face of the family closest to `style` by `installedFaceRank`, as every host picks one:
+   * the faces are read one at a time, and the first named so ends the search. A face that cannot
+   * be read is passed over; the error of the first is thrown only when no face was found.
+   */
   async find(fonts: FontData[], family: string, style: string): Promise<ArrayBuffer | null> {
     const generation = this.learned
+    let closest: { font: FontData; data: ArrayBuffer; rank: number } | null = null
+    let unread: { error: unknown } | null = null
     for (const font of candidatesFor(fonts, family, style)) {
       const known = this.names.get(font.postscriptName)
-      if (known === null || (known && !namesFace(known, font, family, style))) continue
-      const data = await fontBytes(font)
-      const names =
-        known ?? (generation === this.learned ? this.remember(font, data) : faceNames(data))
-      if (names && namesFace(names, font, family, style)) {
-        await this.learnFamily(fonts, font, data, { family, style, listed: false }, generation)
-        return data
+      if (known === null) continue
+      if (known) {
+        const rank = faceRank(known, font, family, style)
+        if (rank === null || (closest && rank >= closest.rank)) continue
       }
+      let data: ArrayBuffer
+      try {
+        data = await fontBytes(font)
+      } catch (error) {
+        unread ??= { error }
+        continue
+      }
+      const names =
+        known ??
+        (generation === this.learned ? this.remember(font, data) : describeInstalledFace(data))
+      const rank = names && faceRank(names, font, family, style)
+      if (rank === null || (closest && rank >= closest.rank)) continue
+      closest = { font, data, rank }
+      if (rank === 0) break
     }
-    return null
+    if (!closest) {
+      if (unread) throw unread.error
+      return null
+    }
+    const request = { family, style, listed: false }
+    await this.learnFamily(fonts, closest.font, closest.data, request, generation)
+    return closest.data
   }
 
-  private remember(font: FontData, data: ArrayBuffer): FaceNames | null {
-    const names = faceNames(data)
+  private remember(font: FontData, data: ArrayBuffer): InstalledFaceTraits | null {
+    const names = describeInstalledFace(data)
     this.names.set(font.postscriptName, names)
     return names
   }
-}
-
-function faceNames(data: ArrayBuffer): FaceNames | null {
-  const own = fontFaceName(data)
-  const weight = fontAxes(data)?.find((axis) => axis.tag === 'wght')
-  return (
-    own && {
-      ...own,
-      instances: namedInstances(data).map((instance) => styleSpelling(instance.name)),
-      weights: weight ? { min: weight.min, max: weight.max } : null
-    }
-  )
 }
 
 /**
@@ -432,21 +424,16 @@ function nameWords(name: string): string {
 }
 
 /**
- * Whether the face is `style` of the family: listed under the family, or its font names itself
- * that family; and its font names the face so, by its own style or a named instance, or, for a
- * style that only names a weight, draws that weight in that slant.
+ * How closely the face is `style` of the family (`installedFaceRank`), when it is listed under
+ * the family or its font names itself that family; `null` when it is not.
  */
-function namesFace(names: FaceNames, font: FontData, family: string, style: string): boolean {
+function faceRank(
+  names: InstalledFaceTraits,
+  font: FontData,
+  family: string,
+  style: string
+): number | null {
   const wanted = styleSpelling(family)
-  if (styleSpelling(font.family) !== wanted && styleSpelling(names.family) !== wanted) return false
-  const spelled = styleSpelling(style)
-  if (styleSpelling(names.style) === spelled || names.instances.includes(spelled)) return true
-  if (!namesWeight(style)) return false
-  const requested = parseFontStyle(style)
-  const own = parseFontStyle(names.style)
-  if (own.italic !== requested.italic) return false
-  if (names.weights) {
-    return requested.weight >= names.weights.min && requested.weight <= names.weights.max
-  }
-  return own.weight === requested.weight && !namesWidth(names.style)
+  if (styleSpelling(font.family) !== wanted && styleSpelling(names.family) !== wanted) return null
+  return installedFaceRank(names, style)
 }

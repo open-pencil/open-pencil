@@ -1,3 +1,5 @@
+import * as v from 'valibot'
+
 import type {
   BlendMode,
   Fill,
@@ -13,6 +15,13 @@ import {
   ellipticalGradientTransform,
   linearGradientTransformFromAxes
 } from '@open-pencil/scene-graph/gradient'
+import {
+  createMeshPaint,
+  meshGradientSchema,
+  type MeshPoint,
+  type MeshSide
+} from '@open-pencil/scene-graph/mesh'
+import { OPEN_PENCIL_PLUGIN_DATA, pluginDataEntry } from '@open-pencil/scene-graph/plugin-data'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { imagePaint, type PenImages } from './images'
@@ -20,12 +29,14 @@ import type {
   PenGradientPaint,
   PenImagePaint,
   PenLegacyStroke,
+  PenMeshGradientPaint,
   PenNode,
   PenOverride,
   PenPaint,
   PenPaints,
   PenSides
 } from './schema'
+import { meshGradientPaintSchema } from './schema'
 import {
   bindIfVar,
   resolveBoolean,
@@ -109,6 +120,54 @@ function gradientStops(paint: PenGradientPaint, ctx: VarContext): GradientStop[]
   }))
 }
 
+const MESH_HANDLES = {
+  left: 'leftHandle',
+  right: 'rightHandle',
+  top: 'topHandle',
+  bottom: 'bottomHandle'
+} as const satisfies Record<MeshSide, string>
+
+function meshPoint(point: NonNullable<PenMeshGradientPaint['points']>[number]): MeshPoint {
+  if (Array.isArray(point)) return { position: { x: point[0], y: point[1] } }
+  const result: MeshPoint = { position: { x: point.position[0], y: point.position[1] } }
+  for (const [side, key] of Object.entries(MESH_HANDLES) as [MeshSide, keyof typeof point][]) {
+    const handle = point[key]
+    if (Array.isArray(handle)) result[side] = { x: handle[0], y: handle[1] }
+  }
+  return result
+}
+
+/**
+ * A mesh gradient paint, kept as OpenPencil keeps one: an image paint of its still frame, with the
+ * mesh in the node's plugin data. pen.dev draws nothing for a mesh without points or colours, or
+ * whose counts do not match its grid, and neither does this. Colours bound to variables take
+ * their values, as a mesh's colours cannot be bound.
+ */
+function meshGradientPaint(
+  paint: PenMeshGradientPaint,
+  ctx: VarContext,
+  node: SceneNode | undefined
+): Fill | null {
+  // A malformed mesh, such as one with a point that is not a position, reads as another paint
+  // type; it is dropped here as pen.dev drops it.
+  if (!node || !v.is(meshGradientPaintSchema, paint) || !paint.points || !paint.colors) return null
+  const parsed = v.safeParse(meshGradientSchema, {
+    columns: paint.columns ?? 2,
+    rows: paint.rows ?? 2,
+    points: paint.points.map(meshPoint),
+    colors: paint.colors.map((color) => resolveColor(color, ctx))
+  })
+  if (!parsed.success) return null
+  const { paint: fill, mesh } = createMeshPaint(parsed.output)
+  node.pluginData = [...node.pluginData, pluginDataEntry(OPEN_PENCIL_PLUGIN_DATA.mesh, mesh)]
+  return {
+    ...fill,
+    opacity: resolveNumber(paint.opacity, ctx, 1),
+    visible: resolveBoolean(paint.enabled, ctx),
+    blendMode: mapBlendMode(paint.blendMode)
+  }
+}
+
 function convertPaint(
   paint: PenPaint,
   index: number,
@@ -154,6 +213,9 @@ function convertPaint(
       visible: resolveBoolean(source.enabled, ctx),
       blendMode: mapBlendMode(source.blendMode)
     }
+  }
+  if (paint.type === 'mesh_gradient') {
+    return meshGradientPaint(paint as PenMeshGradientPaint, ctx, node)
   }
   return null
 }

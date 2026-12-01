@@ -98,7 +98,7 @@ export function inputLayers(bound: readonly StateElement[]): InputLayers | null 
 /** What the library sets on a part it places itself, which the design's drawn place gives way to. */
 const PLACED: Partial<Record<GeneratedKind, Record<string, readonly string[]>>> = {
   slider: { range: ['left', 'right', 'width'], thumb: ['left', 'right', 'transform'] },
-  progress: { indicator: ['width'] }
+  progress: { indicator: ['left', 'right', 'width', 'transform'] }
 }
 
 /**
@@ -136,12 +136,16 @@ export function freePlacedParts(
 ): void {
   for (const [element, part] of parts) {
     const placed = PLACED[kind]?.[part]
-    if (!placed) continue
-    element.base = omit(element.base, placed)
-    element.rules = element.rules
-      .map((rule) => ({ ...rule, style: omit(rule.style, placed) }))
-      .filter((rule) => !isEmptyObject(rule.style))
+    if (placed) freeStyles(element, placed)
   }
+}
+
+/** Drops `properties` from a layer's styles in every state, and the states left with none. */
+export function freeStyles(element: StateElement, properties: readonly string[]): void {
+  element.base = omit(element.base, properties)
+  element.rules = element.rules
+    .map((rule) => ({ ...rule, style: omit(rule.style, properties) }))
+    .filter((rule) => !isEmptyObject(rule.style))
 }
 
 const PERCENT = es.parseExpression(`({ width: \`\${$share}%\` })`)

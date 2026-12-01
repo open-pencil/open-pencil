@@ -120,6 +120,35 @@ keeps on its own, and versions someone named (`document_version`, one per revisi
   freed file's row stays until the object store deletes it, so a failed delete is retried. With
   the `revision_history` entitlement off, a workspace keeps 30 days of versions, as on a free plan.
 
+### Libraries
+
+A workspace's libraries are its documents published as libraries; no table holds them apart. The
+editor builds a library revision's file, as it does for local and S3 libraries, and publishing on
+Cloud names a version of the document and records that file on it (`document_version.library_*`).
+
+- Publishing saves the document, names the version (Save to version history), uploads the file as
+  an upload of kind `library`, and commits it with `POST
+  /api/documents/:id/versions/:versionId/library`. The file counts in the workspace's storage like
+  a revision's. Only the document's editors publish.
+- A library's ID belongs to the first document of the workspace published under it until that
+  document is deleted forever, so restoring it from Trash never finds its ID taken; another is
+  refused with `library_taken`, and publishes of one ID take turns under an advisory lock. A
+  revision names the one it follows, and the server refuses it with `revision_conflict` unless
+  that is still the library's newest, or when the version already holds a revision. Since one
+  document holds an ID, a newer revision of the document's library on the workspace is its own,
+  from a publish whose answer was lost or from before a restored version: the editor adopts it
+  before the next publish. A copy of
+  a library's document holds the original's ID, so the editor publishes it under a new one.
+- `GET /api/workspaces/:id/libraries` lists each library at its newest published version; one
+  whose document is in Trash or taken down is listed `available: false`, since its ID is still
+  the document's, and the editor offers only available ones. `GET /api/workspaces/:id/libraries/:libraryId` downloads
+  its newest revision or the one `revisionId` names, for anyone in the workspace.
+- Pruning a workspace's history to 30 days keeps every version a library was published at, since
+  files that use the library still name them. Deleting the document frees their files with the
+  rest of its own, and storage reconciliation counts them.
+- In the editor, **Workspace** in Manage libraries follows the open document's workspace; a
+  document not on Cloud reads this browser's libraries while the choice stays for the next one.
+
 ### Comments
 
 A Cloud document's comments live on the server (`comment_thread`, `comment`), not in its file: a
@@ -257,14 +286,22 @@ document and collaboration epoch, so a newcomer gets the document even when nobo
 It holds the document encoded, as V2 updates it merges and diffs, never as a `Y.Doc`: a document's
 structures take about ten times its encoded size in memory, which a room of a few megabytes would
 not have on Cloudflare. Encoded updates keep the content of what the document deleted, so once a
-room has grown by a quarter, at least 1 MiB, since it was last compacted, or is three quarters
-full, the relay asks the editor longest in it for its whole copy, with the sync request every peer
-already answers. An editor's copy has what it deleted collected; the relay adds whatever it holds
-that the copy lacks, deletions included, and takes the result when it is smaller.
+room that deleted something has grown by a quarter, at least 1 MiB, since it was last compacted,
+or by half the room it had left below its limit, the relay asks the editor longest in it for its
+whole copy, with the sync request every peer already answers. An editor's copy has what it deleted
+collected; the relay adds whatever it holds that the copy lacks, deletions included, and takes the
+result when it is smaller. Each ask costs a few passes over the whole room, about a second of CPU
+for a 30 MB room, so a room that only grows, as an import does, is never asked.
 A save logs what changed since the last one in PostgreSQL as a single update, a few bytes for a
-typical edit, rather than rewriting the room. Once the log reaches 500 updates, or both 4 MiB and a
-quarter of the snapshot, or a compaction shrank the room, a fresh snapshot replaces it; a closing
-room writes one only when at least a quarter of its snapshot changed. Rooms are saved as V1
+typical edit, rather than rewriting the room. Once the log reaches 500 updates, or its bytes with
+the save at hand reach both 4 MiB and a quarter of the snapshot, or a compaction shrank the room, a fresh
+snapshot replaces it, so an editor's whole document arriving in one save becomes the snapshot rather
+than a log row every load reads again; a closing room writes one only when at least a quarter of
+its snapshot changed. On Cloudflare, the relay marks each room load in its object's storage
+before reading the room and clears the mark once it handled a message or a save on the loaded
+room. An object reset mid-load, as one out of memory is, keeps the mark, and a room whose last two
+loads left theirs is refused with a final close, so a room the relay cannot open is not read again
+for every reconnect. A read that fails while the relay goes on takes its own mark back. Marks lapse an hour after the room's latest load began, so one a failing store left behind refuses a healthy room for an hour at most. Rooms are saved as V1
 updates, as they always were. Snapshots are files in the object store beside the
 documents' revisions, which a room's row names, so the database holds only the updates since the
 last one. A compaction records its file before writing it and points the room at it last, so a
@@ -307,6 +344,51 @@ The relay enforces what the ticket allows: a viewer's document updates and sync 
 it, and presence updates are rewritten so others see the ticket's name and a `cloud` field with the
 verified identity and permission. A peer cannot claim presence clients another peer owns. Voice is
 not carried over the relay yet; the transport reports no media.
+
+### Apps' design tools
+
+The MCP endpoint at `/mcp` serves where `[oauth]` is on. It is stateless and holds no rights of its own: it
+answers a request without a valid token with a challenge naming its own protected resource
+metadata, and turns each tool call into a request to the document API with the caller's token, so
+every scope, workspace, and rate limit applies there unchanged. Its document tools are plain API
+calls. Its design tools are Core's, listed from `server/mcp/design-tools.json`, which the
+package's build writes from Core's tools before bundling, since the server holds no Core. The
+list keeps each tool's document kinds: unlike the local server, which lists the slide tools only
+while a deck is open, a stateless endpoint cannot tell clients their list changed, so it lists every
+tool and answers `422 wrong_document_kind` before any editor sees a call on another kind.
+
+The server has no editor to run them in, so `POST /api/documents/:id/tools/{read,write}` hands each
+call to the document's relay (`callDocumentTool`). The room's `agent-tools` channel carries the
+local MCP server's own messages (`@open-pencil/collab/automation`): a signed-in editor tab registers
+to run requests each time it joins; the relay hands the newest such tab of the person whose token
+made the call a `tool` request, as a local MCP server does, waits for that tab's response alone,
+and cancels the request after 30 seconds. The tab runs it as it runs the local server's, on the
+room's own document, showing the app as an agent and making the edit the person's own; it refuses
+any other command. With nobody's tab open the call answers `409 editor_not_open`, and the
+tool gives the model the document's link to pass on. Running tools on a graph the server decodes
+itself, without an open editor, is a later step.
+
+Where `deployment.agent_pairing` is on, a tab of the server's editor can pair with a coding agent
+without an account. The tab makes an `opg_` token, connects to `/api/agent-pairing/relay` with its
+SHA-256 as `?pairing=` and presents the token in its first frame; `createAgentPairingHub` holds
+the tab's socket and nothing else, and `/mcp` turns a call with that token into the request a
+local MCP server sends the app, to the tab that registered last: a `tool` request, or one of the
+document commands in `AGENT_PAIRING_COMMANDS`. The tab runs it through the app's own request
+handler, as it runs the local server's, and refuses files, settings, and code. A call with no tab to take it
+waits up to ten seconds for one to offer, since an agent may call while the editor its sign-in
+opened is still loading, then answers that the editor is not open. On Cloudflare a pairing's tabs
+meet on the relay object named `pairing:<id>`, tagged so the object tells them from collaboration
+peers when it wakes. Pairing tokens get the design tools
+and the editor's open documents, and their calls are limited per address. A browser keeps its
+pairing in local storage, and one of its windows serves it at a time under a Web Lock.
+
+An agent that signs in reaches the same pairing at `/auth/pair`, which the sign-in page offers as
+going on without an account. Better Auth's provider has checked the app, its return address, and
+PKCE before it signs the query that page starts from, but issues codes to accounts alone, so
+`createAgentPairingGrants` issues its own `opgc_` code and answers it ahead of Better Auth's token
+endpoint. The code's row holds the browser's token for a minute, encrypted with a key derived from
+the code, and an exchange deletes the row before checking anything, so a code works once. Only apps
+without a client secret pair, since nothing here checks one, and no account is ever made.
 
 ## Enrollment and administration
 
@@ -369,7 +451,7 @@ itself.
 
 The server shows its own pages on its public address: a welcome page, sign-in and sign-up, email
 verification, password reset, two-step sign-in, desktop sign-in approval, account pages (profile,
-sign-in and security, and sessions), and the administration console. They are a separate Vite entry, `cloud.html`, in the app project, so they
+sign-in and security, and sessions), and the administration console. They are a separate Vite entry, `pages/cloud.html`, in the app project, so they
 reuse the editor's components and theme without loading the editor. `bun run build:cloud` writes
 them to `dist-cloud/` beside the editor itself, which every Cloud server serves at its root. The
 editor never embeds these pages; when it needs them, for a social provider or a second sign-in
@@ -378,7 +460,7 @@ code. A verification link started in the editor lands on `/auth/verified`, which
 back to the editor.
 
 `CLOUD_PORTAL_PAGE_ROOTS` in the contract lists the page paths, and every runtime serves
-`cloud.html` at and below them with a fixed content security policy that runs only the site's own
+`pages/cloud.html` at and below them with a fixed content security policy that runs only the site's own
 scripts and Turnstile, and with `frame-ancestors 'none'`, so the approval page cannot be framed.
 The pages carry no inline script for it to allow: a build loads the boot splash's script from its
 own file. The desktop approval page never shows the code it
@@ -596,7 +678,11 @@ Services that decide entitlements, such as billing, write them through the inter
 the database: `setAccountEntitlements` in `src/server/internal`, which runtimes expose over HTTP at
 `PUT /api/internal/accounts/:userId/entitlements` with a bearer token (`[internal_api]`) or a
 private transport of their own, and read an account's seats at
-`GET /api/internal/accounts/:userId/seats`. Every write carries an
+`GET /api/internal/accounts/:userId/seats`. The operator's dashboard reads the deployment's use at
+`GET /api/internal/usage/daily?start=&end=`, with the service token or the `[usage_report]` table's
+token, which reaches nothing else: per UTC day, sign-ups, active accounts (signed in or
+saved a revision), documents created, and revisions, with today's totals, as counts only; saves and
+active accounts are counted as they happen, since cleanup deletes old revisions and sign-ins. Every write carries an
 increasing `externalVersion`, and a write older than the stored one is refused, because billing
 events arrive out of order. Cloud keeps answering from the last entitlements it received while the
 writer is down.

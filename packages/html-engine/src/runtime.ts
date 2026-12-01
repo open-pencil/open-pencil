@@ -35,6 +35,11 @@ export interface HTMLEngineFontFace {
   italic: boolean
   url: string
   bytes: Uint8Array
+  /**
+   * Where its rule comes among the page's `@font-face` rules, which their files load in no
+   * particular order: of the files a face is split into, the first rule's comes first.
+   */
+  order: number
 }
 
 export interface HTMLEngineRuntimeOptions {
@@ -70,12 +75,15 @@ function fontFaceFetch(
   const { fetch, onFontFace } = options
   if (!fetch || !onFontFace) return fetch
   const rules = new Map<string, CSSFontFaceRule[]>()
+  // Each rule's place among the page's, in the order the page's CSS has them.
+  const order = new Map<CSSFontFaceRule, number>()
   // What CSS imports is a stylesheet whatever its name or the type it is served as.
   const stylesheets = new Set<string>()
   // The engine fetches a file once per rule that names it; each face is passed on once.
   const delivered = new Set<string>()
   const learn = (css: string, base: string | undefined) => {
     for (const rule of parseFontFaceRules(css, base)) {
+      order.set(rule, order.size)
       for (const source of rule.sources) rules.set(source, [...(rules.get(source) ?? []), rule])
     }
     for (const url of parseStylesheetImports(css, base)) stylesheets.add(url)
@@ -99,7 +107,8 @@ function fontFaceFetch(
         weight: rule.weight,
         italic: rule.italic,
         url,
-        bytes
+        bytes,
+        order: order.get(rule) ?? order.size
       })
     }
     return resource
@@ -321,6 +330,10 @@ function showGeneratedContent(
       if (layout) child.layout = layoutOf(captured)
       if (captured.references) child.references = captured.references
       modes.apply(child, captured)
+      // A field's value is its text: a textarea's own text is what it started with.
+      if (captured.tag === '::value') {
+        element.children = element.children.filter((each) => each.type !== 'text')
+      }
       if (captured.tag === '::after') element.children.push(child)
       else element.children.unshift(child)
       made.push(child)
@@ -393,6 +406,22 @@ function loadedFirst(
   return async (url, signal) => answered.get(url) ?? fetch(url, signal)
 }
 
+/**
+ * A `<video>`'s poster, which a browser shows until the video plays, by its address resolved
+ * against the page's. The engine lays videos out without loading it, so it is read as a
+ * background picture is.
+ */
+function posterOf(
+  element: DesignElement,
+  baseURL: string | undefined
+): [DesignElement, string] | undefined {
+  const { poster } = element.attrs
+  if (element.tagName.toLowerCase() !== 'video' || !poster || !URL.canParse(poster, baseURL)) {
+    return undefined
+  }
+  return [element, new URL(poster, baseURL).href]
+}
+
 /** What an `<img>` loaded, by its `src` resolved against the page's address. */
 function imageOf(
   element: DesignElement,
@@ -449,7 +478,11 @@ export function createHTMLEngineRuntime(options: HTMLEngineRuntimeOptions = {}):
       const backgrounds = [...pairs.map(([element]) => element), ...generated].filter(
         (element) => backgroundImageURLs(element).length > 0
       )
-      await attachImages([], loadedFirst(answered, options.fetch), backgrounds)
+      const posters = pairs.flatMap(([element]) => {
+        const poster = posterOf(element, options.baseURL)
+        return poster ? [poster] : []
+      })
+      await attachImages(posters, loadedFirst(answered, options.fetch), backgrounds)
       styled.background = canvasBackground(capture)
       styled.canvas = canvasElement(capture)
       styled.customProperties = capture.variables

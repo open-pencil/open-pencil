@@ -25,10 +25,17 @@ export function toolName(part: ToolCallPart): string {
   return getToolName(part).replace(MCP_PREFIX, '')
 }
 
+/** A tool's own identifier, such as `set_image_fill`, as opposed to a title an agent wrote. */
+const TOOL_IDENTIFIER = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/
+
+/**
+ * The name a call's card shows: an identifier as words (`set_image_fill` → Set Image Fill), and
+ * anything else, such as the command an agent runs, exactly as it came.
+ */
 export function toolDisplayName(part: ToolCallPart): string {
-  return toolName(part)
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase())
+  const name = toolName(part)
+  if (!TOOL_IDENTIFIER.test(name)) return name
+  return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 /** The root element's opening tag, which may still be streaming in. */

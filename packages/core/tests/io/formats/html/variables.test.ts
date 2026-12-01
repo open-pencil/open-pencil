@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { bound, KIT, kit, named, THEME, values, VARIABLES } from '#core-tests/helpers/html/kit'
 
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
+import { variableUnit } from '@open-pencil/dom-css/export'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 describe('variables from custom properties', () => {
@@ -18,6 +19,40 @@ describe('variables from custom properties', () => {
     if (!primary) throw new Error('No variable primary')
     expect(values(graph, 'line')).toEqual([{ aliasId: primary.id }, { aliasId: primary.id }])
     expect(values(graph, 'scaled')).toEqual([16, 16])
+  })
+
+  test('keep a plain number a number, as a line height is, and a length in pixels', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>:root { --leading: 1.5; --gap: 8px }</style>
+      <p style="line-height: var(--leading); margin: var(--gap)">Text</p>`,
+      { variables: { collection: 'Theme', modes: [{ name: 'Light' }] } }
+    )
+    const variable = (name: string) => {
+      const found = [...graph.variables.values()].find((each) => each.name === name)
+      if (!found) throw new Error(`No variable ${name}`)
+      return found
+    }
+    // Tokens write a number without a unit, as 1.5px would set lines 1.5 pixels apart.
+    expect([variableUnit(variable('leading')), variableUnit(variable('gap'))]).toEqual([
+      'none',
+      'px'
+    ])
+  })
+
+  test('keep a number a length where another mode has it as one', async () => {
+    const { graph } = await readHTMLDocument(
+      `<style>:root { --step: 1.5 } :root.wide { --step: 8px }</style>
+      <p style="margin: calc(var(--step) * 1px)">Text</p>`,
+      {
+        variables: {
+          collection: 'Theme',
+          modes: [{ name: 'Narrow' }, { name: 'Wide', rootAttributes: { class: 'wide' } }]
+        }
+      }
+    )
+    const step = [...graph.variables.values()].find((each) => each.name === 'step')
+    if (!step) throw new Error('No variable step')
+    expect(variableUnit(step)).toBe('px')
   })
 
   test('bind the paints, radii, and shadows that name them', async () => {
@@ -228,6 +263,66 @@ describe('variables from custom properties', () => {
     expect(bound(graph, named(graph, 'corners'), 'topLeftRadius')).toBe('radius')
   })
 
+  test('bind a calc() over number variables to one variable that computes it', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div id="row" style="display:flex;box-sizing:border-box;padding:calc(var(--spacing) * 4);gap:calc(var(--spacing) * 2 + 1px);width:calc(var(--spacing) * 20);height:40px"></div>
+       <div id="other" style="display:flex;padding:calc(var(--spacing) * 4)"></div>`,
+      { cssText: ':root { --spacing: 4px } .dark { --spacing: 5px }', variables: VARIABLES }
+    )
+    const row = named(graph, 'row')
+    expect(bound(graph, row, 'paddingTop')).toBe('spacing * 4')
+    expect(bound(graph, row, 'itemSpacing')).toBe('spacing * 2 + 1')
+    expect(bound(graph, row, 'width')).toBe('spacing * 20')
+    expect(named(graph, 'other').boundVariables.paddingTop).toBe(row.boundVariables.paddingTop)
+    // The variable stays a formula, so changing spacing changes it in every mode.
+    const id = row.boundVariables.paddingTop ?? ''
+    const [collection] = graph.variableCollections.values()
+    const resolved = () => collection.modes.map(({ modeId }) => graph.resolveVariable(id, modeId))
+    expect(resolved()).toEqual([16, 20])
+    const spacing = [...graph.variables.values()].find(({ name }) => name === 'spacing')
+    if (!spacing) throw new Error('No variable spacing')
+    spacing.valuesByMode[collection.defaultModeId] = 6
+    expect(resolved()).toEqual([24, 20])
+  })
+
+  test('leave a calc() unbound where a variable cannot compute it', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div style="width:200px"><div id="part" style="width:calc(var(--spacing) * 4 + 10%);height:calc(var(--spacing) * 4 + 1rem)"></div></div>`,
+      { cssText: ':root { --spacing: 4px }', variables: VARIABLES }
+    )
+    const part = named(graph, 'part')
+    expect(part.width).toBe(36)
+    expect(part.boundVariables).toEqual({})
+  })
+
+  test('bind a calc() that adds zero', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div id="row" style="display:flex;padding:calc(var(--spacing) + 0px)"></div>`,
+      { cssText: ':root { --spacing: 4px } .dark { --spacing: 5px }', variables: VARIABLES }
+    )
+    expect(bound(graph, named(graph, 'row'), 'paddingTop')).toBe('spacing + 0')
+  })
+
+  test('leave a calc() nested too deeply for a formula unbound', async () => {
+    const deep = `calc(var(--spacing)${' + 1px'.repeat(70)})`
+    const { graph } = await readHTMLDocument(
+      `<div id="row" style="display:flex;padding:${deep}"></div>`,
+      { cssText: ':root { --spacing: 4px }', variables: VARIABLES }
+    )
+    expect(named(graph, 'row').boundVariables.paddingTop).toBeUndefined()
+  })
+
+  test("leave a content box's size unbound where a mode pads it", async () => {
+    const { graph } = await readHTMLDocument(
+      `<div id="box" style="width:calc(var(--spacing) * 20);height:10px;padding:var(--pad)"></div>`,
+      {
+        cssText: ':root { --spacing: 4px; --pad: 0px } .dark { --spacing: 5px; --pad: 10px }',
+        variables: VARIABLES
+      }
+    )
+    expect(named(graph, 'box').boundVariables.width).toBeUndefined()
+  })
+
   test('bind generated content, and the window of a framed page, in every mode', async () => {
     const { graph } = await readHTMLDocument('<div class="tag"></div>', {
       cssText:
@@ -281,6 +376,14 @@ describe('variables from custom properties', () => {
       (node) => node.type === 'VECTOR' && node.fills.length > 0
     )
     expect(path?.fills[0]).toMatchObject({ color: { r: 0x11 / 255, g: 0x22 / 255, b: 0x33 / 255 } })
+  })
+
+  test('keep a box that shows only in another mode', async () => {
+    const { graph } = await readHTMLDocument(
+      '<div id="tip" style="position:absolute;width:9px;height:9px;background:red"></div>',
+      { cssText: '#tip { opacity: 0 } .dark #tip { opacity: 1 }', variables: VARIABLES }
+    )
+    expect(named(graph, 'tip')).toMatchObject({ opacity: 0 })
   })
 
   test('keep a border transparent in one mode that another colors', async () => {

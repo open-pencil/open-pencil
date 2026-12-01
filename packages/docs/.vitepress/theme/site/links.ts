@@ -41,7 +41,7 @@ export function footerColumns(messages: SiteMessages, localeIndex: string): Foot
         { label: messages.terms, href: '/cloud/legal/terms' },
         { label: messages.privacy, href: '/cloud/legal/privacy' },
         { label: messages.security, href: SECURITY_POLICY },
-        { label: messages.reportAbuse, href: '/cloud/support#the-hosted-service' }
+        { label: messages.reportAbuse, href: '/cloud/support#get-help-with-the-hosted-service' }
       ]
     }
   ]

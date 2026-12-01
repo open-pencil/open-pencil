@@ -5,9 +5,12 @@ import type {
   CharacterStyleOverride,
   ColorProfile,
   HyperlinkTarget,
+  SceneGraph,
   SceneNode,
   TextLength
 } from '@open-pencil/scene-graph'
+import { BLACK } from '@open-pencil/scene-graph/constants'
+import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import {
   hasTextList,
   listNumberFormat,
@@ -21,9 +24,11 @@ import {
   type TextListItem,
   type TextParagraphRange
 } from '@open-pencil/scene-graph/text'
+import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { fillToCSS, letterSpacingToCSS, lineHeightToCSS } from './css'
+import { cssColor, fillToCSS, letterSpacingToCSS, lineHeightToCSS, showsOnlyShaders } from './css'
+import type { FieldCSS } from './paint-style'
 
 /** The character styles CSS writes, as a text layer and its runs hold them. */
 type CharacterStyle = Pick<
@@ -121,6 +126,21 @@ export function uniformLetterSpacing(node: SceneNode): TextLength | undefined {
   return pixels.length === 1 ? pixelLength(pixels[0]) : undefined
 }
 
+/** Small caps, which CSS writes as a font variant rather than a transform of the letters. */
+export function textCaseToFontVariantCaps(value: SceneNode['textCase']): string | undefined {
+  if (value === 'SMALL_CAPS') return 'small-caps'
+  if (value === 'SMALL_CAPS_FORCED') return 'all-small-caps'
+  return undefined
+}
+
+/** A text's case, as the letters' transform or the small caps its font draws. */
+export function addTextCase(style: DesignStyleDeclaration, node: SceneNode): void {
+  const transform = textCaseToCSS(node.textCase)
+  if (transform) style['text-transform'] = transform
+  const variantCaps = textCaseToFontVariantCaps(node.textCase)
+  if (variantCaps) style['font-variant-caps'] = variantCaps
+}
+
 export function textCaseToCSS(value: SceneNode['textCase']): string | undefined {
   if (value === 'UPPER') return 'uppercase'
   if (value === 'LOWER') return 'lowercase'
@@ -178,7 +198,9 @@ function characterCSS(
   profile: ColorProfile
 ): DesignStyleDeclaration {
   return {
-    color: fillToCSS(style.fills.at(0), profile) ?? '',
+    color: showsOnlyShaders(style.fills)
+      ? 'transparent'
+      : (fillToCSS(style.fills.find(isDrawnPaint), profile) ?? ''),
     'font-family': style.fontFamily,
     'font-size': px(style.fontSize),
     'font-weight': String(style.fontWeight),
@@ -186,6 +208,7 @@ function characterCSS(
     'letter-spacing': letterSpacingToCSS(style.letterSpacing),
     'line-height': style.lineHeight === null ? 'normal' : lineHeightToCSS(style.lineHeight),
     'text-transform': textCaseToCSS(style.textCase) ?? 'none',
+    'font-variant-caps': textCaseToFontVariantCaps(style.textCase) ?? 'normal',
     ...(decorated ? decorationCSS(style, profile) : {})
   }
 }
@@ -203,11 +226,22 @@ function spanCSS(
 ): DesignStyleDeclaration {
   const own = characterCSS(style, decorated, profile)
   const css = differing(own, base)
+  if (inheritsHiddenColor(style, css, base)) {
+    css.color = cssColor(BLACK, profile)
+  }
   const { unit, value } = style.letterSpacing
   if (unit === 'PERCENT' && value !== 0 && 'font-size' in css) {
     css['letter-spacing'] = own['letter-spacing']
   }
   return css
+}
+
+function inheritsHiddenColor(
+  style: CharacterStyle,
+  css: DesignStyleDeclaration,
+  base: DesignStyleDeclaration
+): boolean {
+  return base.color === 'transparent' && !('color' in css) && !showsOnlyShaders(style.fills)
 }
 
 /** What `css` sets differently from `base`. */
@@ -468,4 +502,64 @@ export function textElementContent(
     return { tagName: 'span', style, children: inlineContent(projection, 0, node.text.length) }
   }
   return { tagName: 'div', style, children: blockContent(projection) }
+}
+
+/**
+ * How a text's lines wrap and end. A text that truncates shows at most its line limit and ends
+ * the last line it shows with an ellipsis, as on the canvas. A one-line limit without truncation
+ * keeps the text on one line, which is how an import reads `nowrap`. A text trimmed to its cap
+ * height starts at the top of its capitals and ends at the baseline.
+ */
+export function addTextLines(style: DesignStyleDeclaration, node: SceneNode): void {
+  const limit = node.maxLines ?? 0
+  if (node.textTruncation === 'ENDING' && limit > 0) {
+    // Text that hugs its line on the page keeps hugging it as an inline box.
+    style.display = style.display === 'inline-block' ? '-webkit-inline-box' : '-webkit-box'
+    style['-webkit-box-orient'] = 'vertical'
+    style['-webkit-line-clamp'] = String(limit)
+    style.overflow = 'hidden'
+    style['white-space'] = 'pre-wrap'
+  } else {
+    style['white-space'] = limit === 1 ? 'nowrap' : 'pre-wrap'
+  }
+  if (node.leadingTrim === 'CAP_HEIGHT') style['text-box'] = 'trim-both cap alphabetic'
+}
+
+/** Whether a frame around the node flows right to left, which exports as a `direction` it inherits. */
+export function insideRightToLeftFrame(graph: SceneGraph, node: SceneNode): boolean {
+  for (let id = node.parentId; id;) {
+    const ancestor = graph.getNode(id)
+    if (!ancestor) return false
+    if (ancestor.layoutDirection === 'RTL') return true
+    id = ancestor.parentId
+  }
+  return false
+}
+
+/** The box text lines up in: its display, direction, and the side it aligns to. */
+export function addTextBox(
+  style: DesignStyleDeclaration,
+  node: SceneNode,
+  parent: SceneNode | undefined,
+  inheritsRightToLeft: boolean
+): void {
+  // Nothing lays out text on the canvas, and an inline box would ignore its width and alignment.
+  if (!parent || parent.type === 'CANVAS') style.display = 'inline-block'
+  const rtl = resolveNodeTextDirection(node) === 'RTL'
+  // Text says its own direction where a frame around it flows right to left, which it inherits.
+  if (rtl) style.direction = 'rtl'
+  else if (inheritsRightToLeft) style.direction = 'ltr'
+  // Alignment names a side whatever the direction; right-to-left text starts at the right.
+  if (node.textAlignHorizontal !== 'LEFT' || rtl)
+    style['text-align'] =
+      node.textAlignHorizontal === 'JUSTIFIED' ? 'justify' : node.textAlignHorizontal.toLowerCase()
+}
+
+export function textColor(node: SceneNode, css: FieldCSS, profile: ColorProfile): string {
+  const colorIndex = node.fills.findIndex(isDrawnPaint)
+  if (colorIndex === -1) {
+    return showsOnlyShaders(node.fills) ? 'transparent' : cssColor(BLACK, profile)
+  }
+  const color = fillToCSS(node.fills[colorIndex], profile)
+  return color ? css(`fills/${colorIndex}/color`, color) : cssColor(BLACK, profile)
 }

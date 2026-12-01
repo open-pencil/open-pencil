@@ -2,7 +2,9 @@ import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 
 import { maxOf } from '@open-pencil/std/arrays'
 import { errorMessage } from '@open-pencil/std/errors'
+import { messageStores } from '@open-pencil/vue/i18n'
 
+import { followWorkspaceLibraries, workspaceLibraryCatalog } from '@/app/cloud/integration'
 import type { EditorStore } from '@/app/editor/session'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { createActiveStorageAdapter, storagePreferencesComplete } from '@/app/integrations/storage'
@@ -11,6 +13,7 @@ import {
   readLibraryCatalogSource,
   readLibraryPriority,
   StorageLibraryCatalog,
+  type LibraryCatalogSource,
   type LibraryService
 } from '@/app/libraries'
 import type { LibraryAssetUpdateGroup } from '@/app/libraries/updates/groups'
@@ -47,9 +50,14 @@ export function useLibraryManager(
     scopeLibraryUpdateGroups(editor, updateGroups.value, showAllPages.value)
   )
 
+  /** Whether the document is in a Cloud workspace, whose libraries it may use. */
+  const workspaceAvailable = ref(workspaceLibraryCatalog(editor) !== null)
+
   async function refresh() {
     const request = ++requestId
     loading.value = true
+    workspaceAvailable.value = workspaceLibraryCatalog(editor) !== null
+    followWorkspaceLibraries(editor, service)
     let read = false
     try {
       await service.refresh(editor)
@@ -78,15 +86,21 @@ export function useLibraryManager(
     }
   }
 
-  async function setSource(source: 'local' | 'storage') {
+  async function setSource(source: LibraryCatalogSource) {
     await runOperation(async () => {
       if (source === 'local') service.useLocalCatalog()
-      else {
+      else if (source === 'cloud') {
+        const catalog = workspaceLibraryCatalog(editor)
+        if (!catalog) {
+          throw new Error(messageStores['panels/libraries'].get().workspaceLibrariesUnavailable)
+        }
+        service.useRemoteCatalog('cloud', catalog)
+      } else {
         const providerId = activeStorageProviderID.value
         if (!storagePreferencesComplete(providerId)) throw new Error('Storage is not configured')
         const objects = createActiveStorageAdapter(providerId).libraryObjects
         if (!objects) throw new Error('Storage libraries are unavailable')
-        service.useStorageCatalog(new StorageLibraryCatalog(objects))
+        service.useRemoteCatalog('storage', new StorageLibraryCatalog(objects))
       }
       await refresh()
     })
@@ -164,6 +178,7 @@ export function useLibraryManager(
     section,
     loading,
     ready,
+    workspaceAvailable,
     showAllPages,
     applying,
     visibleUpdateGroups,

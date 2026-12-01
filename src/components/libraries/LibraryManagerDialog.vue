@@ -38,6 +38,7 @@ const {
   section,
   loading,
   ready,
+  workspaceAvailable,
   showAllPages,
   applying,
   visibleUpdateGroups,
@@ -51,7 +52,7 @@ watch(open, (isOpen) => {
   if (isOpen) section.value = initialSection
 })
 function selectSource(value: string) {
-  if (value === 'local' || value === 'storage') void setSource(value)
+  if (value === 'local' || value === 'storage' || value === 'cloud') void setSource(value)
 }
 
 function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
@@ -109,7 +110,12 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
             :label="libraryMessages.browseLibraries"
             :options="[
               { value: 'local', label: libraryMessages.localLibraries },
-              { value: 'storage', label: libraryMessages.storageLibraries }
+              { value: 'storage', label: libraryMessages.storageLibraries },
+              {
+                value: 'cloud',
+                label: libraryMessages.workspaceLibraries,
+                disabled: !workspaceAvailable
+              }
             ]"
             @update:model-value="selectSource"
           />
@@ -122,7 +128,7 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
             <div class="min-w-0 flex-1">
               <p class="truncate text-xs text-surface">{{ library.name }}</p>
               <p class="text-3xs text-muted">
-                {{ libraryMessages.libraryAssetCount({ count: library.assetCount }) }}
+                {{ libraryMessages.libraryAssetCount(library.assetCount) }}
               </p>
             </div>
             <IconButton

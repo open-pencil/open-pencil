@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import type { ColorProfile, Fill, SceneNode, ArcData, NodeType } from '@open-pencil/scene-graph'
+import type { ColorProfile, SceneNode, ArcData, NodeType } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { parseCSSGridTracks, parseCSSNumber } from '@open-pencil/scene-graph/css'
 import {
@@ -16,8 +16,7 @@ import {
   parseCounterAxisAlign,
   parsePrimaryAxisAlign
 } from '@open-pencil/scene-graph/layout'
-import type { Color, Size } from '@open-pencil/scene-graph/primitives'
-import { withShaderPaints, type ShaderPaint } from '@open-pencil/scene-graph/shaders'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 import type { JSONObject } from '@open-pencil/std/json'
 
 import { DESIGN_JSX_STYLE_KEYS, designJSXProp } from '../definitions'
@@ -30,7 +29,6 @@ import {
   TEXT_DECORATION,
   TEXT_DIRECTION
 } from '../enums'
-import { isShaderFill } from '../helpers/paints'
 import {
   gridLineValueSchema,
   gridSpanValueSchema,
@@ -39,7 +37,7 @@ import {
   type LayerProps
 } from '../schema'
 import { applyEffectOverrides } from './effects'
-import { fillFromValue, isColor, isFillValue } from './fills'
+import { isColor, isFillValue, setFills } from './fills'
 import { applyStateOverrides } from './state'
 import { applyStrokeOverrides } from './strokes'
 import { applyTextDetailOverrides, AUTO, textLengthProp } from './text'
@@ -167,29 +165,6 @@ export function applySizeOverrides(
 
   // A size that was dropped sizes nothing, so sizing modes treat it as never given.
   return { w: typeof w === 'number' ? width : w, h: typeof h === 'number' ? height : h }
-}
-
-/**
- * Sets the layer's fills, moving each shader paint's preset into the layer's plugin data,
- * where a shader paint keeps it.
- */
-function setFills(
-  values: (string | Color | Fill)[],
-  o: Partial<SceneNode>,
-  profile: ColorProfile
-): void {
-  const shaders: ShaderPaint[] = []
-  const fills = values.map((value) => {
-    const fill = fillFromValue(value, profile)
-    if (!isShaderFill(fill)) return fill
-    const { shader, ...paint } = fill
-    if (paint.imageHash) shaders.push({ image: paint.imageHash, preset: shader })
-    return paint
-  })
-  if (fills.length === 0) return
-  o.fills = fills
-  if (shaders.length > 0)
-    o.pluginData = withShaderPaints({ pluginData: o.pluginData ?? [] }, fills, shaders)
 }
 
 function applyFillOverride(
@@ -585,7 +560,8 @@ export function propsToOverrides(
   const layer = readLayerProps(normalizeStyleProps(props))
   const o: Partial<SceneNode> = {}
 
-  if (layer.name) o.name = layer.name
+  // A named text keeps its name rather than following its text, as a renamed one does.
+  if (layer.name) Object.assign(o, { name: layer.name }, isText ? { autoRename: false } : {})
 
   const { w, h } = applySizeOverrides(layer, o, parentLayout)
   applyVisualOverrides(layer, o, profile)

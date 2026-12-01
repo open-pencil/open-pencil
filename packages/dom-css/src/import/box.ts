@@ -1,10 +1,13 @@
 import type { Effect, Fill, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { PILL_RADIUS } from '@open-pencil/scene-graph/corners'
 import {
   dimension,
   parseCSSAspectRatio,
   parseCSSNumber,
+  parseCSSShadows,
   splitCSSValue
 } from '@open-pencil/scene-graph/css'
+import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { maxOf } from '@open-pencil/std/arrays'
 
@@ -202,9 +205,33 @@ export function applyRing(node: SceneNode, shadows: Effect[], bordered: boolean)
   if (!ring) return shadows
   const { color, spread: weight } = ring
   node.strokes = [
-    { type: 'SOLID', color, weight, opacity: color.a, visible: true, align: 'OUTSIDE' }
+    { type: 'SOLID', ...solidPaintColor(color), weight, visible: true, align: 'OUTSIDE' }
   ]
   return shadows.filter((shadow) => shadow !== ring)
+}
+
+/** Whether a style gives a side of its box a border of a color that shows. */
+function paintsBorder(style: DesignStyleDeclaration): boolean {
+  return paintedSides(style).some(
+    (side) => anyCSSColor(sideValue(style, `border-${side}-color`, 'border-color', side))?.a !== 0
+  )
+}
+
+/** Whether a box draws anything of its own: a background, a border, or a shadow. */
+export function paintsBox(style: DesignStyleDeclaration): boolean {
+  return (
+    fillsFromStyle(style, 'background-color').length > 0 ||
+    (pickStyle(style, 'background-image')?.trim() ?? 'none') !== 'none' ||
+    paintsBorder(style) ||
+    parseCSSShadows(pickStyle(style, 'box-shadow'), 'srgb').length > 0
+  )
+}
+
+/** Whether a box clips what it holds: any overflow but `visible` does, on either axis. */
+export function clipsOverflow(style: DesignStyleDeclaration): boolean {
+  return ['overflow', 'overflow-x', 'overflow-y'].some((property) =>
+    splitCSSValue(pickStyle(style, property) ?? 'visible').some((part) => part !== 'visible')
+  )
 }
 
 /**
@@ -251,7 +278,9 @@ function cornerRadiusOf(value: string | undefined, box: Size | undefined): numbe
   if (percentage?.unit === '%' && box) {
     return (percentage.number / 100) * Math.min(box.width, box.height)
   }
-  return parseCSSNumber(first)
+  const radius = parseCSSNumber(first)
+  // CSS writes a fully round corner as an infinite radius, which computes to the largest float.
+  return radius === null ? null : Math.min(radius, PILL_RADIUS)
 }
 
 /** Corner radii, a percentage of `box`, the size the element was laid out at. */

@@ -12,10 +12,12 @@ import { resolveEditorProfile } from '#core/editor/views/profile'
 import { stagedSlide } from '#core/editor/views/stage'
 import type { EditorProfile } from '#core/editor/views/types'
 import { worldRectToScreen } from '#core/geometry'
+import { drawPresentation } from '#core/present/draw'
 import { emitNavigationTrace } from '#core/profiler'
 
 import { documentSurfaceFor, presentDocumentSurface } from './document-surface'
 import { drawChromePass, drawLabelPass, drawOverlayPass } from './overlay-pass'
+import { recordPicture } from './picture'
 import { hasTransientPreviews, renderPageWithPreviews } from './transient-previews'
 import { computeContentBounds } from './visual-bounds'
 
@@ -84,20 +86,11 @@ function showsPixelGrid(profile: EditorProfile, state: EditorState): boolean {
   return profile.editChrome && profile.pixelGrid && state.showPixelGrid !== false
 }
 
-export function renderFromEditorState(
-  r: SkiaRenderer,
-  state: EditorState,
-  graph: SceneGraph,
-  textEditor: unknown,
-  viewportWidth: number,
-  viewportHeight: number,
-  showRulers = true,
-  dpr = 1,
-  layer: RenderLayer = 'full',
-  interactive = false
-): void {
-  r.useDocumentColorSpace(graph.documentColorSpace)
-  r.recordPicturesIn(graph.documentColorSpace)
+/**
+ * Lets go of decoded images and recorded pictures when the canvas starts drawing another document,
+ * or another page of one shown with image previews.
+ */
+function syncImageMemory(r: SkiaRenderer, state: EditorState, graph: SceneGraph): void {
   const previewMode = r.images.previews.enabled && needsImagePreviews(graph)
   if (
     r.images.memoryGraph !== graph ||
@@ -116,6 +109,29 @@ export function renderFromEditorState(
     r.images.memoryPage = state.currentPageId
   }
   r.viewportImageRendering = previewMode
+}
+
+export function renderFromEditorState(
+  r: SkiaRenderer,
+  state: EditorState,
+  graph: SceneGraph,
+  textEditor: unknown,
+  viewportWidth: number,
+  viewportHeight: number,
+  showRulers = true,
+  dpr = 1,
+  layer: RenderLayer = 'full',
+  interactive = false
+): void {
+  const presentation = resolveEditorProfile(state).presentation
+  if (presentation) {
+    Object.assign(r, { dpr, viewportWidth, viewportHeight })
+    drawPresentation(r, graph, presentation())
+    return
+  }
+  r.useDocumentColorSpace(graph.documentColorSpace)
+  r.recordPicturesIn(graph.documentColorSpace)
+  syncImageMemory(r, state, graph)
   r.dpr = dpr
   r.panX = state.panX
   r.panY = state.panY
@@ -142,11 +158,14 @@ export function renderFromEditorState(
     {
       playing: !editChrome,
       playIslands: live ? new Set(playIslandRoots(graph, state.currentPageId)) : undefined,
+      // The Animate tab's Play moves the slide's layers through its build.
+      layerMotion: state.buildPreview?.layers,
       hoveredNodeId: editChrome ? state.hoveredNodeId : null,
       showPixelGrid: showsPixelGrid(profile, state),
       showSizeLabels: state.showSizeLabels,
       gradientEdit: state.gradientEdit,
       blurRampEdit: state.blurRampEdit,
+      meshEdit: state.meshEdit,
       transforming: state.transforming,
       measurementMode: state.measurementMode,
       editingTextId: state.editingTextId,
@@ -185,7 +204,11 @@ export function renderFromEditorState(
 
 function sceneContentDependsOnOverlay(overlays: RenderOverlays): boolean {
   return (
-    overlays.rotationPreview != null || overlays.nodeEditState != null || overlays.playing === true
+    overlays.rotationPreview != null ||
+    overlays.nodeEditState != null ||
+    overlays.playing === true ||
+    // A build playing on the canvas moves its layers every frame.
+    overlays.layerMotion != null
   )
 }
 
@@ -350,41 +373,43 @@ export function render(
       r.tiledScenePending = false
       r.tiledSceneCovered = true
     }
-    sceneCanvas.save()
-    sceneCanvas.scale(r.dpr, r.dpr)
-    clipToStage(r, sceneCanvas, graph)
+    const sceneSaves = sceneCanvas.save()
+    try {
+      sceneCanvas.scale(r.dpr, r.dpr)
+      clipToStage(r, sceneCanvas, graph)
 
-    p.beginPhase('render:scene')
-    if (layer === 'scene' && !requiresUncachedSceneRender) {
-      // The scene layer is tiles, idle or moving; the whole-scene picture serves one canvas.
-      const tiled = r.tiledScene.renderFrame(
-        r,
-        sceneCanvas,
-        graph,
-        sceneVersion,
-        r.navigationGeneration
-      )
-      r.tiledScenePending = tiled.pending
-      r.tiledSceneBackgroundPending = tiled.backgroundPending
-      r.tiledSceneCovered = tiled.covered
-      p.setScenePictureMode('hit', tiled.covered ? 'tiled' : 'tiled-fallback')
-    } else {
-      sceneCanvas.translate(r.panX, r.panY)
-      sceneCanvas.scale(r.zoom, r.zoom)
-      renderSceneContent(
-        r,
-        sceneCanvas,
-        graph,
-        overlays,
-        sceneVersion,
-        canUsePicture,
-        cacheMissReason,
-        requiresUncachedSceneRender
-      )
+      p.beginPhase('render:scene')
+      if (layer === 'scene' && !requiresUncachedSceneRender) {
+        // The scene layer is tiles, idle or moving; the whole-scene picture serves one canvas.
+        const tiled = r.tiledScene.renderFrame(
+          r,
+          sceneCanvas,
+          graph,
+          sceneVersion,
+          r.navigationGeneration
+        )
+        r.tiledScenePending = tiled.pending
+        r.tiledSceneBackgroundPending = tiled.backgroundPending
+        r.tiledSceneCovered = tiled.covered
+        p.setScenePictureMode('hit', tiled.covered ? 'tiled' : 'tiled-fallback')
+      } else {
+        sceneCanvas.translate(r.panX, r.panY)
+        sceneCanvas.scale(r.zoom, r.zoom)
+        renderSceneContent(
+          r,
+          sceneCanvas,
+          graph,
+          overlays,
+          sceneVersion,
+          canUsePicture,
+          cacheMissReason,
+          requiresUncachedSceneRender
+        )
+      }
+      p.endPhase('render:scene')
+    } finally {
+      sceneCanvas.restoreToCount(sceneSaves)
     }
-    p.endPhase('render:scene')
-
-    sceneCanvas.restore()
     if (documentSurface) presentDocumentSurface(canvas, documentSurface)
   }
 
@@ -484,7 +509,6 @@ function recordScenePicture(
   r.wholeScene.picture = null
   const prevViewport = r.worldViewport
   r.worldViewport = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 }
-  const recorder = new r.ck.PictureRecorder()
   try {
     const pageNode = graph.getNode(r.pageId ?? graph.rootId)
     const sceneContentBounds = pageNode ? computeContentBounds(graph, pageNode.childIds) : null
@@ -503,20 +527,17 @@ function recordScenePicture(
       sceneBounds.x + sceneBounds.width + padding,
       sceneBounds.y + sceneBounds.height + padding
     )
-    const recCanvas = recorder.beginRecording(bounds)
-    if (pageNode) {
-      for (const childId of pageNode.childIds) {
+    r.wholeScene.picture = recordPicture(r, bounds, (recCanvas) => {
+      for (const childId of pageNode?.childIds ?? []) {
         r.renderNode(recCanvas, graph, childId, {})
       }
-    }
-    r.wholeScene.picture = recorder.finishRecordingAsPicture()
+    })
     r.wholeScene.version = sceneVersion
     r.wholeScene.fontGeneration = r.fontGeneration
     r.wholeScene.positionPreviewVersion = graph.positionPreviewVersion
     r.wholeScene.pageId = r.pageId
     canvas.drawPicture(r.wholeScene.picture)
   } finally {
-    recorder.delete()
     r.worldViewport = prevViewport
   }
 }

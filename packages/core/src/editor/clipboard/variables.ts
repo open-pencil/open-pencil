@@ -1,8 +1,12 @@
 import type { SceneGraph, SceneNode, Variable, VariableCollection } from '@open-pencil/scene-graph'
 import { remapInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 import {
+  libraryModeOf,
+  matchLibraryResources,
   remappedResourceReferences,
-  type LayerDependencies
+  withoutLibraryKey,
+  type LayerDependencies,
+  type LibraryReuse
 } from '@open-pencil/scene-graph/transfer'
 import { mapVariableValueReferences } from '@open-pencil/scene-graph/variables'
 
@@ -27,51 +31,82 @@ export function captureClipboardVariables(
   return { variables, collections }
 }
 
-export function importClipboardVariables(graph: SceneGraph, dependencies: ClipboardVariables) {
+/**
+ * Adds a copy's variables and collections to `graph` under new IDs, except the library ones it
+ * already holds, which the copy's layers bind to instead, and a variable new to a library
+ * collection it holds joins that collection (`matchLibraryResources`).
+ */
+export function importClipboardVariables(
+  graph: SceneGraph,
+  dependencies: ClipboardVariables,
+  reuse: LibraryReuse = matchLibraryResources(graph, { ...dependencies, styles: [] })
+) {
   const variableIds = new Map(
-    dependencies.variables.map((variable) => [variable.id, crypto.randomUUID()])
+    dependencies.variables.map((variable) => [
+      variable.id,
+      reuse.variables.get(variable.id) ?? crypto.randomUUID()
+    ])
   )
   const collectionIds = new Map(
-    dependencies.collections.map((collection) => [collection.id, crypto.randomUUID()])
+    dependencies.collections.map((collection) => [
+      collection.id,
+      reuse.collections.get(collection.id) ?? crypto.randomUUID()
+    ])
   )
   const modeIds = new Map(
     dependencies.collections.flatMap((collection) =>
-      collection.modes.map((mode) => [mode.modeId, crypto.randomUUID()] as const)
+      collection.modes.map(
+        (mode) => [mode.modeId, reuse.modes.get(mode.modeId) ?? crypto.randomUUID()] as const
+      )
     )
   )
-  const collections = dependencies.collections.map((collection) => ({
-    ...structuredClone(collection),
-    id: collectionIds.get(collection.id) ?? collection.id,
-    modes: collection.modes.map((mode) => ({
-      ...mode,
-      modeId: modeIds.get(mode.modeId) ?? mode.modeId
-    })),
-    defaultModeId: modeIds.get(collection.defaultModeId) ?? collection.defaultModeId,
-    variableIds: collection.variableIds.flatMap((id) => {
-      const mapped = variableIds.get(id)
-      return mapped ? [mapped] : []
-    })
-  }))
-  const variables = dependencies.variables.map((variable) => ({
-    ...structuredClone(variable),
-    id: variableIds.get(variable.id) ?? variable.id,
-    collectionId: collectionIds.get(variable.collectionId) ?? variable.collectionId,
-    valuesByMode: Object.fromEntries(
-      Object.entries(variable.valuesByMode).map(([mode, value]) => [
-        modeIds.get(mode) ?? mode,
-        mapVariableValueReferences(
-          value,
-          (id) => variableIds.get(id) ?? id,
-          (id) => modeIds.get(id) ?? id
-        )
-      ])
-    )
-  }))
+  const own = <T extends { id: string; key?: string; version?: string }>(item: T): T =>
+    reuse.local.has(item.id) ? withoutLibraryKey(item) : item
+  const collections = dependencies.collections
+    .filter((collection) => !reuse.collections.has(collection.id))
+    .map(own)
+    .map((collection) => ({
+      ...structuredClone(collection),
+      id: collectionIds.get(collection.id) ?? collection.id,
+      modes: collection.modes.map((mode) => ({
+        ...mode,
+        modeId: modeIds.get(mode.modeId) ?? mode.modeId,
+        // A library collection remembers its library modes, so a later paste pairs them.
+        ...(collection.key ? { libraryModeId: libraryModeOf(mode) } : {})
+      })),
+      defaultModeId: modeIds.get(collection.defaultModeId) ?? collection.defaultModeId,
+      variableIds: collection.variableIds.flatMap((id) => {
+        const mapped = variableIds.get(id)
+        return mapped ? [mapped] : []
+      })
+    }))
+  const variables = dependencies.variables
+    .filter((variable) => !reuse.variables.has(variable.id))
+    .map(own)
+    .map((variable) => ({
+      ...structuredClone(variable),
+      id: variableIds.get(variable.id) ?? variable.id,
+      collectionId: collectionIds.get(variable.collectionId) ?? variable.collectionId,
+      valuesByMode: Object.fromEntries(
+        Object.entries(variable.valuesByMode).map(([mode, value]) => [
+          modeIds.get(mode) ?? mode,
+          mapVariableValueReferences(
+            value,
+            (id) => variableIds.get(id) ?? id,
+            (id) => modeIds.get(id) ?? id
+          )
+        ])
+      )
+    }))
+  const added = new Set(collections.map((collection) => collection.id))
   function apply() {
     for (const collection of collections) graph.addCollection(structuredClone(collection))
+    // Adding a variable lists it in its collection, a library collection the document holds too.
     for (const variable of variables) graph.addVariable(structuredClone(variable))
   }
   function revert() {
+    for (const variable of variables)
+      if (!added.has(variable.collectionId)) graph.removeVariable(variable.id)
     for (const collection of collections) graph.removeCollection(collection.id)
   }
   return { variableIds, collectionIds, modeIds, apply, revert }

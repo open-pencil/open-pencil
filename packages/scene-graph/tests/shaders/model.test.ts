@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { stillContentKey } from '@open-pencil/scene-graph/paints'
 import { OPEN_PENCIL_PLUGIN_DATA, pluginDataEntry } from '@open-pencil/scene-graph/plugin-data'
 import {
   createShaderPaint,
   isShaderFrameCurrent,
   readShaderPaints,
   shaderOfPaint,
-  shaderPresetKey,
   withShaderPaints,
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
@@ -89,7 +89,7 @@ describe('shader paints', () => {
     const { shader } = createShaderPaint(SWIRL)
     const drawnForAurora = {
       ...shader,
-      frame: { width: 100, height: 50, preset: shaderPresetKey(AURORA) }
+      frame: { width: 100, height: 50, preset: stillContentKey(AURORA) }
     }
 
     expect(isShaderFrameCurrent(drawnForAurora, { width: 100, height: 50 })).toBe(false)
@@ -101,7 +101,7 @@ describe('shader paints', () => {
     expect(isShaderFrameCurrent(shader, { width: 100, height: 50 })).toBe(false)
     const rendered = {
       ...shader,
-      frame: { width: 100, height: 50, preset: shaderPresetKey(AURORA) }
+      frame: { width: 100, height: 50, preset: stillContentKey(AURORA) }
     }
     expect(isShaderFrameCurrent(rendered, { width: 100.2, height: 50 })).toBe(true)
     expect(isShaderFrameCurrent(rendered, { width: 120, height: 50 })).toBe(false)

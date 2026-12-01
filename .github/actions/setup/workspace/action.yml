@@ -22,7 +22,9 @@ inputs:
     default: 'false'
 
   cache-save:
-    description: Save the dependency cache; set false for other jobs sharing the same cache key.
+    description: >-
+      Save the dependency cache on master, the ref every other run reads caches from; set false
+      for other jobs sharing the same cache key. Other refs only restore it.
     required: false
     default: 'true'
   cache-scope:
@@ -75,7 +77,7 @@ runs:
       run: bun install $INSTALL_ARGS
 
     - name: Save dependency cache
-      if: inputs.cache-save == 'true' && steps.dependencies.outputs.cache-hit != 'true'
+      if: inputs.cache-save == 'true' && github.ref == 'refs/heads/master' && steps.dependencies.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.bun/install/cache
@@ -87,13 +89,20 @@ runs:
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: packages/html-engine/wasm
-        key: html-engine-wasm-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/html-engine/crate/**') }}
+        key: html-engine-wasm-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/html-engine/crate/**', 'packages/html-engine/scripts/wasm.ts', 'packages/html-engine/src/exports.ts', 'tools/release/package-artifacts/src/wasm.ts', 'tools/release/package-artifacts/package.json') }}
         enableCrossOsArchive: true
 
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: packages/fig/wasm
-        key: fig-wasm-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/fig/crate/**') }}
+        key: fig-wasm-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/fig/crate/**', 'packages/fig/scripts/wasm.ts', 'tools/release/package-artifacts/src/wasm.ts', 'tools/release/package-artifacts/package.json') }}
+        enableCrossOsArchive: true
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: packages/scene-graph/wasm
+        # It reads documents with the fig crate, so that crate's sources count too.
+        key: scene-graph-wasm-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'packages/scene-graph/crate/**', 'packages/fig/crate/**', 'packages/scene-graph/scripts/wasm.ts', 'tools/release/package-artifacts/src/wasm.ts', 'tools/release/package-artifacts/package.json') }}
         enableCrossOsArchive: true
 
     - name: Build the workspace packages

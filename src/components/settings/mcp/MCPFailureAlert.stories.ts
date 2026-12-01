@@ -23,10 +23,8 @@ const reasons: Record<MCPFailureCode, MCPFailure> = {
     code: 'permission-denied',
     detail: 'shell command openpencil-mcp-http not allowed by ACL'
   },
-  exited: {
-    code: 'exited',
-    detail: 'Error: listen EADDRINUSE: address already in use 127.0.0.1:7600'
-  },
+  exited: { code: 'exited', detail: 'code=1 signal=null Error: Cannot find module' },
+  'port-in-use': { code: 'port-in-use', detail: '7600' },
   timeout: { code: 'timeout', detail: TIMEOUT_DETAIL },
   rejected: { code: 'rejected', detail: 'HTTP 401' },
   malformed: { code: 'malformed', detail: 'HTTP 200' },
@@ -150,6 +148,7 @@ export const RejectedToken: Story = {
 }
 export const Restarting: Story = { args: { failure: reasons.rejected, restarting: true } }
 export const Unreachable: Story = { args: { failure: reasons.unreachable } }
+export const PortInUse: Story = { args: { failure: reasons['port-in-use'] } }
 
 /** Every reason side by side: copy, guidance, and whether detail is offered. */
 export const AllReasons: Story = {

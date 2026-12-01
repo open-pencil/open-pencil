@@ -107,6 +107,12 @@
       "node": "P Sized paths",
       "penNodeId": "dqtl8",
       "maximumDifferentPercent": 0.05
+    },
+    {
+      "node": "P Mesh",
+      "penNodeId": "jCkMQ",
+      "maximumDifferentPercent": 0.05,
+      "note": "Mesh gradients (#2492): Coons cells, smoothstep blending, automatic handles. Two probes hold no points or colours, which pen.dev and OpenPencil both drop."
     }
   ]
 }

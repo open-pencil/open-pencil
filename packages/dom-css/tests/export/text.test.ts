@@ -147,6 +147,17 @@ describe('text export', () => {
     expect(html).toContain('loud <span style="text-transform: none">quiet</span>')
   })
 
+  test('writes small caps as a font variant, a range of them on its span', () => {
+    const { html } = text({
+      text: 'small CAPS',
+      textCase: 'SMALL_CAPS',
+      styleRuns: [{ start: 6, length: 4, style: { textCase: 'SMALL_CAPS_FORCED' } }]
+    })
+    expect(html).toContain('font-variant-caps: small-caps')
+    expect(html).not.toContain('text-transform')
+    expect(html).toContain('small <span style="font-variant-caps: all-small-caps">CAPS</span>')
+  })
+
   test('writes linked characters as a link in the look of the text around it', () => {
     const { graph, node, html } = text({
       text: 'Read the docs now',
@@ -210,9 +221,26 @@ describe('letter-spaced text export', () => {
 
   test('takes a spacing written as a token back by the token', () => {
     const spacing = 'var(--tracking-wide)'
-    expect(letterSpacingRoomCSS({ value: 2, unit: 'PIXELS' }, spacing, '200px')).toEqual({
-      width: `calc(200px + ${spacing})`,
-      'margin-right': `calc(-1 * ${spacing})`
+    expect(letterSpacingRoomCSS({ value: 2, unit: 'PIXELS' }, spacing, { width: '200px' })).toEqual(
+      {
+        width: `calc(200px + ${spacing})`,
+        'margin-right': `calc(-1 * ${spacing})`
+      }
+    )
+  })
+
+  test('widens the limits on the width by the spacing too', () => {
+    expect(
+      letterSpacingRoomCSS({ value: 2, unit: 'PIXELS' }, '2px', {
+        width: '100px',
+        'max-width': '100px',
+        'min-width': '50px'
+      })
+    ).toEqual({
+      width: 'calc(100px + 2px)',
+      'max-width': 'calc(100px + 2px)',
+      'min-width': 'calc(50px + 2px)',
+      'margin-right': '-2px'
     })
   })
 

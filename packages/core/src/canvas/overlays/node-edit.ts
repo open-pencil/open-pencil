@@ -313,7 +313,6 @@ function drawEditHandles(
   selectedHandles: Set<number>,
   hovered: HandleInfo
 ): void {
-  const paints = r.nodeEditPaints
   for (const handle of shownHandles(editState)) {
     const isSel = selectedHandles.has(vectorHandleId(handle.segmentIndex, handle.tangentField))
     const isHov =
@@ -321,31 +320,45 @@ function drawEditHandles(
       !!hovered &&
       hovered.segmentIndex === handle.segmentIndex &&
       hovered.tangentField === handle.tangentField
-
-    let linePaint = paints.handleLinePaint
-    if (isSel) linePaint = paints.handleLineSelectedPaint
-    else if (isHov) linePaint = paints.handleLineHoverPaint
-
     const vertex = editState.vertices[handle.vertexIndex]
-    const anchor = toScreen(vertex.x, vertex.y)
-    const cp = toScreen(handle.point.x, handle.point.y)
-    canvas.drawLine(anchor.x, anchor.y, cp.x, cp.y, linePaint)
-
-    if (isSel) {
-      drawHandleDiamond(
-        r,
-        canvas,
-        cp.x,
-        cp.y,
-        paints.handleSelectedFill,
-        paints.handleSelectedStroke
-      )
-    } else if (isHov) {
-      drawHandleDiamond(r, canvas, cp.x, cp.y, paints.handleHoverFill, paints.handleHoverStroke)
-    } else {
-      drawHandleDiamond(r, canvas, cp.x, cp.y, r.penVertexFill, paints.vertexStroke1px)
-    }
+    drawEditHandle(
+      r,
+      canvas,
+      toScreen(vertex.x, vertex.y),
+      toScreen(handle.point.x, handle.point.y),
+      handleState(isSel, isHov)
+    )
   }
+}
+
+function handleState(selected: boolean, hovered: boolean): 'idle' | 'hovered' | 'selected' {
+  if (selected) return 'selected'
+  return hovered ? 'hovered' : 'idle'
+}
+
+/**
+ * A point's handle as vector editing draws it: a line from the point to a diamond, in the
+ * selection colour when selected and lighter when hovered. Mesh gradients draw theirs the same way.
+ */
+export function drawEditHandle(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  anchor: Vector,
+  end: Vector,
+  state: 'idle' | 'hovered' | 'selected'
+): void {
+  const paints = r.nodeEditPaints
+  const [line, fill, stroke] = {
+    selected: [
+      paints.handleLineSelectedPaint,
+      paints.handleSelectedFill,
+      paints.handleSelectedStroke
+    ],
+    hovered: [paints.handleLineHoverPaint, paints.handleHoverFill, paints.handleHoverStroke],
+    idle: [paints.handleLinePaint, r.penVertexFill, paints.vertexStroke1px]
+  }[state]
+  canvas.drawLine(anchor.x, anchor.y, end.x, end.y, line)
+  drawHandleDiamond(r, canvas, end.x, end.y, fill, stroke)
 }
 
 function drawHandleDiamond(
@@ -382,19 +395,14 @@ function drawEditVertices(
   selectedVertexIndices: Set<number>,
   toScreen: ToScreenFn
 ): void {
-  const vertexFill = r.penVertexFill
-  const { vertexStroke1px, vertexSelectedFill } = r.nodeEditPaints
-
   for (let i = 0; i < vertices.length; i++) {
-    const v = toScreen(vertices[i].x, vertices[i].y)
-    const radius = PEN_VERTEX_RADIUS
-
-    if (selectedVertexIndices.has(i)) {
-      canvas.drawCircle(v.x, v.y, radius, vertexSelectedFill)
-      canvas.drawCircle(v.x, v.y, radius, vertexStroke1px)
-    } else {
-      canvas.drawCircle(v.x, v.y, radius, vertexFill)
-      canvas.drawCircle(v.x, v.y, radius, vertexStroke1px)
-    }
+    drawEditPoint(r, canvas, toScreen(vertices[i].x, vertices[i].y), selectedVertexIndices.has(i))
   }
+}
+
+/** A point as vector editing draws it, filled with the selection colour when selected. */
+export function drawEditPoint(r: SkiaRenderer, canvas: Canvas, at: Vector, selected: boolean) {
+  const { vertexStroke1px, vertexSelectedFill } = r.nodeEditPaints
+  canvas.drawCircle(at.x, at.y, PEN_VERTEX_RADIUS, selected ? vertexSelectedFill : r.penVertexFill)
+  canvas.drawCircle(at.x, at.y, PEN_VERTEX_RADIUS, vertexStroke1px)
 }

@@ -7,7 +7,7 @@ import type { ShaderPreset } from '@open-pencil/scene-graph/shaders'
  */
 export interface ShaderRasterizer {
   /**
-   * `preset`'s first frame at `size` pixels, encoded as `shaderFrameEncoding` picks, or null
+   * `preset`'s first frame at `size` pixels, encoded as `stillFrameEncoding` picks, or null
    * when it cannot draw here.
    */
   render(preset: ShaderPreset, size: Size): Promise<Uint8Array | null>

@@ -1,4 +1,5 @@
-import { mapValues, omit, pick } from 'es-toolkit/object'
+import { omit, pick } from 'es-toolkit/object'
+import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
 import {
@@ -11,11 +12,13 @@ import {
   type Variable
 } from '@open-pencil/scene-graph'
 import { copyFills } from '@open-pencil/scene-graph/copy'
-import { findSharedStyle, SHARED_TEXT_STYLE_FIELDS } from '@open-pencil/scene-graph/shared-styles'
+import { scaledTextStyleLengths } from '@open-pencil/scene-graph/scaling'
+import { SHARED_TEXT_STYLE_FIELDS } from '@open-pencil/scene-graph/shared-styles'
+import { boundNumberValue, textStyleBoundVariables } from '@open-pencil/scene-graph/variables'
 
 import { parseFigma } from '#core/figma-api/validation'
 import { variableAlias, type FigmaVariableAlias } from '#core/figma-api/variables/values'
-import { styleRunsWithPatch } from '#core/text/character/style'
+import { characterStyles, styleRunsWithPatch } from '#core/text/character/style'
 import { faceForStyle } from '#core/text/font/names'
 
 import { getStyledTextSegments } from './style'
@@ -37,15 +40,69 @@ function isParagraphField(
  */
 export function rangeSharedStylePatch(
   graph: SceneGraph,
+  node: SceneNode,
   kind: 'text' | 'fill',
   styleId: string
 ): CharacterStyleOverride | null {
   const key = kind === 'text' ? 'textStyleId' : 'fillStyleId'
   if (!styleId) return { [key]: null }
-  const style = findSharedStyle(graph, styleId, kind === 'text' ? 'TEXT' : 'FILL')
+  const style = graph.getSharedStyleNode(styleId, kind === 'text' ? 'TEXT' : 'FILL')
   if (!style) return null
-  if (kind === 'fill') return { fillStyleId: styleId, fills: copyFills(style.fills) }
-  return { textStyleId: styleId, ...structuredClone(pick(style, SHARED_TEXT_STYLE_FIELDS)) }
+  return sharedStyleRangePatcher(graph, kind, styleId, style)(node)
+}
+
+export function sharedStyleRangePatcher(
+  graph: SceneGraph,
+  kind: 'text' | 'fill',
+  styleId: string,
+  style: SceneNode
+): (node: SceneNode) => CharacterStyleOverride {
+  if (kind === 'fill') {
+    const fillPatch = { fillStyleId: styleId, fills: copyFills(style.fills) }
+    return () => ({ ...fillPatch })
+  }
+  const textPatch = {
+    textStyleId: styleId,
+    ...structuredClone(pick(style, SHARED_TEXT_STYLE_FIELDS))
+  }
+  const bound = styleBoundVariables(graph, style)
+  if (bound.length === 0) {
+    return (node) => ({ ...scaledTextStyleLengths(textPatch, node.componentScale) })
+  }
+  return (node) =>
+    scaledTextStyleLengths(
+      { ...textPatch, ...boundValues(graph, node, bound) },
+      node.componentScale
+    )
+}
+
+function isTextBindableField(field: string): field is TextBindableField {
+  return (TEXT_BINDABLE_FIELDS as readonly string[]).includes(field)
+}
+
+type FieldBinding = readonly [TextBindableField, Variable]
+
+function styleBoundVariables(graph: SceneGraph, style: SceneNode): FieldBinding[] {
+  const bound: FieldBinding[] = []
+  for (const [field, variableId] of Object.entries(textStyleBoundVariables(style))) {
+    const variable = graph.variables.get(variableId)
+    if (variable && isTextBindableField(field)) {
+      bound.push([field, variable])
+    }
+  }
+  return bound
+}
+
+function boundValues(
+  graph: SceneGraph,
+  node: SceneNode,
+  bound: readonly FieldBinding[]
+): CharacterStyleOverride {
+  const values: CharacterStyleOverride = {}
+  for (const [field, variable] of bound) {
+    Object.assign(values, boundValue(graph, node, field, variable))
+  }
+  return values
 }
 
 /** Figma's message for a text field it cannot bind. */
@@ -89,7 +146,7 @@ function boundValue(
   }
   const value = graph.resolveNumberVariableForNode(node.id, variable.id)
   if (value === undefined || !Number.isFinite(value) || isParagraphField(field)) return {}
-  return { [field]: value }
+  return { [field]: boundNumberValue(field, value) }
 }
 
 /**
@@ -97,6 +154,18 @@ function boundValue(
  * variable's value there as Figma does, and the value a bound paragraph spacing or indent gives
  * the range's paragraphs.
  */
+/** The characters from `start` to `end` in stretches that share every binding. */
+function bindingGroups(node: SceneNode, start: number, end: number) {
+  const groups: { start: number; end: number; boundVariables: Record<string, string> }[] = []
+  for (const [offset, style] of characterStyles(node, start, end).entries()) {
+    const last = groups.at(-1)
+    const { boundVariables } = style
+    if (last && isEqual(last.boundVariables, boundVariables)) last.end++
+    else groups.push({ start: start + offset, end: start + offset + 1, boundVariables })
+  }
+  return groups
+}
+
 export function rangeBindingChanges(
   graph: SceneGraph,
   node: SceneNode,
@@ -107,14 +176,17 @@ export function rangeBindingChanges(
 ): { styleRuns: StyleRun[]; paragraphValue: number | null } {
   const bound =
     variable === null ? null : boundVariable(graph, 'setRangeBoundVariable', field, variable)
-  const value = bound ? boundValue(graph, node, field, bound) : {}
+  const value = bound
+    ? scaledTextStyleLengths(boundValue(graph, node, field, bound), node.componentScale)
+    : {}
   let styleRuns = node.styleRuns
-  // Characters bound apart keep their other bindings.
-  for (const segment of getStyledTextSegments(node, ['boundVariables'], start, end)) {
-    const aliases = (segment.boundVariables ?? {}) as Record<string, FigmaVariableAlias>
-    const ids = mapValues(aliases, (alias) => alias.id)
+  // Characters bound apart keep their other bindings, their fills' colours included. Figma lists
+  // those on the paints rather than in a segment's bindings, so the characters are grouped by
+  // all their bindings here, not by the segments Figma reports.
+  for (const group of bindingGroups(node, start, end)) {
+    const ids = group.boundVariables
     const boundVariables = bound ? { ...ids, [field]: bound.id } : omit(ids, [field])
-    styleRuns = styleRunsWithPatch({ ...node, styleRuns }, segment.start, segment.end, {
+    styleRuns = styleRunsWithPatch({ ...node, styleRuns }, group.start, group.end, {
       ...value,
       boundVariables
     })
@@ -125,6 +197,26 @@ export function rangeBindingChanges(
       ? Math.max(0, resolved)
       : null
   return { styleRuns, paragraphValue }
+}
+
+export function runsUnboundFrom(
+  runs: readonly StyleRun[],
+  field: TextBindableField
+): StyleRun[] | null {
+  if (!runs.some((run) => run.style.boundVariables?.[field])) {
+    return null
+  }
+  return runs.flatMap((run) => {
+    const own = run.style.boundVariables
+    if (!own?.[field]) {
+      return [run]
+    }
+    const kept = omit(own, [field])
+    const style = isEmptyObject(kept)
+      ? omit(run.style, ['boundVariables'])
+      : { ...run.style, boundVariables: kept }
+    return isEmptyObject(style) ? [] : [{ ...run, style }]
+  })
 }
 
 /** The variable `field` of every character of the range is bound to, `null`, or `mixed`. */

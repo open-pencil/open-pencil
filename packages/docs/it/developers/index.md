@@ -21,7 +21,7 @@ La CLI `openpencil` legge, controlla, esporta e modifica file `.fig` e `.pen` se
 
 ## Lascia progettare un agente AI
 
-Il server MCP offre a Claude Code, Cursor, Windsurf o qualsiasi client MCP i 90 strumenti usati dall’assistente integrato, così un agente può leggere, creare e modificare i design. Gli agenti descrivono l’interfaccia in JSX, che crea frame, testo e disposizioni automatiche reali.
+Il server MCP offre a Claude Code, Cursor, Windsurf o qualsiasi client MCP gli oltre 100 strumenti usati dall’assistente integrato, così un agente può leggere, creare e modificare i design. Gli agenti descrivono l’interfaccia in JSX, che crea frame, testo e disposizioni automatiche reali.
 
 <SdkCardGroup>
   <SdkCard title="Server MCP" to="/developers/mcp-server" description="Collega un client tramite stdio o HTTP." />
@@ -29,7 +29,7 @@ Il server MCP offre a Claude Code, Cursor, Windsurf o qualsiasi client MCP i 90 
   <SdkCard title="Riferimento del JSX di design" to="/reference/design-authoring" description="Cosa accetta il JSX di design." />
 </SdkCardGroup>
 
-Per usare invece un agente all’interno dell’app, vedi [Chat con AI](../user-guide/ai-chat) e [Agenti di programmazione](/user-guide/coding-agents).
+Per usare invece un agente all’interno dell’app, vedi [Chat con AI](/it/user-guide/ai-chat) e [Agenti di programmazione](/it/user-guide/coding-agents).
 
 ## Crea il tuo editor
 

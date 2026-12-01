@@ -4,7 +4,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { behaviourOwner, findLayerByPath } from '@open-pencil/scene-graph/behaviours'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
 
-import type { ComponentModel } from './model'
+import type { ComponentElement, ComponentModel, ComponentNode, GeneratedKind } from './model'
 import { placementOnly, referenceValues, shownText, type UsedLayer } from './references'
 import { slugValues, textOf, type ChoiceModel } from './repeats'
 
@@ -75,4 +75,30 @@ export function groupItems(
     placementOnly(element)
   }
   return { item, used, choice: { options: values, default: chosen } }
+}
+
+const holdsPart = (node: ComponentNode, part: string): boolean =>
+  node.type === 'element' &&
+  (node.part === part || node.children.some((child) => holdsPart(child, part)))
+
+/** Whether a layer is an accordion item's header, the heading its trigger is in. */
+export function isAccordionHeader(node: ComponentElement, kind: GeneratedKind): boolean {
+  return kind === 'accordionItem' && node.part === 'header'
+}
+
+/**
+ * Whether a node is an accordion item's trigger that Radix and Reka need a heading put around:
+ * one in an item whose design draws no header part.
+ */
+export function needsOwnHeader(
+  node: ComponentNode,
+  kind: GeneratedKind,
+  tree: ComponentElement
+): boolean {
+  return (
+    kind === 'accordionItem' &&
+    node.type === 'element' &&
+    node.part === 'trigger' &&
+    !holdsPart(tree, 'header')
+  )
 }
