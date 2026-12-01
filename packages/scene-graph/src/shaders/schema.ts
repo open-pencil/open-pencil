@@ -39,7 +39,7 @@ export const shaderPaintSchema = v.object({
     v.object({
       width: v.pipe(v.number(), v.finite(), v.minValue(0)),
       height: v.pipe(v.number(), v.finite(), v.minValue(0)),
-      /** The preset's key (`shaderPresetKey`) when the frame was rendered. */
+      /** The preset's key (`stillContentKey`) when the frame was rendered. */
       preset: v.pipe(v.string(), v.nonEmpty())
     })
   )

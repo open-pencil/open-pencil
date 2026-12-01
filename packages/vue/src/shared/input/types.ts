@@ -360,6 +360,15 @@ export interface DragGradient {
   cancel: () => void
 }
 
+/** Dragging a point or handle of the mesh gradient whose picker is open. */
+export interface DragMesh {
+  type: 'mesh'
+  /** Moves the dragged point or handle to a screen point. */
+  update: (screenX: number, screenY: number) => void
+  commit: () => void
+  cancel: () => void
+}
+
 /** Dragging the start or end of a progressive blur whose settings are open. */
 export interface DragBlurRamp {
   type: 'blur-ramp'
@@ -398,6 +407,7 @@ export type DragState =
   | DragConnectorLine
   | DragLineEnd
   | DragGradient
+  | DragMesh
   | DragMove
   | DragPan
   | DragResize

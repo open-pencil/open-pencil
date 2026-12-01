@@ -1,11 +1,12 @@
 /**
  * The page `drawShaderStills` opens in a browser: it draws a shader preset's first frame on a
  * WebGPU canvas and hands it back as a data URL, encoded as the editor encodes frames
- * (`shaderFrameEncoding`). Bundled for the browser at build time.
+ * (`stillFrameEncoding`). Bundled for the browser at build time.
  */
 import { createRendererFromJSON } from 'shaders/core'
 
-import { shaderFrameEncoding, type ShaderPreset } from '@open-pencil/scene-graph/shaders'
+import { stillFrameEncoding } from '@open-pencil/scene-graph/paints'
+import type { ShaderPreset } from '@open-pencil/scene-graph/shaders'
 
 export interface ShaderStillPage {
   renderStill(preset: ShaderPreset, width: number, height: number): Promise<string>
@@ -32,7 +33,7 @@ const page: ShaderStillPage = {
       const context = copy.getContext('2d')
       if (!context) throw new Error('No 2D canvas to encode the frame')
       context.drawImage(canvas, 0, 0)
-      const { type, quality } = shaderFrameEncoding(
+      const { type, quality } = stillFrameEncoding(
         context.getImageData(0, 0, copy.width, copy.height).data
       )
       return copy.toDataURL(type, quality)

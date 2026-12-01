@@ -1,6 +1,4 @@
-import { pick } from 'es-toolkit'
-
-import type { SceneNode, Stroke } from '@open-pencil/scene-graph'
+import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   createShaderPaint,
   shaderOfPaint,
@@ -8,24 +6,11 @@ import {
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
 
+import { withStillPaintAt, type PaintList } from '#core/editor/paints/still'
 import type { EditorContext } from '#core/editor/types'
 
-/** What a stroke has beyond its paint. */
-const STROKE_FIELDS = [
-  'weight',
-  'align',
-  'cap',
-  'join',
-  'dashPattern'
-] as const satisfies readonly (keyof Stroke)[]
-
-const replaceAt = <T>(items: readonly T[], index: number, item: T) =>
-  items.map((existing, at) => (at === index ? item : existing))
-
 /** Which of a layer's paint lists a shader is set in. */
-export type ShaderPaintList = 'fills' | 'strokes'
-
-const KEPT_PAINT_FIELDS = ['color', 'gradientStops', 'gradientTransform'] as const
+export type ShaderPaintList = PaintList
 
 interface NodeActions {
   updateNodeWithUndo(id: string, changes: Partial<SceneNode>, label?: string): void
@@ -49,21 +34,7 @@ export function createShaderActions(ctx: EditorContext, nodes: NodeActions) {
     const { paint, shader } = existing
       ? { paint: previous, shader: { image: existing.image, preset: structuredClone(preset) } }
       : createShaderPaint(preset)
-    // Like an image paint, it keeps the colour or gradient it replaced, for switching back.
-    const shown = {
-      ...paint,
-      ...pick(previous, KEPT_PAINT_FIELDS),
-      opacity: previous.opacity,
-      visible: previous.visible
-    }
-    const fills = list === 'fills' ? replaceAt(node.fills, index, shown) : node.fills
-    // A stroke keeps its weight and geometry; only its paint changes.
-    const strokes =
-      list === 'strokes'
-        ? node.strokes.map((item, at) =>
-            at === index ? { ...pick(item, STROKE_FIELDS), ...shown } : item
-          )
-        : node.strokes
+    const { fills, strokes } = withStillPaintAt(node, list, index, paint)
     nodes.updateNodeWithUndo(nodeId, {
       [list]: list === 'fills' ? fills : strokes,
       pluginData: withShaderPaints(node, [...fills, ...strokes], [shader])

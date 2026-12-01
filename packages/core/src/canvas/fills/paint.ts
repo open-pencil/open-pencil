@@ -10,6 +10,7 @@ import { hasImageAdjustments, makeAdjustedImageShader } from '#core/canvas/image
 import { withAdjustedImageForExport } from '#core/canvas/images/exporting'
 import { previewEdge } from '#core/canvas/images/previews'
 import { landsOnOutputPixels, makeImageShader } from '#core/canvas/images/sampling'
+import { applyMeshFill, drawnMeshOf } from '#core/canvas/mesh/fill'
 import { applyPatternFill } from '#core/canvas/patterns/fill'
 import { drawnColor } from '#core/canvas/renderer/colors'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -349,6 +350,24 @@ export function applyImageFill(
   node: SceneNode,
   graph: SceneGraph,
   paint: Paint = r.fillPaint,
+  stroke?: Stroke
+): boolean {
+  // A mesh gradient keeps its still frame as the paint's image for Figma; it is drawn from the
+  // mesh, at every size and zoom.
+  const mesh = drawnMeshOf(r, node, fill)
+  if (!mesh) return applyStoredImage(r, fill, node, graph, paint, stroke)
+  if (!applyMeshFill(r, mesh.mesh, node, graph, paint)) return false
+  markShaded(r, paint)
+  return true
+}
+
+/** Sets `paint`'s shader to the image `fill` stores, decoded or previewed. */
+function applyStoredImage(
+  r: SkiaRenderer,
+  fill: Fill,
+  node: SceneNode,
+  graph: SceneGraph,
+  paint: Paint,
   stroke?: Stroke
 ): boolean {
   const hash = drawnImageHash(fill)

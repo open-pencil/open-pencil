@@ -1,13 +1,12 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { stillFramePixels, stillContentKey } from '@open-pencil/scene-graph/paints'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import {
   isShaderFrameCurrent,
   readShaderPaints,
-  shaderFramePixels,
   shaderOfPaint,
-  shaderPresetKey,
   withShaderPaints,
   type ShaderPaint
 } from '@open-pencil/scene-graph/shaders'
@@ -90,7 +89,7 @@ export function createShaderFrames(
     const node = graph.getNode(id)
     if (!node) return
     const size = { width: node.width, height: node.height }
-    const bytes = await active.render(shader.preset, shaderFramePixels(size))
+    const bytes = await active.render(shader.preset, stillFramePixels(size))
     // The preset, the layer, or the document may have changed while the frame was drawn.
     const now = graph === ctx.graph ? graph.getNode(id) : undefined
     const current = now && shownShaders(now).find((item) => item.image === shader.image)
@@ -103,7 +102,7 @@ export function createShaderFrames(
       pluginData: withShaderPaints(
         now,
         [...now.fills, ...now.strokes],
-        [{ ...current, frame: { ...size, preset: shaderPresetKey(current.preset) } }]
+        [{ ...current, frame: { ...size, preset: stillContentKey(current.preset) } }]
       )
     })
     ctx.requestRender()
