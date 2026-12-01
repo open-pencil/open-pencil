@@ -1,0 +1,154 @@
+import { expect, test } from 'bun:test'
+
+import { SceneGraph } from '@open-pencil/scene-graph'
+
+import { FigmaAPI } from '#core/figma-api'
+import { graphOf } from '#core/figma-api/graph'
+
+/** A 400 × 300 frame holding an 80 × 80 box, as the 2026-12-01 live probe built them. */
+function scene() {
+  const api = new FigmaAPI(new SceneGraph())
+  const frame = api.createFrame()
+  frame.resize(400, 300)
+  const box = api.createRectangle()
+  box.resize(80, 80)
+  frame.appendChild(box)
+  return { api, frame, box }
+}
+
+const ease = (x1: number, y1: number, x2: number, y2: number) => ({
+  type: 'CUSTOM_CUBIC_BEZIER' as const,
+  easingFunctionCubicBezier: { x1, y1, x2, y2 }
+})
+
+// Values as live Figma's plugin API read them back for the same calls (typings 1.143.0).
+test('a manual track reads back with its keyframes, base value, and easings', () => {
+  const { box } = scene()
+  box.applyManualKeyframeTrack(
+    { type: 'PROPERTY', name: 'OPACITY' },
+    {
+      baseValue: { type: 'FLOAT', value: 1 },
+      keyframes: [
+        { timelinePosition: 0, value: { type: 'FLOAT', value: 0 }, easing: ease(0.2, 0, 0, 1) },
+        { timelinePosition: 0.8, value: { type: 'FLOAT', value: 1 } }
+      ]
+    }
+  )
+  box.applyManualKeyframeTrack(
+    { type: 'PROPERTY', name: 'TRANSLATION_X' },
+    {
+      keyframes: [
+        { timelinePosition: 0, value: { type: 'FLOAT', value: 0 }, easing: { type: 'EASE_OUT' } },
+        {
+          timelinePosition: 0.5,
+          value: { type: 'FLOAT', value: 120 },
+          easing: { type: 'CUSTOM_SPRING', easingFunctionSpring: { bounce: 0.3 } }
+        },
+        { timelinePosition: 1.2, value: { type: 'FLOAT', value: 200 }, easing: { type: 'HOLD' } }
+      ]
+    }
+  )
+  const tracks = box.manualKeyframeTracks
+  expect(tracks.OPACITY).toMatchObject({
+    baseValue: { type: 'FLOAT', value: 1 },
+    keyframes: [
+      { timelinePosition: 0, value: { type: 'FLOAT', value: 0 }, easing: ease(0.2, 0, 0, 1) },
+      { timelinePosition: 0.8, value: { type: 'FLOAT', value: 1 }, easing: ease(0.5, 0, 0.5, 1) }
+    ]
+  })
+  const translation = tracks.TRANSLATION_X?.keyframes ?? []
+  expect(translation.map((keyframe) => keyframe.easing.type)).toEqual([
+    'EASE_OUT',
+    'CUSTOM_SPRING',
+    'HOLD'
+  ])
+  expect(translation[0].easing).toEqual({
+    type: 'EASE_OUT',
+    easingFunctionCubicBezier: { x1: 0, y1: 0, x2: 0.58, y2: 1 }
+  })
+  const spring = translation[1].easing
+  expect('easingFunctionSpring' in spring && spring.easingFunctionSpring?.bounce).toBeCloseTo(
+    0.3,
+    6
+  )
+  expect(tracks.TRANSLATION_X?.baseValue).toEqual({ type: 'FLOAT', value: 0 })
+})
+
+test('paint and effect tracks read under their paint and effect', () => {
+  const { box } = scene()
+  box.fills = [{ type: 'SOLID', color: { r: 1, g: 0, b: 0 } }]
+  box.effects = [
+    {
+      type: 'DROP_SHADOW',
+      color: { r: 0, g: 0, b: 0, a: 0.25 },
+      offset: { x: 0, y: 4 },
+      radius: 8,
+      spread: 0,
+      visible: true,
+      blendMode: 'NORMAL'
+    }
+  ]
+  box.applyManualKeyframeTrack(
+    { type: 'INDEXED_ITEM', collection: 'fills', index: 0 },
+    {
+      keyframes: [
+        { timelinePosition: 0, value: { type: 'COLOR', value: { r: 1, g: 0, b: 0, a: 1 } } },
+        { timelinePosition: 1, value: { type: 'COLOR', value: { r: 0, g: 0, b: 1, a: 1 } } }
+      ]
+    }
+  )
+  box.applyManualKeyframeTrack(
+    { type: 'INDEXED_ITEM', collection: 'effects', index: 0, field: 'RADIUS' },
+    {
+      keyframes: [
+        { timelinePosition: 0, value: { type: 'FLOAT', value: 0 } },
+        { timelinePosition: 1, value: { type: 'FLOAT', value: 24 } }
+      ]
+    }
+  )
+  const tracks = box.manualKeyframeTracks
+  const fill = tracks.fills?.[0]
+  expect(
+    fill && 'keyframes' in fill ? fill.keyframes.map((keyframe) => keyframe.value) : []
+  ).toEqual([
+    { type: 'COLOR', value: { r: 1, g: 0, b: 0, a: 1 } },
+    { type: 'COLOR', value: { r: 0, g: 0, b: 1, a: 1 } }
+  ])
+  expect(tracks.effects?.[0]?.RADIUS?.baseValue).toEqual({ type: 'FLOAT', value: 8 })
+  box.removeManualKeyframeTrack({
+    type: 'INDEXED_ITEM',
+    collection: 'effects',
+    index: 0,
+    field: 'RADIUS'
+  })
+  expect(box.manualKeyframeTracks.effects).toBeUndefined()
+})
+
+test('a layer plays in its top-level frame’s timeline, 2 s long until set', () => {
+  const { api, frame, box } = scene()
+  expect(box.timelines).toEqual([{ id: frame.id, duration: 2 }])
+  expect(frame.timelines).toEqual([{ id: frame.id, duration: 2 }])
+  box.setTimelineDuration(frame.id, 3)
+  expect(box.timelines).toEqual([{ id: frame.id, duration: 3 }])
+  expect(graphOf(api).getNode(frame.id)?.timeline?.duration).toBe(3)
+  expect(() => box.setTimelineDuration(frame.id, 0)).toThrow()
+  expect(() => box.setTimelineDuration(box.id, 1)).toThrow()
+})
+
+test('animations reads every track with its timeline’s duration and operation', () => {
+  const { box } = scene()
+  box.applyManualKeyframeTrack(
+    { type: 'PROPERTY', name: 'WIDTH' },
+    {
+      keyframes: [
+        { timelinePosition: 0, value: { type: 'FLOAT', value: 80 } },
+        { timelinePosition: 1, value: { type: 'FLOAT', value: 160 } }
+      ]
+    }
+  )
+  expect(box.animations.WIDTH).toMatchObject({
+    baseValue: { type: 'FLOAT', value: 80 },
+    timelineDuration: 2,
+    tracks: [{ keyframeOperation: 'SET' }]
+  })
+})
