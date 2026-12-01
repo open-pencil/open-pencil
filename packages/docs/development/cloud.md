@@ -130,9 +130,11 @@ Cloud names a version of the document and records that file on it (`document_ver
   an upload of kind `library`, and commits it with `POST
   /api/documents/:id/versions/:versionId/library`. The file counts in the workspace's storage like
   a revision's. Only the document's editors publish.
-- A library's ID belongs to the first live document of the workspace published under it; another
-  is refused with `library_taken`. A revision names the one it follows, and the server refuses it
-  with `revision_conflict` unless that is still the library's newest.
+- A library's ID belongs to the first document of the workspace published under it until that
+  document is deleted forever, so restoring it from Trash never finds its ID taken; another is
+  refused with `library_taken`, and publishes of one ID take turns under an advisory lock. A
+  revision names the one it follows, and the server refuses it with `revision_conflict` unless
+  that is still the library's newest, or when the version already holds a revision.
 - `GET /api/workspaces/:id/libraries` lists each library at its newest published version, leaving
   out documents in Trash or taken down. `GET /api/workspaces/:id/libraries/:libraryId` downloads
   its newest revision or the one `revisionId` names, for anyone in the workspace.

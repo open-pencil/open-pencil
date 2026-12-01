@@ -5,6 +5,7 @@ import type {
   PublishLibraryInput
 } from '#cloud/contract'
 import type { CloudDatabase } from '#cloud/server/db'
+import { lockForTransaction } from '#cloud/server/db/expressions'
 import {
   DocumentConflictError,
   DocumentNotFoundError,
@@ -132,12 +133,29 @@ export function createDocumentLibraries(
       .where('id', '=', documentId)
       .forUpdate()
       .executeTakeFirstOrThrow()
-    const taken = await publishedVersions(transaction, workspaceId)
+    // Two documents publishing one ID at once take turns, so only the first holds it.
+    await lockForTransaction(transaction, `library:${workspaceId}:${library.libraryId}`)
+    // A document in Trash or taken down keeps its ID, so restoring it never finds it taken.
+    const taken = await transaction
+      .selectFrom('documentVersion')
+      .innerJoin('document', 'document.id', 'documentVersion.documentId')
       .select('documentVersion.id')
+      .where('document.workspaceId', '=', workspaceId)
+      .where('document.purgedAt', 'is', null)
+      .where('documentVersion.libraryObjectId', 'is not', null)
       .where('documentVersion.libraryId', '=', library.libraryId)
       .where('documentVersion.documentId', '!=', documentId)
       .executeTakeFirst()
     if (taken) throw new LibraryTakenError()
+    // A published version keeps its file, which documents using that revision still read.
+    const version = await transaction
+      .selectFrom('documentVersion')
+      .select('libraryObjectId')
+      .where('id', '=', versionId)
+      .where('documentId', '=', documentId)
+      .executeTakeFirst()
+    if (!version) throw new DocumentNotFoundError()
+    if (version.libraryObjectId !== null) throw new DocumentConflictError()
     const newest = await transaction
       .selectFrom('documentVersion')
       .select('libraryRevisionId')

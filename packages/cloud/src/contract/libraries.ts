@@ -32,7 +32,8 @@ export const publishedLibrarySchema = v.object({
   /** The revision this one follows, which must still be the library's newest; null for its first. */
   previousRevisionId: v.nullable(libraryRevisionIdSchema),
   name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(DOCUMENT_VERSION_NAME_MAX_LENGTH)),
-  assetCount: v.pipe(v.number(), v.integer(), v.minValue(0))
+  /** At most what a PostgreSQL `integer` holds, as the version stores it. */
+  assetCount: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2_147_483_647))
 })
 export type PublishedLibrary = v.InferOutput<typeof publishedLibrarySchema>
 

@@ -189,6 +189,15 @@ describe('Cloud libraries', () => {
           context.publish(source, library({ revisionId: 'revision-2', previousRevisionId: null }))
         )
       ).toMatchObject({ status: 409, code: 'revision_conflict' })
+      // A version keeps the revision it was published at, which files using it still read.
+      expect(
+        await outcome(
+          context.publish(
+            source,
+            library({ revisionId: 'revision-2', previousRevisionId: 'revision-1' })
+          )
+        )
+      ).toMatchObject({ status: 409, code: 'revision_conflict' })
 
       const other = await context.namedDocument('Copy of Brand kit')
       expect(await outcome(context.publish(other, library()))).toMatchObject({
@@ -254,6 +263,12 @@ describe('Cloud libraries', () => {
           })
         )
       ).toMatchObject({ status: 404 })
+      // Its ID stays its own, so restoring it never finds another document holding it.
+      const other = await context.namedDocument('Another kit')
+      expect(await outcome(context.publish(other, library()))).toMatchObject({
+        status: 409,
+        code: 'library_taken'
+      })
     } finally {
       await context.runtime.close()
     }

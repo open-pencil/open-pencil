@@ -1,5 +1,6 @@
 import {
   CloudAPIError,
+  CloudObjectIntegrityError,
   downloadCloudLibrary,
   publishCloudLibrary,
   type CloudAPIClient,
@@ -13,7 +14,8 @@ import {
 import {
   assertPublishesOnLatest,
   createLibraryRevision,
-  LibraryRevisionConflictError
+  LibraryRevisionConflictError,
+  LibraryRevisionIntegrityError
 } from '@open-pencil/core/library'
 import type {
   ComponentLibraryRevision,
@@ -84,7 +86,15 @@ export class CloudLibraryCatalog implements LibraryCatalog {
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
     const { client, workspaceId, objectFetch } = this.#target
     const download = await client.getWorkspaceLibrary(workspaceId, libraryId, revisionId)
-    const bytes = await downloadCloudLibrary(download, objectFetch)
+    let bytes: Uint8Array
+    try {
+      bytes = await downloadCloudLibrary(download, objectFetch)
+    } catch (error) {
+      // A corrupt file is reported as such, never replaced by an older cached revision.
+      if (error instanceof CloudObjectIntegrityError)
+        throw new LibraryRevisionIntegrityError(error.message, { cause: error })
+      throw error
+    }
     return decodeLibraryRevisionFile(bytes, {
       libraryId,
       revisionId: download.library.revisionId

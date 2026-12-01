@@ -4,7 +4,10 @@ import { uniq } from 'es-toolkit'
 
 import { cloudChecksum, type CloudObjectFetch } from '@open-pencil/cloud/client'
 import type { CloudLibrary } from '@open-pencil/cloud/contract'
-import { LibraryRevisionConflictError } from '@open-pencil/core/library'
+import {
+  LibraryRevisionConflictError,
+  LibraryRevisionIntegrityError
+} from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import {
@@ -76,7 +79,7 @@ function memoryWorkspace() {
       return library
     }
   }
-  return { client, objectFetch, published }
+  return { client, objectFetch, objects, published }
 }
 
 function sourceGraph() {
@@ -162,5 +165,21 @@ describe('Cloud library catalog', () => {
       })
     ).rejects.toBeInstanceOf(LibraryRevisionConflictError)
     expect([...other.named, ...stale.named]).toEqual([])
+  })
+
+  test('reports a file that is not what the workspace recorded as corrupt', async () => {
+    const workspace = memoryWorkspace()
+    const { catalog } = catalogFor(workspace, 'brand-document')
+    await catalog.publishRevision({
+      libraryId: 'design-system',
+      name: 'Design system',
+      graph: sourceGraph()
+    })
+    const [key] = workspace.objects.keys()
+    workspace.objects.set(key, new TextEncoder().encode('{}'))
+
+    await expect(catalog.getRevision('design-system')).rejects.toBeInstanceOf(
+      LibraryRevisionIntegrityError
+    )
   })
 })
