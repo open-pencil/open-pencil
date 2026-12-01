@@ -2,8 +2,7 @@
 //! `occurrence/claims.ts` in `packages/fig/src/instance-overrides/`).
 
 use super::{Named, Properties, cleared, maps, records, styles};
-use crate::expand::{Bound, INHERITED, Layer, MODES, SCALED, SIZE, Source};
-use crate::index::NONE;
+use crate::expand::{Bound, FieldFilter, Layer, Source};
 use crate::kiwi::Span;
 use crate::model::{NodeChange, NodeField, TextData};
 
@@ -57,17 +56,20 @@ impl Replay {
                 }
                 // The variant set's name, else the replacement's own; a replacement without a
                 // name leaves the layer none.
-                let set = if record == NONE {
-                    None
-                } else {
-                    let named: Named =
-                        properties.decode(properties.index.records[record as usize].span)?;
-                    named.name
+                let set = match record {
+                    Some(record) => {
+                        let named: Named =
+                            properties.decode(properties.index.records[record].span)?;
+                        named.name
+                    }
+                    None => None,
                 };
-                self.props.name = set.or_else(|| self.name_before.clone());
+                self.props
+                    .set_name(set.or_else(|| self.name_before.clone()));
             }
             Source::Assignments(list) => {
-                self.props.component_prop_assignments = Some(properties.assignments(list)?);
+                self.props
+                    .set_component_prop_assignments(Some(properties.assignments(list)?));
             }
             source => self.entry(properties, layer, source)?,
         }
@@ -79,15 +81,15 @@ impl Replay {
     fn bind(&mut self, properties: &Properties<'_>, bound: Bound) {
         self.bound = Some(bound);
         if let Some((visible, _)) = bound.visible {
-            self.props.visible = Some(visible);
+            self.props.set_visible(Some(visible));
         }
         if let Some((text, _)) = bound.text {
             let (data, same) = bound_text(properties, self.own_text.clone(), text);
             // Glyphs the record saved are for its own characters.
             if !same {
-                self.props.derived_text_data = None;
+                self.props.set_derived_text_data(None);
             }
-            self.props.text_data = Some(Box::new(data));
+            self.props.set_text_data(Some(data));
         }
     }
 
@@ -102,10 +104,12 @@ impl Replay {
             return Ok(());
         };
         // A property layer, or an instance's claim on its own modes, is a claim.
-        let claim = matches!(source, Source::Override(_)) || layer.only & MODES != 0;
-        let own = matches!(source, Source::Record(_)) && layer.only & (SCALED | SIZE | MODES) == 0;
+        let claim =
+            matches!(source, Source::Override(_)) || layer.only.contains(FieldFilter::MODES);
+        let own =
+            matches!(source, Source::Record(_)) && !layer.only.intersects(FieldFilter::PLACED);
         if own {
-            self.name_before = self.props.name.clone();
+            self.name_before = self.props.name().cloned();
         }
         let mut gone = styles::Cleared::new();
         let mut patch = properties.layer_fields(span, &layer, &mut gone)?;
@@ -113,32 +117,32 @@ impl Replay {
         if let Some(bound) = self.bound.filter(|_| claim) {
             let superseded = |rank: Option<u32>| rank.is_some_and(|rank| rank < layer.rank);
             if superseded(bound.visible.map(|(_, rank)| rank)) {
-                patch.visible = None;
+                patch.set_visible(None);
             }
             if superseded(bound.text.map(|(_, rank)| rank)) {
-                patch.text_data = None;
+                patch.set_text_data(None);
             }
         }
         if let (true, Source::Record(record)) = (own, source)
-            && let Some(definitions) = patch.component_prop_defs.as_mut()
+            && let Some(definitions) = patch.component_prop_defs_mut()
         {
             records::inherit(definitions, &properties.ancestor_definitions(record)?);
         }
         // A scaled instance restores its own distances from its record as its component
         // properties bound it: the bound text, and no glyphs saved for other characters.
-        if layer.only & SCALED != 0
-            && layer.only & INHERITED == 0
+        if layer.only.contains(FieldFilter::SCALED)
+            && !layer.only.contains(FieldFilter::INHERITED)
             && let Some((text, _)) = self.bound.and_then(|bound| bound.text)
         {
-            let own = patch.text_data.take().map(|text| *text);
+            let own = patch.take_text_data();
             let (data, same) = bound_text(properties, own, text);
             if !same {
-                patch.derived_text_data = None;
+                patch.set_derived_text_data(None);
             }
-            patch.text_data = Some(Box::new(data));
+            patch.set_text_data(Some(data));
         }
         if own {
-            self.own_text = patch.text_data.as_deref().cloned();
+            self.own_text = patch.text_data().cloned();
         }
         if claim {
             styles::yield_to_text_style(&mut self.props, &mut patch, &mut gone, &|reference| {
@@ -162,17 +166,17 @@ impl Replay {
             .flatten();
         if claim {
             invalidate_text(&mut self.props, &patch, &gone);
-            self.has_own_name |= patch.name.is_some();
+            self.has_own_name |= patch.name().is_some();
         }
         self.props.overlay(patch);
         for field in gone {
             self.props.clear(field);
         }
         if let Some(map) = consumption {
-            self.props.parameter_consumption_map = Some(Box::new(map));
+            self.props.set_parameter_consumption_map(Some(map));
         }
         if let Some(map) = modes {
-            self.props.variable_mode_by_set_map = Some(Box::new(map));
+            self.props.set_variable_mode_by_set_map(Some(map));
         }
         Ok(())
     }
@@ -190,12 +194,12 @@ fn bound_text(properties: &Properties<'_>, own: Option<TextData>, text: Span) ->
 /// Drops saved glyphs when a claim changes the text or how it is shaped and brings no glyphs of
 /// its own (`invalidateInheritedTextData` in `text-provenance.ts`).
 fn invalidate_text(props: &mut NodeChange, patch: &NodeChange, cleared: &[NodeField]) {
-    if patch.derived_text_data.is_some() {
+    if patch.derived_text_data().is_some() {
         return;
     }
     // The claim's text changes the layer's where laying it over the layer's changes it.
-    let changed_text = patch.text_data.as_deref().is_some_and(|text| {
-        let current = props.text_data.as_deref().cloned().unwrap_or_default();
+    let changed_text = patch.text_data().is_some_and(|text| {
+        let current = props.text_data().cloned().unwrap_or_default();
         let mut changed = current.clone();
         changed.overlay(text.clone());
         changed != current
@@ -206,6 +210,6 @@ fn invalidate_text(props: &mut NodeChange, patch: &NodeChange, cleared: &[NodeFi
             || (cleared.contains(&field) && props.has(field))
     });
     if changed_text || changed_shape {
-        props.derived_text_data = None;
+        props.set_derived_text_data(None);
     }
 }

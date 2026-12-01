@@ -3,7 +3,11 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { idOf, parentIdOf, type SourceIndex } from '../instance-overrides/source-index'
 import { isComponentSetRecord } from '../node-change/convert'
-import { componentDependencies, slotContentDependencies } from './component/dependencies'
+import {
+  componentDependencies,
+  patternSourceDependencies,
+  slotContentDependencies
+} from './component/dependencies'
 import { createResourceResolver } from './resource-reference'
 import { shaderDependencies } from './shaders/definitions'
 import { styleDependencies } from './style-dependencies'
@@ -139,6 +143,9 @@ export function collectSceneDependencies(
     for (const component of components) componentReferences.add(component)
     const slotContent = slotContentDependencies(record)
     for (const content of slotContent) slotContentReferences.add(content)
+    const patternSources = [...patternSourceDependencies(record)].filter((source) =>
+      availableIds.has(source)
+    )
     // A page can hold more children than an engine takes arguments, so none are spread.
     for (const child of children.get(id) ?? []) {
       const childId = idOf(child)
@@ -149,7 +156,8 @@ export function collectSceneDependencies(
       styleDependencies(record, resolveReference, availableIds),
       shaderDependencies(record, resolveReference, availableIds),
       components,
-      slotContent
+      slotContent,
+      patternSources
     ])
       for (const dependencyId of dependency) pending.push(dependencyId)
   }

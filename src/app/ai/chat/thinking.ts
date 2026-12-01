@@ -1,7 +1,7 @@
 import { mapValues, omit, pickBy } from 'es-toolkit'
 import { computed, shallowRef } from 'vue'
 
-import { acpAgentFor } from '@open-pencil/core/constants'
+import { acpAgentFor, type ACPAgentID } from '@open-pencil/core/constants'
 
 import { agentModelChoicesOffered } from '@/app/ai/agents/acp/offers'
 import type {
@@ -28,7 +28,10 @@ export const chatThinkingLevel = computed<ThinkingLevel>({
     return profile?.thinkingLevel ?? 'default'
   },
   set: (level) => {
-    composerChoice.value = { profileId: designModelProfile.value?.id ?? null, level }
+    composerChoice.value = {
+      profileId: designModelProfile.value?.id ?? null,
+      level
+    }
   }
 })
 
@@ -95,6 +98,12 @@ function designSessionChoices(profileId: AIModelProfileId) {
   const session = agentSessionChoices.value
   return session?.profileId === profileId && session.modelID === designModelID() ? session : null
 }
+
+/** The ACP agent the Design profile runs, or null when it runs a model provider. */
+export const chatAgentID = computed<ACPAgentID | null>(() => {
+  const role = resolveAIModelRole('design')
+  return (role && acpAgentFor(role.connection.providerID)?.id) ?? null
+})
 
 /**
  * The values the Design agent runs on when the chat names none: as its model offered them when

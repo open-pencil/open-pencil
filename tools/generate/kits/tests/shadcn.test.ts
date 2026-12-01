@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { buildKitGraph } from '#kits/build'
+import { roundTrip } from '#kits/round-trip/index'
 import { SHADCN_KIT } from '#kits/shadcn/kit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -79,6 +80,51 @@ describe('the shadcn/ui kit', () => {
     ])
   })
 
+  test('draws overlays open where the page writes them, as they rest once open', () => {
+    for (const name of ['Tooltip', 'Popover', 'Hover Card', 'Dropdown Menu', 'Select Content']) {
+      const [variant] = graph.getChildren(set(name).id)
+      const drawn = graph.flattenTree(variant.id).some(({ node }) => node.type === 'TEXT')
+      expect([name, variant.visible, variant.opacity, variant.height > 0, drawn]).toEqual([
+        name,
+        true,
+        1,
+        true,
+        true
+      ])
+    }
+    // A dialog without the backdrop that dims the page around it.
+    const [dialog] = graph.getChildren(set('Dialog').id)
+    const texts = graph
+      .flattenTree(dialog.id)
+      .flatMap(({ node }) => (node.type === 'TEXT' ? [node.text] : []))
+    expect(texts).toContain('Edit profile')
+    expect(dialog.opacity).toBe(1)
+  })
+
+  test("draws blocks as screens built from instances of the kit's components", () => {
+    const page = graph.getPages().find(({ name }) => name === 'Blocks')
+    if (!page) throw new Error('No Blocks page')
+    const used = new Set(
+      graph.flattenTree(page.id).flatMap(({ node }) => {
+        const main = node.type === 'INSTANCE' ? graph.getNode(node.componentId ?? '') : undefined
+        if (!main) return []
+        const owner = main.parentId ? graph.getNode(main.parentId) : undefined
+        return [owner?.type === 'COMPONENT_SET' ? owner.name : main.name]
+      })
+    )
+    for (const name of ['Button', 'Input']) expect(used).toContain(name)
+  })
+
+  // What each component generated from the kit draws, compared with the kit's own, and what
+  // its code writes out by hand. A fix to the export or the kit shows here as numbers falling.
+  test(
+    'round-trips each component through React code',
+    async () => {
+      expect(await roundTrip(SHADCN_KIT, graph)).toMatchSnapshot()
+    },
+    INSTALL_TIMEOUT
+  )
+
   test('leaves components without a Radix root as they are', () => {
     expect(readBehaviour(set('Button'))).toBeNull()
   })
@@ -86,7 +132,7 @@ describe('the shadcn/ui kit', () => {
   test('puts each component on a page of its own, after a cover', () => {
     const pages = graph.getPages().map(({ name }) => name)
     expect(pages.slice(0, 4)).toEqual(['Cover', 'Foundations', 'Button', 'Badge'])
-    expect(pages).toHaveLength(32)
+    expect(pages).toHaveLength(40)
     const switchPage = graph.getPages().find(({ name }) => name === 'Switch')
     const texts = switchPage
       ? graph

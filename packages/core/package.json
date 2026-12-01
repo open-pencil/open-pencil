@@ -135,6 +135,11 @@
       "import": "./dist/io/formats/html/layers.js",
       "default": "./dist/io/formats/html/layers.js"
     },
+    "./io/formats/html/naming": {
+      "types": "./dist/io/formats/html/naming.d.ts",
+      "import": "./dist/io/formats/html/naming.js",
+      "default": "./dist/io/formats/html/naming.js"
+    },
     "./io/formats/raster": {
       "types": "./dist/io/formats/raster/index.d.ts",
       "import": "./dist/io/formats/raster/index.js",
@@ -267,7 +272,7 @@
     "shaders": "4.0.4",
     "sucrase": "^3.35.1",
     "svgpath": "^2.6.0",
-    "twirlwind": "^0.4.1",
+    "twirlwind": "^0.4.2",
     "ufo": "^1.6.4",
     "unifont": "1.0.3",
     "valibot": "^1.5.0",

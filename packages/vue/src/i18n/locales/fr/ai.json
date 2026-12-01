@@ -141,8 +141,6 @@
   "changePreviewMedium": "Moyens (480 px)",
   "changePreviewLarge": "Grands (960 px)",
   "unknownTool": "Outil inconnu",
-  "permissionRequestTitle": "Demande d’autorisation",
-  "permissionRequest": "{tool} demande une autorisation.",
   "baseURLPlaceholder": "Base URL (ex. http://localhost:11434/v1)",
   "modelIDPlaceholder": "Model ID (ex. llama-3.3-70b)",
   "provider": "Fournisseur d'IA",

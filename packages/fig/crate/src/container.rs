@@ -3,8 +3,6 @@
 //! length-prefixed chunks: the Kiwi schema, deflated, then the message, Zstandard or deflated.
 //! Follows `parseFigBuffer` in `packages/fig/src/archive/index.ts`.
 
-use std::io::Read;
-
 use crate::Error;
 
 /// What a canvas is for, by its header.
@@ -76,33 +74,26 @@ const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
 
 /// The most a chunk may decompress to: the index addresses the message with 32-bit offsets, and
 /// a damaged or hostile chunk must not grow its output until allocation fails.
-const MAX_DECOMPRESSED: u64 = u32::MAX as u64;
+const MAX_DECOMPRESSED: usize = u32::MAX as usize;
 
 fn decompress(chunk: &[u8]) -> Result<Vec<u8>, Error> {
     if !chunk.starts_with(&ZSTD_MAGIC) {
         return inflate(chunk);
     }
-    // A chunk may hold several frames; each decoder reads one and leaves the slice after it.
-    let mut rest = chunk;
-    let mut message = Vec::new();
-    while !rest.is_empty() {
-        let decoder =
-            ruzstd::decoding::StreamingDecoder::new(&mut rest).map_err(|_| Error::Decompress)?;
-        let budget = MAX_DECOMPRESSED - message.len() as u64;
-        decoder
-            .take(budget + 1)
-            .read_to_end(&mut message)
-            .map_err(|_| Error::Decompress)?;
-        if message.len() as u64 > MAX_DECOMPRESSED {
-            return Err(Error::TooLarge);
-        }
-    }
-    Ok(message)
+    decode_within(chunk, MAX_DECOMPRESSED)
+}
+
+/// Every Zstandard frame in the chunk, in order, up to `limit` bytes in all.
+fn decode_within(chunk: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
+    zrip_decode::decompress_with_limit(chunk, limit).map_err(|error| match error {
+        zrip_core::DecompressError::OutputTooSmall => Error::TooLarge,
+        _ => Error::Decompress,
+    })
 }
 
 /// Raw deflate, without a zlib header.
 fn inflate(chunk: &[u8]) -> Result<Vec<u8>, Error> {
-    inflate_within(chunk, u32::MAX as usize)
+    inflate_within(chunk, MAX_DECOMPRESSED)
 }
 
 fn inflate_within(chunk: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
@@ -171,4 +162,37 @@ fn is_likely_asset(name: &[u8]) -> bool {
     [b".png".as_slice(), b".jpg", b".json"]
         .iter()
         .any(|suffix| lower.ends_with(suffix))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(byte: u8, length: usize) -> Vec<u8> {
+        zrip_encode::compress(&vec![byte; length], 1).unwrap()
+    }
+
+    #[test]
+    fn decodes_every_frame_of_a_chunk_in_order() {
+        let chunk = [frame(b'a', 600), frame(b'b', 600)].concat();
+        let message = decode_within(&chunk, 1200).unwrap();
+        assert_eq!(message, [vec![b'a'; 600], vec![b'b'; 600]].concat());
+    }
+
+    #[test]
+    fn refuses_frames_that_decode_past_the_limit() {
+        assert_eq!(
+            decode_within(&frame(b'a', 1201), 1200),
+            Err(Error::TooLarge)
+        );
+        let chunk = [frame(b'a', 600), frame(b'b', 601)].concat();
+        assert_eq!(decode_within(&chunk, 1200), Err(Error::TooLarge));
+    }
+
+    #[test]
+    fn refuses_a_damaged_frame() {
+        let mut chunk = frame(b'a', 600);
+        chunk.truncate(chunk.len() - 4);
+        assert_eq!(decode_within(&chunk, 1200), Err(Error::Decompress));
+    }
 }

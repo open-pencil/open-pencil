@@ -1,0 +1,1 @@
+- HTML import sets text in a web font the page splits into files by `unicode-range`, as Google Fonts and Fontsource serve subsets, in that font from whichever file holds each character, the same from one import to the next, rather than sometimes wider in a fallback font (#2480).

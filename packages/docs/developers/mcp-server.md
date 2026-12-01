@@ -54,6 +54,10 @@ This surface does **not** expose structural creation/deletion, arbitrary JavaScr
 npm install -g @open-pencil/mcp
 ```
 
+Or run it without installing: `npx -y @open-pencil/mcp` starts the stdio server. MCP clients that install servers from the [MCP Registry](https://registry.modelcontextprotocol.io) list it as `dev.openpencil/mcp`.
+
+The package is also listed in the [Glama MCP server directory](https://glama.ai/mcp/servers/open-pencil/open-pencil).
+
 ## Stdio (Claude Code, Cursor, etc.)
 
 The stdio server discovers the running OpenPencil app automatically. It prefers the app's Unix domain socket on macOS and Linux and falls back to localhost TCP when needed. Make sure the desktop app is open with a document loaded.
@@ -148,11 +152,12 @@ Security defaults:
 - Authentication is enabled by default with a generated token stored in the private discovery file.
 - The discovery file holds two tokens. `authToken` is the server's own: the app, the CLI, and the stdio server use it, and it also opens `/rpc` and `/files`, which the tool settings do not limit. `clientToken` opens `/mcp` only, and other routes answer it with `403 insufficient_scope`. Give an MCP client you connect over HTTP the `clientToken`, so it gets the tools as configured and nothing else; the app does the same for the coding agents it starts.
 - `eval` is disabled.
+- The desktop app starts its own server and keeps the server's token: the editor gets an app token, which only registers it, and the client token. Before a tool reads or writes a file a client named, such as `open_document`, `save_document` with a path, or an export to a path, the server asks the desktop app, which asks you in a window of its own; an answer holds until the server stops. A package that starts no programs, such as the Snap, uses a server you start yourself.
 - File operations are limited to `OPENPENCIL_MCP_ROOT` (defaults to the current working directory) and reject symlink escapes.
 - The browser app reaches those files through the server: `open_document` reads one, and `save_document` or `create_document` with a path writes a copy, so a document opened in the browser keeps saving where it did before.
 - Only the desktop app's own origin (`tauri://localhost` and its `http(s)://tauri.localhost` variants) is allowed by default, so a server you start yourself works from the app without extra configuration. Set `OPENPENCIL_MCP_CORS_ORIGIN` to a comma-separated list to allow other origins, such as a worktree dev server.
 
-Set `PORT=0` to disable TCP on macOS and Linux. Windows requires TCP. Set `OPENPENCIL_MCP_SOCKET` to override the Unix socket path, or `OPENPENCIL_MCP_DISCOVERY_PATH` to override the discovery file location. To provide a stable token, set `OPENPENCIL_MCP_AUTH_TOKEN`; an explicitly empty value disables authentication and should only be used with a trusted local socket.
+Set `PORT=0` to disable TCP on macOS and Linux. Windows requires TCP. Set `OPENPENCIL_MCP_SOCKET` to override the Unix socket path, or `OPENPENCIL_MCP_DISCOVERY_PATH` to override the discovery file location. To provide a stable token, set `OPENPENCIL_MCP_AUTH_TOKEN`; an explicitly empty value disables authentication and should only be used with a trusted local socket. `OPENPENCIL_MCP_TOKENLESS_CLIENTS=1` lets MCP clients connect to `/mcp` without a token while every other route keeps needing one, `OPENPENCIL_MCP_APP_TOKEN` sets a token that only registers the app, and `OPENPENCIL_MCP_CONSENT=stdio` makes the server ask the program that started it, over its standard streams, before a tool reads or writes a file it was given.
 
 Endpoints are available over both active transports:
 
@@ -335,7 +340,7 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 
 | Tool                 | Description                                                                |
 | -------------------- | -------------------------------------------------------------------------- |
-| `analyze_colors`     | Analyze color palette usage across the document                            |
+| `analyze_colors`     | Analyze color palette usage across the current page                        |
 | `analyze_typography` | Analyze font/size/weight distribution                                      |
 | `analyze_spacing`    | Analyze gap and padding values                                             |
 | `analyze_clusters`   | Detect repeated patterns (potential components)                            |

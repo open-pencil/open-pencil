@@ -141,8 +141,6 @@
   "changePreviewMedium": "Mittel (480 px)",
   "changePreviewLarge": "Groß (960 px)",
   "unknownTool": "Unbekanntes Werkzeug",
-  "permissionRequestTitle": "Berechtigungsanfrage",
-  "permissionRequest": "{tool} fordert eine Berechtigung an.",
   "baseURLPlaceholder": "Base URL (z. B. http://localhost:11434/v1)",
   "modelIDPlaceholder": "Model ID (z. B. llama-3.3-70b)",
   "provider": "KI-Anbieter",

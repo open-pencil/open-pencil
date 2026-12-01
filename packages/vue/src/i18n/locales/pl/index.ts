@@ -31,6 +31,7 @@ import panelsBehaviours from './panels/behaviours.json'
 import panelsLibraries from './panels/libraries.json'
 import panelsPickers from './panels/pickers.json'
 import panelsTypography from './panels/typography.json'
+import permission from './permission.json'
 import recovery from './recovery.json'
 import rename from './rename.json'
 import settings from './settings.json'
@@ -76,6 +77,7 @@ export default {
   'panels/libraries': panelsLibraries,
   'panels/pickers': panelsPickers,
   'panels/typography': panelsTypography,
+  permission,
   recovery,
   rename,
   settings,

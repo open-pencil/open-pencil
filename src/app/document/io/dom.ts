@@ -1,6 +1,7 @@
 import { basename, extname } from 'pathe'
 
 import { resolveEditorProfile } from '@open-pencil/core'
+import { htmlImportPageName } from '@open-pencil/core/io/formats/html/naming'
 import { remoteFileTitle } from '@open-pencil/core/io/remote'
 import type { DesignViewport } from '@open-pencil/dom-css'
 import { errorMessage } from '@open-pencil/std/errors'
@@ -98,7 +99,7 @@ export function createDOMOpenActions({
     load: ReturnType<EditorPreparationController['begin']>
   ) {
     await nextFrame()
-    const pageName = options.documentName ?? 'DOM Import'
+    const pageName = htmlImportPageName(options.documentName)
     const {
       HTML_IMPORT_VIEWPORT,
       loadPageFontFaces,
@@ -161,7 +162,7 @@ export function createDOMOpenActions({
   async function importDOMText(html: string, options: DOMTextImportOptions = {}) {
     const load = preparationController.begin({
       kind: 'dom-import',
-      subject: options.documentName ?? 'DOM Import'
+      subject: htmlImportPageName(options.documentName)
     })
     let succeeded = false
     try {

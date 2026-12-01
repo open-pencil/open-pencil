@@ -7,6 +7,7 @@ import {
   parseCSSShadows,
   splitCSSValue
 } from '@open-pencil/scene-graph/css'
+import { solidPaintColor } from '@open-pencil/scene-graph/paints'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { maxOf } from '@open-pencil/std/arrays'
 
@@ -204,7 +205,7 @@ export function applyRing(node: SceneNode, shadows: Effect[], bordered: boolean)
   if (!ring) return shadows
   const { color, spread: weight } = ring
   node.strokes = [
-    { type: 'SOLID', color, weight, opacity: color.a, visible: true, align: 'OUTSIDE' }
+    { type: 'SOLID', ...solidPaintColor(color), weight, visible: true, align: 'OUTSIDE' }
   ]
   return shadows.filter((shadow) => shadow !== ring)
 }

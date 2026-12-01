@@ -33,7 +33,7 @@ fn main() {
             for step in &exp.steps {
                 if let Step::Layer(l) = step {
                     let key = match l.source {
-                        Source::Record(r) => (0u8, r, l.only),
+                        Source::Record(r) => (0u8, r.0, l.only),
                         Source::Override(r) => (1, r, l.only),
                         Source::Derived(r) => (2, r, l.only),
                         _ => continue,
@@ -62,8 +62,8 @@ fn main() {
             let props = doc.properties(&exp).unwrap();
             prepare += at.elapsed().as_secs_f64();
             let at = Instant::now();
-            for o in 0..exp.occurrences.len() {
-                let p = props.of(u32::try_from(o).unwrap()).unwrap();
+            for o in exp.occurrences.keys() {
+                let p = props.of(o).unwrap();
                 bytes += std::mem::size_of_val(&p);
                 std::hint::black_box(p);
             }

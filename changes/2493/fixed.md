@@ -1,0 +1,1 @@
+- HTML import draws translucent text, borders, and focus rings at their CSS alpha, rather than text at that alpha squared, such as a 50% gray at 25% (#2493).

@@ -190,4 +190,65 @@ describe('variable-bindings undo resilience', () => {
 
     expect(getNodeOrThrow(editor.graph, node.id).boundVariables['fills/0/color']).toBeUndefined()
   })
+
+  // A collaborator, or a script outside the undo history, changes another binding in between.
+  test("binding undo leaves the layer's other bindings as they are now", () => {
+    const editor = createEditor()
+    editor.graph.addCollection({
+      id: 'col1',
+      name: 'Sizes',
+      modes: [{ modeId: 'm1', name: 'Default' }],
+      defaultModeId: 'm1',
+      variableIds: []
+    })
+    editor.graph.addVariable({
+      id: 'size',
+      name: 'Size',
+      type: 'FLOAT',
+      collectionId: 'col1',
+      valuesByMode: { m1: 40 },
+      description: '',
+      hiddenFromPublishing: false
+    })
+    const node = editor.graph.createNode('RECTANGLE', pageId(editor), { width: 10, height: 10 })
+    // `library:1` stands for a variable of a library the file does not hold.
+    editor.graph.updateNode(node.id, {
+      boundVariables: { width: 'library:1', height: 'size' },
+      variableBindingScales: { width: 1, height: 1 }
+    })
+
+    editor.unbindVariable(node.id, 'height')
+    editor.graph.unbindVariable(node.id, 'width')
+    editor.undo.undo()
+
+    const { boundVariables, variableBindingScales } = getNodeOrThrow(editor.graph, node.id)
+    expect({ boundVariables, variableBindingScales }).toEqual({
+      boundVariables: { height: 'size' },
+      variableBindingScales: { height: 1 }
+    })
+  })
+
+  test('binding undo keeps the claim an instance holds on a binding removed since', () => {
+    const editor = createEditor()
+    const { graph } = editor
+    const sizes = graph.createCollection('Sizes')
+    const size = graph.createVariable('Size', 'FLOAT', sizes.id, 40)
+    const card = graph.createNode('COMPONENT', pageId(editor))
+    graph.createNode('RECTANGLE', card.id, {
+      width: 40,
+      height: 40,
+      boundVariables: { width: size.id, height: size.id },
+      variableBindingScales: { width: 1, height: 1 }
+    })
+    const placed = graph.createInstance(card.id, pageId(editor))
+    if (!placed) throw new Error('No instance')
+    const layer = getNodeOrThrow(graph, placed.childIds[0])
+
+    editor.unbindVariable(layer.id, 'height')
+    graph.unbindVariable(layer.id, 'width')
+    editor.undo.undo()
+    graph.syncInstances(card.id)
+
+    expect(getNodeOrThrow(graph, layer.id).boundVariables).toEqual({ height: size.id })
+  })
 })

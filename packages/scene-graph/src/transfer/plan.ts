@@ -1,8 +1,14 @@
 import type { SceneGraph } from '../graph'
 import { sharedStyleLayers } from '../shared-styles'
-import type { ComponentPropertyType, SceneNode } from '../types'
+import type { ComponentPropertyType, SceneNode, Variable, VariableCollection } from '../types'
+import {
+  libraryModeOf,
+  matchLibraryResources,
+  withoutLibraryKey,
+  type LibraryReuse
+} from './library'
 import { prepareNodeTransfer } from './nodes'
-import { prepareVariableTransfer } from './variables'
+import { prepareVariableTransfer, type VariableTransferReferences } from './variables'
 
 export interface GraphTransferInput {
   source: SceneGraph
@@ -24,6 +30,60 @@ function withStyleId(
   return { ...props, source: { ...(props.source ?? node.source), id } }
 }
 
+/**
+ * The variables and collections a transfer adds, given what the target holds of them: nothing
+ * for a copy it holds, and a variable new to a library collection it holds joins that one. A
+ * copy that cannot take the place of the target's becomes the target's own, without its key,
+ * and a library collection new to the target remembers each library mode, so that a later
+ * transfer of it pairs its modes exactly.
+ */
+function libraryResources(
+  prepared: { variables: Variable[]; collections: VariableCollection[] },
+  sourceCollections: readonly VariableCollection[],
+  references: VariableTransferReferences,
+  reuse: LibraryReuse
+) {
+  const mapped = (id: string) => references.variables.get(id) ?? references.collections.get(id)
+  const local = new Set([...reuse.local].map(mapped))
+  const reused = {
+    collections: [...new Set(reuse.collections.values())],
+    variables: [...new Set(reuse.variables.values())],
+    styles: [...new Set(reuse.styles.values())]
+  }
+  const heldCollections = new Set(reused.collections)
+  const heldVariables = new Set(reused.variables)
+  const own = <T extends { id: string; key?: string; version?: string }>(item: T): T =>
+    local.has(item.id) ? withoutLibraryKey(item) : item
+  const libraryModes = new Map(
+    sourceCollections.flatMap((collection) =>
+      collection.key
+        ? collection.modes.map((mode) => [references.modes.get(mode.modeId), libraryModeOf(mode)])
+        : []
+    )
+  )
+  const collections = prepared.collections
+    .filter((collection) => !heldCollections.has(collection.id))
+    .map(own)
+    .map((collection) =>
+      collection.key
+        ? {
+            ...collection,
+            modes: collection.modes.map((mode) => ({
+              ...mode,
+              libraryModeId: libraryModes.get(mode.modeId)
+            }))
+          }
+        : collection
+    )
+  const variables = prepared.variables
+    .filter((variable) => !heldVariables.has(variable.id))
+    .map(own)
+  const joined = variables
+    .filter((variable) => heldCollections.has(variable.collectionId))
+    .map((variable) => ({ collectionId: variable.collectionId, variableId: variable.id }))
+  return { variables, collections, joined, reused }
+}
+
 /** Preflight a self-contained fragment; allocation does not insert anything into the target. */
 export function prepareGraphTransfer(input: GraphTransferInput) {
   const { source, target, parentId } = input
@@ -43,6 +103,18 @@ export function prepareGraphTransfer(input: GraphTransferInput) {
     reserved.add(id)
     return id
   }
+  const targetStyles = sharedStyleLayers(target)
+  const reuse = matchLibraryResources(
+    target,
+    {
+      collections: source.variableCollections.values(),
+      variables: source.variables.values(),
+      styles: sharedStyleLayers(source).values()
+    },
+    targetStyles
+  )
+  const reusedStyle = (node: SceneNode) =>
+    node.sharedStyleType !== null && !!node.source.id && reuse.styles.has(node.source.id)
   const ordered: SceneNode[] = []
   const seen = new Set<string>()
   const visit = (id: string): void => {
@@ -50,17 +122,27 @@ export function prepareGraphTransfer(input: GraphTransferInput) {
     const node = source.getNode(id)
     if (!node) throw new Error(`Missing transfer source ${id}`)
     seen.add(id)
+    // Layers name the target's copy of a library style it already holds instead.
+    if (reusedStyle(node)) return
     ordered.push(node)
     for (const child of node.childIds) visit(child)
   }
   for (const id of [...input.dependencyPageIds, ...input.rootIds]) visit(id)
   const nodes = new Map(ordered.map((node) => [node.id, allocate()]))
-  const variables = new Map([...source.variables.keys()].map((id) => [id, allocate()]))
-  const collections = new Map([...source.variableCollections.keys()].map((id) => [id, allocate()]))
+  const variables = new Map(
+    [...source.variables.keys()].map((id) => [id, reuse.variables.get(id) ?? allocate()])
+  )
+  const collections = new Map(
+    [...source.variableCollections.keys()].map((id) => [
+      id,
+      reuse.collections.get(id) ?? allocate()
+    ])
+  )
   const modes = new Map<string, string>()
   for (const collection of source.variableCollections.values()) {
     for (const mode of collection.modes)
-      if (!modes.has(mode.modeId)) modes.set(mode.modeId, allocate())
+      if (!modes.has(mode.modeId))
+        modes.set(mode.modeId, reuse.modes.get(mode.modeId) ?? allocate())
   }
   const properties = new Map<string, string>()
   const propertyTypes = new Map<string, ComponentPropertyType>()
@@ -73,8 +155,7 @@ export function prepareGraphTransfer(input: GraphTransferInput) {
     }
   // Layers name a style by the style's own ID, which a transferred style keeps unless the
   // target already holds another style by it: IDs read from Figma are only unique in one file.
-  const targetStyles = sharedStyleLayers(target)
-  const styles = new Map<string, string>()
+  const styles = new Map(reuse.styles)
   for (const node of ordered) {
     const id = node.source.id
     if (node.sharedStyleType === null || !id) continue
@@ -89,10 +170,15 @@ export function prepareGraphTransfer(input: GraphTransferInput) {
     propertyTypes,
     styles
   }
-  const resources = prepareVariableTransfer(
-    [...source.variables.values()],
+  const resources = libraryResources(
+    prepareVariableTransfer(
+      [...source.variables.values()],
+      [...source.variableCollections.values()],
+      references
+    ),
     [...source.variableCollections.values()],
-    references
+    references,
+    reuse
   )
   const mapped = (id: string): string => {
     const value = nodes.get(id)

@@ -200,3 +200,112 @@ describe('a typed width or height', () => {
     }
   })
 })
+
+// A handle drag scales a vector's path with its box; the fields resize it the same way.
+describe('a typed width or height on a vector', () => {
+  const triangle = {
+    vertices: [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 }
+    ],
+    segments: [0, 1, 2].map((start) => ({
+      start,
+      end: (start + 1) % 3,
+      tangentStart: { x: 0, y: 0 },
+      tangentEnd: { x: 0, y: 0 }
+    })),
+    regions: []
+  }
+  const pathOf = (node: SceneNode) => node.vectorNetwork?.vertices.map(({ x, y }) => [x, y])
+
+  /** A 100 × 100 triangle in `parent`, or in a new component whose instance the test edits. */
+  function triangleIn(editor: ReturnType<typeof createEditor>, parent: string) {
+    return editor.graph.createNode('VECTOR', parent, {
+      width: 100,
+      height: 100,
+      vectorNetwork: structuredClone(triangle)
+    })
+  }
+
+  test('scales its path from where the edit began, and undo puts it back', () => {
+    const editor = createEditor()
+    const vector = triangleIn(editor, editor.state.currentPageId)
+    const { actions, scope } = panelActions(editor, vector.id)
+    try {
+      actions.updateAxisSize('height', 300)
+      actions.updateAxisSize('height', 150)
+      actions.commitAxisSize('height', 150, 100)
+      expect([vector.width, vector.height]).toEqual([100, 150])
+      expect(pathOf(vector)).toEqual([
+        [0, 0],
+        [100, 0],
+        [100, 150]
+      ])
+      editor.undo.undo()
+      expect(vector.height).toBe(100)
+      expect(pathOf(vector)).toEqual([
+        [0, 0],
+        [100, 0],
+        [100, 100]
+      ])
+    } finally {
+      scope.stop()
+      editor.dispose()
+    }
+  })
+
+  test('scales the path of a vector inside an instance', () => {
+    const editor = createEditor()
+    let scope: ReturnType<typeof effectScope> | undefined
+    try {
+      const page = editor.state.currentPageId
+      const card = editor.graph.createNode('COMPONENT', page, { width: 100, height: 100 })
+      triangleIn(editor, card.id)
+      const instance = editor.graph.createInstance(card.id, page)
+      const copy = instance && editor.graph.getChildren(instance.id)[0]
+      if (!copy) throw new Error('Expected the instance to copy the vector')
+      const panel = panelActions(editor, copy.id)
+      scope = panel.scope
+      panel.actions.updateAxisSize('width', 40)
+      panel.actions.commitAxisSize('width', 40, 100)
+      expect(copy.width).toBe(40)
+      expect(pathOf(copy)).toEqual([
+        [0, 0],
+        [40, 0],
+        [40, 100]
+      ])
+    } finally {
+      scope?.stop()
+      editor.dispose()
+    }
+  })
+
+  test('a text layer with saved outlines stops filling, so layout keeps the typed width', () => {
+    const editor = createEditor()
+    const page = editor.state.currentPageId
+    const row = editor.graph.createNode('FRAME', page, {
+      width: 300,
+      height: 50,
+      layoutMode: 'HORIZONTAL'
+    })
+    const label = editor.graph.createNode('TEXT', row.id, {
+      width: 300,
+      height: 20,
+      text: 'Label',
+      layoutGrow: 1,
+      fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: new Uint8Array([1, 0, 0, 0, 0]) }]
+    })
+    const { actions, scope } = panelActions(editor, label.id)
+    try {
+      actions.updateAxisSize('width', 120)
+      actions.commitAxisSize('width', 120, 300)
+      editor.runLayoutForNode(row.id)
+      expect(label.layoutGrow).toBe(0)
+      expect(label.width).toBe(120)
+    } finally {
+      scope.stop()
+      editor.dispose()
+    }
+  })
+})

@@ -21,6 +21,11 @@ function partMark(role: RekaRole): PartMark {
   }
 }
 
+/** Whether a Radix export is a namespace of parts that has `part`, as an overlay's has `Portal`. */
+function isNamespace(value: unknown, part: string): boolean {
+  return typeof value === 'object' && value !== null && part in value
+}
+
 /** The module kits import Radix from, as shadcn/ui's components do. */
 const RADIX = 'radix-ui'
 const MARKED = '\0marked-radix'
@@ -28,7 +33,8 @@ const MARKED = '\0marked-radix'
 /**
  * Serves kits a `radix-ui` whose parts mark themselves with the Reka UI element they are, as
  * Design JSX names them, so a page rendered from a kit's own components says which control each
- * is. Only the served module imports the real one.
+ * is, and whose portals draw an open overlay where the page writes it, in the markup the page
+ * renders, rather than at the end of the document. Only the served module imports the real one.
  */
 export function markedRadixPlugin(): Plugin {
   const parts = Object.fromEntries(
@@ -48,16 +54,20 @@ export function markedRadixPlugin(): Plugin {
     resolveId(id, importer) {
       return id === RADIX && importer !== MARKED ? MARKED : undefined
     },
-    load(id) {
+    async load(id) {
       if (id !== MARKED) return undefined
+      const resolved = await this.resolve(RADIX, MARKED)
+      if (!resolved) throw new Error(`The kit has no ${RADIX}`)
+      const radix: Record<string, unknown> = await import(resolved.id)
+      const served = Object.keys(radix).filter(
+        (name) => name in parts || isNamespace(radix[name], 'Portal')
+      )
       return [
         `import * as Radix from '${RADIX}'`,
         `import { markRadix } from ${JSON.stringify(join(import.meta.dir, 'mark.ts'))}`,
         `const marked = markRadix(Radix, ${JSON.stringify(parts)}, ${JSON.stringify(marks)})`,
         `export * from '${RADIX}'`,
-        ...Object.keys(parts).map(
-          (name) => `export const ${name} = marked.${name} ?? Radix.${name}`
-        )
+        ...served.map((name) => `export const ${name} = marked.${name} ?? Radix.${name}`)
       ].join('\n')
     }
   }
