@@ -3,7 +3,11 @@ import { pick } from 'es-toolkit'
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, ColorProfile } from '@open-pencil/scene-graph'
 import { toExtendedSRGB } from '@open-pencil/scene-graph/color'
-import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import {
+  getAxisAlignedWorldBounds,
+  getNodeLocalMatrix,
+  getWorldMatrix
+} from '@open-pencil/scene-graph/coordinate'
 import { CORNER_FIELDS } from '@open-pencil/scene-graph/fields'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
@@ -349,7 +353,7 @@ function nodesRasterTarget(
  */
 function sampledAt(graph: SceneGraph, nodeIds: string[], time: number): SceneGraph {
   const { graph: copy } = extractExportGraph(graph, { scope: 'selection', nodeIds })
-  for (const [id, layer] of motionOf(graph, nodeIds, time)) {
+  for (const [id, layer] of inExportAxes(graph, copy, nodeIds, motionOf(graph, nodeIds, time))) {
     const node = copy.getNode(id)
     if (!node) continue
     const { x, y, scaleX, scaleY } = layer.transform
@@ -374,6 +378,8 @@ function motionOf(graph: SceneGraph, nodeIds: readonly string[], time: number) {
 /**
  * The motion of selected layers the export places under another parent, moving along their own
  * parents' axes as they do in the document: a layer under a turned frame moves the way it turns.
+ * The export folds that turn into the layer, which turns about its own centre, so a layer whose
+ * timeline resizes it is also moved for its corner to stay where its parent's axes keep it.
  */
 function inExportAxes(
   source: SceneGraph,
@@ -383,15 +389,29 @@ function inExportAxes(
 ): Map<string, AnimatedLayer> {
   for (const id of nodeIds) {
     const layer = layers.get(id)
-    const from = source.getNode(source.getNode(id)?.parentId ?? '')
-    const to = render.getNode(render.getNode(id)?.parentId ?? '')
-    if (!layer || !from || !to) continue
+    const node = source.getNode(id)
+    const placed = render.getNode(id)
+    const from = source.getNode(node?.parentId ?? '')
+    const to = render.getNode(placed?.parentId ?? '')
+    if (!layer || !node || !placed || !from || !to) continue
     const axes = relativeTo(getWorldMatrix(to, render), getWorldMatrix(from, source))
     const origin = Matrix.mapPoint(axes, { x: 0, y: 0 })
     const moved = Matrix.mapPoint(axes, layer.transform)
+    const corner = Matrix.mapPoint(
+      Matrix.multiply(axes, getNodeLocalMatrix({ ...node, ...layer.fields })),
+      { x: 0, y: 0 }
+    )
+    const drawn = Matrix.mapPoint(getNodeLocalMatrix({ ...placed, ...layer.fields }), {
+      x: 0,
+      y: 0
+    })
     layers.set(id, {
       ...layer,
-      transform: { ...layer.transform, x: moved.x - origin.x, y: moved.y - origin.y }
+      transform: {
+        ...layer.transform,
+        x: moved.x - origin.x + corner.x - drawn.x,
+        y: moved.y - origin.y + corner.y - drawn.y
+      }
     })
   }
   return layers

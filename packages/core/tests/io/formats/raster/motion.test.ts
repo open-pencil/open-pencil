@@ -106,3 +106,30 @@ test('a layer exported apart from its turned parent moves along that parent’s 
   const at = (5 * exported.width + 5) * 4
   expect(Array.from(exported.data.slice(at, at + 4))).toEqual([255, 0, 0, 255])
 })
+
+test('a layer its timeline widens under a turned parent fills the export of that moment', async () => {
+  // Turned a quarter, the parent lays the square's widening along the page's y axis: 10 × 20.
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const parent = graph.createNode('FRAME', pageId, { width: 100, height: 100, rotation: 90 })
+  const square = graph.createNode('RECTANGLE', parent.id, {
+    width: 10,
+    height: 10,
+    fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+    keyframeTracks: { width: linear(20, 20) }
+  })
+  const exported = await withHeadlessExport(async (renderer, ck) =>
+    renderNodesToPixels(ck, renderer, graph, pageId, [square.id], { scale: 1, time: 0.5 })
+  )
+  if (!exported) throw new Error('Nothing drawn')
+  expect([exported.width, exported.height]).toEqual([10, 20])
+  for (const [x, y] of [
+    [1, 1],
+    [8, 1],
+    [1, 18],
+    [8, 18]
+  ]) {
+    const at = (y * exported.width + x) * 4
+    expect(Array.from(exported.data.slice(at, at + 4))).toEqual([255, 0, 0, 255])
+  }
+})
