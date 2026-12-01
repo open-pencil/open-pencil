@@ -79,6 +79,11 @@ function shaderEffectCard() {
     width: 200,
     height: 120,
     opacity: 0.5,
+    layoutMode: 'VERTICAL',
+    paddingTop: 20,
+    paddingRight: 20,
+    paddingBottom: 20,
+    paddingLeft: 20,
     fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
     effects: [effect]
   })
@@ -97,6 +102,8 @@ describe('Shader effects in DOM exports', () => {
     expect(html).toContain('width: 200px')
     expect(html).not.toContain('Hello')
     expect(html).not.toContain('background')
+    // The frame fills the whole box, not the content box an auto layout's padding leaves.
+    expect(html).not.toContain('padding')
   })
 
   test('Tailwind JSX shows the frame too, since the shaders library draws over no content', () => {
