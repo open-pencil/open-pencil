@@ -1,4 +1,4 @@
-import type { Editor } from '@open-pencil/core'
+import type { Editor, SpecBlockDirection } from '@open-pencil/core'
 import type { SceneNode, TextListType } from '@open-pencil/scene-graph'
 
 import { extendSelectionForDeletion, handleNavigationKey } from './navigation'
@@ -21,6 +21,14 @@ type TextKeyboardOptions = {
   changeIndentation: (node: SceneNode, delta: 1 | -1) => boolean
   /** Opens where a link for the selected characters is typed, on Mod+K, if the host has one. */
   addLink?: () => void
+}
+
+/** The way each arrow key moves the caret out of a block. */
+const ARROW_DIRECTIONS: Partial<Record<string, SpecBlockDirection>> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right'
 }
 
 export function createTextKeyDownHandler(options: TextKeyboardOptions) {
@@ -53,6 +61,28 @@ export function createTextKeyDownHandler(options: TextKeyboardOptions) {
     return true
   }
 
+  /** The spec block edit each key starts, or null when the key is the text editor's. */
+  const specBlockEdits: Partial<Record<string, () => Promise<void> | null>> = {
+    Enter: () => options.store.splitSpecBlockAtCaret(),
+    Backspace: () => options.store.joinSpecBlockAtCaret()
+  }
+
+  /**
+   * Whether a spec's blocks take a plain key: Enter and Backspace at a block's start edit the
+   * blocks, which runs on its own after the key, and an arrow that leaves a block moves into the
+   * next. Any other key, or one with a modifier, is the text editor's.
+   */
+  function specBlockTakes(e: KeyboardEvent): boolean {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false
+    const started = specBlockEdits[e.code]?.()
+    if (started) {
+      void started
+      return true
+    }
+    const direction = ARROW_DIRECTIONS[e.code]
+    return direction !== undefined && options.store.moveIntoSpecBlock(direction)
+  }
+
   return function onKeyDown(e: KeyboardEvent) {
     if (options.isComposing()) return
     const editor = options.store.textEditor
@@ -65,6 +95,12 @@ export function createTextKeyDownHandler(options: TextKeyboardOptions) {
     if (e.code === 'Escape') {
       options.store.commitTextEdit()
       options.canvasRef.value?.focus()
+      e.preventDefault()
+      return
+    }
+
+    if (specBlockTakes(e)) {
+      options.resetBlink()
       e.preventDefault()
       return
     }

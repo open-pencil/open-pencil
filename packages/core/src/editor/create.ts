@@ -59,6 +59,7 @@ import { createShapeWithTextActions } from './shapes/with-text'
 import { createEditorSignals } from './signals'
 import { createSlideActions } from './slides'
 import { createSpecActions, createSpecMarkdownRecorder } from './specs'
+import { createSpecBlockActions } from './specs/blocks'
 import { createDefaultEditorState } from './state'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
@@ -232,6 +233,11 @@ export function createEditor(options?: EditorOptions) {
   const icons = createIconActions(ctx)
   const stickies = createStickyActions(ctx, nodes)
   const specs = createSpecActions(ctx)
+  const specBlocks = createSpecBlockActions(ctx, {
+    startTextEditing: text.startTextEditing,
+    commitTextEdit: text.commitTextEdit,
+    textSelectionChanged: signals.textSelectionChanged
+  })
   createSpecMarkdownRecorder(ctx)
   const shapesWithText = createShapeWithTextActions(ctx, nodes)
   const figJamText = createFigJamTextActions(ctx, nodes, { ...stickies, ...shapesWithText })
@@ -503,6 +509,7 @@ export function createEditor(options?: EditorOptions) {
     ...slides,
     ...stickies,
     ...specs,
+    ...specBlocks,
     ...shapesWithText,
     ...figJamText,
     ...figJamColors,

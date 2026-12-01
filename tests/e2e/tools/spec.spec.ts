@@ -134,3 +134,66 @@ test("a spec's instance is drilled into and edited as any instance, its Markdown
   await editor.canvas.waitForRender()
   await expect.poll(async () => (await lastSpec()).markdown).toContain('Label:text: Pay now')
 })
+
+/** The page point of a spec block's first line, `x` units in from its left. */
+async function blockPoint(specId: string, index: number, x = 40) {
+  return editor.page.evaluate(
+    ({ specId, index, x }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      const block = store.graph.getChildren(specId)[index]
+      const at = store.graph.getAbsolutePosition(block.id)
+      return { x: at.x + x, y: at.y + 12 }
+    },
+    { specId, index, x }
+  )
+}
+
+test('Enter, shorthand, Backspace, and arrows edit a spec block by block', async () => {
+  await spec.add('# Title\n\nFirst.\n', 0, 0)
+  const placed = await lastSpec()
+  const [title, first] = placed.blocks
+
+  // Into the paragraph, at its end.
+  const start = await blockPoint(placed.id, 1)
+  const point = spec.point(start.x, start.y)
+  await editor.canvas.click(point.x, point.y)
+  await doubleClick(start.x, start.y)
+  expect((await spec.focus()).editing).toBe(first.id)
+  await editor.page.keyboard.press('End')
+
+  // Enter starts a paragraph, `## ` turns it into a heading, Enter again leaves it.
+  await editor.page.keyboard.press('Enter')
+  await editor.page.keyboard.type('## Next')
+  await editor.page.keyboard.press('Enter')
+  await editor.page.keyboard.type('Body')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\nFirst.\n\n## Next\n\nBody\n')
+  const typed = await lastSpec()
+  expect(typed.blocks.map((block) => block.kind)).toEqual([
+    'heading',
+    'paragraph',
+    'heading',
+    'paragraph'
+  ])
+  expect(typed.blocks.slice(0, 2).map((block) => block.id)).toEqual([title.id, first.id])
+
+  // Up from the first line goes on in the block before; Backspace at a start joins them.
+  await editor.page.keyboard.press('ArrowUp')
+  expect((await spec.focus()).editing).toBe(typed.blocks[2].id)
+  await editor.page.keyboard.press('ArrowDown')
+  await editor.page.keyboard.press('Home')
+  await editor.page.keyboard.press('Backspace')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\nFirst.\n\n## NextBody\n')
+  expect((await spec.focus()).editing).toBe(typed.blocks[2].id)
+
+  // Each change of blocks is one undo step.
+  await editor.page.keyboard.press('Escape')
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\nFirst.\n\n## Next\n\nBody\n')
+})

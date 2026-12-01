@@ -1,0 +1,163 @@
+import { describe, expect, test } from 'bun:test'
+
+import {
+  createSpecNode,
+  readSpecMarkdown,
+  renderSpecMarkdown,
+  replaceSpecBlocks
+} from '@open-pencil/core/specs'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { readSpecBlock } from '@open-pencil/scene-graph/specs'
+import { makeSceneGraph } from '@open-pencil/test-support/scene'
+
+import {
+  joinSpecBlock,
+  proseBlock,
+  shorthandSpecBlock,
+  splitSpecBlock,
+  type SpecBlockEdit
+} from '#core/specs/edit'
+
+async function spec(markdown: string) {
+  const graph = makeSceneGraph()
+  const node = createSpecNode(graph, graph.getPages()[0].id)
+  await renderSpecMarkdown(graph, node.id, markdown)
+  return { graph, node }
+}
+
+function prose(graph: SceneGraph, node: SceneNode, index: number) {
+  const block = proseBlock(graph, graph.getChildren(node.id)[index])
+  if (!block) throw new Error(`Block ${index} is not prose`)
+  return block
+}
+
+/** The spec's Markdown once `edit` is drawn, and the kind of each block. */
+async function applied(graph: SceneGraph, node: SceneNode, edit: SpecBlockEdit | null) {
+  if (!edit) throw new Error('Expected an edit')
+  await replaceSpecBlocks(graph, node.id, edit.index, edit.count, edit.blocks)
+  return {
+    markdown: await readSpecMarkdown(graph, node),
+    kinds: graph.getChildren(node.id).map((layer) => readSpecBlock(layer)?.kind),
+    focus: edit.focus
+  }
+}
+
+/** Types `text` into block `index` as its whole text, plain. */
+function type(graph: SceneGraph, node: SceneNode, index: number, text: string) {
+  graph.updateNode(graph.getChildren(node.id)[index].id, { text, styleRuns: [] })
+}
+
+describe('Enter in a spec block', () => {
+  test('splits a paragraph at the caret, keeping each side’s marks', async () => {
+    const { graph, node } = await spec('Hello **bold** words.\n')
+    const result = await applied(graph, node, await splitSpecBlock(prose(graph, node, 0), 8))
+    expect(result.markdown).toBe('Hello **bo**\n\n**ld** words.\n')
+    expect(result.focus).toEqual({ block: 1, tail: 'ld words.'.length })
+  })
+
+  test('at the end of a heading starts an empty paragraph after it', async () => {
+    const { graph, node } = await spec('# Title\n')
+    const result = await applied(graph, node, await splitSpecBlock(prose(graph, node, 0), 5))
+    expect(result.kinds).toEqual(['heading', 'paragraph'])
+    expect(result.markdown).toBe('# Title\n')
+    expect(result.focus).toEqual({ block: 1, tail: 0 })
+  })
+
+  test('in the middle of a heading leaves the rest as a paragraph', async () => {
+    const { graph, node } = await spec('## Checkout flow\n')
+    const result = await applied(graph, node, await splitSpecBlock(prose(graph, node, 0), 9))
+    expect(result.markdown).toBe('## Checkout\n\nflow\n')
+  })
+
+  test('on a code fence turns the paragraph into a code block', async () => {
+    const { graph, node } = await spec('Intro\n')
+    type(graph, node, 0, '```ts')
+    const result = await applied(graph, node, await splitSpecBlock(prose(graph, node, 0), 5))
+    expect(result.kinds).toEqual(['code'])
+    expect(result.markdown).toBe('```ts\n\n```\n')
+  })
+
+  test('on the empty last line of a list leaves the list for a paragraph', async () => {
+    const { graph, node } = await spec('- one\n- two\n')
+    const list = graph.getChildren(node.id)[0]
+    graph.updateNode(list.id, {
+      text: 'one\ntwo\n',
+      textParagraphs: [...list.textParagraphs, list.textParagraphs[0]]
+    })
+    const result = await applied(graph, node, await splitSpecBlock(prose(graph, node, 0), 8))
+    expect(result.kinds).toEqual(['list', 'paragraph'])
+    expect(result.markdown).toBe('- one\n- two\n')
+  })
+
+  test('elsewhere in a list is the text editor’s', async () => {
+    const { graph, node } = await spec('- one\n- two\n')
+    expect(await splitSpecBlock(prose(graph, node, 0), 3)).toBeNull()
+  })
+})
+
+describe('Backspace at the start of a spec block', () => {
+  test('joins its text to the end of the prose block before it', async () => {
+    const { graph, node } = await spec('# Title\n\nMore *words*.\n')
+    const block = prose(graph, node, 1)
+    const result = await applied(
+      graph,
+      node,
+      await joinSpecBlock(graph, block, graph.getChildren(node.id)[0])
+    )
+    expect(result.markdown).toBe('# TitleMore *words*.\n')
+    expect(result.focus).toEqual({ block: 0, tail: 'More words.'.length })
+  })
+
+  test('removes an empty block after a block of another kind', async () => {
+    const { graph, node } = await spec('---\n\nGone\n')
+    type(graph, node, 1, '')
+    const block = prose(graph, node, 1)
+    const result = await applied(
+      graph,
+      node,
+      await joinSpecBlock(graph, block, graph.getChildren(node.id)[0])
+    )
+    expect(result.kinds).toEqual(['rule'])
+  })
+})
+
+describe('typed shorthand', () => {
+  for (const [typed, caret, markdown, kind] of [
+    ['# Title', 2, '# Title\n', 'heading'],
+    ['### Small', 4, '### Small\n', 'heading'],
+    ['- item', 2, '- item\n', 'list'],
+    ['* item', 2, '- item\n', 'list'],
+    ['1. first', 3, '1. first\n', 'list'],
+    ['[] task', 3, '- [ ] task\n', 'list'],
+    ['> said', 2, '> said\n', 'quote']
+  ] as const) {
+    test(`\`${typed.slice(0, caret)}\` turns a paragraph into a ${kind}`, async () => {
+      const { graph, node } = await spec('Placeholder\n')
+      type(graph, node, 0, typed)
+      const result = await applied(
+        graph,
+        node,
+        await shorthandSpecBlock(prose(graph, node, 0), caret)
+      )
+      expect(result.kinds).toEqual([kind])
+      expect(result.markdown).toBe(markdown)
+    })
+  }
+
+  test('an empty heading stays a heading until it is typed into', async () => {
+    const { graph, node } = await spec('Placeholder\n')
+    type(graph, node, 0, '## ')
+    const result = await applied(graph, node, await shorthandSpecBlock(prose(graph, node, 0), 3))
+    expect(result.kinds).toEqual(['heading'])
+    type(graph, node, 0, 'Typed')
+    expect(await readSpecMarkdown(graph, node)).toBe('## Typed\n')
+  })
+
+  test('words or a missing space are not shorthand', async () => {
+    const { graph, node } = await spec('Placeholder\n')
+    type(graph, node, 0, 'no shorthand')
+    expect(await shorthandSpecBlock(prose(graph, node, 0), 3)).toBeNull()
+    type(graph, node, 0, '#hash')
+    expect(await shorthandSpecBlock(prose(graph, node, 0), 1)).toBeNull()
+  })
+})

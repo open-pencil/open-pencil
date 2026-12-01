@@ -28,8 +28,8 @@ import {
   blockDefinitions,
   blockMarkdown,
   childrenOf,
-  parseSpecBlock,
   parseSpecBlocks,
+  recordedBlockTree,
   type ParsedSpecBlock
 } from './parse'
 import { codeBlock, codeBlockText, textBlock } from './text'
@@ -264,13 +264,46 @@ export function queueSpecBlocks(
   specId: string,
   blocks: readonly ParsedSpecBlock[]
 ): Promise<void> {
+  return queueDrawing(graph, specId, () => drawSpecBlocks(graph, specId, blocks))
+}
+
+/**
+ * Replaces `count` of a spec's blocks from `index` with `blocks`, after any drawing of the spec
+ * still running. A prose block takes over the text layer of a replaced block of its kind, so a
+ * block split, joined, or turned into another keeps its layer where it can; the other blocks are
+ * left as they are.
+ */
+export function replaceSpecBlocks(
+  graph: SceneGraph,
+  specId: string,
+  index: number,
+  count: number,
+  blocks: readonly ParsedSpecBlock[]
+): Promise<void> {
+  return queueDrawing(graph, specId, async () => {
+    const spec = graph.getNode(specId)
+    if (spec?.type !== 'SPEC') return
+    const removed = compact(
+      spec.childIds.slice(index, index + count).map((id) => graph.getNode(id))
+    )
+    const drawn: SceneNode[] = []
+    for (const block of blocks)
+      drawn.push(takeOver(graph, removed, block) ?? (await createBlockLayer(graph, spec, block)))
+    for (const layer of removed) graph.deleteNode(layer.id)
+    for (const [offset, layer] of drawn.entries())
+      graph.insertChildAt(layer.id, spec.id, index + offset)
+  })
+}
+
+/** Runs `draw` once the drawing of the same spec still running has finished. */
+function queueDrawing(graph: SceneGraph, specId: string, draw: () => Promise<void>): Promise<void> {
   let renders = rendering.get(graph)
   if (!renders) {
     renders = new Map()
     rendering.set(graph, renders)
   }
   const previous = renders.get(specId) ?? Promise.resolve()
-  const next = previous.catch(() => undefined).then(() => drawSpecBlocks(graph, specId, blocks))
+  const next = previous.catch(() => undefined).then(draw)
   renders.set(specId, next)
   const forget = () => {
     if (renders.get(specId) === next) renders.delete(specId)
@@ -379,7 +412,7 @@ async function recordedTrees(
     layers.map(async ({ layer, block }, index) => ({
       layer,
       block,
-      node: aligned ? (parsed[index]?.node ?? null) : (await parseSpecBlock(block.source)).node
+      node: aligned ? (parsed[index]?.node ?? null) : await recordedBlockTree(block)
     }))
   )
 }

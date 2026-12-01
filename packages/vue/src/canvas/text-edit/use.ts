@@ -55,7 +55,11 @@ export function useTextEdit(
   } = createTextCompositionHandlers({
     textareaRef,
     getEditingNode,
-    insertText,
+    // A space typed after shorthand at the start of a spec paragraph turns it into its kind.
+    insertText: (text, node) => {
+      insertText(text, node)
+      if (text === ' ') void store.applySpecShorthand()
+    },
     replaceComposedText,
     restoreComposition,
     finishComposition,

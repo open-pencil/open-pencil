@@ -6,7 +6,13 @@ import type {
   TextParagraphStyle
 } from '@open-pencil/scene-graph'
 import { SPEC_CODE_FONT_FAMILY } from '@open-pencil/scene-graph/generated'
-import { MAX_LIST_INDENTATION, PLAIN_PARAGRAPH } from '@open-pencil/scene-graph/text'
+import {
+  MAX_LIST_INDENTATION,
+  paragraphCount,
+  paragraphStyleAt,
+  PLAIN_PARAGRAPH,
+  withListType
+} from '@open-pencil/scene-graph/text'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { paragraphsText, splitBreaks, type Paragraph, type Segment } from '#core/text/markdown'
@@ -388,6 +394,25 @@ function quoteTree(lines: readonly TextLine[], original: ElementNode): ElementNo
   }
   flush()
   return quote
+}
+
+/**
+ * Text moved into an empty block of another kind, as typed shorthand turns a paragraph into one:
+ * into an empty list each line becomes an item, the first with its box in a task list.
+ */
+export function textForBlock(text: SpecTextLayer, empty: ElementNode): SpecTextLayer {
+  const [tag] = empty
+  if (tag !== 'ul' && tag !== 'ol') return text
+  const listType = tag === 'ol' ? 'ORDERED' : 'UNORDERED'
+  const box = isTaskList(empty) ? `${TASK_OPEN} ` : ''
+  return {
+    ...text,
+    text: box + text.text,
+    styleRuns: text.styleRuns.map((run) => ({ ...run, start: run.start + box.length })),
+    textParagraphs: Array.from({ length: paragraphCount(text.text) }, (_, index) =>
+      withListType(paragraphStyleAt(text.textParagraphs, index), listType)
+    )
+  }
 }
 
 /** A code block's text, from its tree. */

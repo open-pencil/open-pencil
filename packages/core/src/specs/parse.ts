@@ -19,6 +19,7 @@ export interface ParsedSpecBlock extends SpecBlock {
 interface BlockToken {
   level: number
   nesting: number
+  tag: string
   map: [number, number] | null
 }
 
@@ -48,7 +49,8 @@ export function childrenOf(node: ElementNode): Node[] {
   return children
 }
 
-function blockKind(node: ElementNode | null): SpecBlockKind {
+/** A block's kind from Comark's tree of it: raw for Markdown it has no block of its own for. */
+export function specBlockKind(node: ElementNode | null): SpecBlockKind {
   if (!node) return 'raw'
   const kind = BLOCK_KINDS[node[0]] ?? 'raw'
   // A paragraph with an image keeps it only as Markdown, so it is kept as written.
@@ -94,10 +96,22 @@ function parser(hooks: ParseHooks = {}) {
   return createMarkdownParser({ plugins })
 }
 
-/** Comark's tree of one block's Markdown: its one top-level element. */
+/**
+ * Comark's tree of one block's Markdown: its one top-level element. A block Comark keeps no
+ * element for, as it keeps none for an empty heading such as `##`, is the empty element its
+ * opening token names.
+ */
 async function parseBlock(source: string): Promise<ElementNode | null> {
-  const parsed = await parser()(source)
-  return parsed.nodes.find(isElement) ?? null
+  let tokens: BlockToken[] = []
+  const parsed = await parser({
+    tokens: (captured) => {
+      tokens = captured
+    }
+  })(source)
+  const element = parsed.nodes.find(isElement)
+  if (element) return element
+  const opening = tokens.find((token) => token.level === 0 && token.nesting === 1 && token.tag)
+  return opening ? [opening.tag, {}] : null
 }
 
 /** A block's lines without the blank lines around it; its first line's indent and its code stay. */
@@ -140,7 +154,7 @@ export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock
     )
   return sources.flatMap((source, index) => {
     const node = nodes[index] ?? null
-    return source.trim() ? [{ kind: blockKind(node), source, node }] : []
+    return source.trim() ? [{ kind: specBlockKind(node), source, node }] : []
   })
 }
 
@@ -170,10 +184,19 @@ export async function blockDefinitions(source: string): Promise<{ before: string
   }
 }
 
+/**
+ * The tree of a block a spec recorded: Comark's of its Markdown, or an empty paragraph for a
+ * paragraph with no words yet, whose Markdown is empty.
+ */
+export async function recordedBlockTree(block: SpecBlock): Promise<ElementNode | null> {
+  const { node } = await parseSpecBlock(block.source)
+  return node ?? (block.kind === 'paragraph' && !block.source.trim() ? ['p', {}] : null)
+}
+
 /** One block's kind and Comark tree, read from the Markdown it is written as. */
 export async function parseSpecBlock(source: string): Promise<ParsedSpecBlock> {
   const node = await parseBlock(source)
-  return { kind: blockKind(node), source, node }
+  return { kind: specBlockKind(node), source, node }
 }
 
 /** A block's Markdown, written by Comark from its tree. */

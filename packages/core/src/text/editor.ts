@@ -213,6 +213,25 @@ export class TextEditor {
     return this._state?.cursor ?? null
   }
 
+  /** Puts the caret at character `index`, kept in the text, with nothing selected. */
+  setCaret(index: number): void {
+    const s = this.current()
+    if (!s) return
+    s.cursor = Math.max(0, Math.min(index, s.text.length))
+    s.selectionAnchor = null
+  }
+
+  /**
+   * Whether the caret sits on the text's first or last line, where moving up or down cannot take
+   * it further within the text.
+   */
+  caretOnEdgeLine(edge: 'first' | 'last'): boolean {
+    const s = this.current()
+    if (!s?.paragraph) return false
+    const line = caretLine(s.paragraph, s.cursor, s.text.length)
+    return edge === 'first' ? line <= 0 : line >= s.paragraph.getLineMetrics().length - 1
+  }
+
   getSelectionRange(): [number, number] | null {
     const s = this.current()
     if (!s || s.selectionAnchor === null || s.selectionAnchor === s.cursor) return null
