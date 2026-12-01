@@ -23,6 +23,11 @@ import {
 } from '../instance-overrides/source-children'
 import { nodeChangeToProps } from '../node-change'
 import { generatedFrameCodec } from '../node-change/generated/codecs'
+import {
+  keyframeTracksOf,
+  MOTION_RECORD_TYPES,
+  type KeyframeTrackLookup
+} from '../node-change/motion'
 import { readNodeChangePluginData } from '../node-change/plugin-data'
 import { linkSlideAnimations } from '../node-change/slides'
 import { applyDocumentEffectBindings } from './bindings/effects'
@@ -100,6 +105,8 @@ export interface AssemblyState {
   definitionTypes?: Map<string, string>
   /** A variant's copies of its set's properties, read from its record by GUID. */
   propertyCopies: (sourceId: string) => PropertyCopies
+  /** A keyframe track's records by the track's GUID, which animated layers name. */
+  keyframeTrack: KeyframeTrackLookup
 }
 
 /** Definition types already in the graph; only needed once, or after a resume. */
@@ -175,7 +182,8 @@ function createAssemblyState(
     components: new Map(),
     componentIds: new Map(),
     savedSizeNodes: new Set(),
-    propertyCopies: (sourceId) => reader.propertyCopies(sourceId)
+    propertyCopies: (sourceId) => reader.propertyCopies(sourceId),
+    keyframeTrack: (trackId) => reader.keyframeTrack(trackId)
   }
   applyDocumentMetadata(graph, document)
   for (const [hash, bytes] of options.images ?? []) graph.images.set(hash, bytes.slice())
@@ -297,12 +305,16 @@ function materializeReaderInto(
   const slides: NodeChange[] = []
   const createShells = (occurrence: InstanceOccurrence, parentId: string): void => {
     if (occurrence.mainComponentId !== null) return
+    // Keyframes and presets are read into the layers they animate, never as layers.
+    if (MOTION_RECORD_TYPES.has(occurrence.properties.type ?? '')) return
     const existingId = sources.get(occurrence.sourceId)
     if (existingId) {
       for (const child of occurrence.children) createShells(child, existingId)
       return
     }
     const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
+    const keyframeTracks = keyframeTracksOf(occurrence.properties, state.keyframeTrack)
+    if (Object.keys(keyframeTracks).length > 0) props.keyframeTracks = keyframeTracks
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')
       throw new Error(`Unsupported scene type ${nodeType}`)
     const id = recordId(occurrence)

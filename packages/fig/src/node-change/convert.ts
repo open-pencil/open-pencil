@@ -22,6 +22,7 @@ import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
+import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
 import { expandPathTextLayoutBox } from './path/text-layout'
 import {
@@ -883,6 +884,7 @@ export function nodeChangeToProps(
     exportSettings: extractExportSettings(nc),
     status: extractNodeStatus(nc),
     slide: extractSlideSettings(nc),
+    timeline: motionTimelineOf(nc),
     pluginData: extractPluginData(nc),
     librarySource: extractLibrarySource(nc),
     libraryLayerId: extractLibraryLayerId(nc),

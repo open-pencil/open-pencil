@@ -1,0 +1,225 @@
+import type { VariableDataEntry } from '@open-pencil/kiwi/fig/codec'
+import type { SceneNode } from '@open-pencil/scene-graph'
+import {
+  motionBaseValue,
+  motionTarget,
+  type KeyframeTrack,
+  type KeyframeValue,
+  type MotionTarget
+} from '@open-pencil/scene-graph/motion'
+import type { GUID } from '@open-pencil/scene-graph/primitives'
+import { appendAll } from '@open-pencil/std/arrays'
+
+import type { KiwiNodeChange, SceneNodeToKiwiContext } from '../export/context'
+import { modeledEffectIndexes } from '../paint'
+import { easingToKiwi } from '../variable/easing'
+import {
+  EFFECT_MOTION_VARIABLE_FIELDS,
+  PAINT_MOTION_VARIABLE_FIELDS,
+  PERCENT_ADDRESSES,
+  VARIABLE_FIELD_BY_ADDRESS
+} from './fields'
+
+const MICROSECONDS = 1_000_000
+
+/** A value as a keyframe or an expression argument stores it, in the file's units. */
+function kiwiValue(value: KeyframeValue, percent: boolean) {
+  if (value.type === 'FLOAT') return { floatValue: percent ? value.value * 100 : value.value }
+  if (value.type === 'COLOR') return { colorValue: { ...value.value } }
+  if (value.type === 'VECTOR') return { vectorValue: { ...value.value } }
+  return { boolValue: value.value }
+}
+
+const DATA_TYPES = { FLOAT: 'FLOAT', COLOR: 'COLOR', VECTOR: 'VECTOR', BOOLEAN: 'BOOLEAN' } as const
+const VALUE_TYPES = { FLOAT: 'FLOAT', COLOR: 'COLOR', VECTOR: 'VECTOR', BOOLEAN: 'BOOL' } as const
+
+/** A plain value as an expression's argument. */
+function valueData(value: KeyframeValue, percent: boolean): VariableDataEntry {
+  const type = DATA_TYPES[value.type]
+  return { value: kiwiValue(value, percent), dataType: type, resolvedDataType: type }
+}
+
+/**
+ * A field animated by the track `trackGuid`: Figma's `KEYFRAME` expression around what the field
+ * holds when nothing animates it, its own value or the variable it is bound to.
+ */
+function animatedData(
+  base: VariableDataEntry,
+  resolvedDataType: string,
+  trackGuid: GUID
+): VariableDataEntry {
+  return {
+    value: {
+      expressionValue: {
+        expressionFunction: 'KEYFRAME',
+        expressionArguments: [
+          base,
+          {
+            value: {
+              keyframeTrackParameterValue: {
+                parameters: [
+                  { value: { manual: { keyframeTrackId: { guid: trackGuid } } }, type: 'MANUAL' }
+                ]
+              }
+            },
+            dataType: 'KEYFRAME_TRACK_PARAMETER_DATA',
+            resolvedDataType: 'KEYFRAME_TRACK_PARAMETER_DATA'
+          }
+        ]
+      }
+    },
+    dataType: 'EXPRESSION',
+    resolvedDataType
+  } as VariableDataEntry
+}
+
+/** A track's record and its keyframes', the keyframes children of the track. */
+function trackRecords(
+  context: SceneNodeToKiwiContext,
+  trackGuid: GUID,
+  track: KeyframeTrack,
+  percent: boolean,
+  localIdCounter: { value: number }
+): KiwiNodeChange[] {
+  const records: KiwiNodeChange[] = [
+    {
+      guid: trackGuid,
+      phase: 'CREATED',
+      type: 'KEYFRAME_TRACK',
+      name: 'Keyframe Track',
+      visible: true,
+      ...(track.operation !== 'SET' && { keyframeOperation: track.operation })
+    }
+  ]
+  track.keyframes.forEach((keyframe, index) => {
+    const time = Math.round(keyframe.time * MICROSECONDS)
+    records.push({
+      guid: mintGuid(context, localIdCounter),
+      phase: 'CREATED',
+      parentIndex: { guid: trackGuid, position: context.fractionalPosition(index) },
+      type: 'KEYFRAME',
+      name: 'Keyframe',
+      visible: true,
+      ...(time !== 0 && { timelinePosition: BigInt(time) }),
+      keyframeValue: {
+        value: kiwiValue(keyframe.value, percent),
+        valueType: VALUE_TYPES[keyframe.value.type]
+      },
+      easingData: easingToKiwi(keyframe.easing)
+    })
+  })
+  return records
+}
+
+function mintGuid(context: SceneNodeToKiwiContext, localIdCounter: { value: number }): GUID {
+  const guid: GUID = { sessionID: 1, localID: localIdCounter.value++ }
+  context.assignedGuidValues?.add(`${guid.sessionID}:${guid.localID}`)
+  return guid
+}
+
+type Fields = Record<string, unknown>
+/** A record's fields by name, to read and write the ones its typings leave out. */
+const fieldsOf = (value: object): Fields => value as Fields
+const listOf = (value: unknown): Fields[] =>
+  Array.isArray(value) ? value.filter((item): item is Fields => typeof item === 'object') : []
+
+/** Wraps the field `target` names on the written record in the expression for its track. */
+function wrapField(
+  node: SceneNode,
+  nc: KiwiNodeChange,
+  target: MotionTarget,
+  address: string,
+  trackGuid: GUID
+): boolean {
+  const base = motionBaseValue(node, target)
+  if (!base) return false
+  const percent = PERCENT_ADDRESSES.has(address)
+  const resolved = DATA_TYPES[base.type]
+  if (target.kind === 'node' || target.kind === 'motion') {
+    const variableField = VARIABLE_FIELD_BY_ADDRESS.get(address)
+    if (!variableField) return false
+    const map = (nc.parameterConsumptionMap ?? { entries: [] }) as { entries?: Fields[] }
+    const entries = map.entries ?? []
+    const bound = entries.find((entry) => entry.variableField === variableField)
+    const data = animatedData(
+      (bound?.variableData as VariableDataEntry | undefined) ?? valueData(base, percent),
+      resolved,
+      trackGuid
+    )
+    nc.parameterConsumptionMap = {
+      entries: [
+        ...entries.filter((entry) => entry !== bound),
+        { variableField, variableData: data }
+      ]
+    } as KiwiNodeChange['parameterConsumptionMap']
+    return true
+  }
+  if (target.kind === 'paint') {
+    const paint = listOf(target.list === 'fills' ? nc.fillPaints : nc.strokePaints).at(target.index)
+    if (!paint) return false
+    const key = PAINT_MOTION_VARIABLE_FIELDS[target.field]
+    const bound = paint[key] as VariableDataEntry | undefined
+    paint[key] = animatedData(bound ?? valueData(base, false), resolved, trackGuid)
+    return true
+  }
+  const effects = nc.effects ?? []
+  const record = effects.at(modeledEffectIndexes(effects).indexOf(target.index))
+  if (!record) return false
+  const effect = fieldsOf(record)
+  const key = EFFECT_MOTION_VARIABLE_FIELDS[target.field]
+  const bound = effect[key] as VariableDataEntry | undefined
+  effect[key] = animatedData(bound ?? valueData(base, false), resolved, trackGuid)
+  return true
+}
+
+/**
+ * Writes a layer's keyframe tracks as Figma keeps them: each track a `KEYFRAME_TRACK` record with
+ * its keyframes below it, which go to `context.keyframeRecords` for the caller to place on the
+ * internal canvas, and the field it animates wrapped in a `KEYFRAME` expression naming it.
+ * Without that sink the tracks are left out and the layer is written still.
+ */
+export function serializeKeyframeTracks(
+  context: SceneNodeToKiwiContext,
+  node: SceneNode,
+  nc: KiwiNodeChange,
+  localIdCounter: { value: number }
+): void {
+  const sink = context.keyframeRecords
+  if (!sink) return
+  for (const [address, track] of Object.entries(node.keyframeTracks)) {
+    const target = motionTarget(address)
+    if (!target || track.keyframes.length === 0) continue
+    const trackGuid = mintGuid(context, localIdCounter)
+    if (!wrapField(node, nc, target, address, trackGuid)) continue
+    appendAll(
+      sink,
+      trackRecords(context, trackGuid, track, PERCENT_ADDRESSES.has(address), localIdCounter)
+    )
+  }
+}
+
+/** Writes how a frame's timeline plays, as a file keeps it beside the frame's video settings. */
+export function serializeMotionTimeline(node: SceneNode, nc: KiwiNodeChange): void {
+  const { timeline } = node
+  if (!timeline) return
+  nc.timelineDuration = BigInt(Math.round(timeline.duration * MICROSECONDS))
+  nc.videoPlayback = {
+    ...(nc.videoPlayback as Fields | undefined),
+    autoplay: timeline.autoplay,
+    mediaLoop: timeline.loop,
+    muted: timeline.muted
+  }
+}
+
+/** Places the tracks a write collected on the internal canvas, after its `firstIndex` children. */
+export function placeKeyframeTracks(
+  records: readonly KiwiNodeChange[],
+  canvas: GUID,
+  firstIndex: number,
+  position: (index: number) => string
+): void {
+  let index = firstIndex
+  for (const record of records)
+    if (record.type === 'KEYFRAME_TRACK')
+      record.parentIndex = { guid: canvas, position: position(index++) }
+}

@@ -472,6 +472,8 @@ export interface SceneNodeToKiwiOptions {
   /** The GUID each variant's copy of a set property is written with, shared by every record. */
   propertyCopyGuids?: Map<string, GUID>
   slotContentRecords?: KiwiNodeChange[]
+  /** Receives layers' keyframe tracks for the internal canvas (`placeKeyframeTracks`). */
+  keyframeRecords?: KiwiNodeChange[]
   /** Plugin data a node is written with instead of its own, by node ID. */
   pluginDataOverrides?: ReadonlyMap<string, PluginDataEntry[]>
   recordOwners?: ReadonlyMap<string, string>
@@ -501,6 +503,7 @@ export function sceneNodeToKiwi(
     propertyIdToGuid = new Map<string, GUID>(),
     propertyCopyGuids = new Map<string, GUID>(),
     slotContentRecords,
+    keyframeRecords,
     pluginDataOverrides,
     recordOwners,
     orderKeys,
@@ -520,6 +523,7 @@ export function sceneNodeToKiwi(
     propertyIdToGuid,
     propertyCopyGuids,
     slotContentRecords,
+    keyframeRecords,
     pluginDataOverrides,
     recordOwners,
     orderKeys,
