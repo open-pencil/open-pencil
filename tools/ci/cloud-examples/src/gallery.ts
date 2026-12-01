@@ -9,7 +9,7 @@ import {
   type CloudObjectFetch,
   type PreparedCloudDocument
 } from '@open-pencil/cloud/client'
-import type { DocumentSummary } from '@open-pencil/cloud/contract'
+import type { DocumentSummary, DocumentVersion } from '@open-pencil/cloud/contract'
 import { figArchiveKind } from '@open-pencil/fig'
 
 /** What publishing needs of the API client, so tests can pass a fake one. */
@@ -40,6 +40,8 @@ export type ExampleOutcome = {
   described: boolean
   /** Whether the release was named now, already was, or none was given. */
   version: 'named' | 'existing' | null
+  /** The version named after the release, which a library is published on; null without one. */
+  versionId: string | null
 }
 
 /** The workspace document an example is published as, by its exact name; one at most. */
@@ -57,19 +59,18 @@ async function exampleDocument(
   return matches[0] ?? null
 }
 
-/** Whether the document has a named version called `name`, looking through all of its history. */
-async function hasNamedVersion(
+/** The document's named version called `name`, looking through all of its history, if any. */
+async function namedVersion(
   cloud: GalleryClient,
   documentId: string,
   name: string
-): Promise<boolean> {
+): Promise<DocumentVersion | null> {
   let before: string | undefined
   for (;;) {
     const page = await cloud.listDocumentVersions(documentId, { before, limit: 100 })
-    if (page.versions.some((version) => version.kind === 'named' && version.name === name)) {
-      return true
-    }
-    if (!page.nextCursor) return false
+    const found = page.versions.find((version) => version.kind === 'named' && version.name === name)
+    if (found) return found
+    if (!page.nextCursor) return null
     before = page.nextCursor
   }
 }
@@ -158,14 +159,21 @@ export async function publishExample(input: {
   const described = document.description !== input.description
   if (described) await cloud.updateDocument(document.id, { description: input.description })
   let version: ExampleOutcome['version'] = null
+  let versionId: string | null = null
   if (input.release) {
-    if (await hasNamedVersion(cloud, document.id, input.release.name)) version = 'existing'
-    else {
-      await cloud.saveDocumentVersion(document.id, input.release)
-      version = 'named'
-    }
+    const named = await namedVersion(cloud, document.id, input.release.name)
+    version = named ? 'existing' : 'named'
+    versionId = (named ?? (await cloud.saveDocumentVersion(document.id, input.release))).id
   }
-  return { name, documentId: document.id, created: !existing, uploaded, described, version }
+  return {
+    name,
+    documentId: document.id,
+    created: !existing,
+    uploaded,
+    described,
+    version,
+    versionId
+  }
 }
 
 /** One line for the log: what happened to an example's document. */

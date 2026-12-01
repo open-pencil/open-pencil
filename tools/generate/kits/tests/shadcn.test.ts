@@ -4,6 +4,7 @@ import { buildKitGraph } from '#kits/build'
 import { roundTrip } from '#kits/round-trip/index'
 import { SHADCN_KIT } from '#kits/shadcn/kit'
 
+import { duplicateLibraryAssetKeys, publishableLibraryRoots } from '@open-pencil/core/library'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { missingBindings, readBehaviour } from '@open-pencil/scene-graph/behaviours'
 
@@ -124,6 +125,14 @@ describe('the shadcn/ui kit', () => {
     },
     INSTALL_TIMEOUT
   )
+
+  test('gives each component it publishes a key of its name, one apiece', () => {
+    // Keys from names, not file IDs, keep each component's identity from one build to the next.
+    const roots = publishableLibraryRoots(graph)
+    expect(roots.map((node) => node.componentKey)).not.toContain(null)
+    expect(set('Button').componentKey).toBe('button')
+    expect([...duplicateLibraryAssetKeys(graph)]).toEqual([])
+  })
 
   test('leaves components without a Radix root as they are', () => {
     expect(readBehaviour(set('Button'))).toBeNull()

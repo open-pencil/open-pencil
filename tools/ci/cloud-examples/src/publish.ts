@@ -5,10 +5,12 @@ import { createCloudAPIClient, discoverCloud } from '@open-pencil/cloud/client'
 import { exampleCover } from './cover'
 import { EXAMPLES } from './examples'
 import { describeOutcome, publishExample } from './gallery'
+import { publishExampleLibrary } from './library'
 
 /**
  * Publishes the gallery's examples to a Cloud server's community workspace, as the account whose
- * personal access token `CLOUD_COMMUNITY_TOKEN` holds.
+ * personal access token `CLOUD_COMMUNITY_TOKEN` holds. With a version, an example that is a
+ * library is published as one on that version.
  *
  *   bun tools/ci/cloud-examples/src/publish.ts --server <url> --workspace <id>
  *     [--version <name> [--description <text>]]
@@ -46,5 +48,18 @@ if (import.meta.main) {
       objectFetch: (input, init) => fetch(input, init)
     })
     console.log(describeOutcome(outcome))
+    if (example.library && outcome.versionId) {
+      const library = await publishExampleLibrary({
+        cloud,
+        workspaceId: values.workspace,
+        documentId: outcome.documentId,
+        versionId: outcome.versionId,
+        libraryId: example.library.libraryId,
+        name: example.name,
+        bytes,
+        objectFetch: (input, init) => fetch(input, init)
+      })
+      console.log(`${example.name}: library ${example.library.libraryId} ${library}`)
+    }
   }
 }

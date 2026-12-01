@@ -200,8 +200,11 @@ describe('publishing a gallery example', () => {
   test('names a release once, however often it runs', async () => {
     const server = fakeCloud()
     const release = { name: '0.17.0', description: 'The tour as of 0.17.0' }
-    expect((await server.publish('Tour', file('first'), release)).version).toBe('named')
-    expect((await server.publish('Tour', file('first'), release)).version).toBe('existing')
+    const first = await server.publish('Tour', file('first'), release)
+    const again = await server.publish('Tour', file('first'), release)
+    expect([first.version, again.version]).toEqual(['named', 'existing'])
+    // Both runs give the release's version, which a library is published on.
+    expect(again.versionId).toBe(first.versionId)
     expect(server.calls.filter((call) => call.startsWith('name'))).toEqual(['name 0.17.0'])
   })
 

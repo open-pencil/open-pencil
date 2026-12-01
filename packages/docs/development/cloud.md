@@ -524,6 +524,13 @@ its file changed, takes the manifest's description when it differs, and, given a
 current state named after the release once. A run with the same files, descriptions, and version
 changes nothing.
 
+An example the manifest gives a `library` ID is also a library: once its release is named, the tool
+publishes its components on that version as the editor publishes a Cloud library, with keys from
+their names and thumbnails drawn headlessly, following the library's newest revision
+(`src/library.ts`). The shadcn/ui kit (`tools/generate/kits`) is one, published as `shadcn-ui`; its
+components keep keys made from their names, so each keeps its identity from one release's build to
+the next. A version the library is already newest at is left as it is.
+
 A document's description says what the file is, and editors set it with `PATCH
 /api/documents/:id`; it is not a change to the file, so the document's last change stays. The
 gallery's pages show it and give it to search engines and link previews, falling back to the newest
