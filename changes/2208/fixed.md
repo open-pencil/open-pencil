@@ -1,0 +1,1 @@
+- Existing artwork stays visible while an agent's edit loads fonts for the text it added or changed (#2208).
