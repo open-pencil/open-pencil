@@ -306,10 +306,12 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
   let owned: EditorTokens | null = null
   // The port this launch's server took, which its end gives back to Settings.
   let launchedPort: number | null = null
-  let ended = false
+  // Set by the close handler; read through a function, since it changes between awaits.
+  const end = { seen: false }
+  const hasEnded = () => end.seen
   const closed = createDeferred<HostClose>()
   const childClosed = closed.promise.then(({ code, signal }) => {
-    ended = true
+    end.seen = true
     forgetDesktopTokens(owned)
     if (launchedPort !== null && runningAutomationPort.value === launchedPort) {
       runningAutomationPort.value = null
@@ -354,7 +356,7 @@ async function launchMCPServer(timing: MCPStartupTiming): Promise<AutomationServ
   // The port the app started it on, which `OPENPENCIL_MCP_PORT` may have chosen over Settings.
   // A server that ended already, even before its port arrived, leaves the Settings port.
   launchedPort = tokens.port
-  if (!ended) runningAutomationPort.value = tokens.port
+  if (!hasEnded()) runningAutomationPort.value = tokens.port
   const earlyExit = await Promise.race([
     childClosed,
     promiseTimeout(timing.earlyExitMs).then(() => null)
