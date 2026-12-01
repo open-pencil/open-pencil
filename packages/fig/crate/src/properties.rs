@@ -183,7 +183,7 @@ pub struct Properties<'a> {
     /// Step indices of scales, grouped by owner as `layers` is.
     scale_start: Vec<u32>,
     scales: Vec<u32>,
-    pub geometry: TiVec<OccurrenceId, Geometry>,
+    geometry: TiVec<OccurrenceId, Geometry>,
     assets: references::Assets<'a>,
     /// The model's field for each field of the file's `NodeChange`, by position.
     node_fields: Vec<Option<NodeField>>,
