@@ -234,8 +234,16 @@ function paintTrimmedStrokes(
   const path = trimmedStrokePath(r, node, trim)
   if (!path) return
   try {
+    // A stroke without its own cap or join takes the layer's, as the untrimmed stroke does.
     forVisibleStrokes(r, node, graph, (stroke, color) =>
-      drawVectorPathStrokes(r, canvas, [path], stroke, color, node.strokeMiterLimit)
+      drawVectorPathStrokes(
+        r,
+        canvas,
+        [path],
+        { ...stroke, cap: stroke.cap ?? node.strokeCap, join: stroke.join ?? node.strokeJoin },
+        color,
+        node.strokeMiterLimit
+      )
     )
   } finally {
     path.delete()

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
-import { pick } from 'es-toolkit/object'
+import { omit, pick } from 'es-toolkit/object'
 
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
@@ -197,6 +197,49 @@ describe('a trimmed stroke', () => {
 
   test('wraps round the path’s ends once its start passes its end', () => {
     expect(quarters(0.75, 0.25)).toEqual([true, false, false, true])
+  })
+
+  test('keeps the round caps a line takes from its layer', () => {
+    const capGraph = new SceneGraph()
+    const capPage = expectDefined(capGraph.getPages()[0], 'page')
+    const rounded = capGraph.createNode('LINE', capPage.id, {
+      ...pick(line, ['x', 'y', 'width', 'height', 'strokes', 'strokeWeight'])
+    })
+    const canvas = renderer.surface.getCanvas()
+    canvas.clear(ck.WHITE)
+    // Trimmed to start a quarter in, at x 22, the round cap reaches 4 px back past it.
+    renderer.renderSceneToCanvas(canvas, capGraph, capPage.id, {
+      playing: true,
+      motion: new Map([
+        [
+          rounded.id,
+          {
+            // The graph gives every stroke a cap; a stroke drawn as a moment has it may have none,
+            // and then takes its layer's, as a line's untrimmed stroke does.
+            fields: {
+              strokeCap: 'ROUND',
+              strokes: line.strokes.map((stroke) => omit(stroke, ['cap', 'join']))
+            },
+            transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+            trim: { start: 0.25, end: 1 }
+          }
+        ]
+      ])
+    })
+    renderer.surface.flush()
+    const image = renderer.surface.makeImageSnapshot()
+    try {
+      const pixel = image.readPixels(20, 30, {
+        width: 1,
+        height: 1,
+        colorType: ck.ColorType.RGBA_8888,
+        alphaType: ck.AlphaType.Unpremul,
+        colorSpace: ck.ColorSpace.SRGB
+      })
+      expect(expectDefined(pixel, 'pixel')[0]).toBeLessThan(128)
+    } finally {
+      image.delete()
+    }
   })
 
   test('keeps its arrowheads while its trim keeps the whole path', () => {
