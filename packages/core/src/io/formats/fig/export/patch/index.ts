@@ -1,3 +1,4 @@
+import { partition } from 'es-toolkit/array'
 import { isEqual } from 'es-toolkit/predicate'
 
 import {
@@ -7,6 +8,7 @@ import {
   type FigUnreadVariable
 } from '@open-pencil/fig'
 import {
+  isUnusedDeletedComponent,
   nameImagesForFigma,
   type FigNodeChangeExportRuntime,
   sceneNodeToKiwi
@@ -283,14 +285,16 @@ function planRecords(
   addComponentInstances(graph, records, add)
   addTransitionSlides(graph, changes, add)
   addAnimatedSlides(graph, changes, add)
-  addKeptComponents(graph, archived, add)
+  const unused = addKeptComponents(graph, archived, add)
+  const isUnused = (id: string) => graph.closest(id, (node) => unused.has(node.id)) !== undefined
+  for (const id of records) if (isUnused(id)) records.delete(id)
   const replaceVariables = changes.changedVariables.size > 0 || changes.collectionsChanged
   if (replaceVariables) addVariableUsers(graph, changes, add)
   const orderKeys = siblingPositions(graph, records)
   stylePositions(graph, records, orderKeys)
   const removed: GUID[] = []
   for (const [guid, nodeId] of archived.byGuid)
-    if (!graph.nodes.has(nodeId)) removed.push(stringToGuid(guid))
+    if (!graph.nodes.has(nodeId) || isUnused(nodeId)) removed.push(stringToGuid(guid))
   for (const guid of archived.dropped) removed.push(stringToGuid(guid))
   return { records, orderKeys, removed, replaceVariables }
 }
@@ -316,19 +320,21 @@ function editedComponents(
 }
 
 /**
- * Main components kept on the internal page for their instances, and that page when the archive
- * lacks it. A page load builds one there as the file's own state, which no edit records.
+ * Main components kept on the internal page for their instances, which no edit records, and that
+ * page when the archive lacks it. Returns those no instance uses, which a full save leaves out.
  */
 function addKeptComponents(
   graph: SceneGraph,
   archived: ArchiveRecords,
   add: (id: string) => unknown
-): void {
+): ReadonlySet<string> {
   const internal = graph.getPages(true).find((page) => page.internalOnly)
-  if (!internal) return
+  if (!internal) return new Set()
   const kept = graph.getChildren(internal.id).filter((child) => child.deletedFrom.length > 0)
-  if (kept.length > 0 && !archived.byNode.has(internal.id)) add(internal.id)
-  for (const child of kept) add(child.id)
+  const [left, used] = partition(kept, (child) => isUnusedDeletedComponent(graph, child))
+  if (used.length > 0 && !archived.byNode.has(internal.id)) add(internal.id)
+  for (const child of used) add(child.id)
+  return new Set(left.map((child) => child.id))
 }
 
 /**

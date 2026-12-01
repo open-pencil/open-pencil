@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { createEditor } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { boundEndpoint } from '@open-pencil/scene-graph/connectors'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 /** A Button component with a label on the first page, and an instance of it on a second. */
@@ -83,4 +84,32 @@ test('the plugin API keeps a used main component when it is removed', () => {
   figma.getNodeById(button.id)?.remove()
   expect(pageOf(graph, button.id)).toBe(internalPage(graph))
   expect(figma.getNodeById(instance.id)?.type).toBe('INSTANCE')
+})
+
+/** Connectors from the Button to a layer that stays and to one deleted with it. */
+function connected() {
+  const setup = buttonAndInstance()
+  const { graph, page, button } = setup
+  const stays = graph.createNode('RECTANGLE', page, { name: 'Stays' })
+  const goes = graph.createNode('RECTANGLE', page, { name: 'Goes' })
+  const link = (to: string) =>
+    graph.createNode('CONNECTOR', page, {
+      connectorStart: boundEndpoint(button.id),
+      connectorEnd: boundEndpoint(to)
+    }).id
+  return { ...setup, goes, toStays: link(stays.id), toGoes: link(goes.id) }
+}
+
+test('a kept main component keeps its connectors to layers that stay', () => {
+  const { editor, graph, button, goes, toStays, toGoes } = connected()
+  editor.select([button.id, goes.id])
+  editor.deleteSelected()
+  expect(graph.getNode(toStays)).toBeDefined()
+  expect(graph.getNode(toGoes)).toBeUndefined()
+})
+
+test('the plugin API keeps the connectors of a main component it keeps', () => {
+  const { graph, button, toStays } = connected()
+  new FigmaAPI(graph).getNodeById(button.id)?.remove()
+  expect(graph.getNode(toStays)).toBeDefined()
 })

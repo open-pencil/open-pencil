@@ -105,6 +105,20 @@ test.each(['all', 'first-page'] as const)(
   }
 )
 
+test('a patched save leaves out a kept main component once its last instance is deleted', async () => {
+  await initCodec()
+  const { graph: source, button } = buttonDocument()
+  deleteWithEditor(source, [button])
+  const bytes = await exportFigFile(source)
+  const graph = await parseFigFile(bytes.slice().buffer as ArrayBuffer, { populate: 'all' })
+  opened = graph
+  const use = [...graph.getAllNodes()].find((node) => node.name === 'Use')
+  if (!use) throw new Error('Missing instance')
+  deleteWithEditor(graph, [use.id])
+  const records = recordsOf(await exportFigFile(graph))
+  expect(records.some((record) => record.name === 'Button' || record.name === 'Label')).toBe(false)
+})
+
 /**
  * A file opened as the app opens one: the first page loaded off the main thread, the rest left
  * to a checkpoint. Its main component is then deleted while its instances' page is unloaded.
