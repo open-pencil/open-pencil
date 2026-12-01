@@ -1,6 +1,7 @@
 import { useLocalStorage } from '@vueuse/core'
 import { ref } from 'vue'
 
+import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
 import { type MCPToolScope, type ToolDescriptor } from '@open-pencil/mcp/tools'
 import { createToolDescriptors } from '@open-pencil/mcp/tools'
 
@@ -8,6 +9,7 @@ const DISABLED_TOOLS_STORAGE_KEY = 'open-pencil:mcp:disabled-tools'
 const ROOT_DIRECTORY_STORAGE_KEY = 'open-pencil:mcp:root-directory'
 const AUTHENTICATION_ENABLED_STORAGE_KEY = 'open-pencil:mcp:authentication-enabled'
 const SELECTION_ONLY_STORAGE_KEY = 'open-pencil:mcp:selection-only'
+const PORT_STORAGE_KEY = 'open-pencil:mcp:port'
 
 function configurable(tools: ToolDescriptor[]): ToolDescriptor[] {
   return tools.filter((tool) => tool.availability !== 'eval')
@@ -24,6 +26,15 @@ export const configurableMCPTools = ref<ToolDescriptor[]>(CORE_MCP_TOOLS)
 export const disabledMCPTools = useLocalStorage<string[]>(DISABLED_TOOLS_STORAGE_KEY, [])
 export const mcpRootDirectory = useLocalStorage(ROOT_DIRECTORY_STORAGE_KEY, '')
 export const mcpAuthenticationEnabled = useLocalStorage(AUTHENTICATION_ENABLED_STORAGE_KEY, true)
+/** The port the desktop app starts the server on; `OPENPENCIL_MCP_PORT` overrides it. */
+export const mcpPort = useLocalStorage(PORT_STORAGE_KEY, AUTOMATION_HTTP_PORT)
+
+/** Unprivileged ports, which any user can open; the desktop app refuses the rest. */
+export const MCP_PORT_RANGE = { min: 1024, max: 65535 } as const
+
+export function isMCPPort(value: number): boolean {
+  return Number.isInteger(value) && value >= MCP_PORT_RANGE.min && value <= MCP_PORT_RANGE.max
+}
 /** Whether MCP clients may read only the selected layers; see `MCPToolScope`. */
 export const mcpSelectionOnly = useLocalStorage(SELECTION_ONLY_STORAGE_KEY, false)
 

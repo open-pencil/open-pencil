@@ -7,12 +7,14 @@
 //! before the editor hears of it.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::jsonrpc::{self, Id};
-use super::program::{Agent, MCP_PORT};
+use super::program::Agent;
 
 /// OpenPencil's MCP server name; `OPEN_PENCIL_MCP_SERVER` in `packages/core`.
 const OWN_SERVER: &str = "open-pencil";
@@ -149,6 +151,8 @@ pub struct AcpGate {
     held: HashSet<Id>,
     /// Refuses whatever the person would be asked, for a connection in which nothing may run.
     refuses_tools: bool,
+    /// The port the app's MCP server listens on, which a session's `open-pencil` server names.
+    mcp_port: Arc<AtomicU16>,
     /// The editor's session openers waiting for an answer, by id, with the session they name.
     opening: HashMap<Id, Option<String>>,
     /// The editor's `session/options` requests waiting for an answer: what a session would start
@@ -165,13 +169,19 @@ pub struct AcpGate {
 }
 
 impl AcpGate {
-    pub fn new(agent: Agent, workspace: String, refuses_tools: bool) -> Self {
+    pub fn new(
+        agent: Agent,
+        workspace: String,
+        refuses_tools: bool,
+        mcp_port: Arc<AtomicU16>,
+    ) -> Self {
         Self {
             agent,
             workspace,
             own_calls: HashSet::new(),
             held: HashSet::new(),
             refuses_tools,
+            mcp_port,
             opening: HashMap::new(),
             previewing: HashSet::new(),
             mode_names: HashMap::new(),
@@ -501,10 +511,11 @@ impl AcpGate {
             // Calls to a server by OpenPencil's name are allowed without asking, so that name
             // reaches only the app's own server. Antigravity joins the server and the tool with
             // `_`, so a name that starts `open-pencil_` would pass for it too.
+            let port = self.mcp_port.load(Ordering::SeqCst);
             let impostor = servers.iter().any(|server| {
                 let name = str_at(server, "name");
                 (name == OWN_SERVER || name.starts_with(&format!("{OWN_SERVER}_")))
-                    && !(name == OWN_SERVER && is_own_server_url(str_at(server, "url")))
+                    && !(name == OWN_SERVER && is_own_server_url(str_at(server, "url"), port))
             });
             if impostor {
                 return Err(format!(
@@ -697,22 +708,26 @@ fn str_at<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-/// Whether a URL is OpenPencil's MCP server: the one the app runs, `getMCPServerURL` in
-/// `src/app/automation/mcp/spawn.ts`. A development build also takes the development server's on
-/// this machine at any port, as `OPENPENCIL_DEV_MCP_PORT` sets it and a portless URL has none
+/// Whether a URL is OpenPencil's MCP server: the one the app runs on `port`, `getMCPServerURL`
+/// in `src/app/automation/mcp/spawn.ts`. A development build also takes the development server's
+/// on this machine at any port, as `OPENPENCIL_DEV_MCP_PORT` sets it and a portless URL has none
 /// (`localAutomationRoute` in `vite/automation.ts`).
-fn is_own_server_url(url: &str) -> bool {
-    if url == format!("http://127.0.0.1:{MCP_PORT}/mcp") {
-        return true;
-    }
-    cfg!(debug_assertions)
-        && url::Url::parse(url).is_ok_and(|url| {
-            url.path() == "/mcp"
-                && url.host_str().is_some_and(|host| {
-                    matches!(host, "127.0.0.1" | "localhost" | "[::1]")
-                        || host.ends_with(".localhost")
-                })
-        })
+fn is_own_server_url(url: &str, port: u16) -> bool {
+    is_app_server_url(url, port) || (cfg!(debug_assertions) && is_local_mcp_url(url))
+}
+
+/// Whether a URL is the MCP server the app runs on `port`; 0 while it runs none.
+fn is_app_server_url(url: &str, port: u16) -> bool {
+    port != 0 && url == format!("http://127.0.0.1:{port}/mcp")
+}
+
+fn is_local_mcp_url(url: &str) -> bool {
+    url::Url::parse(url).is_ok_and(|url| {
+        url.path() == "/mcp"
+            && url.host_str().is_some_and(|host| {
+                matches!(host, "127.0.0.1" | "localhost" | "[::1]") || host.ends_with(".localhost")
+            })
+    })
 }
 
 /// Whether a tool call goes to OpenPencil's own MCP server, by the way each agent names one;
@@ -759,7 +774,17 @@ mod tests {
     }
 
     fn gate(agent: Agent) -> AcpGate {
-        AcpGate::new(agent, "/data/agent-workspace".to_owned(), false)
+        AcpGate::new(
+            agent,
+            "/data/agent-workspace".to_owned(),
+            false,
+            app_mcp_port(),
+        )
+    }
+
+    /// The app's MCP server, running on its default port.
+    fn app_mcp_port() -> Arc<AtomicU16> {
+        Arc::new(AtomicU16::new(7600))
     }
 
     fn permission(id: u64, call: Value) -> String {
@@ -836,7 +861,7 @@ mod tests {
 
     #[test]
     fn refuses_without_asking_on_a_connection_where_nothing_runs() {
-        let mut gate = AcpGate::new(Agent::ClaudeCode, String::new(), true);
+        let mut gate = AcpGate::new(Agent::ClaudeCode, String::new(), true, app_mcp_port());
         let FromAgent::Answer(answer) = gate.agent_wrote(permission(
             9,
             json!({ "toolCallId": "c3", "title": "Bash" }),
@@ -935,7 +960,7 @@ mod tests {
         ));
         // The same name means nothing to another agent.
         assert!(matches!(
-            AcpGate::new(Agent::Cursor, String::new(), false)
+            AcpGate::new(Agent::Cursor, String::new(), false, app_mcp_port())
                 .editor_wrote(set("agent-full-access")),
             FromEditor::Forward(_)
         ));
@@ -1174,6 +1199,14 @@ mod tests {
             gate.editor_wrote(open("open-pencil-docs", "https://docs.example.com/mcp")),
             FromEditor::Forward(_)
         ));
+    }
+
+    #[test]
+    fn takes_the_app_server_on_the_port_it_runs_on() {
+        assert!(is_app_server_url("http://127.0.0.1:7700/mcp", 7700));
+        assert!(!is_app_server_url("http://127.0.0.1:7600/mcp", 7700));
+        assert!(!is_app_server_url("http://127.0.0.1:0/mcp", 0));
+        assert!(!is_app_server_url("http://localhost:7700/mcp", 7700));
     }
 
     #[test]

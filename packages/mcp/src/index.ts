@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
 import { MAX_TIMER_MS } from '@open-pencil/std/timing'
 
 import { stdioPathConsent } from '#mcp/consent'
@@ -22,7 +23,7 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
       `  --help, -h    Show this help message\n` +
       `  --version     Print the version\n\n` +
       `Environment variables:\n` +
-      `  PORT                         TCP port (default: 7600, set to 0 to disable TCP)\n` +
+      `  PORT                         TCP port (default: ${AUTOMATION_HTTP_PORT}, set to 0 to disable TCP)\n` +
       `  OPENPENCIL_MCP_SOCKET        Override Unix socket path (recorded in the discovery file)\n` +
       `  OPENPENCIL_MCP_DISCOVERY_PATH Override discovery file (mcp.json) location; defaults to the\n` +
       `                               platform path. Parent dir created 0o700. Mainly for test isolation.\n` +
@@ -55,7 +56,7 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
   process.exit(0)
 }
 
-const rawPortText = (process.env.PORT ?? '7600').trim()
+const rawPortText = (process.env.PORT ?? String(AUTOMATION_HTTP_PORT)).trim()
 // Reject non-digit strings (including hex like "0x50" and partially-numeric like
 // "7600abc") — Number.parseInt would silently parse these, masking misconfig.
 if (!/^\d+$/.test(rawPortText)) {

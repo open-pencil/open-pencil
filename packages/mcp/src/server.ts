@@ -9,6 +9,7 @@ import { resolveCommand } from 'package-manager-detector/commands'
 import { detect, getUserAgent } from 'package-manager-detector/detect'
 import { WebSocketServer, type WebSocket } from 'ws'
 
+import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import {
@@ -272,7 +273,7 @@ function wireConnectionHandling(
 }
 
 async function buildServerContext(options: ServerOptions) {
-  const httpPort = options.httpPort ?? 7600
+  const httpPort = options.httpPort ?? AUTOMATION_HTTP_PORT
   const toolPolicy: ToolPolicy = {
     allowEval: options.enableEval ?? false,
     disabledTools: [...new Set(options.disabledTools)],
@@ -408,7 +409,8 @@ function buildHandle(
   resolvedSocketPath: string | null,
   actualHttpPort: number,
   authToken: string | null,
-  startedAt: string
+  startedAt: string,
+  filesPort: number
 ): ServerHandle {
   // Promise-based lock ensures idempotency even under concurrent calls:
   // the first call creates the teardown promise; subsequent calls return
@@ -424,7 +426,7 @@ function buildHandle(
         // Stop advertising this process before the slower WebSocket grace
         // period. This also makes signal-driven shutdown resilient when a
         // parent process exits before all clients finish closing.
-        await cleanupDiscovery(authToken, resolvedSocketPath, actualHttpPort, startedAt)
+        await cleanupDiscovery(authToken, resolvedSocketPath, actualHttpPort, startedAt, filesPort)
       } catch (error) {
         errors.push(error)
       }
@@ -460,9 +462,17 @@ export async function startServer(options: ServerOptions = {}): Promise<ServerHa
   wireConnectionHandling(ctx.wss, ctx.browserRPC)
 
   const state: ListenerState = { socketResult: null, tcpResult: null }
+  // A server off the default port keeps its own socket and discovery file, so it runs beside one
+  // on the default port (`getSocketPath`).
+  const filesPort = ctx.withTcp ? ctx.httpPort : 0
   let startedAt: string
   try {
-    state.socketResult = await startSocketListener(ctx.app, ctx.wss, options.socketPath ?? null)
+    state.socketResult = await startSocketListener(
+      ctx.app,
+      ctx.wss,
+      options.socketPath ?? null,
+      filesPort
+    )
     state.tcpResult = ctx.withTcp ? await tryStartTcp(ctx.app, ctx.wss, ctx.httpPort, state) : null
     const resolvedSocketPath = state.socketResult?.resolvedPath ?? null
     const actualHttpPort = state.tcpResult?.port ?? 0
@@ -481,6 +491,7 @@ export async function startServer(options: ServerOptions = {}): Promise<ServerHa
       MCP_VERSION,
       ctx.disabledTools,
       ctx.scope,
+      filesPort,
       state
     )
   } catch (err) {
@@ -502,7 +513,8 @@ export async function startServer(options: ServerOptions = {}): Promise<ServerHa
     resolvedSocketPath,
     actualHttpPort,
     ctx.authToken,
-    startedAt
+    startedAt,
+    filesPort
   )
 
   armAppAttachWatchdog(options.appAttachTimeoutMs, ctx.browserRPC, handle)

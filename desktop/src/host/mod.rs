@@ -17,7 +17,8 @@ pub mod program;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -103,12 +104,16 @@ pub struct HostProcesses {
     mcp_start: tokio::sync::Mutex<()>,
     /// How many times the editor's page reloaded, so a start that spans a reload is undone.
     page: AtomicU32,
+    /// The port the app's MCP server was last started on, 0 before one starts; ACP sessions
+    /// take only that server under OpenPencil's name.
+    mcp_port: Arc<AtomicU16>,
 }
 
 struct McpRun {
     id: u32,
     request: ProgramRequest,
     tokens: mcp::McpTokens,
+    port: u16,
 }
 
 impl HostProcesses {
@@ -242,9 +247,14 @@ pub async fn host_start<R: Runtime>(
     }
     let workspace = agent_workspace_dir(&app)?;
     let origin = editor_origin(&webview.url().map_err(|e| e.to_string())?);
+    let mcp_port = std::env::var("OPENPENCIL_MCP_PORT")
+        .ok()
+        .map(|text| program::mcp_port(&text).map_err(|e| format!("OPENPENCIL_MCP_PORT: {e}")))
+        .transpose()?;
     let launch = program.launch(&LaunchContext {
         workspace: &workspace,
         origin: &origin,
+        mcp_port,
     })?;
 
     let search_path = crate::agents::path::augment_path(
@@ -307,11 +317,15 @@ pub async fn host_start<R: Runtime>(
                 agent,
                 workspace.to_string_lossy().into_owned(),
                 refuses_tools,
+                Arc::clone(&processes.mcp_port),
             ))),
             agent.name(),
         ),
         Protocol::Harness => (Gate::Harness, "Pi"),
-        Protocol::Mcp => (Gate::Mcp, ""),
+        Protocol::Mcp(port) => {
+            processes.mcp_port.store(port, Ordering::SeqCst);
+            (Gate::Mcp, "")
+        }
         Protocol::Plain => (Gate::Plain, ""),
     };
     let id = processes.next.fetch_add(1, Ordering::Relaxed);
@@ -344,6 +358,7 @@ pub async fn host_start<R: Runtime>(
             id,
             request: program,
             tokens,
+            port: processes.mcp_port.load(Ordering::SeqCst),
         });
     }
 
@@ -699,7 +714,7 @@ fn give_editor<R: Runtime>(
         .map_err(|e| e.to_string())
 }
 
-/// The tokens the editor connects to the app's MCP server with, while it runs.
+/// The tokens and port the editor connects to the app's MCP server with, while it runs.
 #[tauri::command]
 pub fn mcp_tokens<R: Runtime>(
     app: AppHandle<R>,
@@ -711,7 +726,7 @@ pub fn mcp_tokens<R: Runtime>(
         .state::<HostProcesses>()
         .mcp_lock()
         .as_ref()
-        .map(|run| run.tokens.for_editor()))
+        .map(|run| run.tokens.for_editor(run.port)))
 }
 
 /// Puts a mode that never asks to the person; the editor's request goes on only if they allow it,
