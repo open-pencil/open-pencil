@@ -82,12 +82,15 @@ function expectSamePoints(actual: Vector[], expected: Vector[]) {
   }
 }
 
-async function flattenBesideEmpty(source: Partial<SceneNode>) {
+async function flattenBesideEmpty(
+  source: Partial<SceneNode>,
+  emptyBox: Partial<SceneNode> = { width: SIDE, height: SIDE }
+) {
   const { editor } = await createEditorWithRenderer()
   const graph: SceneGraph = editor.graph
   graph.images.set(HASH, PNG)
   const pageId = editor.state.currentPageId
-  const empty = graph.createNode('RECTANGLE', pageId, { width: SIDE, height: SIDE, fills: [] })
+  const empty = graph.createNode('RECTANGLE', pageId, { ...emptyBox, fills: [] })
   const painted = graph.createNode('RECTANGLE', pageId, source)
   const before = { ...painted, fills: painted.fills.map((fill) => ({ ...fill })) }
   editor.select([empty.id, painted.id])
@@ -106,6 +109,16 @@ describe('flatten keeps paint placement', () => {
       fills: [LINEAR]
     })
     expect([vector.width, vector.height]).toEqual([2 * SIDE, SIDE])
+    expectSamePoints(gradientOnPage(fill, vector), gradientOnPage(before.fills[0], before))
+  })
+
+  test('a gradient far from the origin still fits a source a little smaller than the vector', async () => {
+    const far = 2 ** 20
+    const { before, vector, fill } = await flattenBesideEmpty(
+      { x: far, width: 1, height: 1, fills: [LINEAR] },
+      { x: far, width: 1.5, height: 1 }
+    )
+    expect([vector.width, vector.height]).toEqual([1.5, 1])
     expectSamePoints(gradientOnPage(fill, vector), gradientOnPage(before.fills[0], before))
   })
 
@@ -162,7 +175,9 @@ describe('flatten keeps paint placement', () => {
     { x: 5, y: 5, width: SIDE, height: SIDE },
     { x: 0.1, y: 0.3, width: 33.3, height: 17.7 },
     { x: 1000.123, y: 2000.7, width: 333.3, height: 0.7 },
-    { x: -77.77, y: 12.345, width: 0.33, height: 91.9 }
+    { x: -77.77, y: 12.345, width: 0.33, height: 91.9 },
+    { x: 1048576.3, y: -524287.9, width: 0.7, height: 3.3 },
+    { x: 123456.789, y: 98765.4321, width: 1234.5, height: 0.25 }
   ]
 
   for (const box of WHOLE_VECTOR_BOXES) {

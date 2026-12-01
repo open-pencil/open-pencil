@@ -136,8 +136,8 @@ export function flattenNodesToVectorProps(
   }
 }
 
-// Path bounds come from Skia in float32: 2^-20 of the coordinates' magnitude is a few float32 ulps.
-const FLOAT32_SLACK = 2 ** -20
+// Path bounds come from Skia in float32: 2^-22 of the coordinates' magnitude is two float32 ulps.
+const FLOAT32_SLACK = 2 ** -22
 
 const POSITION_SLACK = 1e-6
 
