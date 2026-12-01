@@ -503,3 +503,116 @@ test('a rectangle made a Textarea gets its text layer from the panel and takes t
   await editor.page.keyboard.type('second line')
   await expect(field).toHaveValue('Text typed\nsecond line')
 })
+
+test('an accordion item’s header part is the heading its trigger opens the item from', async () => {
+  const ids = await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const graph = store.graph
+    const pageId = store.state.currentPageId
+    const solid = (r: number, g: number, b: number) => [
+      { type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }
+    ]
+    const slot = (propertyId: string) => [{ propertyId, field: 'SLOT_CONTENT' as const }]
+    const item = graph.createNode('COMPONENT_SET', pageId, {
+      name: 'Question',
+      x: 120,
+      y: 60,
+      width: 520,
+      height: 80,
+      componentPropertyDefinitions: [
+        {
+          id: 'open',
+          name: 'Open',
+          type: 'VARIANT' as const,
+          defaultValue: 'Off',
+          variantOptions: ['Off', 'On']
+        }
+      ]
+    })
+    const variants = new Map<string, string>()
+    for (const [index, open] of ['Off', 'On'].entries()) {
+      const variant = graph.createNode('COMPONENT', item.id, {
+        name: `Open=${open}`,
+        x: 10 + index * 260,
+        y: 10,
+        width: 240,
+        height: open === 'On' ? 60 : 28,
+        layoutMode: 'VERTICAL',
+        componentPropertyValues: { Open: open }
+      })
+      // The heading row around the trigger, bound as the item's header part.
+      const header = graph.createNode('FRAME', variant.id, {
+        name: 'Header',
+        layoutMode: 'HORIZONTAL',
+        width: 240,
+        height: 28,
+        componentPropertyReferences: slot('header-slot')
+      })
+      graph.createNode('FRAME', header.id, {
+        name: 'Trigger',
+        width: 240,
+        height: 28,
+        fills: solid(0.9, 0.9, 0.95),
+        componentPropertyReferences: slot('trigger-slot')
+      })
+      graph.createNode('FRAME', variant.id, {
+        name: 'Content',
+        width: 240,
+        height: 32,
+        visible: open === 'On',
+        fills: solid(0.2, 0.4, 1),
+        componentPropertyReferences: slot('content-slot')
+      })
+      variants.set(open, variant.id)
+    }
+    store.setBehaviour(item.id, {
+      kind: 'collapsible',
+      booleans: { open: { propertyId: 'open', on: 'On', off: 'Off' } },
+      texts: {},
+      numbers: {},
+      parts: { header: 'header-slot', trigger: 'trigger-slot', content: 'content-slot' }
+    })
+    const accordion = graph.createNode('COMPONENT', pageId, {
+      name: 'FAQ',
+      x: 120,
+      y: 180,
+      width: 240,
+      height: 120,
+      layoutMode: 'VERTICAL'
+    })
+    const items = graph.createNode('FRAME', accordion.id, {
+      name: 'Items',
+      layoutMode: 'VERTICAL',
+      width: 240,
+      height: 120,
+      componentPropertyReferences: slot('items-slot')
+    })
+    const closed = variants.get('Off')
+    if (!closed) throw new Error('No closed item')
+    for (const name of ['Billing', 'Usage']) graph.createInstance(closed, items.id, { name })
+    store.setBehaviour(accordion.id, {
+      kind: 'accordion',
+      booleans: {},
+      texts: {},
+      numbers: {},
+      parts: { items: 'items-slot' }
+    })
+    const instance = graph.createInstance(accordion.id, pageId, { x: 120, y: 340 })
+    if (!instance) throw new Error('Instance not created')
+    return { instanceId: instance.id }
+  })
+  await editor.canvas.waitForRender()
+  await startPreview(editor.page)
+
+  const faq = island(editor.page, ids.instanceId)
+  // Each item's drawn header is its heading, holding the trigger itself.
+  const headings = faq.getByRole('heading')
+  await expect(headings).toHaveCount(2)
+  const first = headings.nth(0).getByRole('button')
+  await expect(first).toHaveAttribute('aria-expanded', 'false')
+  await first.click()
+  await expect(first).toHaveAttribute('aria-expanded', 'true')
+  await expect(headings.nth(1).getByRole('button')).toHaveAttribute('aria-expanded', 'false')
+  await editor.page.keyboard.press('Escape')
+})
