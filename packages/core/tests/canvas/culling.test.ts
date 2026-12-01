@@ -186,6 +186,27 @@ describe('canvas culling', () => {
     expect(rendered).toContain(child.id)
   })
 
+  test('a layer holding one a playing timeline moves into view is not culled by its own place', () => {
+    const graph = new SceneGraph()
+    // Stored at x 0–100, left of the viewport at 900–1200, the group's child moves 1000 right.
+    const group = graph.createNode('FRAME', pageId(graph), {
+      x: 0,
+      y: 1000,
+      width: 100,
+      height: 100,
+      clipsContent: false
+    })
+    const child = graph.createNode('RECTANGLE', group.id, { width: 20, height: 20 })
+    const { renderer, rendered } = createRenderer()
+    renderNode(renderer, asCanvas(createCanvas()), graph, group.id, {
+      playing: true,
+      motion: new Map([
+        [child.id, { fields: {}, transform: { x: 1000, y: 0, rotation: 0, scaleX: 1, scaleY: 1 } }]
+      ])
+    })
+    expect(rendered).toContain(child.id)
+  })
+
   test('culling follows an ancestor rotation preview before the graph commits', () => {
     const graph = new SceneGraph()
     const instance = graph.createNode('INSTANCE', pageId(graph), {

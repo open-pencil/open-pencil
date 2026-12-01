@@ -1,5 +1,5 @@
 import type { Canvas } from '@open-pencil/canvaskit'
-import type { SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { MotionTransform } from '@open-pencil/scene-graph/motion'
@@ -67,6 +67,38 @@ export function layerMotionMatrix(node: SceneNode, overlays: RenderOverlays): Ma
   if (!motion && !transform) return null
   const moved = Matrix.translated(motion?.x ?? 0, motion?.y ?? 0)
   return transform ? Matrix.multiply(moved, motionMatrix(node, transform)) : moved
+}
+
+/** The ancestors of the layers a motion map moves, by the map, built once for each frame drawn. */
+const movingAncestors = new WeakMap<ReadonlyMap<string, unknown>, Set<string>>()
+
+function ancestorsOf(graph: SceneGraph, moving: ReadonlyMap<string, unknown>): Set<string> {
+  const known = movingAncestors.get(moving)
+  if (known) return known
+  const ancestors = new Set<string>()
+  for (const id of moving.keys())
+    for (let parentId = graph.getNode(id)?.parentId; parentId && !ancestors.has(parentId);) {
+      ancestors.add(parentId)
+      parentId = graph.getNode(parentId)?.parentId
+    }
+  movingAncestors.set(moving, ancestors)
+  return ancestors
+}
+
+/**
+ * Whether a presentation or a playing timeline animates a layer inside `node`, which may then
+ * draw outside the subtree's stored bounds.
+ */
+export function holdsMovingLayer(
+  graph: SceneGraph,
+  node: SceneNode,
+  overlays: RenderOverlays
+): boolean {
+  const { motion, layerMotion } = overlays
+  return (
+    (!!motion?.size && ancestorsOf(graph, motion).has(node.id)) ||
+    (!!layerMotion?.size && ancestorsOf(graph, layerMotion).has(node.id))
+  )
 }
 
 /** Whether a playing timeline turns or scales a layer, so it may draw past its own box. */

@@ -20,6 +20,7 @@ import {
   animatedNode,
   applyLayerMotion,
   heldBackByMotion,
+  holdsMovingLayer,
   layerMotionOffset,
   layerMotionMatrix,
   turnsOrScales
@@ -415,9 +416,11 @@ export function renderNode(
   const absX = parentAbsX + node.x + moved.x
   const absY = parentAbsY + node.y + moved.y
 
-  // A layer a timeline turns or scales may reach past its box, so it is not culled by it.
+  // A layer a timeline turns or scales may reach past its box, and one holding a layer a timeline
+  // moves may reach past its stored subtree, so neither is culled by them.
   if (
     !turnsOrScales(node, overlays) &&
+    !holdsMovingLayer(graph, node, overlays) &&
     isCulled(r, graph, node, absX, absY, frame, overlays.rotationPreview)
   ) {
     r.drawCounts.culled++
