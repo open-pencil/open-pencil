@@ -75,6 +75,9 @@ watch(publishLibraryDialogOpen, async (open) => {
   followWorkspaceLibraries(editor, service)
   error.value = ''
   query.value = ''
+  // A read that fails shows no rows, so nothing from an earlier opening can be published.
+  changes.value = []
+  selectedKeys.value = new Set()
   loading.value = true
   const recorded = publication.value
   libraryId.value = recorded?.libraryId ?? libraryId.value

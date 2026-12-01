@@ -136,10 +136,12 @@ Cloud names a version of the document and records that file on it (`document_ver
   revision names the one it follows, and the server refuses it with `revision_conflict` unless
   that is still the library's newest, or when the version already holds a revision. Since one
   document holds an ID, a newer revision of the document's library on the workspace is its own,
-  from a publish whose answer was lost: the editor adopts it before the next publish. A copy of
+  from a publish whose answer was lost or from before a restored version: the editor adopts it
+  before the next publish. A copy of
   a library's document holds the original's ID, so the editor publishes it under a new one.
-- `GET /api/workspaces/:id/libraries` lists each library at its newest published version, leaving
-  out documents in Trash or taken down. `GET /api/workspaces/:id/libraries/:libraryId` downloads
+- `GET /api/workspaces/:id/libraries` lists each library at its newest published version; one
+  whose document is in Trash or taken down is listed `available: false`, since its ID is still
+  the document's, and the editor offers only available ones. `GET /api/workspaces/:id/libraries/:libraryId` downloads
   its newest revision or the one `revisionId` names, for anyone in the workspace.
 - Pruning a workspace's history to 30 days keeps every version a library was published at, since
   files that use the library still name them. Deleting the document frees their files with the

@@ -86,7 +86,8 @@ export class CloudLibraryCatalog implements LibraryCatalog {
 
   async listLibraries(): Promise<LibrarySummary[]> {
     const libraries = await this.#target.client.listWorkspaceLibraries(this.#target.workspaceId)
-    return libraries.map(summaryOf)
+    // One in Trash or taken down is listed for its ID, never to enable.
+    return libraries.filter((library) => library.available).map(summaryOf)
   }
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {

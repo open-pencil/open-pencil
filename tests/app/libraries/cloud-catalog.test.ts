@@ -75,6 +75,7 @@ function memoryWorkspace() {
       }
       const library = {
         ...input.library,
+        available: true,
         publishedAt: EXPIRES,
         documentId,
         versionId,
@@ -86,7 +87,26 @@ function memoryWorkspace() {
       return library
     }
   }
-  return { client, objectFetch, objects, published }
+  let unreachable = false
+  const listed = client.listWorkspaceLibraries
+  client.listWorkspaceLibraries = async (workspaceId) => {
+    if (unreachable) throw new Error('offline')
+    return listed(workspaceId)
+  }
+  return {
+    client,
+    objectFetch,
+    objects,
+    published,
+    /** Moves a document to Trash: its libraries stay listed for their IDs, unavailable. */
+    trash(documentId: string) {
+      for (const library of published)
+        if (library.documentId === documentId) library.available = false
+    },
+    goOffline() {
+      unreachable = true
+    }
+  }
 }
 
 function sourceGraph() {
@@ -194,12 +214,15 @@ describe('Cloud library catalog', () => {
 type CatalogDatabaseName = NonNullable<ConstructorParameters<typeof LocalLibraryCatalog>[0]>
 
 /** The library service publishing to the workspace from `documentId`, with a cache of its own. */
-function serviceFor(workspace: ReturnType<typeof memoryWorkspace>, documentId: string) {
-  // The local catalog names one database by default; each case opens its own.
+/** This browser's library cache, in a database of its own for each case. */
+function isolatedLocal(): LocalLibraryCatalog {
+  // The local catalog names one database by default, so its parameter reads as that literal.
   const databaseName: string = `library-cache-${crypto.randomUUID()}`
-  const routed = new RoutedLibraryCatalog(
-    new LocalLibraryCatalog(databaseName as CatalogDatabaseName)
-  )
+  return new LocalLibraryCatalog(databaseName as CatalogDatabaseName)
+}
+
+function serviceFor(workspace: ReturnType<typeof memoryWorkspace>, documentId: string) {
+  const routed = new RoutedLibraryCatalog(isolatedLocal())
   const { catalog } = catalogFor(workspace, documentId)
   routed.useRemote('cloud', catalog)
   return { service: new LibraryService(routed), catalog }
@@ -254,5 +277,40 @@ describe('publishing from a Cloud document', () => {
       ['design-system', 'brand-document'],
       ['design-system-copy', 'copy-of-brand']
     ])
+  })
+
+  test('knows a copy’s ID is held while the original is in Trash', async () => {
+    const workspace = memoryWorkspace()
+    const original = createEditorStore(sourceGraph())
+    await serviceFor(workspace, 'brand-document').service.publishSelected(original, everything)
+    workspace.trash('brand-document')
+    const copy = createEditorStore(sourceGraph())
+    const recorded = readSourceLibraryPublication(original.graph)
+    if (!recorded) throw new Error('The original recorded no publication')
+    writeSourceLibraryPublication(copy.graph, recorded)
+
+    const { service } = serviceFor(workspace, 'copy-of-brand')
+    expect(await service.reconcilePublication(copy)).toBeNull()
+    // Browsing never offers it to enable.
+    expect(await catalogFor(workspace, 'copy-of-brand').catalog.listLibraries()).toEqual([])
+  })
+
+  test('publishes nothing when the workspace cannot say whose the library is', async () => {
+    const workspace = memoryWorkspace()
+    const { service } = serviceFor(workspace, 'brand-document')
+    const editor = createEditorStore(sourceGraph())
+    await service.publishSelected(editor, everything)
+    workspace.goOffline()
+    await expect(service.publishSelected(editor, everything)).rejects.toThrow('offline')
+    expect(workspace.published).toHaveLength(1)
+  })
+
+  test('keeps the recorded publication where libraries are not kept per document', async () => {
+    const editor = createEditorStore(sourceGraph())
+    const service = new LibraryService(new RoutedLibraryCatalog(isolatedLocal()))
+    const published = await service.publishSelected(editor, everything)
+    expect((await service.reconcilePublication(editor))?.revisionId).toBe(
+      published.manifest.revisionId
+    )
   })
 })
