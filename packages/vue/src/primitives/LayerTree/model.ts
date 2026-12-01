@@ -19,11 +19,6 @@ function explicitVariableModes(node: SceneNode): Record<string, string> | undefi
   return isEmptyObject(node.variableModes) ? undefined : { ...node.variableModes }
 }
 
-function layerVariableModes(node: SceneNode): Pick<LayerNode, 'modeIds' | 'variableModes'> {
-  const variableModes = explicitVariableModes(node)
-  return { variableModes, modeIds: variableModes && Object.values(variableModes) }
-}
-
 function shapeWithTextTypeOf(node: SceneNode): ShapeWithTextType | undefined {
   return node.type === 'SHAPE_WITH_TEXT' ? node.shapeWithTextType : undefined
 }
@@ -65,7 +60,7 @@ function nodeToLayerNode(node: SceneNode): LayerNode {
     mask: node.isMask,
     visible: node.visible,
     locked: node.locked,
-    ...layerVariableModes(node)
+    variableModes: explicitVariableModes(node)
   }
 }
 
@@ -147,7 +142,7 @@ export function patchLayerNode(target: LayerNode, source: SceneNode): boolean {
   target.mask = source.isMask
   target.visible = source.visible
   target.locked = source.locked
-  Object.assign(target, layerVariableModes(source))
+  target.variableModes = explicitVariableModes(source)
   return true
 }
 

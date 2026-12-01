@@ -45,16 +45,16 @@ describe('layer tree model', () => {
     const model = buildLayerTreeModel(graph, pageId)
     const row = model.byId.get(frame.id)
     if (!row) throw new Error('Expected the frame in the model')
-    expect([row.variableModes, row.modeIds]).toEqual([undefined, undefined])
+    expect(row.variableModes).toBeUndefined()
 
     graph.updateNode(frame.id, { variableModes: { [theme.id]: dark } })
     expect(patchLayerNode(row, frame)).toBe(true)
-    expect([row.variableModes, row.modeIds]).toEqual([{ [theme.id]: dark }, [dark]])
+    expect(row.variableModes).toEqual({ [theme.id]: dark })
     expect(patchLayerNode(row, frame)).toBe(false)
 
     graph.updateNode(frame.id, { variableModes: {} })
     expect(patchLayerNode(row, frame)).toBe(true)
-    expect([row.variableModes, row.modeIds]).toEqual([undefined, undefined])
+    expect(row.variableModes).toBeUndefined()
   })
 
   test("carries a shape with text's kind, so its row draws the outline", () => {
