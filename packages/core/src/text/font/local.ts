@@ -358,11 +358,13 @@ export class OwnFaceNames {
 
   /**
    * The face of the family closest to `style` by `installedFaceRank`, as every host picks one:
-   * the faces are read one at a time, and the first named so ends the search.
+   * the faces are read one at a time, and the first named so ends the search. A face that cannot
+   * be read is passed over; the error of the first is thrown only when no face was found.
    */
   async find(fonts: FontData[], family: string, style: string): Promise<ArrayBuffer | null> {
     const generation = this.learned
     let closest: { font: FontData; data: ArrayBuffer; rank: number } | null = null
+    let unread: { error: unknown } | null = null
     for (const font of candidatesFor(fonts, family, style)) {
       const known = this.names.get(font.postscriptName)
       if (known === null) continue
@@ -370,7 +372,13 @@ export class OwnFaceNames {
         const rank = faceRank(known, font, family, style)
         if (rank === null || (closest && rank >= closest.rank)) continue
       }
-      const data = await fontBytes(font)
+      let data: ArrayBuffer
+      try {
+        data = await fontBytes(font)
+      } catch (error) {
+        unread ??= { error }
+        continue
+      }
       const names =
         known ??
         (generation === this.learned ? this.remember(font, data) : describeInstalledFace(data))
@@ -379,7 +387,10 @@ export class OwnFaceNames {
       closest = { font, data, rank }
       if (rank === 0) break
     }
-    if (!closest) return null
+    if (!closest) {
+      if (unread) throw unread.error
+      return null
+    }
     const request = { family, style, listed: false }
     await this.learnFamily(fonts, closest.font, closest.data, request, generation)
     return closest.data
