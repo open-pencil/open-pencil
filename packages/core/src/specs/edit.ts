@@ -112,10 +112,13 @@ async function written(
 
 const EMPTY_PARAGRAPH: ElementNode = ['p', {}]
 
-/** Whether a line of a list or quote holds nothing: no words, or only an open task's box. */
-export function isEmptyLine(line: string): boolean {
+/**
+ * Whether a line of a list or quote holds nothing: no words, or in a list only an open task's
+ * box. A quote's box is a character it shows.
+ */
+export function isEmptyLine(line: string, kind: SpecBlock['kind']): boolean {
   const words = line.trim()
-  return words === '' || words === TASK_OPEN
+  return words === '' || (kind === 'list' && words === TASK_OPEN)
 }
 
 /** The last line of a text, from the character after its last line break. */
@@ -160,9 +163,13 @@ export async function splitSpecBlock(
   }
   // An empty last line of a list or quote leaves it, an open task's box going with it.
   const lastLine = lastLineStart(text.text)
-  if (caret !== length || !isEmptyLine(text.text.slice(lastLine))) return null
+  if (caret !== length || !isEmptyLine(text.text.slice(lastLine), block.kind)) return null
+  if (lastLine === 0) {
+    // The whole block becomes the paragraph, with every definition it carried.
+    const paragraph = await written(EMPTY_PARAGRAPH, definitions)
+    return { index, count: 1, blocks: [paragraph], focus: { block: 0, tail: 0 } }
+  }
   const paragraph = await written(EMPTY_PARAGRAPH, { after: definitions.after })
-  if (lastLine === 0) return { index, count: 1, blocks: [paragraph], focus: { block: 0, tail: 0 } }
   const kept = await written(textBlock(sliceText(text, 0, lastLine - 1), original), {
     before: definitions.before
   })

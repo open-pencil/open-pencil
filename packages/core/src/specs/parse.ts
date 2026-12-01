@@ -177,12 +177,32 @@ export async function blockDefinitions(source: string): Promise<{ before: string
   }
 }
 
+/** The link reference definitions Markdown holds, as written, a line each. */
+export async function markdownDefinitions(markdown: string): Promise<string> {
+  let ranges: [number, number][] = []
+  await parser({
+    definitions: (found) => {
+      ranges = found
+    }
+  })(markdown)
+  const lines = markdown.split('\n')
+  return ranges.map(([first, end]) => blockLines(lines.slice(first, end))).join('\n')
+}
+
+/** Blocks whose words can be links naming a definition written elsewhere in the spec. */
+const LINKED_KINDS: ReadonlySet<SpecBlockKind> = new Set(['paragraph', 'heading', 'list', 'quote'])
+
 /**
- * The tree of a block a spec recorded: Comark's of its Markdown, or an empty paragraph for a
- * paragraph with no words yet, whose Markdown is empty.
+ * The tree of a block a spec recorded: Comark's of its Markdown, read with the spec's link
+ * `definitions` so a reference link keeps its URL, or an empty paragraph for a paragraph with no
+ * words yet, whose Markdown is empty.
  */
-export async function recordedBlockTree(block: SpecBlock): Promise<ElementNode | null> {
-  const { node } = await parseSpecBlock(block.source)
+export async function recordedBlockTree(
+  block: SpecBlock,
+  definitions = ''
+): Promise<ElementNode | null> {
+  const linked = definitions && LINKED_KINDS.has(block.kind)
+  const { node } = await parseSpecBlock(linked ? `${block.source}\n\n${definitions}` : block.source)
   return node ?? (block.kind === 'paragraph' && !block.source.trim() ? ['p', {}] : null)
 }
 

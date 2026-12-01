@@ -263,7 +263,9 @@ export class OpenPencilAPI {
    * asynchronously.
    */
   async setTextMarkdown(node: NodeRef, markdown: string): Promise<void> {
-    writeTextMarkdown(this.#graph, node, markdown, await readMarkdown([markdown]))
+    // Comark reads outside the script's open edit, so nothing done meanwhile joins its step.
+    const read = await this.#graph.waitOutsideEdit(readMarkdown([markdown]))
+    writeTextMarkdown(this.#graph, node, markdown, read)
   }
 
   /**

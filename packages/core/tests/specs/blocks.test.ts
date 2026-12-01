@@ -4,7 +4,8 @@ import {
   createSpecNode,
   readSpecMarkdown,
   renderSpecMarkdown,
-  replaceSpecBlocks
+  replaceSpecBlocks,
+  specBlockState
 } from '@open-pencil/core/specs'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
@@ -34,7 +35,7 @@ function prose(graph: SceneGraph, node: SceneNode, index: number) {
 /** The spec's Markdown once `edit` is drawn, and the kind of each block. */
 async function applied(graph: SceneGraph, node: SceneNode, edit: SpecBlockEdit | null) {
   if (!edit) throw new Error('Expected an edit')
-  const replaced = node.childIds.slice(edit.index, edit.index + edit.count)
+  const replaced = node.childIds.slice(edit.index, edit.index + edit.count).map((id) => ({ id }))
   await replaceSpecBlocks(graph, node.id, replaced, edit.blocks)
   return {
     markdown: await readSpecMarkdown(graph, node),
@@ -187,11 +188,39 @@ test('blocks are replaced only while the layers they were computed against are i
   const { graph, node } = await spec('One\n\nTwo\n')
   const edit = await splitSpecBlock(prose(graph, node, 0), 3)
   if (!edit) throw new Error('Expected an edit')
-  const replaced = node.childIds.slice(edit.index, edit.index + edit.count)
+  const replaced = node.childIds.slice(edit.index, edit.index + edit.count).map((id) => ({ id }))
   // A drawing before it puts another block first.
   await renderSpecMarkdown(graph, node.id, 'Zero\n\nOne\n\nTwo\n')
-  graph.deleteNode(replaced[0])
+  graph.deleteNode(replaced[0].id)
   expect(replaceSpecBlocks(graph, node.id, replaced, edit.blocks)).rejects.toThrow('changed')
   await replaceSpecBlocks(graph, node.id, replaced, edit.blocks).catch(() => undefined)
   expect(await readSpecMarkdown(graph, node)).toBe('Zero\n\nTwo\n')
+})
+
+test('a block changed before its replacement ran keeps the change', async () => {
+  const { graph, node } = await spec('One\n\nTwo\n')
+  const edit = await splitSpecBlock(prose(graph, node, 0), 3)
+  if (!edit) throw new Error('Expected an edit')
+  const [layer] = graph.getChildren(node.id)
+  const replaced = [{ id: layer.id, shown: specBlockState(graph, layer) }]
+  // A collaborator types into the block meanwhile.
+  graph.updateNode(layer.id, { text: 'One more', styleRuns: [] })
+  expect(replaceSpecBlocks(graph, node.id, replaced, edit.blocks)).rejects.toThrow('changed')
+  await replaceSpecBlocks(graph, node.id, replaced, edit.blocks).catch(() => undefined)
+  expect(graph.getChildren(node.id).map((child) => child.text)).toEqual(['One more', 'Two'])
+})
+
+test('an open box in a quote is a character it shows, not an empty to-do', async () => {
+  const { graph, node } = await spec('> said\n')
+  type(graph, node, 0, 'said\n⬜')
+  expect(await splitSpecBlock(prose(graph, node, 0), 6)).toBeNull()
+})
+
+test('a list left whole for a paragraph keeps the link definitions it carried', async () => {
+  const { graph, node } = await spec('[d]: /docs\n\n- one\n\nSee [docs][d].\n')
+  const list = graph.getChildren(node.id)[0]
+  graph.updateNode(list.id, { text: '', styleRuns: [] })
+  const result = await applied(graph, node, await splitSpecBlock(prose(graph, node, 0), 0))
+  expect(result.kinds).toEqual(['paragraph', 'paragraph'])
+  expect(result.markdown).toBe('[d]: /docs\n\nSee [docs][d].\n')
 })

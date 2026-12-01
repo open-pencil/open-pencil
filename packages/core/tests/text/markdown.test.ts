@@ -116,6 +116,25 @@ describe('Markdown as text, styled as FigJam styles typed Markdown', async () =>
     ).toBe('a\nb\nx\ty\n1\t2')
   })
 
+  test('a heading in a list item keeps the item’s bullet', async () => {
+    const { text, textParagraphs } = await markdownText('- # title\n- next', BASE)
+    expect(text).toBe('title\nnext')
+    expect(textParagraphs).toEqual([
+      { listType: 'UNORDERED', indentation: 1 },
+      { listType: 'UNORDERED', indentation: 1 }
+    ])
+  })
+
+  test('a break in a table cell starts a paragraph, keeping the list after it', async () => {
+    const { text, textParagraphs } = await markdownText(
+      '| head |\n| --- |\n| a<br>b |\n\n- next',
+      BASE
+    )
+    expect(text).toBe('head\na\nb\nnext')
+    expect(textParagraphs.at(-1)).toEqual({ listType: 'UNORDERED', indentation: 1 })
+    expect(textParagraphs).toHaveLength(4)
+  })
+
   test('empty Markdown is empty text', async () => {
     expect(await markdownText('', BASE)).toEqual({ text: '', styleRuns: [], textParagraphs: [] })
   })

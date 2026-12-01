@@ -4,7 +4,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { recordEditAsync } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
-import { replaceSpecBlocks } from '#core/specs'
+import { replaceSpecBlocks, specBlockState } from '#core/specs'
 import {
   isEmptyLine,
   joinSpecBlock,
@@ -108,7 +108,13 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     if (!edit || ctx.graph !== graph || ctx.state.editingTextId !== prose.layer.id) return
     if (current?.text !== typed) return
     text.commitTextEdit()
-    const replaced = layers.slice(edit.index, edit.index + edit.count)
+    // What each replaced block shows now, which a collaborator's edit before its turn would change.
+    const replaced = layers.slice(edit.index, edit.index + edit.count).map((id) => {
+      const layer = graph.getNode(id)
+      return { id, shown: layer ? specBlockState(graph, layer) : null }
+    })
+    // Where typing goes on when the edit draws no block: the prose block before it.
+    const previous = neighbour(spec, edit.index, -1)
     let drawn: SceneNode[]
     try {
       drawn = await recordEditAsync(ctx, { label }, async () => {
@@ -125,8 +131,7 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     if (!editingText()) {
       const layer = edit.focus ? drawn[edit.focus.block] : undefined
       const typedInto = layer && specBlockText(graph, layer)
-      const index = spec.childIds.indexOf(drawn[0]?.id ?? '')
-      const before = index === -1 ? undefined : neighbour(spec, index, -1)
+      const before = previous && graph.getNode(previous.id) ? previous : undefined
       if (edit.focus && typedInto) editAt(typedInto, edit.focus.tail)
       else if (before) editAt(before, 0)
     }
@@ -144,7 +149,8 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     const { prose, caret } = edited
     if (prose.block.kind === 'list' || prose.block.kind === 'quote') {
       const value = prose.text.text
-      if (caret !== value.length || !isEmptyLine(value.slice(lastLineStart(value)))) return null
+      const lastLine = value.slice(lastLineStart(value))
+      if (caret !== value.length || !isEmptyLine(lastLine, prose.block.kind)) return null
     }
     return apply('Split block', edited, splitSpecBlock(prose, caret))
   }

@@ -29,6 +29,7 @@ import { proseFields, SPEC_PROSE_KINDS } from './blocks'
 import {
   blockDefinitions,
   blockMarkdown,
+  markdownDefinitions,
   parseSpecBlocks,
   recordedBlockTree,
   type ParsedSpecBlock
@@ -269,6 +270,15 @@ export function queueSpecBlocks(
 }
 
 /**
+ * A block a spec edit replaces: its layer, and, when given, what it showed when the edit was
+ * made (`specBlockState`), which it must still show.
+ */
+export interface ReplacedSpecBlock {
+  id: string
+  shown?: unknown
+}
+
+/**
  * Replaces the blocks the layers `replaced` draw, in a run of the spec, with `blocks`, after any
  * drawing of the spec still running. A prose block takes over the text layer of a replaced block
  * of its kind, so a block split, joined, or turned into another keeps its layer where it can; the
@@ -278,15 +288,21 @@ export function queueSpecBlocks(
 export function replaceSpecBlocks(
   graph: SceneGraph,
   specId: string,
-  replaced: readonly string[],
+  replaced: readonly ReplacedSpecBlock[],
   blocks: readonly ParsedSpecBlock[]
 ): Promise<SceneNode[]> {
   return queueDrawing(graph, specId, async () => {
     const spec = graph.getNode(specId)
     if (spec?.type !== 'SPEC') throw new Error('The spec is gone')
-    const index = spec.childIds.indexOf(replaced[0] ?? '')
-    const run = spec.childIds.slice(index, index + replaced.length)
-    if (index === -1 || !isEqual(run, replaced))
+    const ids = replaced.map(({ id }) => id)
+    const index = spec.childIds.indexOf(ids[0] ?? '')
+    const run = spec.childIds.slice(index, index + ids.length)
+    // A block changed meanwhile, as by a collaborator, keeps what it was changed to.
+    const changed = replaced.some(({ id, shown }) => {
+      const layer = graph.getNode(id)
+      return shown !== undefined && (!layer || !isEqual(specBlockState(graph, layer), shown))
+    })
+    if (index === -1 || !isEqual(run, ids) || changed)
       throw new Error('The spec changed before its blocks were replaced')
     const removed = compact(run.map((id) => graph.getNode(id)))
     const drawn: SceneNode[] = []
@@ -407,16 +423,25 @@ async function recordedTrees(
   spec: SceneNode
 ): Promise<{ layer: SceneNode; block: SpecBlock; node: ElementNode | null }[]> {
   const layers = specBlockLayers(graph, spec)
-  const parsed = await parseSpecBlocks(joinSpecBlocks(layers.map(({ block }) => block)))
-  // Blocks that read back as others, as a block typed into another kind can, are read alone.
+  const markdown = joinSpecBlocks(layers.map(({ block }) => block))
+  const parsed = await parseSpecBlocks(markdown)
   const aligned =
     parsed.length === layers.length &&
     parsed.every((entry, index) => entry.source === layers[index]?.block.source)
-  return Promise.all(
-    layers.map(async ({ layer, block }, index) => ({
+  if (aligned)
+    return layers.map(({ layer, block }, index) => ({
       layer,
       block,
-      node: aligned ? (parsed[index]?.node ?? null) : await recordedBlockTree(block)
+      node: parsed[index]?.node ?? null
+    }))
+  // Blocks that read back as others, as a block typed into another kind or one holding only
+  // link definitions can, are read alone, with the spec's definitions.
+  const definitions = await markdownDefinitions(markdown)
+  return Promise.all(
+    layers.map(async ({ layer, block }) => ({
+      layer,
+      block,
+      node: await recordedBlockTree(block, definitions)
     }))
   )
 }

@@ -103,7 +103,8 @@ export const BLOCK_TAGS: ReadonlySet<string> = new Set([
   'summary'
 ])
 
-function isBlock(node: Node): node is ElementNode {
+/** Whether a node is a block, which sits on lines of its own (`BLOCK_TAGS`). */
+export function isMarkdownBlock(node: Node): node is ElementNode {
   return isMarkdownElement(node) && BLOCK_TAGS.has(node[0])
 }
 
@@ -201,11 +202,21 @@ function itemParagraphs(
     words = []
   }
   for (const child of markdownChildren(item)) {
-    if (!isBlock(child)) {
+    const level = isMarkdownElement(child) ? HEADING_TAGS.get(child[0]) : undefined
+    if (!isMarkdownBlock(child)) {
       words.push(child)
     } else if (child[0] === 'p') {
       appendAll(words, markdownChildren(child))
       flush()
+    } else if (level !== undefined) {
+      // A heading in an item is its words, set as a heading, on the item's bullet when first.
+      if (words.length > 0) flush()
+      const style = reading.styles.heading(reading.style, level)
+      const paragraph = paragraphs.length === 0 ? bullet : PLAIN_PARAGRAPH
+      appendAll(
+        paragraphs,
+        splitBreaks(inline(markdownChildren(child), style, reading.styles), paragraph)
+      )
     } else {
       flush()
       appendAll(paragraphs, blockParagraphs(child, { ...reading, depth: reading.depth + 1 }))
@@ -228,7 +239,7 @@ function containerParagraphs(nodes: readonly Node[], reading: Reading): Paragrap
     words = []
   }
   for (const node of nodes) {
-    if (isBlock(node)) {
+    if (isMarkdownBlock(node)) {
       flush()
       appendAll(paragraphs, blockParagraphs(node, reading))
     } else if (typeof node === 'string' || isMarkdownElement(node)) {
@@ -265,15 +276,18 @@ function tableParagraphs(node: ElementNode, reading: Reading): Paragraph[] {
     .flatMap((part) =>
       part[0] === 'tr' ? [part] : markdownChildren(part).filter(isMarkdownElement)
     )
-  return rows.map((row) => ({
-    segments: markdownChildren(row)
-      .filter(isMarkdownElement)
-      .flatMap((cell, index) => [
-        ...(index > 0 ? [{ text: '\t', style: reading.style }] : []),
-        ...inline(markdownChildren(cell), reading.style, reading.styles)
-      ]),
-    style: PLAIN_PARAGRAPH
-  }))
+  // A break in a cell, such as `<br>`, starts a paragraph, as in any other words.
+  return rows.flatMap((row) =>
+    splitBreaks(
+      markdownChildren(row)
+        .filter(isMarkdownElement)
+        .flatMap((cell, index) => [
+          ...(index > 0 ? [{ text: '\t', style: reading.style }] : []),
+          ...inline(markdownChildren(cell), reading.style, reading.styles)
+        ]),
+      PLAIN_PARAGRAPH
+    )
+  )
 }
 
 /** A block's paragraphs: its lines, a list's items with their levels, or a container's blocks. */

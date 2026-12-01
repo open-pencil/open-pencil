@@ -38,5 +38,6 @@ export {
   type MarkdownReader,
   type MarkdownText
 } from './markdown'
+export { isMarkdownBlock } from './markdown/read'
 export { isMarkdownElement, markdownAttribute, markdownChildren } from './markdown/tree'
 export { installTextInkMeasurer, withTextInkMeasurer, type TextInkMeasurer } from './ink'

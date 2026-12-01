@@ -2,7 +2,7 @@ import type { UIMessage } from 'ai'
 import type { Node } from 'comark'
 import { partition } from 'es-toolkit'
 
-import { isMarkdownElement, markdownChildren } from '@open-pencil/core/text'
+import { isMarkdownBlock, isMarkdownElement, markdownChildren } from '@open-pencil/core/text'
 import { messageStores } from '@open-pencil/vue/i18n'
 
 import { showChatPanel } from '@/app/ai/chat/panel'
@@ -10,9 +10,6 @@ import type { EditorStore } from '@/app/editor/session'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { notify, type NotificationEvent } from '@/app/shell/notifications'
 import { getTabForStore, switchTab } from '@/app/tabs'
-
-/** The blocks a list item holds after its words. */
-const ITEM_BLOCKS = new Set(['p', 'ul', 'ol', 'blockquote'])
 
 /** How much of a finished reply the notification quotes, as Codex quotes 200 characters. */
 const REPLY_PREVIEW_LENGTH = 200
@@ -37,14 +34,13 @@ async function replyPreview(message: UIMessage): Promise<string> {
     if (tag === 'ul' || tag === 'ol' || tag === 'blockquote')
       return markdownChildren(node).flatMap(lines)
     if (tag !== 'li') return []
-    // An item holds its words and, after them, its paragraphs and nested lists.
-    const [words, blocks] = partition(
-      markdownChildren(node),
-      (child) => !isMarkdownElement(child) || !ITEM_BLOCKS.has(child[0])
-    )
+    // An item holds its words and, after them, its paragraphs and nested lists; its code and
+    // tables do not read as a sentence either.
+    const [blocks, words] = partition(markdownChildren(node), (child) => isMarkdownBlock(child))
     return [words.map((child) => textContent(child)).join(''), ...blocks.flatMap(lines)]
   }
-  const { nodes } = await parseMarkdown(answer.text)
+  // Paragraphs stay wrapped, so a quote's words read as the paragraph they are.
+  const { nodes } = await parseMarkdown(answer.text, { autoUnwrap: false })
   const text = nodes.flatMap(lines).join(' ').replaceAll(/\s+/g, ' ').trim()
   if (text.length <= REPLY_PREVIEW_LENGTH) return text
   const cut = text.slice(0, REPLY_PREVIEW_LENGTH)

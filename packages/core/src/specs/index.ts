@@ -13,6 +13,7 @@ export {
   recordedSpecMarkdown,
   renderSpecMarkdown,
   replaceSpecBlocks,
+  type ReplacedSpecBlock,
   specBlockOf,
   specBlockState
 } from './layers'
