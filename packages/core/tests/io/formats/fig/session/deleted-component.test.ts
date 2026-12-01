@@ -82,6 +82,22 @@ test('a save leaves out a deleted main component no instance uses any more', asy
   expect(records.some((record) => record.name === 'Button')).toBe(false)
 })
 
+test('a save leaves out a kept main component used only inside another unused one', async () => {
+  await initCodec()
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
+  const card = graph.createNode('COMPONENT', page, { name: 'Card' })
+  graph.createInstance(badge.id, card.id, { name: 'Badge use' })
+  const use = graph.createInstance(card.id, graph.addPage('Screens').id, { name: 'Card use' })
+  if (!use) throw new Error('Missing instance')
+  deleteWithEditor(graph, [badge.id, card.id])
+  expect(graph.getNode(badge.id)?.deletedFrom).toEqual([page])
+  deleteWithEditor(graph, [use.id])
+  const records = recordsOf(await exportFigFile(graph))
+  expect(records.some((record) => record.name === 'Card' || record.name === 'Badge')).toBe(false)
+})
+
 test.each(['all', 'first-page'] as const)(
   'a file opened with %s pages patches in a deleted main component as Figma keeps one',
   async (populate) => {

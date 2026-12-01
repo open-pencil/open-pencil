@@ -43,7 +43,28 @@ export function usedMainComponents(graph: SceneGraph, rootIds: readonly string[]
   // A kept component keeps the instances inside it, which may keep other components in turn.
   let found = true
   while (found) found = roots.reduce((any, root) => keepUnder(root) || any, false)
-  return kept
+  // One kept first can turn out to sit inside one a later pass keeps, and stays in it.
+  return kept.filter(
+    (node) => !node.parentId || !graph.closest(node.parentId, (parent) => keptIds.has(parent.id))
+  )
+}
+
+/**
+ * The main components a delete kept on the internal page that no instance uses any more, counted
+ * together: one used only from inside another unused one is unused too. A save leaves them out,
+ * as Figma's does.
+ */
+export function unusedKeptComponents(graph: SceneGraph): ReadonlySet<string> {
+  const internal = graph.getPages(true).find((page) => page.internalOnly)
+  if (!internal) return new Set()
+  const kept = graph.getChildren(internal.id).filter((child) => child.deletedFrom.length > 0)
+  const keptIds = new Set(kept.map((node) => node.id))
+  const used = new Set(
+    usedMainComponents(graph, [...keptIds]).flatMap(
+      (node) => graph.closest(node.id, (each) => keptIds.has(each.id))?.id ?? []
+    )
+  )
+  return new Set([...keptIds].filter((id) => !used.has(id)))
 }
 
 /**

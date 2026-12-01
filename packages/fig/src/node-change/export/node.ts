@@ -20,6 +20,7 @@ import {
   DEFAULT_STROKE_WEIGHT
 } from '@open-pencil/scene-graph/constants'
 import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
 import {
   layoutGridAlignment,
   layoutGridColor,
@@ -1041,9 +1042,7 @@ function exportedChildren(node: SceneNode, context: SceneNodeToKiwiContext): Sce
  * as Figma's does.
  */
 export function isUnusedDeletedComponent(graph: SceneGraph, node: SceneNode): boolean {
-  if (node.deletedFrom.length === 0) return false
-  const components = node.type === 'COMPONENT_SET' ? graph.getChildren(node.id) : [node]
-  return components.every((component) => graph.getInstances(component.id).length === 0)
+  return node.deletedFrom.length > 0 && unusedKeptComponents(graph).has(node.id)
 }
 
 /** Stroke geometry and lock state, which a layer's record and its instance claims both write. */
