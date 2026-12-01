@@ -1,4 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { defaultVariant } from '@open-pencil/scene-graph/components'
 
 import { isLibraryComponentAsset } from './asset-keys'
 import type { LibraryAssetDescriptor } from './types'
@@ -18,7 +19,9 @@ export type LibraryThumbnailRenderer = (
 
 /**
  * Draws a thumbnail of each published component and set, for catalogs that cannot draw it, by
- * asset key. Drawing may lay out the layers it draws, so the graph is hashed after it.
+ * asset key: a set as its default variant, as an instance of it is placed, since its grid of every
+ * variant shrinks past reading. Drawing may lay out the layers it draws, so the graph is hashed
+ * after it.
  */
 export async function renderLibraryThumbnails(
   graph: SceneGraph,
@@ -30,7 +33,9 @@ export async function renderLibraryThumbnails(
     if (!isLibraryComponentAsset(asset)) continue
     const pageId = graph.pageOf(asset.sourceId)
     if (!pageId) continue
-    const png = await render(graph, pageId, asset.sourceId)
+    const source = graph.getNode(asset.sourceId)
+    const shown = source?.type === 'COMPONENT_SET' ? defaultVariant(graph, source) : source
+    const png = await render(graph, pageId, shown?.id ?? asset.sourceId)
     if (png) thumbnails.set(asset.key, png)
   }
   return thumbnails
