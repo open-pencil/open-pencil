@@ -5,8 +5,9 @@
 //! a longer one is stored as parts at `<account>#<generation>.1`, `.2`, ..., and the account
 //! itself holds a header naming the generation and how many parts it has. Each write uses a new
 //! generation and switches to it with the one header write, so an interrupted write leaves the
-//! old value or the new one, never a mix. Account segments never contain `#`, so a part never
-//! collides with another account (`account_for`).
+//! old value or the new one, never a mix. Parts are removed before the header that names them,
+//! so a failed removal leaves a header that reads as missing and a retry finds the rest. Account
+//! segments never contain `#`, so a part never collides with another account (`account_for`).
 
 use super::{BackendError, CredentialBackend};
 
@@ -60,12 +61,27 @@ impl<B: CredentialBackend> PartedBackend<B> {
             .and_then(|value| Parts::parse(&value)))
     }
 
+    /// Tries every part even after one fails, so as little of a secret as possible stays behind,
+    /// and returns the first failure.
     fn remove_parts(&self, account: &str, parts: Option<Parts>) -> Result<(), BackendError> {
         let Some(parts) = parts else { return Ok(()) };
-        for index in 1..=parts.count {
-            self.inner.remove(&parts.account(account, index))?;
+        (1..=parts.count)
+            .map(|index| self.inner.remove(&parts.account(account, index)))
+            .fold(Ok(()), Result::and)
+    }
+
+    /// Writes every part, then the header that switches the value to them.
+    fn write_parts(
+        &self,
+        account: &str,
+        parts: Parts,
+        pieces: &[&str],
+    ) -> Result<(), BackendError> {
+        for (index, piece) in pieces.iter().enumerate() {
+            self.inner
+                .write(&parts.account(account, index + 1), piece)?;
         }
-        Ok(())
+        self.inner.write(account, &parts.header())
     }
 }
 
@@ -107,29 +123,31 @@ impl<B: CredentialBackend> CredentialBackend for PartedBackend<B> {
     fn write(&self, account: &str, value: &str) -> Result<(), BackendError> {
         let previous = self.stored_parts(account)?;
         if value.encode_utf16().count() <= self.max_units {
-            self.inner.write(account, value)?;
-            return self.remove_parts(account, previous);
+            // The old parts go while their header still names them, so a failure here leaves a
+            // value that reads as missing, and the next write or removal retries them.
+            self.remove_parts(account, previous)?;
+            return self.inner.write(account, value);
         }
         let pieces = split_units(value, self.max_units);
         let parts = Parts {
             generation: previous.map_or(1, |parts| parts.generation.wrapping_add(1)),
             count: pieces.len(),
         };
-        for (index, piece) in pieces.iter().enumerate() {
-            self.inner
-                .write(&parts.account(account, index + 1), piece)?;
+        if let Err(error) = self.write_parts(account, parts, &pieces) {
+            // No header names the new parts, so nothing would remove them later. The old value
+            // stays as it was; its generation differs, so none of its parts is touched.
+            let _ = self.remove_parts(account, Some(parts));
+            return Err(error);
         }
-        // The new parts are all there, so one header write switches the value to them.
-        self.inner.write(account, &parts.header())?;
         self.remove_parts(account, previous)
     }
 
     fn remove(&self, account: &str) -> Result<(), BackendError> {
         let parts = self.stored_parts(account)?;
-        // The header goes first: once it is gone the value reads as missing, and a part left
-        // behind by a later failure is never read.
-        self.inner.remove(account)?;
-        self.remove_parts(account, parts)
+        // The header goes last, so a failure leaves it naming the parts and a retry removes them;
+        // meanwhile the value reads as missing.
+        self.remove_parts(account, parts)?;
+        self.inner.remove(account)
     }
 }
 
@@ -139,11 +157,23 @@ mod tests {
     use std::{collections::HashMap, sync::Mutex};
 
     /// A store that refuses values longer than Windows Credential Manager keeps, and fails every
-    /// write once `writes_left` runs out, as a crash or a refused write would stop one.
+    /// write or removal once `writes_left` or `removes_left` runs out, as a refused call would.
     #[derive(Default)]
     struct LimitedBackend {
         values: Mutex<HashMap<String, String>>,
         writes_left: Mutex<Option<usize>>,
+        removes_left: Mutex<Option<usize>>,
+    }
+
+    /// Counts a call down, failing it once none are left.
+    fn spend(left: &Mutex<Option<usize>>) -> Result<(), BackendError> {
+        if let Some(left) = left.lock().unwrap().as_mut() {
+            if *left == 0 {
+                return Err(BackendError::Failed);
+            }
+            *left -= 1;
+        }
+        Ok(())
     }
 
     impl LimitedBackend {
@@ -156,6 +186,15 @@ mod tests {
         fn fail_after(&self, writes: usize) {
             *self.writes_left.lock().unwrap() = Some(writes);
         }
+
+        fn fail_removing_after(&self, removes: usize) {
+            *self.removes_left.lock().unwrap() = Some(removes);
+        }
+
+        fn stop_failing(&self) {
+            *self.writes_left.lock().unwrap() = None;
+            *self.removes_left.lock().unwrap() = None;
+        }
     }
 
     impl CredentialBackend for LimitedBackend {
@@ -164,12 +203,7 @@ mod tests {
         }
 
         fn write(&self, account: &str, value: &str) -> Result<(), BackendError> {
-            if let Some(left) = self.writes_left.lock().unwrap().as_mut() {
-                if *left == 0 {
-                    return Err(BackendError::Failed);
-                }
-                *left -= 1;
-            }
+            spend(&self.writes_left)?;
             if value.encode_utf16().count() > WINDOWS_MAX_UNITS {
                 return Err(BackendError::TooLong);
             }
@@ -181,6 +215,7 @@ mod tests {
         }
 
         fn remove(&self, account: &str) -> Result<(), BackendError> {
+            spend(&self.removes_left)?;
             self.values.lock().unwrap().remove(account);
             Ok(())
         }
@@ -266,11 +301,14 @@ mod tests {
     fn an_interrupted_rewrite_keeps_the_old_value() {
         let backend = backend();
         backend.write(ACCOUNT, &sign_in('a')).unwrap();
-        // Every point the next write can stop at: after no part, after one, after both.
+        let stored = backend.inner.accounts();
+        // Every point the next write can stop at: after no part, after one, after both. The new
+        // parts it wrote are removed, since no header names them.
         for writes in 0..=2 {
             backend.inner.fail_after(writes);
             assert!(backend.write(ACCOUNT, &sign_in('b')).is_err());
             assert_eq!(backend.read(ACCOUNT).unwrap(), Some(sign_in('a')));
+            assert_eq!(backend.inner.accounts(), stored);
         }
         // Once the header is written, the new value is read whole.
         backend.inner.fail_after(3);
@@ -285,6 +323,42 @@ mod tests {
         backend.remove(ACCOUNT).unwrap();
         assert!(backend.inner.accounts().is_empty());
         assert_eq!(backend.read(ACCOUNT).unwrap(), None);
+    }
+
+    #[test]
+    fn a_failed_first_write_leaves_nothing_behind() {
+        let backend = backend();
+        backend.inner.fail_after(2);
+        assert!(backend.write(ACCOUNT, &sign_in('a')).is_err());
+        assert!(backend.inner.accounts().is_empty());
+        backend.inner.stop_failing();
+        backend.remove(ACCOUNT).unwrap();
+        assert!(backend.inner.accounts().is_empty());
+    }
+
+    #[test]
+    fn an_interrupted_removal_reads_as_missing_and_a_retry_removes_the_rest() {
+        let backend = backend();
+        backend.write(ACCOUNT, &sign_in('a')).unwrap();
+        backend.inner.fail_removing_after(1);
+        assert!(backend.remove(ACCOUNT).is_err());
+        assert_eq!(backend.read(ACCOUNT), Ok(None));
+        backend.inner.stop_failing();
+        backend.remove(ACCOUNT).unwrap();
+        assert!(backend.inner.accounts().is_empty());
+    }
+
+    #[test]
+    fn a_short_value_replacing_parts_that_fail_to_go_can_be_written_again() {
+        let backend = backend();
+        backend.write(ACCOUNT, &sign_in('a')).unwrap();
+        backend.inner.fail_removing_after(1);
+        assert!(backend.write(ACCOUNT, "sk-short").is_err());
+        assert_eq!(backend.read(ACCOUNT), Ok(None));
+        backend.inner.stop_failing();
+        backend.write(ACCOUNT, "sk-short").unwrap();
+        assert_eq!(backend.inner.accounts(), vec![ACCOUNT.to_owned()]);
+        assert_eq!(backend.read(ACCOUNT).unwrap().as_deref(), Some("sk-short"));
     }
 
     #[test]
