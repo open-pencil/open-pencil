@@ -2,11 +2,10 @@
 //! (`VARIABLE_BINDING_FIELDS` in `packages/fig/src/node-change/variable/bindings.ts`, and
 //! `packages/scene-graph/src/variables/fields.ts`).
 
-use serde::Serialize;
+use open_pencil_fig::model::{NodeChange, Paint, VariableField};
 
-/// A layer field a variable binds, by its scene graph name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// A layer field a variable binds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
     CornerRadius,
     TopLeftRadius,
@@ -46,57 +45,88 @@ pub enum Field {
     FontWeight,
 }
 
-/// Each field with the `VariableField` a record binds it by.
-const KIWI_FIELDS: [(Field, &str); 34] = [
-    (Field::CornerRadius, "CORNER_RADIUS"),
-    (Field::TopLeftRadius, "RECTANGLE_TOP_LEFT_CORNER_RADIUS"),
-    (Field::TopRightRadius, "RECTANGLE_TOP_RIGHT_CORNER_RADIUS"),
-    (
-        Field::BottomLeftRadius,
-        "RECTANGLE_BOTTOM_LEFT_CORNER_RADIUS",
-    ),
-    (
-        Field::BottomRightRadius,
-        "RECTANGLE_BOTTOM_RIGHT_CORNER_RADIUS",
-    ),
-    (Field::StrokeWeight, "STROKE_WEIGHT"),
-    (Field::BorderTopWeight, "BORDER_TOP_WEIGHT"),
-    (Field::BorderBottomWeight, "BORDER_BOTTOM_WEIGHT"),
-    (Field::BorderLeftWeight, "BORDER_LEFT_WEIGHT"),
-    (Field::BorderRightWeight, "BORDER_RIGHT_WEIGHT"),
-    (Field::ItemSpacing, "STACK_SPACING"),
-    (Field::PaddingLeft, "STACK_PADDING_LEFT"),
-    (Field::PaddingTop, "STACK_PADDING_TOP"),
-    (Field::PaddingRight, "STACK_PADDING_RIGHT"),
-    (Field::PaddingBottom, "STACK_PADDING_BOTTOM"),
-    (Field::CounterAxisSpacing, "STACK_COUNTER_SPACING"),
-    (Field::GridRowGap, "GRID_ROW_GAP"),
-    (Field::GridColumnGap, "GRID_COLUMN_GAP"),
-    (Field::Text, "TEXT_DATA"),
-    (Field::Visible, "VISIBLE"),
-    (Field::Opacity, "OPACITY"),
-    (Field::Width, "WIDTH"),
-    (Field::Height, "HEIGHT"),
-    (Field::MinWidth, "MIN_WIDTH"),
-    (Field::MaxWidth, "MAX_WIDTH"),
-    (Field::MinHeight, "MIN_HEIGHT"),
-    (Field::MaxHeight, "MAX_HEIGHT"),
-    (Field::X, "X_POSITION"),
-    (Field::Y, "Y_POSITION"),
-    (Field::Rotation, "ROTATION"),
-    (Field::FontSize, "FONT_SIZE"),
-    (Field::LetterSpacing, "LETTER_SPACING"),
-    (Field::LineHeight, "LINE_HEIGHT"),
-    (Field::FontFamily, "FONT_FAMILY"),
-];
-
 impl Field {
-    /// The field a record's `VariableField` binds, by its Kiwi name.
-    pub fn from_kiwi(name: &str) -> Option<Self> {
-        KIWI_FIELDS
-            .iter()
-            .find(|(_, kiwi)| *kiwi == name)
-            .map(|(field, _)| *field)
+    /// The field a layer's `VariableField` binds; a text style's weight binds through
+    /// `FONT_STYLE`, which a layer's table leaves out.
+    pub fn from_kiwi(field: &VariableField) -> Option<Self> {
+        Some(match field {
+            VariableField::CornerRadius => Self::CornerRadius,
+            VariableField::RectangleTopLeftCornerRadius => Self::TopLeftRadius,
+            VariableField::RectangleTopRightCornerRadius => Self::TopRightRadius,
+            VariableField::RectangleBottomLeftCornerRadius => Self::BottomLeftRadius,
+            VariableField::RectangleBottomRightCornerRadius => Self::BottomRightRadius,
+            VariableField::StrokeWeight => Self::StrokeWeight,
+            VariableField::BorderTopWeight => Self::BorderTopWeight,
+            VariableField::BorderBottomWeight => Self::BorderBottomWeight,
+            VariableField::BorderLeftWeight => Self::BorderLeftWeight,
+            VariableField::BorderRightWeight => Self::BorderRightWeight,
+            VariableField::StackSpacing => Self::ItemSpacing,
+            VariableField::StackPaddingLeft => Self::PaddingLeft,
+            VariableField::StackPaddingTop => Self::PaddingTop,
+            VariableField::StackPaddingRight => Self::PaddingRight,
+            VariableField::StackPaddingBottom => Self::PaddingBottom,
+            VariableField::StackCounterSpacing => Self::CounterAxisSpacing,
+            VariableField::GridRowGap => Self::GridRowGap,
+            VariableField::GridColumnGap => Self::GridColumnGap,
+            VariableField::TextData => Self::Text,
+            VariableField::Visible => Self::Visible,
+            VariableField::Opacity => Self::Opacity,
+            VariableField::Width => Self::Width,
+            VariableField::Height => Self::Height,
+            VariableField::MinWidth => Self::MinWidth,
+            VariableField::MaxWidth => Self::MaxWidth,
+            VariableField::MinHeight => Self::MinHeight,
+            VariableField::MaxHeight => Self::MaxHeight,
+            VariableField::XPosition => Self::X,
+            VariableField::YPosition => Self::Y,
+            VariableField::Rotation => Self::Rotation,
+            VariableField::FontSize => Self::FontSize,
+            VariableField::LetterSpacing => Self::LetterSpacing,
+            VariableField::LineHeight => Self::LineHeight,
+            VariableField::FontFamily => Self::FontFamily,
+            _ => return None,
+        })
+    }
+
+    /// The scene graph's name for the field.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::CornerRadius => "cornerRadius",
+            Self::TopLeftRadius => "topLeftRadius",
+            Self::TopRightRadius => "topRightRadius",
+            Self::BottomLeftRadius => "bottomLeftRadius",
+            Self::BottomRightRadius => "bottomRightRadius",
+            Self::StrokeWeight => "strokeWeight",
+            Self::BorderTopWeight => "borderTopWeight",
+            Self::BorderBottomWeight => "borderBottomWeight",
+            Self::BorderLeftWeight => "borderLeftWeight",
+            Self::BorderRightWeight => "borderRightWeight",
+            Self::ItemSpacing => "itemSpacing",
+            Self::PaddingLeft => "paddingLeft",
+            Self::PaddingTop => "paddingTop",
+            Self::PaddingRight => "paddingRight",
+            Self::PaddingBottom => "paddingBottom",
+            Self::CounterAxisSpacing => "counterAxisSpacing",
+            Self::GridRowGap => "gridRowGap",
+            Self::GridColumnGap => "gridColumnGap",
+            Self::Text => "text",
+            Self::Visible => "visible",
+            Self::Opacity => "opacity",
+            Self::Width => "width",
+            Self::Height => "height",
+            Self::MinWidth => "minWidth",
+            Self::MaxWidth => "maxWidth",
+            Self::MinHeight => "minHeight",
+            Self::MaxHeight => "maxHeight",
+            Self::X => "x",
+            Self::Y => "y",
+            Self::Rotation => "rotation",
+            Self::FontSize => "fontSize",
+            Self::LetterSpacing => "letterSpacing",
+            Self::LineHeight => "lineHeight",
+            Self::FontFamily => "fontFamily",
+            Self::FontWeight => "fontWeight",
+        }
     }
 
     /// A field a bound number sets (`NUMERIC_FIELDS`); text, visibility, and the font family
@@ -120,11 +150,36 @@ impl Field {
 }
 
 /// The paint list a paint binding names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PaintList {
     Fills,
     Strokes,
+}
+
+impl PaintList {
+    pub const ALL: [Self; 2] = [Self::Fills, Self::Strokes];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Fills => "fills",
+            Self::Strokes => "strokes",
+        }
+    }
+
+    /// The record's paints of this list.
+    pub fn of(self, record: &NodeChange) -> Option<&Vec<Paint>> {
+        match self {
+            Self::Fills => record.fill_paints(),
+            Self::Strokes => record.stroke_paints(),
+        }
+    }
+
+    pub fn of_mut(self, record: &mut NodeChange) -> Option<&mut Vec<Paint>> {
+        match self {
+            Self::Fills => record.fill_paints_mut(),
+            Self::Strokes => record.stroke_paints_mut(),
+        }
+    }
 }
 
 /// A property of an effect a variable binds: every shadow property, and a blur's radius.
@@ -173,20 +228,12 @@ pub enum Target {
 }
 
 impl Target {
-    /// The scene graph's key for the binding: the field's name, or `fills/0/color`.
+    /// The scene graph's key for the binding: the field's name, `fills/0/color`, or
+    /// `effects/0/radius`.
     pub fn key(self) -> String {
         match self {
-            Self::Field(field) => serde_json::to_value(field)
-                .ok()
-                .and_then(|name| name.as_str().map(str::to_owned))
-                .unwrap_or_default(),
-            Self::Paint { list, index } => {
-                let list = match list {
-                    PaintList::Fills => "fills",
-                    PaintList::Strokes => "strokes",
-                };
-                format!("{list}/{index}/color")
-            }
+            Self::Field(field) => field.name().to_owned(),
+            Self::Paint { list, index } => format!("{}/{index}/color", list.name()),
             Self::Effect { index, property } => format!("effects/{index}/{}", property.name()),
         }
     }

@@ -7,6 +7,7 @@
 //! modes a layer is in.
 
 pub mod bindings;
+mod records;
 pub mod variables;
 #[cfg(all(target_arch = "wasm32", feature = "exports"))]
 mod wasm;

@@ -3,8 +3,9 @@
 
 use open_pencil_fig::model::{self, NodeChange, Number, NumberUnits};
 
-use super::fields::{EffectProperty, Field, PaintList, Target};
+use super::fields::{EffectProperty, Field, Target};
 use super::passes::BoundValue;
+use crate::records::is_modeled_effect;
 use crate::variables::Color;
 
 fn kiwi_color(color: Color) -> model::Color {
@@ -21,22 +22,7 @@ fn modeled_effect(record: &mut NodeChange, index: usize) -> Option<&mut model::E
     record
         .effects_mut()?
         .iter_mut()
-        .filter(|effect| {
-            let ty = serde_json::to_value(&effect.r#type)
-                .ok()
-                .and_then(|name| name.as_str().map(str::to_owned))
-                .unwrap_or_default();
-            matches!(
-                ty.as_str(),
-                "DROP_SHADOW"
-                    | "INNER_SHADOW"
-                    | "FOREGROUND_BLUR"
-                    | "BACKGROUND_BLUR"
-                    | "GLASS"
-                    | "NOISE"
-                    | "GRAIN"
-            )
-        })
+        .filter(|effect| is_modeled_effect(effect.r#type.as_ref()))
         .nth(index)
 }
 
@@ -119,11 +105,7 @@ pub fn apply(record: &mut NodeChange, values: &[(Target, BoundValue)]) {
             }
             (Target::Field(field), BoundValue::Number(value)) => set_number(record, field, *value),
             (Target::Paint { list, index }, BoundValue::Paint { color, opacity }) => {
-                let paints = match list {
-                    PaintList::Fills => record.fill_paints_mut(),
-                    PaintList::Strokes => record.stroke_paints_mut(),
-                };
-                if let Some(paint) = paints.and_then(|paints| paints.get_mut(index)) {
+                if let Some(paint) = list.of_mut(record).and_then(|paints| paints.get_mut(index)) {
                     paint.color = Some(kiwi_color(*color));
                     paint.opacity = Some(*opacity);
                 }
@@ -165,6 +147,7 @@ pub fn apply(record: &mut NodeChange, values: &[(Target, BoundValue)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bindings::PaintList;
 
     #[test]
     fn writes_fields_paints_and_text_into_the_record() {

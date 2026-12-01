@@ -5,11 +5,14 @@
 use std::collections::HashMap;
 
 use open_pencil_fig::Document;
-use open_pencil_fig::index::guid_string;
 use open_pencil_fig::model::{
-    self, EasingData, NodeChange, VariableData, VariableResolvedDataType,
+    self, EasingData, EasingType, ExpressionFunction, NodeChange, SpringType, VariableData,
+    VariableDataType, VariableResolvedDataType,
 };
+
 use serde::Serialize;
+
+use crate::records::{DataType, data_type, id_of, kiwi_name};
 
 use super::formula::{self, FormulaNode, FormulaType, MAX_FORMULA_DEPTH, Operator};
 use super::{
@@ -77,18 +80,6 @@ fn unsupported<T>(reason: impl Into<String>) -> Read<T> {
     Err(Refusal::Unsupported(reason.into()))
 }
 
-fn guid_id(guid: &model::GUID) -> Id {
-    guid_string(u64::from(guid.session_id) << 32 | u64::from(guid.local_id))
-}
-
-/// The name a schema gives an enum member, as the file writes it.
-fn name_of(value: &impl Serialize) -> String {
-    match serde_json::to_value(value) {
-        Ok(serde_json::Value::String(name)) => name,
-        _ => String::new(),
-    }
-}
-
 /// Resources by library key and version: an exact version, else the unversioned one, else the
 /// only one (`createResourceResolver`).
 #[derive(Debug, Clone, Default)]
@@ -104,7 +95,7 @@ impl Library {
                 continue;
             };
             let version = resource.version().cloned().unwrap_or_default();
-            let id = guid_id(guid);
+            let id = id_of(guid);
             let versions = keys.entry(key.clone()).or_default();
             match versions.iter_mut().find(|(known, _)| *known == version) {
                 Some((_, known)) if *known != id => {
@@ -122,7 +113,7 @@ impl Library {
 
     fn resolve(&self, guid: Option<&model::GUID>, asset: Option<&model::AssetRef>) -> Option<Id> {
         if let Some(guid) = guid {
-            return Some(guid_id(guid));
+            return Some(id_of(guid));
         }
         let asset = asset?;
         let versions = self.keys.get(asset.key.as_deref()?);
@@ -147,36 +138,27 @@ impl Library {
     }
 }
 
-/// What a value holds, by the data type it names, or the resolved type where it names none.
-fn data_type(data: &VariableData) -> String {
-    match (&data.data_type, &data.resolved_data_type) {
-        (Some(ty), _) => name_of(ty),
-        (None, Some(ty)) => name_of(ty),
-        (None, None) => String::new(),
-    }
-}
-
 fn easing(data: &EasingData) -> Read<Easing> {
     let refused = || Refusal::Invalid("Invalid easing".to_owned());
     let finite = |value: f64| value.is_finite().then_some(value).ok_or_else(refused);
-    let curve = match data.easing_type.as_ref().map(name_of).as_deref() {
-        Some("IN_CUBIC") => EasingCurve::InCubic,
-        Some("OUT_CUBIC") => EasingCurve::OutCubic,
-        Some("INOUT_CUBIC") => EasingCurve::InoutCubic,
-        Some("LINEAR") => EasingCurve::Linear,
-        Some("IN_BACK_CUBIC") => EasingCurve::InBackCubic,
-        Some("OUT_BACK_CUBIC") => EasingCurve::OutBackCubic,
-        Some("INOUT_BACK_CUBIC") => EasingCurve::InoutBackCubic,
-        Some("CUSTOM_CUBIC") => EasingCurve::CustomCubic,
-        Some("SPRING") => EasingCurve::Spring,
-        Some("GENTLE_SPRING") => EasingCurve::GentleSpring,
-        Some("CUSTOM_SPRING") => EasingCurve::CustomSpring,
-        Some("SPRING_PRESET_ONE") => EasingCurve::SpringPresetOne,
-        Some("SPRING_PRESET_TWO") => EasingCurve::SpringPresetTwo,
-        Some("SPRING_PRESET_THREE") => EasingCurve::SpringPresetThree,
-        Some("HOLD") => EasingCurve::Hold,
-        Some("EASE_IN") => EasingCurve::EaseIn,
-        _ => return Err(refused()),
+    let curve = match data.easing_type.as_ref().ok_or_else(refused)? {
+        EasingType::InCubic => EasingCurve::InCubic,
+        EasingType::OutCubic => EasingCurve::OutCubic,
+        EasingType::InoutCubic => EasingCurve::InoutCubic,
+        EasingType::Linear => EasingCurve::Linear,
+        EasingType::InBackCubic => EasingCurve::InBackCubic,
+        EasingType::OutBackCubic => EasingCurve::OutBackCubic,
+        EasingType::InoutBackCubic => EasingCurve::InoutBackCubic,
+        EasingType::CustomCubic => EasingCurve::CustomCubic,
+        EasingType::Spring => EasingCurve::Spring,
+        EasingType::GentleSpring => EasingCurve::GentleSpring,
+        EasingType::CustomSpring => EasingCurve::CustomSpring,
+        EasingType::SpringPresetOne => EasingCurve::SpringPresetOne,
+        EasingType::SpringPresetTwo => EasingCurve::SpringPresetTwo,
+        EasingType::SpringPresetThree => EasingCurve::SpringPresetThree,
+        EasingType::Hold => EasingCurve::Hold,
+        EasingType::EaseIn => EasingCurve::EaseIn,
+        EasingType::Unlisted(_) => return Err(refused()),
     };
     let value = data.easing_value.as_deref();
     let bezier = match value.and_then(|value| value.bezier_easing.as_deref()) {
@@ -204,17 +186,17 @@ fn easing(data: &EasingData) -> Read<Easing> {
                 stiffness: positive(spring.stiffness.unwrap_or(0.0))?,
                 damping: positive(spring.damping.unwrap_or(0.0))?,
                 mass,
-                kind: match spring.spring_type.as_ref().map(name_of).as_deref() {
+                kind: match &spring.spring_type {
                     None => None,
-                    Some("NORMALIZED") => Some(SpringKind::Normalized),
-                    Some("PHYSICAL") => Some(SpringKind::Physical),
-                    Some(_) => return Err(refused()),
+                    Some(SpringType::Normalized) => Some(SpringKind::Normalized),
+                    Some(SpringType::Physical) => Some(SpringKind::Physical),
+                    Some(SpringType::Unlisted(_)) => return Err(refused()),
                 },
-                platform: match spring.spring_platform.as_ref().map(name_of).as_deref() {
+                platform: match &spring.spring_platform {
                     None => None,
-                    Some("IOS_WEB") => Some(SpringPlatform::IosWeb),
-                    Some("ANDROID") => Some(SpringPlatform::Android),
-                    Some(_) => return Err(refused()),
+                    Some(model::SpringPlatform::IosWeb) => Some(SpringPlatform::IosWeb),
+                    Some(model::SpringPlatform::Android) => Some(SpringPlatform::Android),
+                    Some(model::SpringPlatform::Unlisted(_)) => return Err(refused()),
                 },
             })
         }
@@ -228,38 +210,37 @@ fn easing(data: &EasingData) -> Read<Easing> {
 }
 
 /// The formula operator a saved `ExpressionFunction` is, when it is one.
-fn operator(function: &str) -> Option<Operator> {
+fn operator(function: &ExpressionFunction) -> Option<Operator> {
     Some(match function {
-        "ADDITION" => Operator::Add,
-        "SUBTRACTION" => Operator::Subtract,
-        "MULTIPLY" => Operator::Multiply,
-        "DIVIDE" => Operator::Divide,
-        "NEGATE" => Operator::Negate,
-        "EQUALS" => Operator::Equal,
-        "NOT_EQUAL" => Operator::NotEqual,
-        "LESS_THAN" => Operator::Less,
-        "LESS_THAN_OR_EQUAL" => Operator::LessOrEqual,
-        "GREATER_THAN" => Operator::Greater,
-        "GREATER_THAN_OR_EQUAL" => Operator::GreaterOrEqual,
-        "AND" => Operator::And,
-        "OR" => Operator::Or,
-        "NOT" => Operator::Not,
-        "STRINGIFY" => Operator::Text,
-        "IS_TRUTHY" => Operator::Truthy,
-        "TERNARY" => Operator::If,
+        ExpressionFunction::Addition => Operator::Add,
+        ExpressionFunction::Subtraction => Operator::Subtract,
+        ExpressionFunction::Multiply => Operator::Multiply,
+        ExpressionFunction::Divide => Operator::Divide,
+        ExpressionFunction::Negate => Operator::Negate,
+        ExpressionFunction::Equals => Operator::Equal,
+        ExpressionFunction::NotEqual => Operator::NotEqual,
+        ExpressionFunction::LessThan => Operator::Less,
+        ExpressionFunction::LessThanOrEqual => Operator::LessOrEqual,
+        ExpressionFunction::GreaterThan => Operator::Greater,
+        ExpressionFunction::GreaterThanOrEqual => Operator::GreaterOrEqual,
+        ExpressionFunction::And => Operator::And,
+        ExpressionFunction::Or => Operator::Or,
+        ExpressionFunction::Not => Operator::Not,
+        ExpressionFunction::Stringify => Operator::Text,
+        ExpressionFunction::IsTruthy => Operator::Truthy,
+        ExpressionFunction::Ternary => Operator::If,
         _ => return None,
     })
 }
 
-/// The name a value's expression function has, or none.
-fn function_name(data: &VariableData) -> Option<String> {
+/// A value's expression function, if it has one.
+fn function_of(data: &VariableData) -> Option<&ExpressionFunction> {
     data.value
         .as_ref()?
         .expression_value
         .as_ref()?
         .expression_function
         .as_ref()
-        .map(name_of)
 }
 
 impl Library {
@@ -271,13 +252,12 @@ impl Library {
         let Some(value) = data.value.as_deref() else {
             return invalid("Missing variable value");
         };
-        let ty = data_type(data);
-        Ok(match ty.as_str() {
-            "ALIAS" => match self.alias(value.alias.as_deref()) {
+        Ok(match data_type(data) {
+            DataType::Alias => match self.alias(value.alias.as_deref()) {
                 Some(id) => Value::Alias(id),
                 None => return invalid("Unresolved variable alias"),
             },
-            "COLOR" if let Some(color) = &value.color_value => {
+            DataType::Color if let Some(color) = &value.color_value => {
                 Value::Literal(Literal::Color(Color {
                     r: color.r,
                     g: color.g,
@@ -285,33 +265,44 @@ impl Library {
                     a: color.a,
                 }))
             }
-            "BOOLEAN" if let Some(value) = value.bool_value => {
+            DataType::Boolean if let Some(value) = value.bool_value => {
                 Value::Literal(Literal::Boolean(value))
             }
-            "STRING" if let Some(text) = &value.text_value => {
+            DataType::String if let Some(text) = &value.text_value => {
                 Value::Literal(Literal::String(text.clone()))
             }
-            "FLOAT" if let Some(number) = value.float_value => {
+            DataType::Float if let Some(number) = value.float_value => {
                 Value::Literal(Literal::Number(number))
             }
-            "EASING" if let Some(data) = value.easing_value.as_deref() => {
+            DataType::Easing if let Some(data) = value.easing_value.as_deref() => {
                 Value::Literal(Literal::Easing(easing(data)?))
             }
-            "EXPRESSION" => self.expression(data, depth)?,
-            other => return invalid(format!("Unsupported variable value {other}")),
+            DataType::Expression => self.expression(data, depth)?,
+            _ => {
+                let written = data
+                    .data_type
+                    .as_ref()
+                    .map(kiwi_name)
+                    .or_else(|| data.resolved_data_type.as_ref().map(kiwi_name))
+                    .unwrap_or_default();
+                return invalid(format!("Unsupported variable value {written}"));
+            }
         })
     }
 
     /// A formula, or a color composed from a color and an opacity (`expressionValue`).
     fn expression(&self, data: &VariableData, depth: usize) -> Read<Value> {
-        let function = function_name(data);
-        if function.as_deref() == Some("COMPOSE_COLOR") {
+        let function = function_of(data);
+        if function == Some(&ExpressionFunction::ComposeColor) {
             return self.color_expression(data);
         }
-        let Some(operator) = function.as_deref().and_then(operator) else {
+        let Some(operator) = function.and_then(operator) else {
             return match function {
                 None => invalid("Missing variable expression function"),
-                Some(name) => unsupported(format!("Unsupported variable expression {name}")),
+                Some(function) => unsupported(format!(
+                    "Unsupported variable expression {}",
+                    kiwi_name(function)
+                )),
             };
         };
         let arguments = data
@@ -329,7 +320,7 @@ impl Library {
                     .value
                     .as_ref()
                     .and_then(|value| value.alias.as_deref());
-                if data_type(argument) == "ALIAS" && self.alias(alias).is_none() {
+                if data_type(argument) == DataType::Alias && self.alias(alias).is_none() {
                     return unsupported("A formula uses a variable this document lacks");
                 }
                 operand(self.value(argument, depth + 1)?)
@@ -363,12 +354,8 @@ impl Library {
             return unsupported("Unsupported variable expression COMPOSE_COLOR");
         };
         // Only literal or alias operands are supported; other functions must not be flattened.
-        let nested = |argument: &VariableData| {
-            argument
-                .data_type
-                .as_ref()
-                .is_some_and(|ty| name_of(ty) == "EXPRESSION")
-        };
+        let nested =
+            |argument: &VariableData| argument.data_type == Some(VariableDataType::Expression);
         if nested(color) || nested(opacity) {
             return unsupported("Unsupported nested color expression");
         }
@@ -426,7 +413,7 @@ impl Library {
             .flatten()
         {
             if let Some(guid) = &item.guid_key {
-                modes.push(guid_id(guid));
+                modes.push(id_of(guid));
             }
             nested.extend(item.value.as_deref());
         }
@@ -523,12 +510,12 @@ impl Reader<'_> {
             self.refuse(resource, "missing collection identity or modes");
             return None;
         };
-        let Some(default_mode_id) = first.id.as_ref().map(guid_id) else {
+        let Some(default_mode_id) = first.id.as_ref().map(id_of) else {
             self.refuse(resource, "a mode without an id");
             return None;
         };
         Some(Collection {
-            id: guid_id(guid),
+            id: id_of(guid),
             name: resource
                 .name()
                 .cloned()
@@ -536,7 +523,7 @@ impl Reader<'_> {
             modes: modes
                 .iter()
                 .map(|mode| Mode {
-                    id: mode.id.as_ref().map(guid_id).unwrap_or_default(),
+                    id: mode.id.as_ref().map(id_of).unwrap_or_default(),
                     name: mode.name.clone().unwrap_or_default(),
                 })
                 .collect(),
@@ -550,7 +537,7 @@ impl Reader<'_> {
         resource: &NodeChange,
         collections: &HashMap<Id, Collection>,
     ) -> Option<Variable> {
-        let id = resource.guid().map(guid_id).unwrap_or_default();
+        let id = resource.guid().map(id_of).unwrap_or_default();
         let Some(ty) = variable_type(resource) else {
             self.diagnostics
                 .push(Diagnostic::UnsupportedType { record: id });
@@ -561,7 +548,7 @@ impl Reader<'_> {
             Some(set) => self
                 .resolver
                 .resolve(set.guid.as_ref(), set.asset_ref.as_deref()),
-            None => resource.parent_index().map(|parent| guid_id(&parent.guid)),
+            None => resource.parent_index().map(|parent| id_of(&parent.guid)),
         };
         let collection = collection_id.as_ref().and_then(|id| collections.get(id));
         let (Some(_), Some(collection)) = (resource.guid(), collection) else {
@@ -599,10 +586,10 @@ impl Reader<'_> {
             .and_then(|values| values.entries.as_ref())
             .filter(|entries| !entries.is_empty())
             .ok_or("Missing mode values")?;
-        let record = resource.guid().map(guid_id).unwrap_or_default();
+        let record = resource.guid().map(id_of).unwrap_or_default();
         let mut values: Vec<(Id, Value)> = Vec::new();
         for entry in entries {
-            let mode = entry.mode_id.as_ref().map(guid_id).ok_or("Missing mode")?;
+            let mode = entry.mode_id.as_ref().map(id_of).ok_or("Missing mode")?;
             if !collection.modes.iter().any(|known| known.id == mode) {
                 return Err("Unknown mode".to_owned());
             }
@@ -630,7 +617,7 @@ impl Reader<'_> {
                         reason,
                     });
                     Value::Unsupported {
-                        function: function_name(data).unwrap_or_default(),
+                        function: function_of(data).map(kiwi_name).unwrap_or_default(),
                         references,
                         modes,
                     }
@@ -651,7 +638,7 @@ impl Reader<'_> {
 
     fn refuse(&mut self, resource: &NodeChange, reason: &str) {
         self.diagnostics.push(Diagnostic::Unsupported {
-            record: resource.guid().map(guid_id).unwrap_or_default(),
+            record: resource.guid().map(id_of).unwrap_or_default(),
             reason: reason.to_owned(),
         });
     }
