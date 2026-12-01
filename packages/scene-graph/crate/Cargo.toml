@@ -1,12 +1,15 @@
 [package]
 name = "open-pencil-scene-graph"
 version = "0.1.0"
-description = "OpenPencil's scene graph semantics over .fig documents: variables, their modes, aliases, and formulas."
+description = "OpenPencil's scene graph semantics over .fig documents: variables, their modes, aliases, and formulas, and the values layers bind."
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-publish.workspace = true
+readme = "README.md"
+keywords = ["figma", "fig", "variables", "design"]
+categories = ["parser-implementations", "graphics"]
+publish = ["crates-io"]
 
 [features]
 # The raw exports a WebAssembly host calls (`alloc`, `read_variables`, `result`), which
@@ -15,7 +18,7 @@ publish.workspace = true
 exports = []
 
 [dependencies]
-open-pencil-fig = { version = "0.1.0", path = "../../fig/crate" }
+open-pencil-fig = { version = "0.2.0", path = "../../fig/crate" }
 serde = { version = "1", features = ["derive"] }
 # Reads the names the fig crate's model gives its enum members, as the file writes them.
 serde_json = "1"
