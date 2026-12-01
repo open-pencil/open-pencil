@@ -4,6 +4,7 @@ import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { animatedLayersAt } from '@open-pencil/scene-graph/motion'
+import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
@@ -50,18 +51,19 @@ const { id } = graph.createNode('RECTANGLE', page.id, {
   }
 })
 
-/** The colour at the square's middle as a playing timeline draws it `time` seconds in. */
-function colorAt(time: number): number[] {
+/** The colour at a pixel as a playing timeline under `rootId` draws it `time` seconds in. */
+function pixelAt(scene: SceneGraph, rootId: string, time: number, point: Vector): number[] {
+  const pageId = expectDefined(scene.getPages()[0], 'page').id
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.WHITE)
-  renderer.renderSceneToCanvas(canvas, graph, page.id, {
+  renderer.renderSceneToCanvas(canvas, scene, pageId, {
     playing: true,
-    motion: animatedLayersAt(graph, id, time)
+    motion: animatedLayersAt(scene, rootId, time)
   })
   renderer.surface.flush()
   const image = renderer.surface.makeImageSnapshot()
   try {
-    const pixel = image.readPixels(20, 20, {
+    const pixel = image.readPixels(point.x, point.y, {
       width: 1,
       height: 1,
       colorType: ck.ColorType.RGBA_8888,
@@ -73,6 +75,45 @@ function colorAt(time: number): number[] {
     image.delete()
   }
 }
+
+/** The colour at the square's middle as a playing timeline draws it `time` seconds in. */
+const colorAt = (time: number) => pixelAt(graph, id, time, { x: 20, y: 20 })
+
+const RED = [
+  { type: 'SOLID' as const, color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
+]
+const linear = easingPreset('LINEAR')
+const float = (time: number, value: number) => ({
+  time,
+  value: { type: 'FLOAT' as const, value },
+  easing: linear
+})
+
+test('a layer a mask covers is drawn where its timeline moves it, past where it is stored', () => {
+  const scene = new SceneGraph()
+  const pageId = expectDefined(scene.getPages()[0], 'page').id
+  const group = scene.createNode('FRAME', pageId, { x: 0, y: 0, width: 64, height: 64, fills: [] })
+  scene.createNode('RECTANGLE', group.id, {
+    x: 0,
+    y: 0,
+    width: 48,
+    height: 48,
+    fills: RED,
+    isMask: true
+  })
+  // Stored at x 0–16, the masked square moves to x 24–40, still inside the mask.
+  scene.createNode('RECTANGLE', group.id, {
+    x: 0,
+    y: 0,
+    width: 16,
+    height: 16,
+    fills: RED,
+    keyframeTracks: {
+      'motion/translationX': { operation: 'SET', keyframes: [float(0, 24), float(1, 24)] }
+    }
+  })
+  expect(pixelAt(scene, group.id, 0, { x: 32, y: 8 })).toEqual([255, 0, 0])
+})
 
 test('a layer a timeline animates is drawn as each moment has it, not as it was recorded', () => {
   expect(colorAt(0)).toEqual([0, 0, 0])

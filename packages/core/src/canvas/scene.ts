@@ -21,6 +21,7 @@ import {
   applyLayerMotion,
   heldBackByMotion,
   layerMotionOffset,
+  layerMotionMatrix,
   turnsOrScales
 } from './layer-motion'
 import { drawLayoutGrids } from './layout-grids'
@@ -80,6 +81,30 @@ function childFrame(
   if (frame) return Matrix.multiply(frame, getNodeLocalMatrix(projected))
   if (!hasNodeTransform(projected)) return null
   return Matrix.multiply(Matrix.translated(parentAbsX, parentAbsY), getNodeLocalMatrix(projected))
+}
+
+/**
+ * The frame a layer's children are placed in as a presentation or a playing timeline draws them:
+ * moved, turned and scaled with the layer, so they are culled where they land. A layer that is only
+ * moved and has no transform of its own or above it keeps the cheaper `absX`/`absY` placement.
+ */
+function animatedChildFrame(
+  frame: Mat3 | null,
+  node: SceneNode,
+  parentAbsX: number,
+  parentAbsY: number,
+  overlays: RenderOverlays
+): Mat3 | null {
+  const motion = layerMotionMatrix(node, overlays)
+  const projected = projectedNode(node, overlays.rotationPreview)
+  if (!motion || (!frame && !hasNodeTransform(projected) && !turnsOrScales(node, overlays)))
+    return childFrame(frame, node, parentAbsX, parentAbsY, overlays.rotationPreview)
+  return Matrix.multiply(
+    frame ?? Matrix.translated(parentAbsX, parentAbsY),
+    Matrix.translated(projected.x, projected.y),
+    motion,
+    getNodeLocalMatrix(projected, { x: 0, y: 0 })
+  )
 }
 
 /** The node's world matrix from its frame, or from its absolute position when it has none. */
@@ -195,7 +220,7 @@ function renderMaskNodeContent(
     overlays,
     absX + node.x,
     absY + node.y,
-    childFrame(frame, node, absX, absY, overlays.rotationPreview)
+    animatedChildFrame(frame, node, absX, absY, overlays)
   )
   if (layered) canvas.restore()
   canvas.restore()
@@ -234,12 +259,15 @@ function renderChildIds(
           frame
         )
     },
-    (childId) => {
-      const child = graph.getNode(childId)
-      return child
-        ? subtreeVisualRectInParent(r.renderedBounds, graph, child, overlays.rotationPreview)
-        : null
-    }
+    // A playing timeline may move the mask or what it masks past their stored bounds.
+    overlays.motion?.size || overlays.layerMotion?.size
+      ? undefined
+      : (childId) => {
+          const child = graph.getNode(childId)
+          return child
+            ? subtreeVisualRectInParent(r.renderedBounds, graph, child, overlays.rotationPreview)
+            : null
+        }
   )
 }
 
@@ -437,7 +465,7 @@ export function renderNode(
               overlays,
               absX,
               absY,
-              childFrame(frame, node, parentAbsX, parentAbsY, overlays.rotationPreview)
+              animatedChildFrame(frame, node, parentAbsX, parentAbsY, overlays)
             )
           } finally {
             endTexture(canvas, textureSaves)

@@ -57,6 +57,18 @@ export function layerMotionOffset(node: SceneNode, overlays: RenderOverlays): Ve
   }
 }
 
+/**
+ * Where a presentation or a playing timeline moves, turns and scales a layer, as a matrix in its
+ * parent's space placed at the layer's corner: null while nothing moves it.
+ */
+export function layerMotionMatrix(node: SceneNode, overlays: RenderOverlays): Mat3 | null {
+  const motion = overlays.layerMotion?.get(node.id)
+  const transform = overlays.motion?.get(node.id)?.transform
+  if (!motion && !transform) return null
+  const moved = Matrix.translated(motion?.x ?? 0, motion?.y ?? 0)
+  return transform ? Matrix.multiply(moved, motionMatrix(node, transform)) : moved
+}
+
 /** Whether a playing timeline turns or scales a layer, so it may draw past its own box. */
 export function turnsOrScales(node: SceneNode, overlays: RenderOverlays): boolean {
   const transform = overlays.motion?.get(node.id)?.transform
