@@ -1,35 +1,16 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { childrenOf, floatOf, parametersOf, recordKey } from '#core-tests/helpers/fig/motion'
+
 import { buildFigmaClipboardHTML, importClipboardNodes } from '@open-pencil/core/clipboard'
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
-import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
+import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { MotionPreset } from '@open-pencil/scene-graph/motion'
-import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 beforeAll(initCodec)
-
-/** A keyframe record's number. */
-const floatOf = (keyframe: NodeChange) =>
-  (keyframe.keyframeValue as { value?: { floatValue?: number } } | undefined)?.value?.floatValue
-
-interface TrackParameter {
-  type: string
-  value?: {
-    animationPreset?: { animationPresetId?: { guid: GUID }; keyframeTrackId?: { guid: GUID } }
-  }
-}
-
-/** The tracks a field's `KEYFRAME` expression names. */
-function parametersOf(data: unknown): TrackParameter[] | undefined {
-  const argument = (
-    data as { value?: { expressionValue?: { expressionArguments?: { value?: unknown }[] } } }
-  ).value?.expressionValue?.expressionArguments?.[1]
-  return (argument?.value as { keyframeTrackParameterValue?: { parameters?: TrackParameter[] } })
-    ?.keyframeTrackParameterValue?.parameters
-}
 
 const ROTATE_IN: MotionPreset = {
   kind: 'rotation',
@@ -50,14 +31,6 @@ async function copied(presets: MotionPreset[]) {
   )
 }
 
-const key = (record: NodeChange) => `${record.guid?.sessionID}:${record.guid?.localID}`
-const under = (records: NodeChange[], parent: NodeChange) =>
-  records.filter(
-    (record) =>
-      record.parentIndex &&
-      `${record.parentIndex.guid.sessionID}:${record.parentIndex.guid.localID}` === key(parent)
-  )
-
 // Figma plays a pasted preset from the keyframe tracks below its instance and shows its settings
 // from the definition beside it (live paste, 2026-12-01).
 test('a copied preset brings its instance, its definition, and the tracks Figma plays', async () => {
@@ -69,10 +42,10 @@ test('a copied preset brings its instance, its definition, and the tracks Figma 
   const definitions = nodes.filter((record) => record.type === 'CODE_COMPONENT')
   expect(definitions.map((record) => record.name)).toEqual(['motion.preset_name.rotation'])
   // One track turning the layer from a quarter turn the other way round, in radians, to rest.
-  const [track, ...others] = under(nodes, instance)
+  const [track, ...others] = childrenOf(nodes, instance)
   expect(others).toEqual([])
   expect(track.keyframeOperation).toBe('OFFSET')
-  const keyframes = under(nodes, track).map((keyframe) => [
+  const keyframes = childrenOf(nodes, track).map((keyframe) => [
     Number(keyframe.timelinePosition ?? 0n) / 1e6,
     floatOf(keyframe)
   ])
@@ -178,7 +151,7 @@ test.each([
     const fieldOf = new Map(
       (layer.parameterConsumptionMap?.entries ?? []).flatMap((entry) =>
         (parametersOf(entry.variableData) ?? []).map((parameter) => [
-          `${parameter.value?.animationPreset?.keyframeTrackId?.guid?.sessionID}:${parameter.value?.animationPreset?.keyframeTrackId?.guid?.localID}`,
+          recordKey({ guid: parameter.value?.animationPreset?.keyframeTrackId?.guid }),
           entry.variableField
         ])
       )
@@ -186,9 +159,9 @@ test.each([
     const instance = expectDefined(
       nodes.find((record) => record.type === 'ANIMATION_PRESET_INSTANCE')
     )
-    const tracks = under(nodes, instance).map((track) => {
-      const [from, to] = under(nodes, track).map(floatOf)
-      return [fieldOf.get(key(track)) ?? null, from, to]
+    const tracks = childrenOf(nodes, instance).map((track) => {
+      const [from, to] = childrenOf(nodes, track).map(floatOf)
+      return [fieldOf.get(recordKey(track)) ?? null, from, to]
     })
     expect(tracks).toEqual(
       expected.map(([field, from, to]) => [field, expect.closeTo(from, 5), expect.closeTo(to, 5)])

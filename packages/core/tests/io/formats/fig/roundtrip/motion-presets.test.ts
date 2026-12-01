@@ -1,38 +1,18 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { encodeArchive } from '#core-tests/helpers/fig/archive'
+import { childrenOf, floatOf, parametersOf, recordKey } from '#core-tests/helpers/fig/motion'
 import { recordsOf } from '#core-tests/helpers/fig/patch'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { appliedMotionPresetIds } from '@open-pencil/fig/node-change'
 import { initCodec, type NodeChange } from '@open-pencil/kiwi/fig/codec'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
 beforeAll(initCodec)
-
-/** A keyframe record's number. */
-const floatOf = (keyframe: NodeChange) =>
-  (keyframe.keyframeValue as { value?: { floatValue?: number } } | undefined)?.value?.floatValue
-
-interface TrackParameter {
-  type: string
-  value?: {
-    animationPreset?: { animationPresetId?: { guid: GUID }; keyframeTrackId?: { guid: GUID } }
-  }
-}
-
-/** The tracks a field's `KEYFRAME` expression names. */
-function parametersOf(data: unknown): TrackParameter[] | undefined {
-  const argument = (
-    data as { value?: { expressionValue?: { expressionArguments?: { value?: unknown }[] } } }
-  ).value?.expressionValue?.expressionArguments?.[1]
-  return (argument?.value as { keyframeTrackParameterValue?: { parameters?: TrackParameter[] } })
-    ?.keyframeTrackParameterValue?.parameters
-}
 
 const INTERNAL = guid(2, 20000001)
 const ASSET = { key: 'motion-preset-position', version: '66:64' }
@@ -153,13 +133,6 @@ async function opened(): Promise<SceneGraph> {
 /** Figma's hosted position preset, which a preset written from the scene graph names. */
 const POSITION = { key: 'fe27a855e62104e12173fc35fd4e58aed5ad4bb7', version: '66:64' }
 
-const id = (record: NodeChange) => `${record.guid?.sessionID}:${record.guid?.localID}`
-const childrenOf = (records: NodeChange[], parent: NodeChange) =>
-  records.filter(
-    (record) =>
-      record.parentIndex && id({ guid: record.parentIndex.guid } as NodeChange) === id(parent)
-  )
-
 /**
  * The saved layer's preset as Figma plays it: an instance with its start, backed by the position
  * preset's definition, and the keyframe tracks below it that move the layer in from the left.
@@ -200,12 +173,12 @@ async function expectPresetKept(saved: Uint8Array) {
   const bound = (layer.parameterConsumptionMap?.entries ?? []).map((entry) => [
     entry.variableField,
     parametersOf(entry.variableData)?.map((parameter) =>
-      id({ guid: parameter.value?.animationPreset?.keyframeTrackId?.guid } as NodeChange)
+      recordKey({ guid: parameter.value?.animationPreset?.keyframeTrackId?.guid })
     )
   ])
   expect(bound).toEqual([
-    ['MOTION_TRANSLATION_X', [id(tracks[0])]],
-    ['MOTION_TRANSLATION_Y', [id(tracks[1])]]
+    ['MOTION_TRANSLATION_X', [recordKey(tracks[0])]],
+    ['MOTION_TRANSLATION_Y', [recordKey(tracks[1])]]
   ])
   // Each animates the layer's resting value itself, with no expression left from the file.
   for (const entry of layer.parameterConsumptionMap?.entries ?? [])
