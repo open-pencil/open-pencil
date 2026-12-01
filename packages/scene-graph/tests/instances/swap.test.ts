@@ -276,6 +276,33 @@ describe('nested copies of a swapped instance', () => {
   })
 })
 
+describe('a nested copy swapped inside an outer instance', () => {
+  test('keeps the text its outer component gave it, as Figma keeps a template’s override', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const set = graph.createNode('COMPONENT_SET', pageId, { name: 'Tab' })
+    const variant = (name: string, y: number) => {
+      const node = graph.createNode('COMPONENT', set.id, { name, y })
+      graph.createNode('TEXT', node.id, { name: 'Label', text: 'Tab' })
+      return node
+    }
+    const off = variant('Selected=Off', 0)
+    const on = variant('Selected=On', 40)
+    const tabs = graph.createNode('COMPONENT', pageId, { name: 'Tabs', x: 300 })
+    const trigger = must(graph.createInstance(off.id, tabs.id))
+    const label = must(graph.getChildren(trigger.id)[0])
+    graph.updateNode(label.id, { text: 'Password' })
+    recordInstanceOverride(graph, label.id, ['text'])
+    const outer = must(graph.createInstance(tabs.id, pageId, { x: 600 }))
+    const copy = must(graph.getChildren(outer.id)[0])
+
+    graph.swapInstanceComponent(copy.id, on.id, { keepName: true })
+
+    expect(instanceMainComponent(graph, copy)?.id).toBe(on.id)
+    expect(graph.getChildren(copy.id)[0]?.text).toBe('Password')
+  })
+})
+
 describe('a matched copy', () => {
   test('points the source link an imported copy carries at its new layer', () => {
     const { graph, instance, onVariant, child } = swappable(rectangles('Bg'), rectangles('Bg'))

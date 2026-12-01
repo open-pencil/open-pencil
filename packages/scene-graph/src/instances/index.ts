@@ -174,6 +174,22 @@ function recordNestedSwap(graph: SceneGraph, instance: SceneNode, componentId: s
   graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
 }
 
+/**
+ * A copy nested in an outer instance shows what the component it sits in set on its layers, such
+ * as a tab's label, through the layer it copies. Records those fields as the copy's own overrides
+ * before a swap relinks it to another component, so they stay, as Figma keeps a template's
+ * overrides across a nested swap.
+ */
+function adoptTemplateOverrides(graph: SceneGraph, copy: SceneNode): void {
+  const template = copy.componentId ? graph.getNode(copy.componentId) : undefined
+  if (template?.type !== 'INSTANCE') return
+  for (const { node } of graph.flattenTree(copy.id)) {
+    if (node.id === copy.id || !node.componentId) continue
+    const fields = template.instanceOverrides.descendants.get(node.componentId)
+    if (fields?.size) recordInstanceOverride(graph, node.id, fields.keys())
+  }
+}
+
 export interface SwapInstanceOptions {
   /**
    * Keep the instance's name even when it is its old component's. A swap otherwise renames such
@@ -208,6 +224,7 @@ export function swapInstanceComponent(
   if (instance.parentId && !canCreateInstance(graph, componentId, instance.parentId)) return
 
   const previousComponent = namedAfter(graph, instance, component)
+  adoptTemplateOverrides(graph, instance)
   recordNestedSwap(graph, instance, componentId)
   const source = sourceInTargetCoordinates(component, instance.componentScale)
   const own = ownSyncedProps(graph, instance, source)
