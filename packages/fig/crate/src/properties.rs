@@ -361,7 +361,7 @@ impl<'a> Properties<'a> {
     /// would otherwise nest a preparation per layer.
     fn style(&self, reference: &StyleId) -> Option<Rc<NodeChange>> {
         let record = match &reference.guid {
-            Some(guid) => self.index.find(guid_of(guid))?,
+            Some(guid) => self.index.find_guid(guid)?,
             None => self.assets.style(reference.asset_ref.as_deref()?)?,
         };
         if !self.index.records[record]
@@ -389,7 +389,7 @@ impl<'a> Properties<'a> {
                     .and_then(|typed| typed.value.as_ref())
                     .and_then(|value| value.slot_content_id_value.as_ref())
                     .and_then(|slot| slot.guid.as_ref())
-                    .map(guid_of)
+                    .map(GUID::packed)
                     .filter(|&guid| guid != NO_GUID);
                 content.is_none_or(|guid| self.index.find(guid).is_some())
             }));
@@ -483,20 +483,8 @@ impl<'a> Properties<'a> {
         if guid != NO_GUID
             && let Some(data) = props.symbol_data_mut()
         {
-            data.symbol_id = Some(guid_value(guid));
+            data.symbol_id = Some(GUID::unpacked(guid));
         }
         Ok(props)
-    }
-}
-
-/// A `GUID` as one number, its session in the high half.
-fn guid_of(guid: &GUID) -> u64 {
-    u64::from(guid.session_id) << 32 | u64::from(guid.local_id)
-}
-
-fn guid_value(guid: u64) -> GUID {
-    GUID {
-        session_id: (guid >> 32) as u32,
-        local_id: guid as u32,
     }
 }
