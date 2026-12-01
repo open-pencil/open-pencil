@@ -99,11 +99,10 @@ function isSharedImage(graph: SceneGraph, node: SceneNode, image: string): boole
 }
 
 /**
- * Moves the mesh that shows `image` on `node` to an image of its own, so drawing its frame leaves
- * other layers' frames as they are. Returns the new image.
+ * Moves `mesh` on `node` to `image`, an image of its own whose frame is already stored, so its
+ * new frame leaves other layers' frames as they are.
  */
-function separateImage(graph: SceneGraph, node: SceneNode, mesh: MeshPaint): string {
-  const image = randomHex(20)
+function separateImage(graph: SceneGraph, node: SceneNode, mesh: MeshPaint, image: string): void {
   const rename = <T extends { imageHash?: string }>(paint: T): T =>
     paint.imageHash === mesh.image ? { ...paint, imageHash: image } : paint
   const fills = node.fills.map(rename)
@@ -113,7 +112,6 @@ function separateImage(graph: SceneGraph, node: SceneNode, mesh: MeshPaint): str
     strokes,
     pluginData: withMeshPaints(node, [...fills, ...strokes], [{ image, mesh: mesh.mesh }])
   })
-  return image
 }
 
 /**
@@ -128,15 +126,16 @@ export function drawNodeMeshFrames(ck: CanvasKit, graph: SceneGraph, nodeId: str
   for (const stale of shownMeshes(start)) {
     const node = graph.getNode(nodeId)
     if (!node || isMeshFrameStored(graph, node, stale)) continue
-    const image = isSharedImage(graph, node, stale.image)
-      ? separateImage(graph, node, stale)
-      : stale.image
     const size = { width: node.width, height: node.height }
+    // Drawn first, so a frame that fails to draw leaves the paint on the frame it has.
     const bytes = drawMeshFrame(ck, stale.mesh, stillFramePixels(size))
     if (!bytes) continue
+    const shared = isSharedImage(graph, node, stale.image)
+    const image = shared ? randomHex(20) : stale.image
     const key = stillContentKey(stale.mesh)
     graph.images.set(image, bytes)
     drawnFramesOf(graph).set(image, key)
+    if (shared) separateImage(graph, node, stale, image)
     const now = graph.getNode(nodeId)
     if (!now) continue
     graph.updateNode(nodeId, {
