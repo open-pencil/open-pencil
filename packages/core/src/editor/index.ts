@@ -29,8 +29,11 @@ export {
   editedShader,
   hasShaderHandles,
   SHADER_HANDLE,
+  shaderHandleAgain,
   shaderHandleAt,
   shaderHandleLayout,
+  shaderHandleProp,
+  shaderHandles,
   withShaderHandleAt,
   type PlacedShaderHandle,
   type ShaderHandle

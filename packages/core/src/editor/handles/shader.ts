@@ -230,6 +230,45 @@ export function shaderHandleLayout(
   })
 }
 
+/** The prop of the edited component that dragging `handle` writes. */
+export function shaderHandleProp(handle: ShaderHandle): string {
+  return handle.kind === 'point' ? handle.prop : handle.binding.prop
+}
+
+/** What tells `handle` from the component's other handles: its kind, prop, item, and axis. */
+function handleIdentity(handle: ShaderHandle): string {
+  return JSON.stringify([
+    handle.kind,
+    shaderHandleProp(handle),
+    handle.kind === 'point' ? handle.item : undefined,
+    handle.kind === 'size' ? handle.axis : undefined
+  ])
+}
+
+/** How many items of `prop`'s list `handles` place. */
+function listItems(handles: readonly ShaderHandle[], prop: string): number {
+  return handles.filter(
+    (item) => item.kind === 'point' && item.prop === prop && item.item !== undefined
+  ).length
+}
+
+/**
+ * `handle`, pressed while the component had `pressed`, among `handles` read from it again, with
+ * the centre it turns or sizes around now: null once it is gone, or once its list holds a different
+ * number of items, when the index it was pressed at may name another item.
+ */
+export function shaderHandleAgain(
+  pressed: readonly ShaderHandle[],
+  handle: ShaderHandle,
+  handles: readonly ShaderHandle[]
+): ShaderHandle | null {
+  if (handle.kind === 'point' && handle.item !== undefined) {
+    if (listItems(pressed, handle.prop) !== listItems(handles, handle.prop)) return null
+  }
+  const identity = handleIdentity(handle)
+  return handles.find((item) => handleIdentity(item) === identity) ?? null
+}
+
 /** The handle under a screen point, the last drawn first where they overlap. */
 export function shaderHandleAt(
   layout: readonly PlacedShaderHandle[],
