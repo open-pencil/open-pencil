@@ -183,4 +183,27 @@ describe('library revisions publish styles and variables', () => {
     expect(assetsByType(restored)).toEqual(assetsByType(revision))
     await expect(validateLibraryRevision(restored)).resolves.toBeUndefined()
   })
+
+  test('validate once stored when drawing the thumbnails lays the components out again', async () => {
+    const { graph } = designSystem()
+    // A headless renderer lays out what a parsed file only estimated, moving layers it draws.
+    const revision = await createLibraryRevision({
+      libraryId: 'ds',
+      name: 'DS',
+      graph,
+      renderThumbnail: async (drawn, _pageId, nodeId) => {
+        const node = drawn.getNode(nodeId)
+        if (node) drawn.updateNode(node.id, { width: node.width + 7 })
+        return null
+      }
+    })
+
+    const stored = v.parse(
+      v.pipe(v.string(), v.parseJson(), storedLibraryRevisionSchema),
+      JSON.stringify(encodeStoredLibraryRevision(revision))
+    )
+    await expect(
+      validateLibraryRevision(deserializeLibraryRevision(stored))
+    ).resolves.toBeUndefined()
+  })
 })
