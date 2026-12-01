@@ -395,54 +395,27 @@ test('dragging a straight segment bends it at a new point', async () => {
 
 // Undo mid-drag takes back the drag so far; the moves and release after it change nothing.
 test('undo during a point drag in vector edit mode ends the drag', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const zero = { x: 0, y: 0 }
-    const vector = store.graph.createNode('VECTOR', store.state.currentPageId, {
-      name: 'Line',
-      x: 100,
-      y: 100,
-      width: 100,
-      height: 1,
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 0 },
-          { x: 100, y: 0 }
-        ],
-        segments: [{ start: 0, end: 1, tangentStart: zero, tangentEnd: zero }],
-        regions: []
-      }
-    })
-    store.enterNodeEditMode(vector.id)
-  })
+  const scene = vectorEditDriver(() => editor.page)
+  const { line } = await scene.buildLine()
+  await scene.open(line)
   await editor.canvas.waitForRender()
-  const read = () =>
-    editor.page.evaluate(() => {
-      const store = window.openPencil?.getStore?.()
-      const vertices = store?.getNodeEditState()?.vertices
-      return {
-        vertices: vertices?.map(({ x, y }) => ({ x: Math.round(x), y: Math.round(y) })),
-        redo: store?.undo.canRedo
-      }
-    })
 
   const box = await editor.canvas.canvas.boundingBox()
   if (!box) throw new Error('Canvas bounds unavailable')
   await editor.page.mouse.move(box.x + 200, box.y + 100)
   await editor.page.mouse.down()
   await editor.page.mouse.move(box.x + 200, box.y + 140, { steps: 6 })
-  expect((await read()).vertices?.[1]).toEqual({ x: 200, y: 140 })
+  expect((await scene.pathState()).points[1]).toEqual({ x: 200, y: 140 })
   await editor.page.keyboard.press('ControlOrMeta+z')
   await editor.page.mouse.move(box.x + 240, box.y + 180, { steps: 6 })
   await editor.page.mouse.up()
 
-  expect(await read()).toEqual({
-    vertices: [
+  expect(await scene.pathState()).toEqual({
+    points: [
       { x: 100, y: 100 },
       { x: 200, y: 100 }
     ],
-    redo: true
+    canRedo: true
   })
   editor.canvas.assertNoErrors()
 })
