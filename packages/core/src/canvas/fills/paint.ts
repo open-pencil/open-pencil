@@ -16,6 +16,7 @@ import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawOutline, makeShapeWithTextFillCut, withNodeOutline } from '#core/canvas/shapes'
 
 import { makeDiamondGradient } from './gradients/diamond'
+import { markShaded } from './shaded'
 
 export function paintFills(
   r: SkiaRenderer,
@@ -71,12 +72,6 @@ export function clearStrokeShader(r: SkiaRenderer): void {
   r.strokePaintShaded = false
 }
 
-/** Records that `paint`, when it is a shared one, now carries a shader. */
-function markShaded(r: SkiaRenderer, paint: Paint): void {
-  if (paint === r.fillPaint) r.fillPaintShaded = true
-  else if (paint === r.strokePaint) r.strokePaintShaded = true
-}
-
 export function drawNodeFill(r: SkiaRenderer, canvas: Canvas, node: SceneNode, fill?: Fill): void {
   if (node.type === 'TEXT') r.renderText(canvas, node, fill)
   else if (node.type !== 'LINE') {
@@ -101,6 +96,15 @@ function drawSourceFills(r: SkiaRenderer, canvas: Canvas, source: SceneNode, gra
   if (source.type === 'TEXT') {
     r.drawTextOwnPaints(canvas, source, graph)
   }
+}
+
+export function applyPatternStroke(
+  r: SkiaRenderer,
+  stroke: Fill,
+  node: SceneNode,
+  graph: SceneGraph
+): boolean {
+  return applyPatternFill(r, stroke, node, graph, drawSourceFills, [r.strokePaint, r.fillPaint])
 }
 
 export function applyFill(
