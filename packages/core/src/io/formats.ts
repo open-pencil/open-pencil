@@ -1,3 +1,4 @@
+import { findKey } from 'es-toolkit'
 import { filename } from 'pathe/utils'
 
 import { sceneNodeToJSX, selectionToJSX } from '@open-pencil/design-jsx'
@@ -72,6 +73,12 @@ export const DOCUMENT_EXTENSIONS = {
   board: 'jam',
   slides: 'deck'
 } as const satisfies Record<DocumentKind, string>
+
+/** The kind of document a file of this name holds by its extension: `.deck` slides, `.jam` a board, `.fig` a design. */
+export function documentKindOfFile(name: string): DocumentKind | undefined {
+  const extension = lowerExt(name)
+  return findKey(DOCUMENT_EXTENSIONS, (candidate) => candidate === extension)
+}
 
 export const figFormat: IOFormatAdapter<'fig'> = {
   id: 'fig',

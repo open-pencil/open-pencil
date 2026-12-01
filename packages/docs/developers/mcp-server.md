@@ -169,12 +169,12 @@ Endpoints are available over both active transports:
 ## Workflow
 
 1. **Discover targets** — call `list_documents` first when more than one document or page may be open. It returns stable `document_id` and page IDs.
-2. **Open** — `open_document` to load an existing `.fig`, or `create_document` for a blank canvas. `list_recent_documents` lists recently opened files inside the MCP root to reopen. These return target metadata for the opened or created document.
+2. **Open** — `open_document` to load an existing `.fig`, or `create_document` for a blank design, or a board or slide deck with `kind: "board"` or `"slides"`. `list_recent_documents` lists recently opened files inside the MCP root to reopen. These return target metadata for the opened or created document.
 3. **Read** — `get_page_tree`, `find_nodes`, `get_node`, `list_pages`
 4. **Create** — `create_shape`, `render` (JSX)
 5. **Modify** — `set_fill`, `set_stroke`, `set_layout`, `update_node`, `set_effects`
 6. **Structure** — `reparent_node`, `group_nodes`, `clone_nodes`, `delete_nodes`
-7. **Save** — `save_document` to write back to `.fig`
+7. **Save** — `save_document` to write back to `.fig` for a design, `.jam` for a board, or `.deck` for slides
 8. **Close** — `close_document` to close an open document tab. With unsaved changes it fails unless `unsaved` is `"save"` or `"discard"`; it never prompts in the app.
 
 `undo` and `redo` step back through the agent's own changes, and `activate_document` brings a tab to the front when the user should see it.
@@ -201,10 +201,10 @@ OpenPencil currently registers 100+ shared design tools, plus MCP-only document 
 
 | Tool                    | Description                                                                                          |
 | ----------------------- | ---------------------------------------------------------------------------------------------------- |
-| `open_document`         | Open a `.fig` file for editing                                                                       |
+| `open_document`         | Open a `.fig`, `.jam`, `.deck`, or `.pen` file for editing                                           |
 | `close_document`        | Close an open document tab; `unsaved: "save"` or `"discard"` decides what happens to unsaved changes |
-| `save_document`         | Save the current document to a `.fig` file                                                           |
-| `create_document`       | Create a new empty document                                                                          |
+| `save_document`         | Save the current document to its `.fig`, `.jam`, or `.deck` file                                     |
+| `create_document`       | Create a new empty design, board, or slide deck: `kind`, or else the kind `path` saves as            |
 | `list_documents`        | List open app documents/tabs and their pages                                                         |
 | `list_recent_documents` | List recently opened files inside the MCP root, newest first, up to the app's recent files limit     |
 | `activate_document`     | Bring a document tab to the front, optionally on a given page                                        |
@@ -316,11 +316,11 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 
 ### Viewport
 
-| Tool           | Description                                                                  |
-| -------------- | ---------------------------------------------------------------------------- |
-| `get_viewport` | Get current viewport position and zoom level                                 |
-| `set_viewport` | Set viewport position and zoom                                               |
-| `zoom_to_fit`  | Scroll and zoom the view to fit layers on the current page, up to 100%       |
+| Tool           | Description                                                            |
+| -------------- | ---------------------------------------------------------------------- |
+| `get_viewport` | Get current viewport position and zoom level                           |
+| `set_viewport` | Set viewport position and zoom                                         |
+| `zoom_to_fit`  | Scroll and zoom the view to fit layers on the current page, up to 100% |
 
 ### Variables
 
@@ -377,13 +377,13 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 
 These are listed while a deck is open: `list_documents` reports each document's kind, and the tool list changes when a deck opens or closes.
 
-| Tool             | Description                                                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Tool             | Description                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `get_deck`       | Outline the deck on the current page: sections, slides with numbers, notes, text, transitions, and animated layers |
-| `create_slides`  | Add empty slides after a slide or at the end, optionally as a new section                                           |
-| `move_slides`    | Move slides after another, to the start, or into a section of their own                                             |
-| `set_slides`     | Set speaker notes, skipping, and the transition, whose duration and easing may follow variables                     |
-| `set_animations` | Animate layers as steps of their slide's build, or stop animating them                                              |
+| `create_slides`  | Add empty slides after a slide or at the end, optionally as a new section                                          |
+| `move_slides`    | Move slides after another, to the start, or into a section of their own                                            |
+| `set_slides`     | Set speaker notes, skipping, and the transition, whose duration and easing may follow variables                    |
+| `set_animations` | Animate layers as steps of their slide's build, or stop animating them                                             |
 
 ### Navigation
 

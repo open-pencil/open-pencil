@@ -66,7 +66,8 @@ export interface NodeChangeObserver {
 export type ColorProfile = 'srgb' | 'display-p3'
 
 /** What a document is for, as Figma keeps design files, FigJam boards and Slides decks apart. */
-export type DocumentKind = 'design' | 'board' | 'slides'
+export const DOCUMENT_KINDS = ['design', 'board', 'slides'] as const
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number]
 
 export interface FigmaSourcePayload {
   rawSize: Vector | null

@@ -57,7 +57,8 @@ export function createToolDescriptors(filesystemEnabled: boolean): ToolDescripto
       ? [
           {
             name: 'open_document',
-            description: 'Open a .fig or .pen file from inside the configured MCP root.',
+            description:
+              'Open a .fig, .jam, .deck, or .pen file from inside the configured MCP root.',
             effect: 'read',
             availability: 'filesystem',
             capabilities: ['filesystem:read', 'document:read'],
@@ -75,7 +76,7 @@ export function createToolDescriptors(filesystemEnabled: boolean): ToolDescripto
           {
             name: 'create_document',
             description:
-              'Create a new empty document with an optional save path inside the configured MCP root.',
+              'Create a new empty design, board, or slide deck, and save it to path when given, inside the configured MCP root. A .jam path makes a board and a .deck path a slide deck.',
             effect: 'write',
             availability: 'filesystem',
             capabilities: ['document:write', 'filesystem:write'],
