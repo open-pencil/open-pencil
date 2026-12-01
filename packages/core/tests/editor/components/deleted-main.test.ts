@@ -86,6 +86,15 @@ test('the plugin API keeps a used main component when it is removed', () => {
   expect(figma.getNodeById(instance.id)?.type).toBe('INSTANCE')
 })
 
+test('a kept main component removed again keeps where it was first deleted from', () => {
+  const { graph, page, button } = buttonAndInstance()
+  const figma = new FigmaAPI(graph)
+  figma.getNodeById(button.id)?.remove()
+  figma.getNodeById(button.id)?.remove()
+  expect(pageOf(graph, button.id)).toBe(internalPage(graph))
+  expect(getNodeOrThrow(graph, button.id).deletedFrom).toEqual([page])
+})
+
 /** Connectors from the Button to a layer that stays and to one deleted with it. */
 function connected() {
   const setup = buttonAndInstance()

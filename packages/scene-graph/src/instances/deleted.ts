@@ -8,10 +8,7 @@ import type { SceneNode } from '../types'
  */
 export function usedMainComponents(graph: SceneGraph, rootIds: readonly string[]): SceneNode[] {
   const deleted = new Set<string>()
-  const subtree = (id: string): string[] => [
-    id,
-    ...(graph.getNode(id)?.childIds ?? []).flatMap(subtree)
-  ]
+  const subtree = (id: string): string[] => subtreeIds(graph, id)
   for (const id of rootIds) for (const each of subtree(id)) deleted.add(each)
   const usedOutside = (component: SceneNode): boolean =>
     [...(graph.instanceIndex.get(component.id) ?? [])].some(
@@ -34,7 +31,15 @@ export function usedMainComponents(graph: SceneGraph, rootIds: readonly string[]
     for (const id of subtree(node.id)) deleted.delete(id)
     return true
   }
-  const roots = rootIds.flatMap((id) => graph.getNode(id) ?? [])
+  // A layer inside another one being deleted is reached through it, so it is no root of its own:
+  // scanned again, a variant of a kept set would leave the set.
+  const requested = new Set(rootIds)
+  const roots = rootIds.flatMap((id) => {
+    const node = graph.getNode(id)
+    if (!node?.parentId) return node ? [node] : []
+    const nested = graph.closest(node.parentId, (parent) => requested.has(parent.id))
+    return nested ? [] : [node]
+  })
   // A kept component keeps the instances inside it, which may keep other components in turn.
   let found = true
   while (found) found = roots.reduce((any, root) => keepUnder(root) || any, false)
@@ -44,8 +49,9 @@ export function usedMainComponents(graph: SceneGraph, rootIds: readonly string[]
 /**
  * Readies layers for deletion as Figma deletes a main component: each of `usedMainComponents`
  * moves to the internal page with `deletedFrom` naming the page and layers it sat in. Its
- * instances keep their contents and overrides, and a `.fig` save writes it as Figma does.
- * Returns the layers moved, which the caller must not delete.
+ * instances keep their contents and overrides, and a `.fig` save writes it as Figma does. One
+ * kept already, deleted again, keeps where it was first deleted from. Returns the layers moved
+ * and every layer inside them, which the caller must not delete.
  */
 export function keepUsedMainComponents(
   graph: SceneGraph,
@@ -55,11 +61,15 @@ export function keepUsedMainComponents(
   if (kept.length === 0) return new Set()
   const internal = internalCanvas(graph)
   for (const node of kept) {
-    const deletedFrom = ancestorIds(graph, node)
+    const deletedFrom = node.deletedFrom.length > 0 ? node.deletedFrom : ancestorIds(graph, node)
     graph.reparentNode(node.id, internal.id)
     graph.updateNode(node.id, { deletedFrom })
   }
-  return new Set(kept.map((node) => node.id))
+  return new Set(kept.flatMap((node) => subtreeIds(graph, node.id)))
+}
+
+function subtreeIds(graph: SceneGraph, id: string): string[] {
+  return [id, ...(graph.getNode(id)?.childIds ?? []).flatMap((child) => subtreeIds(graph, child))]
 }
 
 /** The page and layers above a layer, outermost first. */

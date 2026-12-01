@@ -1,4 +1,3 @@
-import { partition } from 'es-toolkit/array'
 import { isEqual } from 'es-toolkit/predicate'
 
 import {
@@ -8,7 +7,6 @@ import {
   type FigUnreadVariable
 } from '@open-pencil/fig'
 import {
-  isUnusedDeletedComponent,
   nameImagesForFigma,
   type FigNodeChangeExportRuntime,
   sceneNodeToKiwi
@@ -54,6 +52,7 @@ import {
 } from '#core/kiwi/fig/session/document-state'
 
 import { narrowToChangedFields, type RecordWriter } from './fields'
+import { addKeptComponents, unusedKeptComponentLayers } from './kept'
 import { addAnimatedSlides, addTransitionSlides } from './slides'
 
 /**
@@ -285,13 +284,14 @@ function planRecords(
   addComponentInstances(graph, records, add)
   addTransitionSlides(graph, changes, add)
   addAnimatedSlides(graph, changes, add)
-  const unused = addKeptComponents(graph, archived, add)
-  const isUnused = (id: string) => graph.closest(id, (node) => unused.has(node.id)) !== undefined
-  for (const id of records) if (isUnused(id)) records.delete(id)
+  const unused = addKeptComponents(graph, (id) => archived.byNode.has(id), add)
   const replaceVariables = changes.changedVariables.size > 0 || changes.collectionsChanged
   if (replaceVariables) addVariableUsers(graph, changes, add)
   const orderKeys = siblingPositions(graph, records)
   stylePositions(graph, records, orderKeys)
+  // Last, as every step above may add a layer inside a component the save leaves out.
+  const isUnused = (id: string) => graph.closest(id, (node) => unused.has(node.id)) !== undefined
+  for (const id of records) if (isUnused(id)) records.delete(id)
   const removed: GUID[] = []
   for (const [guid, nodeId] of archived.byGuid)
     if (!graph.nodes.has(nodeId) || isUnused(nodeId)) removed.push(stringToGuid(guid))
@@ -316,25 +316,13 @@ function editedComponents(
   for (const [sourceId, layerId] of readerCheckpoint(graph)?.componentIds ?? []) {
     if (!graph.nodes.has(layerId)) components.add(sourceId)
   }
+  // A kept main component no loaded instance uses may still have instances on those pages, and
+  // the save leaves it out only once they load and show it has none.
+  for (const layer of unusedKeptComponentLayers(graph)) {
+    const guid = archived.byNode.get(layer.id)
+    if (guid) components.add(guid)
+  }
   return [...components]
-}
-
-/**
- * Main components kept on the internal page for their instances, which no edit records, and that
- * page when the archive lacks it. Returns those no instance uses, which a full save leaves out.
- */
-function addKeptComponents(
-  graph: SceneGraph,
-  archived: ArchiveRecords,
-  add: (id: string) => unknown
-): ReadonlySet<string> {
-  const internal = graph.getPages(true).find((page) => page.internalOnly)
-  if (!internal) return new Set()
-  const kept = graph.getChildren(internal.id).filter((child) => child.deletedFrom.length > 0)
-  const [left, used] = partition(kept, (child) => isUnusedDeletedComponent(graph, child))
-  if (used.length > 0 && !archived.byNode.has(internal.id)) add(internal.id)
-  for (const child of used) add(child.id)
-  return new Set(left.map((child) => child.id))
 }
 
 /**
