@@ -46,6 +46,8 @@ interface LineBand {
 interface TextPiece {
   rects: VisualBounds[]
   box: VisualBounds
+  /** Its number in its grouping, which skips a piece that draws nothing, such as an empty line. */
+  id: number
   /** The first character it draws, which places it in a coarser piece. */
   firstCharacter: number
   line: number
@@ -193,6 +195,7 @@ function textPieces(
       const box = boxes.get(piece)
       const first = firsts.get(piece) ?? { character: 0, line: 0 }
       return {
+        id: piece,
         rects,
         box: box ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 },
         firstCharacter: first.character,
@@ -202,10 +205,12 @@ function textPieces(
 }
 
 /** Which piece of `grouping` holds a finer piece, by its first character or its line. */
-function holder(text: string, grouping: StaggerGrouping) {
+function holder(text: string, grouping: StaggerGrouping, pieces: readonly TextPiece[]) {
   const { pieceOf } = staggerPieces(text, grouping)
+  // Steps and boxes count only the pieces drawn, so a piece's number becomes its place among them.
+  const places = new Map(pieces.map((piece, index) => [piece.id, index]))
   return (piece: TextPiece) =>
-    grouping === 'LINE' ? piece.line : (pieceOf[piece.firstCharacter] ?? 0)
+    places.get(grouping === 'LINE' ? piece.line : (pieceOf[piece.firstCharacter] ?? 0)) ?? 0
 }
 
 /** How a set of staggers moves each drawn piece at their moment, and where it turns about. */
@@ -233,12 +238,12 @@ function pieceMotions(
       : null
     return {
       preset,
-      pieceOf: grouping === drawn ? null : holder(text, grouping),
+      pieceOf: grouping === drawn ? null : holder(text, grouping, own),
       stepOf,
       steps,
       originSpec,
       originPieces,
-      originOf: originSpec.grouping ? holder(text, originSpec.grouping) : null
+      originOf: originSpec.grouping ? holder(text, originSpec.grouping, originPieces ?? []) : null
     }
   })
   return pieces.map((piece, index) => {

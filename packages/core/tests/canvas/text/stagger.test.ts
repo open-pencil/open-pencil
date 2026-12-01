@@ -8,14 +8,24 @@ import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 const WIDTH = 160
-const HEIGHT = 100
+const HEIGHT = 160
 const ck = await getCanvasKit()
 const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(WIDTH, HEIGHT), 'surface'))
 await renderer.loadFonts()
 afterAll(() => renderer.destroy())
 
 /** Two black H's 60 px apart, at y 50, staggered in from 40 px above, linearly, over 0.5 s. */
-function scene(settings: MotionPreset['settings'] = {}, masked = false) {
+interface SceneOptions {
+  masked?: boolean
+  text?: string
+  /** Staggers the text plays after the one `settings` make. */
+  more?: MotionPreset[]
+}
+
+function scene(
+  settings: MotionPreset['settings'] = {},
+  { masked = false, text: characters = 'HH', more = [] }: SceneOptions = {}
+) {
   const graph = new SceneGraph()
   const page = expectDefined(graph.getPages()[0], 'page')
   // Masked, the text is the mask of a black frame-wide square, which shows only through it.
@@ -28,7 +38,7 @@ function scene(settings: MotionPreset['settings'] = {}, masked = false) {
     y: 50,
     width: 120,
     height: 30,
-    text: 'HH',
+    text: characters,
     fontFamily: 'Inter',
     fontSize: 24,
     letterSpacing: { value: 40, unit: 'PIXELS' },
@@ -38,7 +48,8 @@ function scene(settings: MotionPreset['settings'] = {}, masked = false) {
         kind: 'text_stagger',
         settings: { easing: easingPreset('LINEAR'), ...settings },
         offset: 0
-      }
+      },
+      ...more
     ]
   })
   if (masked)
@@ -50,9 +61,16 @@ function scene(settings: MotionPreset['settings'] = {}, masked = false) {
   return { graph, pageId: page.id, textId: masked ? parent : text.id }
 }
 
-/** Each half of the frame's ink, as how dark it is in all and the middle of its rows. */
-function inkAt(settings: MotionPreset['settings'], time: number | null, masked = false) {
-  const { graph, pageId, textId } = scene(settings, masked)
+/**
+ * Each half of the frame's ink from row `top` down, as how dark it is in all and the middle of its
+ * rows.
+ */
+function inkAt(
+  settings: MotionPreset['settings'],
+  time: number | null,
+  options: SceneOptions & { top?: number } = {}
+) {
+  const { graph, pageId, textId } = scene(settings, options)
   const canvas = renderer.surface.getCanvas()
   canvas.clear(ck.WHITE)
   renderer.renderSceneToCanvas(canvas, graph, pageId, {
@@ -78,7 +96,7 @@ function inkAt(settings: MotionPreset['settings'], time: number | null, masked =
     ].map(([from, to]) => {
       let mass = 0
       let rows = 0
-      for (let y = 0; y < HEIGHT; y++)
+      for (let y = options.top ?? 0; y < HEIGHT; y++)
         for (let x = from; x < to; x++) {
           const dark = 255 - pixels[(y * WIDTH + x) * 4]
           mass += dark
@@ -124,7 +142,28 @@ test('a clipped text stagger shows each character only where it rests', () => {
 })
 
 test('a staggered text mask reveals what it masks where its pieces move', () => {
-  const [first, second] = inkAt({}, 1 / 6, true)
+  const [first, second] = inkAt({}, 1 / 6, { masked: true })
   expect(first.y - still[0].y).toBeCloseTo(-20, 0)
   expect(second.y - still[1].y).toBeCloseTo(-40, 0)
+})
+
+test('a line stagger counts only the lines that draw, so an empty one takes no turn', () => {
+  // Drawn by character for the second stagger, which moves nothing, the lines still take turns:
+  // two lines take a third of a second each, the second from 1/6 s.
+  const options = {
+    text: 'H\n\nH',
+    // Below the first line, which has moved 30 px up by then.
+    top: 74,
+    more: [
+      {
+        kind: 'text_stagger' as const,
+        settings: { positionEnabled: false, textDelayGrouping: 'CHARACTER' },
+        offset: 0
+      }
+    ]
+  }
+  const [rest] = inkAt({ textDelayGrouping: 'LINE' }, null, options)
+  const [moving] = inkAt({ textDelayGrouping: 'LINE' }, 1 / 12, options)
+  // Still waiting 40 px up, not moving with the first line, 30 px up.
+  expect(moving.y - rest.y).toBeLessThan(-35)
 })
