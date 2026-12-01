@@ -66,6 +66,6 @@
   "storageLibrariesUnavailable": "Questo provider di archiviazione non supporta le librerie",
   "workspaceLibrariesUnavailable": "Apri un documento da un’area di lavoro Cloud per usarne le librerie",
   "communityLibraries": "Comunità",
-  "communityLibrariesDescription": "Pubblicate dalla galleria di OpenPencil Cloud per qualsiasi documento. Si aggiornano quando la galleria pubblica nuove versioni.",
+  "communityLibrariesDescription": "Pubblicate dalla galleria di OpenPencil Cloud per qualsiasi documento. Le nuove versioni pubblicate dalla galleria compaiono come aggiornamenti.",
   "preferLibrary": "Preferisci questa libreria"
 }

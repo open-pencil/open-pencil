@@ -2,9 +2,10 @@ import type { Page } from '@playwright/test'
 
 import { cloudChecksum } from '@open-pencil/cloud/client'
 import { CLOUD_DISCOVERY_PATH, type CloudLibrary } from '@open-pencil/cloud/contract'
-import { createLibraryRevision, encodeStoredLibraryRevision } from '@open-pencil/core/library'
+import { createLibraryRevision } from '@open-pencil/core/library'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
+import { encodeLibraryRevisionFile } from '@/app/libraries/catalog/file'
 import { OFFICIAL_CLOUD_URL } from '@/constants'
 
 import { cloudDiscoveryFixture } from '#tests/helpers/cloud/discovery'
@@ -52,7 +53,7 @@ export async function serveCommunityLibrary(page: Page): Promise<{ unanswered: s
     graph: kitGraph(),
     publishedAt: PUBLISHED_AT
   })
-  const bytes = new TextEncoder().encode(JSON.stringify(encodeStoredLibraryRevision(revision)))
+  const bytes = encodeLibraryRevisionFile(revision)
   const checksum = await cloudChecksum(bytes)
   const library: CloudLibrary = {
     libraryId: 'shadcn-ui',
@@ -99,4 +100,16 @@ export async function serveCommunityLibrary(page: Page): Promise<{ unanswered: s
     return route.fulfill({ headers, json: answer() })
   })
   return { unanswered }
+}
+
+/** The components the page's instances are of, by name, in the order the graph holds them. */
+export function instanceComponentNames(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return [...store.graph.getAllNodes()].flatMap((node) => {
+      if (node.type !== 'INSTANCE' || !node.componentId) return []
+      return [store.graph.getNode(node.componentId)?.name ?? '']
+    })
+  })
 }

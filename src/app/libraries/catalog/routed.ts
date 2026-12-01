@@ -21,6 +21,8 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
   #community: LibraryCatalog | null = null
   /** The libraries the last listing took from the community gallery, which it reads them from. */
   #communityIds: ReadonlySet<string> = new Set()
+  /** Counts listings, so only the newest says where gallery libraries are read from. */
+  #listings = 0
 
   constructor(local: LocalLibraryCatalog) {
     this.#local = local
@@ -50,11 +52,14 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
   }
 
   async listLibraries(): Promise<LibrarySummary[]> {
+    const listing = ++this.#listings
     const [chosen, community] = await Promise.all([this.#listChosen(), this.#listCommunity()])
     // A library of the chosen source keeps its ID, which a gallery library cannot take from it.
     const chosenIds = new Set(chosen.map((library) => library.libraryId))
     const shown = community.filter((library) => !chosenIds.has(library.libraryId))
-    this.#communityIds = new Set(shown.map((library) => library.libraryId))
+    if (listing === this.#listings) {
+      this.#communityIds = new Set(shown.map((library) => library.libraryId))
+    }
     return [...chosen, ...shown]
   }
 

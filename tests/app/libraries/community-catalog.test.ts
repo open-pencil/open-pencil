@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import 'fake-indexeddb/auto'
-import { uniq } from 'es-toolkit'
+import { noop, uniq } from 'es-toolkit'
 
 import { cloudChecksum } from '@open-pencil/cloud/client'
 import type { CloudLibrary } from '@open-pencil/cloud/contract'
@@ -172,6 +172,32 @@ describe('community libraries', () => {
     await gallery.publish(kitGraph(120), first)
     await service.refresh(editor)
     expect(service.updates.value).toMatchObject([{ libraryId: 'shadcn-ui' }])
+  })
+
+  test('read from the gallery after a newer listing, though an older one fails last', async () => {
+    const gallery = memoryGallery()
+    await gallery.publish(kitGraph())
+    let release: () => void = noop
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let listings = 0
+    const routed = new RoutedLibraryCatalog(isolatedLibraryCache())
+    routed.useCommunity({
+      async listLibraries() {
+        if (++listings > 1) return gallery.catalog.listLibraries()
+        await held
+        throw new Error('offline')
+      },
+      getRevision: (libraryId, revisionId) => gallery.catalog.getRevision(libraryId, revisionId),
+      publishRevision: (input) => gallery.catalog.publishRevision(input)
+    })
+
+    const older = routed.listLibraries()
+    await routed.listLibraries()
+    release()
+    await older
+    expect([...routed.communityLibraryIds]).toEqual(['shadcn-ui'])
   })
 
   test('a document uses stay readable from the cache while the gallery is unreachable', async () => {
