@@ -1,0 +1,1 @@
+- A layer set to Fill keeps 1 px when its auto layout or grid parent has no room for it, as in Figma, so a Fill line squeezed to nothing fills its row again once the row widens (#2522).
