@@ -86,3 +86,23 @@ test('a timed export measures the layer as it is at that moment', async () => {
   const at = (5 * pixels.width + 5) * 4
   expect(Array.from(pixels.data.slice(at, at + 4))).toEqual([0, 0, 0, 255])
 })
+
+test('a layer exported apart from its turned parent moves along that parent’s axes', async () => {
+  // A quarter turn makes the parent's x axis the page's y axis: the square moves down by 20.
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const parent = graph.createNode('FRAME', pageId, { width: 100, height: 100, rotation: 90 })
+  const square = graph.createNode('RECTANGLE', parent.id, {
+    width: 10,
+    height: 10,
+    fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+    keyframeTracks: { 'motion/translationX': linear(20, 20) }
+  })
+  const exported = await withHeadlessExport(async (renderer, ck) =>
+    renderNodesToPixels(ck, renderer, graph, pageId, [square.id], { scale: 1, time: 0.5 })
+  )
+  if (!exported) throw new Error('Nothing drawn')
+  // The export frames the square where it moved to, so the square fills it.
+  const at = (5 * exported.width + 5) * 4
+  expect(Array.from(exported.data.slice(at, at + 4))).toEqual([255, 0, 0, 255])
+})

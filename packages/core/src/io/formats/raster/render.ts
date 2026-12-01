@@ -7,7 +7,7 @@ import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-gr
 import { CORNER_FIELDS } from '@open-pencil/scene-graph/fields'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
-import { animatedLayersAt } from '@open-pencil/scene-graph/motion'
+import { animatedLayersAt, type AnimatedLayer } from '@open-pencil/scene-graph/motion'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import {
   createPatternSourceLookup,
@@ -329,7 +329,14 @@ function nodesRasterTarget(
     },
     colorSpace: options.colorSpace,
     ...(options.time !== undefined && {
-      overlays: { motion: motionOf(extracted.graph, nodeIds, options.time) }
+      overlays: {
+        motion: inExportAxes(
+          graph,
+          extracted.graph,
+          nodeIds,
+          motionOf(extracted.graph, nodeIds, options.time)
+        )
+      }
     })
   }
 }
@@ -362,6 +369,32 @@ function sampledAt(graph: SceneGraph, nodeIds: string[], time: number): SceneGra
 /** The layers under `nodeIds` that animate, as they are drawn `time` seconds in. */
 function motionOf(graph: SceneGraph, nodeIds: readonly string[], time: number) {
   return new Map(nodeIds.flatMap((id) => [...animatedLayersAt(graph, id, time)]))
+}
+
+/**
+ * The motion of selected layers the export places under another parent, moving along their own
+ * parents' axes as they do in the document: a layer under a turned frame moves the way it turns.
+ */
+function inExportAxes(
+  source: SceneGraph,
+  render: SceneGraph,
+  nodeIds: readonly string[],
+  layers: Map<string, AnimatedLayer>
+): Map<string, AnimatedLayer> {
+  for (const id of nodeIds) {
+    const layer = layers.get(id)
+    const from = source.getNode(source.getNode(id)?.parentId ?? '')
+    const to = render.getNode(render.getNode(id)?.parentId ?? '')
+    if (!layer || !from || !to) continue
+    const axes = relativeTo(getWorldMatrix(to, render), getWorldMatrix(from, source))
+    const origin = Matrix.mapPoint(axes, { x: 0, y: 0 })
+    const moved = Matrix.mapPoint(axes, layer.transform)
+    layers.set(id, {
+      ...layer,
+      transform: { ...layer.transform, x: moved.x - origin.x, y: moved.y - origin.y }
+    })
+  }
+  return layers
 }
 
 /** Draws a page region with `renderer`; `region.ts` gives it a renderer of its own. */
