@@ -70,13 +70,15 @@ fn set_number(record: &mut NodeChange, field: Field, value: f64) {
         Field::GridRowGap => record.set_grid_row_gap(Some(value)),
         Field::GridColumnGap => record.set_grid_column_gap(Some(value)),
         Field::FontSize => record.set_font_size(Some(value)),
-        // A rotation, a size limit, and a weight have no one field a number sets.
+        // A rotation and a size limit have no one field a number sets, and a record holds a
+        // weight only in its font's style name, which a number cannot give.
         _ => {}
     }
 }
 
 /// Writes the values a layer's bindings give it into its record: the fields, paint colors, and
-/// effect properties the scene graph would show.
+/// effect properties the scene graph would show. A bound font weight, rotation, or size limit is
+/// left to the consumer, since no record field takes it as a number.
 pub fn apply(record: &mut NodeChange, values: &[(Target, BoundValue)]) {
     for (target, value) in values {
         match (*target, value) {

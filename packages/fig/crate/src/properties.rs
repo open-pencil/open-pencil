@@ -335,9 +335,10 @@ impl<'a> Properties<'a> {
         }
     }
 
-    /// A record whole and prepared, once per record; `None` while it is being prepared, as a
-    /// style reached again through its own references.
-    fn prepared(&self, record: RecordId) -> crate::Result<Option<Rc<NodeChange>>> {
+    /// A record whole and prepared as the reader prepares a record it reads, library references
+    /// resolved, once per record; `None` while it is being prepared, as a style reached again
+    /// through its own references.
+    pub fn prepared(&self, record: RecordId) -> crate::Result<Option<Rc<NodeChange>>> {
         if let Some(found) = self.prepared.borrow().get(&record) {
             return Ok(Some(found.clone()));
         }
@@ -446,9 +447,21 @@ impl<'a> Properties<'a> {
     }
 
     /// The entry a layer applies, decoded whole: every field it holds, whichever the layer keeps.
-    /// `None` for a layer whose values are not an entry's, such as bound values.
+    /// `None` for a layer whose values are not an entry's, such as bound values. A source names
+    /// an entry by its position in this document, so it must come from this document's steps;
+    /// one past its records, overrides, or derived data is an error.
     pub fn entry(&self, source: Source) -> crate::Result<Option<NodeChange>> {
-        self.span(source).map(|span| self.decode(span)).transpose()
+        let index = self.index;
+        let found = match source {
+            Source::Record(record) | Source::DefaultName(Some(record)) => {
+                index.records.get(record).map(|record| record.span)
+            }
+            Source::Override(at) => index.overrides.get(at as usize).map(|entry| entry.span),
+            Source::Derived(at) => index.derived.get(at as usize).map(|entry| entry.span),
+            _ => return Ok(None),
+        };
+        let span = found.ok_or(Error::NoOccurrence)?;
+        self.decode(span).map(Some)
     }
 
     pub fn of(&self, occurrence: OccurrenceId) -> crate::Result<NodeChange> {

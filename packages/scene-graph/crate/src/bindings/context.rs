@@ -10,6 +10,7 @@ use open_pencil_fig::Document;
 use open_pencil_fig::expand::OccurrenceId;
 use open_pencil_fig::index::RecordId;
 use open_pencil_fig::model::NodeChange;
+use open_pencil_fig::properties::Properties;
 
 use super::fields::PaintList;
 use super::layers::{Layer, Overridden};
@@ -20,9 +21,10 @@ use crate::variables::{Id, Literal, Memo, Variables};
 pub(super) struct Context<'a> {
     pub(super) document: &'a Document,
     pub(super) variables: &'a Variables,
-    /// Records decoded whole, the collections bound under each, and the modes each is laid
-    /// out in, found as a saved size is asked about.
-    records: RefCell<HashMap<RecordId, Rc<NodeChange>>>,
+    /// Records prepared whole, which the fig crate keeps once each.
+    properties: &'a Properties<'a>,
+    /// The collections bound under each record, and the modes each is laid out in, found as a
+    /// saved size is asked about.
     under: RefCell<HashMap<RecordId, Rc<HashSet<Id>>>>,
     laid_out: RefCell<HashMap<RecordId, Rc<HashMap<Id, Id>>>>,
     pub(super) layers: Vec<Layer>,
@@ -32,12 +34,13 @@ impl<'a> Context<'a> {
     pub(super) fn new(
         document: &'a Document,
         variables: &'a Variables,
+        properties: &'a Properties<'a>,
         layers: Vec<Layer>,
     ) -> Self {
         Self {
             document,
             variables,
-            records: RefCell::default(),
+            properties,
             under: RefCell::default(),
             laid_out: RefCell::default(),
             layers,
@@ -123,13 +126,13 @@ impl<'a> Context<'a> {
         copied
     }
 
+    /// A record whole, its library references resolved as the reader resolves them.
     pub(super) fn record(&self, id: RecordId) -> Rc<NodeChange> {
-        if let Some(known) = self.records.borrow().get(&id) {
-            return Rc::clone(known);
-        }
-        let record = Rc::new(self.document.record(id).unwrap_or_default());
-        self.records.borrow_mut().insert(id, Rc::clone(&record));
-        record
+        self.properties
+            .prepared(id)
+            .ok()
+            .flatten()
+            .unwrap_or_default()
     }
 
     /// The modes a record is in where the document lays it out: those set above it, then its

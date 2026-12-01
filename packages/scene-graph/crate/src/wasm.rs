@@ -122,8 +122,8 @@ fn bindings(file: &[u8]) -> Result<Json, String> {
                 .cloned();
             layers.push(json!({ "name": name, "values": {} }));
         }
-        let bound =
-            bound_values(&document, &expansion, &variables).map_err(|error| error.to_string())?;
+        let bound = bound_values(&document, &expansion, &properties, &variables)
+            .map_err(|error| error.to_string())?;
         for layer in bound {
             if let Some(Json::Object(values)) = layers
                 .get_mut(usize::from(layer.occurrence))

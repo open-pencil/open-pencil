@@ -7,6 +7,7 @@
 use open_pencil_fig::Document;
 use open_pencil_fig::expand::{Expansion, OccurrenceId};
 use open_pencil_fig::model::{Paint, StyleType};
+use open_pencil_fig::properties::Properties;
 use serde::Serialize;
 
 use super::context::Context;
@@ -263,10 +264,11 @@ fn shown_color(paint: &Paint, color: Color) -> Option<BoundValue> {
 pub fn bound_values(
     document: &Document,
     expansion: &Expansion<'_>,
+    properties: &Properties<'_>,
     variables: &Variables,
 ) -> open_pencil_fig::Result<Vec<LayerValues>> {
-    let layers = layers(document, expansion)?;
-    let passes = Context::new(document, variables, layers);
+    let layers = layers(document, expansion, properties)?;
+    let passes = Context::new(document, variables, properties, layers);
     let mut layer_values = Vec::new();
     for occurrence in expansion.occurrences.keys() {
         let mut values = Vec::new();
