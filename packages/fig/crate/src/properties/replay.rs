@@ -100,7 +100,7 @@ impl Replay {
         layer: Layer,
         source: Source,
     ) -> crate::Result<()> {
-        let Some(span) = properties.span(source) else {
+        let Some(span) = properties.span(source)? else {
             return Ok(());
         };
         // A property layer, or an instance's claim on its own modes, is a claim.

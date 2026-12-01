@@ -15,7 +15,7 @@ import type { ShadowResult } from './preload'
 
 const resultSchema = v.array(
   v.object({
-    kind: v.picklist(['page', 'component', 'instance', 'variables']),
+    kind: v.picklist(['page', 'component', 'instance', 'variables', 'bindings']),
     id: v.string(),
     at: v.string(),
     outcome: v.picklist(['same', 'different', 'skipped']),

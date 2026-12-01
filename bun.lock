@@ -694,6 +694,7 @@
       "name": "@open-pencil/mcp",
       "version": "0.18.0-beta.1",
       "bin": {
+        "mcp": "./dist/stdio.mjs",
         "openpencil-mcp": "./dist/stdio.mjs",
         "openpencil-mcp-http": "./dist/index.mjs",
       },
@@ -1277,6 +1278,7 @@
   },
   "overrides": {
     "@codemirror/view": "6.43.9",
+    "cross-spawn": "7.1.2",
     "protobufjs": "7.5.5",
     "websocket-driver": "0.7.5",
   },

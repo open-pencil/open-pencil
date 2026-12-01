@@ -61,7 +61,8 @@ pub enum Error {
     Message,
     /// A record that is its own ancestor.
     ParentCycle,
-    /// An expansion of another document, or an occurrence past an expansion's end.
+    /// An expansion of another document, an occurrence past an expansion's end, or a layer
+    /// source past the document's entries.
     NoOccurrence,
 }
 
@@ -180,6 +181,14 @@ mod tests {
         let end = expansion.occurrences.next_key();
         assert!(values.of(expand::OccurrenceId(end.0 - 1)).is_ok());
         assert_eq!(values.of(end).err(), Some(Error::NoOccurrence));
+        assert_eq!(
+            values.entry(expand::Source::Override(u32::MAX)).err(),
+            Some(Error::NoOccurrence)
+        );
+        assert_eq!(
+            values.entry(expand::Source::Derived(u32::MAX)).err(),
+            Some(Error::NoOccurrence)
+        );
     }
 
     #[test]
