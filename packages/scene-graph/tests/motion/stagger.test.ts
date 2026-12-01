@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { mapValues } from 'es-toolkit/object'
 
+import { SceneGraph } from '@open-pencil/scene-graph'
 import {
   animatedLayer,
+  animatesUnder,
   layerMotionEnd,
   staggerPieceAt,
   staggerPieces,
@@ -139,4 +141,12 @@ test('a text plays its staggers and its timeline lasts until they end', () => {
   expect(layerMotionEnd(text)).toBe(1.5)
   const box = createDefaultNode(() => 'box', 'RECTANGLE', { motionPresets: [preset] })
   expect(animatedLayer(box, new Map(), 0.2).stagger).toBeUndefined()
+})
+
+test('a frame whose layers only apply presets still plays its timeline', () => {
+  const graph = new SceneGraph()
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {})
+  graph.createNode('TEXT', frame.id, { text: 'Hi', motionPresets: [stagger()] })
+  expect(animatesUnder(graph, frame.id)).toBe(true)
+  expect(animatesUnder(graph, graph.createNode('FRAME', graph.getPages()[0].id, {}).id)).toBe(false)
 })

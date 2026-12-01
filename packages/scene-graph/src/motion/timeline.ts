@@ -22,10 +22,8 @@ export function hasKeyframes(node: Pick<SceneNode, 'keyframeTracks'>): boolean {
   return Object.values(node.keyframeTracks).some((track) => track.keyframes.length > 0)
 }
 
-/** Whether a file keeps motion records for a layer: its keyframe tracks or its presets'. */
-export function hasMotionRecords(
-  node: Pick<SceneNode, 'keyframeTracks' | 'motionPresets'>
-): boolean {
+/** Whether a layer moves on its timeline: it has a keyframe track or applies a preset. */
+export function hasMotion(node: Pick<SceneNode, 'keyframeTracks' | 'motionPresets'>): boolean {
   return hasKeyframes(node) || node.motionPresets.length > 0
 }
 
@@ -34,7 +32,7 @@ export function defaultKeyframeEasing(): Easing {
   return { easing: 'CUSTOM_CUBIC', bezier: { x1: 0.5, y1: 0, x2: 0.5, y2: 1 } }
 }
 
-/** Whether any layer under `rootId`, its own included, has a keyframe to play. */
+/** Whether any layer under `rootId`, its own included, has a keyframe or a preset to play. */
 export function animatesUnder(graph: SceneGraph, rootId: string): boolean {
   const seen = new Set<string>()
   const pending = [rootId]
@@ -43,7 +41,7 @@ export function animatesUnder(graph: SceneGraph, rootId: string): boolean {
     seen.add(id)
     const node = graph.getNode(id)
     if (!node) continue
-    if (hasKeyframes(node)) return true
+    if (hasMotion(node)) return true
     appendAll(pending, node.childIds)
   }
   return false

@@ -8,7 +8,7 @@ import {
   encodeBinarySchema
 } from '@open-pencil/kiwi/schema-runtime'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { hasMotionRecords } from '@open-pencil/scene-graph/motion'
+import { hasMotion } from '@open-pencil/scene-graph/motion'
 
 type FigSchema = ReturnType<typeof decodeBinarySchema>
 
@@ -58,7 +58,7 @@ export function exportSchema(graph: SceneGraph): {
   if (graph.figSchemaDeflated) {
     const schemaBytes = inflateSync(graph.figSchemaDeflated)
     const figSchema = decodeBinarySchema(new ByteBuffer(schemaBytes))
-    const animates = [...graph.nodes.values()].some(hasMotionRecords)
+    const animates = [...graph.nodes.values()].some(hasMotion)
     if (animates && !writesKeyframes(figSchema)) {
       const widened = widenedSchema(figSchema, decodeBinarySchema(getSchemaBytes()))
       return {
