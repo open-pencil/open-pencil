@@ -139,6 +139,12 @@ export const INSTANCES: KitInstances = {
             }
           }
   },
+  // A slider at its default size and a progress bar are the sets' variants, whatever value they
+  // hold, which their behaviours keep; one with two thumbs or a size of its own stays layers.
+  slider: {
+    Slider: (props) => (unlike(props) ? null : instance('Slider', { State: state(props) }))
+  },
+  progress: { Progress: () => instance('Progress', { Type: 'Default' }) },
   label: { Label: () => instance('Label', { Type: 'Default' }) },
   kbd: { Kbd: () => instance('Kbd', { Type: 'Default' }) },
   avatar: {
