@@ -5,6 +5,7 @@ import type { KeyframeTrack } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 
 import { renderNodesToPixels, withHeadlessExport } from '#core/io/formats/raster'
+import { computeAllLayouts } from '#core/layout'
 
 const linear = (from: number, to: number): KeyframeTrack => ({
   operation: 'SET',
@@ -132,4 +133,34 @@ test('a layer its timeline widens under a turned parent fills the export of that
     const at = (y * exported.width + x) * 4
     expect(Array.from(exported.data.slice(at, at + 4))).toEqual([255, 0, 0, 255])
   }
+})
+
+test('an auto layout lays its children out again as its padding and spacing animate', async () => {
+  // Figma's export of this row at 0.5 s (2026-12-01): squares at x 50 and 140.
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const row = graph.createNode('FRAME', pageId, {
+    width: 400,
+    height: 100,
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'FIXED',
+    fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }],
+    keyframeTracks: { paddingLeft: linear(0, 100), itemSpacing: linear(0, 100) }
+  })
+  for (let index = 0; index < 2; index++)
+    graph.createNode('RECTANGLE', row.id, {
+      width: 40,
+      height: 40,
+      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+    })
+  computeAllLayouts(graph)
+  const pixels = await withHeadlessExport(async (renderer, ck) =>
+    renderNodesToPixels(ck, renderer, graph, pageId, [row.id], { scale: 1, time: 0.5 })
+  )
+  if (!pixels) throw new Error('Nothing drawn')
+  const red = (x: number) => pixels.data[(20 * pixels.width + x) * 4]
+  expect([45, 55, 85, 95, 135, 145, 175, 185].map(red)).toEqual([255, 0, 0, 255, 255, 0, 0, 255])
+  // The document keeps its layout as it was.
+  expect(graph.getChildren(row.id).map((child) => child.x)).toEqual([0, 40])
 })

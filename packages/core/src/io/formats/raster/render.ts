@@ -21,6 +21,7 @@ import {
 import type { SkiaRenderer } from '#core/canvas'
 import { absoluteRenderBounds } from '#core/geometry/render-bounds'
 import { extractExportGraph, findPageId } from '#core/io/subgraph'
+import { withMotionLayout } from '#core/layout/motion'
 
 import { renderToBytes, renderToPixels, type RasterPixels, type RasterTarget } from './surface'
 
@@ -372,7 +373,9 @@ function sampledAt(graph: SceneGraph, nodeIds: string[], time: number): SceneGra
 
 /** The layers under `nodeIds` that animate, as they are drawn `time` seconds in. */
 function motionOf(graph: SceneGraph, nodeIds: readonly string[], time: number) {
-  return new Map(nodeIds.flatMap((id) => [...animatedLayersAt(graph, id, time)]))
+  return new Map(
+    nodeIds.flatMap((id) => [...withMotionLayout(graph, id, animatedLayersAt(graph, id, time))])
+  )
 }
 
 /**

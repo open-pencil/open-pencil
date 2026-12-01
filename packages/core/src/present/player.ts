@@ -21,6 +21,8 @@ import {
 } from '@open-pencil/scene-graph/slides'
 import { easingPosition, easingSeconds, resolveMotion } from '@open-pencil/scene-graph/variables'
 
+import { withMotionLayout } from '#core/layout/motion'
+
 /** What a presentation draws at a moment: its slides, the first drawn first, and their layers. */
 export interface PlayerScene {
   slides: { id: string; frame: SlideFrame }[]
@@ -112,7 +114,8 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
   function timelineAt(slideId: string, elapsed: number): Map<string, AnimatedLayer> {
     const slide = graph.getNode(slideId)
     if (!slide || !animates(slideId)) return new Map()
-    return animatedLayersAt(graph, slideId, timelinePosition(motionTimeline(slide), elapsed))
+    const time = timelinePosition(motionTimeline(slide), elapsed)
+    return withMotionLayout(graph, slideId, animatedLayersAt(graph, slideId, time))
   }
 
   /** Whether the slide's timeline still moves `elapsed` seconds after it appeared. */
