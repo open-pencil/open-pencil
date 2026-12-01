@@ -69,8 +69,12 @@ const selectionState = computed<boolean | 'indeterminate'>(() => {
   return selectedVisible === visibleKeys.length ? true : 'indeterminate'
 })
 
+/** Counts openings, so a read from one the dialog was reopened past changes nothing. */
+let opening = 0
+
 watch(publishLibraryDialogOpen, async (open) => {
   if (!open) return
+  const request = ++opening
   // Publishing to a workspace goes to the document open now, whichever tab chose Workspace.
   followWorkspaceLibraries(editor, service)
   error.value = ''
@@ -85,6 +89,7 @@ watch(publishLibraryDialogOpen, async (open) => {
   idTaken.value = false
   try {
     const discovered = recorded ? await service.discoverPublicationChanges(editor) : null
+    if (request !== opening) return
     ownPublication.value = discovered?.publication ?? null
     if (discovered?.publication) {
       // The file publishes this library, so its ID is the recorded one, whatever was typed.
@@ -104,10 +109,11 @@ watch(publishLibraryDialogOpen, async (open) => {
     }
     selectedKeys.value = new Set(changes.value.map((change) => change.asset.key))
   } catch (cause) {
+    if (request !== opening) return
     error.value =
       cause instanceof Error ? cause.message : libraryMessages.value.libraryPublishFailed
   } finally {
-    loading.value = false
+    if (request === opening) loading.value = false
   }
 })
 
