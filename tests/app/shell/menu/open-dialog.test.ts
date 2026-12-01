@@ -15,6 +15,16 @@ describe('browser open dialog', () => {
 
     const [options] = showOpenFilePicker.mock.calls[0]
     const suffixes = Object.values(options.types?.[0]?.accept ?? {}).flat()
-    expect(suffixes).toEqual(expect.arrayContaining(['.fig', '.pen', '.sketch', '.drawio', '.md']))
+    expect(suffixes).toEqual(
+      expect.arrayContaining([
+        '.fig',
+        '.pen',
+        '.sketch',
+        '.drawio',
+        '.drawio.png',
+        '.drawio.svg',
+        '.md'
+      ])
+    )
   })
 })
