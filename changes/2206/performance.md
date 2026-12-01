@@ -1,1 +1,0 @@
-- Contrast lint is many times faster on frames with thousands of text layers (#2206).

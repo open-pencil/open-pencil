@@ -1,1 +1,0 @@
-- The desktop app treats IPv4-compatible IPv6 addresses such as `::5` as the IPv4 addresses they hold, so a request cannot reach a private address written that way (#2445).

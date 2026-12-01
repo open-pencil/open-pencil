@@ -1,1 +1,0 @@
-- Asset thumbnails redraw only the layers an edit changed, once editing pauses, instead of every visible thumbnail on each change (#2449).

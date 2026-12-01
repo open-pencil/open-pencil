@@ -1,1 +1,0 @@
-- Text and visibility bound to variables keep an instance's own mode when its main component is edited.

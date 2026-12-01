@@ -1,1 +1,0 @@
-- Installed fonts that name themselves only in Unicode-platform name records, or leave their Windows English names blank, load by their names in the browser.

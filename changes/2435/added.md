@@ -1,1 +1,0 @@
-- HTML import makes the instances of a control a page marks inside a radio group or toggle group that group's items, and lays out a `display: contents` element's children as its parent's, as CSS does (#2435).

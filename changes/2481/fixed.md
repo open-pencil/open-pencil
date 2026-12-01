@@ -1,1 +1,0 @@
-- Collaborators editing one Cloud document no longer give component instances a second copy of the layers a component gains, which made saving fail with "Ambiguous instance geometry address" (#2451).
