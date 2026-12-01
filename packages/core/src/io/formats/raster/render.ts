@@ -1,4 +1,4 @@
-import { pick } from 'es-toolkit'
+import { pick, uniq } from 'es-toolkit'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, ColorProfile } from '@open-pencil/scene-graph'
@@ -11,7 +11,11 @@ import {
 import { CORNER_FIELDS } from '@open-pencil/scene-graph/fields'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
-import { animatedLayersAt, type AnimatedLayer } from '@open-pencil/scene-graph/motion'
+import {
+  animatedLayersAt,
+  type AnimatedLayer,
+  type MotionTransform
+} from '@open-pencil/scene-graph/motion'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import {
   createPatternSourceLookup,
@@ -21,7 +25,7 @@ import {
 import type { SkiaRenderer } from '#core/canvas'
 import { absoluteRenderBounds } from '#core/geometry/render-bounds'
 import { extractExportGraph, findPageId } from '#core/io/subgraph'
-import { withMotionLayout } from '#core/layout/motion'
+import { layoutContext, withMotionLayout } from '#core/layout/motion'
 
 import { renderToBytes, renderToPixels, type RasterPixels, type RasterTarget } from './surface'
 
@@ -356,7 +360,10 @@ function sampledAt(graph: SceneGraph, nodeIds: string[], time: number): SceneGra
   const { graph: copy } = extractExportGraph(graph, { scope: 'selection', nodeIds })
   for (const [id, layer] of inExportAxes(graph, copy, nodeIds, motionOf(graph, nodeIds, time))) {
     const node = copy.getNode(id)
-    if (!node) continue
+    // The copy keeps the layers above the selection where they are: each selected layer's own
+    // entry already carries how they move it.
+    const selected = nodeIds.some((root) => root === id || graph.isDescendant(id, root))
+    if (!node || !selected) continue
     const { x, y, scaleX, scaleY } = layer.transform
     const width = (layer.fields.width ?? node.width) * Math.abs(scaleX)
     const height = (layer.fields.height ?? node.height) * Math.abs(scaleY)
@@ -375,13 +382,15 @@ function sampledAt(graph: SceneGraph, nodeIds: string[], time: number): SceneGra
  * The layers under `nodeIds` that animate, as the document draws them `time` seconds in: laid out
  * among all their siblings, before the export leaves any out. A selected layer inside another
  * takes its motion from that one's, which lays it out with its ancestors, and selected layers
- * that share an auto layout are laid out together.
+ * that share an auto layout are laid out together, with the layers around them that animate.
  */
 function motionOf(graph: SceneGraph, nodeIds: readonly string[], time: number) {
   const roots = nodeIds.filter(
     (id) => !nodeIds.some((other) => other !== id && graph.isDescendant(id, other))
   )
-  const layers = new Map(roots.flatMap((id) => [...animatedLayersAt(graph, id, time)]))
+  // Layers around a root that animate, such as a sibling sharing its row, lay it out too.
+  const contexts = uniq(roots.map((id) => layoutContext(graph, id)))
+  const layers = new Map(contexts.flatMap((id) => [...animatedLayersAt(graph, id, time)]))
   return withMotionLayout(graph, roots, layers)
 }
 
@@ -398,12 +407,13 @@ function inExportAxes(
   layers: Map<string, AnimatedLayer>
 ): Map<string, AnimatedLayer> {
   for (const id of nodeIds) {
-    const layer = layers.get(id)
+    // A layer that does not animate still follows a parent that layout moves.
+    const layer = layers.get(id) ?? { fields: {}, transform: STILL }
     const node = source.getNode(id)
     const placed = render.getNode(id)
     const from = source.getNode(node?.parentId ?? '')
     const to = render.getNode(placed?.parentId ?? '')
-    if (!layer || !node || !placed || !from || !to) continue
+    if (!node || !placed || !from || !to) continue
     // The parent as drawn at the moment, moved by any auto layout around it.
     const asDrawn = {
       getNode: (nodeId: string) => {
@@ -426,17 +436,16 @@ function inExportAxes(
       x: 0,
       y: 0
     })
-    layers.set(id, {
-      ...layer,
-      transform: {
-        ...layer.transform,
-        x: moved.x - origin.x + corner.x - drawn.x,
-        y: moved.y - origin.y + corner.y - drawn.y
-      }
-    })
+    const x = moved.x - origin.x + corner.x - drawn.x
+    const y = moved.y - origin.y + corner.y - drawn.y
+    if (!layers.has(id) && Math.abs(x) < 1e-9 && Math.abs(y) < 1e-9) continue
+    layers.set(id, { ...layer, transform: { ...layer.transform, x, y } })
   }
   return layers
 }
+
+/** No move, turn or scale. */
+const STILL: MotionTransform = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }
 
 /** Draws a page region with `renderer`; `region.ts` gives it a renderer of its own. */
 export function drawRegionToImage(

@@ -31,7 +31,7 @@ const laysOut = (layer: AnimatedLayer) => LAYOUT_FIELDS.some((field) => field in
  * The outermost layer a change inside `id` can lay out again: `id`, or the auto layout holding it,
  * and on up while each is held in one, so the copy keeps every sibling that shares its space.
  */
-function layoutContext(graph: SceneGraph, id: string): string {
+export function layoutContext(graph: SceneGraph, id: string): string {
   let current = graph.getNode(id)
   for (
     let parent = graph.getNode(current?.parentId ?? '');

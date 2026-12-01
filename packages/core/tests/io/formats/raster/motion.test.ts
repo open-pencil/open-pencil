@@ -280,3 +280,80 @@ test('selected layers that share an auto layout move each other in an export', a
   const red = (x: number) => pixels.data[(20 * pixels.width + x) * 4]
   expect([50, 70, 95].map(red)).toEqual([255, 0, 0])
 })
+
+test('a filling layer exported alone is sized against the animated layers beside it', async () => {
+  // A 300 px row: a 100 px sibling that widens to 120, and a filling frame left 180 px.
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const row = graph.createNode('FRAME', pageId, {
+    width: 300,
+    height: 40,
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'FIXED'
+  })
+  graph.createNode('RECTANGLE', row.id, {
+    width: 100,
+    height: 40,
+    keyframeTracks: { width: linear(120, 120) }
+  })
+  const fill = graph.createNode('FRAME', row.id, {
+    width: 200,
+    height: 40,
+    layoutGrow: 1,
+    fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+  })
+  computeAllLayouts(graph)
+  const pixels = await withHeadlessExport(async (renderer, ck) =>
+    renderNodesToPixels(ck, renderer, graph, pageId, [fill.id], { scale: 1, time: 0.5 })
+  )
+  expect(pixels?.width).toBe(180)
+})
+
+test('a still layer exported apart from its parent follows where layout moves the parent', async () => {
+  // A 400 px row centres a hugging frame: a still red square, then one that widens 40 to 60,
+  // which moves the frame 10 left. A black marker at the page's corner frames the export.
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const marker = graph.createNode('RECTANGLE', pageId, {
+    width: 10,
+    height: 10,
+    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+  })
+  const row = graph.createNode('FRAME', pageId, {
+    y: 100,
+    width: 400,
+    height: 40,
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'FIXED',
+    primaryAxisAlign: 'CENTER'
+  })
+  const holder = graph.createNode('FRAME', row.id, {
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'HUG',
+    counterAxisSizing: 'HUG'
+  })
+  const still = graph.createNode('RECTANGLE', holder.id, {
+    width: 40,
+    height: 40,
+    fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+  })
+  graph.createNode('RECTANGLE', holder.id, {
+    width: 40,
+    height: 40,
+    keyframeTracks: { width: linear(60, 60) }
+  })
+  computeAllLayouts(graph)
+  const pixels = await withHeadlessExport(async (renderer, ck) =>
+    renderNodesToPixels(ck, renderer, graph, pageId, [marker.id, still.id], {
+      scale: 1,
+      time: 0.5
+    })
+  )
+  if (!pixels) throw new Error('Nothing drawn')
+  // The frame sits at x 150, so the still square spans x 150–190.
+  expect(pixels.width).toBe(190)
+  const red = (x: number) => pixels.data[(120 * pixels.width + x) * 4]
+  expect([152, 188].map(red)).toEqual([255, 255])
+})
