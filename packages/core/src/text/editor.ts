@@ -1,5 +1,5 @@
 import type { CanvasKit } from '@open-pencil/canvaskit'
-import type { DerivedTextGlyph, SceneNode } from '@open-pencil/scene-graph'
+import type { CharacterStyleOverride, DerivedTextGlyph, SceneNode } from '@open-pencil/scene-graph'
 import { faceStyleKey } from '@open-pencil/scene-graph/font-style'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { textVerticalOffset } from '@open-pencil/scene-graph/text'
@@ -211,6 +211,28 @@ export class TextEditor {
   /** Character index of the caret, or null when not editing. */
   get caretIndex(): number | null {
     return this._state?.cursor ?? null
+  }
+
+  /**
+   * The style the next characters typed at the caret take, where it is not the style of the
+   * character before the caret, as after a typed mark ends; it holds while the caret stays put.
+   */
+  private typing: { state: TextEditorState; index: number; style: CharacterStyleOverride } | null =
+    null
+
+  /** Sets the style the next characters typed at the caret, where it is now, take. */
+  setTypingStyle(style: CharacterStyleOverride): void {
+    const s = this.current()
+    this.typing = s ? { state: s, index: s.cursor, style } : null
+  }
+
+  /** The style characters typed at `index` take, when one was set for the caret there. */
+  typingStyleAt(index: number): CharacterStyleOverride | null {
+    const s = this._state
+    const typing = this.typing
+    if (!s || !typing || typing.state !== s || typing.index !== index || s.cursor !== index)
+      return null
+    return this.hasSelection() ? null : typing.style
   }
 
   /** Puts the caret at character `index`, kept in the text, with nothing selected. */

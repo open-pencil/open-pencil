@@ -2,7 +2,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { specBlockText } from '@open-pencil/scene-graph/generated'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
-import { recordEditAsync } from '#core/editor/history/edit'
+import { recordEdit, recordEditAsync } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { replaceSpecBlocks, specBlockState } from '#core/specs'
 import {
@@ -12,6 +12,7 @@ import {
   proseBlock,
   shorthandSpecBlock,
   splitSpecBlock,
+  typedMark,
   type ProseBlock,
   type SpecBlockEdit
 } from '#core/specs/edit'
@@ -22,6 +23,8 @@ export interface SpecBlockTextEditing {
   startTextEditing: (nodeId: string) => void
   commitTextEdit: () => void
   textSelectionChanged: () => void
+  /** Runs a change to the text being edited as an undo step after the typing before it. */
+  runTextEditStep: (change: () => void) => void
 }
 
 /** Where the caret goes from a block: into the block before or after it. */
@@ -169,6 +172,33 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     return apply('Join blocks', edited, joinSpecBlock(ctx.graph, prose, previous))
   }
 
+  /**
+   * After a typed `*`, `_`, `~`, or backtick: inline Markdown it closes, such as `**bold**`,
+   * takes its style and loses its delimiters, as an undo step after the typing before it.
+   */
+  function applySpecInlineMark(): Promise<void> | null {
+    const edited = editedBlock()
+    if (!edited) return null
+    const { prose, caret } = edited
+    const typed = prose.text.text
+    return (async () => {
+      const mark = await typedMark({ ...prose.text, text: typed }, caret)
+      const node = ctx.graph.getNode(prose.layer.id)
+      if (!mark || editingText() !== prose.layer.id || node?.text !== typed) return
+      text.runTextEditStep(() =>
+        recordEdit(ctx, { label: 'Format text' }, () => {
+          ctx.graph.updateNode(prose.layer.id, mark.changes)
+        })
+      )
+      const editor = ctx.getTextEditor()
+      editor?.setCaret(mark.caret)
+      // Typing goes on in the words' own style, not the mark's.
+      editor?.setTypingStyle(mark.typingStyle)
+      text.textSelectionChanged()
+      ctx.requestRender()
+    })()
+  }
+
   /** After a typed space: turns a paragraph that starts with shorthand into its kind. */
   function applySpecShorthand(): Promise<void> | null {
     const edited = editedBlock()
@@ -217,6 +247,7 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     splitSpecBlockAtCaret,
     joinSpecBlockAtCaret,
     applySpecShorthand,
+    applySpecInlineMark,
     moveIntoSpecBlock
   }
 }

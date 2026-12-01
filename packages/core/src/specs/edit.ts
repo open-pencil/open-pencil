@@ -1,7 +1,7 @@
 import type { ElementNode } from 'comark/core'
 import { compact } from 'es-toolkit'
 
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { CharacterStyleOverride, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readSpecBlock, type SpecBlock } from '@open-pencil/scene-graph/specs'
 import {
   paragraphCount,
@@ -10,8 +10,9 @@ import {
   trimParagraphStyles
 } from '@open-pencil/scene-graph/text'
 
-import { TASK_OPEN } from '#core/text/markdown/read'
-import { adjustRunsForDelete } from '#core/text/style-runs'
+import { markdownParagraphs, TASK_OPEN } from '#core/text/markdown/read'
+import { isMarkdownElement, markdownChildren } from '#core/text/markdown/tree'
+import { adjustRunsForDelete, applyStyleToRange, getStyleAt } from '#core/text/style-runs'
 
 import { SPEC_PROSE_KINDS } from './blocks'
 import {
@@ -22,7 +23,7 @@ import {
   specBlockKind,
   type ParsedSpecBlock
 } from './parse'
-import { textBlock, textForBlock, type SpecTextLayer } from './text'
+import { SPEC_STYLES, textBlock, textForBlock, type SpecTextLayer } from './text'
 
 /**
  * A run of a spec's blocks replaced by others, and where typing goes on: in `blocks[focus]`,
@@ -238,5 +239,70 @@ export async function shorthandSpecBlock(
     count: 1,
     blocks: [await written(tree, definitions)],
     focus: { block: 0, tail: rest.text.length }
+  }
+}
+
+/** The characters inline Markdown marks words with: emphasis, strikethrough, and code. */
+const MARK_CHARACTERS: ReadonlySet<string> = new Set(['*', '_', '~', '`'])
+
+/** The elements typed inline Markdown turns into styles. */
+const MARK_TAGS: ReadonlySet<string> = new Set(['strong', 'em', 'del', 'code'])
+
+/** Inline Markdown typed into a block, closed at the caret: its text changes and where it ends. */
+export interface TypedMark {
+  changes: Pick<SceneNode, 'text' | 'styleRuns'>
+  /** The caret after it, once its delimiters are gone. */
+  caret: number
+  /** The style typing goes on in after it: the style its words had before they were marked. */
+  typingStyle: CharacterStyleOverride
+}
+
+/**
+ * Inline Markdown a typed delimiter closes at `caret`, such as the last `*` of `**bold**` or the
+ * last backtick of `` `code` ``: its words take the style the mark gives them, and its delimiters
+ * go, as FigJam converts typed Markdown. The opening delimiter is the same run on the same line,
+ * and Comark, reading the line, decides whether the span between them is a mark. Null when the typed character
+ * closes none.
+ */
+export async function typedMark(text: SpecTextLayer, caret: number): Promise<TypedMark | null> {
+  const value = text.text
+  const character = value[caret - 1]
+  if (!character || !MARK_CHARACTERS.has(character)) return null
+  let size = 0
+  while (value[caret - 1 - size] === character) size++
+  const delimiter = character.repeat(size)
+  const close = caret - size
+  const open = value.lastIndexOf(delimiter, close - 1)
+  const lineStart = value.lastIndexOf('\n', caret - 1) + 1
+  if (open < lineStart || open + size >= close) return null
+  // The opening run is exactly as long, so `**` closes `**` and not the last `*` of it.
+  if (value[open - 1] === character || value[open + size] === character) return null
+  // Comark reads the line up to the caret, so a delimiter inside a word, as in `snake_case_`,
+  // is no mark; the mark is what the line ends with.
+  const parsed = await parseSpecBlock(value.slice(lineStart, caret))
+  const mark = parsed.node?.[0] === 'p' ? markdownChildren(parsed.node).at(-1) : undefined
+  if (!isMarkdownElement(mark) || !MARK_TAGS.has(mark[0])) return null
+  const words = value.slice(open + size, close)
+  const segment = markdownParagraphs([['p', {}, mark]], SPEC_STYLES)
+    .at(0)
+    ?.segments.at(0)
+  if (!segment || segment.text !== words) return null
+  const length = value.length
+  // The closing delimiter goes first, so the opening one keeps its place.
+  const runs = adjustRunsForDelete(adjustRunsForDelete(text.styleRuns, close, size), open, size)
+  const textAfter = value.slice(0, open) + words + value.slice(caret)
+  return {
+    changes: {
+      text: textAfter,
+      styleRuns: applyStyleToRange(
+        runs,
+        open,
+        open + words.length,
+        segment.style,
+        length - 2 * size
+      )
+    },
+    caret: caret - 2 * size,
+    typingStyle: open > 0 ? getStyleAt(text.styleRuns, open - 1) : {}
   }
 }

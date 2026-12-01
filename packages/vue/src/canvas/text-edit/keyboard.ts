@@ -72,8 +72,11 @@ export function createTextKeyDownHandler(options: TextKeyboardOptions) {
    * blocks, which runs on its own after the key, and an arrow that leaves a block moves into the
    * next. Any other key, or one with a modifier, is the text editor's.
    */
-  function specBlockTakes(e: KeyboardEvent): boolean {
+  function specBlockTakes(e: KeyboardEvent, node: SceneNode): boolean {
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false
+    // Enter replaces the selection, so it goes first and Enter then splits or breaks the line.
+    if (e.code === 'Enter' && options.store.textEditor?.hasSelection())
+      options.deleteText(node, false)
     const started = specBlockEdits[e.code]?.()
     if (started) {
       void started
@@ -99,7 +102,7 @@ export function createTextKeyDownHandler(options: TextKeyboardOptions) {
       return
     }
 
-    if (specBlockTakes(e)) {
+    if (specBlockTakes(e, node)) {
       options.resetBlink()
       e.preventDefault()
       return

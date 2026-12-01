@@ -236,7 +236,8 @@ export function createEditor(options?: EditorOptions) {
   const specBlocks = createSpecBlockActions(ctx, {
     startTextEditing: text.startTextEditing,
     commitTextEdit: text.commitTextEdit,
-    textSelectionChanged: signals.textSelectionChanged
+    textSelectionChanged: signals.textSelectionChanged,
+    runTextEditStep: text.runTextEditStep
   })
   createSpecMarkdownRecorder(ctx)
   const shapesWithText = createShapeWithTextActions(ctx, nodes)

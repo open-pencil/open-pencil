@@ -16,6 +16,7 @@ import {
   proseBlock,
   shorthandSpecBlock,
   splitSpecBlock,
+  typedMark,
   type SpecBlockEdit
 } from '#core/specs/edit'
 
@@ -236,4 +237,41 @@ test('an empty to-do from shorthand stays a to-do once it is typed into', async 
   const [list] = graph.getChildren(node.id)
   graph.updateNode(list.id, { text: `${list.text}Ship it`, styleRuns: [] })
   expect(await readSpecMarkdown(graph, node)).toBe('- [ ] Ship it\n')
+})
+
+describe('typed inline Markdown', () => {
+  /** The text and styled characters after typing `typed` into a plain paragraph. */
+  async function marked(typed: string) {
+    const { graph, node } = await spec('Placeholder\n')
+    type(graph, node, 0, typed)
+    const mark = await typedMark(prose(graph, node, 0).text, typed.length)
+    if (!mark) return null
+    const { text, styleRuns } = mark.changes
+    return {
+      text,
+      caret: mark.caret,
+      styled: styleRuns.map((run) => [text.slice(run.start, run.start + run.length), run.style])
+    }
+  }
+
+  test('a closing delimiter styles the words and drops the delimiters', async () => {
+    expect(await marked('say **ssss**')).toEqual({
+      text: 'say ssss',
+      caret: 8,
+      styled: [['ssss', { fontWeight: 700 }]]
+    })
+    expect((await marked('an *idea*'))?.styled).toEqual([['idea', { italic: true }]])
+    expect((await marked('~~gone~~'))?.styled).toEqual([
+      ['gone', { textDecoration: 'STRIKETHROUGH' }]
+    ])
+    expect((await marked('run `pay()`'))?.text).toBe('run pay()')
+    expect((await marked('```dssds```'))?.text).toBe('dssds')
+  })
+
+  test('half a closing run, or delimiters that are not Markdown, change nothing', async () => {
+    expect(await marked('**ssss*')).toBeNull()
+    expect(await marked('2 * 3 *')).toBeNull()
+    expect(await marked('snake_case_')).toBeNull()
+    expect(await marked('a * b')).toBeNull()
+  })
 })

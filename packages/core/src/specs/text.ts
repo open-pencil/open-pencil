@@ -37,7 +37,7 @@ export type SpecTextBase = Pick<SceneNode, 'fontFamily' | 'fontWeight' | 'italic
 export type SpecTextLayer = SpecText & SpecTextBase
 
 /** How a spec's block styles what Markdown marks: its block sets a heading's size and a quote's italic. */
-const SPEC_STYLES: MarkdownStyles = {
+export const SPEC_STYLES: MarkdownStyles = {
   heading: (style) => style,
   quote: (style) => style,
   code: (style) => ({ ...style, fontFamily: SPEC_CODE_FONT_FAMILY }),

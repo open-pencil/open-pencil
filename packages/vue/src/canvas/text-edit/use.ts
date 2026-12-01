@@ -17,6 +17,9 @@ import { focusTextAreaOnCanvasPointerDown, useTextEditingSession } from './texta
  * blinking, keyboard editing behavior, text formatting shortcuts, and syncing
  * text/style-run updates back into the scene graph.
  */
+/** The characters that close inline Markdown in a spec: emphasis, strikethrough, and code. */
+const MARK_DELIMITERS: ReadonlySet<string> = new Set(['*', '_', '~', '`'])
+
 export function useTextEdit(
   canvasRef: Ref<HTMLCanvasElement | null>,
   store: Editor,
@@ -55,10 +58,12 @@ export function useTextEdit(
   } = createTextCompositionHandlers({
     textareaRef,
     getEditingNode,
-    // A space typed after shorthand at the start of a spec paragraph turns it into its kind.
+    // A space typed after shorthand at the start of a spec paragraph turns it into its kind,
+    // and a delimiter closing inline Markdown, such as the last `*` of `**bold**`, styles it.
     insertText: (text, node) => {
       insertText(text, node)
       if (text === ' ') void store.applySpecShorthand()
+      else if (MARK_DELIMITERS.has(text)) void store.applySpecInlineMark()
     },
     replaceComposedText,
     restoreComposition,

@@ -183,3 +183,34 @@ test('Enter, shorthand, Backspace, and arrows edit a spec block by block', async
     .poll(async () => (await lastSpec()).markdown)
     .toBe('# Title\n\nFirst.\n\n## Next\n\nBody\n')
 })
+
+test('inline Markdown typed into a block takes its style, and typing goes on plain', async () => {
+  await spec.add('# Title\n\nStart.\n', 0, 0)
+  const placed = await lastSpec()
+  const start = await spec.blockPoint(placed.id, 1)
+  const point = spec.point(start.x, start.y)
+  await editor.canvas.click(point.x, point.y)
+  await doubleClick(start.x, start.y)
+  await editor.page.keyboard.press('End')
+  await editor.page.keyboard.type(' **bold** then `code` and snake_case_name')
+  await editor.page.keyboard.press('Escape')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\nStart. **bold** then `code` and snake_case_name\n')
+})
+
+test('Enter over a selection replaces it and starts a block', async () => {
+  await editor.page.keyboard.press('d')
+  const at = spec.point(40, 60)
+  await editor.canvas.click(at.x, at.y)
+  await editor.canvas.waitForRender()
+  // The new spec's title is selected, ready to type over.
+  await editor.page.keyboard.press('Enter')
+  await editor.page.keyboard.type('Body')
+  await editor.page.keyboard.press('Escape')
+  const placed = await lastSpec()
+  expect(placed.blocks.map((block) => [block.kind, block.text])).toEqual([
+    ['heading', ''],
+    ['paragraph', 'Body']
+  ])
+})
