@@ -59,6 +59,7 @@ const CANONICAL = [
   '3. third\n4. fourth',
   '> - first\n> - second',
   '> one\n>\n> two',
+  '> - bullet\n>\n> 1. numbered',
   '- ✅ a status, no task'
 ]
 
@@ -162,6 +163,18 @@ describe('a spec draws its Markdown as one layer per block', () => {
     expect(await readSpecMarkdown(graph, node)).toBe(
       'See [docs][d].\n\nOther.\n\n[d]: https://example.org\n'
     )
+  })
+
+  test('a link definition before the first block stays with it', async () => {
+    const markdown = '[d]: https://example.org\n\nSee [docs][d].\n'
+    const { graph, node } = await spec(markdown)
+    expect(graph.getChildren(node.id)).toHaveLength(1)
+    expect(await readSpecMarkdown(graph, node)).toBe(markdown)
+  })
+
+  test('Markdown of no block, such as a lone link definition, is kept', async () => {
+    const { graph, node } = await spec('[d]: https://example.org\n')
+    expect(await readSpecMarkdown(graph, node)).toBe('[d]: https://example.org\n')
   })
 
   test('code keeps the spaces at the end of its last line', async () => {

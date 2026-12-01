@@ -93,6 +93,10 @@ export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock
   const starts = tokens.flatMap((token) =>
     token.level === 0 && token.nesting !== -1 && token.map ? [token.map[0]] : []
   )
+  // What comes before the first block, such as a link definition, which leaves no token of its
+  // own, stays with it; Markdown of no block at all stays as one block of its own.
+  if (starts.length > 0) starts[0] = 0
+  else if (markdown.trim()) starts.push(0)
   const nodes = parsed.nodes.filter(isElement)
   const sources = starts.map((from, order) =>
     blockLines(lines.slice(from, starts[order + 1] ?? lines.length))

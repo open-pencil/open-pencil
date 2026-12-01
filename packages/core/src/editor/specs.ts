@@ -148,6 +148,8 @@ export function createSpecActions(ctx: EditorContext) {
       ctx,
       { label: 'Place spec', restoresSelection: true },
       async () => {
+        // The frame it was placed in may have been deleted while Comark read the Markdown.
+        if (!graph.getNode(parentId)) throw new Error('The layer the spec was placed in is gone')
         const created = createSpecNode(graph, parentId, {
           x: Math.round(position.x),
           y: Math.round(position.y),

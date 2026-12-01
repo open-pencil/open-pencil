@@ -56,17 +56,20 @@ describe('useExport', () => {
         }
       })
     )
-    app.mount(hostNode())
-    const formats = (ids: string[]) => {
-      editor.select(ids)
-      return exports?.formatOptions.value.map(({ value }) => value)
-    }
+    try {
+      app.mount(hostNode())
+      const formats = (ids: string[]) => {
+        editor.select(ids)
+        return exports?.formatOptions.value.map(({ value }) => value)
+      }
 
-    expect(formats([spec.id])).toContain('md')
-    expect(formats([spec.id, rect.id])).not.toContain('md')
-    expect(formats([rect.id])).not.toContain('md')
-    expect(formats([])).not.toContain('md')
-    app.unmount()
-    editor.dispose()
+      expect(formats([spec.id])).toContain('md')
+      expect(formats([spec.id, rect.id])).not.toContain('md')
+      expect(formats([rect.id])).not.toContain('md')
+      expect(formats([])).not.toContain('md')
+    } finally {
+      app.unmount()
+      editor.dispose()
+    }
   })
 })

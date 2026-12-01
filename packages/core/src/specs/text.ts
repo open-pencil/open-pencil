@@ -372,6 +372,14 @@ function quoteTree(lines: readonly TextLine[], original: ElementNode): ElementNo
   }
   for (const line of lines) {
     if (line.paragraph.listType !== 'NONE') {
+      // A top-level item of another kind starts a list of its own, as the quote held it.
+      const first = run.at(0)
+      if (
+        first &&
+        line.paragraph.indentation <= 1 &&
+        line.paragraph.listType !== first.paragraph.listType
+      )
+        flush()
       run.push(line)
       continue
     }

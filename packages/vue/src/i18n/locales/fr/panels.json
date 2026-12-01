@@ -467,7 +467,7 @@
   "spec": "Spécification",
   "specEditMarkdown": "Modifier le Markdown",
   "specCopyMarkdown": "Copier le Markdown",
-  "specDocumentReplaced": "Le document a été remplacé pendant que ceci était ouvert. Rouvrez Modifier le Markdown.",
+  "specDocumentReplaced": "Le document a été remplacé pendant que ceci était ouvert, il ne peut donc pas être enregistré. Copiez votre texte avant de fermer.",
   "specMarkdownDescription": "Les blocs inchangés gardent leurs calques. Utilisez ::instance{component=\"Name\"} pour une instance de composant.",
   "sticky": "Note autocollante",
   "stickyColor": "Couleur",

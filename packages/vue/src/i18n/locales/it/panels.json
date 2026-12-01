@@ -467,7 +467,7 @@
   "spec": "Specifica",
   "specEditMarkdown": "Modifica Markdown",
   "specCopyMarkdown": "Copia Markdown",
-  "specDocumentReplaced": "Il documento è stato sostituito mentre questo era aperto. Riapri Modifica Markdown.",
+  "specDocumentReplaced": "Il documento è stato sostituito mentre questo era aperto, quindi non può essere salvato. Copia il testo prima di chiudere.",
   "specMarkdownDescription": "I blocchi invariati mantengono i loro livelli. Usa ::instance{component=\"Name\"} per un'istanza di componente.",
   "sticky": "Nota adesiva",
   "stickyColor": "Colore",

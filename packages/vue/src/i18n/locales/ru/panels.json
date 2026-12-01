@@ -473,7 +473,7 @@
   "spec": "Спецификация",
   "specEditMarkdown": "Изменить Markdown",
   "specCopyMarkdown": "Копировать Markdown",
-  "specDocumentReplaced": "Документ был заменён, пока это было открыто. Откройте «Изменить Markdown» снова.",
+  "specDocumentReplaced": "Документ был заменён, пока это было открыто, поэтому сохранить нельзя. Скопируйте текст перед закрытием.",
   "specMarkdownDescription": "Неизменённые блоки сохраняют свои слои. Используйте ::instance{component=\"Name\"} для экземпляра компонента.",
   "sticky": "Стикер",
   "stickyColor": "Цвет",

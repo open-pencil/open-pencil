@@ -292,7 +292,8 @@ export const panelMessageDefaults = {
   spec: 'Spec',
   specEditMarkdown: 'Edit Markdown',
   specCopyMarkdown: 'Copy Markdown',
-  specDocumentReplaced: 'The document was replaced while this was open. Open Edit Markdown again.',
+  specDocumentReplaced:
+    'The document was replaced while this was open, so this cannot be saved. Copy your text before closing.',
   specMarkdownDescription:
     'Blocks that stay the same keep their layers. Use ::instance{component="Name"} for a component instance.',
 

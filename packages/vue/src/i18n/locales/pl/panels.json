@@ -473,7 +473,7 @@
   "spec": "Specyfikacja",
   "specEditMarkdown": "Edytuj Markdown",
   "specCopyMarkdown": "Kopiuj Markdown",
-  "specDocumentReplaced": "Dokument został zastąpiony, gdy to było otwarte. Otwórz ponownie Edytuj Markdown.",
+  "specDocumentReplaced": "Dokument został zastąpiony, gdy to było otwarte, więc nie można tego zapisać. Skopiuj tekst przed zamknięciem.",
   "specMarkdownDescription": "Niezmienione bloki zachowują swoje warstwy. Użyj ::instance{component=\"Name\"}, aby wstawić instancję komponentu.",
   "sticky": "Karteczka",
   "stickyColor": "Kolor",

@@ -461,7 +461,7 @@
   "spec": "仕様",
   "specEditMarkdown": "Markdown を編集",
   "specCopyMarkdown": "Markdown をコピー",
-  "specDocumentReplaced": "開いている間にドキュメントが置き換えられました。もう一度「Markdown を編集」を開いてください。",
+  "specDocumentReplaced": "開いている間にドキュメントが置き換えられたため、保存できません。閉じる前にテキストをコピーしてください。",
   "specMarkdownDescription": "変わらないブロックはレイヤーを保ちます。コンポーネントのインスタンスには ::instance{component=\"Name\"} を使います。",
   "sticky": "付箋",
   "stickyColor": "色",
