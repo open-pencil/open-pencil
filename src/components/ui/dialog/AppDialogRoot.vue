@@ -6,7 +6,7 @@ import {
   DialogRoot,
   type PointerDownOutsideEvent
 } from 'reka-ui'
-import { computed, useAttrs } from 'vue'
+import { computed } from 'vue'
 
 import { useOverlayOpen } from '@open-pencil/vue/lifecycle/overlays'
 
@@ -33,7 +33,6 @@ const emit = defineEmits<{
 
 const open = defineModel<boolean>('open', { default: false })
 useOverlayOpen(open)
-const attrs = useAttrs()
 const cls = computed(() => useDialogUI(ui, { size, height }))
 
 // A press on a window drag region, such as the title-bar row while the tab bar is the title bar,
@@ -53,7 +52,7 @@ function onPointerDownOutside(event: PointerDownOutsideEvent) {
     <DialogPortal>
       <DialogOverlay data-slot="dialog-overlay" :class="cls.overlay" />
       <DialogContent
-        v-bind="attrs"
+        v-bind="$attrs"
         data-slot="dialog-content"
         :class="cls.content"
         @open-auto-focus="emit('openAutoFocus', $event)"
