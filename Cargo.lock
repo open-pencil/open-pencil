@@ -3763,7 +3763,7 @@ dependencies = [
 
 [[package]]
 name = "open-pencil"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "open-pencil-fig",
  "open-pencil-scene-graph",
@@ -3771,7 +3771,7 @@ dependencies = [
 
 [[package]]
 name = "open-pencil-fig"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bitflags 2.13.2",
  "miniz_oxide 0.9.1",
@@ -3815,7 +3815,7 @@ dependencies = [
 
 [[package]]
 name = "open-pencil-scene-graph"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "open-pencil-fig",
  "serde",

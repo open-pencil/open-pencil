@@ -1,6 +1,6 @@
 [package]
 name = "open-pencil"
-version = "0.2.0"
+version = "0.3.0"
 description = "Rust crates of OpenPencil, an open-source design editor: reading Figma .fig files and their variables."
 edition.workspace = true
 license.workspace = true

@@ -4,6 +4,7 @@
 //! and looks styles up the same way (`node-change/style/lookup.ts`).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use super::{maps, records};
 use crate::index::{Index, RecordId};
@@ -157,13 +158,13 @@ impl Resolver<'_, '_> {
         for value in node.values_mut() {
             match value {
                 NodeValue::FillPaints(paints) | NodeValue::StrokePaints(paints) => {
-                    for paint in paints {
+                    for paint in Arc::make_mut(paints) {
                         self.alias(paint.color_var.as_deref_mut());
                     }
                 }
                 // An effect's fields that bind its properties to variables (`effectVariableAliases`).
                 NodeValue::Effects(effects) => {
-                    for effect in effects {
+                    for effect in Arc::make_mut(effects) {
                         self.alias(effect.color_var.as_deref_mut());
                         self.alias(effect.radius_var.as_deref_mut());
                         self.alias(effect.spread_var.as_deref_mut());
@@ -174,7 +175,7 @@ impl Resolver<'_, '_> {
                 // Transitions' and layer animations' timing (`motionVariableAliases`).
                 NodeValue::PrototypeInteractions(interactions)
                 | NodeValue::ObjectAnimations(interactions) => {
-                    for interaction in interactions {
+                    for interaction in Arc::make_mut(interactions) {
                         if let Some(event) = interaction.event.as_deref_mut() {
                             self.alias(event.transition_timeout_var.as_deref_mut());
                         }
@@ -185,7 +186,7 @@ impl Resolver<'_, '_> {
                     }
                 }
                 NodeValue::VariableModeBySetMap(map) => {
-                    for entry in map.entries.iter_mut().flatten() {
+                    for entry in Arc::make_mut(map).entries.iter_mut().flatten() {
                         if let Some(set) = entry.variable_set_id.as_deref_mut() {
                             self.give(&mut set.guid, set.asset_ref.as_deref());
                         }
@@ -196,6 +197,7 @@ impl Resolver<'_, '_> {
                 | NodeValue::StyleIdForText(style)
                 | NodeValue::StyleIdForEffect(style)
                 | NodeValue::StyleIdForGrid(style) => {
+                    let style = Arc::make_mut(style);
                     self.give(&mut style.guid, style.asset_ref.as_deref());
                 }
                 _ => {}
