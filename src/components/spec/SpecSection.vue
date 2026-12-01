@@ -1,19 +1,29 @@
 <script setup lang="ts">
+import { computedAsync } from '@vueuse/core'
+import { tv } from 'tailwind-variants'
 import { computed, ref, shallowRef } from 'vue'
 
-import { readSpecMarkdown } from '@open-pencil/core/specs'
+import {
+  readSpecMarkdown,
+  specBlockOf,
+  specBlockType,
+  type SpecBlockType
+} from '@open-pencil/core/specs'
 import type { SceneGraph } from '@open-pencil/scene-graph'
+import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 import { errorMessage } from '@open-pencil/std/errors'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import LinkField from '@/components/properties/typography/LinkField.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
 import { AppDialogCancel, AppFormDialog } from '@/components/ui/dialog'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
+import specControlsTheme from '@/theme/spec-controls'
 
 import MarkdownEditor from './MarkdownEditor.vue'
-import SpecFormatting from './SpecFormatting.vue'
+import SpecControls from './SpecControls.vue'
 
 /** A selected spec's Markdown: edited as text, copied, or exported as a `.md` file. */
 const { nodeId } = defineProps<{ nodeId: string }>()
@@ -68,6 +78,24 @@ async function save() {
 }
 
 const unchanged = computed(() => draft.value === opened.value)
+
+const styles = tv(specControlsTheme)
+
+/** The block being typed into and its selected words' marks, read again as either changes. */
+const formatting = computed(() => {
+  void store.state.sceneVersion
+  return store.specFormatting()
+})
+
+/** The type of the block being typed into, which Comark reads from its Markdown. */
+const blockType = computedAsync<SpecBlockType | null>(async () => {
+  void store.state.sceneVersion
+  const textId = formatting.value?.textId
+  const node = textId ? store.graph.getNode(textId) : undefined
+  const found = node ? specBlockOf(store.graph, node) : null
+  const block = found ? readSpecBlock(found.layer) : null
+  return block ? specBlockType(block) : null
+}, null)
 </script>
 
 <template>
@@ -80,11 +108,26 @@ const unchanged = computed(() => draft.value === opened.value)
         :copied-label="common.copied"
       />
     </template>
-    <AppButton variant="soft" data-test-id="spec-edit-markdown" @click="edit">
-      <icon-lucide-pencil class="size-3.5" />
-      {{ panels.specEditMarkdown }}
-    </AppButton>
-    <SpecFormatting />
+    <div :class="styles().root()">
+      <AppButton
+        variant="soft"
+        class="justify-self-start"
+        data-test-id="spec-edit-markdown"
+        @click="edit"
+      >
+        <icon-lucide-pencil class="size-3.5" />
+        {{ panels.specEditMarkdown }}
+      </AppButton>
+      <template v-if="formatting">
+        <SpecControls
+          :block-type="blockType"
+          :marks="formatting.marks"
+          @update:block-type="store.turnSpecBlockInto($event)"
+          @toggle="store.toggleSpecMark($event)"
+        />
+        <LinkField :node-id="formatting.textId" />
+      </template>
+    </div>
     <AppFormDialog
       v-model:open="editing"
       size="lg"

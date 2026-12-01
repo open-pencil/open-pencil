@@ -226,14 +226,14 @@ test('the Design panel formats the block being typed into with Markdown’s mark
   await editor.page.keyboard.press('Alt+ArrowLeft')
   await editor.page.keyboard.press('Alt+Shift+ArrowLeft')
 
-  const formatting = editor.page.getByTestId('spec-formatting')
-  await formatting.locator('[data-mark="bold"]').click()
-  await expect(formatting.locator('[data-mark="bold"]')).toHaveAttribute('aria-pressed', 'true')
+  const bold = editor.page.locator('[data-property="spec-bold"]')
+  await bold.click()
+  await expect(bold).toHaveAttribute('aria-pressed', 'true')
   await expect
     .poll(async () => (await lastSpec()).markdown)
     .toBe('# Title\n\nPay the **total** now\n')
 
-  await editor.page.getByTestId('spec-block-type').click()
+  await editor.page.locator('[data-property="spec-block-type"]').click()
   await editor.page.getByRole('option', { name: 'Heading 2' }).click()
   await expect
     .poll(async () => (await lastSpec()).markdown)
