@@ -137,6 +137,25 @@ describe('flatten keeps paint placement', () => {
     expectSamePoints(gradientOnPage(fill, vector), gradientOnPage(before.fills[0], before))
   })
 
+  // In Figma's own export a 2:1 Fill or Fit image on the shape at x 40 then covers the whole
+  // 80 × 40 vector: only the transform moves, the image is laid out over the vector.
+  for (const imageScaleMode of ['FILL', 'FIT'] as const) {
+    test(`a ${imageScaleMode} image is drawn over the whole vector, as in Figma`, async () => {
+      const paint: Fill = { ...IMAGE, imageScaleMode }
+      const { vector, fill } = await flattenBesideEmpty({
+        x: SIDE,
+        width: SIDE,
+        height: SIDE,
+        fills: [paint]
+      })
+      expectSamePoints(imageOnPage(fill, vector), [
+        { x: vector.x, y: vector.y },
+        { x: vector.x + 2 * SIDE, y: vector.y },
+        { x: vector.x, y: vector.y + SIDE }
+      ])
+    })
+  }
+
   for (const imageScaleMode of ['FILL', 'FIT', 'TILE'] as const) {
     test(`a ${imageScaleMode} image keeps its mode and takes Figma's transform`, async () => {
       const paint: Fill = { ...IMAGE, imageScaleMode, scale: 0.5 }
