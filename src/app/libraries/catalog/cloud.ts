@@ -44,6 +44,12 @@ export type CloudLibraryCatalogTarget = {
   publisher: CloudLibraryPublisher | null
 }
 
+/** Who holds a library's ID in a catalog that keeps it per document, and its newest revision. */
+export type LibraryPublicationState = {
+  owner: 'this' | 'other' | 'none'
+  revisionId: string | null
+}
+
 /** Another document of the workspace is published under the library's ID. */
 export class CloudLibraryTakenError extends Error {
   constructor(libraryId: string) {
@@ -80,7 +86,8 @@ export class CloudLibraryCatalog implements LibraryCatalog {
 
   async listLibraries(): Promise<LibrarySummary[]> {
     const libraries = await this.#target.client.listWorkspaceLibraries(this.#target.workspaceId)
-    return libraries.map(summaryOf)
+    // One in Trash or taken down is listed for its ID, never to enable.
+    return libraries.filter((library) => library.available).map(summaryOf)
   }
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
@@ -99,6 +106,20 @@ export class CloudLibraryCatalog implements LibraryCatalog {
       libraryId,
       revisionId: download.library.revisionId
     })
+  }
+
+  /**
+   * Who holds `libraryId` in the workspace and its newest revision: this catalog's document, after
+   * a publish whose answer was lost too, another document, or nobody yet.
+   */
+  async publicationState(libraryId: string): Promise<LibraryPublicationState> {
+    const { client, workspaceId, publisher } = this.#target
+    const current = (await client.listWorkspaceLibraries(workspaceId)).find(
+      (library) => library.libraryId === libraryId
+    )
+    if (!current) return { owner: 'none', revisionId: null }
+    const owner = publisher && current.documentId === publisher.documentId ? 'this' : 'other'
+    return { owner, revisionId: current.revisionId }
   }
 
   async publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision> {

@@ -6,6 +6,7 @@ import {
   type PublishLibraryInput
 } from '@open-pencil/core/library'
 
+import type { LibraryPublicationState } from './cloud'
 import type { LocalLibraryCatalog } from './local'
 
 /** Where libraries come from: this browser, the storage bucket set up, or a Cloud workspace. */
@@ -56,6 +57,18 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
       console.warn('[Libraries] Remote revision unavailable, using cached revision', error)
       return this.#local.getRevision(libraryId, revisionId)
     }
+  }
+
+  /**
+   * Who holds `libraryId` where libraries are kept per document, as in a Cloud workspace; null for
+   * catalogs that keep none, where only the source document's own record says.
+   */
+  async publicationState(libraryId: string): Promise<LibraryPublicationState | null> {
+    if (this.#source === 'local' || !this.#remote) return null
+    const remote: LibraryCatalog & {
+      publicationState?(libraryId: string): Promise<LibraryPublicationState>
+    } = this.#remote
+    return remote.publicationState ? remote.publicationState(libraryId) : null
   }
 
   async publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision> {

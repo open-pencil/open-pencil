@@ -45,7 +45,7 @@ const LIBRARY_COLUMNS = [
   'documentVersion.libraryPublishedAt'
 ] as const
 
-function libraryOf(row: LibraryRow): CloudLibrary {
+function libraryOf(row: LibraryRow, available = true): CloudLibrary {
   if (
     row.libraryId === null ||
     row.libraryRevisionId === null ||
@@ -62,7 +62,8 @@ function libraryOf(row: LibraryRow): CloudLibrary {
     assetCount: row.libraryAssetCount,
     publishedAt: row.libraryPublishedAt.toISOString(),
     documentId: row.documentId,
-    versionId: row.id
+    versionId: row.id,
+    available
   }
 }
 
@@ -213,15 +214,26 @@ export function createDocumentLibraries(
 
   return {
     /** The workspace's libraries, each at the version it was last published at. */
+    /**
+     * The workspace's libraries, each at the version it was last published at. One whose document
+     * is in Trash or taken down is listed unavailable, since its ID is still the document's.
+     */
     async list(userId: string, workspaceId: string): Promise<CloudLibrary[]> {
       await requireMember(userId, workspaceId)
-      const rows = await publishedVersions(database, workspaceId)
-        .select(LIBRARY_COLUMNS)
+      const rows = await database
+        .selectFrom('documentVersion')
+        .innerJoin('document', 'document.id', 'documentVersion.documentId')
+        .select([...LIBRARY_COLUMNS, 'document.deletedAt', 'document.disabledAt'])
+        .where('document.workspaceId', '=', workspaceId)
+        .where('document.purgedAt', 'is', null)
+        .where('documentVersion.libraryObjectId', 'is not', null)
         .distinctOn('documentVersion.libraryId')
         .orderBy('documentVersion.libraryId')
         .orderBy('documentVersion.libraryPublishedAt', 'desc')
         .execute()
-      return rows.map(libraryOf).sort((a, b) => a.name.localeCompare(b.name))
+      return rows
+        .map((row) => libraryOf(row, row.deletedAt === null && row.disabledAt === null))
+        .sort((a, b) => a.name.localeCompare(b.name))
     },
 
     /** A revision of one of the workspace's libraries, its newest by default, and its file. */

@@ -45,7 +45,12 @@ export const cloudLibrarySchema = v.object({
   assetCount: v.pipe(v.number(), v.integer(), v.minValue(0)),
   publishedAt: v.string(),
   documentId: v.pipe(v.string(), v.uuid()),
-  versionId: v.pipe(v.string(), v.uuid())
+  versionId: v.pipe(v.string(), v.uuid()),
+  /**
+   * Whether files may enable it: not while its document is in Trash or taken down, when it is
+   * listed only because its ID is still the document's. Servers from before say nothing.
+   */
+  available: v.optional(v.boolean(), true)
 })
 export type CloudLibrary = v.InferOutput<typeof cloudLibrarySchema>
 

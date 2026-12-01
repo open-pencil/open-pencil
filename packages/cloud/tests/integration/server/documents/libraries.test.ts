@@ -270,7 +270,14 @@ describe('Cloud libraries', () => {
       const { libraries } = await context.api.libraries.list({
         params: { workspaceId: context.workspaceId }
       })
-      expect(libraries).toEqual([])
+      // Listed for its ID, which is still the document's, but not to enable.
+      expect(libraries).toEqual([
+        expect.objectContaining({
+          libraryId: 'brand',
+          documentId: source.documentId,
+          available: false
+        })
+      ])
       expect(
         await outcome(
           context.api.libraries.download({
