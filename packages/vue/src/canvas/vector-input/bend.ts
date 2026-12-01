@@ -99,11 +99,12 @@ export function handleBendHandleMove(
 type DragBend = Extract<DragState, { type: 'bend-handle' }>
 
 /** Picks the handle the drag pulls from the positions so far, if they point somewhere. */
-function pickBendSide(d: DragBend, nodeEditState: CanvasNodeEditState | null) {
+function pickBendSide(d: DragBend, nodeEditState: CanvasNodeEditState | null): boolean {
   const target = resolveBendTargetHandle(nodeEditState, d.vertexIndex, d.dragSamples)
-  if (!target) return
+  if (!target) return false
   d.targetSegmentIndex = target.segmentIndex
   d.targetTangentField = target.tangentField
+  return true
 }
 
 /** Sets the picked handle toward the cursor; nothing until the drag has picked one. */
@@ -129,12 +130,16 @@ function bendTo(d: DragBend, cx: number, cy: number, editor: Editor) {
 }
 
 /**
- * Ends a bend that started with fewer moves than picking a side takes, as a quick flick does:
- * the moves it had pick the side, and the last one sets the handle.
+ * Ends a bend that has not picked a side, as a quick flick or moves that cancel out leave it:
+ * the moves it had pick the side, or the last one alone, and the last one sets the handle.
  */
 export function finishBend(d: DragBend, editor: Editor) {
   const last = d.dragSamples.at(-1)
   if (d.lockedMode === null || d.targetSegmentIndex !== null || !last) return
-  pickBendSide(d, editor.getNodeEditState())
+  // Moves that cancel out pick nothing; the last one alone still points somewhere.
+  if (!pickBendSide(d, editor.getNodeEditState())) {
+    d.dragSamples = [last]
+    pickBendSide(d, editor.getNodeEditState())
+  }
   bendTo(d, last.x, last.y, editor)
 }

@@ -152,6 +152,24 @@ describe('bending a point', () => {
     ])
   })
 
+  test('moves that cancel out before release bend toward the last one', () => {
+    setup(8)
+    const started: { drag: DragState | null } = { drag: null }
+    handleNodeEditDown({ ctrlKey: true } as MouseEvent, 10, 10, editor, (d) => {
+      started.drag = d
+    })
+    const drag = started.drag
+    if (drag?.type !== 'bend-handle') throw new Error('expected a bend')
+    handleBendHandleMove(drag, 11, 10, {} as MouseEvent, editor)
+    handleBendHandleMove(drag, 9, 10, {} as MouseEvent, editor)
+    handleNodeEditPointerUp(ref(drag), editor)
+    const [into, out] = editor.getNodeEditState()?.segments ?? []
+    expect([into.tangentEnd, out.tangentStart].map(({ x, y }) => [x + 0, y + 0])).toEqual([
+      [-1, 0],
+      [1, 0]
+    ])
+  })
+
   test('the handle lines up with the path’s other points', () => {
     setup(1)
     expect(bend([13, 23])).toEqual([
