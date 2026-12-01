@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 
+import { pick } from 'es-toolkit/object'
+
 import { SkiaRenderer } from '@open-pencil/core/canvas'
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph } from '@open-pencil/scene-graph'
@@ -195,5 +197,54 @@ describe('a trimmed stroke', () => {
 
   test('wraps round the path’s ends once its start passes its end', () => {
     expect(quarters(0.75, 0.25)).toEqual([true, false, false, true])
+  })
+
+  test('keeps its arrowheads while its trim keeps the whole path', () => {
+    const arrowGraph = new SceneGraph()
+    const arrowPage = expectDefined(arrowGraph.getPages()[0], 'page')
+    const arrow = arrowGraph.createNode('VECTOR', arrowPage.id, {
+      ...pick(line, ['x', 'y', 'width', 'height', 'vectorNetwork', 'strokeWeight']),
+      strokes: line.strokes.map((stroke) => ({ ...stroke, weight: 2, cap: 'ARROW_LINES' as const }))
+    })
+    /** How many pixels the arrow darkens, trimmed to the whole path or not trimmed. */
+    const dark = (trimmed: boolean) => {
+      const canvas = renderer.surface.getCanvas()
+      canvas.clear(ck.WHITE)
+      renderer.renderSceneToCanvas(canvas, arrowGraph, arrowPage.id, {
+        playing: true,
+        ...(trimmed && {
+          motion: new Map([
+            [
+              arrow.id,
+              {
+                fields: {},
+                transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+                trim: { start: 0, end: 1 }
+              }
+            ]
+          ])
+        })
+      })
+      renderer.surface.flush()
+      const image = renderer.surface.makeImageSnapshot()
+      try {
+        const pixels = expectDefined(
+          image.readPixels(0, 0, {
+            width: SIZE,
+            height: SIZE,
+            colorType: ck.ColorType.RGBA_8888,
+            alphaType: ck.AlphaType.Unpremul,
+            colorSpace: ck.ColorSpace.SRGB
+          }),
+          'pixels'
+        )
+        let count = 0
+        for (let i = 0; i < SIZE * SIZE; i++) if (pixels[i * 4] < 128) count++
+        return count
+      } finally {
+        image.delete()
+      }
+    }
+    expect(dark(true)).toBe(dark(false))
   })
 })

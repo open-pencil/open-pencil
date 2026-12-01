@@ -270,8 +270,11 @@ export function paintNodeStrokes(
   vectorPaths: Path[] | null,
   vectorStroke: Path[] | null
 ): void {
-  if (r.strokeTrim && (node.type === 'VECTOR' || node.type === 'LINE')) {
-    paintTrimmedStrokes(r, canvas, node, graph, r.strokeTrim)
+  // A trim that keeps the whole path draws it as untrimmed, arrowheads and all.
+  const trim = r.strokeTrim
+  const trims = trim !== null && (trim.start > 0 || trim.end < 1)
+  if (trims && (node.type === 'VECTOR' || node.type === 'LINE')) {
+    paintTrimmedStrokes(r, canvas, node, graph, trim)
     return
   }
   forVisibleStrokes(r, node, graph, (stroke, color) => {
