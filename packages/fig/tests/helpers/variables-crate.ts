@@ -1,7 +1,6 @@
 import { spyOn } from 'bun:test'
 
 import { LENIENT } from '#fig-tests/helpers/fig-crate'
-
 import * as layoutModule from '#fig/document/bindings/layout'
 import { materializeFigArchive } from '#fig/document/materialize'
 import type { materializeVariableResources } from '#fig/document/variables'
@@ -11,11 +10,13 @@ import * as v from 'valibot'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph, type SceneNode, type VariableValue } from '@open-pencil/scene-graph'
+import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 import {
   resolveVariable,
   resolveVariableInModes,
   VariableResolutionError
 } from '@open-pencil/scene-graph/variables'
+import { appendAll } from '@open-pencil/std/arrays'
 import { repoPath } from '@open-pencil/test-support/paths'
 
 /** The raw exports `packages/scene-graph/crate/src/wasm.rs` gives a host. */
@@ -217,8 +218,19 @@ export function variableDifferences(
   return { values, differences }
 }
 
-/** A bound field's value as the scene graph holds it: a paint's color and opacity for a paint. */
+/**
+ * A bound field's value as the scene graph holds it: a paint's color and opacity for a paint,
+ * and the one property for an effect's.
+ */
 function boundValue(node: SceneNode, key: string): unknown {
+  const effect = /^effects\/(\d+)\/(color|radius|spread|offsetX|offsetY)$/.exec(key)
+  if (effect) {
+    const bound = node.effects.at(Number(effect[1]))
+    if (!bound) return undefined
+    if (effect[2] === 'offsetX') return bound.offset.x
+    if (effect[2] === 'offsetY') return bound.offset.y
+    return Reflect.get(bound, effect[2])
+  }
   const paint = /^(fills|strokes)\/(\d+)\/color$/.exec(key)
   if (paint) {
     const list = paint[1] === 'fills' ? node.fills : node.strokes
@@ -228,17 +240,29 @@ function boundValue(node: SceneNode, key: string): unknown {
   return Reflect.get(node, key)
 }
 
+/** The numeric text fields a text style can bind, which a styled text follows. */
+const TEXT_STYLE_NUMBERS = ['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']
+
+/** The fields a layer's bindings, or its text style's, can set, with their values. */
 const boundValues = (node: SceneNode) =>
   Object.fromEntries(
-    Object.keys(node.boundVariables).map((key) => [key, structuredClone(boundValue(node, key))])
+    [
+      ...Object.keys(node.boundVariables),
+      ...(node.type === 'TEXT' && node.textStyleId ? TEXT_STYLE_NUMBERS : [])
+    ].map((key) => [key, structuredClone(boundValue(node, key))])
   )
 
-/** A page's layers in depth-first order, the page first, as the crate lists its occurrences. */
+/**
+ * A page's layers in depth-first order, the page first, as the crate lists its occurrences. A
+ * generated frame's layers, such as a sticky's text, are built from its template rather than
+ * read from records, so the crate has none for them.
+ */
 function layersOf(graph: SceneGraph, page: SceneNode): SceneNode[] {
   const layers = [page]
+  if (isGeneratedFrame(page)) return layers
   for (const id of page.childIds) {
     const child = graph.getNode(id)
-    if (child) layers.push(...layersOf(graph, child))
+    if (child) appendAll(layers, layersOf(graph, child))
   }
   return layers
 }
