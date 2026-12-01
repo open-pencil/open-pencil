@@ -79,6 +79,7 @@ export function prepareFollowedFieldEdit(
     | 'stack-counter-align-content'
     | 'shape-type'
     | 'keyframe-track'
+    | 'animation-style'
     | 'timeline'
 ): void {
   assertNodeEditable(scene, node.id)

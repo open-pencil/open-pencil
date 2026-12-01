@@ -13,9 +13,13 @@ import {
 export * from './stagger'
 export {
   MOTION_PRESET_KINDS,
+  MOTION_PRESET_STYLE_IDS,
+  motionPresetSettings,
   type MotionPreset,
   type MotionPresetKind,
-  type MotionPresetSetting
+  type MotionPresetSetting,
+  type MotionPresetSettingSpec,
+  type MotionPresetSettingType
 } from './settings'
 
 /** A track from `from` to `to` over the preset's duration, starting at its offset. */

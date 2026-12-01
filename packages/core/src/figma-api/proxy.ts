@@ -30,7 +30,8 @@ import type { ExportHost } from './export/render'
 import { installGeometryAccessors } from './geometry/accessors'
 import { bindGraph } from './graph'
 import { FigmaNodeMembers } from './members'
-import { installMotionNodeProxyAccessors } from './motion'
+import { installMotionStyleProxyAccessors } from './motion/styles'
+import { installMotionNodeProxyAccessors } from './motion/tracks'
 import type { FigmaFrameNode, FigmaInstanceNode } from './node-types'
 import { installInstanceOverrideAccessors } from './overrides'
 import { getPageBackgrounds, setPageBackgrounds } from './page-backgrounds'
@@ -401,6 +402,7 @@ installStrokeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installStickyNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installSlideNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installMotionNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
+installMotionStyleProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installConnectorNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installTextNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals, MIXED)
 installTextRangeMethods(FigmaNodeProxy.prototype, proxyInternals, MIXED)

@@ -163,6 +163,7 @@ export function motionPresetFromRecords({
   }
   const offset = v.safeParse(v.union([v.bigint(), v.number()]), instance.timelineOffset)
   return {
+    ...(instance.guid && { id: guidToString(instance.guid) }),
     kind: kind as MotionPreset['kind'],
     settings,
     offset: offset.success ? Number(offset.output) / 1_000_000 : 0

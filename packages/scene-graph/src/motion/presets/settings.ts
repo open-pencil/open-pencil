@@ -23,93 +23,171 @@ export type MotionPresetSetting = string | number | boolean | Easing
  * defaults.
  */
 export interface MotionPreset {
+  /** The applied preset's own ID, as Figma's preset instance has one, which the plugin API names. */
+  id?: string
   kind: MotionPresetKind
   settings: Record<string, MotionPresetSetting>
   /** Seconds into the timeline the preset starts, as its `delay`. */
   offset: number
 }
 
-/** The settings a preset has when it was given none, as Figma's definitions declare them. */
-const DEFAULTS: Record<string, MotionPresetSetting> = {
-  duration: 0.5,
-  type: '',
-  direction: '',
-  distance: 200,
-  axis: 'xy',
-  startX: 200,
-  startY: 200,
-  endX: 0,
-  endY: 0,
-  rotationDirection: 'clockwise',
-  startFrame: 0,
-  endFrame: 100,
-  start: 180,
-  end: 0,
-  startWidth: 50,
-  startHeight: 50,
-  endWidth: 100,
-  endHeight: 100
+/** What a preset setting takes, as Figma's catalogue of presets declares it. */
+export type MotionPresetSettingType = 'number' | 'boolean' | 'easing' | readonly string[]
+
+/** A preset setting as Figma's catalogue declares it: what it takes, its default, and its unit. */
+export interface MotionPresetSettingSpec {
+  type: MotionPresetSettingType
+  default: MotionPresetSetting
+  /** The unit the catalogue gives it: `px`, `%`, `°`, or `s`. */
+  unit?: string
 }
 
-const KIND_DEFAULTS: Record<MotionPresetKind, Record<string, MotionPresetSetting>> = {
-  position: { type: 'slide_in', direction: 'left' },
-  // A custom scale's ends, as Figma's preset catalogue gives them (2026-12-01).
+const number = (value: number, unit?: string): MotionPresetSettingSpec => ({
+  type: 'number',
+  default: value,
+  ...(unit && { unit })
+})
+const flag = (value: boolean): MotionPresetSettingSpec => ({ type: 'boolean', default: value })
+const choice = (choices: readonly string[], value: string): MotionPresetSettingSpec => ({
+  type: choices,
+  default: value
+})
+
+/** The timing every preset takes: its delay, which is its start on the timeline, and duration. */
+const TIMING: Record<string, MotionPresetSettingSpec> = {
+  delay: number(0, 's'),
+  duration: number(0.5, 's'),
+  easing: { type: 'easing', default: easingPreset('OUT_CUBIC') }
+}
+
+/** The settings each preset takes, with their defaults, as Figma's catalogue gives them (2026-12-01). */
+const SETTINGS: Record<MotionPresetKind, Record<string, MotionPresetSettingSpec>> = {
+  position: {
+    type: choice(['slide_in', 'slide_out', 'custom'], 'slide_in'),
+    direction: choice(
+      ['left', 'right', 'top', 'bottom', 'top_left', 'top_right', 'bottom_left', 'bottom_right'],
+      'left'
+    ),
+    distance: number(200),
+    axis: choice(['x', 'y', 'xy'], 'xy'),
+    startX: number(200),
+    startY: number(200),
+    endX: number(0),
+    endY: number(0),
+    ...TIMING
+  },
   scale: {
-    type: 'scaleIn',
-    amount: 120,
-    axis: 'whCombined',
-    wStartWithDivider: 120,
-    hStartWithDivider: 120,
-    hStartWithoutDivider: 120,
-    wEndWithDivider: 100,
-    wEndWithoutDivider: 100,
-    hEndWithoutDivider: 100
+    type: choice(['scaleIn', 'scaleOut', 'custom'], 'scaleIn'),
+    axis: choice(['w', 'h', 'whCombined'], 'whCombined'),
+    amount: number(120, '%'),
+    wStartWithDivider: number(120, '%'),
+    wEndWithoutDivider: number(100, '%'),
+    hStartWithoutDivider: number(120, '%'),
+    wEndWithDivider: number(100, '%'),
+    hStartWithDivider: number(120, '%'),
+    hEndWithoutDivider: number(100, '%'),
+    ...TIMING
   },
-  rotation: { type: 'rotateIn', direction: 'clockwise', amount: 180 },
-  size: { type: 'resize_in', amount: 50 },
-  opacity: { type: 'fadeIn', amount: 0 },
+  rotation: {
+    type: choice(['rotateIn', 'rotateOut', 'custom'], 'rotateIn'),
+    direction: choice(['clockwise', 'counterClockwise'], 'clockwise'),
+    amount: number(180, '°'),
+    start: number(180, '°'),
+    end: number(0, '°'),
+    ...TIMING
+  },
+  size: {
+    type: choice(['resize_in', 'resize_out', 'custom'], 'resize_in'),
+    amount: number(50),
+    axis: choice(['x', 'y', 'xy'], 'xy'),
+    startWidth: number(50),
+    startHeight: number(50),
+    endWidth: number(100),
+    endHeight: number(100),
+    ...TIMING
+  },
+  opacity: {
+    type: choice(['fadeIn', 'fadeOut', 'custom'], 'fadeIn'),
+    amount: number(0, '%'),
+    startFrame: number(0, '%'),
+    endFrame: number(100, '%'),
+    ...TIMING
+  },
   path: {
-    type: 'draw',
-    direction: 'forward',
-    axis: 'pathTrimStart',
-    segment: 10,
-    pathStartStartFrame: 100,
-    pathStartEndWithoutDivider: 0,
-    pathEndStartWithoutDivider: 20,
-    pathStartEndWithDivider: 80,
-    pathEndStartWithDivider: 0,
-    pathEndEndFrame: 100
+    type: choice(['draw', 'erase', 'travel', 'custom'], 'draw'),
+    direction: choice(['forward', 'reverse'], 'forward'),
+    axis: choice(['pathTrimStart', 'pathTrimEnd', 'combined'], 'pathTrimStart'),
+    segment: number(10, '%'),
+    pathStartStartFrame: number(100, '%'),
+    pathStartEndWithoutDivider: number(0, '%'),
+    pathEndStartWithoutDivider: number(20, '%'),
+    pathStartEndWithDivider: number(80, '%'),
+    pathEndStartWithDivider: number(0, '%'),
+    pathEndEndFrame: number(100, '%'),
+    ...TIMING
   },
-  // Text stagger, as Figma's preset catalogue gives it (2026-12-01).
   text_stagger: {
-    positionEnabled: true,
-    rotationEnabled: false,
-    scaleEnabled: false,
-    opacityEnabled: false,
-    blurEnabled: false,
-    animationDirection: 'in',
-    direction: 'top',
-    distance: 40,
-    rotationDirection: 'clockwise',
-    rotationAmount: 180,
-    scaleAmount: 120,
-    opacityAmount: 0,
-    blurAmount: 20,
-    textDelayGrouping: 'CHARACTER',
-    presetStaggerOverlap: 50,
-    textDelayOrder: 'LEFT_RIGHT',
-    clipContent: false,
-    elementTransformOriginMode: 'MATCH',
-    elementTransformOriginX: 50,
-    elementTransformOriginY: 50
+    positionEnabled: flag(true),
+    positionVisible: flag(true),
+    rotationEnabled: flag(false),
+    rotationVisible: flag(true),
+    scaleEnabled: flag(false),
+    scaleVisible: flag(true),
+    opacityEnabled: flag(false),
+    opacityVisible: flag(true),
+    blurEnabled: flag(false),
+    blurVisible: flag(true),
+    animationDirection: choice(['in', 'out'], 'in'),
+    direction: choice(
+      ['left', 'right', 'top', 'bottom', 'top_left', 'top_right', 'bottom_left', 'bottom_right'],
+      'top'
+    ),
+    distance: number(40, 'px'),
+    rotationDirection: choice(['clockwise', 'counterClockwise'], 'clockwise'),
+    rotationAmount: number(180, '°'),
+    scaleAmount: number(120, '%'),
+    opacityAmount: number(0, '%'),
+    blurAmount: number(20, 'px'),
+    textDelayGrouping: choice(
+      ['CHARACTER', 'CHARACTER_NO_WHITESPACE', 'WORD', 'LINE', 'PARAGRAPH'],
+      'CHARACTER'
+    ),
+    presetStaggerOverlap: number(50, '%'),
+    textDelayOrder: choice(['LEFT_RIGHT', 'RIGHT_LEFT', 'CENTER_OUT', 'RANDOM'], 'LEFT_RIGHT'),
+    clipContent: flag(false),
+    elementTransformOriginMode: choice(
+      ['MATCH', 'CHARACTER', 'WORD', 'LINE', 'PARAGRAPH'],
+      'MATCH'
+    ),
+    elementTransformOriginX: number(50, '%'),
+    elementTransformOriginY: number(50, '%'),
+    ...TIMING
   }
 }
 
-const own = (settings: Record<string, MotionPresetSetting>, name: string) =>
+/** The settings a preset takes, by name, with their defaults: its own, then its timing. */
+export function motionPresetSettings(
+  kind: MotionPresetKind
+): Record<string, MotionPresetSettingSpec> {
+  return SETTINGS[kind]
+}
+
+/** The style ID Figma's plugin API gives each preset, as `figma.motion.figmaAnimationStyles()` lists it. */
+export const MOTION_PRESET_STYLE_IDS: Record<MotionPresetKind, string> = {
+  position: 'Position',
+  scale: 'Scale',
+  rotation: 'Rotation',
+  size: 'Size',
+  opacity: 'Opacity',
+  path: 'Path',
+  text_stagger: 'TextStagger'
+}
+
+const own = <T>(settings: Record<string, T>, name: string) =>
   Object.hasOwn(settings, name) ? settings[name] : undefined
 
 export function settingOf(preset: MotionPreset, name: string): MotionPresetSetting | undefined {
-  return own(preset.settings, name) ?? own(KIND_DEFAULTS[preset.kind], name) ?? own(DEFAULTS, name)
+  return own(preset.settings, name) ?? own(SETTINGS[preset.kind], name)?.default
 }
 
 export const numberOf = (preset: MotionPreset, name: string) => {
