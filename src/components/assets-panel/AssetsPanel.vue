@@ -439,8 +439,7 @@ async function insertSelectedAsset() {
                 </AssetThumbnail>
                 <span :class="assetView === 'grid' ? 'w-full min-w-0' : 'min-w-0 flex-1'">
                   <span class="flex min-w-0 items-center gap-1">
-                    <span data-test-id="asset-name" class="truncate">{{ asset.name }}</span>
-                    <!-- An icon, not a word, so a long name keeps the room to show. -->
+                    <!-- An icon before the name, not a word after it, so a long name keeps its room. -->
                     <Tip v-if="asset.sourceLibraryKey" :label="libraryMessages.assetLibraryBadge">
                       <span
                         data-test-id="asset-library-badge"
@@ -451,6 +450,7 @@ async function insertSelectedAsset() {
                         <icon-lucide-library class="size-3" />
                       </span>
                     </Tip>
+                    <span data-test-id="asset-name" class="truncate">{{ asset.name }}</span>
                   </span>
                   <span
                     v-if="assetView === 'list' && asset.variants.length > 0"
