@@ -22,7 +22,7 @@ function solid(): Fill {
 }
 
 /** A library publishing a fill style and a color token that aliases another. */
-async function library(libraryId = 'ds'): Promise<EnabledLibraryRevision> {
+async function library(libraryId = 'ds', name = 'Acme UI'): Promise<EnabledLibraryRevision> {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   const brand = graph.createCollection('Brand')
@@ -35,7 +35,7 @@ async function library(libraryId = 'ds'): Promise<EnabledLibraryRevision> {
     fills: [solid()]
   })
   style.source.id = 'S:danger,'
-  const revision = await createLibraryRevision({ libraryId, name: 'Acme UI', graph })
+  const revision = await createLibraryRevision({ libraryId, name, graph })
   return { libraryId, revision }
 }
 
@@ -66,15 +66,22 @@ describe('library styles and variables for pickers', () => {
   })
 
   test('keeps two libraries of the same name apart by their IDs', async () => {
-    const { source } = sourceFor(new SceneGraph(), [await library('ds'), await library('ds-2')])
+    const { source } = sourceFor(new SceneGraph(), [
+      await library('ds'),
+      await library('ds-2'),
+      // Named as another's heading would be, it still gets one of its own.
+      await library('x', 'Acme UI (ds)')
+    ])
 
     expect(source.styles('fill').map((option) => option.libraryName)).toEqual([
       'Acme UI (ds)',
-      'Acme UI (ds-2)'
+      'Acme UI (ds-2)',
+      'Acme UI (ds) (x)'
     ])
     expect(uniq(source.variables(['FLOAT']).map((option) => option.libraryName))).toEqual([
       'Acme UI (ds)',
-      'Acme UI (ds-2)'
+      'Acme UI (ds-2)',
+      'Acme UI (ds) (x)'
     ])
   })
 

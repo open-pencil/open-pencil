@@ -40,7 +40,9 @@ export function useSharedStylePicker(kind: SharedStyleKind) {
     const byGroup = new Map<string, typeof options.value>()
     for (const option of options.value) {
       const key = option.group ?? ''
-      byGroup.set(key, [...(byGroup.get(key) ?? []), option])
+      const group = byGroup.get(key)
+      if (group) group.push(option)
+      else byGroup.set(key, [option])
     }
     return [...byGroup].map(([label, entries]) => ({ label: label || undefined, options: entries }))
   })
