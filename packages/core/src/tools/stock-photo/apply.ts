@@ -40,11 +40,16 @@ export interface PhotoResult {
 
 type Download = { request: PhotoRequest; photo: StockPhotoResult; bytes: Uint8Array }
 
-/** Finds and downloads the photo `request` asks for, writing nothing. */
-/** Why `node` cannot take a photo, or `null` when it can. */
-function targetProblem(node: FigmaNodeProxy): string | null {
+/**
+ * Why `node` cannot take an image, or `null` when it can. `use` names the image in the
+ * message, as the image generation tool does.
+ */
+export function stockPhotoTargetProblem(
+  node: FigmaNodeProxy,
+  use?: 'stock photo' | 'generated image'
+): string | null {
   if (!STOCK_PHOTO_TARGET_TYPES.has(node.type)) {
-    return `"${node.name}" (${node.type}) is not a suitable stock photo target`
+    return `"${node.name}" (${node.type}) is not a suitable ${use ?? 'stock photo'} target`
   }
   if (node.type === 'VECTOR' && (node.vectorNetwork.regions?.length ?? 0) === 0) {
     return `"${node.name}" has no closed vector regions — use closed area geometry`
@@ -62,7 +67,7 @@ async function downloadPhoto(
 ): Promise<Download | PhotoResult> {
   const node = figma.getNodeById(request.id)
   if (!node) return { id: request.id, error: 'Not found' }
-  const problem = targetProblem(node)
+  const problem = stockPhotoTargetProblem(node)
   if (problem) return { id: request.id, error: problem }
 
   const perPage = Math.min((request.index ?? 0) + 3, 15)
@@ -110,7 +115,7 @@ export async function applyPhotos(
     // Someone else may have removed or changed the target while the photo downloaded.
     const node = figma.getNodeById(request.id)
     if (!node) return { id: request.id, error: 'Not found' }
-    const problem = targetProblem(node)
+    const problem = stockPhotoTargetProblem(node)
     if (problem) return { id: request.id, error: problem }
     try {
       node.fills = [

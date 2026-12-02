@@ -60,6 +60,20 @@ export {
 } from './analyze/overlaps/params'
 export { setPexelsAPIKey, setUnsplashAccessKey } from './stock-photo'
 export {
+  IMAGE_ASPECT_RATIOS,
+  ImageGenerationRefusedError,
+  MAX_IMAGE_PROMPT_LENGTH,
+  MAX_IMAGE_REFERENCES,
+  MAX_REFERENCE_BYTES,
+  setImageGenerationProvider,
+  type GeneratedImage,
+  type ImageAspectRatio,
+  type ImageGenerationProvider,
+  type ImageGenerationReference,
+  type ImageGenerationRequest,
+  type ImageGenerationResult
+} from './image-generation'
+export {
   MAX_WEB_SEARCH_QUERY_LENGTH,
   MAX_WEB_SEARCH_RESULTS,
   setWebSearchProvider,

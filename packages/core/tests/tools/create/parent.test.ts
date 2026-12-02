@@ -50,11 +50,12 @@ const ARGS: Partial<Record<string, ArgsFor>> = {
     library_id: 'library',
     asset_key: 'asset',
     parent_id: parent
-  })
+  }),
+  generate_image: (parent) => ({ prompt: 'A dot', parent_id: parent })
 }
 
-/** Tools that need more than the document to succeed, such as a library catalog. */
-const NEEDS_SERVICES = new Set(['insert_library_component'])
+/** Tools that need more than the document to succeed, such as a library catalog or an image provider. */
+const NEEDS_SERVICES = new Set(['insert_library_component', 'generate_image'])
 
 const cases = parentTools.flatMap((def) => {
   const args = ARGS[def.name]
