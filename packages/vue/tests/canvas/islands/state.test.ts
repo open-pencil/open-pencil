@@ -6,7 +6,7 @@ import { emptyBehaviour, withBehaviour } from '@open-pencil/scene-graph/behaviou
 
 import { createIslandState, instanceStates } from '#vue/canvas/islands/state'
 
-const STATES = ['Default', 'Focus', 'Disabled', 'Invalid']
+const STATES = ['Default', 'Hover', 'Focus', 'Disabled', 'Invalid']
 
 /**
  * A checkbox as the shadcn/ui kit draws one, and a form holding one drawn `shown`. Without
@@ -40,6 +40,7 @@ function form(shown: string, { drawsDisabled = true } = {}) {
       states: {
         propertyId: 'state',
         rest: 'Default',
+        hover: 'Hover',
         focus: 'Focus',
         disabled: drawsDisabled ? 'Disabled' : undefined,
         invalid: 'Invalid'
@@ -73,6 +74,14 @@ describe('preview island states', () => {
 
   test('a valid control still shows focus', () => {
     const { current, shows } = form('Default')
+    current.focused = true
+    expect(shows()).toBe('Focus')
+  })
+
+  test('a focused control keeps showing focus under the pointer', () => {
+    const { current, shows } = form('Default')
+    current.hovered = true
+    expect(shows()).toBe('Hover')
     current.focused = true
     expect(shows()).toBe('Focus')
   })
