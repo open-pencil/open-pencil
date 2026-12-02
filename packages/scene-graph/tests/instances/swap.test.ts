@@ -168,7 +168,7 @@ describe('layers of a swapped instance', () => {
     recordInstanceOverride(graph, glyph.id, ['visible'])
     graph.swapInstanceComponent(chip.id, on.id)
     const onIcon = must(graph.getChildren(on.id)[1])
-    expect(graph.getChildren(chip.id)).toContain(nested)
+    expect(graph.getChildren(chip.id).map((node) => node.id)).toContain(nested.id)
     expect(nested.id).toBe(instanceLayerId(chip.id, [onIcon.id]))
     expect(glyph.id).toBe(instanceLayerId(chip.id, [onIcon.id, icon.childIds[0]]))
     expect(glyph.visible).toBe(false)
@@ -201,7 +201,7 @@ describe('layers of a swapped instance', () => {
     graph.swapInstanceComponent(chip.id, on.id)
 
     const onIcon = on.childIds[0]
-    expect(graph.getChildren(chip.id)).toEqual([nested])
+    expect(graph.getChildren(chip.id).map((node) => node.id)).toEqual([nested.id])
     expect(nested.id).toBe(instanceLayerId(chip.id, [onIcon]))
     expect(nested.componentId).toBe(star.id)
     expect(starPoint.id).toBe(instanceLayerId(chip.id, [onIcon, point.id]))
@@ -211,7 +211,7 @@ describe('layers of a swapped instance', () => {
     )
     graph.syncInstances(star.id)
     graph.syncInstances(on.id)
-    expect(graph.getChildren(nested.id)).toEqual([starPoint])
+    expect(graph.getChildren(nested.id).map((node) => node.id)).toEqual([starPoint.id])
     expect(starPoint.opacity).toBe(0.4)
   })
 

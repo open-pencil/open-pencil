@@ -17,8 +17,7 @@ export function ownsSlotContent(
   node: SceneNode,
   propertyId = slotPropertyId(node)
 ): boolean {
-  if (!propertyId) return false
-  if (!node.parentId) return false
+  if (!propertyId || !node.parentId) return false
   const owner = graph.closest(node.parentId, (ancestor) => ancestor.type === 'INSTANCE')
   return !!owner && Object.hasOwn(owner.componentPropertyAssignments, propertyId)
 }
@@ -28,13 +27,12 @@ export function ownsSlotContent(
  * copies, as in Figma, but no longer follow the component.
  */
 export function isOwnedSlotContent(graph: SceneGraph, node: SceneNode): boolean {
-  for (let id = node.parentId; id;) {
-    const ancestor = graph.nodes.get(id)
-    if (!ancestor || ancestor.type === 'INSTANCE') return false
-    if (ownsSlotContent(graph, ancestor)) return true
-    id = ancestor.parentId
-  }
-  return false
+  if (!node.parentId) return false
+  const found = graph.closest(
+    node.parentId,
+    (ancestor) => ancestor.type === 'INSTANCE' || ownsSlotContent(graph, ancestor)
+  )
+  return !!found && found.type !== 'INSTANCE'
 }
 
 /** The name of a slot property as the instance's component (or the component's set) defines it. */
