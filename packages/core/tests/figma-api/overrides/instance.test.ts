@@ -2,7 +2,12 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { FigmaAPI, type FigmaNodeProxy } from '@open-pencil/core/figma-api'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { claimSlotContent, slotScope } from '@open-pencil/scene-graph/slots'
+import { expectDefined } from '@open-pencil/test-support/assert'
 import { registerTestFont } from '@open-pencil/test-support/fonts/bundled'
+
+import { instanceOverrides } from '#core/figma-api/overrides'
 
 beforeAll(() => registerTestFont())
 
@@ -241,5 +246,35 @@ describe('instance.removeOverrides', () => {
     ])
     expect(overrides()).toEqual(['SELF: height,width'])
     expect('removeOverrides' in card).toBe(false)
+  })
+})
+
+describe('an instance placed in a slot an instance owns', () => {
+  test('lists a field only while it differs from its own component', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const icon = graph.createNode('COMPONENT', page, { name: 'Icon', opacity: 1 })
+    const panel = graph.createNode('COMPONENT', page, {
+      name: 'Panel',
+      componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+    })
+    graph.createNode('FRAME', panel.id, {
+      name: 'Body',
+      componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+    })
+    const instance = expectDefined(graph.createInstance(panel.id, page))
+    const slot = graph.getChildren(instance.id)[0]
+    const scope = slotScope(graph, slot.id)
+    if (scope.kind !== 'slot') throw new Error(`Expected a slot, got ${scope.kind}`)
+    claimSlotContent(graph, scope)
+    const placed = expectDefined(graph.createInstance(icon.id, slot.id))
+    recordInstanceOverride(graph, placed.id, ['opacity'])
+
+    expect(instanceOverrides(graph, instance).map((entry) => entry.id)).not.toContain(placed.id)
+    graph.updateNode(placed.id, { opacity: 0.5 })
+    expect(instanceOverrides(graph, instance)).toContainEqual({
+      id: placed.id,
+      overriddenFields: ['opacity']
+    })
   })
 })
