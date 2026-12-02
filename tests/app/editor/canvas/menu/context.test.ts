@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { Editor } from '@open-pencil/core'
+import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import type { EditorCommandId } from '@open-pencil/vue/editor/commands'
 import type { MenuEntry } from '@open-pencil/vue/editor/menu-model'
 
@@ -14,18 +15,22 @@ import {
 const labels = new Proxy({} as CanvasMenuLabels, { get: (_, key) => String(key) })
 
 const noop = () => undefined
-const actions = new Proxy({} as CanvasMenuSources['actions'], {
-  get: (_, key) => (key === 'ids' ? () => ['layer'] : noop)
-})
+/** Menu actions whose selection is `selected`. */
+function actionsOn(selected: string[]): CanvasMenuSources['actions'] {
+  return new Proxy({} as CanvasMenuSources['actions'], {
+    get: (_, key) => (key === 'ids' ? () => selected : noop)
+  })
+}
 
-/** An editor whose selection, `layer`, is a layer of type `type`. */
-function editorOf(type: string): Editor {
-  return { graph: { getNode: (id: string) => ({ id, type }) } } as unknown as Editor
+/** An editor and actions whose selection is one layer of type `type`. */
+function selecting(type: SceneNode['type']): Pick<CanvasMenuSources, 'editor' | 'actions'> {
+  const graph = new SceneGraph()
+  const layer = graph.createNode(type, graph.getPages()[0].id)
+  return { editor: { graph } as Editor, actions: actionsOn([layer.id]) }
 }
 
 const sources: CanvasMenuSources = {
-  editor: editorOf('RECTANGLE'),
-  actions,
+  ...selecting('RECTANGLE'),
   commandMenuItem: (id: EditorCommandId) => ({ id, label: id, action: noop }),
   layerEntries: [
     { id: 'selection.duplicate', label: 'duplicate' },
@@ -69,12 +74,12 @@ describe('buildCanvasMenu', () => {
   })
 
   test('Copy/Paste as offers Markdown only for a selection of specs', () => {
-    const copyAs = (editor: Editor) =>
-      buildCanvasMenu({ ...state, target: 'layer' }, { ...sources, editor })
+    const copyAs = (type: SceneNode['type']) =>
+      buildCanvasMenu({ ...state, target: 'layer' }, { ...sources, ...selecting(type) })
         .flatMap((entry) => (!entry.separator && entry.sub ? outline(entry.sub) : []))
         .filter((label) => label.startsWith('copyAs'))
-    expect(copyAs(editorOf('RECTANGLE'))).not.toContain('copyAsMarkdown')
-    expect(copyAs(editorOf('SPEC'))).toContain('copyAsMarkdown')
+    expect(copyAs('RECTANGLE')).not.toContain('copyAsMarkdown')
+    expect(copyAs('SPEC')).toContain('copyAsMarkdown')
   })
 
   test('without a selection the clipboard needs one and Copy/Paste as is left out', () => {

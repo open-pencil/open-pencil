@@ -287,7 +287,6 @@ function applyInstanceOverrides(
   }
 }
 
-
 /** The component a swap property's default names, by ID or name, as `<Instance of>` finds it. */
 export function componentIdNamed(graph: SceneGraph, refs?: LayerRefs): ComponentLookup {
   return (reference) => resolveComponent(graph, { of: reference }, refs)?.id
