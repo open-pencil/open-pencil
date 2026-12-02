@@ -1,0 +1,140 @@
+// Copies that become layers of their own, as detaching an instance or cloning out of one makes them.
+import type { SceneGraph } from '../graph'
+import type { SceneNode } from '../types'
+import { instanceLayerLineage, overrideTarget } from './addressing'
+import { instanceLayerId, overridePathKey, parseInstanceLayerId } from './layer-ids'
+import {
+  createInstanceOverrideState,
+  forEachInstanceOverride,
+  hasInstanceOverride,
+  instanceOverridesAt,
+  setInstanceOverride,
+  type InstanceOverrideField,
+  type InstanceOverrideState,
+  type OverridePath
+} from './overrides'
+
+/** A copy of a nested instance about to stand on its own, and its path in its owner. */
+export interface AdoptedInstance {
+  readonly node: SceneNode
+  readonly prefix: OverridePath
+}
+
+function startsWith(path: OverridePath, prefix: OverridePath): boolean {
+  return path.length >= prefix.length && prefix.every((segment, index) => path[index] === segment)
+}
+
+/**
+ * What the layers a copy derives from override, nearest first: a tab's label its Tabs instance
+ * sets inside a Dialog component, say. A copy shows those values through the layers it copies.
+ */
+export function lineageOverrides(
+  graph: SceneGraph,
+  copy: SceneNode
+): Map<InstanceOverrideField, unknown> {
+  const fields = new Map<InstanceOverrideField, unknown>()
+  for (const source of instanceLayerLineage(graph, copy)) {
+    const target = overrideTarget(graph, source)
+    if (!target) continue
+    for (const [field, value] of instanceOverridesAt(target.owner.instanceOverrides, target.path))
+      if (!fields.has(field)) fields.set(field, value)
+  }
+  return fields
+}
+
+/** The copies inside `instance` its owner names below `prefix`, the instance included. */
+function copiesBelow(graph: SceneGraph, instance: SceneNode, prefix: OverridePath): SceneNode[] {
+  const owner = parseInstanceLayerId(instance.id)?.owner
+  return [instance, ...graph.flattenTree(instance.id).map(({ node }) => node)].filter((node) => {
+    const address = parseInstanceLayerId(node.id)
+    return !!address && address.owner === owner && startsWith(address.path, prefix)
+  })
+}
+
+/**
+ * The overrides a copy of a nested instance needs once it stands on its own to keep looking as
+ * it does: what its owner recorded inside it, and what the layers its copies derive from
+ * override, such as what the component that held it set on them. A swap recorded for the
+ * instance itself belongs to its owner and stays behind.
+ */
+export function ownOverrides(
+  graph: SceneGraph,
+  adopted: AdoptedInstance,
+  ownerOverrides: InstanceOverrideState
+): InstanceOverrideState {
+  const state = createInstanceOverrideState()
+  const { prefix } = adopted
+  forEachInstanceOverride(ownerOverrides, (path, field, value) => {
+    if (!startsWith(path, prefix)) return
+    const own = path.slice(prefix.length)
+    if (own.length > 0 || field !== 'componentId') setInstanceOverride(state, own, field, value)
+  })
+  for (const copy of copiesBelow(graph, adopted.node, prefix)) {
+    const own = (parseInstanceLayerId(copy.id)?.path ?? []).slice(prefix.length)
+    for (const [field, value] of lineageOverrides(graph, copy)) {
+      if (own.length === 0 && field === 'componentId') continue
+      if (!hasInstanceOverride(state, own, field)) setInstanceOverride(state, own, field, value)
+    }
+  }
+  return state
+}
+
+/**
+ * Turns the copies below `root` into layers of their own, as detaching an instance does. They get
+ * fresh ids; nested instances among them become instances of their own, holding the overrides
+ * their contents need, whose copies are renamed under them. Returns the new id of every renamed
+ * layer.
+ */
+export function adoptCopies(graph: SceneGraph, root: SceneNode): ReadonlyMap<string, string> {
+  const renames = new Map<string, string>()
+  const issued = new Set<string>()
+  const adopted: AdoptedInstance[] = []
+  const visit = (node: SceneNode, scope: { owner: string; prefix: OverridePath } | null) => {
+    const address = parseInstanceLayerId(node.id)
+    // An instance of the root's own, such as one placed in its slot, owns its copies already.
+    if (!address && node.type === 'INSTANCE') return
+    let next = scope
+    if (address && scope) {
+      renames.set(node.id, instanceLayerId(scope.owner, address.path.slice(scope.prefix.length)))
+    } else if (address) {
+      const id = graph.nextNodeId(issued)
+      renames.set(node.id, id)
+      if (node.type === 'INSTANCE') {
+        adopted.push({ node, prefix: address.path })
+        next = { owner: id, prefix: address.path }
+      }
+    }
+    for (const child of graph.getChildren(node.id)) visit(child, next)
+  }
+  for (const child of graph.getChildren(root.id)) visit(child, null)
+  if (renames.size === 0) return renames
+
+  // The instance that records overrides for the root's layers: the root itself, or the
+  // outermost instance a nested copy sits in.
+  const owner = overrideTarget(graph, root)?.owner
+  // What adopted instances need is read while their copies still name the layers they copy.
+  const states = owner
+    ? adopted.map((instance) => ownOverrides(graph, instance, owner.instanceOverrides))
+    : []
+  const adoptedPaths = new Set(
+    [...renames.keys()].flatMap((id) => {
+      const address = parseInstanceLayerId(id)
+      return address ? [overridePathKey(address.path)] : []
+    })
+  )
+  graph.renameNodes(renames)
+  if (!owner) return renames
+
+  adopted.forEach((instance, index) =>
+    graph.updateNode(instance.node.id, { instanceOverrides: states[index] })
+  )
+  // The owner no longer overrides layers that are now its own or another instance's.
+  const remaining = createInstanceOverrideState()
+  forEachInstanceOverride(owner.instanceOverrides, (path, field, value) => {
+    const inside = adopted.some((instance) => startsWith(path, instance.prefix))
+    if (path.length === 0 || (!adoptedPaths.has(overridePathKey(path)) && !inside))
+      setInstanceOverride(remaining, path, field, value)
+  })
+  graph.updateNode(owner.id, { instanceOverrides: remaining })
+  return renames
+}

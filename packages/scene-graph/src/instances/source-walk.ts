@@ -1,35 +1,26 @@
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
-import { copiedComponentLayerId } from './overrides'
+import { copyLayerId, instanceScope } from './layer-ids'
 
 /**
- * Walk an instance's layers beside the component layers they copy, matched the way instance
- * sync matches them. `visit` returns whether to continue into that pair's children. With
- * `strict`, two layers claiming one source throw instead of the later one winning.
+ * Walks an instance's layers beside the component layers they copy, each copy found by its id.
+ * `visit` returns whether to continue into that pair's children. A swapped nested instance's
+ * layers copy another component's, so the walk does not reach them.
  */
 export function walkInstanceSources(
   graph: SceneGraph,
   instance: SceneNode,
-  visit: (source: SceneNode, target: SceneNode) => boolean,
-  strict = false
+  visit: (source: SceneNode, target: SceneNode) => boolean
 ): void {
   if (instance.type !== 'INSTANCE' || !instance.componentId) return
   const component = graph.getNode(instance.componentId)
   if (!component) return
-  const walk = (sourceParent: SceneNode, instanceParent: SceneNode): void => {
-    const bySource = new Map<string, SceneNode>()
-    for (const child of graph.getChildren(instanceParent.id)) {
-      const sourceId = copiedComponentLayerId(instance.instanceOverrides, instance.id, child)
-      if (!sourceId) continue
-      if (strict && bySource.has(sourceId))
-        throw new Error(`Ambiguous component-property target ${sourceId}`)
-      bySource.set(sourceId, child)
-    }
-    for (const sourceId of sourceParent.childIds) {
-      const source = graph.getNode(sourceId)
-      const target = bySource.get(sourceId)
-      if (source && target && visit(source, target)) walk(source, target)
+  const scope = instanceScope(instance)
+  const walk = (sourceParent: SceneNode): void => {
+    for (const source of graph.getChildren(sourceParent.id)) {
+      const target = graph.getNode(copyLayerId(scope, source))
+      if (target && visit(source, target)) walk(source)
     }
   }
-  walk(component, instance)
+  walk(component)
 }

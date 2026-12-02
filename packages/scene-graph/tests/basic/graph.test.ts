@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { instanceLayerId } from '@open-pencil/scene-graph/instances'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { pageId, rect } from './helpers'
@@ -366,7 +367,7 @@ describe('SceneGraph', () => {
     expect(node.name).toBe('Updated')
   })
 
-  test('create instance clones children with componentId mapping', () => {
+  test('create instance names its copies after itself and the layers they copy', () => {
     const graph = new SceneGraph()
     const comp = graph.createNode('COMPONENT', pageId(graph), {
       name: 'Btn',
@@ -380,7 +381,8 @@ describe('SceneGraph', () => {
     expect(instance.componentId).toBe(comp.id)
     const instChildren = graph.getChildren(instance.id)
     expect(instChildren).toHaveLength(1)
-    expect(instChildren[0].componentId).toBe(child.id)
+    expect(instChildren[0].id).toBe(instanceLayerId(instance.id, [child.id]))
+    expect(instChildren[0].componentId).toBeNull()
     expect(instChildren[0].name).toBe('BG')
   })
 
@@ -421,7 +423,7 @@ describe('SceneGraph', () => {
     graph.updateNode(instance.id, {
       instanceOverrides: {
         self: new Map(),
-        descendants: new Map([[instLabel.id, new Map([['text', 'Custom']])]])
+        layers: new Map([[comp.childIds[0], new Map([['text', 'Custom']])]])
       }
     })
 

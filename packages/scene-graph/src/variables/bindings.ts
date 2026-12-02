@@ -3,6 +3,7 @@ import { omit, pick } from 'es-toolkit/object'
 import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph } from '../graph'
+import { overrideTarget } from '../instances/addressing'
 import { hasInstanceOverride } from '../instances/overrides'
 import type { Color } from '../primitives'
 import { isTextStyleLength, scaledTextStyleLengths } from '../scaling/node'
@@ -78,10 +79,11 @@ export function assignVariableBindingUnits(
 /** Fields a bound number sets as a length in pixels, as Figma's do, whatever unit they held. */
 const TEXT_LENGTH_FIELDS: ReadonlySet<string> = new Set(['lineHeight', 'letterSpacing'])
 
-/** Whether the instance a layer sits in, or the instance itself, overrides one of its fields. */
+/** Whether the instance that holds a layer's overrides, or the instance itself, overrides one of its fields. */
 function overriddenInInstance(graph: SceneGraph, nodeId: string, field: string): boolean {
-  const instance = graph.closest(nodeId, (node) => node.type === 'INSTANCE')
-  return !!instance && hasInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
+  const node = graph.getNode(nodeId)
+  const target = node && overrideTarget(graph, node)
+  return !!target && hasInstanceOverride(target.owner.instanceOverrides, target.path, field)
 }
 
 function lengthScale(field: string, componentScale: number): number {

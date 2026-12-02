@@ -1,9 +1,10 @@
 import { isGeneratedFrame } from '../generated'
 import type { SceneGraph } from '../graph'
-import { getInstanceOverride, setInstanceOverride } from '../instances/overrides'
-import { cloneChildrenWithMapping } from '../instances/sync'
+import { overrideTarget } from '../instances/addressing'
+import { groupCopyRemovals } from '../instances/copies'
+import { overridePathKey, parseInstanceLayerId } from '../instances/layer-ids'
+import { syncCopyFromSource } from '../instances/sync'
 import type { SceneNode } from '../types'
-import { applyBoundPaintColorsIn } from '../variables/paints'
 import { ownsSlotContent, slotPropertyId } from './frames'
 
 /**
@@ -43,25 +44,10 @@ export function slotScope(graph: SceneGraph, parentId: string): SlotScope {
   return { kind: 'free' }
 }
 
-/** Every layer below `node`; `enterInstances` also walks the layers of nested instances. */
-function descendants(graph: SceneGraph, node: SceneNode, enterInstances: boolean): SceneNode[] {
-  const result: SceneNode[] = []
-  const visit = (parent: SceneNode): void => {
-    for (const childId of parent.childIds) {
-      const child = graph.nodes.get(childId)
-      if (!child) continue
-      result.push(child)
-      if (enterInstances || child.type !== 'INSTANCE') visit(child)
-    }
-  }
-  visit(node)
-  return result
-}
-
 /**
- * Make the instance own its slot's content, as Figma does on the first edit: the layers
- * stay where they are, but stop following the component. Overrides the instance held for
- * them become their own values, or move to the nested instance they belong to.
+ * Make the instance own its slot's content, as Figma does on the first edit: the layers stay
+ * where they are, under the ids they have, but stop following the component. What the instance
+ * overrode on them becomes their own values; overrides inside nested instances still apply.
  */
 export function claimSlotContent(
   graph: SceneGraph,
@@ -69,41 +55,25 @@ export function claimSlotContent(
 ): void {
   const { frame, instance, propertyId } = scope
   if (ownsSlotContent(graph, frame, propertyId)) return
-  graph.willChangeNode(instance)
-  const overrides = instance.instanceOverrides
-  for (const node of descendants(graph, frame, false)) {
-    overrides.descendants.delete(node.id)
-    if (node.type !== 'INSTANCE') {
-      graph.updateNode(node.id, { componentId: null })
-      continue
+  const content: string[] = []
+  const visit = (node: SceneNode): void => {
+    for (const child of graph.getChildren(node.id)) {
+      const address = parseInstanceLayerId(child.id)
+      if (address) content.push(overridePathKey(address.path))
+      if (child.type !== 'INSTANCE') visit(child)
     }
-    // A nested instance keeps the overrides its former owner applied inside it.
-    graph.willChangeNode(node)
-    for (const inner of descendants(graph, node, true)) {
-      const fields = overrides.descendants.get(inner.id)
-      if (!fields) continue
-      for (const [field, value] of fields)
-        if (field !== 'sourceComponentId')
-          setInstanceOverride(node.instanceOverrides, node.id, inner.id, field, value)
-      overrides.descendants.delete(inner.id)
-    }
-    graph.updateNode(node.id, { instanceOverrides: node.instanceOverrides })
+  }
+  visit(frame)
+  const owner = overrideTarget(graph, frame)?.owner
+  const { layers } = owner?.instanceOverrides ?? { layers: new Map() }
+  if (owner && content.some((key) => layers.has(key))) {
+    graph.willChangeNode(owner)
+    for (const key of content) layers.delete(key)
+    graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
   }
   graph.updateNode(instance.id, {
-    instanceOverrides: overrides,
     componentPropertyAssignments: { ...instance.componentPropertyAssignments, [propertyId]: '' }
   })
-}
-
-/** The component layer an instance layer was cloned from. */
-function componentSource(instance: SceneNode, node: SceneNode): string | null {
-  const mapped = getInstanceOverride(
-    instance.instanceOverrides,
-    instance.id,
-    node.id,
-    'sourceComponentId'
-  )
-  return typeof mapped === 'string' ? mapped : node.componentId
 }
 
 /** Return the slot to its component's content: the instance stops owning it. */
@@ -116,10 +86,8 @@ export function resetSlotContent(
   const assignments = { ...instance.componentPropertyAssignments }
   Reflect.deleteProperty(assignments, propertyId)
   graph.updateNode(instance.id, { componentPropertyAssignments: assignments })
-  const source = componentSource(instance, frame)
-  if (!source || !graph.nodes.has(source)) return
-  cloneChildrenWithMapping(graph, source, frame.id)
-  for (const childId of frame.childIds) applyBoundPaintColorsIn(graph, childId)
+  // Syncing the slot's frame from the layer it copies builds the component's content again.
+  groupCopyRemovals(graph, (removals) => syncCopyFromSource(graph, frame, removals))
 }
 
 /** Remove everything from the slot; the instance keeps owning it, now empty. */
