@@ -13,7 +13,7 @@ const STATES = ['Default', 'Hover', 'Focus', 'Disabled', 'Invalid']
  * `drawsDisabled`, its State property has no Disabled value, as when a set draws disabled on a
  * property of its own.
  */
-function form(shown: string, { drawsDisabled = true } = {}) {
+function form(shown: string, { drawsDisabled = true, drawsFocus = true } = {}) {
   const graph = new SceneGraph()
   const pageId = graph.getPages()[0].id
   const set = graph.createNode('COMPONENT_SET', pageId, {
@@ -41,7 +41,7 @@ function form(shown: string, { drawsDisabled = true } = {}) {
         propertyId: 'state',
         rest: 'Default',
         hover: 'Hover',
-        focus: 'Focus',
+        focus: drawsFocus ? 'Focus' : undefined,
         disabled: drawsDisabled ? 'Disabled' : undefined,
         invalid: 'Invalid'
       }
@@ -84,6 +84,13 @@ describe('preview island states', () => {
     expect(shows()).toBe('Hover')
     current.focused = true
     expect(shows()).toBe('Focus')
+  })
+
+  test('a focused control without a focus value still shows hover', () => {
+    const { current, shows } = form('Default', { drawsFocus: false })
+    current.focused = true
+    current.hovered = true
+    expect(shows()).toBe('Hover')
   })
 
   test('disabled elsewhere, the states property still shows invalid, and never focus', () => {
