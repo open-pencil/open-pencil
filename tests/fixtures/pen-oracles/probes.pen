@@ -4553,6 +4553,156 @@
           "height": 200
         }
       ]
+    },
+    {
+      "id": "n1T1w",
+      "type": "frame",
+      "x": 1440,
+      "y": 0,
+      "name": "P Ref components",
+      "width": 460,
+      "height": 360,
+      "fill": "#F4F4F4",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "olWuQ",
+          "x": 20,
+          "y": 20,
+          "name": "RC Tab",
+          "reusable": true,
+          "width": 60,
+          "height": 30,
+          "fill": "#FFFFFF",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "RpFga",
+              "name": "Label",
+              "fill": "#111111",
+              "content": "Tab",
+              "fontFamily": "Inter",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "tpVFH",
+          "x": 120,
+          "y": 20,
+          "name": "RC Tabs",
+          "reusable": true,
+          "slot": [
+            "olWuQ"
+          ],
+          "fill": "#888888",
+          "gap": 4,
+          "padding": 4,
+          "children": [
+            {
+              "type": "rectangle",
+              "id": "BoEQX",
+              "name": "Base Dot",
+              "fill": "#FF0000",
+              "width": 10,
+              "height": 30
+            }
+          ]
+        },
+        {
+          "id": "GBlLt",
+          "type": "ref",
+          "reusable": true,
+          "ref": "tpVFH",
+          "name": "RC Bar",
+          "x": 300,
+          "y": 20,
+          "children": [
+            {
+              "id": "oOM8L",
+              "type": "ref",
+              "ref": "olWuQ",
+              "name": "First",
+              "descendants": {
+                "RpFga": {
+                  "content": "One"
+                }
+              }
+            },
+            {
+              "id": "J4VOJ",
+              "type": "ref",
+              "ref": "olWuQ",
+              "name": "Second",
+              "descendants": {
+                "RpFga": {
+                  "content": "Two"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "DVPEA",
+          "type": "ref",
+          "ref": "GBlLt",
+          "name": "U plain",
+          "x": 20,
+          "y": 120
+        },
+        {
+          "id": "dsWks",
+          "type": "ref",
+          "ref": "GBlLt",
+          "name": "U override",
+          "x": 20,
+          "y": 180,
+          "descendants": {
+            "oOM8L": {
+              "fill": "#00AAFF"
+            },
+            "J4VOJ/RpFga": {
+              "content": "Deep"
+            }
+          }
+        },
+        {
+          "id": "qwChp",
+          "type": "ref",
+          "ref": "GBlLt",
+          "name": "U own kids",
+          "x": 20,
+          "y": 240,
+          "children": [
+            {
+              "id": "aTm4s",
+              "type": "ref",
+              "ref": "olWuQ",
+              "name": "Only",
+              "descendants": {
+                "RpFga": {
+                  "content": "Own"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "hPld6",
+          "type": "ref",
+          "ref": "GBlLt",
+          "name": "U padding",
+          "x": 20,
+          "y": 300,
+          "padding": 12,
+          "fill": "#22AA22"
+        }
+      ]
     }
   ],
   "version": "2.21",

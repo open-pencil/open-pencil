@@ -4,7 +4,7 @@ import { uniqBy } from 'es-toolkit/array'
 import { invert } from 'es-toolkit/object'
 
 import type { GUID } from '@open-pencil/kiwi/fig'
-import type { VariableConsumptionEntry } from '@open-pencil/kiwi/fig/codec'
+import type { Effect as KiwiEffect, VariableConsumptionEntry } from '@open-pencil/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type {
   SceneNode,
@@ -17,7 +17,13 @@ import type {
 import { boundNumberValue, isNumericVariableBindingField } from '@open-pencil/scene-graph/variables'
 
 import { cloneRecord } from '../clone'
-import { linearVariableExpression, visitVariableReferences } from './expression'
+import { effectBindingScalesFromKiwi } from './effects'
+import {
+  linearVariableExpression,
+  multipliedVariableData,
+  staticVariableData,
+  visitVariableReferences
+} from './expression'
 import { mergeVariableModeMaps } from './maps'
 
 export const VARIABLE_BINDING_FIELDS: Record<string, string> = {
@@ -143,29 +149,59 @@ export function variableConsumptionEntries(
   return [...unkeyed, ...fields.values()]
 }
 
+/**
+ * `base`'s entries with `patch`'s laid over them, a field's later entry taking its earlier one's
+ * place; `undefined` when `patch` has none.
+ */
+function mergedVariableConsumptionEntries(
+  base: VariableConsumptionSource,
+  patch: VariableConsumptionSource
+): VariableConsumptionEntry[] | undefined {
+  const incoming = variableConsumptionEntries(patch)
+  if (incoming.length === 0) return undefined
+  const entries: VariableConsumptionEntry[] = []
+  const byField = new Map<string, number>()
+  for (const entry of [...variableConsumptionEntries(base), ...incoming]) {
+    const at = entry.variableField ? byField.get(entry.variableField) : undefined
+    if (at !== undefined) {
+      entries[at] = entry
+      continue
+    }
+    if (entry.variableField) byField.set(entry.variableField, entries.length)
+    entries.push(entry)
+  }
+  return entries
+}
+
+/** `base`'s consumption map with `patch`'s entries laid over it, each entry a copy. */
 export function mergeVariableConsumptionMaps(
   base: VariableConsumptionSource,
   patch: VariableConsumptionSource
 ): Record<string, unknown> {
-  const incoming = variableConsumptionEntries(patch)
-  if (incoming.length === 0) return {}
-  const entries: VariableConsumptionEntry[] = []
-  for (const entry of [...variableConsumptionEntries(base), ...incoming]) {
-    const index = entry.variableField
-      ? entries.findIndex((previous) => previous.variableField === entry.variableField)
-      : -1
-    if (index < 0) entries.push(cloneRecord(entry))
-    else entries[index] = cloneRecord(entry)
-  }
+  const entries = mergedVariableConsumptionEntries(base, patch)
   // VariableDataMap carries nothing but its entries, so the merged list is the whole map.
-  return { parameterConsumptionMap: { entries } }
+  return entries
+    ? { parameterConsumptionMap: { entries: entries.map((entry) => cloneRecord(entry)) } }
+    : {}
+}
+
+/**
+ * `mergeVariableConsumptionMaps` for a layer the reader builds, sharing the entries rather than
+ * copying them: the reader replaces entries and never changes one in place.
+ */
+export function shareVariableConsumptionMaps(
+  base: VariableConsumptionSource,
+  patch: VariableConsumptionSource
+): Record<string, unknown> {
+  const entries = mergedVariableConsumptionEntries(base, patch)
+  return entries ? { parameterConsumptionMap: { entries } } : {}
 }
 
 export function claimedVariableMaps(
   layer: VariableConsumptionSource,
   claim: VariableConsumptionSource
 ): Record<string, unknown> {
-  return { ...mergeVariableConsumptionMaps(layer, claim), ...mergeVariableModeMaps(layer, claim) }
+  return { ...shareVariableConsumptionMaps(layer, claim), ...mergeVariableModeMaps(layer, claim) }
 }
 
 const VARIABLE_TYPES = [
@@ -373,22 +409,7 @@ function consumptionEntry(
   }
   if (variable.type !== 'FLOAT' || (!expression && multiplier === 1))
     return { variableField, variableData: alias }
-  return {
-    variableField,
-    variableData: {
-      dataType: 'EXPRESSION',
-      resolvedDataType: 'FLOAT',
-      value: {
-        expressionValue: {
-          expressionFunction: 'MULTIPLY',
-          expressionArguments: [
-            { dataType: 'FLOAT', resolvedDataType: 'FLOAT', value: { floatValue: multiplier } },
-            alias
-          ]
-        }
-      }
-    }
-  }
+  return { variableField, variableData: multipliedVariableData(alias, multiplier) }
 }
 
 function numericBindingUnit(field: string, distanceScale: number): number {
@@ -464,8 +485,9 @@ export function resolveVariableConsumptionEntry(
     ? VARIABLE_BINDING_FIELDS_INVERSE[entry.variableField]
     : undefined
   if (!field) return undefined
-  const expression = linearVariableExpression(entry.variableData)
-  if (entry.variableData?.value?.expressionValue && !expression?.reference)
+  const data = staticVariableData(entry.variableData)
+  const expression = linearVariableExpression(data)
+  if (data?.value?.expressionValue && !expression?.reference)
     throw new Error('Variable expression must contain one alias')
   const guid = expression?.reference?.guid
   return guid
@@ -474,7 +496,7 @@ export function resolveVariableConsumptionEntry(
 }
 
 export function sourceVariableBindingScales(
-  source: VariableConsumptionSource
+  source: VariableConsumptionSource & { effects?: readonly KiwiEffect[] }
 ): Record<string, number> {
   const scales: Record<string, number> = {}
   for (const entry of variableConsumptionEntries(source)) {
@@ -484,7 +506,7 @@ export function sourceVariableBindingScales(
         binding.multiplier * (binding.field === 'opacity' ? OPACITY_UNIT_PER_PERCENT : 1)
     }
   }
-  return scales
+  return { ...scales, ...effectBindingScalesFromKiwi(source.effects) }
 }
 
 /** Omit identity conversions: most unscaled scopes need only percentage opacity units. */

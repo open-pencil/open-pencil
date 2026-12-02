@@ -124,6 +124,11 @@
       "import": "./dist/controls/layout/index.js",
       "default": "./dist/controls/layout/index.js"
     },
+    "./controls/library-assets": {
+      "types": "./dist/controls/library-assets/index.d.ts",
+      "import": "./dist/controls/library-assets/index.js",
+      "default": "./dist/controls/library-assets/index.js"
+    },
     "./controls/mask": {
       "types": "./dist/controls/mask/index.d.ts",
       "import": "./dist/controls/mask/index.js",

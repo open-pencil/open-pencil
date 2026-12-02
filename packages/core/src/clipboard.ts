@@ -5,6 +5,7 @@ import {
 } from '@open-pencil/fig/clipboard'
 import {
   figmaLineHeight,
+  placeKeyframeTracks,
   placeSlotContent,
   relinkConnectorEnds,
   type FigNodeChangeExportRuntime,
@@ -191,6 +192,7 @@ async function writeFigmaClipboardHTML(
     assignedGuidValues
   )
   const slotContentRecords: KiwiNodeChange[] = []
+  const keyframeRecords: KiwiNodeChange[] = []
   for (let i = 0; i < nodes.length; i++) {
     collectTextNodes(nodes[i])
     appendAll(
@@ -202,6 +204,7 @@ async function writeFigmaClipboardHTML(
         assignedGuidValues,
         modeIdToGuid: modeIds,
         slotContentRecords,
+        keyframeRecords,
         propertyCopyGuids,
         runtime
       })
@@ -245,7 +248,12 @@ async function writeFigmaClipboardHTML(
     const node = graph.getNode(id)
     return !!node && ownsSlotContent(graph, node)
   })
-  if (dependencies.size || graph.variableCollections.size || hasSlotContent)
+  if (
+    dependencies.size ||
+    graph.variableCollections.size ||
+    hasSlotContent ||
+    keyframeRecords.length > 0
+  )
     nodeChanges.push({
       ...makeCanvasNodeChange(dependencyCanvas, docGuid, '"', 'Clipboard dependencies'),
       internalOnly: true
@@ -264,6 +272,7 @@ async function writeFigmaClipboardHTML(
         assignedGuidValues,
         modeIdToGuid: modeIds,
         slotContentRecords,
+        keyframeRecords,
         propertyCopyGuids,
         runtime
       })
@@ -279,6 +288,14 @@ async function writeFigmaClipboardHTML(
   ).length
   placeSlotContent(slotContentRecords, dependencyCanvas, written, fractionalPosition)
   appendAll(nodeChanges, slotContentRecords)
+  // Tracks are collected as their layers serialize and follow the canvas's other records.
+  placeKeyframeTracks(
+    keyframeRecords,
+    dependencyCanvas,
+    written + slotContentRecords.filter((record) => record.isSlotContent === true).length,
+    fractionalPosition
+  )
+  appendAll(nodeChanges, keyframeRecords)
   // A connector copied before a layer its end joins is joined to it now that both have GUIDs.
   relinkConnectorEnds(nodeChanges, graph, nodeIdToGuid)
   // A connector in a dependency joins the copies written beside it there, not the page's.

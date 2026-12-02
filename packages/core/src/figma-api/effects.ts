@@ -323,6 +323,10 @@ export function parseFigmaEffects(value: unknown, shaders?: ShaderEffectTarget):
   return firstTextureOnly(scene)
 }
 
+export function toSceneEffects(effects: readonly FigmaEffect[]): Effect[] {
+  return firstTextureOnly(effects).map(toSceneEffect)
+}
+
 /**
  * Figma's complaint about an effect whose `noiseSize` is not its `noiseSizeVector.x`, read from
  * the values it was given, or null. The vector's `y` may differ: that is how a grain is not square.
@@ -353,7 +357,7 @@ export function tryParseFigmaEffects(value: unknown): Effect[] | null {
   if (!result.success) return null
   if (result.output.filter((effect) => effect.type === 'GLASS').length > 1) return null
   if (grainSizeMismatch(value)) return null
-  return firstTextureOnly(result.output).map(toSceneEffect)
+  return toSceneEffects(result.output)
 }
 
 /**
@@ -381,7 +385,7 @@ function grainSize(effect: { noiseSize: number; noiseSizeVector?: Vector }): Vec
     : { x: effect.noiseSize, y: effect.noiseSize }
 }
 
-function toSceneEffect(effect: FigmaEffect): Effect {
+export function toSceneEffect(effect: FigmaEffect): Effect {
   if (effect.type === 'NOISE') {
     const noise: NoiseEffectParams = {
       noiseType: effect.noiseType,

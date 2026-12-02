@@ -496,7 +496,6 @@ ja:variables/panel.cssExpressionSyntax
 ja:variables/panel.expressionHint
 ja:variables/panel.conditionHint
 ja:variables/panel.conditionCustom
-ja:variables/panel.libraryCollectionHint
 ja:variables/panel.addedToLibraryCollection
 ja:variables/panel.unsupportedExpression
 zh-cn:variables/panel.cssName
@@ -508,7 +507,6 @@ zh-cn:variables/panel.cssExpressionSyntax
 zh-cn:variables/panel.expressionHint
 zh-cn:variables/panel.conditionHint
 zh-cn:variables/panel.conditionCustom
-zh-cn:variables/panel.libraryCollectionHint
 zh-cn:variables/panel.addedToLibraryCollection
 zh-cn:variables/panel.unsupportedExpression
 zh-cn:panels.shaderPreset

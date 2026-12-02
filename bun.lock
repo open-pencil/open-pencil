@@ -124,7 +124,7 @@
         "@commitlint/types": "^21.2.3",
         "@electric-sql/pglite": "0.4.1",
         "@feature-sliced/steiger-plugin": "^0.5.8",
-        "@figma/plugin-typings": "^1.140.0",
+        "@figma/plugin-typings": "^1.143.0",
         "@hono/node-server": "^1.19.17",
         "@iconify-json/lucide": "^1.2.156",
         "@lobehub/icons-static-svg": "^1.95.1",
@@ -348,7 +348,7 @@
       "name": "@open-pencil/core",
       "version": "0.18.0-beta.1",
       "dependencies": {
-        "@figma/plugin-typings": "^1.140.0",
+        "@figma/plugin-typings": "^1.143.0",
         "@iconify/utils": "^3.1.4",
         "@noble/hashes": "^2.4.0",
         "@open-pencil/canvaskit": "workspace:*",
@@ -361,6 +361,7 @@
         "@open-pencil/mermaid": "workspace:*",
         "@open-pencil/pen": "workspace:*",
         "@open-pencil/scene-graph": "workspace:*",
+        "@open-pencil/sketch": "workspace:*",
         "@open-pencil/std": "workspace:*",
         "@open-pencil/taffy": "workspace:*",
         "@tauri-apps/api": "^2.12.1",
@@ -782,6 +783,26 @@
         "typescript": "npm:@typescript/typescript6@^6.0.2",
       },
     },
+    "packages/sketch": {
+      "name": "@open-pencil/sketch",
+      "version": "0.18.0-beta.1",
+      "dependencies": {
+        "@sketch-hq/sketch-file-format-ts": "^6.5.0",
+        "es-toolkit": "^1.52.0",
+        "fflate": "^0.8.3",
+        "valibot": "^1.5.0",
+      },
+      "devDependencies": {
+        "@open-pencil/package-artifacts-tools": "workspace:*",
+        "@open-pencil/test-support": "workspace:*",
+        "@types/bun": "^1.3.14",
+        "tsdown": "^0.22.14",
+        "typescript": "npm:@typescript/typescript6@^6.0.2",
+      },
+      "peerDependencies": {
+        "@open-pencil/scene-graph": "workspace:*",
+      },
+    },
     "packages/std": {
       "name": "@open-pencil/std",
       "version": "0.18.0-beta.1",
@@ -814,6 +835,8 @@
         "@open-pencil/fig": "workspace:*",
         "@open-pencil/kiwi": "workspace:*",
         "@open-pencil/scene-graph": "workspace:*",
+        "@open-pencil/sketch": "workspace:*",
+        "fflate": "^0.8.3",
         "valibot": "^1.5.0",
         "vue": "^3.5.43",
       },
@@ -825,6 +848,8 @@
         "@open-pencil/fig",
         "@open-pencil/kiwi",
         "@open-pencil/scene-graph",
+        "@open-pencil/sketch",
+        "fflate",
         "valibot",
         "vue",
       ],
@@ -1769,7 +1794,7 @@
 
     "@feature-sliced/steiger-plugin": ["@feature-sliced/steiger-plugin@0.5.8", "", { "dependencies": { "@feature-sliced/filesystem": "^3.1.0", "fastest-levenshtein": "^1.0.16", "lodash-es": "^4.17.21", "pluralize": "^8.0.0", "precinct": "^12.2.0", "tsconfck": "^3.1.6" } }, "sha512-SXn2PQS0yVRzhltSM968hz0hWmNj93l7dNU4Qqry3OgSkvrO4kl1/daWYwRYzmm9sImsAUsTztabwLUbF9U9YA=="],
 
-    "@figma/plugin-typings": ["@figma/plugin-typings@1.140.0", "", {}, "sha512-xo2yz7QqaK0uHCowOmoqmT2SRKSIgSW00T1DxRTtB8/JSWzr8f800LSxFyp0LuSGd9OiiDC3TCI2payahrKP7g=="],
+    "@figma/plugin-typings": ["@figma/plugin-typings@1.143.0", "", {}, "sha512-7oP0XwTiuAuQPRNmuPX4PeRP5fjLMnRZ6Ed7Ybr61JoW9Os04Eml/XqYE3kyvohcFQfYXsRK5sqCLaKzc8qnZg=="],
 
     "@floating-ui/core": ["@floating-ui/core@1.8.0", "", { "dependencies": { "@floating-ui/utils": "^0.2.12" } }, "sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ=="],
 
@@ -2120,6 +2145,8 @@
     "@open-pencil/scene-graph": ["@open-pencil/scene-graph@workspace:packages/scene-graph"],
 
     "@open-pencil/secret-scan-tools": ["@open-pencil/secret-scan-tools@workspace:tools/checks/secret-scan"],
+
+    "@open-pencil/sketch": ["@open-pencil/sketch@workspace:packages/sketch"],
 
     "@open-pencil/std": ["@open-pencil/std@workspace:packages/std"],
 
@@ -2678,6 +2705,8 @@
     "@sindresorhus/is": ["@sindresorhus/is@4.6.0", "", {}, "sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw=="],
 
     "@sindresorhus/merge-streams": ["@sindresorhus/merge-streams@2.3.0", "", {}, "sha512-LtoMMhxAlorcGhmFYI+LhPgbPZCkgP6ra1YL604EeF6U98pLlQ3iWIGMdWSC+vWmPBWBNgmDBAhnAobLROJmwg=="],
+
+    "@sketch-hq/sketch-file-format-ts": ["@sketch-hq/sketch-file-format-ts@6.5.0", "", {}, "sha512-shaGl4ttFDpHjYBoMaZpciOtsi/lKvJ3VfcBYk6+PjjbFs6H5GxPAyhbiSqy3Vmx30aos284pd88QzD3rE6iag=="],
 
     "@smithy/core": ["@smithy/core@3.36.0", "", { "dependencies": { "@smithy/types": "^4.19.0", "tslib": "^2.6.2" } }, "sha512-3hJiwG1F5t1SoXqp/yOCmYXziyx7ZVqF63S5W6YU201e/qwVaHPex+E/3vvyY9a3ORq/b+BydeNZpP2saQ9X2g=="],
 

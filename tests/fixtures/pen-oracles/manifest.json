@@ -113,6 +113,12 @@
       "penNodeId": "jCkMQ",
       "maximumDifferentPercent": 0.05,
       "note": "Mesh gradients (#2492): Coons cells, smoothstep blending, automatic handles. Two probes hold no points or colours, which pen.dev and OpenPencil both drop."
+    },
+    {
+      "node": "P Ref components",
+      "penNodeId": "n1T1w",
+      "maximumDifferentPercent": 0.2,
+      "note": "A component that is a ref to another (Bar → Tabs), used plain, with overrides on Bar's own layers, with its own children, and with its own padding and fill. Only glyph edges differ, as in P Components."
     }
   ]
 }

@@ -1,0 +1,1 @@
+- `.pen` components built on another component, such as a tab bar built on a tabs component, render with their own children and take overrides on them, and their uses are instances of them.

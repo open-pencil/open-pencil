@@ -27,11 +27,13 @@ A library always carries every style and variable collection in the file. Change
 2. Turn the library on in **Browse libraries**.
 3. Place its components from **Assets** as you place your own.
 
-A component brings the styles and variables it uses. Its styles can't be edited here. Its variables can, but taking an update of the library, or placing another of its components that uses them, puts back the library's values, so change them in the library's file and publish again to keep the change. Instances stay editable like any other.
+A library's styles and variables can also be used on their own. The style pickers for fills, strokes, effects, text, and layout grids list them under the library's name, after the file's own, and the variable pickers list its variables under the library and collection. Choosing one brings it into the file.
+
+A component brings the styles and variables it uses. A library's styles and variables can't be edited in a file that uses them: change them in the library's file and publish again. Instances stay editable like any other.
 
 ## Update to a New Version
 
-Open **Manage libraries → Updates** to see what changed. Nothing changes in your file until you choose.
+When you open a file whose libraries published something newer, a notice says so; **Review** opens **Manage libraries → Updates** to see what changed. Nothing changes in your file until you choose.
 
 1. Compare an instance before and after the update.
 2. Update the selected instance, every instance of that component, the instances on this page, or all of them.

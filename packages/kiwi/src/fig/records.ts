@@ -363,6 +363,8 @@ export interface NodeChange {
   stateGroupPropertyValueOrders?: Array<{ property: string; values: string[] }>
   // Internal
   internalOnly?: boolean
+  /** Where a main component sat before it was deleted while instances still used it. */
+  ancestorPathBeforeDeletion?: GUID[]
   // Corners
   rectangleTopLeftCornerRadius?: number
   rectangleTopRightCornerRadius?: number

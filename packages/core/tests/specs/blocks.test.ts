@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { renderTree } from '@open-pencil/core/design-jsx'
 import {
   createSpecNode,
   readSpecMarkdown,
@@ -7,11 +8,13 @@ import {
   replaceSpecBlocks,
   specBlockState
 } from '@open-pencil/core/specs'
+import { Component, Rectangle } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 import { makeSceneGraph } from '@open-pencil/test-support/scene'
 
 import {
+  insertSpecBlock,
   joinSpecBlock,
   proseBlock,
   shorthandSpecBlock,
@@ -20,6 +23,8 @@ import {
   typedMark,
   type SpecBlockEdit
 } from '#core/specs/edit'
+import { taskBoxAfterBreak } from '#core/specs/text'
+import { TASK_OPEN } from '#core/text/markdown/read'
 
 async function spec(markdown: string) {
   const graph = makeSceneGraph()
@@ -311,4 +316,62 @@ describe('turning a block into another type', () => {
     )
     expect((await turned('```ts\npay()\n```\n', 0, 'paragraph')).markdown).toBe('pay()\n')
   })
+})
+
+describe('a pick from the / menu', () => {
+  /** Types `typed` as block `index`'s whole text and picks `insertion` with the caret at its end. */
+  async function picked(
+    markdown: string,
+    typed: string,
+    insertion: Parameters<typeof insertSpecBlock>[3],
+    graph = makeSceneGraph()
+  ) {
+    const node = createSpecNode(graph, graph.getPages()[0].id)
+    await renderSpecMarkdown(graph, node.id, markdown)
+    const index = graph.getChildren(node.id).length - 1
+    type(graph, node, index, typed)
+    const block = prose(graph, node, index)
+    const edit = await insertSpecBlock(block, typed.lastIndexOf('/'), typed.length, insertion)
+    return applied(graph, node, edit)
+  }
+
+  test('turns the block it empties into the pick, keeping the blocks around it', async () => {
+    const result = await picked('# Title\n\nx\n', '/hea', { kind: 'block', type: 'heading2' })
+    expect(result.markdown).toBe('# Title\n\n##\n')
+    expect(result.focus).toEqual({ block: 0, tail: 0 })
+  })
+
+  test('turns an empty to-do item into the pick, its box going with the words', async () => {
+    const result = await picked('- [ ] x\n', `${TASK_OPEN} /hea`, {
+      kind: 'block',
+      type: 'heading2'
+    })
+    expect(result.markdown).toBe('##\n')
+  })
+
+  test('follows the words the block keeps with the pick', async () => {
+    const result = await picked('x\n', 'Steps /to', { kind: 'block', type: 'todo' })
+    expect(result.kinds).toEqual(['paragraph', 'list'])
+    expect(result.markdown).toBe('Steps\n\n- [ ]\n')
+    expect(result.focus).toEqual({ block: 1, tail: 0 })
+  })
+
+  test('a divider or instance is followed by a paragraph that typing goes on in', async () => {
+    const rule = await picked('x\n', '/div', { kind: 'rule' })
+    expect(rule.kinds).toEqual(['rule', 'paragraph'])
+    expect(rule.focus).toEqual({ block: 1, tail: 0 })
+
+    const graph = makeSceneGraph()
+    await renderTree(graph, Component({ name: 'Badge', w: 40, h: 20, children: Rectangle({}) }))
+    const instance = await picked('x\n', '/bad', { kind: 'instance', of: 'Badge' }, graph)
+    expect(instance.kinds).toEqual(['instance', 'paragraph'])
+    expect(instance.markdown).toContain('::instance{component="Badge"}')
+  })
+})
+
+test('a line broken in a to-do item starts with an open box, unless it is broken before the box', () => {
+  expect(taskBoxAfterBreak(`${TASK_OPEN} Pay`, `${TASK_OPEN} Pay`.length)).toBe(`${TASK_OPEN} `)
+  expect(taskBoxAfterBreak(`a\n✅ done`, 'a\n✅ do'.length)).toBe(`${TASK_OPEN} `)
+  expect(taskBoxAfterBreak(`${TASK_OPEN} Pay`, 0)).toBe('')
+  expect(taskBoxAfterBreak('- plain', 7)).toBe('')
 })

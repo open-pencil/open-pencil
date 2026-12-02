@@ -2,7 +2,7 @@
   "name": "@open-pencil/test-support",
   "version": "0.17.0-beta.1",
   "private": true,
-  "description": "Test helpers shared by more than one owner's tests: assertions, paths, test doubles, the heavy-test switch, and .fig and font fixtures. Owner-specific helpers stay in that owner's tests/helpers.",
+  "description": "Test helpers shared by more than one owner's tests: assertions, paths, test doubles, the heavy-test switch, .fig and font fixtures, and .sketch archive builders. Owner-specific helpers stay in that owner's tests/helpers.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -20,6 +20,7 @@
     "./fig/schema": "./src/fig/schema.ts",
     "./fig/shader-definition": "./src/fig/shader-definition.ts",
     "./fig/traversal": "./src/fig/traversal.ts",
+    "./fig/variable-expressions": "./src/fig/variable-expressions.ts",
     "./fonts/bundled": "./src/fonts/bundled.ts",
     "./fonts/files": "./src/fonts/files.ts",
     "./geometry": "./src/geometry.ts",
@@ -28,6 +29,7 @@
     "./library": "./src/library.ts",
     "./paths": "./src/paths.ts",
     "./scene": "./src/scene.ts",
+    "./sketch/archive": "./src/sketch/archive.ts",
     "./vue/renderer": "./src/vue/renderer.ts",
     "./vue/sfc": "./src/vue/sfc.ts"
   },
@@ -46,6 +48,8 @@
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/kiwi": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
+    "@open-pencil/sketch": "workspace:*",
+    "fflate": "^0.8.3",
     "valibot": "^1.5.0",
     "vue": "^3.5.43"
   },
@@ -69,6 +73,12 @@
       "optional": true
     },
     "@open-pencil/scene-graph": {
+      "optional": true
+    },
+    "@open-pencil/sketch": {
+      "optional": true
+    },
+    "fflate": {
       "optional": true
     },
     "valibot": {

@@ -53,4 +53,5 @@ export function replaceInMarkdown(markdown: string, oldText: string, newText: st
     )
   return markdown.slice(0, first) + newText + markdown.slice(first + oldText.length)
 }
-export { SPEC_BLOCK_TYPES, specBlockType, type SpecBlockType } from './edit'
+export { specComponents, type SpecComponent } from './components'
+export { SPEC_BLOCK_TYPES, specBlockType, type SpecBlockType, type SpecInsertion } from './edit'

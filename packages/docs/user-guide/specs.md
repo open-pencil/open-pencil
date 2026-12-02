@@ -25,6 +25,9 @@ While you type, the keyboard moves between blocks as in a document:
 - <Keys mac="Enter" other="Enter" /> splits a paragraph or heading at the caret; after a heading the rest becomes a paragraph. In a list or quote it starts a new item or line, and on an empty last line it leaves for a new paragraph.
 - <Keys mac="⌫" other="Backspace" /> at the start of a block joins it to the end of the block above.
 - The arrow keys go on into the block above or below from a block's first or last line, and into the next block from its start or end.
+- <Keys mac="Tab" other="Tab" /> nests a list item under the one above, and <Keys mac="⇧ Tab" other="Shift Tab" /> takes it back out.
+
+Type `/` at the start of a block, or after a space, to open a menu of blocks to insert: the block types, a divider, and the document's components. Keep typing to filter it, such as `/head` for headings or `/butt` for a Button component, then press <Keys mac="Enter" other="Enter" /> or click a row. A block left empty becomes the one you pick; otherwise the pick follows it. A divider or component is followed by a new paragraph to type into. <Keys mac="Esc" other="Esc" /> closes the menu and leaves the `/` as typed.
 
 Type shorthand at the start of a paragraph, followed by a space, to turn it into another block:
 

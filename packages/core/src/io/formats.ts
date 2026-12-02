@@ -161,12 +161,32 @@ export const penFormat: IOFormatAdapter<'pen'> = {
   }
 }
 
+export const sketchFormat: IOFormatAdapter<'sketch'> = {
+  id: 'sketch',
+  label: 'Sketch Document',
+  role: 'interchange-document',
+  category: 'document',
+  extensions: ['sketch'],
+  mimeTypes: [],
+  support: {
+    readDocument: true
+  },
+  matchesFile(fileName) {
+    return lowerExt(fileName) === 'sketch'
+  },
+  async readDocument(input) {
+    const { readSketchDocument } = await import('./formats/sketch/read')
+    return { graph: await readSketchDocument(input), sourceFormat: 'sketch' }
+  }
+}
+
 export const drawioFormat: IOFormatAdapter<'drawio'> = {
   id: 'drawio',
   label: 'draw.io Diagram',
   role: 'interchange-document',
   category: 'document',
-  extensions: ['drawio', 'dio'],
+  // draw.io names an editable PNG or SVG export `flow.drawio.png` or `flow.drawio.svg`.
+  extensions: ['drawio', 'dio', 'drawio.png', 'drawio.svg'],
   mimeTypes: ['application/vnd.jgraph.mxfile'],
   support: {
     readDocument: true,
@@ -521,6 +541,7 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
 export const BUILTIN_IO_FORMATS = [
   figFormat,
   penFormat,
+  sketchFormat,
   drawioFormat,
   mermaidFormat,
   markdownFormat,

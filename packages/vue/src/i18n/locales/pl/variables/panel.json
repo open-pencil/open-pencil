@@ -106,7 +106,7 @@
   "exportDesignTokens": "Eksportuj jako tokeny projektowe",
   "importDesignTokens": "Importuj tokeny projektowe",
   "libraryCollection": "Biblioteka",
-  "libraryCollectionHint": "Skopiowana z biblioteki. Zmiany są zapisywane w tym pliku i widoczne w Figmie.",
+  "libraryCollectionHint": "Z biblioteki. Zmień to w pliku biblioteki i opublikuj ją ponownie.",
   "addedToLibraryCollection": "Dodana tutaj. Figma nie pokazuje zmiennych dodanych do kolekcji biblioteki.",
   "importTokensDescription": "Wybierz, dokąd trafi każda kolekcja i każdy tryb. Zmienne o tej samej nazwie zostaną zaktualizowane; nic nie zostanie usunięte.",
   "importNewCollection": "Nowa kolekcja",

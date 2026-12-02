@@ -8,6 +8,9 @@
   "manageLibraries": "管理库",
   "manageLibrariesDescription": "浏览库并查看此文件中可用的更新。",
   "reviewLibraryUpdates": "查看库更新",
+  "libraryUpdatesAvailable": {
+    "many": "此文件使用的 {count} 个库有更新"
+  },
   "enableLibrary": "启用库",
   "disableLibrary": "禁用库",
   "noLibraries": "没有发布的库",

@@ -90,8 +90,9 @@ export function bindStylePaints(
 }
 
 /**
- * Binds `node`'s effects to the variables its effect style's effects are bound to, and drops
- * bindings the style's effects do not carry, so the layer follows them in its own mode as in Figma.
+ * Binds `node`'s effects to the variables its effect style's effects are bound to, with the
+ * style's constants, and drops bindings the style's effects do not carry, so the layer follows
+ * them in its own mode as in Figma.
  */
 export function bindStyleEffects(
   graph: SceneGraph,
@@ -110,7 +111,8 @@ export function bindStyleEffects(
     node,
     style.effects.map((effect, index) =>
       effect.type === 'SHADER' ? null : toFigmaEffect(effect, bound.get(index))
-    )
+    ),
+    style
   )
 }
 

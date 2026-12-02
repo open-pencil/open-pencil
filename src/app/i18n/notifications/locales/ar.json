@@ -3,6 +3,7 @@
   "linkCopied": "تم نسخ الرابط إلى الحافظة.",
   "clipboardMissingDesignData": "لا تحتوي الحافظة على بيانات تصميم.",
   "clipboardAccessBlocked": "الوصول إلى الحافظة محظور في سياق هذا المتصفح.",
+  "clipboardNothingToPaste": "لا تحتوي الحافظة على شيء يمكن لـ OpenPencil لصقه.",
   "copiedAs": "تم النسخ بصيغة {format}.",
   "copiedProperties": "تم نسخ الخصائص.",
   "pngClipboardUnavailable": "التصدير إلى الحافظة بصيغة PNG غير متاح في هذا المتصفح.",

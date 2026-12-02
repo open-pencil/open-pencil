@@ -16,6 +16,8 @@ exclude_re = [
   # fs-scope test reaches the commands.
   "files/grants\\.rs:.*replace (grants_file|restore|granted|allow_save_partial) ",
   "files/grants\\.rs:.* in restore\\b",
+  # The live system clipboard and the commands that read it.
+  "files/clipboard\\.rs:.*replace (copied_files|clipboard_image_files|read_clipboard_image_file) ",
   # The HTTP proxy's streaming loop and its channel, which need a server and a webview channel.
   "network/http\\.rs:.*replace (run|end_body) with \\(\\)",
   "replace ProxyHttpRequests::requests ",

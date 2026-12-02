@@ -18,6 +18,7 @@ import {
   BLEND_MODES,
   fillsGainingGlass,
   parseFigmaEffects,
+  toSceneEffect,
   toFigmaEffect,
   firstTextureOnly,
   type FigmaEffect
@@ -205,13 +206,20 @@ export function installVisualNodeProxyAccessors(
       },
       set(this: ProxyThis, value: readonly FigmaEffect[]) {
         const node = raw(this, internals)
+        const replaced = {
+          effects: node.effects.map((effect) =>
+            effect.type === 'SHADER' ? effect : toSceneEffect(toFigmaEffect(effect))
+          ),
+          boundVariables: node.boundVariables,
+          variableBindingScales: node.variableBindingScales
+        }
         const writes: ShaderWrites = { graph: graphOf(this), shaders: [] }
         const effects = parseFigmaEffects(value, { node, writes })
         const fills = fillsGainingGlass(node.effects, effects, node.fills)
         const changes: Partial<SceneNode> = { effects }
         if (fills) changes.fills = fills
         updateNode(this, internals, { ...changes, ...withWrittenShaders(node, changes, writes) })
-        setEffectBindings(graphOf(this), raw(this, internals), firstTextureOnly(value))
+        setEffectBindings(graphOf(this), raw(this, internals), firstTextureOnly(value), replaced)
       }
     },
     // Applied shared styles, as Figma exposes them; an assignment inside an instance is an override.

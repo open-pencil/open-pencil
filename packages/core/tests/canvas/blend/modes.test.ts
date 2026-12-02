@@ -9,7 +9,8 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 import { figmaBlendModeToSkia, saveBlendedLayer } from '#core/canvas/blend/modes'
 import { recordPicture, recordWorldPicture } from '#core/canvas/renderer/picture'
 import { RenderedBoundsCache } from '#core/canvas/renderer/visual-bounds'
-import { renderNode, renderSection } from '#core/canvas/scene'
+import { renderNode } from '#core/canvas/scene'
+import { renderSection } from '#core/canvas/sections'
 
 import { asCanvas, asCanvasKit, asRenderer, expectRgbaPixels } from '../helpers'
 

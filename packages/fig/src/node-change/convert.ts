@@ -22,6 +22,7 @@ import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
+import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
 import { expandPathTextLayoutBox } from './path/text-layout'
 import {
@@ -808,6 +809,11 @@ function withFiniteNumbers(nc: NodeChange): NodeChange {
   return omitBy(nc, dropped)
 }
 
+/** Where a main component kept for its instances sat, as layer IDs. */
+function deletedFrom(nc: NodeChange): string[] {
+  return (nc.ancestorPathBeforeDeletion ?? []).map(guidToString)
+}
+
 /** A node change as scene node properties, with the kind of node it makes. */
 export type NodeChangeProps = Partial<SceneNode> & { nodeType: NodeType | 'DOCUMENT' | 'VARIABLE' }
 
@@ -832,6 +838,7 @@ export function nodeChangeToProps(
     visible: nc.visible ?? true,
     locked: nc.locked ?? false,
     internalOnly: nc.internalOnly === true || sharedStyleType(nc.styleType) !== null,
+    deletedFrom: deletedFrom(nc),
     blendMode: (nc.blendMode as Fill['blendMode']) ?? 'PASS_THROUGH',
     booleanOperation: mapBooleanOperation(nc),
     fills: convertFills(nc.fillPaints),
@@ -883,6 +890,7 @@ export function nodeChangeToProps(
     exportSettings: extractExportSettings(nc),
     status: extractNodeStatus(nc),
     slide: extractSlideSettings(nc),
+    timeline: motionTimelineOf(nc),
     pluginData: extractPluginData(nc),
     librarySource: extractLibrarySource(nc),
     libraryLayerId: extractLibraryLayerId(nc),
@@ -1378,6 +1386,7 @@ export const FIGMA_RAW_NODE_FIELD_KEYS = [
   'lockMode',
   'slideThemeMap',
   'objectAnimations',
+  'animationPresets',
   'slideSpeakerNotes',
   'codeObjectType',
   'customToolArtifactRef',
