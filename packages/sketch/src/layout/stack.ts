@@ -111,7 +111,12 @@ export function applyStackLayout(
     ...entry,
     fields: itemFields(entry.layer, horizontal)
   }))
-  if (placed.some((entry) => !entry.fields)) {
+  // A layer that became no node, such as a slice, may still take its turn in Sketch's stack.
+  const flowing = (each: SketchLayer) => each.isVisible && !each.flexItem?.ignoreLayout
+  const unplaced = layer.layers.some(
+    (each) => flowing(each) && !placed.some((entry) => entry.layer === each)
+  )
+  if (unplaced || placed.some((entry) => !entry.fields)) {
     count(build, 'stack auto layout cannot match')
     return
   }

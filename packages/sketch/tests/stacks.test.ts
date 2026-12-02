@@ -7,6 +7,7 @@ import { repoPath } from '@open-pencil/test-support/paths'
 import {
   frame as box,
   group,
+  rawSketchArchive,
   rectangle,
   stackLayout,
   symbolInstance,
@@ -57,6 +58,26 @@ describe('stacks', () => {
   test('keep layers where Sketch saved them where auto layout cannot match, and count them', () => {
     expect(frame('row-around').layoutMode).toBe('NONE')
     expect(skipped.get('stack auto layout cannot match')).toBe(3)
+  })
+
+  test('keep a stack holding a layer that becomes nothing, such as a slice, where it is', () => {
+    const stack = group(
+      [rectangle({ name: 'a', frame: box(30, 0, 20, 20) }), rectangle({ name: 'b' })],
+      {
+        groupBehavior: 1,
+        frame: box(0, 0, 50, 20),
+        groupLayout: stackLayout({ allGuttersGap: 10 })
+      }
+    )
+    // A slice in the stack's turn, which the reader draws nothing for.
+    const withSlice = {
+      ...stack,
+      layers: [stack.layers[0], { ...rectangle(), _class: 'slice' }, stack.layers[1]]
+    }
+    const read = parseSketchFile(rawSketchArchive([withSlice]))
+    const [node] = read.graph.getChildren(read.graph.getPages()[0].id)
+    expect(node.layoutMode).toBe('NONE')
+    expect(read.skipped.get('stack auto layout cannot match')).toBe(1)
   })
 
   test('place a symbol instance in its turn, filling what the stack leaves', () => {
