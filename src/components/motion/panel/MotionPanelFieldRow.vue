@@ -16,7 +16,6 @@ export interface MotionPanelFieldSpec {
   label: string
   icon?: string
   suffix?: string
-  factor?: number
   min?: number
   max?: number
 }
@@ -42,7 +41,6 @@ const keyed = computed(() => fields.map((spec) => spec.field))
         :label="spec.label"
         :icon="spec.icon"
         :suffix="spec.suffix"
-        :factor="spec.factor"
         :min="spec.min"
         :max="spec.max"
       />

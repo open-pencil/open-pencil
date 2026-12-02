@@ -44,8 +44,8 @@ const sections = computed<{ key: string; label: string; rows: Row[] }[]>(() => {
           key: 'scale',
           label: text.scale,
           fields: [
-            { field: 'scaleX', label: text.scaleX, icon: 'X', suffix: '%', factor: 100 },
-            { field: 'scaleY', label: text.scaleY, icon: 'Y', suffix: '%', factor: 100 }
+            { field: 'scaleX', label: text.scaleX, icon: 'X', suffix: '%' },
+            { field: 'scaleY', label: text.scaleY, icon: 'Y', suffix: '%' }
           ]
         },
         {
@@ -76,9 +76,7 @@ const sections = computed<{ key: string; label: string; rows: Row[] }[]>(() => {
         {
           key: 'opacity',
           label: text.opacity,
-          fields: [
-            { field: 'opacity', label: text.opacity, suffix: '%', factor: 100, min: 0, max: 100 }
-          ]
+          fields: [{ field: 'opacity', label: text.opacity, suffix: '%', min: 0, max: 100 }]
         },
         {
           key: 'corner-radius',

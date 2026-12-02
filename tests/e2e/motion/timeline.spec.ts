@@ -230,4 +230,24 @@ test('the Motion tab reads values mid-animation rounded, as the Design panel doe
   await expect(panel.locator('[data-property=opacity]')).toContainText('13')
   await expect(panel.locator('[data-property=opacity]')).not.toContainText('12.5')
   await expect(panel.locator('[data-property=x]')).toContainText('66.67')
+  // The card's Opacity row reads the same: rows run dot, its preset, card, Position X, Opacity.
+  await expect(rows().nth(4)).toContainText('13%')
+})
+
+test('a pinch zooms the lanes about the pointer, and a sideways swipe scrolls through time', async () => {
+  const keyframes = rows().nth(3).locator('[data-slot=keyframe]')
+  const at = async (index: number) => (await keyframes.nth(index).boundingBox())?.x ?? 0
+  const before = { first: await at(0), second: await at(1) }
+  const box = await keyframes.nth(1).boundingBox()
+  if (!box) throw new Error('no keyframe')
+  // A trackpad pinch reaches the page as Ctrl with the wheel; the keyframe under the pointer stays.
+  await editor.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await editor.page.keyboard.down('Control')
+  await editor.page.mouse.wheel(0, -50)
+  await editor.page.keyboard.up('Control')
+  const zoomed = { first: await at(0), second: await at(1) }
+  expect(zoomed.second - zoomed.first).toBeGreaterThan((before.second - before.first) * 1.2)
+  expect(Math.abs(zoomed.second - before.second)).toBeLessThan(2)
+  await editor.page.mouse.wheel(60, 0)
+  expect(await at(1)).toBeLessThan(zoomed.second - 50)
 })

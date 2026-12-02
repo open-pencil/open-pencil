@@ -1,6 +1,5 @@
 import { computed, ref } from 'vue'
 
-import { panelNumber } from '@open-pencil/core/geometry'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   keyableAddress,
@@ -12,6 +11,8 @@ import {
 import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
 import type { EditorStore } from '@/app/editor/active-store'
+
+import { displayFactor, displayValue } from '../values'
 
 /** Whether a field has a keyframe at the playhead, is keyed elsewhere, or is not keyed at all. */
 export type KeyState = 'on' | 'keyed' | 'off'
@@ -32,17 +33,15 @@ export function keyStateAt(layer: SceneNode | null, field: KeyableField, time: n
 export function useKeyedField(
   store: EditorStore,
   node: () => SceneNode | null,
-  field: KeyableField,
-  factor = 1
+  field: KeyableField
 ) {
+  const factor = displayFactor(field)
   const draft = ref<number | null>(null)
   const time = computed(() => store.state.motionPlayhead?.time ?? 0)
 
-  // Mid-animation values are rarely round: percentages read whole, the rest to two decimals.
-  const round = (shown: number) => (factor === 1 ? panelNumber(shown) : Math.round(shown))
   const value = useSceneComputed(() => {
     const layer = node()
-    return layer ? round(keyableValueAt(layer, field, time.value, store.graph) * factor) : 0
+    return layer ? displayValue(field, keyableValueAt(layer, field, time.value, store.graph)) : 0
   })
   const shown = computed(() => draft.value ?? value.value)
 

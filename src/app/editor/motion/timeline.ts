@@ -15,6 +15,8 @@ export interface TimelineUI {
   collapsed: Ref<ReadonlySet<string>>
   /** Pixels a second of the timeline takes; null fits the whole timeline in the lanes. */
   pixelsPerSecond: Ref<number | null>
+  /** The moment at the lanes' leading edge while zoomed in, in seconds. */
+  scrolled: Ref<number>
 }
 
 const states = new WeakMap<EditorStore, TimelineUI>()
@@ -25,7 +27,8 @@ export function timelineUI(store: EditorStore): TimelineUI {
     state = {
       pick: ref<TimelinePick | null>(null),
       collapsed: ref<ReadonlySet<string>>(new Set()),
-      pixelsPerSecond: ref<number | null>(null)
+      pixelsPerSecond: ref<number | null>(null),
+      scrolled: ref(0)
     }
     states.set(store, state)
   }

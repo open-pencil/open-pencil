@@ -17,26 +17,33 @@ export interface TimelineTick {
 
 /**
  * How time maps onto the lanes: a zoom set in pixels a second, or, before one is set, the whole
- * timeline fitted into `width` less `inset` at both ends.
+ * timeline fitted into `width` less `inset` at both ends, and, zoomed in, how far the lanes are
+ * scrolled through it. Zooming keeps the moment under a point of the lanes where it is.
  */
 export function useTimelineScale(options: {
   duration: Ref<number>
   width: Ref<number>
   inset: Ref<number>
   zoom: Ref<number | null>
+  scrolled: Ref<number>
 }) {
-  const { duration, width, inset, zoom } = options
-  const pixelsPerSecond = computed(
-    () =>
-      zoom.value ??
-      Math.max(
-        MIN_PIXELS_PER_SECOND,
-        (width.value - inset.value * 2) / Math.max(duration.value, 0.001)
-      )
+  const { duration, width, inset, zoom, scrolled } = options
+  const room = computed(() => Math.max(0, width.value - inset.value * 2))
+  const fitted = computed(() =>
+    Math.max(MIN_PIXELS_PER_SECOND, room.value / Math.max(duration.value, 0.001))
+  )
+  const pixelsPerSecond = computed(() => zoom.value ?? fitted.value)
+
+  /** The moment at the lanes' leading edge: scrolled, but never past either end of the timeline. */
+  const start = computed(() =>
+    clamp(scrolled.value, 0, Math.max(0, duration.value - room.value / pixelsPerSecond.value))
   )
 
   /** Where `seconds` falls in a lane, in pixels from its start. */
-  const x = (seconds: number) => inset.value + seconds * pixelsPerSecond.value
+  const x = (seconds: number) => inset.value + (seconds - start.value) * pixelsPerSecond.value
+
+  /** The moment at `px` pixels into a lane. */
+  const secondsAt = (px: number) => start.value + (px - inset.value) / pixelsPerSecond.value
 
   const ticks = computed<TimelineTick[]>(() => {
     const step = RULER_STEPS.find((s) => s * pixelsPerSecond.value >= LABEL_ROOM) ?? 60
@@ -49,10 +56,21 @@ export function useTimelineScale(options: {
     return list
   })
 
-  /** Zooms by `factor`, from the fitted scale the first time. */
-  function zoomBy(factor: number) {
-    zoom.value = clamp(pixelsPerSecond.value * factor, MIN_PIXELS_PER_SECOND, MAX_PIXELS_PER_SECOND)
+  /**
+   * Zooms by `factor` about `px` pixels into a lane, the middle unless given: the moment there
+   * stays there. Zoomed out as far as the whole timeline fits, it fits it again.
+   */
+  function zoomBy(factor: number, px = inset.value + room.value / 2) {
+    const anchor = secondsAt(px)
+    const next = clamp(pixelsPerSecond.value * factor, MIN_PIXELS_PER_SECOND, MAX_PIXELS_PER_SECOND)
+    zoom.value = next <= fitted.value ? null : next
+    scrolled.value = anchor - (px - inset.value) / pixelsPerSecond.value
   }
 
-  return { pixelsPerSecond, x, ticks, zoomBy }
+  /** Scrolls the lanes `dx` pixels through the timeline. */
+  function panBy(dx: number) {
+    scrolled.value = start.value + dx / pixelsPerSecond.value
+  }
+
+  return { pixelsPerSecond, start, x, secondsAt, ticks, zoomBy, panBy }
 }

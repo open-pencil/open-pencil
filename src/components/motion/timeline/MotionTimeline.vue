@@ -2,6 +2,7 @@
 import { onMounted, useTemplateRef } from 'vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { remToPx } from '@/app/shell/root-font-size'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 
 import { provideMotionTimeline, TIMELINE_HEADS_REM } from './context'
@@ -10,6 +11,7 @@ import MotionTimelineRuler from './MotionTimelineRuler.vue'
 import MotionTimelineToolbar from './MotionTimelineToolbar.vue'
 import MotionTimelineZoom from './MotionTimelineZoom.vue'
 import { motionTimelineStyles } from './ui'
+import { useTimelineWheel } from './wheel'
 
 /**
  * The Motion timeline under the canvas: the toolbar and ruler, then a row per layer that moves in
@@ -18,7 +20,12 @@ import { motionTimelineStyles } from './ui'
  */
 const store = useEditorStore()
 const root = useTemplateRef<HTMLElement>('root')
-const { frameId, outline, labels } = provideMotionTimeline(store, root)
+const { frameId, outline, labels, scale } = provideMotionTimeline(store, root)
+useTimelineWheel(
+  root,
+  scale,
+  () => (root.value?.getBoundingClientRect().left ?? 0) + remToPx(TIMELINE_HEADS_REM)
+)
 const styles = motionTimelineStyles()
 
 // Opening the timeline shows its frame at the playhead, at the start the first time.

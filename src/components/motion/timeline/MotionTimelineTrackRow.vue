@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { panelNumber } from '@open-pencil/core/geometry'
 import {
   keyableFieldOf,
   keyableValueAt,
@@ -12,6 +13,7 @@ import {
 
 import IconButton from '@/components/ui/button/IconButton.vue'
 
+import { displayText } from '../values'
 import { useMotionTimeline } from './context'
 import MotionTimelineKeyframes from './MotionTimelineKeyframes.vue'
 import { motionTimelineStyles } from './ui'
@@ -29,16 +31,16 @@ const text = labels.messages
 const keyframes = computed(() => track.track.keyframes)
 const onKeyframe = computed(() => keyframeIndexAt(keyframes.value, playhead.time.value) !== -1)
 
-/** The field's value at the playhead as Motion's fields show it: X where the layer is, not its move. */
+/**
+ * The field's value at the playhead as the Motion tab's fields read it: X where the layer is, not
+ * its move, and opacity as a percentage.
+ */
 const value = computed(() => {
   const field = keyableFieldOf(track.address)
-  if (field) {
-    const shown = keyableValueAt(layer.node, field, playhead.time.value, store.graph)
-    return String(Math.round(shown * 100) / 100)
-  }
+  if (field)
+    return displayText(field, keyableValueAt(layer.node, field, playhead.time.value, store.graph))
   const at = trackValueAt(track.track, playhead.time.value)
-  if (at?.type === 'FLOAT') return String(Math.round(at.value * 100) / 100)
-  return ''
+  return at?.type === 'FLOAT' ? String(panelNumber(at.value)) : ''
 })
 </script>
 

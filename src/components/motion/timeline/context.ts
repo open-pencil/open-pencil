@@ -46,7 +46,8 @@ function createMotionTimelineContext(store: EditorStore, lanes: Ref<HTMLElement 
     duration,
     width: computed(() => lanesWidth.value - remToPx(TIMELINE_HEADS_REM)),
     inset: computed(() => remToPx(TIMELINE_INSET_REM)),
-    zoom: ui.pixelsPerSecond
+    zoom: ui.pixelsPerSecond,
+    scrolled: ui.scrolled
   })
   const playhead = useTimelinePlayhead(store, frameId)
   const drag = useTimelineDrag({ store, scale, playhead })
