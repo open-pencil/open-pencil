@@ -1,3 +1,4 @@
+import { groupBy } from 'es-toolkit'
 import { computed } from 'vue'
 
 import type { SharedStyleKind } from '@open-pencil/scene-graph'
@@ -34,11 +35,17 @@ export function useSharedStylePicker(kind: SharedStyleKind) {
       result.push({ value: style.id, label: style.name, group: style.libraryName })
     return result
   })
+  /** The options as `AppSelect` groups: the file's own, then each library's under its name. */
+  const groups = computed(() =>
+    Object.entries(groupBy(options.value, (option) => option.group ?? '')).map(
+      ([label, entries]) => ({ label: label || undefined, options: entries })
+    )
+  )
   function update(next: string) {
     if (next === 'MIXED') return
     if (next === 'NONE') binding.unbind()
     else if (libraryIds.value.has(next)) binding.bindLibrary(next)
     else binding.bind(next)
   }
-  return { visible, hasStyle, value, options, update }
+  return { visible, hasStyle, value, options, groups, update }
 }

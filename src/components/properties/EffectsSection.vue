@@ -70,7 +70,7 @@ const {
   visible: stylesVisible,
   hasStyle,
   value: styleValue,
-  options: styleOptions,
+  groups: styleGroups,
   update: updateStyle
 } = useSharedStylePicker('effect')
 
@@ -152,7 +152,7 @@ function effectPreview(effect: Effect): Fill {
         <AppSelect
           v-if="stylesVisible && !hasStyle"
           :model-value="styleValue"
-          :options="styleOptions"
+          :groups="styleGroups"
           @update:model-value="updateStyle"
         >
           <template #trigger
@@ -171,7 +171,7 @@ function effectPreview(effect: Effect): Fill {
       <AppSelect
         v-if="stylesVisible && hasStyle"
         :model-value="styleValue"
-        :options="styleOptions"
+        :groups="styleGroups"
         :label="panels.effectStyle"
         data-property="effect-style"
         class="mb-1.5"
