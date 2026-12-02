@@ -93,3 +93,54 @@ test('lists the unsaved work of a window that crashed on Home', async ({ browser
 
   await context.close()
 })
+
+test('a recovered spec draws its blocks at the sizes they had, though its fonts load slowly', async ({
+  browser,
+  baseURL
+}) => {
+  const context = await browser.newContext({ baseURL })
+  const page = await context.newPage()
+  await page.goto('/?test')
+  await new CanvasHelper(page).waitForInit()
+  const blockSizes = () =>
+    page.evaluate(() => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      const spec = store.graph
+        .getChildren(store.state.currentPageId)
+        .find((node) => node.type === 'SPEC')
+      if (!spec) return null
+      return store.graph.getChildren(spec.id).map((layer) => [layer.type, Math.round(layer.height)])
+    })
+  await page.evaluate(async () => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    await store.placeSpecMarkdown(
+      store.state.currentPageId,
+      { x: 0, y: 0 },
+      '# Checkout\n\nPay the **total** now, *please*.\n\n> Prices from billing.\n\n- [ ] Ship\n- [x] Pay\n\n```ts\nconst x = 1\n```\n'
+    )
+    store.clearSelection()
+  })
+  await expect.poll(blockSizes).not.toBeNull()
+  // Text lays out once its fonts load, so the sizes to compare are the settled ones.
+  await page.waitForTimeout(1500)
+  const saved = await blockSizes()
+  await page.evaluate(() => window.openPencil?.getStore?.().persistRecoveryNow())
+
+  // Every font arrives late, as on a slow connection, while the copy opens again.
+  await context.route(/\.(ttf|woff2?|otf)(\?|$)/, async (route) => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1500)
+    })
+    await route.continue()
+  })
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.goto('/?recent-files')
+  const kept = page.getByTestId('home-recovery').locator('[data-slot="document-entry"]')
+  await expect(kept).toHaveCount(1, { timeout: 30_000 })
+  await kept.locator('[data-slot="trigger"]').click()
+  await expect.poll(blockSizes, { timeout: 30_000 }).toEqual(saved)
+
+  await context.close()
+})
