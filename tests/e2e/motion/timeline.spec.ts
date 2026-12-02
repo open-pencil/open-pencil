@@ -220,3 +220,14 @@ test('a keyframe follows the pointer while it is dragged, before it is dropped',
   await editor.page.mouse.up()
   expect((moved?.x ?? 0) - box.x).toBeGreaterThan(50)
 })
+
+test('the Motion tab reads values mid-animation rounded, as the Design panel does', async () => {
+  const card = animated?.card ?? ''
+  await motion.select([card])
+  // At 0.1 s the card is an eighth of the way to opaque and a sixth of the way through its move.
+  await motion.seek(animated?.frame ?? '', 0.1)
+  const panel = editor.page.getByTestId('motion-panel')
+  await expect(panel.locator('[data-property=opacity]')).toContainText('13')
+  await expect(panel.locator('[data-property=opacity]')).not.toContainText('12.5')
+  await expect(panel.locator('[data-property=x]')).toContainText('66.67')
+})

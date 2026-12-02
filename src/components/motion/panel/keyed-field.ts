@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 
+import { panelNumber } from '@open-pencil/core/geometry'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   keyableAddress,
@@ -25,8 +26,8 @@ export function keyStateAt(layer: SceneNode | null, field: KeyableField, time: n
 
 /**
  * A layer's field as Motion shows and keys it: its value at the playhead, scaled for display
- * (opacity and scale as percentages), a draft while the field is scrubbed, and a commit that keys
- * the value at the playhead.
+ * (opacity and scale as percentages) and rounded as the Design panel rounds it, a draft while the
+ * field is scrubbed, and a commit that keys the value at the playhead.
  */
 export function useKeyedField(
   store: EditorStore,
@@ -37,9 +38,11 @@ export function useKeyedField(
   const draft = ref<number | null>(null)
   const time = computed(() => store.state.motionPlayhead?.time ?? 0)
 
+  // Mid-animation values are rarely round: percentages read whole, the rest to two decimals.
+  const round = (shown: number) => (factor === 1 ? panelNumber(shown) : Math.round(shown))
   const value = useSceneComputed(() => {
     const layer = node()
-    return layer ? keyableValueAt(layer, field, time.value, store.graph) * factor : 0
+    return layer ? round(keyableValueAt(layer, field, time.value, store.graph) * factor) : 0
   })
   const shown = computed(() => draft.value ?? value.value)
 
@@ -50,7 +53,8 @@ export function useKeyedField(
   function commit(next: number) {
     draft.value = null
     const layer = node()
-    if (layer) store.keyLayerField(layer.id, field, next / factor)
+    // A field left as it reads keys nothing: its rounded value is not the one it has.
+    if (layer && next !== value.value) store.keyLayerField(layer.id, field, next / factor)
   }
 
   function cancel() {
