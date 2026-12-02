@@ -56,7 +56,8 @@ export function renderSceneToCanvas(
   >,
   canvas: Canvas,
   graph: SceneGraph,
-  pageId: string
+  pageId: string,
+  overlays: RenderOverlays = {}
 ): void {
   r.nodePaths.releaseUncached()
   const prevViewport = r.worldViewport
@@ -69,7 +70,7 @@ export function renderSceneToCanvas(
     withoutTextEdit(r, () => {
       const pageNode = graph.getNode(pageId)
       if (pageNode) {
-        for (const childId of pageNode.childIds) r.renderNode(canvas, graph, childId, {})
+        for (const childId of pageNode.childIds) r.renderNode(canvas, graph, childId, overlays)
       }
     })
   } finally {
@@ -207,8 +208,9 @@ function sceneContentDependsOnOverlay(overlays: RenderOverlays): boolean {
     overlays.rotationPreview != null ||
     overlays.nodeEditState != null ||
     overlays.playing === true ||
-    // A build playing on the canvas moves its layers every frame.
-    overlays.layerMotion != null
+    // A build or a timeline playing on the canvas moves its layers every frame.
+    overlays.layerMotion != null ||
+    overlays.motion != null
   )
 }
 

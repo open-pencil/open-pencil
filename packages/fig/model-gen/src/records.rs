@@ -104,6 +104,7 @@ pub fn prelude() -> TokenStream {
         #![allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::restriction, missing_docs)]
 
         use std::borrow::Cow;
+        use std::sync::Arc;
 
         use serde::{Deserialize, Deserializer, Serialize};
 
@@ -253,6 +254,13 @@ pub fn node_field(root: &Definition) -> TokenStream {
                     #( #names => NodeField::#variants, )*
                     _ => return None,
                 })
+            }
+
+            /// The field's name, as Kiwi spells it.
+            pub fn name(self) -> &'static str {
+                match self {
+                    #( NodeField::#variants => #names, )*
+                }
             }
         }
     }

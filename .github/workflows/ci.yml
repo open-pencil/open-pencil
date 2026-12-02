@@ -356,7 +356,7 @@ jobs:
         run: cargo fmt -p open-pencil --check && cargo clippy -p open-pencil --all-targets -- -D warnings
 
       - name: Check the crates published to crates.io package and build from their contents
-        run: cargo package -p open-pencil-fig -p open-pencil
+        run: cargo package -p open-pencil-fig -p open-pencil-scene-graph -p open-pencil
 
       - name: Check the HTML engine's dependencies
         working-directory: packages/html-engine

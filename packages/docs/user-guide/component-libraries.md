@@ -27,11 +27,13 @@ A library always carries every style and variable collection in the file. Change
 2. Turn the library on in **Browse libraries**.
 3. Place its components from **Assets** as you place your own.
 
-A component brings the styles and variables it uses. Its styles can't be edited here. Its variables can, but taking an update of the library, or placing another of its components that uses them, puts back the library's values, so change them in the library's file and publish again to keep the change. Instances stay editable like any other.
+A library's styles and variables can also be used on their own. The style pickers for fills, strokes, effects, text, and layout grids list them under the library's name, after the file's own, and the variable pickers list its variables under the library and collection. Choosing one brings it into the file.
+
+A component brings the styles and variables it uses. A library's styles and variables can't be edited in a file that uses them: change them in the library's file and publish again. Instances stay editable like any other.
 
 ## Update to a New Version
 
-Open **Manage libraries → Updates** to see what changed. Nothing changes in your file until you choose.
+When you open a file whose libraries published something newer, a notice says so; **Review** opens **Manage libraries → Updates** to see what changed. Nothing changes in your file until you choose.
 
 1. Compare an instance before and after the update.
 2. Update the selected instance, every instance of that component, the instances on this page, or all of them.
@@ -50,5 +52,9 @@ On Cloud, a library is a file of the workspace. Publishing it saves the file, ad
 - Each library ID belongs to one file of the workspace, the first published under it, and stays its own while the file is in Trash. A copy of a library's file publishes as a library of its own: **Publish library** asks it for a new ID.
 - Moving the file to Trash takes the library out of the workspace's list. Files that use it keep the versions they have.
 - Versions a library was published at stay in the file's history, also on plans that keep 30 days of it, since files that use the library may still need them.
+
+### Community Libraries
+
+Libraries published by the OpenPencil Cloud gallery, such as **shadcn/ui**, show under **Community** in **Browse libraries**, whichever source you choose and without signing in. Any file can turn them on, place their components, and take their updates as the gallery publishes new versions. They can't be published from your files. Each library shows its license beside its asset count, and its gallery page credits the projects it is made from; shadcn/ui comes under the MIT License, and its file's cover credits shadcn/ui, Radix Primitives, Lucide, and Geist.
 
 Versions you've used are kept on your computer, so their components still show and can be placed while you're offline. A file keeps the library versions it uses when you save it, and opens the same way even when the library can't be reached.

@@ -28,6 +28,7 @@ de:files.createBoard
 de:files.createDesign
 de:menu.text
 de:panels.mesh
+de:panels/libraries.communityLibraries
 de:panels/pickers.alpha
 de:panels.blendModeNormal
 de:panels/pickers.chroma
@@ -810,3 +811,6 @@ ru:slides.sizeWide
 ru:slides.sizeStandard
 zh-cn:slides.sizeWide
 zh-cn:slides.sizeStandard
+de:panels.spec
+de:tools.spec
+de:panels.specBlock

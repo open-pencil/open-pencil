@@ -129,6 +129,11 @@ export interface SceneNodeToKiwiContext {
    * so the caller re-parents the `isSlotContent` roots there after serializing its nodes.
    */
   slotContentRecords?: KiwiNodeChange[]
+  /**
+   * Receives layers' keyframe tracks and their keyframes. Figma stores them on the internal
+   * canvas, so the caller places the `KEYFRAME_TRACK` records there (`placeKeyframeTracks`).
+   */
+  keyframeRecords?: KiwiNodeChange[]
   /** Plugin data a node is written with instead of its own, by node ID. */
   pluginDataOverrides?: ReadonlyMap<string, PluginDataEntry[]>
   /** Nodes with their bindings resolved, kept for the length of one export. */

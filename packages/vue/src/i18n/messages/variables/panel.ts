@@ -111,7 +111,7 @@ export const variablesMessageDefaults = {
   exportDesignTokens: 'Export as design tokens',
   importDesignTokens: 'Import design tokens',
   libraryCollection: 'Library',
-  libraryCollectionHint: 'Copied from a library. Edits are saved in this file and show in Figma.',
+  libraryCollectionHint: 'From a library. Change it in the library’s file and publish it again.',
   addedToLibraryCollection:
     "Added here. Figma doesn't show variables added to a library's collection.",
   importTokensDescription:

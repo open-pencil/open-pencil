@@ -94,6 +94,19 @@ describe('bending a point', () => {
     ])
   })
 
+  test('a click curves a corner, and another makes it a corner again', () => {
+    setup(8)
+    const [into, out] = bend([10.25, 10.25]).map(([x, y]) => [x, Math.round(y * 1000) / 1000])
+    expect([into, out]).toEqual([
+      [0, -5.523],
+      [0, 5.523]
+    ])
+    expect(bend([10, 10])).toEqual([
+      [0, 0],
+      [0, 0]
+    ])
+  })
+
   test('once started, the handle follows the cursor back and snaps onto the point', () => {
     setup(8)
     expect(bend([13, 16], [10, 10.75])).toEqual([

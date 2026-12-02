@@ -1,6 +1,8 @@
 //! Component property records as the reader prepares them before layering
 //! (`packages/fig/src/document/property-records.ts` and `document/property-inheritance.ts`).
 
+use std::sync::Arc;
+
 use crate::model::{
     ComponentPropDef, ComponentPropNodeField, ComponentPropRef, NodeChange, NodeValue,
     VariableDataType, VariableField,
@@ -52,14 +54,14 @@ pub fn normalize(node: &mut NodeChange) {
 }
 
 /// A text's ranges, a vector's regions, and an instance's overrides and derived entries: records
-/// of their own inside a record.
+/// of their own inside a record. A record read fresh holds its values alone, so none is copied.
 pub fn nested(node: &mut NodeChange) -> impl Iterator<Item = &mut NodeChange> {
     node.values_mut()
         .filter_map(|value| match value {
-            NodeValue::TextData(text) => text.style_override_table.as_mut(),
-            NodeValue::VectorData(vector) => vector.style_override_table.as_mut(),
-            NodeValue::SymbolData(data) => data.symbol_overrides.as_mut(),
-            NodeValue::DerivedSymbolData(derived) => Some(derived),
+            NodeValue::TextData(text) => Arc::make_mut(text).style_override_table.as_mut(),
+            NodeValue::VectorData(vector) => Arc::make_mut(vector).style_override_table.as_mut(),
+            NodeValue::SymbolData(data) => Arc::make_mut(data).symbol_overrides.as_mut(),
+            NodeValue::DerivedSymbolData(derived) => Some(Arc::make_mut(derived)),
             _ => None,
         })
         .flatten()

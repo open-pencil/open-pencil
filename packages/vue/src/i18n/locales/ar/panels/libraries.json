@@ -8,6 +8,14 @@
   "manageLibraries": "إدارة المكتبات",
   "manageLibrariesDescription": "تصفّح المكتبات وراجع التحديثات المتاحة في هذا الملف.",
   "reviewLibraryUpdates": "مراجعة تحديثات المكتبات",
+  "libraryUpdatesAvailable": {
+    "zero": "لا تحديثات للمكتبات",
+    "one": "لمكتبة يستخدمها هذا الملف تحديث",
+    "two": "لمكتبتين يستخدمهما هذا الملف تحديثات",
+    "few": "لـ {count} مكتبات يستخدمها هذا الملف تحديثات",
+    "many": "لـ {count} مكتبة يستخدمها هذا الملف تحديثات",
+    "other": "لـ {count} مكتبة يستخدمها هذا الملف تحديثات"
+  },
   "enableLibrary": "تفعيل المكتبة",
   "disableLibrary": "تعطيل المكتبة",
   "noLibraries": "لا توجد مكتبات منشورة",
@@ -19,6 +27,7 @@
     "many": "{count} أصلًا",
     "other": "{count} أصل"
   },
+  "libraryLicense": "ترخيص {license}",
   "libraryInstanceCount": "النسخ: {count}",
   "libraryUpdateAvailable": "يتوفر تحديث",
   "applyLibraryUpdate": "تطبيق التحديث",
@@ -69,5 +78,7 @@
   "storageNotConfigured": "لم يُهيّأ التخزين",
   "storageLibrariesUnavailable": "لا يدعم مزوّد التخزين هذا المكتبات",
   "workspaceLibrariesUnavailable": "افتح مستندًا من مساحة عمل على Cloud لاستخدام مكتباتها",
+  "communityLibraries": "المجتمع",
+  "communityLibrariesDescription": "ينشرها معرض OpenPencil Cloud ليستخدمها أي مستند. تظهر الإصدارات الجديدة التي ينشرها المعرض كتحديثات.",
   "preferLibrary": "تفضيل هذه المكتبة"
 }

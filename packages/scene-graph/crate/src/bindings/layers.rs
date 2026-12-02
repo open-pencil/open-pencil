@@ -3,6 +3,7 @@
 //! numeric bindings record, from the layer steps that build it.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use open_pencil_fig::Document;
 use open_pencil_fig::expand::{Expansion, OccurrenceId, Source, Step};
@@ -26,7 +27,7 @@ pub(super) enum Overridden {
 
 /// What the passes read of one occurrence.
 pub(super) struct Layer {
-    pub(super) record: NodeChange,
+    pub(super) record: Rc<NodeChange>,
     pub(super) parent: OccurrenceId,
     pub(super) instance: bool,
     pub(super) text: bool,

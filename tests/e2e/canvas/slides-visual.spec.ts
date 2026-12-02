@@ -34,3 +34,25 @@ test('a presented slide fills the screen on black, clipped, with layers its buil
   await expect(editor.page.getByTestId('slides-presentation')).toHaveScreenshot('presentation.png')
   await deck.stopPresenting()
 })
+
+test('a presented slide draws its layers as their timeline has them', async () => {
+  // The timeline waits for a trigger, so the slide holds its first keyframes.
+  const [first] = await deck.open([1])
+  await deck.addTimelineBox(first)
+  await deck.present(first)
+  await expect(editor.page.getByTestId('slides-presentation')).toHaveScreenshot(
+    'presentation-timeline.png'
+  )
+  await deck.stopPresenting()
+})
+
+test('a presented slide draws a trimmed path and a staggered text as their timeline has them', async () => {
+  // Held at its start, the line shows the first 40% it travels and the letters wait above.
+  const [first] = await deck.open([1])
+  await deck.addPresetLayers(first)
+  await deck.present(first)
+  await expect(editor.page.getByTestId('slides-presentation')).toHaveScreenshot(
+    'presentation-presets.png'
+  )
+  await deck.stopPresenting()
+})

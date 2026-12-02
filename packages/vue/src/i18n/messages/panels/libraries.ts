@@ -11,10 +11,15 @@ export const libraryPanelMessageDefaults = {
   manageLibraries: 'Manage libraries',
   manageLibrariesDescription: 'Browse libraries and review updates available in this file.',
   reviewLibraryUpdates: 'Review library updates',
+  libraryUpdatesAvailable: count({
+    one: 'A library this file uses has an update',
+    many: '{count} libraries this file uses have updates'
+  }),
   enableLibrary: 'Enable library',
   disableLibrary: 'Disable library',
   noLibraries: 'No published libraries',
   libraryAssetCount: count({ one: '{count} asset', many: '{count} assets' }),
+  libraryLicense: params('{license} License'),
   libraryInstanceCount: params('Instances: {count}'),
   libraryUpdateAvailable: 'Update available',
   applyLibraryUpdate: 'Apply update',
@@ -67,5 +72,8 @@ export const libraryPanelMessageDefaults = {
   storageNotConfigured: 'Storage is not configured',
   storageLibrariesUnavailable: 'This storage provider does not support libraries',
   workspaceLibrariesUnavailable: 'Open a document from a Cloud workspace to use its libraries',
+  communityLibraries: 'Community',
+  communityLibrariesDescription:
+    'Published by the OpenPencil Cloud gallery for any document to use. New versions the gallery publishes show up as updates.',
   preferLibrary: 'Prefer this library'
 } as const

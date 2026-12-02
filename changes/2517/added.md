@@ -1,0 +1,3 @@
+- Layers keep the keyframes of Figma Motion through opening, saving, and copying `.fig` files, frames keep how their timeline plays, and layers keep the Figma motion presets they apply through a save.
+- Presenting a frame plays its timeline: its layers move, turn, scale, fade, and change colour, size, corners, spacing, and shadows as their keyframes say.
+- The Figma plugin API reads and writes keyframe tracks and timelines with `manualKeyframeTracks`, `animations`, `timelines`, `applyManualKeyframeTrack`, `removeManualKeyframeTrack`, and `setTimelineDuration`.

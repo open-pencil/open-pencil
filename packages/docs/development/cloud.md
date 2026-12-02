@@ -148,6 +148,14 @@ Cloud names a version of the document and records that file on it (`document_ver
   rest of its own, and storage reconciliation counts them.
 - In the editor, **Workspace** in Manage libraries follows the open document's workspace; a
   document not on Cloud reads this browser's libraries while the choice stays for the next one.
+- The community gallery's documents publish libraries anyone may use read-only: `GET
+  /api/community/libraries` lists them at their newest revisions, without an account, and `GET
+  /api/community/libraries/:libraryId` downloads one, its newest or the one `revisionId` names.
+  Their files are read through the gallery's objects route, which answers any origin, with the
+  version that holds them. The editor lists the official server's gallery libraries under
+  **Community** in Manage libraries, beside whichever source is chosen
+  (`src/app/libraries/catalog/community.ts`); a chosen source's library keeps an ID both use, and
+  a gallery that can't be reached leaves documents reading the revisions they use from the cache.
 
 ### Comments
 
@@ -525,14 +533,30 @@ token of that account.
 The tool builds each example in its manifest (`src/examples.ts`; the tour is the editor's demo
 document) and saves it as the editor does, through `saveCloudDocument` in
 `@open-pencil/cloud/client`: the document is created the first time, gets a new revision only when
-its file changed, takes the manifest's description when it differs, and, given a version, has its
-current state named after the release once. A run with the same files, descriptions, and version
-changes nothing.
+its file changed, takes the manifest's description, license, and credits when they differ, and,
+given a version, has its current state named after the release once. A run with the same files,
+descriptions, credits, and version changes nothing.
+
+An example the manifest gives a `library` ID is also a library: once its release is named, the tool
+publishes its components on that version as the editor publishes a Cloud library, with keys from
+their names and thumbnails drawn headlessly, following the library's newest revision
+(`src/library.ts`). The shadcn/ui kit (`tools/generate/kits`) is one, published as `shadcn-ui`; its
+components keep keys made from their names, so each keeps its identity from one release's build to
+the next. A version that already holds a library is left as it is, and one named at an earlier
+build than the run's is skipped with a warning, so a library always describes the version it is
+published on.
 
 A document's description says what the file is, and editors set it with `PATCH
 /api/documents/:id`; it is not a change to the file, so the document's last change stays. The
 gallery's pages show it and give it to search engines and link previews, falling back to the newest
 named version's notes, which say what changed in that release.
+
+The same request sets the license a document is shared under, as an SPDX identifier or
+expression, and its credits: the works it is made from, each with its name, author, HTTPS address,
+and license. A request changes only the fields it sends, and an empty list or null clears them.
+The gallery's pages list them under the description, its library listing gives each library its document's license for Manage libraries to show, linking each work and a single SPDX
+identifier's text on spdx.org. An example built from others' work, such as the shadcn/ui kit, takes
+both from its kit definition, whose cover credits the same works. The kit's cover page also holds a 2:1 frame of its own components chosen as the file's thumbnail (`marks.thumbnail`), which the pipeline draws as the gallery's cover and link preview.
 
 `[community] tour` names the gallery document editors open as their tour: discovery advertises it as
 `community.tourDocumentId`, and the editor and the docs landing download it with `fetchCommunityTour`

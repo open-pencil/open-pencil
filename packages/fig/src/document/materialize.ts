@@ -24,6 +24,13 @@ import {
 } from '../instance-overrides/source-children'
 import { nodeChangeToProps } from '../node-change'
 import { generatedFrameCodec } from '../node-change/generated/codecs'
+import {
+  keyframeTracksOf,
+  MOTION_RECORD_TYPES,
+  motionPresetsOf,
+  type KeyframeTrackLookup,
+  type MotionPresetLookup
+} from '../node-change/motion'
 import { readNodeChangePluginData } from '../node-change/plugin-data'
 import { linkSlideAnimations } from '../node-change/slides'
 import { applyDocumentEffectBindings } from './bindings/effects'
@@ -101,6 +108,10 @@ export interface AssemblyState {
   definitionTypes?: Map<string, string>
   /** A variant's copies of its set's properties, read from its record by GUID. */
   propertyCopies: (sourceId: string) => PropertyCopies
+  /** A keyframe track's records by the track's GUID, which animated layers name. */
+  keyframeTrack: KeyframeTrackLookup
+  /** A motion preset instance's records by its GUID, which layers applying it name. */
+  motionPreset: MotionPresetLookup
 }
 
 /**
@@ -197,7 +208,9 @@ function createAssemblyState(
     components: new Map(),
     componentIds: new Map(),
     savedSizeNodes: new Set(),
-    propertyCopies: (sourceId) => reader.propertyCopies(sourceId)
+    propertyCopies: (sourceId) => reader.propertyCopies(sourceId),
+    keyframeTrack: (trackId) => reader.keyframeTrack(trackId),
+    motionPreset: (instanceId) => reader.motionPreset(instanceId)
   }
   applyDocumentMetadata(graph, document)
   for (const [hash, bytes] of options.images ?? []) graph.images.set(hash, bytes.slice())
@@ -320,14 +333,29 @@ function materializeReaderInto(
   const linked: Array<{ node: SceneNode; record: NodeChange }> = []
   /** Slides, whose records name the layers they animate. */
   const slides: NodeChange[] = []
+  /**
+   * The keyframe tracks and presets a layer's record names, read from the records apart from it
+   * that hold them.
+   */
+  const motion = (record: NodeChange): Partial<SceneNode> => {
+    const keyframeTracks = keyframeTracksOf(record, state.keyframeTrack)
+    const motionPresets = motionPresetsOf(record, state.motionPreset)
+    return {
+      ...(Object.keys(keyframeTracks).length > 0 && { keyframeTracks }),
+      ...(motionPresets.length > 0 && { motionPresets })
+    }
+  }
   const createShells = (occurrence: InstanceOccurrence, parentId: string): void => {
     if (occurrence.mainComponentId !== null) return
+    // Keyframes and presets are read into the layers they animate, never as layers.
+    if (MOTION_RECORD_TYPES.has(occurrence.properties.type ?? '')) return
     const existingId = sources.get(occurrence.sourceId)
     if (existingId) {
       for (const child of occurrence.children) createShells(child, existingId)
       return
     }
     const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
+    Object.assign(props, motion(occurrence.properties))
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')
       throw new Error(`Unsupported scene type ${nodeType}`)
     const id = recordId(occurrence)
@@ -393,6 +421,7 @@ function materializeReaderInto(
     collectExisting(item.occurrence)
     const built = materializeInstance(graph, parentId, item.occurrence, componentIds, {
       blobs,
+      motion,
       sourceChildren: mapInstanceSourceChildren(item.occurrence, components),
       existingNodes,
       recordId
@@ -427,11 +456,13 @@ function materializeReaderInto(
     if (!parentId) throw new Error(`Missing source container ${occurrence.sourceId}`)
     const ordered: string[] = []
     for (const child of occurrence.children) {
+      if (MOTION_RECORD_TYPES.has(child.properties.type ?? '')) continue
       if (edited) reconcileOccurrenceStructure(child, graph, components)
       if (child.mainComponentId !== null && !sources.has(child.sourceId)) {
         onProgress?.()
         const materialized = materializeInstance(graph, parentId, child, componentIds, {
           blobs,
+          motion,
           sourceChildren: mapInstanceSourceChildren(child, components),
           recordId
         })

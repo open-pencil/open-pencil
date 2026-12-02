@@ -113,6 +113,8 @@ function services() {
       enabled: false,
       list: notUsed,
       download: notUsed,
+      libraries: notUsed,
+      library: notUsed,
       imageLinks: notUsed,
       object: notUsed,
       thumbnail: notUsed

@@ -13,6 +13,7 @@ import {
   pastePoint
 } from '@/app/editor/clipboard/paste/content'
 import { pasteWebClipboard } from '@/app/editor/clipboard/paste/web'
+import { pasteFromClipboard } from '@/app/editor/clipboard/system'
 import { browserSystemClipboard } from '@/app/editor/clipboard/system/browser'
 import { tauriSystemClipboard } from '@/app/editor/clipboard/system/tauri'
 import type { SystemClipboard } from '@/app/editor/clipboard/system/types'
@@ -108,8 +109,9 @@ export function bindEditorClipboard(store: EditorStore) {
       return
     }
 
+    // A file copied in Finder or Explorer reaches the webview as no data at all.
     if (isTauri()) {
-      void tauriSystemClipboard.paste(store, undefined)
+      void pasteFromClipboard(store, undefined, tauriSystemClipboard)
       return
     }
 

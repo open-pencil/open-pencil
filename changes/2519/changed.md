@@ -1,0 +1,1 @@
+- A library's variables and collections are read-only in the variables dialog, as in Figma; change them in the library's file and publish again (#2519).

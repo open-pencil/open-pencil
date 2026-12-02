@@ -1,11 +1,15 @@
+import { createCloudAPIClient, type CloudFetch } from '@open-pencil/cloud/client'
 import type { LibraryCatalog } from '@open-pencil/core/library'
 
 import type { EditorStore } from '@/app/editor/session'
 import { storageFetch } from '@/app/integrations/storage/s3/fetch'
 import { CloudLibraryCatalog } from '@/app/libraries/catalog/cloud'
+import { CommunityLibraryCatalog } from '@/app/libraries/catalog/community'
 import { readLibraryCatalogSource } from '@/app/libraries/preferences'
 import type { LibraryService } from '@/app/libraries/service'
+import { OFFICIAL_CLOUD_URL } from '@/constants'
 
+import { cloudFetch, discoverCloudServer } from './sessions/connection'
 import { cloudShareTarget } from './sharing/document'
 import { saveVersion } from './versions/actions'
 
@@ -38,4 +42,28 @@ export function followWorkspaceLibraries(editor: EditorStore, service: LibrarySe
   const catalog = workspaceLibraryCatalog(editor)
   if (catalog) service.useRemoteCatalog('cloud', catalog)
   else service.useLocalCatalog({ remember: false })
+}
+
+/**
+ * Gallery requests carry no account, as the tour's do: the gallery answers any page, which a
+ * request with credentials could not read.
+ */
+const communityFetch: CloudFetch = (input, init) =>
+  cloudFetch(input, { ...init, credentials: 'omit' })
+
+/**
+ * The libraries the official Cloud server's community gallery publishes, as the tour comes from
+ * it: read without an account, and in the desktop app without the webview's CORS. A server with
+ * no gallery publishes none.
+ */
+export function communityLibraryCatalog(): LibraryCatalog {
+  return new CommunityLibraryCatalog({
+    async connect() {
+      const discovery = await discoverCloudServer(OFFICIAL_CLOUD_URL)
+      if (!discovery.community) return null
+      const { apiURL } = discovery
+      return { client: createCloudAPIClient(apiURL, { fetch: communityFetch }), apiURL }
+    },
+    objectFetch: (input, init) => communityFetch(input, init)
+  })
 }

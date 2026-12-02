@@ -293,7 +293,11 @@ export const CONTROL_SETS: Record<string, DrawSet> = {
               key={`${style}${size}${state}`}
               variant={style}
               size={size}
-              {...variant({ Variant: named(style), Size: named(size), State: state }, { state })}
+              {...variant(
+                { Variant: named(style), Size: named(size), State: state },
+                // A button shows hover, press, and focus as its State variants do.
+                { state, behaviour: { states: 'State' }, element: 'Button.Root' }
+              )}
             >
               Button
             </Button>

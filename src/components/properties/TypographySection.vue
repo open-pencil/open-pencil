@@ -12,13 +12,13 @@ import { openSettingsDialog } from '@/app/settings/dialog'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import FontPicker from '@/components/font-picker/FontPicker.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
+import LinkField from '@/components/links/LinkField.vue'
 import SharedStyleField from '@/components/properties/shared-style/SharedStyleField.vue'
 import DecorationSettings from '@/components/properties/typography/DecorationSettings.vue'
 import FontAxisField from '@/components/properties/typography/FontAxisField.vue'
 import FontFeaturesPopover from '@/components/properties/typography/FontFeaturesPopover.vue'
 import LetterSpacingField from '@/components/properties/typography/LetterSpacingField.vue'
 import LineHeightField from '@/components/properties/typography/LineHeightField.vue'
-import LinkField from '@/components/properties/typography/LinkField.vue'
 import VariableNumberField from '@/components/properties/VariableNumberField.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import LeftToRight from '@/components/ui/direction/LeftToRight.vue'
@@ -26,6 +26,7 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
+import PanelToolbar from '@/components/ui/panel/PanelToolbar.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
@@ -294,11 +295,7 @@ function decorated(value: MixedValue<string>): boolean {
           class="mb-3"
           :ui="{ container: 'flex-row gap-1.5' }"
         >
-          <div
-            class="inline-flex items-center gap-0.5 rounded bg-panel-field p-0.5 hover:bg-panel-field-hover"
-            role="toolbar"
-            :aria-label="panels.textFormatting"
-          >
+          <PanelToolbar :label="panels.textFormatting">
             <IconButton
               :label="`${menu.bold} (${appMenuShortcutLabel('text.bold')})`"
               size="xs"
@@ -331,7 +328,7 @@ function decorated(value: MixedValue<string>): boolean {
             >
               <icon-lucide-strikethrough class="size-3.5" />
             </IconButton>
-          </div>
+          </PanelToolbar>
         </PanelFieldGroup>
 
         <DecorationSettings

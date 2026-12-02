@@ -289,6 +289,20 @@ export const panelMessageDefaults = {
   colorProfileAssign: 'Assign',
   colorProfileConvert: 'Convert',
 
+  spec: 'Spec',
+  specEditMarkdown: 'Edit Markdown',
+  specCopyMarkdown: 'Copy Markdown',
+  specBlock: 'Block',
+  specParagraph: 'Paragraph',
+  specHeading: params('Heading {level}'),
+  specTodoList: 'To-do list',
+  specQuote: 'Quote',
+  specCodeBlock: 'Code block',
+  specDocumentReplaced:
+    'The document was replaced while this was open, so this cannot be saved. Copy your text before closing.',
+  specMarkdownDescription:
+    'Blocks that stay the same keep their layers. Use ::instance{component="Name"} for a component instance.',
+
   sticky: 'Sticky note',
   stickyColor: 'Color',
   stickyColorWhite: 'White',

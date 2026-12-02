@@ -15,6 +15,7 @@ import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
+import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
@@ -374,8 +375,9 @@ function writeRecords(
   for (const id of ordered) {
     const node = graph.getNode(id)
     if (!node) continue
-    // A content frame is a record of the internal canvas that only a whole write places.
-    if (ownsSlotContent(graph, node)) return null
+    // A content frame is a record of the internal canvas that only a whole write places, as
+    // are a layer's keyframe tracks and presets.
+    if (ownsSlotContent(graph, node) || hasMotion(node)) return null
     // A style is a record of the internal canvas, which a document without one gains.
     if (node.sharedStyleType !== null) {
       if (!internal) return null

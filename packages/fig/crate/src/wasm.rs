@@ -247,7 +247,7 @@ fn write_properties(root: Root, first: u32, count: u32) -> i32 {
             match values.of(OccurrenceId::from(occurrence)) {
                 Ok(value) => {
                     // A record holds only floats JSON can write, so this cannot fail.
-                    json.push_str(&serde_json::to_string(&value).unwrap_or_default());
+                    json.push_str(&serde_json::to_string(&*value).unwrap_or_default());
                     json.push('\n');
                 }
                 Err(cause) => {

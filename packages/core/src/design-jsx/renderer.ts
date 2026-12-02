@@ -14,7 +14,7 @@ import { svgIconPaths } from '#core/icons/artwork'
 import { extractSVGContent, extractSVGContentFromElements } from '#core/icons/svg'
 import type { IconData } from '#core/icons/types'
 import { layoutAuthoredNodes } from '#core/layout'
-import { markdownText } from '#core/text/markdown'
+import { readMarkdown } from '#core/text/markdown'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 /** The set inline SVG artwork is reported in, which no icon provider has. */
@@ -80,7 +80,12 @@ function createRenderer(icons: IconProvider): DesignJSXRenderer {
     prepareFonts: prepareGraphFonts,
     layout: layoutAuthoredNodes,
     vectorBounds: computeAccurateBounds,
-    markdown: markdownText
+    markdown: readMarkdown,
+    async spec(graph, specId, markdown) {
+      // Loaded on use: a spec's instance blocks render through this renderer.
+      const { renderSpecMarkdown } = await import('#core/specs')
+      await renderSpecMarkdown(graph, specId, markdown)
+    }
   })
   return {
     renderJSX: withMeshFrames(renderer.renderJSX),

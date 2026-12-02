@@ -34,6 +34,8 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { exportCanvasGuides } from '../canvas-guides'
 import { instanceExportAddress, snapshotInstanceGeometry } from '../instance/geometry'
+import { serializeMotionPresets } from '../motion/presets/write'
+import { serializeKeyframeTracks, serializeMotionTimeline } from '../motion/write'
 import { modeledEffectIndexes } from '../paint'
 import {
   applyExportSettingsPluginData,
@@ -1129,6 +1131,8 @@ export function sceneNodeToKiwiWithContext(
     node.pluginData = withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.nodeType, node.type)
     applyStateGroup(context, node, nc)
   }
+  if (node.type === 'SPEC')
+    node.pluginData = withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.nodeType, node.type)
   if (nc.type === 'CANVAS') nc.pageType = 'DESIGN'
   if (node.type === 'BOOLEAN_OPERATION')
     nc.booleanOperation = toKiwiBooleanOperation(node.booleanOperation)
@@ -1141,6 +1145,9 @@ export function sceneNodeToKiwiWithContext(
   context.serializeVariableBindings(node, nc, context.graph, context.varIdToGuid)
   mergeParameterBindings(nc)
   applyRawFigmaNodeFields(context, node, nc)
+  serializeKeyframeTracks(context, node, nc, localIdCounter)
+  serializeMotionPresets(context, node, nc, localIdCounter)
+  serializeMotionTimeline(node, nc)
   applyVariableModes(context, node, nc)
 
   applyExportSettingsPluginData(node)

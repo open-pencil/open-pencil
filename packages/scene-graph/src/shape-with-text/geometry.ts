@@ -1,4 +1,4 @@
-import { drawsStroke } from '../geometry'
+import { drawsStroke, KAPPA } from '../geometry'
 import type { PolygonOutlineCommand } from '../polygon'
 import type { SceneNode } from '../types'
 import { documentOutline } from './document'
@@ -11,9 +11,6 @@ export interface ShapeWithTextGeometry {
   /** Inner lines that are stroked only, such as a database's front rim. */
   details: PolygonOutlineCommand[]
 }
-
-/** Bezier handle length for a quarter ellipse. */
-const KAPPA = 0.5522847498
 
 /**
  * The band FigJam cuts out of a shape's fill along its outline and inner lines when no stroke

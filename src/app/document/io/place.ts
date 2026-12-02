@@ -10,14 +10,22 @@ import { getActiveEditorStore } from '@/app/editor/active-store'
 import { pastePoint } from '@/app/editor/clipboard/paste/content'
 import { pasteHTMLAsLayers } from '@/app/editor/clipboard/paste/web'
 import { notificationMessages } from '@/app/i18n/notifications'
-import { DOM_DOCUMENT_EXTENSIONS, isDOMDocumentFile } from '@/app/shell/menu/files'
+import {
+  DOM_DOCUMENT_EXTENSIONS,
+  isDOMDocumentFile,
+  isMarkdownFile,
+  MARKDOWN_EXTENSIONS
+} from '@/app/shell/menu/files'
 import { toast } from '@/app/shell/ui'
 import { showsDocument } from '@/app/tabs'
 
+/** The space between specs placed together from several Markdown files. */
+const PLACED_SPEC_GAP = 40
+
 /**
- * Places files on the current page at `point`: images and SVG as the canvas places them, and HTML
- * pages as their layers, laid out as HTML import lays them out, as pasting HTML does. Other files
- * are left out.
+ * Places files on the current page at `point`: images and SVG as the canvas places them, HTML
+ * pages as their layers, laid out as HTML import lays them out, as pasting HTML does, and
+ * Markdown as a spec. Other files are left out.
  */
 export async function placeFiles(
   editor: Editor,
@@ -38,6 +46,24 @@ export async function placeFiles(
       reportFailure(page.name, error)
     }
   }
+  // Markdown becomes a spec named after its file, the first with its top-left at the point and
+  // each next one to the right of the last, so they don't cover each other.
+  let x = point.x
+  for (const file of files.filter((candidate) => isMarkdownFile(candidate.name))) {
+    try {
+      const name = file.name.replace(/\.(md|markdown)$/i, '')
+      const at = { x, y: point.y }
+      const spec = await editor.placeSpecMarkdown(
+        editor.state.currentPageId,
+        at,
+        await file.text(),
+        name
+      )
+      x += spec.width + PLACED_SPEC_GAP
+    } catch (error) {
+      reportFailure(file.name, error)
+    }
+  }
 }
 
 function reportFailure(name: string, error: unknown): void {
@@ -46,11 +72,11 @@ function reportFailure(name: string, error: unknown): void {
   toast.error(notificationMessages.get().openFileFailed({ name, error: detail }))
 }
 
-/** What File → Place… offers: the images and SVG the canvas places, and HTML pages. */
+/** What File → Place… offers: the images and SVG the canvas places, HTML pages, and Markdown. */
 const PLACEABLE = [
   ...IMPORTABLE_RASTER_TYPES,
   '.svg',
-  ...DOM_DOCUMENT_EXTENSIONS.map((extension) => `.${extension}`)
+  ...[...DOM_DOCUMENT_EXTENSIONS, ...MARKDOWN_EXTENSIONS].map((extension) => `.${extension}`)
 ].join(',')
 
 const placeDialog = useFileDialog({ accept: PLACEABLE, multiple: true, reset: true })
@@ -61,7 +87,7 @@ placeDialog.onChange((files) => {
   void placeFiles(editor, Array.from(files), pastePoint(editor))
 })
 
-/** File → Place…: picks images, SVG, or HTML pages and places them in the middle of the view. */
+/** File → Place…: picks images, SVG, HTML pages, or Markdown and places them in the view. */
 export function createPlaceMenuActions() {
   return {
     place: () => {
