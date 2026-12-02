@@ -310,6 +310,8 @@
   "spec": "مواصفة",
   "specEditMarkdown": "تحرير Markdown",
   "specCopyMarkdown": "نسخ Markdown",
+  "specTokens": "الرموز",
+  "openVariable": "فتح المتغير",
   "specBlock": "الكتلة",
   "specParagraph": "فقرة",
   "specHeading": "العنوان {level}",

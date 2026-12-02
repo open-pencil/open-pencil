@@ -462,6 +462,8 @@
   "spec": "仕様",
   "specEditMarkdown": "Markdown を編集",
   "specCopyMarkdown": "Markdown をコピー",
+  "specTokens": "トークン",
+  "openVariable": "変数を開く",
   "specBlock": "ブロック",
   "specParagraph": "段落",
   "specHeading": "見出し {level}",

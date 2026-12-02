@@ -7,6 +7,7 @@ import {
   readSpecMarkdown,
   specBlockOf,
   specBlockType,
+  specTokenVariables,
   type SpecBlockType
 } from '@open-pencil/core/specs'
 import type { SceneGraph } from '@open-pencil/scene-graph'
@@ -15,10 +16,15 @@ import { errorMessage } from '@open-pencil/std/errors'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { openVariable } from '@/app/editor/tokens/dialog'
 import LinkField from '@/components/links/LinkField.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import { AppDialogCancel, AppFormDialog } from '@/components/ui/dialog'
+import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
+import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
+import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import specControlsTheme from '@/theme/spec-controls'
 
@@ -79,6 +85,13 @@ async function save() {
 
 const unchanged = computed(() => draft.value === opened.value)
 
+/** The variables the spec's tokens show, with their values now, each opening in the dialog. */
+const tokens = computed(() => {
+  void store.state.sceneVersion
+  const spec = store.graph.getNode(nodeId)
+  return spec ? specTokenVariables(store.graph, spec) : []
+})
+
 const styles = tv(specControlsTheme)
 
 /** The block being typed into and its selected words' marks, read again as either changes. */
@@ -127,6 +140,27 @@ const blockType = computedAsync<SpecBlockType | null>(async () => {
         />
         <LinkField :node-id="formatting.textId" />
       </template>
+      <PanelFieldGroup v-if="tokens.length > 0" :label="panels.specTokens">
+        <PanelItemRow v-for="token in tokens" :key="token.id" data-property="spec-token">
+          <FillSwatch
+            v-if="token.color"
+            :fill="{ type: 'SOLID', visible: true, opacity: token.color.a, color: token.color }"
+            :ui="{ root: 'size-3.5 shrink-0 rounded-sm' }"
+          />
+          <icon-lucide-diamond v-else class="size-3.5 shrink-0 text-muted" />
+          <span class="min-w-0 flex-1 truncate text-xs">{{ token.name }}</span>
+          <span class="shrink-0 text-2xs text-muted tabular-nums">{{ token.text }}</span>
+          <template #rail>
+            <IconButton
+              :label="panels.openVariable"
+              data-property="spec-open-variable"
+              @click="openVariable(store, token.id)"
+            >
+              <icon-lucide-square-arrow-out-up-right class="size-3.5" />
+            </IconButton>
+          </template>
+        </PanelItemRow>
+      </PanelFieldGroup>
     </div>
     <AppFormDialog
       v-model:open="editing"

@@ -28,6 +28,8 @@ import {
 } from '#core/text/markdown/read'
 import { isMarkdownElement, markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
 
+import { tokenOf } from './tokens'
+
 type Style = CharacterStyleOverride
 
 /** The text fields a block's Markdown sets, and reads back from. */
@@ -37,7 +39,14 @@ export type SpecText = Pick<SceneNode, 'text' | 'styleRuns' | 'textParagraphs'>
 export type SpecTextBase = Pick<SceneNode, 'fontFamily' | 'fontWeight' | 'italic'>
 
 /** The text of a whole text layer, with its own style. */
-export type SpecTextLayer = SpecText & SpecTextBase
+export type SpecTextLayer = SpecText &
+  SpecTextBase & {
+    /** The reference each token is written back with (`specTokenRef`); left out, as stored. */
+    tokenRef?: (token: string) => string
+  }
+
+/** How a block reads `:token{…}`, from the graph its spec is in (`specTokenSegments`). */
+export type SpecTokenReader = NonNullable<MarkdownStyles['token']>
 
 /** A weight heavier than a block's own `weight`, which its bold words take. */
 export function heavierWeight(weight: number): number {
@@ -48,10 +57,11 @@ export function heavierWeight(weight: number): number {
  * How a spec's block in `weight` styles what Markdown marks: its block sets a heading's size and
  * a quote's italic, and bold is heavier than the block, so a heading's bold words show.
  */
-export function specStyles(weight: number): MarkdownStyles {
+export function specStyles(weight: number, token?: SpecTokenReader): MarkdownStyles {
   return {
     bold: (style) => ({ ...style, fontWeight: heavierWeight(weight) }),
-    ...SPEC_MARK_STYLES
+    ...SPEC_MARK_STYLES,
+    token
   }
 }
 
@@ -72,8 +82,12 @@ const SPEC_MARK_STYLES: Omit<MarkdownStyles, 'bold'> = {
  * italic, strikethrough, inline code in the spec's monospace face, underlined links, task boxes,
  * and lists as paragraphs.
  */
-export function blockText(node: ElementNode, base: SpecTextBase): SpecText {
-  return paragraphsText(markdownParagraphs([node], specStyles(base.fontWeight)), (style) =>
+export function blockText(
+  node: ElementNode,
+  base: SpecTextBase,
+  token?: SpecTokenReader
+): SpecText {
+  return paragraphsText(markdownParagraphs([node], specStyles(base.fontWeight, token)), (style) =>
     ownStyle(style, base)
   )
 }
@@ -85,6 +99,8 @@ interface Marks {
   strike: boolean
   code: boolean
   link: string | null
+  /** The variable or reference the characters show as a token (`tokenOf`). */
+  token: string | null
 }
 
 function marksOf(style: Style, text: SpecTextLayer): Marks {
@@ -97,7 +113,8 @@ function marksOf(style: Style, text: SpecTextLayer): Marks {
     italic: (style.italic ?? text.italic) && !text.italic,
     strike: style.textDecoration === 'STRIKETHROUGH',
     code,
-    link: style.hyperlink?.type === 'URL' ? style.hyperlink.value : null
+    link: style.hyperlink?.type === 'URL' ? style.hyperlink.value : null,
+    token: tokenOf(style)
   }
 }
 
@@ -107,7 +124,8 @@ function sameMarks(a: Marks, b: Marks): boolean {
     a.italic === b.italic &&
     a.strike === b.strike &&
     a.code === b.code &&
-    a.link === b.link
+    a.link === b.link &&
+    a.token === b.token
   )
 }
 
@@ -115,7 +133,9 @@ function sameMarks(a: Marks, b: Marks): boolean {
  * Characters with their marks as Comark's nodes. Spaces at a mark's edges stay outside it, as
  * Markdown closes no emphasis after a space and would drop them.
  */
-function marked(text: string, marks: Marks): Node[] {
+function marked(text: string, marks: Marks, tokenRef: (token: string) => string): Node[] {
+  // A token's characters show its value, so it is written as the token, never as them.
+  if (marks.token) return [['token', { name: tokenRef(marks.token) }]]
   const plain = !marks.code && !marks.italic && !marks.bold && !marks.strike && !marks.link
   const words = text.trim()
   if (plain || !words) return [text]
@@ -131,6 +151,7 @@ function marked(text: string, marks: Marks): Node[] {
 
 /** Each line of a text as inline nodes, with its paragraph's style. */
 function textLines(text: SpecTextLayer): { nodes: Node[]; paragraph: TextParagraphStyle }[] {
+  const tokenRef = text.tokenRef ?? ((token: string) => token)
   const styles: Style[] = Array.from({ length: text.text.length }, () => ({}))
   for (const run of text.styleRuns) {
     for (let index = run.start; index < Math.min(run.start + run.length, styles.length); index++)
@@ -144,7 +165,7 @@ function textLines(text: SpecTextLayer): { nodes: Node[]; paragraph: TextParagra
       const previous = marksOf(styles[start + offset - 1] ?? {}, text)
       if (offset < line.length && sameMarks(previous, marksOf(styles[start + offset] ?? {}, text)))
         continue
-      appendAll(nodes, marked(line.slice(from, offset), previous))
+      appendAll(nodes, marked(line.slice(from, offset), previous, tokenRef))
       from = offset
     }
     start += line.length + 1

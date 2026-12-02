@@ -474,6 +474,8 @@
   "spec": "Спецификация",
   "specEditMarkdown": "Изменить Markdown",
   "specCopyMarkdown": "Копировать Markdown",
+  "specTokens": "Токены",
+  "openVariable": "Открыть переменную",
   "specBlock": "Блок",
   "specParagraph": "Абзац",
   "specHeading": "Заголовок {level}",

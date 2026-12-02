@@ -56,6 +56,36 @@ export function specDriver(page: () => Page) {
       )
     },
 
+    /** Setup: a colour variable named `name` in a collection named `collection`; its ID. */
+    addColorVariable(collection: string, name: string, color: { r: number; g: number; b: number }) {
+      return page().evaluate(
+        ({ collection, name, color }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          const owner =
+            store.graph.getLiveCollections().find((item) => item.name === collection) ??
+            store.graph.createCollection(collection)
+          return store.graph.createVariable(name, 'COLOR', owner.id, { ...color, a: 1 }).id
+        },
+        { collection, name, color }
+      )
+    },
+
+    /** Edits a colour variable's value in its collection's default mode, as the dialog does. */
+    setColorVariable(id: string, color: { r: number; g: number; b: number }) {
+      return page().evaluate(
+        ({ id, color }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          const variable = store.graph.variables.get(id)
+          const collection = variable && store.graph.variableCollections.get(variable.collectionId)
+          if (!collection) throw new Error(`Missing variable ${id}`)
+          store.updateVariableValue(id, collection.defaultModeId, { ...color, a: 1 })
+        },
+        { id, color }
+      )
+    },
+
     /** Probe: the page point of a spec block's first line, `x` units in from its left. */
     blockPoint(specId: string, index: number, x = 40): Promise<Vector> {
       return page().evaluate(

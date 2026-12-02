@@ -1,0 +1,136 @@
+import { expect, test } from 'bun:test'
+
+import {
+  createSpecNode,
+  readSpecMarkdown,
+  redrawSpecTokens,
+  renderSpecMarkdown,
+  specTokenVariables
+} from '@open-pencil/core/specs'
+import { SceneGraph } from '@open-pencil/scene-graph'
+
+function tokenGraph() {
+  const graph = new SceneGraph()
+  const colors = graph.createCollection('Colors')
+  const primary = graph.createVariable('color/primary', 'COLOR', colors.id, {
+    r: 0.2,
+    g: 0.4,
+    b: 1,
+    a: 1
+  })
+  const sizes = graph.createCollection('Sizes')
+  const gap = graph.createVariable('gap', 'FLOAT', sizes.id, 8)
+  const spec = createSpecNode(graph, graph.getPages()[0].id)
+  return { graph, spec, primary, gap }
+}
+
+test('a token shows its variable value, bound to the variable', async () => {
+  const { graph, spec, primary, gap } = tokenGraph()
+  await renderSpecMarkdown(
+    graph,
+    spec.id,
+    'Primary is :token{name="color/primary"}, gap :token{name="gap"}.\n'
+  )
+  const [text] = graph.getChildren(spec.id)
+  expect(text.text).toBe('Primary is ● #3366FF, gap 8.')
+  const bound = text.styleRuns.map((run) => [
+    text.text.slice(run.start, run.start + run.length),
+    run.style.boundVariables?.characters
+  ])
+  expect(bound).toEqual([
+    ['●', primary.id],
+    [' #3366FF', primary.id],
+    ['8', gap.id]
+  ])
+})
+
+test('typing around a token writes the token back, not its value', async () => {
+  const { graph, spec } = tokenGraph()
+  const markdown = 'Primary is :token{name="color/primary"}.\n'
+  await renderSpecMarkdown(graph, spec.id, markdown)
+  const [text] = graph.getChildren(spec.id)
+  graph.updateNode(text.id, { text: `${text.text} Always.` })
+  expect(await readSpecMarkdown(graph, spec)).toBe(
+    'Primary is :token{name="color/primary"}. Always.\n'
+  )
+})
+
+test('a token no variable answers to shows its name and is written back as it was', async () => {
+  const { graph, spec } = tokenGraph()
+  await renderSpecMarkdown(graph, spec.id, 'See :token{name="color/missing"}.\n')
+  const [text] = graph.getChildren(spec.id)
+  expect(text.text).toBe('See color/missing.')
+  graph.updateNode(text.id, { text: `${text.text} Soon.` })
+  expect(await readSpecMarkdown(graph, spec)).toBe('See :token{name="color/missing"}. Soon.\n')
+})
+
+test('a changed variable draws its tokens again, and the Markdown stays the same', async () => {
+  const { graph, spec, primary } = tokenGraph()
+  const markdown = 'Primary is :token{name="color/primary"}.\n'
+  await renderSpecMarkdown(graph, spec.id, markdown)
+  graph.willChangeVariable(primary.id)
+  for (const mode of Object.keys(primary.valuesByMode))
+    primary.valuesByMode[mode] = { r: 1, g: 0, b: 0, a: 1 }
+  expect(await redrawSpecTokens(graph, [spec])).toEqual([spec])
+  expect(graph.getChildren(spec.id)[0].text).toBe('Primary is ● #FF0000.')
+  expect(await readSpecMarkdown(graph, spec)).toBe(markdown)
+  expect(await redrawSpecTokens(graph, [spec])).toEqual([])
+})
+
+test('a spec lists the variables its tokens show, each once', async () => {
+  const { graph, spec, primary, gap } = tokenGraph()
+  await renderSpecMarkdown(
+    graph,
+    spec.id,
+    '# :token{name="gap"}\n\n:token{name="color/primary"} and :token{name="gap"}.\n'
+  )
+  expect(specTokenVariables(graph, spec)).toEqual([
+    { id: gap.id, name: 'gap', text: '8', color: null },
+    {
+      id: primary.id,
+      name: 'color/primary',
+      text: '#3366FF',
+      color: primary.valuesByMode[Object.keys(primary.valuesByMode)[0]]
+    }
+  ])
+})
+
+test('a tokens block draws its collection as a table by mode, and draws it again on a change', async () => {
+  const { graph, spec, primary } = tokenGraph()
+  const colors = graph.variableCollections.get(primary.collectionId)
+  if (!colors) throw new Error('Missing collection')
+  const dark = graph.createMode(colors.id, 'Dark')
+  if (!dark) throw new Error('Missing mode')
+  primary.valuesByMode[dark] = { r: 0, g: 0, b: 0, a: 1 }
+  const markdown = '::tokens{collection="Colors"}\n::\n'
+  await renderSpecMarkdown(graph, spec.id, markdown)
+  const [table] = graph.getChildren(spec.id)
+  const rows = () =>
+    graph.getChildren(table.id).map((row) =>
+      graph.getChildren(row.id).map(
+        (cell) =>
+          graph
+            .getChildren(cell.id)
+            .map((layer) => layer.type)
+            .join('+') +
+          ':' +
+          (graph.getChildren(cell.id).find((layer) => layer.type === 'TEXT')?.text ?? '')
+      )
+    )
+  expect(rows()).toEqual([
+    ['TEXT:Colors', 'TEXT:Mode 1', 'TEXT:Dark'],
+    ['TEXT:color/primary', 'RECTANGLE+TEXT:#3366FF', 'RECTANGLE+TEXT:#000000']
+  ])
+  graph.willChangeVariable(primary.id)
+  primary.valuesByMode[dark] = { r: 1, g: 1, b: 1, a: 1 }
+  expect(await redrawSpecTokens(graph, [spec])).toEqual([spec])
+  expect(rows()[1][2]).toBe('RECTANGLE+TEXT:#FFFFFF')
+  expect(await redrawSpecTokens(graph, [spec])).toEqual([])
+  expect(await readSpecMarkdown(graph, spec)).toBe(markdown)
+})
+
+test('a tokens block naming no collection shows its Markdown', async () => {
+  const { graph, spec } = tokenGraph()
+  await renderSpecMarkdown(graph, spec.id, '::tokens{collection="Nope"}\n::\n')
+  expect(graph.getChildren(spec.id)[0].text).toBe('::tokens{collection="Nope"}\n::')
+})

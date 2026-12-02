@@ -64,6 +64,25 @@ An instance block shows a real instance of a component in the document:
 
 The instance is an instance like any other on the canvas: double-click into it to select its layers, change its variant and properties in the Design panel, or edit its text. The block's Markdown follows, with anything the instance overrides written in its props. A change its props cannot describe, such as swapping an instance nested inside it that no instance swap property exposes, or a value bound to a variable, shows on the canvas but leaves the block's Markdown as it was; expose such a layer as a component property to keep it in the Markdown.
 
+## Show Variables
+
+A token shows a variable's value in the words of a block:
+
+```md
+Buttons use :token{name="color/primary"} on a :token{name="radius/md"} corner.
+```
+
+The spec shows the value in the mode it is in, a colour after a swatch, and shows it again whenever the variable changes, while its Markdown keeps naming the variable. Name a variable by its own name, or by its collection's name and its name, such as `Colors/color/primary`, where two variables share a name. A token whose variable is missing shows its name.
+
+A tokens block shows a whole collection as a table, one row per variable and one column per mode:
+
+```md
+::tokens{collection="Colors"}
+::
+```
+
+Type `/` and the name of a variable or collection to insert either. The Spec section of the Design panel lists the variables a spec shows; open one there to edit it in the Variables dialog.
+
 ## Share a Spec
 
 - **Copy Markdown** copies the spec's Markdown.

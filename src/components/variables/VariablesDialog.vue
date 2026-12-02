@@ -15,7 +15,11 @@ import {
   exportDesignTokenArchive,
   readDesignTokenImport
 } from '@/app/editor/tokens/design-tokens'
-import { pendingTokenImport } from '@/app/editor/tokens/dialog'
+import {
+  pendingTokenImport,
+  pendingVariableFocus,
+  type VariableFocus
+} from '@/app/editor/tokens/dialog'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -82,6 +86,19 @@ watch(
   { immediate: true }
 )
 
+// A variable opened from elsewhere, such as a spec's token, is shown in its collection.
+const pendingFocus = pendingVariableFocus(store)
+const focus = shallowRef<VariableFocus | null>(null)
+watch(
+  pendingFocus,
+  (request) => {
+    if (!request) return
+    pendingFocus.value = null
+    focus.value = request
+  },
+  { immediate: true }
+)
+
 function exportTokens() {
   exportDesignTokenArchive(store).catch(reportFailure)
 }
@@ -97,7 +114,7 @@ function exportTokens() {
     :aria-describedby="undefined"
   >
     <DialogTitle class="sr-only">{{ variables.localVariables }}</DialogTitle>
-    <TokensPanel @copy="copyTokens" @export="exportTokens">
+    <TokensPanel :focus="focus" @copy="copyTokens" @export="exportTokens">
       <template #actions>
         <IconButton
           :label="variables.importDesignTokens"
