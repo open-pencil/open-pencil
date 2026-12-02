@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { PopoverContent, PopoverPortal } from 'reka-ui'
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
+import {
+  ListboxContent,
+  ListboxGroup,
+  ListboxGroupLabel,
+  ListboxItem,
+  ListboxRoot,
+  PopoverContent,
+  PopoverPortal,
+  type AcceptableValue
+} from 'reka-ui'
+import { computed, useTemplateRef, watch } from 'vue'
 
 import type { ViewportTransform } from '@open-pencil/core/geometry'
 import { useCanvasVirtualReference } from '@open-pencil/vue/canvas/overlays'
@@ -72,12 +81,24 @@ function pick(option: SpecInsertOption) {
   void store.insertSpecBlockAtSlash(option.insertion)
 }
 
-// The highlighted row scrolls into view as the arrow keys move it.
-const list = useTemplateRef<HTMLElement>('list')
-watch(highlighted, async (index) => {
-  await nextTick()
-  list.value?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' })
-})
+// The keys in the text move the editor's highlight, which the list shows and scrolls to without
+// taking focus from the text; a hover moves it back the other way.
+const listbox = useTemplateRef<{
+  highlightItem: (value: AcceptableValue, options?: { focus?: boolean }) => void
+}>('listbox')
+watch(
+  [highlighted, options, listbox],
+  ([index]) => {
+    const option = options.value.at(index)
+    if (option) listbox.value?.highlightItem(option.id, { focus: false })
+  },
+  { flush: 'post' }
+)
+
+function hovered(payload: { value: unknown } | undefined) {
+  const index = options.value.findIndex((option) => option.id === payload?.value)
+  if (index !== -1 && index !== highlighted.value) store.highlightSpecInsertOption(index)
+}
 </script>
 
 <template>
@@ -96,34 +117,27 @@ watch(highlighted, async (index) => {
         @close-auto-focus.prevent
         @interact-outside.prevent
       >
-        <MenuScrollArea>
-          <div ref="list" role="listbox" :aria-label="panels.specInsert">
-            <div v-if="options.length === 0" :class="cls.label">{{ common.noResults }}</div>
-            <div
-              v-for="group in sections"
-              :key="group.section"
-              role="group"
-              :aria-label="group.label"
-            >
-              <div :class="cls.label" aria-hidden="true">{{ group.label }}</div>
-              <div
-                v-for="option in group.rows"
-                :key="option.id"
-                role="option"
-                :class="cls.item"
-                :data-index="options.indexOf(option)"
-                :data-highlighted="options.indexOf(option) === highlighted ? '' : undefined"
-                :aria-selected="options.indexOf(option) === highlighted"
-                @pointerdown.prevent
-                @pointermove="store.highlightSpecInsertOption(options.indexOf(option))"
-                @click="pick(option)"
-              >
-                <component :is="SPEC_BLOCK_ICONS[option.kind]" :class="cls.icon" />
-                <span class="truncate">{{ option.label }}</span>
-              </div>
-            </div>
-          </div>
-        </MenuScrollArea>
+        <ListboxRoot ref="listbox" highlight-on-hover @highlight="hovered">
+          <MenuScrollArea>
+            <ListboxContent :aria-label="panels.specInsert">
+              <div v-if="options.length === 0" :class="cls.label">{{ common.noResults }}</div>
+              <ListboxGroup v-for="group in sections" :key="group.section">
+                <ListboxGroupLabel :class="cls.label">{{ group.label }}</ListboxGroupLabel>
+                <ListboxItem
+                  v-for="option in group.rows"
+                  :key="option.id"
+                  :value="option.id"
+                  :class="cls.item"
+                  @pointerdown.prevent
+                  @select="pick(option)"
+                >
+                  <component :is="SPEC_BLOCK_ICONS[option.kind]" :class="cls.icon" />
+                  <span class="truncate">{{ option.label }}</span>
+                </ListboxItem>
+              </ListboxGroup>
+            </ListboxContent>
+          </MenuScrollArea>
+        </ListboxRoot>
       </PopoverContent>
     </PopoverPortal>
   </AppPopoverRoot>

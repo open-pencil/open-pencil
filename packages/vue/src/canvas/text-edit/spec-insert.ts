@@ -1,3 +1,5 @@
+import { partition } from 'es-toolkit'
+
 import type { Editor } from '@open-pencil/core'
 import {
   SPEC_BLOCK_TYPES,
@@ -7,6 +9,7 @@ import {
 } from '@open-pencil/core/specs'
 
 import type { MessagesOf } from '#vue/i18n'
+import { fuzzySearch } from '#vue/shared/search/fuzzy'
 
 type PanelMessages = MessagesOf<'panels'>
 
@@ -19,6 +22,8 @@ export interface SpecInsertOption {
   kind: SpecInsertKind
   label: string
   section: 'blocks' | 'components'
+  /** Words that find the row besides its name, such as its Markdown or an English name. */
+  keywords: readonly string[]
   insertion: SpecInsertion
 }
 
@@ -37,15 +42,23 @@ export function specBlockTypeLabels(panels: PanelMessages): Record<SpecBlockType
   }
 }
 
-/** Whether `query` picks a row: it is in the row's name, or in its kind, such as `heading2`. */
-function matches(option: SpecInsertOption, query: string): boolean {
-  const words = query.trim().toLowerCase()
-  return option.label.toLowerCase().includes(words) || option.kind.toLowerCase().includes(words)
+/** What else finds each block: its Markdown, and English names whatever the interface's language. */
+const KEYWORDS: Readonly<Record<Exclude<SpecInsertKind, 'instance'>, readonly string[]>> = {
+  paragraph: ['text', 'p'],
+  heading1: ['h1', '#', 'heading', 'title'],
+  heading2: ['h2', '##', 'heading'],
+  heading3: ['h3', '###', 'heading'],
+  bulleted: ['ul', '-', 'bullet', 'list'],
+  numbered: ['ol', '1.', 'number', 'list'],
+  todo: ['task', 'checkbox', '[]', 'list'],
+  quote: ['>', 'blockquote'],
+  code: ['```', 'pre'],
+  rule: ['---', 'hr', 'separator', 'line']
 }
 
 /**
- * The rows of the `/` menu that `query` picks: the block types and a divider, then the
- * document's components, each inserting an instance block.
+ * The rows of the `/` menu that `query` finds with the editor's fuzzy search: the block types
+ * and a divider, then the document's components, each inserting an instance block.
  */
 export function specInsertOptions(
   store: Editor,
@@ -59,6 +72,7 @@ export function specInsertOptions(
       kind: type,
       label: labels[type],
       section: 'blocks' as const,
+      keywords: KEYWORDS[type],
       insertion: { kind: 'block' as const, type }
     })),
     {
@@ -66,6 +80,7 @@ export function specInsertOptions(
       kind: 'rule',
       label: panels.specDivider,
       section: 'blocks',
+      keywords: KEYWORDS.rule,
       insertion: { kind: 'rule' }
     }
   ]
@@ -74,9 +89,15 @@ export function specInsertOptions(
     kind: 'instance' as const,
     label: component.name,
     section: 'components' as const,
+    keywords: [],
     insertion: { kind: 'instance' as const, of: component.of }
   }))
-  return [...blocks, ...components].filter((option) => matches(option, query))
+  const all = [...blocks, ...components]
+  const term = query.trim()
+  // Best match first within each section, blocks before components, as the menu lists them.
+  const found = term ? fuzzySearch(all, ['label', 'keywords'], term) : all
+  const [blockRows, componentRows] = partition(found, (option) => option.section === 'blocks')
+  return [...blockRows, ...componentRows]
 }
 
 /** The keys the open `/` menu takes from the text: Enter and Tab pick, the arrows highlight. */
