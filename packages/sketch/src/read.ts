@@ -25,6 +25,11 @@ export interface SketchReadResult {
    * property, such as `override isVisible`.
    */
   skipped: ReadonlyMap<string, number>
+  /**
+   * Texts an override gave other content or another style. Sketch measures them again and lets
+   * Smart Layout move what holds them, which a host that measures text does by laying them out.
+   */
+  overriddenTexts: readonly string[]
 }
 
 /**
@@ -52,7 +57,8 @@ export function buildSketchGraph(
     sources: new Map(),
     pending: new Map(),
     fitted: [],
-    skipped: new Map()
+    skipped: new Map(),
+    overriddenTexts: new Set()
   }
   for (const page of archive.pages) {
     const canvas = graph.addPage(page.name)
@@ -65,7 +71,8 @@ export function buildSketchGraph(
   populateInstances(build)
   fitAddedContainers(build)
   if (graph.getPages().length === 0) graph.addPage('Page 1')
-  return { graph, skipped: build.skipped }
+  const overriddenTexts = [...build.overriddenTexts].filter((id) => graph.getNode(id))
+  return { graph, skipped: build.skipped, overriddenTexts }
 }
 
 /** Reads a `.sketch` file; throws `SketchFileError` for one it cannot read. */

@@ -9,7 +9,11 @@ import {
   font,
   fontReference,
   frame,
+  rectangle,
   sketchArchive,
+  smartLayout,
+  symbolInstance,
+  symbolMaster,
   text
 } from '@open-pencil/test-support/sketch/archive'
 
@@ -48,6 +52,41 @@ describe('sketchFormat', () => {
     expect(sourceFormat).toBe('sketch')
     const text = expectDefined([...graph.getAllNodes()].find((node) => node.type === 'TEXT'))
     expect(text).toMatchObject({ fontFamily: 'Inter', fontStyle: 'SemiBold', fontWeight: 600 })
+  })
+
+  test('grows an instance with the text it overrides, as Smart Layout does', async () => {
+    // Pinned left, right and top with a fixed height: the background spans the button.
+    const span = 63 - 4 - 1 - 32 - 16
+    const button = symbolMaster(
+      'button',
+      [
+        rectangle({ name: 'Background', frame: frame(0, 0, 140, 40), resizingConstraint: span }),
+        text('Buy', font('Inter-SemiBold', 16), {
+          name: 'Label',
+          do_objectID: 'label',
+          frame: frame(20, 8, 100, 24)
+        })
+      ],
+      { frame: frame(0, 0, 140, 40), groupLayout: smartLayout(0) }
+    )
+    const { graph } = await io.readDocument({
+      name: 'Buttons.sketch',
+      data: sketchArchive([
+        button,
+        symbolInstance(
+          'button',
+          { label_stringValue: 'Buy everything in the shop today' },
+          { frame: frame(0, 60, 140, 40) }
+        )
+      ])
+    })
+    const instance = expectDefined(
+      [...graph.getAllNodes()].find((node) => node.type === 'INSTANCE')
+    )
+    const [background, label] = graph.getChildren(instance.id)
+    expect(label.width).toBeGreaterThan(100)
+    expect(instance.width).toBeCloseTo(label.width + 40)
+    expect(background.width).toBeCloseTo(instance.width)
   })
 
   test('names what is wrong with a file it cannot read', async () => {

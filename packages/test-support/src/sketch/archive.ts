@@ -123,6 +123,19 @@ export const textStyle = (
   verticalAlignment: FileFormat.TextVerticalAlignment = 0
 ): FileFormat.TextStyle => ({ _class: 'textStyle', verticalAlignment, encodedAttributes })
 
+/** Smart Layout along `axis` (0 horizontal, 1 vertical), growing from `layoutAnchor`. */
+export const smartLayout = (
+  axis: FileFormat.InferredLayoutAxis,
+  layoutAnchor: FileFormat.InferredLayoutAnchor = 0,
+  minSize = 0
+): FileFormat.InferredGroupLayout => ({
+  _class: 'MSImmutableInferredGroupLayout',
+  axis,
+  layoutAnchor,
+  minSize,
+  maxSize: 0
+})
+
 /** The fields every layer has. */
 function common(name: string) {
   return {
