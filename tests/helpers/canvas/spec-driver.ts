@@ -38,6 +38,24 @@ export function specDriver(page: () => Page) {
       )
     },
 
+    /** Setup: an empty component named `name` on the page, away from the specs, for blocks to name. */
+    addComponent(name: string, width: number, height: number) {
+      return page().evaluate(
+        ({ name, width, height }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          store.graph.createNode('COMPONENT', store.state.currentPageId, {
+            name,
+            x: 900,
+            y: 0,
+            width,
+            height
+          })
+        },
+        { name, width, height }
+      )
+    },
+
     /** Probe: the page point of a spec block's first line, `x` units in from its left. */
     blockPoint(specId: string, index: number, x = 40): Promise<Vector> {
       return page().evaluate(

@@ -225,7 +225,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
-    "@figma/plugin-typings": "^1.140.0",
+    "@figma/plugin-typings": "^1.143.0",
     "@iconify/utils": "^3.1.4",
     "@noble/hashes": "^2.4.0",
     "@open-pencil/canvaskit": "workspace:*",
@@ -238,6 +238,7 @@
     "@open-pencil/mermaid": "workspace:*",
     "@open-pencil/pen": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
+    "@open-pencil/sketch": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "@open-pencil/taffy": "workspace:*",
     "@tauri-apps/api": "^2.12.1",

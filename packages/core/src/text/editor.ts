@@ -499,12 +499,13 @@ export class TextEditor {
     return pathTextSelectionQuads(path.glyphs, s.text.length, range[0], range[1], path.metrics)
   }
 
-  getCaretRect(): TextCaret | null {
+  /** The caret's rect in the text's own space, or the rect a caret at `index` would have. */
+  getCaretRect(index?: number): TextCaret | null {
     const s = this.current()
     if (!s?.paragraph) return null
 
     const text = s.text
-    const cursor = s.cursor
+    const cursor = index ?? s.cursor
 
     if (text.length === 0) return this.emptyCaret(s.paragraph)
 

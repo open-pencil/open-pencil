@@ -21,9 +21,8 @@ import { drawMeshFrames } from '#core/canvas/mesh/frame'
 import { defaultIcons, drawIcon, type IconData, type IconProvider } from '#core/icons'
 import type { IOContext, ReadDocumentInput } from '#core/io/types'
 import { layoutAuthoredNodes } from '#core/layout'
+import { registerEmbeddedFonts } from '#core/text/font/embedded'
 import { prepareGraphFonts } from '#core/text/prepare'
-
-import { loadPenFonts } from './fonts'
 
 /** The size icons are fetched at; each is scaled to the box it is drawn in. */
 const PEN_ICON_SIZE = 24
@@ -164,7 +163,7 @@ export async function readPenDocument(
   const images = new Map<string, Uint8Array>()
   const [icons, fonts] = await Promise.all([
     loadPenIcons(penAssets(withImports(doc, imports)).icons, context?.icons ?? defaultIcons),
-    loadPenFonts(doc.fonts ?? [], (url) => loadPenFile(url, input.readAsset)),
+    registerEmbeddedFonts(doc.fonts ?? [], (url) => loadPenFile(url, input.readAsset)),
     loadPenImages(ownImages, input.readAsset, images),
     loadPenImages(importedImages, input.readImport, images)
   ])

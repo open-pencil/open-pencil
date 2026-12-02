@@ -1,5 +1,3 @@
-import { deflateSync, inflateSync } from 'fflate'
-
 import { figArchiveMetaJSON, type FigUnreadVariable } from '@open-pencil/fig'
 import {
   applyVariableModes,
@@ -13,9 +11,8 @@ import {
   makeDocumentNodeChange,
   savedPropertyCopyIds
 } from '@open-pencil/fig/node-change'
-import { getCompiledSchema, getSchemaBytes, type NodeChange } from '@open-pencil/kiwi/fig/codec'
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
-import { decodeBinarySchema, compileSchema, ByteBuffer } from '@open-pencil/kiwi/schema-runtime'
 import type { PluginDataEntry, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   mapTransitionVariables,
@@ -23,6 +20,7 @@ import {
   renameBehaviourProperties,
   withBehaviour
 } from '@open-pencil/scene-graph/behaviours'
+import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { orderKeyBetween, siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
@@ -275,8 +273,13 @@ function buildCanvasEntries(
 
   const hasSharedStyles = [...graph.nodes.values()].some((node) => node.sharedStyleType !== null)
   const hasSlotContent = [...graph.nodes.values()].some((node) => ownsSlotContent(graph, node))
+  // A layer's tracks and presets are written on the internal canvas.
+  const writesMotion = [...graph.nodes.values()].some(hasMotion)
   const hasVariables = graph.variableCollections.size > 0 || keepsUnreadRecords
-  if ((hasVariables || hasSharedStyles || hasSlotContent) && internalCanvasGuid === null) {
+  if (
+    (hasVariables || hasSharedStyles || hasSlotContent || writesMotion) &&
+    internalCanvasGuid === null
+  ) {
     internalCanvasGuid = { sessionID: 0, localID: localIdCounter.value++ }
     assignedGuidValues.add(`${internalCanvasGuid.sessionID}:${internalCanvasGuid.localID}`)
     canvasEntries.push({
@@ -293,26 +296,6 @@ function buildCanvasEntries(
   }
 
   return { canvasEntries, internalCanvasGuid }
-}
-
-/**
- * When the document was imported from a .fig file, preserve the original kiwi schema for both
- * encoding and embedding. Figma's schema has more types and fields than ours, and encoding with
- * ours would produce field IDs that don't align with the embedded schema.
- */
-export function exportSchema(graph: SceneGraph): {
-  compiled: ReturnType<typeof getCompiledSchema>
-  schemaDeflated: Uint8Array
-} {
-  if (graph.figSchemaDeflated) {
-    const schemaBytes = inflateSync(graph.figSchemaDeflated)
-    const figSchema = decodeBinarySchema(new ByteBuffer(schemaBytes))
-    return {
-      compiled: compileSchema(figSchema) as ReturnType<typeof getCompiledSchema>,
-      schemaDeflated: graph.figSchemaDeflated
-    }
-  }
-  return { compiled: getCompiledSchema(), schemaDeflated: deflateSync(getSchemaBytes()) }
 }
 
 /** GUID maps, caches and canvases one write shares across every record it serializes. */

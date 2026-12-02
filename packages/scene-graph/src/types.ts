@@ -3,6 +3,8 @@
 import type { ExportFormatId } from './export-format'
 import type { CanvasGuide } from './guides'
 import type { InstanceOverrideState } from './instances/overrides'
+import type { MotionPreset } from './motion/presets'
+import type { KeyframeTrack, MotionTimeline } from './motion/types'
 import type { Color, Matrix, Rect, Vector } from './primitives'
 import type { ShapeWithTextType } from './shape-with-text/kinds'
 import type { LayerAnimation, SlideSettings } from './slides/types'
@@ -976,6 +978,15 @@ export interface SceneNode {
   slide: SlideSettings | null
   /** How the layer comes onto or leaves the slide it is on while presenting; null for none. */
   animation: LayerAnimation | null
+  /**
+   * The layer's keyframe tracks by the address of what each animates, such as `opacity`,
+   * `motion/translationX` or `fills/0/color` (`@open-pencil/scene-graph/motion`).
+   */
+  keyframeTracks: Record<string, KeyframeTrack>
+  /** How the frame's timeline plays when it set its own; null plays the defaults. */
+  timeline: MotionTimeline | null
+  /** Figma motion presets the layer applies, played after its own tracks. */
+  motionPresets: MotionPreset[]
   /** The height a shape with text was given; it grows past it to fit its label. 0 is unset. */
   shapeUserHeight: number
   /**
@@ -1033,6 +1044,12 @@ export interface SceneNode {
   pluginRelaunchData: PluginRelaunchDataEntry[]
 
   internalOnly: boolean
+  /**
+   * Where a main component sat before it was deleted while instances still used it: the page and
+   * layers above it, outermost first, as Figma's "Restore main component" reads them. Such a
+   * component waits on the internal page; any other layer has none.
+   */
+  deletedFrom: string[]
 
   flipX: boolean
   flipY: boolean

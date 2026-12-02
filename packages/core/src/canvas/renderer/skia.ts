@@ -67,6 +67,7 @@ import type {
   TextureSource,
   TypefaceFontProvider
 } from '@open-pencil/canvaskit'
+import type { PathTrim } from '@open-pencil/scene-graph/motion'
 
 import * as Effects from '#core/canvas/effects'
 import * as Fills from '#core/canvas/fills/paint'
@@ -75,6 +76,7 @@ import type { PlacedIssueMarker } from '#core/canvas/issues/types'
 import type { PlacedStatusLabel } from '#core/canvas/labels/status'
 import type { NodeEditPaints } from '#core/canvas/overlays/node-edit'
 import * as Scene from '#core/canvas/scene'
+import * as Sections from '#core/canvas/sections'
 import { type EffectPass, renderEffects as renderShadowEffects } from '#core/canvas/shadows/render'
 import * as Shapes from '#core/canvas/shapes'
 import * as Strokes from '#core/canvas/strokes/draw'
@@ -245,6 +247,8 @@ export class SkiaRenderer {
    * null for a canvas that draws only the document, such as an export.
    */
   stickyPlaceholder: string | null = null
+  /** How much of its path the layer being drawn strokes, while a timeline trims it. */
+  strokeTrim: PathTrim | null = null
   /**
    * The text being edited on this canvas, drawn from the live layout its caret and selection
    * come from rather than from its saved glyphs, which another font build may have shaped.
@@ -669,8 +673,13 @@ export class SkiaRenderer {
     )
   }
 
-  renderSceneToCanvas(canvas: Canvas, graph: SceneGraph, pageId: string): void {
-    RenderPipeline.renderSceneToCanvas(this, canvas, graph, pageId)
+  renderSceneToCanvas(
+    canvas: Canvas,
+    graph: SceneGraph,
+    pageId: string,
+    overlays: RenderOverlays = {}
+  ): void {
+    RenderPipeline.renderSceneToCanvas(this, canvas, graph, pageId, overlays)
   }
 
   /** Runs `fn`, an export's bounds and drawing, with the text being edited taken as it is saved. */
@@ -824,11 +833,11 @@ export class SkiaRenderer {
   }
 
   renderSection(canvas: Canvas, node: SceneNode, graph: SceneGraph): void {
-    Scene.renderSection(this, canvas, node, graph)
+    Sections.renderSection(this, canvas, node, graph)
   }
 
   renderComponentSet(canvas: Canvas, node: SceneNode, graph: SceneGraph): void {
-    Scene.renderComponentSet(this, canvas, node, graph)
+    Sections.renderComponentSet(this, canvas, node, graph)
   }
 
   renderShape(canvas: Canvas, node: SceneNode, graph: SceneGraph): void {

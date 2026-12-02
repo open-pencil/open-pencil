@@ -298,6 +298,10 @@ export const panelMessageDefaults = {
   specTodoList: 'To-do list',
   specQuote: 'Quote',
   specCodeBlock: 'Code block',
+  specInsert: 'Insert block',
+  specBlocks: 'Blocks',
+  specComponents: 'Components',
+  specDivider: 'Divider',
   specDocumentReplaced:
     'The document was replaced while this was open, so this cannot be saved. Copy your text before closing.',
   specMarkdownDescription:

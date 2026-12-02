@@ -357,6 +357,8 @@ export function cloneNodeProps(
     pluginData: copySpread(src.pluginData),
     pluginRelaunchData: copySpread(src.pluginRelaunchData),
     exportSettings: copySpread(src.exportSettings),
+    // A copy is a live layer, even of a main component kept for its instances.
+    deletedFrom: [],
     // Generated instance descendants have no status of their own.
     status: componentId === null ? src.status : null,
     componentPropertyValues: { ...src.componentPropertyValues },
@@ -373,6 +375,9 @@ export function cloneNodeProps(
     targetAspectRatio: src.targetAspectRatio ? { ...src.targetAspectRatio } : null,
     slide: structuredClone(src.slide),
     animation: structuredClone(src.animation),
+    keyframeTracks: structuredClone(src.keyframeTracks),
+    timeline: structuredClone(src.timeline),
+    motionPresets: structuredClone(src.motionPresets),
     connectorStart: src.connectorStart ? copyConnectorEndpoint(src.connectorStart) : null,
     connectorEnd: src.connectorEnd ? copyConnectorEndpoint(src.connectorEnd) : null,
     connectorControlPoints: structuredClone(src.connectorControlPoints),

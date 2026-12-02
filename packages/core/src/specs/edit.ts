@@ -20,6 +20,7 @@ import {
   blockMarkdown,
   parseSpecBlock,
   recordedBlockTree,
+  SPEC_INSTANCE_COMPONENT,
   specBlockKind,
   type ParsedSpecBlock
 } from './parse'
@@ -404,4 +405,56 @@ export async function turnSpecBlockInto(
     blocks: [await written(tree, definitions)],
     focus: { block: 0, tail: Math.min(tail, prose.text.length) }
   }
+}
+
+/** What the `/` menu inserts: a block of a type, a divider, or an instance of a component. */
+export type SpecInsertion =
+  | { kind: 'block'; type: SpecBlockType }
+  | { kind: 'rule' }
+  | { kind: 'instance'; of: string }
+
+/** The tree of a divider or an instance block, which Comark writes as `---` or `::instance`. */
+function insertedTree(insertion: Exclude<SpecInsertion, { kind: 'block' }>): ElementNode {
+  return insertion.kind === 'rule'
+    ? ['hr', {}]
+    : [SPEC_INSTANCE_COMPONENT, { component: insertion.of }]
+}
+
+/**
+ * A pick from the `/` menu, typed from `slash` to `caret` in a prose block: the `/` and what
+ * follows it go, and the block, left empty, becomes the pick, or the pick follows it. Typing goes
+ * on in the block picked, or after a divider or instance in a new paragraph.
+ */
+export async function insertSpecBlock(
+  prose: ProseBlock,
+  slash: number,
+  caret: number,
+  insertion: SpecInsertion
+): Promise<SpecBlockEdit | null> {
+  const { block, text, index } = prose
+  const rest = joinText(sliceText(text, 0, slash), sliceText(text, caret, text.text.length))
+  const original = await recordedBlockTree(block)
+  if (!original) return null
+  // A block with no words left, an open task's box aside, is the one the pick replaces.
+  const empty = withoutTaskBoxes(rest, original).text === ''
+  if (empty && insertion.kind === 'block')
+    return turnSpecBlockInto(block, rest, index, 0, insertion.type)
+  const definitions = await blockDefinitions(block.source)
+  const inserted =
+    insertion.kind === 'block' ? await emptyBlock(insertion.type) : insertedTree(insertion)
+  // Words around the `/` stay in the block, which keeps its kind.
+  const trees = compact([
+    empty ? null : textBlock(rest, original),
+    inserted,
+    insertion.kind === 'block' ? null : EMPTY_PARAGRAPH
+  ])
+  const blocks = await Promise.all(
+    trees.map((tree, at, all) =>
+      written(tree, {
+        before: at === 0 ? definitions.before : undefined,
+        after: at === all.length - 1 ? definitions.after : undefined
+      })
+    )
+  )
+  return { index, count: 1, blocks, focus: { block: blocks.length - 1, tail: 0 } }
 }

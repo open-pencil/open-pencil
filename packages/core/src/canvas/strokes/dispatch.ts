@@ -6,6 +6,7 @@ import {
   trimArrowShafts
 } from '@open-pencil/scene-graph/arrow-caps'
 import { strokeSideWeights } from '@open-pencil/scene-graph/geometry'
+import type { PathTrim } from '@open-pencil/scene-graph/motion'
 import { addStrokeRunToPath, strokeRuns } from '@open-pencil/scene-graph/paths'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
@@ -19,6 +20,7 @@ import {
   getStrokeCapEntity,
   getStrokeJoinEntity,
   normalizeDashPattern,
+  trimmedStrokePath,
   withStrokeDash
 } from '#core/canvas/strokes/draw'
 import { drawIndividualSideStrokes } from '#core/canvas/strokes/sides'
@@ -218,6 +220,37 @@ export function isPathTextWithStrokeGeometry(node: SceneNode): boolean {
 }
 
 /**
+ * Strokes the part of a path a timeline keeps, from the path itself: the outlines saved or
+ * cached for the whole stroke do not trim. An open path's stroke is centred whatever its
+ * alignment, as Figma draws it.
+ */
+function paintTrimmedStrokes(
+  r: SkiaRenderer,
+  canvas: Canvas,
+  node: SceneNode,
+  graph: SceneGraph,
+  trim: PathTrim
+): void {
+  const path = trimmedStrokePath(r, node, trim)
+  if (!path) return
+  try {
+    // A stroke without its own cap or join takes the layer's, as the untrimmed stroke does.
+    forVisibleStrokes(r, node, graph, (stroke, color) =>
+      drawVectorPathStrokes(
+        r,
+        canvas,
+        [path],
+        { ...stroke, cap: stroke.cap ?? node.strokeCap, join: stroke.join ?? node.strokeJoin },
+        color,
+        node.strokeMiterLimit
+      )
+    )
+  } finally {
+    path.delete()
+  }
+}
+
+/**
  * Draws arrow-cap heads for a stroke on a vector's open path ends. Runs after the shaft
  * regardless of which branch painted it, so heads survive fills, non-center alignment, corner
  * radii, and dashed shafts.
@@ -245,6 +278,16 @@ export function paintNodeStrokes(
   vectorPaths: Path[] | null,
   vectorStroke: Path[] | null
 ): void {
+  // A trim that keeps the whole path draws it as untrimmed, arrowheads and all.
+  const trim = r.strokeTrim
+  if (
+    trim &&
+    (trim.start > 0 || trim.end < 1) &&
+    (node.type === 'VECTOR' || node.type === 'LINE')
+  ) {
+    paintTrimmedStrokes(r, canvas, node, graph, trim)
+    return
+  }
   forVisibleStrokes(r, node, graph, (stroke, color) => {
     if (node.type === 'LINE') {
       drawLineStroke(r, canvas, node, stroke, color)
