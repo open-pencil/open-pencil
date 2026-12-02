@@ -217,6 +217,8 @@ export function createDefaultNode(
     shapeWithTextType: 'SQUARE',
     slide: null,
     animation: null,
+    keyframeTracks: {},
+    timeline: null,
     shapeUserHeight: 0,
     shapeTruncates: false,
     componentId: null,

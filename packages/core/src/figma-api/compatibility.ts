@@ -14,6 +14,7 @@ import type {
   GridStyle,
   ImagePaint,
   InstanceNode,
+  MotionNodeMixin,
   PageNode,
   Paint,
   PaintStyle,
@@ -487,3 +488,15 @@ type ViewportMatch = Expect<
   Equal<Pick<FigmaViewport, SupportedViewportKeys>, Pick<ViewportAPI, SupportedViewportKeys>>
 >
 const _viewportMatch: ViewportMatch = true
+
+type MotionKeys =
+  | 'manualKeyframeTracks'
+  | 'animations'
+  | 'timelines'
+  | 'applyManualKeyframeTrack'
+  | 'removeManualKeyframeTrack'
+  | 'setTimelineDuration'
+type MotionSurfaceMatch = Expect<
+  Extends<Pick<FigmaNodeProxy, MotionKeys>, Pick<MotionNodeMixin, MotionKeys>>
+>
+const _motionSurfaceMatch: MotionSurfaceMatch = true

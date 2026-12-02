@@ -84,7 +84,8 @@ function restoreAssemblyState(
     sources: new Map(checkpoint.sources),
     componentIds: new Map(checkpoint.componentIds),
     savedSizeNodes: new Set(checkpoint.savedSizeNodeIds),
-    propertyCopies: (sourceId) => reader.propertyCopies(sourceId)
+    propertyCopies: (sourceId) => reader.propertyCopies(sourceId),
+    keyframeTrack: (trackId) => reader.keyframeTrack(trackId)
   }
 }
 
@@ -194,6 +195,7 @@ export function createFigDocumentSession(
         records: archive.records,
         resources: archive.reader.resources,
         slotContent: archive.reader.slotContent,
+        motionPresets: archive.reader.motionPresets,
         blobs: archive.blobs,
         imageHashes: archive.images.map(([hash]) => hash)
       })

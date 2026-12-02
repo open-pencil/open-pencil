@@ -124,7 +124,7 @@
         "@commitlint/types": "^21.2.3",
         "@electric-sql/pglite": "0.4.1",
         "@feature-sliced/steiger-plugin": "^0.5.8",
-        "@figma/plugin-typings": "^1.140.0",
+        "@figma/plugin-typings": "^1.143.0",
         "@hono/node-server": "^1.19.17",
         "@iconify-json/lucide": "^1.2.156",
         "@lobehub/icons-static-svg": "^1.95.1",
@@ -348,7 +348,7 @@
       "name": "@open-pencil/core",
       "version": "0.18.0-beta.1",
       "dependencies": {
-        "@figma/plugin-typings": "^1.140.0",
+        "@figma/plugin-typings": "^1.143.0",
         "@iconify/utils": "^3.1.4",
         "@noble/hashes": "^2.4.0",
         "@open-pencil/canvaskit": "workspace:*",
@@ -1768,7 +1768,7 @@
 
     "@feature-sliced/steiger-plugin": ["@feature-sliced/steiger-plugin@0.5.8", "", { "dependencies": { "@feature-sliced/filesystem": "^3.1.0", "fastest-levenshtein": "^1.0.16", "lodash-es": "^4.17.21", "pluralize": "^8.0.0", "precinct": "^12.2.0", "tsconfck": "^3.1.6" } }, "sha512-SXn2PQS0yVRzhltSM968hz0hWmNj93l7dNU4Qqry3OgSkvrO4kl1/daWYwRYzmm9sImsAUsTztabwLUbF9U9YA=="],
 
-    "@figma/plugin-typings": ["@figma/plugin-typings@1.140.0", "", {}, "sha512-xo2yz7QqaK0uHCowOmoqmT2SRKSIgSW00T1DxRTtB8/JSWzr8f800LSxFyp0LuSGd9OiiDC3TCI2payahrKP7g=="],
+    "@figma/plugin-typings": ["@figma/plugin-typings@1.143.0", "", {}, "sha512-7oP0XwTiuAuQPRNmuPX4PeRP5fjLMnRZ6Ed7Ybr61JoW9Os04Eml/XqYE3kyvohcFQfYXsRK5sqCLaKzc8qnZg=="],
 
     "@floating-ui/core": ["@floating-ui/core@1.8.0", "", { "dependencies": { "@floating-ui/utils": "^0.2.12" } }, "sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ=="],
 

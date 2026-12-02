@@ -26,6 +26,7 @@ import {
 } from '../instance-overrides/source-index'
 import { symbolOverridesOf } from '../instance-overrides/types'
 import { isComponentSetRecord } from '../node-change/convert'
+import { isMotionPresetRecord, type KeyframeTrackRecords } from '../node-change/motion'
 import {
   assetIdsByKey,
   createTextStyleLookup,
@@ -76,6 +77,8 @@ export const RECORD_HEADER_FIELDS = [
   'styleType',
   'isSoftDeleted',
   'overrideKey',
+  // Tells a motion preset's definition from a shader's, so a save keeps the presets layers apply.
+  'codeObjectType',
   // A variant's copies of its set's properties are read for every variant a page links, which
   // would otherwise keep each variant's whole record decoded for the session.
   'componentPropDefs',
@@ -487,7 +490,18 @@ function createScopedReader(
     get slotContent() {
       return structuredClone(savedSlotContent(changes, whole))
     },
+    /** Figma's motion presets: their definitions and the instances layers apply, whole. */
+    get motionPresets() {
+      return structuredClone(changes.filter(isMotionPresetRecord).map(whole))
+    },
     bindingDiagnostics,
+    /** A keyframe track's record and its keyframes', whole, by the track's GUID. */
+    keyframeTrack(id: string): KeyframeTrackRecords | undefined {
+      const header = index.sources.get(id)
+      if (header?.type !== 'KEYFRAME_TRACK') return undefined
+      const keyframes = (index.children.get(id) ?? []).filter((child) => child.type === 'KEYFRAME')
+      return { track: whole(header), keyframes: keyframes.map(whole) }
+    },
     /** A record's copies of its set's properties, each by its own id to the set property's. */
     propertyCopies(id: string): Map<string, string> {
       // Headers carry the saved definitions, links included, so no whole record is decoded.

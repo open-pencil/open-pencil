@@ -5,6 +5,7 @@ import { transitionVariableIds } from '../behaviours/transition'
 import type { SceneGraph } from '../graph'
 import { imagePaintHashes } from '../images'
 import { overriddenBindingField } from '../instances/overrides'
+import { keyframeVariableIds } from '../motion/variables'
 import { referencedStyleIds, sharedStyleLayers } from '../shared-styles'
 import { slideVariableIds } from '../slides/motion'
 import { styleRunReferences } from '../text/references'
@@ -39,6 +40,7 @@ export function layerVariableIds(node: SceneNode): string[] {
     ...Object.values(node.boundVariables),
     ...(behaviour ? transitionVariableIds(behaviour) : []),
     ...slideVariableIds(node),
+    ...keyframeVariableIds(node),
     ...styleRunReferences(node.styleRuns).variables,
     ...overridden.flatMap(([field, value]) =>
       typeof value === 'string' && overriddenBindingField(field) !== null ? [value] : []

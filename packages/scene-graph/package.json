@@ -231,6 +231,12 @@
       "import": "./dist/mesh/index.js",
       "default": "./dist/mesh/index.js"
     },
+    "./motion": {
+      "types": "./dist/motion/index.d.ts",
+      "bun": "./src/motion/index.ts",
+      "import": "./dist/motion/index.js",
+      "default": "./dist/motion/index.js"
+    },
     "./mutation-impact": {
       "types": "./dist/mutation-impact.d.ts",
       "bun": "./src/mutation-impact.ts",

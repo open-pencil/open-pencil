@@ -154,6 +154,65 @@ export function deckDriver(page: () => Page) {
       )
     },
 
+    /**
+     * Adds a box with a shadow to a slide whose timeline waits for a trigger, so a presentation
+     * holds it as its first keyframes have it: moved, turned, scaled, faded, recoloured, and its
+     * shadow grown. Returns its ID.
+     */
+    async addTimelineBox(slideId: string): Promise<string> {
+      return page().evaluate((slideId) => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        const easing = { easing: 'LINEAR' as const }
+        const track = (first: unknown, last: unknown) => ({
+          operation: 'SET' as const,
+          keyframes: [
+            { time: 0, value: first, easing },
+            { time: 1, value: last, easing }
+          ]
+        })
+        const float = (value: number) => ({ type: 'FLOAT', value })
+        const box = store.graph.createNode('RECTANGLE', slideId, {
+          name: 'Timeline box',
+          x: 600,
+          y: 300,
+          width: 400,
+          height: 300,
+          fills: [
+            { type: 'SOLID', color: { r: 0.9, g: 0.3, b: 0.2, a: 1 }, opacity: 1, visible: true }
+          ],
+          effects: [
+            {
+              type: 'DROP_SHADOW',
+              color: { r: 0, g: 0, b: 0, a: 0.4 },
+              offset: { x: 0, y: 12 },
+              radius: 8,
+              spread: 0,
+              visible: true
+            }
+          ],
+          keyframeTracks: {
+            'motion/translationX': track(float(200), float(0)),
+            'motion/rotation': track(float(-15), float(0)),
+            'motion/scale': track(
+              { type: 'VECTOR', value: { x: 1.2, y: 1.2 } },
+              { type: 'VECTOR', value: { x: 1, y: 1 } }
+            ),
+            opacity: track(float(0.7), float(1)),
+            'fills/0/color': track(
+              { type: 'COLOR', value: { r: 0.2, g: 0.5, b: 1, a: 1 } },
+              { type: 'COLOR', value: { r: 0.9, g: 0.3, b: 0.2, a: 1 } }
+            ),
+            'effects/0/radius': track(float(40), float(8))
+          } as never
+        })
+        store.graph.updateNode(slideId, {
+          timeline: { duration: 2, autoplay: false, loop: false, muted: false }
+        })
+        return box.id
+      }, slideId)
+    },
+
     /** Whether a slide's build is playing on the canvas, as the Animate tab's Play starts it. */
     async buildPreviewPlaying(): Promise<boolean> {
       return page().evaluate(() => Boolean(window.openPencil?.getStore?.().state.buildPreview))

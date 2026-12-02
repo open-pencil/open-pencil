@@ -70,6 +70,11 @@ export interface FigArchiveRecordInfo {
    * an instance's slot assignment without the layers to show its content.
    */
   slotContent: FigSlotContent
+  /**
+   * Figma's motion presets: their definitions and the instances layers apply, for a save that
+   * writes those layers, which name the instances, again.
+   */
+  motionPresets: FigSlotContent
 }
 
 /** Records kept apart from the archive, with the blobs they cite, which their indices number. */
@@ -120,6 +125,7 @@ export function figArchiveRecordInfo(archive: {
   /** The variable and collection records, whole; `records` may hold only their headers. */
   resources: readonly NodeChange[]
   slotContent: readonly NodeChange[]
+  motionPresets: readonly NodeChange[]
   blobs: readonly Uint8Array[]
   imageHashes: readonly string[]
 }): FigArchiveRecordInfo {
@@ -132,6 +138,7 @@ export function figArchiveRecordInfo(archive: {
     imageHashes: [...archive.imageHashes],
     documentId: guidKey(archive.records.find((record) => record.type === 'DOCUMENT')?.guid) ?? null,
     slotContent: withCitedBlobs(archive.slotContent, archive.blobs),
+    motionPresets: withCitedBlobs(archive.motionPresets, archive.blobs),
     unreadVariables: unreadVariables(archive.resources),
     duplicateResources: duplicateResourceIds(archive.records)
   }

@@ -31,6 +31,7 @@ import {
   referencesVariable
 } from './variable/bindings'
 import { effectBindingsFromKiwi } from './variable/effects'
+import { staticVariableData } from './variable/expression'
 
 const { boundVariables, exportSettings, libraryLayer, librarySource, textPathBox } =
   OPEN_PENCIL_PLUGIN_DATA
@@ -123,11 +124,11 @@ export function extractBoundVariables(nc: NodeChange): Record<string, string> {
       bindings = omit(bindings, consumptionEntryFields(entry, nc.styleType === 'TEXT'))
   }
   nc.fillPaints?.forEach((paint, i) => {
-    const variableGuid = paint.colorVar?.value?.alias?.guid
+    const variableGuid = staticVariableData(paint.colorVar)?.value?.alias?.guid
     if (variableGuid) bindings[`fills/${i}/color`] = guidToString(variableGuid)
   })
   nc.strokePaints?.forEach((paint, i) => {
-    const variableGuid = paint.colorVar?.value?.alias?.guid
+    const variableGuid = staticVariableData(paint.colorVar)?.value?.alias?.guid
     if (variableGuid) bindings[`strokes/${i}/color`] = guidToString(variableGuid)
   })
   if (nc.effects) Object.assign(bindings, effectBindingsFromKiwi(nc.effects))

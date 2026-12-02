@@ -34,3 +34,14 @@ test('a presented slide fills the screen on black, clipped, with layers its buil
   await expect(editor.page.getByTestId('slides-presentation')).toHaveScreenshot('presentation.png')
   await deck.stopPresenting()
 })
+
+test('a presented slide draws its layers as their timeline has them', async () => {
+  // The timeline waits for a trigger, so the slide holds its first keyframes.
+  const [first] = await deck.open([1])
+  await deck.addTimelineBox(first)
+  await deck.present(first)
+  await expect(editor.page.getByTestId('slides-presentation')).toHaveScreenshot(
+    'presentation-timeline.png'
+  )
+  await deck.stopPresenting()
+})
