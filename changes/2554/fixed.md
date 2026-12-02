@@ -1,0 +1,1 @@
+- A layer an instance reshapes or resizes keeps its own outlines when the document is saved to `.fig`, instead of reopening with its component's.
