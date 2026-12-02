@@ -46,6 +46,7 @@ describe('the shadcn/ui kit', () => {
   })
 
   test.each([
+    ['Button', 'button'],
     ['Switch', 'switch'],
     ['Checkbox', 'checkbox'],
     ['Toggle', 'toggle'],
@@ -126,6 +127,17 @@ describe('the shadcn/ui kit', () => {
     for (const name of ['Button', 'Input']) expect(used).toContain(name)
   })
 
+  test.each(['Slider', 'Progress'])("makes %s's examples instances that run in preview", (name) => {
+    const page = graph.getPages().find((each) => each.name === name)
+    if (!page) throw new Error(`No ${name} page`)
+    const owner = set(name)
+    const examples = graph
+      .flattenTree(page.id)
+      .filter(({ node }) => node.type === 'INSTANCE')
+      .filter(({ node }) => graph.getNode(node.componentId ?? '')?.parentId === owner.id)
+    expect(examples.length).toBeGreaterThan(0)
+  })
+
   // What each component generated from the kit draws, compared with the kit's own, and what
   // its code writes out by hand. A fix to the export or the kit shows here as numbers falling.
   test(
@@ -144,8 +156,8 @@ describe('the shadcn/ui kit', () => {
     expect([...duplicateLibraryAssetKeys(graph)]).toEqual([])
   })
 
-  test('leaves components without a Radix root as they are', () => {
-    expect(readBehaviour(set('Button'))).toBeNull()
+  test('leaves components that are no control as they are', () => {
+    expect(readBehaviour(set('Badge'))).toBeNull()
   })
 
   test('puts each component on a page of its own, after a cover', () => {
