@@ -58,9 +58,10 @@ function optionSource(
 
 /**
  * The heading each library's options are grouped under: its name, or its name and ID while that
- * heading is another library's too. The pickers group by heading, so each library gets its own.
+ * heading is another library's too. The pickers group by heading, so each library gets its own,
+ * and the Assets panel titles its libraries the same way.
  */
-function libraryHeadings(enabled: readonly EnabledLibraryRevision[]): Map<string, string> {
+export function libraryHeadings(enabled: readonly EnabledLibraryRevision[]): Map<string, string> {
   const headings = new Map(
     enabled.map(({ libraryId, revision }) => [libraryId, revision.manifest.name])
   )
