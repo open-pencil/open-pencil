@@ -25,6 +25,16 @@ export async function readTauriClipboardText() {
   return readText()
 }
 
+/**
+ * The layers copied in Sketch, as Sketch's own pasteboard type holds them, which the webview
+ * never sees; null when the clipboard holds none, as everywhere but macOS.
+ */
+export async function readTauriSketchClipboard(): Promise<Uint8Array | null> {
+  if (!isTauri()) return null
+  const buffer = await invoke<ArrayBuffer>('sketch_clipboard_layers')
+  return buffer.byteLength > 0 ? new Uint8Array(buffer) : null
+}
+
 const clipboardPathsSchema = v.array(v.string())
 
 /**
