@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
+import { boundEndpoint, freeEndpoint } from '@open-pencil/scene-graph/connectors'
 import {
   isInstanceLayerId,
   overriddenFields,
@@ -72,4 +73,32 @@ test('an instance an undone detach brings back still follows its component', () 
   } finally {
     editor.dispose()
   }
+})
+
+test('a connector ending on a layer of a detached instance follows it through undo and redo', () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', width: 100, height: 100 })
+  graph.createNode('RECTANGLE', card.id, { name: 'Box', width: 40, height: 40 })
+  const instance = expectDefined(graph.createInstance(card.id, page, { x: 300 }))
+  const box = graph.getChildren(instance.id)[0]
+  const boxId = box.id
+  const connector = graph.createNode('CONNECTOR', page, {
+    connectorStart: boundEndpoint(boxId, 'LEFT'),
+    connectorEnd: freeEndpoint(0, 0)
+  })
+  const endOf = () => graph.getNode(connector.id)?.connectorStart?.nodeId
+
+  editor.select([instance.id])
+  editor.detachInstance()
+  expect(box.id).not.toBe(boxId)
+  expect(endOf()).toBe(box.id)
+  const detachedId = box.id
+
+  editor.undoAction()
+  expect(endOf()).toBe(boxId)
+  editor.redoAction()
+  expect(endOf()).toBe(detachedId)
+  expect(graph.getNode(detachedId)).toBeDefined()
 })

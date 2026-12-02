@@ -63,8 +63,9 @@ export {
   sourceLayerId,
   type OverrideTarget
 } from './addressing'
-export { adoptCopies, lineageOverrides } from './adopt'
+export { adoptCopies, lineageOverrides, ownOverrides } from './adopt'
 export { copyLayerTrees } from './copy-trees'
+export { renameKeptOverrides } from './kept-overrides'
 export { clonedLayerIds, clonedLayerOverrides } from './clone-tree'
 export {
   copyLayerId,
@@ -75,6 +76,7 @@ export {
   overridePathKey,
   parseInstanceLayerId,
   parseOverridePathKey,
+  pathStartsWith,
   type InstanceLayerAddress,
   type InstanceScope
 } from './layer-ids'

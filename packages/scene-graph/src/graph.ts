@@ -71,6 +71,20 @@ function appendChildId(parent: SceneNode, id: string): void {
   else parent.childIds.push(id)
 }
 
+/** What one `renameNodes` call changes, read before anything changes. */
+interface RenamePlan {
+  /** The renamed nodes, parents first. */
+  byDepth: Array<{ node: SceneNode; from: string; to: string }>
+  /** Each renamed node's new id, by its old one. */
+  sources: ReadonlyMap<string, string>
+  renamedNodes: ReadonlySet<SceneNode>
+  /** The nodes whose child lists name a renamed node. */
+  lists: ReadonlySet<SceneNode>
+  /** Children that keep their ids under a renamed parent. */
+  movedChildren: readonly SceneNode[]
+  ends: Array<{ connector: SceneNode; changes: Partial<SceneNode> }>
+}
+
 export class SceneGraph {
   nodes = new Map<string, SceneNode>()
   images = new Map<string, Uint8Array>()
@@ -915,17 +929,48 @@ export class SceneGraph {
    * Gives nodes new ids, keeping them and their values. Listeners see the old ids deleted and the
    * new ones created, children before parents and parents before children respectively, as a
    * subtree's deletion and creation report them; recorders see each node change before it goes,
-   * and then a node created.
+   * and then a node created. Children that keep their ids, and connector ends naming a renamed
+   * node, follow it as updates. The document root keeps its id, and no two nodes take one id.
    */
   renameNodes(renames: ReadonlyMap<string, string>): void {
+    const plan = this.planRenames(renames)
+    if (!plan) return
+    this.emitter.batch(() => {
+      this.removeRenamed(plan)
+      this.moveRenamed(plan)
+      this.addRenamed(plan)
+    })
+    Instances.renameKeptOverrides(this, plan.sources)
+  }
+
+  /** What `renameNodes` changes, read before anything changes, or undefined when nothing does. */
+  private planRenames(renames: ReadonlyMap<string, string>): RenamePlan | undefined {
     const renamed = [...renames].flatMap(([from, to]) => {
       const node = this.nodes.get(from)
       return node && from !== to ? [{ node, from, to }] : []
     })
-    if (renamed.length === 0) return
-    for (const { to } of renamed)
-      if (this.nodes.has(to) && !renames.has(to)) throw new Error(`Node id ${to} is in use`)
-    const rename = (id: string) => renames.get(id) ?? id
+    if (renamed.length === 0) return undefined
+    const sources = new Map(renamed.map(({ from, to }) => [from, to]))
+    const targets = new Set<string>()
+    for (const { from, to } of renamed) {
+      // `rootId` names the document; a root under another id would leave it naming nothing.
+      if (from === this.rootId) throw new Error('The document root keeps its id')
+      if (targets.has(to)) throw new Error(`Node id ${to} is given twice`)
+      targets.add(to)
+      if (this.nodes.has(to) && !sources.has(to)) throw new Error(`Node id ${to} is in use`)
+    }
+    const renamedNodes = new Set(renamed.map(({ node }) => node))
+    // Each child list is mapped once, from the ids it holds now.
+    const lists = new Set<SceneNode>()
+    // Children that keep their ids move with a renamed parent, which collaboration must hear.
+    const movedChildren: SceneNode[] = []
+    for (const { node } of renamed) {
+      const parent = node.parentId ? this.nodes.get(node.parentId) : undefined
+      if (parent) lists.add(parent)
+      if (node.childIds.some((id) => sources.has(id))) lists.add(node)
+      for (const child of this.getChildren(node.id))
+        if (!renamedNodes.has(child)) movedChildren.push(child)
+    }
     const depth = (node: SceneNode) => {
       // `closest` visits the node itself first and stops on a parent cycle in bad data.
       let count = -1
@@ -938,42 +983,77 @@ export class SceneGraph {
     const byDepth = renamed
       .map((entry) => ({ ...entry, depth: depth(entry.node) }))
       .toSorted((left, right) => left.depth - right.depth)
-    this.emitter.batch(() => {
-      for (const { node } of byDepth) {
-        this.willChangeNode(node)
-        this.willChangeNode(node.parentId ? this.nodes.get(node.parentId) : undefined)
+    return {
+      byDepth,
+      sources,
+      renamedNodes,
+      lists,
+      movedChildren,
+      ends: this.renamedConnectorEnds(sources)
+    }
+  }
+
+  /** The connector ends that name a renamed node, and where they point once it is renamed. */
+  private renamedConnectorEnds(sources: ReadonlyMap<string, string>): RenamePlan['ends'] {
+    return [...this.connectorIds].flatMap((id) => {
+      const connector = this.nodes.get(id)
+      if (!connector) return []
+      const changes: Partial<SceneNode> = {}
+      for (const field of ['connectorStart', 'connectorEnd'] as const) {
+        const end = connector[field]
+        const to = end?.nodeId ? sources.get(end.nodeId) : undefined
+        if (end && to) changes[field] = { ...end, nodeId: to }
       }
-      for (const { node, from } of byDepth.toReversed()) {
-        if (node.type === 'INSTANCE' && node.componentId)
-          this.unindexInstance(node.componentId, from)
-        this.connectorIds.delete(from)
-        this.sharedStyleIndex.removed(node)
-        this.emitter.emit('node:deleted', from, node.parentId)
-      }
-      for (const { from } of renamed) this.nodes.delete(from)
-      for (const { node, to } of renamed) {
-        node.id = to
-        this.nodes.set(to, node)
-      }
-      for (const { node } of renamed) {
-        node.parentId = node.parentId && rename(node.parentId)
-        // Lists are replaced, never edited: an empty one is shared and frozen.
-        if (node.childIds.some((id) => renames.has(id))) node.childIds = node.childIds.map(rename)
-        const parent = node.parentId ? this.nodes.get(node.parentId) : undefined
-        if (parent?.childIds.some((id) => renames.has(id)))
-          parent.childIds = parent.childIds.map(rename)
-        for (const child of this.getChildren(node.id)) child.parentId = node.id
-      }
-      this.absPosCache.clear()
-      for (const { node } of byDepth) {
-        if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
-        this.sharedStyleIndex.added(node)
-        for (const observer of this.changeObservers) observer.created(node)
-        if (node.type === 'INSTANCE' && node.componentId)
-          this.indexInstance(node.componentId, node.id)
-        this.emitter.emit('node:created', node)
-      }
+      return isEmptyObject(changes) ? [] : [{ connector, changes }]
     })
+  }
+
+  /** Reports what a rename changes, and takes the renamed nodes out under their old ids. */
+  private removeRenamed({ byDepth, movedChildren, ends }: RenamePlan): void {
+    for (const { node } of byDepth) {
+      this.willChangeNode(node)
+      this.willChangeNode(node.parentId ? this.nodes.get(node.parentId) : undefined)
+    }
+    for (const child of movedChildren) this.willChangeNode(child)
+    for (const { connector } of ends) this.willChangeNode(connector)
+    for (const { node, from } of byDepth.toReversed()) {
+      if (node.type === 'INSTANCE' && node.componentId) this.unindexInstance(node.componentId, from)
+      this.connectorIds.delete(from)
+      this.sharedStyleIndex.removed(node)
+      this.emitter.emit('node:deleted', from, node.parentId)
+    }
+    for (const { from } of byDepth) this.nodes.delete(from)
+  }
+
+  /** Puts the renamed nodes under their new ids, and what names them along. */
+  private moveRenamed({ byDepth, sources, lists, movedChildren, ends }: RenamePlan): void {
+    const rename = (id: string) => sources.get(id) ?? id
+    for (const { node, to } of byDepth) {
+      node.id = to
+      this.nodes.set(to, node)
+      node.parentId = node.parentId && rename(node.parentId)
+    }
+    // Lists are replaced, never edited: an empty one is shared and frozen.
+    for (const node of lists) node.childIds = node.childIds.map(rename)
+    for (const child of movedChildren) child.parentId = child.parentId && rename(child.parentId)
+    for (const { connector, changes } of ends) Object.assign(connector, changes)
+    this.absPosCache.clear()
+  }
+
+  /** Reports the renamed nodes created under their new ids, and what followed them updated. */
+  private addRenamed({ byDepth, renamedNodes, movedChildren, ends }: RenamePlan): void {
+    for (const { node } of byDepth) {
+      if (node.type === 'CONNECTOR') this.connectorIds.add(node.id)
+      this.sharedStyleIndex.added(node)
+      for (const observer of this.changeObservers) observer.created(node)
+      if (node.type === 'INSTANCE' && node.componentId)
+        this.indexInstance(node.componentId, node.id)
+      this.emitter.emit('node:created', node)
+    }
+    for (const child of movedChildren)
+      this.emitter.emit('node:updated', child.id, { parentId: child.parentId })
+    for (const { connector, changes } of ends)
+      if (!renamedNodes.has(connector)) this.emitter.emit('node:updated', connector.id, changes)
   }
 
   hitTest(px: number, py: number, scopeId?: string): SceneNode | null {
