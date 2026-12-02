@@ -26,7 +26,12 @@ import {
 } from '../instance-overrides/source-index'
 import { symbolOverridesOf } from '../instance-overrides/types'
 import { isComponentSetRecord } from '../node-change/convert'
-import { isMotionPresetRecord, type KeyframeTrackRecords } from '../node-change/motion'
+import {
+  isMotionPresetRecord,
+  presetBackedBy,
+  type KeyframeTrackRecords,
+  type MotionPresetRecords
+} from '../node-change/motion'
 import {
   assetIdsByKey,
   createTextStyleLookup,
@@ -447,6 +452,7 @@ function createScopedReader(
     })
   const knownPageIds = new Set(pages.map((page) => page.id))
   let recordIds: ReadonlySet<string> | undefined
+  let presetDefinitions: NodeChange[] | undefined
   return {
     selectPages(ids: ReadonlySet<string>) {
       return createScopedReader(shared, ids)
@@ -495,6 +501,17 @@ function createScopedReader(
       return structuredClone(changes.filter(isMotionPresetRecord).map(whole))
     },
     bindingDiagnostics,
+    /** A preset instance's record and the definition backing it, whole, by the instance's GUID. */
+    motionPreset(id: string): MotionPresetRecords | undefined {
+      const header = index.sources.get(id)
+      if (header?.type !== 'ANIMATION_PRESET_INSTANCE') return undefined
+      const instance = whole(header)
+      presetDefinitions ??= changes.filter(
+        (change) => change.type === 'CODE_COMPONENT' && change.codeObjectType === 'ANIMATION_PRESET'
+      )
+      const definition = presetDefinitions.find((record) => presetBackedBy(instance, whole(record)))
+      return definition ? { instance, definition: whole(definition) } : undefined
+    },
     /** A keyframe track's record and its keyframes', whole, by the track's GUID. */
     keyframeTrack(id: string): KeyframeTrackRecords | undefined {
       const header = index.sources.get(id)

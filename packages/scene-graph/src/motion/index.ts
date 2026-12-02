@@ -1,6 +1,7 @@
 export * from './apply'
 export * from './evaluate'
 export * from './fields'
+export * from './presets'
 export * from './timeline'
 export * from './types'
 export * from './variables'

@@ -59,6 +59,7 @@ export const INSTANCE_FOLLOWED_FIELDS = [
   'animation',
   'keyframeTracks',
   'timeline',
+  'motionPresets',
   'shapeUserHeight',
   'shapeTruncates'
 ] as const
