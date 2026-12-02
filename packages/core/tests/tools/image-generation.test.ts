@@ -17,6 +17,8 @@ const PNG = toUint8Array(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 )
 const PREVIEW = new Uint8Array([1, 2, 3])
+/** A 16 × 16 GIF: a readable picture the backend never answers with. */
+const GIF = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x10, 0x00, 0x10, 0x00, 0x3b])
 /** The proxy fills a paint out with Figma's defaults, so the fill is matched in part. */
 const IMAGE_FILL = { type: 'IMAGE', imageHash: expect.any(String), scaleMode: 'FILL' }
 const WIDE = '\nAspect ratio: 16:9, landscape (horizontal) canvas.'
@@ -262,5 +264,48 @@ describe('generate_image tool', () => {
     expect(node.fills).toMatchObject([IMAGE_FILL])
     expect(placed.placement).toBe('new')
     expect(placed.id).toBe(node.id)
+  })
+
+  test('puts the picture on the page when its parent vanished while generating', async () => {
+    const { figma } = setup()
+    const parent = figma.createFrame()
+    parent.x = 300
+    parent.y = 300
+    parent.resize(500, 400)
+    setImageGenerationProvider({
+      async generate() {
+        parent.remove()
+        return { data: PNG }
+      }
+    })
+
+    const placed = result(
+      await generate(figma, {
+        prompt: 'A lighthouse',
+        parent_id: parent.id,
+        width: 640,
+        height: 360,
+        x: 10,
+        y: 20
+      })
+    )
+
+    const node = created(figma)
+    expect(figma.currentPage.children).toEqual([node])
+    expect([node.width, node.height, node.x, node.y]).toEqual([640, 360, 10, 20])
+    expect(node.fills).toMatchObject([IMAGE_FILL])
+    expect(placed.placement).toBe('new')
+    expect(placed.id).toBe(node.id)
+  })
+
+  test('refuses a picture that is not a PNG, storing nothing', async () => {
+    const { graph, figma } = setup(async () => ({ data: GIF }))
+    const before = graph.nodes.size
+
+    const refused = result(await generate(figma, { prompt: 'A lighthouse' }))
+
+    expect(refused).toEqual({ error: 'The image could not be generated.' })
+    expect(figma.currentPage.children).toEqual([])
+    expect(graph.nodes.size).toBe(before)
   })
 })

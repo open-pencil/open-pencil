@@ -1,7 +1,7 @@
 import { fromUint8Array } from 'js-base64'
 import * as v from 'valibot'
 
-import { imageSize } from '@open-pencil/scene-graph/images'
+import { imageMimeType, imageSize } from '@open-pencil/scene-graph/images'
 
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
@@ -18,6 +18,7 @@ import {
   nearestAspectRatio,
   parentProblem,
   placeGeneratedImage,
+  type PlacedLayer,
   targetPosition
 } from './place'
 
@@ -177,13 +178,13 @@ async function requestPicture(
   try {
     const picture = await graphOf(figma).waitOutsideEdit(provider.generate(request))
     const size = imageSize(picture.data)
-    if (size) return { picture, size }
+    if (size && imageMimeType(picture.data) === 'image/png') return { picture, size }
   } catch (error) {
     if (error instanceof ImageGenerationRefusedError) return { error: error.message }
     console.warn('Image generation failed', error)
     return { error: COULD_NOT_GENERATE }
   }
-  console.warn('Image generation returned no readable picture')
+  console.warn('Image generation returned no PNG')
   return { error: COULD_NOT_GENERATE }
 }
 
@@ -193,7 +194,8 @@ export const imageGeneration = defineTool({
   description:
     'Generate an image with AI from a text prompt and place it: fill the layer named by id, ' +
     'or create a rectangle at parent_id/x/y. Up to 5 layers in reference_ids steer the result. ' +
-    "Takes 12 to 60 seconds and uses the person's plan; use it only when they ask for an image.",
+    "It takes 12 to 60 seconds and uses the person's ChatGPT plan, so the Design model must be " +
+    'a ChatGPT model on a paid plan; use it only when they ask for an image.',
 
   execution: { kind: 'async', mutation: 'document' },
   // The built-in chat alone: the MCP and WebMCP bridges cannot carry a call this long that
@@ -236,12 +238,9 @@ export const imageGeneration = defineTool({
     const { picture, size } = generated
 
     const sizeAsked = layerSize(size, ratio, width, height)
-    const placed = position
+    const placed: PlacedLayer = position
       ? placeGeneratedImage(figma, picture.data, { id: target?.id ?? '', ...position })
-      : {
-          ...createImageLayer(figma, picture.data, sizeAsked, { parentId, x, y, name }),
-          placement: 'new' as const
-        }
+      : createImageLayer(figma, picture.data, sizeAsked, { parentId, x, y, name })
     const preview = await modelPreview(figma, placed.id, position ?? sizeAsked)
 
     const result: ImageGenerationResult = {

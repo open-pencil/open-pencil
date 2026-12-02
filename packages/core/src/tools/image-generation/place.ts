@@ -116,26 +116,41 @@ function imageFill(figma: FigmaAPI, data: Uint8Array) {
   return { type: 'IMAGE', imageHash: storeImage(graphOf(figma), data), scaleMode: 'FILL' } as const
 }
 
-/** A rectangle named `name`, sized and placed as asked, filled with the picture. */
+/** A layer the call left the picture on. */
+export interface PlacedLayer {
+  id: string
+  name: string
+  /** `fill` replaced a layer's fills; `new` added a rectangle. */
+  placement: 'fill' | 'new'
+}
+
+/**
+ * A rectangle named `name`, sized and placed as asked, filled with the picture. A parent
+ * that cannot take it, such as one removed while the picture generated, leaves it on the page:
+ * the picture was paid for.
+ */
 export function createImageLayer(
   figma: FigmaAPI,
   data: Uint8Array,
   size: { width: number; height: number },
   placement: { parentId?: string; x?: number; y?: number; name?: string }
-): { id: string; name: string } {
+): PlacedLayer {
   const node = figma.createRectangle()
   node.resize(size.width, size.height)
   node.name = placement.name ?? 'Image'
   node.fills = [imageFill(figma, data)]
   const parent = placement.parentId ? figma.getNodeById(placement.parentId) : null
-  if (placement.parentId && !parent) throw new Error(`Parent "${placement.parentId}" not found`)
   if (parent) {
-    prepareSlotInsertion(graphOf(figma), parent.id, 'generate_image')
-    parent.appendChild(node)
+    try {
+      prepareSlotInsertion(graphOf(figma), parent.id, 'generate_image')
+      parent.appendChild(node)
+    } catch (error) {
+      console.warn('generate_image: could not add the layer to its parent', error)
+    }
   }
   node.x = placement.x ?? 0
   node.y = placement.y ?? 0
-  return { id: node.id, name: node.name }
+  return { id: node.id, name: node.name, placement: 'new' }
 }
 
 /**
@@ -146,7 +161,7 @@ export function placeGeneratedImage(
   figma: FigmaAPI,
   data: Uint8Array,
   target: TargetPosition & { id: string }
-): { id: string; name: string; placement: 'fill' | 'new' } {
+): PlacedLayer {
   const node = figma.getNodeById(target.id)
   if (node && stockPhotoTargetProblem(node, 'generated image') === null) {
     node.fills = [imageFill(figma, data)]
