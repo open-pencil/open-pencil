@@ -19,6 +19,7 @@
   },
   "libraryLicense": "{license} 许可证",
   "libraryInstanceCount": "实例：{count}",
+  "libraryChangeCount": "更改：{count}",
   "libraryUpdateAvailable": "有可用更新",
   "applyLibraryUpdate": "应用更新",
   "browseLibraries": "浏览库",

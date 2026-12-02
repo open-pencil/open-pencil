@@ -69,7 +69,7 @@ const {
   visible: stylesVisible,
   hasStyle,
   value: styleValue,
-  options: styleOptions,
+  groups: styleGroups,
   update: updateStyle
 } = useSharedStylePicker('fill')
 
@@ -138,7 +138,7 @@ function updateSolidColor(
         <AppSelect
           v-if="stylesVisible && !hasStyle"
           :model-value="styleValue"
-          :options="styleOptions"
+          :groups="styleGroups"
           @update:model-value="updateStyle"
         >
           <template #trigger>
@@ -155,7 +155,7 @@ function updateSolidColor(
       <AppSelect
         v-if="stylesVisible && hasStyle"
         :model-value="styleValue"
-        :options="styleOptions"
+        :groups="styleGroups"
         :label="panels.fillStyle"
         data-property="fill-style"
         class="mb-1.5"

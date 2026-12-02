@@ -38,11 +38,13 @@ When you open a file whose libraries published something newer, a notice says so
 1. Compare an instance before and after the update.
 2. Update the selected instance, every instance of that component, the instances on this page, or all of them.
 
+A library whose new version changes none of your instances, such as one changing only styles or variables you use, gets a row of its own; **Update** brings its styles and variables up to date.
+
 Instances keep the changes you made to them, also on layers the library renamed. They lose only changes on layers the library removed. When an instance's variant is gone from the new version, the review says which variant it falls back to. **Undo** takes an update back.
 
 ## Where Libraries Live
 
-**Local** libraries stay in this browser or app. **Storage** libraries live in the [S3-compatible bucket](./cloud-storage) you set up, so other people can use them. **Workspace** libraries live in the OpenPencil Cloud workspace of the file you have open. Switch between them at the top of **Browse libraries**.
+**Local** libraries are the ones published in this browser or app, and stay there. **Storage** libraries live in the [S3-compatible bucket](./cloud-storage) you set up, so other people can use them. **Workspace** libraries live in the OpenPencil Cloud workspace of the file you have open. Switch between them at the top of **Browse libraries**.
 
 ### Workspace Libraries
 

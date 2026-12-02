@@ -23,6 +23,7 @@
   },
   "libraryLicense": "Лицензия {license}",
   "libraryInstanceCount": "Экземпляры: {count}",
+  "libraryChangeCount": "Изменения: {count}",
   "libraryUpdateAvailable": "Доступно обновление",
   "applyLibraryUpdate": "Применить обновление",
   "browseLibraries": "Просмотреть библиотеки",

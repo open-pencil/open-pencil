@@ -42,12 +42,15 @@ const {
   showAllPages,
   applying,
   visibleUpdateGroups,
+  libraryUpdates,
   setSource,
   toggleLibrary,
   preferLibrary,
   updateAsset,
+  updateLibrary,
   updateAll
 } = useLibraryManager(open, editor, service)
+const updateCount = computed(() => visibleUpdateGroups.value.length + libraryUpdates.value.length)
 watch(open, (isOpen) => {
   if (isOpen) section.value = initialSection
 })
@@ -111,9 +114,9 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
         <AppTabsTrigger value="updates">
           <template #leading><icon-lucide-refresh-cw class="size-3.5" /></template>
           {{ libraryMessages.libraryUpdates }}
-          <template v-if="visibleUpdateGroups.length" #trailing>
+          <template v-if="updateCount" #trailing>
             <span class="rounded-full bg-accent px-1.5 text-3xs text-on-accent">{{
-              visibleUpdateGroups.length
+              updateCount
             }}</span>
           </template>
         </AppTabsTrigger>
@@ -210,8 +213,29 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
               {{ libraryMessages.updateLibraryAsset }}
             </AppButton>
           </div>
+          <div
+            v-for="update in libraryUpdates"
+            :key="`library:${update.libraryId}`"
+            data-test-id="library-update-library"
+            class="flex items-center gap-3 border-b border-border py-3"
+          >
+            <icon-lucide-library class="size-4 text-muted" />
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-xs text-surface">{{ update.name }}</p>
+              <p class="text-3xs text-muted">
+                {{ libraryMessages.libraryChangeCount({ count: update.changeCount }) }}
+              </p>
+            </div>
+            <AppButton
+              variant="outline"
+              :disabled="applying !== null"
+              @click="updateLibrary(update)"
+            >
+              {{ libraryMessages.updateLibraryAsset }}
+            </AppButton>
+          </div>
           <AppPlaceholder
-            v-if="visibleUpdateGroups.length === 0"
+            v-if="updateCount === 0"
             :label="libraryMessages.noLibraryUpdates"
             size="compact"
           />
@@ -223,7 +247,7 @@ function reviewUpdate(group: (typeof visibleUpdateGroups.value)[number]) {
           <AppButton
             color="primary"
             variant="solid"
-            :disabled="visibleUpdateGroups.length === 0 || applying !== null"
+            :disabled="updateCount === 0 || applying !== null"
             @click="updateAll"
           >
             {{ libraryMessages.updateAll }}
