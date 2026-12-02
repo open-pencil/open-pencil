@@ -1,3 +1,5 @@
+import { clamp } from 'es-toolkit'
+
 import type { Easing, SceneNode } from '../types'
 import { layerTracks } from './presets'
 import type { MotionPreset } from './presets/settings'
@@ -24,7 +26,7 @@ export function retimeKeyframe(track: KeyframeTrack, index: number, time: number
   const next = keyframes.at(index + 1)
   const min = previous ? previous.time + KEYFRAME_GAP : 0
   const max = next ? next.time - KEYFRAME_GAP : Infinity
-  const at = Math.min(max, Math.max(min, time))
+  const at = clamp(time, min, max)
   return {
     ...track,
     keyframes: keyframes.map((each, i) => (i === index ? { ...each, time: at } : each))
@@ -110,7 +112,8 @@ export function trimPreset(
   end: number,
   minimum: number
 ): MotionPreset {
-  const offset = Math.max(0, Math.min(start, end - minimum))
+  // Never before the timeline's start, even when the end leaves less than the least length.
+  const offset = clamp(start, 0, Math.max(0, end - minimum))
   return {
     ...preset,
     offset,

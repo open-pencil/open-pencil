@@ -1,3 +1,4 @@
+import { clamp } from 'es-toolkit'
 import { computed, type Ref } from 'vue'
 
 /** Ruler steps between labels, in seconds: 1, 2, and 5 of each power of ten. */
@@ -50,10 +51,7 @@ export function useTimelineScale(options: {
 
   /** Zooms by `factor`, from the fitted scale the first time. */
   function zoomBy(factor: number) {
-    zoom.value = Math.min(
-      MAX_PIXELS_PER_SECOND,
-      Math.max(MIN_PIXELS_PER_SECOND, pixelsPerSecond.value * factor)
-    )
+    zoom.value = clamp(pixelsPerSecond.value * factor, MIN_PIXELS_PER_SECOND, MAX_PIXELS_PER_SECOND)
   }
 
   return { pixelsPerSecond, x, ticks, zoomBy }

@@ -1,3 +1,5 @@
+import { tryOnScopeDispose, useEventListener } from '@vueuse/core'
+
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { TIMELINE_FPS } from '@open-pencil/scene-graph/motion'
 
@@ -41,25 +43,43 @@ export function useTimelineDrag(context: {
     return Math.round(seconds * TIMELINE_FPS) / TIMELINE_FPS
   }
 
+  /** Ends the drag under way: dropped where it is, or put back. */
+  let finish: ((cancelled: boolean) => void) | null = null
+  // A timeline closed mid-drag puts the drag back rather than leave its preview open.
+  tryOnScopeDispose(() => finish?.(true))
+
   function start(event: PointerEvent, drag: TimelineDrag) {
     if (event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) return
     event.preventDefault()
+    finish?.(true)
     const target = event.currentTarget
     target.setPointerCapture(event.pointerId)
     const from = event.clientX
     let preview: ReturnType<typeof store.beginNodePreview> | null = null
 
-    const move = (moved: PointerEvent) => {
-      const dx = moved.clientX - from
-      if (!preview && Math.abs(dx) < DRAG_THRESHOLD) return
-      preview ??= store.beginNodePreview(drag.label)
-      preview.update(drag.nodeId, drag.apply(dx / scale.pixelsPerSecond.value, snap))
-    }
-    const end = (cancelled: boolean) => {
-      target.removeEventListener('pointermove', move)
-      target.removeEventListener('pointerup', up)
-      target.removeEventListener('pointercancel', cancel)
-      window.removeEventListener('keydown', escape, true)
+    const stops = [
+      useEventListener(target, 'pointermove', (moved: PointerEvent) => {
+        const dx = moved.clientX - from
+        if (!preview && Math.abs(dx) < DRAG_THRESHOLD) return
+        preview ??= store.beginNodePreview(drag.label)
+        preview.update(drag.nodeId, drag.apply(dx / scale.pixelsPerSecond.value, snap))
+      }),
+      useEventListener(target, 'pointerup', () => finish?.(false)),
+      useEventListener(target, 'pointercancel', () => finish?.(true)),
+      useEventListener(
+        window,
+        'keydown',
+        (key: KeyboardEvent) => {
+          if (key.code !== 'Escape') return
+          key.stopPropagation()
+          finish?.(true)
+        },
+        { capture: true }
+      )
+    ]
+    finish = (cancelled) => {
+      finish = null
+      for (const stop of stops) stop()
       if (!preview) {
         if (!cancelled) drag.click()
         return
@@ -67,17 +87,6 @@ export function useTimelineDrag(context: {
       if (cancelled) preview.cancel()
       else preview.commit()
     }
-    const up = () => end(false)
-    const cancel = () => end(true)
-    const escape = (key: KeyboardEvent) => {
-      if (key.code !== 'Escape') return
-      key.stopPropagation()
-      end(true)
-    }
-    target.addEventListener('pointermove', move)
-    target.addEventListener('pointerup', up)
-    target.addEventListener('pointercancel', cancel)
-    window.addEventListener('keydown', escape, true)
   }
 
   return { start, snap }

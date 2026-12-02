@@ -1,4 +1,4 @@
-import { isEqual, pick } from 'es-toolkit'
+import { clamp, isEqual, pick } from 'es-toolkit'
 
 import type { Easing, SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -60,7 +60,7 @@ export function createMotionActions(
     const duration = frame ? motionTimeline(frame).duration : 0
     ctx.state.motionPlayhead = {
       frameId,
-      time: Math.min(Math.max(0, time), duration),
+      time: clamp(time, 0, duration),
       playing: false
     }
     ctx.requestRepaint()

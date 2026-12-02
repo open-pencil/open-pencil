@@ -1,3 +1,5 @@
+import { clamp } from 'es-toolkit'
+
 import type { Editor } from '@open-pencil/core'
 import { createSceneGeometry } from '@open-pencil/core/geometry'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -44,6 +46,6 @@ export function drawnGrip(editor: Editor, nodeId: string, point: Vector): Vector
   const node = editor.graph.getNode(nodeId)
   const on = node ? onDrawnLayer(editor, node, point) : null
   if (!on) return { x: 0.5, y: 0.5 }
-  const fraction = (at: number, size: number) => (size ? Math.min(1, Math.max(0, at / size)) : 0.5)
+  const fraction = (at: number, size: number) => (size ? clamp(at / size, 0, 1) : 0.5)
   return { x: fraction(on.local.x, on.box.width), y: fraction(on.local.y, on.box.height) }
 }
