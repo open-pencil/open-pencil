@@ -45,14 +45,24 @@ function linesFollow(stack: SketchStackLayout, alignItems: LayoutCounterAlign): 
   return stack.alignContent === 3 || (packedAt[stack.alignContent]?.includes(alignItems) ?? false)
 }
 
-/** The node each of a stack's Sketch layers became, in the stack's order, the file's reversed. */
+/**
+ * The node each of a stack's Sketch layers became, in the stack's order, the file's reversed. A
+ * symbol instance is still the stand-in its instance replaces later, in its place and with its
+ * stack fields.
+ */
 function items(build: Build, stack: SceneNode, layers: readonly SketchLayer[]) {
-  return layers.toReversed().flatMap((layer) =>
-    (build.sources.get(layer.do_objectID) ?? [])
+  const standIns = new Map<SketchLayer, string>()
+  for (const [id, layer] of build.pending) {
+    if (build.graph.getNode(id)?.parentId === stack.id) standIns.set(layer, id)
+  }
+  return layers.toReversed().flatMap((layer) => {
+    const standIn = standIns.get(layer)
+    const ids = standIn ? [standIn] : (build.sources.get(layer.do_objectID) ?? [])
+    return ids
       .map((id) => build.graph.getNode(id))
       .filter((node): node is SceneNode => node?.parentId === stack.id)
       .map((node) => ({ node, layer }))
-  )
+  })
 }
 
 /** How a stack places one of its layers, if auto layout can. */

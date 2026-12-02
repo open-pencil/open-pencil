@@ -239,9 +239,10 @@ function populate(build: Build, standInId: string) {
   const index = build.graph.getNode(parentId)?.childIds.indexOf(standInId) ?? -1
   const instance = createInstance(build.graph, component.id, parentId, {
     ...instanceFields(build, layer),
-    // How the auto layout of the symbol holding it, which Smart Layout became, places it.
+    // How the auto layout holding it, from Smart Layout or a stack, places it.
     layoutPositioning: standIn.layoutPositioning,
-    layoutAlignSelf: standIn.layoutAlignSelf
+    layoutAlignSelf: standIn.layoutAlignSelf,
+    layoutGrow: standIn.layoutGrow
   })
   build.graph.deleteNode(standInId)
   if (!instance) {

@@ -4,6 +4,16 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { parseSketchFile } from '@open-pencil/sketch'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import { repoPath } from '@open-pencil/test-support/paths'
+import {
+  frame as box,
+  group,
+  rectangle,
+  stackLayout,
+  symbolInstance,
+  symbolMaster
+} from '@open-pencil/test-support/sketch/archive'
+
+import { readLayers } from './helpers/read'
 
 const { graph, skipped } = parseSketchFile(
   new Uint8Array(
@@ -47,5 +57,35 @@ describe('stacks', () => {
   test('keep layers where Sketch saved them where auto layout cannot match, and count them', () => {
     expect(frame('row-around').layoutMode).toBe('NONE')
     expect(skipped.get('stack auto layout cannot match')).toBe(3)
+  })
+
+  test('place a symbol instance in its turn, filling what the stack leaves', () => {
+    const {
+      graph: read,
+      children: [, stack]
+    } = readLayers([
+      symbolMaster('badge', [rectangle({ name: 'dot' })], { frame: box(0, 0, 20, 20) }),
+      group(
+        [
+          rectangle({ name: 'a', frame: box(60, 0, 20, 20) }),
+          symbolInstance(
+            'badge',
+            {},
+            { name: 'b', frame: box(30, 0, 20, 20), horizontalSizing: 2 }
+          ),
+          rectangle({ name: 'c', frame: box(0, 0, 20, 20) })
+        ],
+        {
+          groupBehavior: 1,
+          frame: box(0, 40, 80, 20),
+          groupLayout: stackLayout({ allGuttersGap: 10 })
+        }
+      )
+    ])
+    expect(children(read, stack).map((node) => [node.name, node.type, node.layoutGrow])).toEqual([
+      ['c', 'RECTANGLE', 0],
+      ['b', 'INSTANCE', 1],
+      ['a', 'RECTANGLE', 0]
+    ])
   })
 })

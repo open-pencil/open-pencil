@@ -89,6 +89,46 @@ describe('sketchFormat', () => {
     expect(background.width).toBeCloseTo(instance.width)
   })
 
+  test('measures a label a symbol overrides in every instance of that symbol', async () => {
+    const button = symbolMaster(
+      'button',
+      [
+        text('Buy', font('Inter-SemiBold', 16), {
+          name: 'Label',
+          do_objectID: 'label',
+          frame: frame(20, 8, 100, 24)
+        })
+      ],
+      { frame: frame(0, 0, 140, 40), groupLayout: smartLayout(0) }
+    )
+    const row = symbolMaster(
+      'row',
+      [
+        symbolInstance(
+          'button',
+          { label_stringValue: 'Buy everything in the shop today' },
+          { name: 'Button', do_objectID: 'button', frame: frame(0, 0, 140, 40) }
+        )
+      ],
+      { frame: frame(0, 100, 300, 40) }
+    )
+    const { graph } = await io.readDocument({
+      name: 'Rows.sketch',
+      data: sketchArchive([
+        button,
+        row,
+        symbolInstance('row', {}, { frame: frame(0, 200, 300, 40) })
+      ])
+    })
+    const labels = [...graph.getAllNodes()].filter(
+      (node) => node.type === 'TEXT' && node.text.startsWith('Buy everything')
+    )
+    expect(labels).toHaveLength(2)
+    const [inRow, inInstance] = labels.map((label) => label.width)
+    expect(inRow).toBeGreaterThan(100)
+    expect(inInstance).toBeCloseTo(inRow)
+  })
+
   test('names what is wrong with a file it cannot read', async () => {
     await expect(
       io.readDocument({ name: 'Old.sketch', data: strToU8('SQLite format 3') })

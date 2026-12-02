@@ -1,5 +1,6 @@
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
+import { copySources } from '@open-pencil/scene-graph/instances'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
 import { readSketchArchive, type SketchArchive } from './archive'
@@ -71,8 +72,25 @@ export function buildSketchGraph(
   populateInstances(build)
   fitAddedContainers(build)
   if (graph.getPages().length === 0) graph.addPage('Page 1')
-  const overriddenTexts = [...build.overriddenTexts].filter((id) => graph.getNode(id))
-  return { graph, skipped: build.skipped, overriddenTexts }
+  return {
+    graph,
+    skipped: build.skipped,
+    overriddenTexts: overriddenCopies(graph, build.overriddenTexts)
+  }
+}
+
+/**
+ * The texts an override changed and every copy of them, as an instance of a symbol holding an
+ * overridden text copies it before it is measured.
+ */
+function overriddenCopies(graph: SceneGraph, overridden: ReadonlySet<string>): string[] {
+  const texts: string[] = []
+  for (const node of graph.getAllNodes()) {
+    if (node.type !== 'TEXT') continue
+    if (overridden.has(node.id) || [...copySources(graph, node)].some((id) => overridden.has(id)))
+      texts.push(node.id)
+  }
+  return texts
 }
 
 /** Reads a `.sketch` file; throws `SketchFileError` for one it cannot read. */
