@@ -17,7 +17,6 @@ import type {
 import { slotContentLayers } from '../instance-overrides/slot-records'
 import {
   reconcileOccurrenceStructure,
-  linkInstanceSourceChildren,
   mapMaterializedComponentNodes,
   mapInstanceSourceChildren,
   type MaterializedComponentOccurrence
@@ -444,7 +443,6 @@ function materializeReaderInto(
     }
     const materialized = { root: built.root, nodes }
     keepSlotContentRecords(item.occurrence, built.nodes)
-    linkInstanceSourceChildren(item.occurrence, materialized, components)
     components.set(item.sourceId, { occurrence: item.occurrence, materialized })
     componentIds.set(item.sourceId, materialized.root.id)
     sources.set(item.sourceId, materialized.root.id)
@@ -471,7 +469,6 @@ function materializeReaderInto(
         })
         rememberDerivedSizes(materialized.nodes)
         keepSlotContentRecords(child, materialized.nodes)
-        linkInstanceSourceChildren(child, materialized, components)
         if (edited) {
           reconcileLiveComponentEdits(graph, materialized)
           if (materialized.root.componentId) resync.add(materialized.root.id)

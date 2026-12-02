@@ -7,7 +7,7 @@ import { sortBy } from 'es-toolkit/array'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { hasLayerOverride } from '@open-pencil/scene-graph/instances'
 import {
   collectResizeDescendants,
   computeConstrainedResizeChanges,
@@ -114,21 +114,6 @@ function resizeWithConstraints(
   }
 }
 
-function sizesOverriddenBy(materialized: readonly SceneNode[]): SizeFieldsById {
-  // An instance and the descendants its overrides name materialize together, so the owners
-  // that matter for these nodes are among them.
-  const sizesOverridden: SizeFieldsById = new Map()
-  for (const owner of materialized) {
-    if (owner.type !== 'INSTANCE') continue
-    forEachInstanceOverride(owner.instanceOverrides, (id, field) => {
-      if (isSizeField(field)) {
-        addSizeField(sizesOverridden, id || owner.id, field)
-      }
-    })
-  }
-  return sizesOverridden
-}
-
 /** Apply resolved scalar layout values after hierarchy and explicit modes exist. */
 export function applyDocumentLayoutBindings(
   graph: SceneGraph,
@@ -136,7 +121,6 @@ export function applyDocumentLayoutBindings(
   materialized: readonly SceneNode[],
   layoutScales: ReadonlyMap<string, number> = new Map()
 ): void {
-  const sizesOverridden = sizesOverriddenBy(materialized)
   const bindings: LayoutBinding[] = []
   const sizeBindings: SizeBindings = { resolved: new Map(), leftToConstraints: new Map() }
   for (const node of materialized) {
@@ -149,8 +133,8 @@ export function applyDocumentLayoutBindings(
       ...effectBindingScales(node.variableBindingScales)
     }
     graph.updateNode(node.id, { variableBindingScales: scales })
-    const sizes = sizesOverridden.get(node.id)
-    const overridden = (field: SizeField) => sizes?.has(field) ?? false
+    // An instance's size overrides, recorded on its outermost instance, win over the binding.
+    const overridden = (field: SizeField) => hasLayerOverride(graph, node, field)
     for (const field in node.boundVariables) {
       if (isSizeField(field) && saved.sizes.has(node.id)) continue
       if (isSizeField(field) && overridden(field)) continue

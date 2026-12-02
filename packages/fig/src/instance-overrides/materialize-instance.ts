@@ -4,9 +4,15 @@ import type { Effect as KiwiEffect, NodeChange, Paint } from '@open-pencil/kiwi/
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { scaleGeometryPaths } from '@open-pencil/scene-graph/copy'
 import {
+  copyLayerId,
+  instanceLayerSource,
+  instanceScope,
+  isInstanceLayerId,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
+import {
   assignmentOverrideField,
   bindingOverrideField,
-  setInstanceOverride,
   variableModeOverrideField
 } from '@open-pencil/scene-graph/instances/overrides'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
@@ -197,46 +203,36 @@ export function materializeInstance(
   }
   validate(occurrence)
   const nodes = new Map<InstanceOccurrence, SceneNode>(existingNodes)
-  const applyBindingClaims = (
-    current: InstanceOccurrence,
-    node: SceneNode,
-    owner?: SceneNode
-  ): void => {
-    if (!owner) return
-    for (const claim of current.bindingClaims) {
-      if (claim.origin === 'assignment' && claim.field === 'visible') {
-        setInstanceOverride(owner.instanceOverrides, owner.id, node.id, 'visible', node.visible)
-      }
-    }
+  const applyBindingClaims = (current: InstanceOccurrence, node: SceneNode): void => {
+    for (const claim of current.bindingClaims)
+      if (claim.origin === 'assignment' && claim.field === 'visible')
+        setLayerOverride(graph, node, 'visible', node.visible)
   }
   /**
-   * A copy inside an instance takes the ID its place spells, as Figma names it: the instance it
-   * sits in and its own GUID, `I<instance>;<GUID>`, a copy in a nested instance adding its GUID
-   * to that instance's ID. A component's layers have GUIDs of their own, so no two copies in one
-   * instance spell the same ID. Every reading of the file names the copy alike, whatever order
-   * its pages load in, so the copy another reading sent to a room is the same layer as this one.
-   * A place another layer took already gets a fresh ID.
+   * A copy inside an instance is named after the instance it sits in and the component layer it
+   * copies, the path Figma addresses it by; a record of its own takes its saved GUID, and
+   * anything else, such as slot content an instance holds, a fresh id.
    */
-  const copyId = (current: InstanceOccurrence, parent: string): string | undefined => {
-    const instance = graph.closest(parent, (node) => node.type === 'INSTANCE')?.id
-    if (instance === undefined) return undefined
-    const id = `${instance.startsWith('I') ? instance : `I${instance}`};${current.sourceId}`
-    return graph.isEntityIdTaken(id) ? undefined : id
-  }
-  /** A record of its own takes its saved GUID, and a copy inside an instance its place's ID. */
   const createLayer = (
     current: InstanceOccurrence,
     nodeType: SceneNode['type'],
     parent: string,
     props: Partial<SceneNode>,
-    owner: SceneNode | undefined
+    container: SceneNode | undefined
   ): SceneNode => {
-    const id = owner ? copyId(current, parent) : recordId?.(current)
+    const source = sourceChildren.get(current)
+    const id = container
+      ? source && copyLayerId(instanceScope(container), { id: source })
+      : recordId?.(current)
     return id
       ? graph.createNodeWithId(id, nodeType, parent, props)
       : graph.createNode(nodeType, parent, props)
   }
-  const create = (current: InstanceOccurrence, parent: string, owner?: SceneNode): SceneNode => {
+  const create = (
+    current: InstanceOccurrence,
+    parent: string,
+    container?: SceneNode
+  ): SceneNode => {
     const converted = prepared.get(current)
     if (!converted) throw new Error('Missing prepared occurrence')
     const { nodeType, ...props } = converted
@@ -254,46 +250,31 @@ export function materializeInstance(
         ),
         ...effectBindingScales(props.variableBindingScales, current.scaleSavedInOwnEffectBindings)
       },
+      // Only an instance names a component; a copy is linked to its layer by its id.
       componentId:
-        current.mainComponentId === null
-          ? (sourceChildren.get(current) ?? null)
-          : components.get(current.mainComponentId),
+        current.mainComponentId === null ? null : components.get(current.mainComponentId),
       source: metadata
     })
     const existing = existingNodes.get(current)
     if (existing && existing.parentId !== parent) {
       throw new Error(`Preallocated occurrence has wrong parent ${current.sourceId}`)
     }
-    const node = existing ?? createLayer(current, nodeType, parent, propsWithIdentity, owner)
+    const node = existing ?? createLayer(current, nodeType, parent, propsWithIdentity, container)
     if (existing) graph.updateNode(existing.id, propsWithIdentity)
     const sharedSource = graph.getNode(sourceChildren.get(current) ?? '')
     if (sharedSource) shareUnchanged(node, sharedSource)
     nodes.set(current, node)
     if (existing && current !== occurrence && node.type === 'COMPONENT') return node
-    applyBindingClaims(current, node, owner)
-    recordOwnerAssignments(owner, node, current)
-    const sourceChildId = sourceChildren.get(current)
-    if (owner && current.mainComponentId !== null && sourceChildId) {
-      setInstanceOverride(
-        owner.instanceOverrides,
-        owner.id,
-        node.id,
-        'sourceComponentId',
-        sourceChildId
-      )
-      const sourceChild = graph.getNode(sourceChildId)
-      if (sourceChild?.componentId !== node.componentId) {
-        setInstanceOverride(
-          owner.instanceOverrides,
-          owner.id,
-          node.id,
-          'componentId',
-          node.componentId
-        )
-      }
+    applyBindingClaims(current, node)
+    recordOwnerAssignments(graph, node, current)
+    // A nested instance showing another component than the layer it copies is swapped.
+    if (node.type === 'INSTANCE' && isInstanceLayerId(node.id)) {
+      const source = instanceLayerSource(graph, node)
+      if (source && source.componentId !== node.componentId)
+        setLayerOverride(graph, node, 'componentId', node.componentId)
     }
     const children = current.children.map(
-      (child) => create(child, node.id, node.type === 'INSTANCE' ? node : owner).id
+      (child) => create(child, node.id, node.type === 'INSTANCE' ? node : container).id
     )
     node.childIds = children
     return node
@@ -303,20 +284,18 @@ export function materializeInstance(
   return { root, nodes }
 }
 
+/** Property values outer instances give a nested instance, recorded on its outermost one. */
 function recordOwnerAssignments(
-  owner: SceneNode | undefined,
+  graph: SceneGraph,
   node: SceneNode,
   { ownerAssignedProperties = [] }: InstanceOccurrence
 ): void {
-  if (!owner) {
-    return
-  }
+  if (!isInstanceLayerId(node.id)) return
   for (const propertyId of ownerAssignedProperties) {
     if (Object.hasOwn(node.componentPropertyAssignments, propertyId)) {
-      setInstanceOverride(
-        owner.instanceOverrides,
-        owner.id,
-        node.id,
+      setLayerOverride(
+        graph,
+        node,
         assignmentOverrideField(propertyId),
         node.componentPropertyAssignments[propertyId]
       )
@@ -339,7 +318,7 @@ function claimApplies(field: OverrideField, value: unknown, target: SceneNode): 
  * part of the claim too; otherwise a later component sync restores the component's binding.
  */
 function recordPaintBindingClaims(
-  owner: SceneNode,
+  graph: SceneGraph,
   target: SceneNode,
   scene: keyof SceneNode,
   paints: unknown
@@ -350,30 +329,24 @@ function recordPaintBindingClaims(
     const alias = (paint as Paint).colorVar?.value?.alias
     if (!alias) continue
     const field = bindingOverrideField(`${scene}/${index}/color`)
-    setInstanceOverride(
-      owner.instanceOverrides,
-      owner.id,
-      target.id,
-      field,
-      target.boundVariables[`${scene}/${index}/color`] ?? null
-    )
+    setLayerOverride(graph, target, field, target.boundVariables[`${scene}/${index}/color`] ?? null)
     declared = true
   }
-  if (declared) setInstanceOverride(owner.instanceOverrides, owner.id, target.id, 'boundVariables')
+  if (declared) setLayerOverride(graph, target, 'boundVariables')
 }
 
-function recordVariableModeClaims(owner: SceneNode, target: SceneNode, claim: NodeChange): void {
+function recordVariableModeClaims(graph: SceneGraph, target: SceneNode, claim: NodeChange): void {
   if (!claim.variableModeBySetMap) {
     return
   }
   for (const collection of variableModeLayer(claim).keys()) {
     const field = variableModeOverrideField(collection)
-    setInstanceOverride(owner.instanceOverrides, owner.id, target.id, field)
+    setLayerOverride(graph, target, field)
   }
 }
 
 /** A claimed effect carries its properties' aliases, so its bindings are part of the claim too. */
-function recordEffectBindingClaims(owner: SceneNode, target: SceneNode, effects: unknown): void {
+function recordEffectBindingClaims(graph: SceneGraph, target: SceneNode, effects: unknown): void {
   if (!Array.isArray(effects)) return
   let declared = false
   const indexes = modeledEffectIndexes(effects as KiwiEffect[])
@@ -385,17 +358,16 @@ function recordEffectBindingClaims(owner: SceneNode, target: SceneNode, effects:
         continue
       }
       const path = effectBindingField(index, property)
-      setInstanceOverride(
-        owner.instanceOverrides,
-        owner.id,
-        target.id,
+      setLayerOverride(
+        graph,
+        target,
         bindingOverrideField(path),
         target.boundVariables[path] ?? null
       )
       declared = true
     }
   }
-  if (declared) setInstanceOverride(owner.instanceOverrides, owner.id, target.id, 'boundVariables')
+  if (declared) setLayerOverride(graph, target, 'boundVariables')
 }
 
 function recordPropertyClaims(
@@ -403,7 +375,9 @@ function recordPropertyClaims(
   nodes: ReadonlyMap<InstanceOccurrence, SceneNode>
 ): void {
   for (const [ownerOccurrence, owner] of nodes) {
-    if (owner.type !== 'INSTANCE') continue
+    // A copy of a nested instance carries the claims of the component that holds it, which its
+    // copies show already; only an instance of its own declares overrides.
+    if (owner.type !== 'INSTANCE' || isInstanceLayerId(owner.id)) continue
     for (const claim of ownerOccurrence.propertyClaims) {
       const targetOccurrence = resolveOccurrencePath(ownerOccurrence, claim.path)
       const target = nodes.get(targetOccurrence)
@@ -412,22 +386,14 @@ function recordPropertyClaims(
         if (!(raw in claim.properties)) continue
         const field = OVERRIDE_FIELDS[raw]
         if (!claimApplies(field, claim.properties[raw], target)) continue
-        for (const scene of field.scene) {
-          const value = target[scene]
-          setInstanceOverride(
-            owner.instanceOverrides,
-            owner.id,
-            target.id,
-            scene,
-            structuredClone(value)
-          )
-        }
+        for (const scene of field.scene)
+          setLayerOverride(graph, target, scene, structuredClone(target[scene]))
         if (field.kind === 'paint')
-          recordPaintBindingClaims(owner, target, field.scene[0], claim.properties[raw])
-        if (raw === 'effects') recordEffectBindingClaims(owner, target, claim.properties[raw])
+          recordPaintBindingClaims(graph, target, field.scene[0], claim.properties[raw])
+        if (raw === 'effects') recordEffectBindingClaims(graph, target, claim.properties[raw])
       }
-      recordVariableBindingClaims(graph, owner, target, claim.properties)
-      recordVariableModeClaims(owner, target, claim.properties)
+      recordVariableBindingClaims(graph, target, claim.properties)
+      recordVariableModeClaims(graph, target, claim.properties)
     }
   }
 }
