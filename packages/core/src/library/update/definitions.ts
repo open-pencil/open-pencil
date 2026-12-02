@@ -2,7 +2,11 @@ import { countBy, groupBy } from 'es-toolkit/array'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
+import {
+  findInstanceAncestor,
+  instanceLayerId,
+  parseInstanceLayerId
+} from '@open-pencil/scene-graph/instances'
 import { instanceSwapPropertyIds, resolvedReferences } from '@open-pencil/scene-graph/transfer'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -37,6 +41,8 @@ interface DefinitionPair {
   target: SceneNode
   /** The document's layers of the tree, by the revision layer each one draws. */
   tree: Map<string, string>
+  /** Whether the update copied the layer in from the revision. */
+  copied?: true
 }
 
 function definitionRoots(graph: SceneGraph, libraryId: string): SceneNode[] {
@@ -96,7 +102,7 @@ function copyTree(
     const target = graph.getNode(targetId)
     if (!source || !target) continue
     tree.set(id, targetId)
-    pairs.push({ source, target, tree })
+    pairs.push({ source, target, tree, copied: true })
   }
 }
 
@@ -210,6 +216,32 @@ function pairDefinitions(
 }
 
 /**
+ * Copies brought in are named after the revision's layers. The instances they sit in now draw the
+ * document's components, whose layers their ids name instead, as their overrides' paths do, so
+ * the sync keeps them, and what they show, rather than making new ones. `copyOf` finds the
+ * document's copy of a revision layer inside a component, as those paths were resolved.
+ */
+function renameCopiedLayers(
+  graph: SceneGraph,
+  pairs: readonly DefinitionPair[],
+  copyOf: (sourceId: string, previous: string | null, scope: string | null) => string
+): void {
+  const renames = new Map<string, string>()
+  for (const { target, tree, copied } of pairs) {
+    const address = copied && parseInstanceLayerId(target.id)
+    const owner = address && graph.getNode(address.owner)
+    if (!address || !owner) continue
+    const component = owner.componentId
+    const id = instanceLayerId(
+      owner.id,
+      address.path.map((segment) => tree.get(segment) ?? copyOf(segment, null, component))
+    )
+    if (id !== target.id) renames.set(target.id, id)
+  }
+  graph.renameNodes(renames)
+}
+
+/**
  * Brings a document's definitions of a library to a revision in place: each takes the revision's
  * layers and fields but keeps its layers' IDs, so its instances, the copies of those inside other
  * components, and all their overrides keep pointing at it. Its instances then sync in the order
@@ -313,6 +345,7 @@ export function updateLibraryDefinitions(
       if (child) graph.insertChildAt(child, target.id, index)
     })
   }
+  renameCopiedLayers(graph, pairs, copyOf)
 
   applyLibraryResources(
     graph,
