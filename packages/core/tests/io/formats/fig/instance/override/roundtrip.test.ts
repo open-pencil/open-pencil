@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { instanceLayerId } from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 describe('instance descendant fill override round trip', () => {
@@ -22,7 +23,7 @@ describe('instance descendant fill override round trip', () => {
     const instance = graph.createInstance(icon.id, page.id)
     if (!instance) throw new Error('failed to create instance')
     const instancePath = graph.getChildren(instance.id)[0]
-    expect(instancePath.componentId).toBe(path.id)
+    expect(instancePath.id).toBe(instanceLayerId(instance.id, [path.id]))
 
     graph.updateNode(instancePath.id, {
       fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }]
@@ -91,10 +92,7 @@ describe('instance descendant fill override round trip', () => {
     expect(synced?.boundVariables['fills/0/color']).toBeUndefined()
     // Resetting the overrides brings back the binding the card gives its button.
     reloaded.updateNode(reloadedUse.id, {
-      instanceOverrides: { self: new Map(), descendants: new Map() }
-    })
-    reloaded.updateNode(reloadedCopy.id, {
-      instanceOverrides: { self: new Map(), descendants: new Map() }
+      instanceOverrides: { self: new Map(), layers: new Map() }
     })
     reloaded.syncInstance(reloadedUse.id)
     const reset = reloaded.getNode(reloadedCopy.id)?.boundVariables['fills/0/color']
