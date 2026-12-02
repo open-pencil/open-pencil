@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
 
+import type { Vector } from '@open-pencil/scene-graph/primitives'
+
 /** A FigJam board in the open document: its kind, its page, and the view it shows. */
 export function boardDriver(page: () => Page) {
   return {
@@ -31,6 +33,61 @@ export function boardDriver(page: () => Page) {
         store.state.panY = 0
         store.requestRender()
       }, zoom)
+    },
+
+    /** Setup: a checklist text at canvas `x`,`y`, its boxes hung outside it when `hanging`. */
+    async addChecklist(x: number, y: number, hanging: boolean): Promise<string> {
+      return page().evaluate(
+        ({ x, y, hanging }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          const text = store.graph.createNode('TEXT', store.state.currentPageId, {
+            x,
+            y,
+            width: 200,
+            height: 48,
+            fontSize: 16,
+            text: 'Pay\nShip',
+            hangingList: hanging,
+            textParagraphs: [
+              { listType: 'CHECKLIST', indentation: 1 },
+              { listType: 'CHECKLIST', indentation: 1 }
+            ]
+          })
+          store.requestRender()
+          return text.id
+        },
+        { x, y, hanging }
+      )
+    },
+
+    /** Probe: where the page's origin stands in the canvas, as the view pans it. */
+    async pan(): Promise<Vector> {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        return { x: store.state.panX, y: store.state.panY }
+      })
+    },
+
+    /** Probe: whether each item of a checklist text is ticked. */
+    async ticks(id: string): Promise<boolean[]> {
+      return page().evaluate((id) => {
+        const node = window.openPencil?.getStore?.().graph.getNode(id)
+        if (!node) throw new Error(`Missing text ${id}`)
+        return node.textParagraphs.map((paragraph) => paragraph.checked === true)
+      }, id)
+    },
+
+    /** Probe: the words of the text being typed into, and each paragraph's list style. */
+    async editedText() {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        const id = store?.state.editingTextId
+        const node = id ? store.graph.getNode(id) : undefined
+        if (!node) throw new Error('No text is being edited')
+        return { text: node.text, paragraphs: node.textParagraphs }
+      })
     },
 
     /** Adds a rectangle, which a board keeps though its tools draw none. */

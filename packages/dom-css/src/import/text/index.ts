@@ -23,6 +23,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { colorToFillFromCSS, mergedStyle, pickStyle } from '../css-values'
 import { elementDisplay } from '../flow'
+import { isWhitespace, listItemParagraph } from './elements'
 
 /** The character styles a text layer and its runs take from CSS. */
 export type CSSCharacterStyle = Pick<
@@ -240,10 +241,6 @@ export function isInlineContent(
   )
 }
 
-function isWhitespace(node: DesignNode): boolean {
-  return node.type === 'text' && node.text.trim() === ''
-}
-
 function isList(
   element: DesignElement,
   isListPlain: (element: DesignElement) => boolean,
@@ -262,8 +259,11 @@ function isList(
    */
   function isListItem(item: DesignElement): boolean {
     if (elementDisplay(item, mergedStyle(item)) !== 'list-item') return false
+    // A task item's checkbox is the box a checklist draws.
+    const { box } = listItemParagraph(item, { listType: 'UNORDERED', indentation: 1 })
     return item.children.every(
       (child) =>
+        child === box ||
         child.type === 'text' ||
         child.tagName.toLowerCase() === 'br' ||
         isList(child, isPlain, isPlain) ||
@@ -449,13 +449,15 @@ function addList(
   for (const item of list.children) {
     if (item.type !== 'element') continue
     const itemStyle = characterDeclarations(item, listStyle)
+    const { box, paragraph } = listItemParagraph(item, { listType, indentation: level })
     const inline = item.children.filter(
-      (child) => child.type === 'text' || !LIST_TAGS.has(child.tagName.toLowerCase())
+      (child) =>
+        child !== box && (child.type === 'text' || !LIST_TAGS.has(child.tagName.toLowerCase()))
     )
     collector.pending = Math.max(collector.pending, margin(item, 'top'))
     // An item holding only a nested list, as a skipped level is written, is no paragraph.
-    if (inline.some((child) => !isWhitespace(child))) {
-      addParagraph(collector, inline, itemStyle, { listType, indentation: level }, 0)
+    if (box || inline.some((child) => !isWhitespace(child))) {
+      addParagraph(collector, inline, itemStyle, paragraph, 0)
     }
     for (const child of item.children) {
       if (child.type === 'element' && LIST_TAGS.has(child.tagName.toLowerCase())) {

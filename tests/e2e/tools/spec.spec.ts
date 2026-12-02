@@ -337,3 +337,44 @@ test('Enter in a to-do list starts another to-do', async () => {
     .poll(async () => (await lastSpec()).markdown)
     .toBe('# Tasks\n\n- [ ] Pay\n- [ ] Ship\n')
 })
+
+test('a click on a to-do box ticks it, and its Markdown follows', async () => {
+  await spec.add('# Tasks\n\n- [ ] Pay\n- [ ] Ship\n', 0, 0)
+  const placed = await lastSpec()
+  // The first item's box, half an indent in from the block's left, on its first line.
+  const at = await spec.blockPoint(placed.id, 1, 12)
+  const box = spec.point(at.x, at.y)
+  await editor.canvas.click(box.x, box.y)
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Tasks\n\n- [x] Pay\n- [ ] Ship\n')
+  await editor.canvas.click(box.x, box.y)
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Tasks\n\n- [ ] Pay\n- [ ] Ship\n')
+})
+
+test('quick clicks on a to-do box tick it each time and start no typing', async () => {
+  await spec.add('# Tasks\n\n- [ ] Pay\n', 0, 0)
+  const placed = await lastSpec()
+  const at = await spec.blockPoint(placed.id, 1, 12)
+  const box = spec.point(at.x, at.y)
+  await editor.canvas.dblclick(box.x, box.y)
+  await editor.canvas.waitForRender()
+  expect((await spec.focus()).editing).toBeNull()
+  await expect.poll(async () => (await lastSpec()).markdown).toBe('# Tasks\n\n- [ ] Pay\n')
+  for (let click = 0; click < 3; click++) await editor.canvas.click(box.x, box.y)
+  await editor.canvas.waitForRender()
+  expect((await spec.focus()).editing).toBeNull()
+  await expect.poll(async () => (await lastSpec()).markdown).toBe('# Tasks\n\n- [x] Pay\n')
+
+  // While its words are typed into, quick clicks on the box tick it too and select no word.
+  await doubleClick(at.x + 40, at.y)
+  const editing = (await spec.focus()).editing
+  expect(editing).not.toBeNull()
+  await editor.canvas.dblclick(box.x, box.y)
+  await editor.canvas.waitForRender()
+  expect((await spec.focus()).editing).toBe(editing)
+  await expect.poll(async () => (await lastSpec()).markdown).toBe('# Tasks\n\n- [x] Pay\n')
+  await editor.page.keyboard.press('Escape')
+})

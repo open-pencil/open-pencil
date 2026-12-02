@@ -47,7 +47,7 @@ Poniżej **Wielkość liter** wyświetla tekst wielkimi lub małymi literami bez
 
 ## Tworzenie listy
 
-W **Listy i akapity** wybierz listę punktowaną lub numerowaną dla zaznaczonych wierszy. Pola poniżej ustawiają odstęp między elementami listy, odstęp między akapitami i wcięcie pierwszego wiersza akapitu. **Wiszące listy** umieszczają punktory i numery poza krawędzią tekstu, dzięki czemu wiersze tekstu pozostają wyrównane.
+W **Listy i akapity** wybierz listę punktowaną, numerowaną lub kontrolną dla zaznaczonych wierszy. Kliknij pole elementu listy kontrolnej, aby go zaznaczyć, i jeszcze raz, aby odznaczyć. Na tablicy wpisz `- `, `1. ` lub `[ ] ` na początku wiersza, aby zacząć listę punktowaną, numerowaną lub kontrolną (`[x] ` zaczyna zaznaczony element); pasek nad tekstem tablicy ma też przyciski punktorów i list kontrolnych. Pola poniżej ustawiają odstęp między elementami listy, odstęp między akapitami i wcięcie pierwszego wiersza akapitu. **Wiszące listy** umieszczają punktory i numery poza krawędzią tekstu, dzięki czemu wiersze tekstu pozostają wyrównane.
 
 ## Ustawianie rozmiaru pola tekstowego
 
