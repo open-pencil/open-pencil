@@ -265,6 +265,10 @@ describe('using a library style or variable on its own', () => {
       styles: ['S:outline,'],
       variables: [red.id]
     })
+    const card = consumer.createNode('RECTANGLE', consumer.getPages()[0].id, {
+      fills: [solid()],
+      fillStyleId: 'S:outline,'
+    })
     graph.variables.set(red.id, { ...red, valuesByMode: { [primitives.defaultModeId]: BLUE } })
     const outline = [...graph.getAllNodes()].find((node) => node.name === 'Outline')
     graph.updateNode(expectDefined(outline).id, { fills: [{ ...solid(), color: BLUE }] })
@@ -275,6 +279,7 @@ describe('using a library style or variable on its own', () => {
     expect(consumer.resolveColorVariable(expectDefined(variables.get(red.id)))).toEqual(BLUE)
     const style = expectDefined(getSharedStyles(consumer, 'fill')[0])
     expect(consumer.getNode(style.nodeId)?.fills[0]?.color).toEqual(BLUE)
+    expect(consumer.getNode(card.id)?.fills[0]?.color).toEqual(BLUE)
     expect(consumer.enabledLibraries.get('ds')?.revisionId).toBe(next.manifest.revisionId)
   })
 })

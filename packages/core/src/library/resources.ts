@@ -29,6 +29,8 @@ import {
 } from '@open-pencil/scene-graph/transfer'
 import { mapVariableValueReferences } from '@open-pencil/scene-graph/variables'
 
+import { applyLayerChanges } from '#core/figma-api/accessors/utils'
+import { restyleUsers } from '#core/figma-api/styles/apply'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
 import type { ComponentLibraryRevision } from './types'
@@ -149,6 +151,10 @@ function importStyle(
   if (existing) {
     const { source: _source, ...fields } = cloneNodeProps(style, null)
     graph.updateNode(existing.id, { ...fields, locked: true, librarySource })
+    // Layers hold a style's values themselves, so they take its new ones as an edit would give.
+    restyleUsers(graph, existing, (node, changes, inInstance) =>
+      applyLayerChanges(graph, node.id, changes, {}, !inInstance)
+    )
     return existing
   }
   const taken = !!style.source.id && sharedStyleLayers(graph).has(style.source.id)
