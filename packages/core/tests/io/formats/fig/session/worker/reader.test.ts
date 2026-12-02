@@ -83,7 +83,9 @@ test.each(['first-page', 'none'] as const)(
         modeIds: dark ? [dark.modeId] : []
       })
       const modePages = await next('mode-pages-result')
-      if (modePages.type !== 'mode-pages-result') throw new Error('Missing mode pages response')
+      if (modePages.type !== 'mode-pages-result') {
+        throw new Error('Missing mode pages response')
+      }
       expect(modePages.pageIds).toHaveLength(1)
       channel.port1.postMessage({
         type: 'populate',
