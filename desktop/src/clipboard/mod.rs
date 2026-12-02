@@ -15,9 +15,11 @@ const SKETCH_LAYERS: &str = "com.bohemiancoding.sketch.v3";
 
 /// The largest Sketch copy Paste reads, 256 MiB; a bigger one is refused rather than sent to the
 /// page whole.
+#[cfg(target_os = "macos")]
 const MAX_SKETCH_BYTES: usize = 268_435_456;
 
 /// An error when a copy of `size` bytes is larger than `limit`.
+#[cfg(target_os = "macos")]
 fn within(size: usize, limit: usize) -> Result<(), String> {
     if size > limit {
         return Err(format!(
@@ -56,6 +58,7 @@ pub fn sketch_clipboard_layers<R: Runtime>(
 }
 
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 mod tests {
     use super::*;
 
