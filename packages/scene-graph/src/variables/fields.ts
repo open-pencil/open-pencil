@@ -1,7 +1,10 @@
 import type { Effect, VariableType } from '../types'
 
-export const NUMERIC_FIELDS = new Set([
-  'opacity',
+/**
+ * Bindable numeric fields measured in pixels: they scale with their layer, and design-to-code
+ * writes them as CSS lengths.
+ */
+export const LENGTH_FIELDS: ReadonlySet<string> = new Set([
   'width',
   'height',
   'minWidth',
@@ -10,7 +13,6 @@ export const NUMERIC_FIELDS = new Set([
   'maxHeight',
   'x',
   'y',
-  'rotation',
   'cornerRadius',
   'topLeftRadius',
   'topRightRadius',
@@ -32,6 +34,13 @@ export const NUMERIC_FIELDS = new Set([
   'counterAxisSpacing',
   'gridRowGap',
   'gridColumnGap'
+])
+
+/** Every numeric field a variable binds: the lengths, plus unitless opacity and rotation. */
+export const NUMERIC_FIELDS: ReadonlySet<string> = new Set([
+  'opacity',
+  'rotation',
+  ...LENGTH_FIELDS
 ])
 
 export function isNumericVariableBindingField(field: string): boolean {
