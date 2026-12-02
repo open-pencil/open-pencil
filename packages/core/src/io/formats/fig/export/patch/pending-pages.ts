@@ -10,7 +10,7 @@ import {
   populateFigPage
 } from '#core/kiwi/fig/session/document-state'
 
-export function loadPendingPages(
+function loadPendingPages(
   graph: SceneGraph,
   pageIdsByGuid: ReadonlyMap<string, string>,
   pageGuids: readonly string[]
@@ -23,6 +23,22 @@ export function loadPendingPages(
     }
   }
   return loaded
+}
+
+/**
+ * Instances on pages not loaded yet still carry the overrides and sizes derived from their
+ * components as saved. Loading those pages lets the edits reach them, and their records follow.
+ */
+export async function loadComponentUsePages(
+  graph: SceneGraph,
+  archive: FigArchiveAccess,
+  pageIdsByGuid: ReadonlyMap<string, string>,
+  componentGuids: string[]
+): Promise<boolean> {
+  if (componentGuids.length === 0) {
+    return false
+  }
+  return loadPendingPages(graph, pageIdsByGuid, await archive.componentPages(componentGuids))
 }
 
 export async function loadRemovedModePages(
