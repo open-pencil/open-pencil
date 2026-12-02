@@ -13,7 +13,7 @@ import { styleLinks } from './assets'
 import { addSource, count, mask, placement, styled, type Build } from './fields'
 import type { FileFormat, SketchLayerOf, SketchOverride, SketchOverrideValue } from './model'
 import { solidPaint } from './style'
-import { textColor, textStyleFields } from './text'
+import { textColor, textStyleAlignment, textStyleFields } from './text'
 
 type Instance = SketchLayerOf<'symbolInstance'>
 
@@ -123,12 +123,14 @@ const applyLayerStyle: Apply = (build, target, value) => {
 
 const applyTextStyle: Apply = (build, target, value) => {
   if (typeof value !== 'string') return false
-  const attributes = build.assets.textStyles.get(value)?.value.textStyle?.encodedAttributes
-  if (!attributes) return false
+  const style = build.assets.textStyles.get(value)?.value.textStyle
+  if (!style) return false
+  const attributes = style.encodedAttributes
   const color = textColor(attributes, build.assets.variables)
   const { 'fills/0/color': _old, ...bindings } = target.boundVariables
   update(build, target, {
     ...textStyleFields(attributes, build.fonts),
+    ...textStyleAlignment(style),
     styleRuns: [],
     fills: color.fills,
     boundVariables: { ...bindings, ...color.boundVariables },

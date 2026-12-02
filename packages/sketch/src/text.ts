@@ -161,7 +161,33 @@ export function textStyleFields(
     letterSpacing: style.letterSpacing,
     lineHeight: style.lineHeight,
     textDecoration: style.textDecoration,
-    textCase: style.textCase
+    textCase: style.textCase,
+    paragraphSpacing: attributes.paragraphStyle?.paragraphSpacing ?? 0
+  }
+}
+
+function horizontalAlignment(attributes: SketchTextAttributes): SceneNode['textAlignHorizontal'] {
+  return lookup<FileFormat.TextHorizontalAlignment, SceneNode['textAlignHorizontal']>(
+    ALIGN,
+    attributes.paragraphStyle?.alignment,
+    'LEFT'
+  )
+}
+
+function verticalAlignment(
+  alignment: FileFormat.TextVerticalAlignment | undefined
+): TextAlignVertical {
+  return lookup<FileFormat.TextVerticalAlignment, TextAlignVertical>(VERTICAL, alignment, 'TOP')
+}
+
+/**
+ * How a Sketch text style aligns the text that takes it. A text style here holds no alignment, as
+ * in Figma, so a text style override sets it on the text itself.
+ */
+export function textStyleAlignment(style: FileFormat.TextStyle): Partial<SceneNode> {
+  return {
+    textAlignHorizontal: horizontalAlignment(style.encodedAttributes),
+    textAlignVertical: verticalAlignment(style.verticalAlignment)
   }
 }
 
@@ -202,19 +228,13 @@ function paragraphFields(
   layer: SketchLayerOf<'text'>,
   attributes: SketchTextAttributes
 ): Partial<SceneNode> {
-  const paragraph = attributes.paragraphStyle
   return {
-    textAlignHorizontal: lookup<
-      FileFormat.TextHorizontalAlignment,
-      SceneNode['textAlignHorizontal']
-    >(ALIGN, paragraph?.alignment, 'LEFT'),
-    textAlignVertical: lookup<FileFormat.TextVerticalAlignment, TextAlignVertical>(
-      VERTICAL,
-      layer.style?.textStyle?.verticalAlignment ?? attributes.textStyleVerticalAlignmentKey,
-      'TOP'
+    textAlignHorizontal: horizontalAlignment(attributes),
+    textAlignVertical: verticalAlignment(
+      layer.style?.textStyle?.verticalAlignment ?? attributes.textStyleVerticalAlignmentKey
     ),
     textAutoResize: autoResize(layer),
-    paragraphSpacing: paragraph?.paragraphSpacing ?? 0
+    paragraphSpacing: attributes.paragraphStyle?.paragraphSpacing ?? 0
   }
 }
 

@@ -189,6 +189,27 @@ describe('overrides', () => {
     expect(node.boundVariables['fills/0/color']).toBeUndefined()
   })
 
+  test('aligns and spaces text as the text style an override sets does', () => {
+    const centred = font('SFPro-Regular', 20, {
+      paragraphStyle: { _class: 'paragraphStyle', alignment: 2, paragraphSpacing: 8 }
+    })
+    const { graph, children } = readLayers(
+      [
+        symbolMaster('row', [label('Default')]),
+        symbolInstance('row', { label_textStyle: 'title' })
+      ],
+      { textStyles: [sharedStyle('title', 'Title', style({ textStyle: textStyle(centred, 1) }))] }
+    )
+    const node = named(graph, children[1], 'Label')
+    expect(node).toMatchObject({
+      textAlignHorizontal: 'CENTER',
+      textAlignVertical: 'CENTER',
+      paragraphSpacing: 8
+    })
+    const shared = graph.getSharedStyleNode(expectDefined(node.textStyleId), 'TEXT')
+    expect(shared?.paragraphSpacing).toBe(8)
+  })
+
   test('counts an override of a property no handler has, even one every object inherits', () => {
     const { skipped } = readLayers([
       symbolMaster('row', [label('Default')]),

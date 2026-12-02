@@ -118,11 +118,10 @@ export const style = (fields: Partial<SketchStyle> = {}): SketchStyle => ({
 })
 
 /** A shared text style's attributes, as a layer style's `textStyle` holds them. */
-export const textStyle = (encodedAttributes: SketchTextAttributes): FileFormat.TextStyle => ({
-  _class: 'textStyle',
-  verticalAlignment: 0,
-  encodedAttributes
-})
+export const textStyle = (
+  encodedAttributes: SketchTextAttributes,
+  verticalAlignment: FileFormat.TextVerticalAlignment = 0
+): FileFormat.TextStyle => ({ _class: 'textStyle', verticalAlignment, encodedAttributes })
 
 /** The fields every layer has. */
 function common(name: string) {
