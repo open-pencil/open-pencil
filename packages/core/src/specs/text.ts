@@ -163,6 +163,16 @@ function taskBox(words: string): string | null {
   return [TASK_DONE, TASK_OPEN].find((box) => words.startsWith(box)) ?? null
 }
 
+/**
+ * What a line broken at `caret` starts with: an open box after a to-do item's words, so the new
+ * item is a to-do too, as in a document; nothing anywhere else, the box itself included.
+ */
+export function taskBoxAfterBreak(text: string, caret: number): string {
+  const start = text.lastIndexOf('\n', caret - 1) + 1
+  const box = taskBox(text.slice(start))
+  return box && caret > start + box.length ? `${TASK_OPEN} ` : ''
+}
+
 /** Comark's task list classes, which its writer reads a checkbox item by. */
 /** The class Comark gives a to-do list. */
 export const TASK_LIST_CLASS = 'contains-task-list'
