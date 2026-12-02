@@ -62,7 +62,7 @@ In the Chat settings beside the model overview, choose whether reasoning is **Co
 
 The chat works with OpenRouter, Anthropic, OpenAI, Google AI, DeepSeek, Z.ai, MiniMax, your ChatGPT plan, any OpenAI- or Anthropic-compatible server, and your [OpenPencil Cloud](/cloud/ai) account. [Models and Providers](./models-and-providers) lists each provider's models and how to connect it, what works in the browser, and how to choose a model.
 
-**ChatGPT** uses your ChatGPT plan instead of an API key, through the same backend and sign-in as OpenAI's Codex CLI. Signing in opens the browser and returns to the desktop app on `localhost:1455`, the only address OpenAI accepts for it, so close a running `codex login` first. The sign-in is stored like a key and refreshes itself; the model list comes from your account. The browser app does not offer it.
+**ChatGPT** uses your ChatGPT plan instead of an API key, through the same backend and sign-in as OpenAI's Codex CLI. Signing in opens the browser and returns to the desktop app on `localhost:1455`, the only address OpenAI accepts for it, so close a running `codex login` first. The sign-in is stored like a key and refreshes itself; the model list comes from your account. The browser app does not offer it. With a paid plan, the chat also generates images: ask for one and it is placed in the document, filling the layer you named or a new rectangle, on your plan's quota.
 
 ## External MCP connections
 

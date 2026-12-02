@@ -27,6 +27,8 @@ Messages can name layers, pages, and skills with links such as `[Hero](openpenci
 
 `search_stock_photos` can populate leaf image placeholders with Pexels images. Batch requests when possible. Use descriptive English queries and the appropriate landscape, portrait, or square orientation. Do not apply an image fill to text, open lines, or a container whose children must remain visible.
 
+`generate_image` makes an image with the person's ChatGPT plan and places it: it fills the layer `id` names, or creates a rectangle at `parent_id`/`x`/`y`, and up to five layers in `reference_ids` steer the result. Use it for imagery the document lacks — an illustration, a photo-like scene, a variant of an existing layer — and only when the person asks for an image: each picture takes 12–60 seconds and uses their plan's quota. Icons come from the icon tools; UI chrome is drawn, not generated.
+
 If the provider is unavailable or authentication fails, tell the user how to configure it in settings. Preserve placeholders rather than silently substituting unrelated generated artwork. Do not request credentials in chat or expose saved secrets.
 
 # Design judgment
