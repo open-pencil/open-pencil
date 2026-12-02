@@ -253,6 +253,7 @@ test('Tauri paste builds layers copied in Sketch, with the symbols they use', as
       strToU8(
         JSON.stringify({
           modelVersion: 182,
+          absolutePosition: { _class: 'NSValue', type: 'point', value: '{300, 200}' },
           layers: [
             rectangle({ name: 'Card', frame: frame(0, 0, 120, 80) }),
             symbolInstance('badge', {}, { name: 'Badge', frame: frame(140, 0, 100, 100) })
@@ -262,6 +263,11 @@ test('Tauri paste builds layers copied in Sketch, with the symbols they use', as
       )
     )
   )
+
+  // ⌘V keeps where the layers were copied, wherever the pointer is.
+  const box = await canvas.canvas.boundingBox()
+  if (!box) throw new Error('Canvas has no bounding box')
+  await page.mouse.move(box.x + 40, box.y + 40)
 
   // Sketch puts a picture of the layers beside them, which is all the webview's event holds.
   await page.evaluate(
@@ -283,6 +289,15 @@ test('Tauri paste builds layers copied in Sketch, with the symbols they use', as
       { name: 'Card', type: 'RECTANGLE' },
       { name: 'Badge', type: 'INSTANCE' }
     ])
+  const card = await page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const node = store.graph
+      .getChildren(store.state.currentPageId)
+      .find((child) => child.name === 'Card')
+    return node && { x: node.x, y: node.y }
+  })
+  expect(card).toEqual({ x: 300, y: 200 })
   canvas.assertNoErrors()
 })
 

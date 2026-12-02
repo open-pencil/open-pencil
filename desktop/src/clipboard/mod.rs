@@ -17,13 +17,26 @@ const SKETCH_LAYERS: &str = "com.bohemiancoding.sketch.v3";
 /// page whole.
 const MAX_SKETCH_BYTES: usize = 268_435_456;
 
-/// `bytes` when no larger than `limit`, else an error that says so.
-fn within(bytes: Vec<u8>, limit: usize) -> Result<Vec<u8>, String> {
-    if bytes.len() > limit {
+/// An error when a copy of `size` bytes is larger than `limit`.
+fn within(size: usize, limit: usize) -> Result<(), String> {
+    if size > limit {
         return Err(format!(
             "The layers copied in Sketch are larger than {limit} bytes."
         ));
     }
+    Ok(())
+}
+
+/// The layers copied in Sketch, refused by their size before they are copied out of the
+/// pasteboard, and again once read, as the pasteboard may have changed in between.
+#[cfg(target_os = "macos")]
+fn sketch_layers(limit: usize) -> Result<Vec<u8>, String> {
+    let Some(size) = pasteboard::size(SKETCH_LAYERS) else {
+        return Ok(Vec::new());
+    };
+    within(size, limit)?;
+    let bytes = pasteboard::data(SKETCH_LAYERS).unwrap_or_default();
+    within(bytes.len(), limit)?;
     Ok(bytes)
 }
 
@@ -36,10 +49,10 @@ pub fn sketch_clipboard_layers<R: Runtime>(
 ) -> Result<tauri::ipc::Response, String> {
     from_editor(webview.label())?;
     #[cfg(target_os = "macos")]
-    let copied = pasteboard::data(SKETCH_LAYERS).unwrap_or_default();
+    let copied = sketch_layers(MAX_SKETCH_BYTES)?;
     #[cfg(not(target_os = "macos"))]
     let copied = Vec::new();
-    within(copied, MAX_SKETCH_BYTES).map(tauri::ipc::Response::new)
+    Ok(tauri::ipc::Response::new(copied))
 }
 
 #[cfg(test)]
@@ -48,7 +61,7 @@ mod tests {
 
     #[test]
     fn passes_a_copy_within_the_limit_and_refuses_a_larger_one() {
-        assert_eq!(within(vec![1, 2, 3], 3), Ok(vec![1, 2, 3]));
-        assert!(within(vec![1, 2, 3, 4], 3).is_err());
+        assert_eq!(within(3, 3), Ok(()));
+        assert!(within(4, 3).is_err());
     }
 }

@@ -87,8 +87,9 @@ export function bindEditorClipboard(store: EditorStore) {
       return
     }
     // Layers copied in Sketch come with images of them, which the event holds, and the layers in
-    // a type only the app reads, so the app looks for them first.
-    void pasteSketchLayers(store, pasted.cursorPos).then((done) => {
+    // a type only the app reads, so the app looks for them first. Like our own layers, they keep
+    // the position they were copied at.
+    void pasteSketchLayers(store).then((done) => {
       if (!done) pasteEventData(store, pasted)
       return undefined
     })

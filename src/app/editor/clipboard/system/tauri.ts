@@ -48,18 +48,20 @@ async function copySelection(store: EditorStore, options?: CopyOptions): Promise
 /**
  * Pastes the layers copied in Sketch, which it puts on the clipboard in its own type with images
  * of them; false when it holds none or they cannot be read, so the images or text paste instead.
+ * Once the layers are in, the paste is done, even when the fonts they use fail to load.
  */
 export async function pasteSketchLayers(store: EditorStore, cursorPos?: Vector): Promise<boolean> {
-  try {
-    const copied = await readTauriSketchClipboard()
-    const snapshot = copied ? await store.prepareSketchClipboard(copied) : null
-    if (!snapshot) return false
-    await store.pasteSnapshot(snapshot, cursorPos)
-    return true
-  } catch (error) {
+  const snapshot = await readTauriSketchClipboard()
+    .then((copied) => (copied ? store.prepareSketchClipboard(copied) : null))
+    .catch((error: unknown) => {
+      console.warn('Sketch clipboard read failed', error)
+      return null
+    })
+  if (!snapshot) return false
+  await store.pasteSnapshot(snapshot, cursorPos).catch((error: unknown) => {
     console.warn('Sketch clipboard paste failed', error)
-    return false
-  }
+  })
+  return true
 }
 
 async function pasteSelection(store: EditorStore, cursorPos?: Vector): Promise<PasteResult> {
