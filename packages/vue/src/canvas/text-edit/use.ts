@@ -3,11 +3,14 @@ import { shallowRef, type Ref } from 'vue'
 
 import type { Editor } from '@open-pencil/core'
 
+import { useMessages } from '#vue/i18n'
+
 import { createTextClipboardActions } from './clipboard'
 import { createCaretBlink, createTextCompositionHandlers, createTextEditActions } from './editing'
 import { createTextFormattingActions } from './formatting'
 import { createTextKeyDownHandler } from './keyboard'
 import { createTextListActions } from './paragraphs'
+import { createSpecInsertKeys } from './spec-insert'
 import { focusTextAreaOnCanvasPointerDown, useTextEditingSession } from './textarea'
 
 /**
@@ -30,6 +33,7 @@ export function useTextEdit(
   }
 ) {
   const textareaRef = shallowRef<HTMLTextAreaElement | null>(null)
+  const panels = useMessages('panels')
   const { resetBlink, stopBlink } = createCaretBlink(store)
   const {
     getEditingNode,
@@ -64,6 +68,8 @@ export function useTextEdit(
       insertText(text, node)
       if (text === ' ') void store.applySpecShorthand()
       else if (MARK_DELIMITERS.has(text)) void store.applySpecInlineMark()
+      // A `/` starting a word opens the menu of blocks to insert.
+      else if (text === '/') store.openSpecInsertMenu()
     },
     replaceComposedText,
     restoreComposition,
@@ -87,7 +93,8 @@ export function useTextEdit(
     toggleUnderline,
     toggleListType,
     changeIndentation,
-    addLink: options?.addLink
+    addLink: options?.addLink,
+    specInsertTakes: createSpecInsertKeys(store, () => panels.value)
   })
 
   useEventListener(textareaRef, 'input', onInput)

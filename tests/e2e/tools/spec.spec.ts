@@ -239,3 +239,98 @@ test('the Design panel formats the block being typed into with Markdown’s mark
     .poll(async () => (await lastSpec()).markdown)
     .toBe('# Title\n\n## Pay the **total** now\n')
 })
+
+/** Types into the end of block `index` of the last spec, after a click and a double-click. */
+async function typeAtEnd(index: number) {
+  const placed = await lastSpec()
+  const start = await spec.blockPoint(placed.id, index)
+  const point = spec.point(start.x, start.y)
+  await editor.canvas.click(point.x, point.y)
+  await doubleClick(start.x, start.y)
+  await editor.page.keyboard.press('End')
+}
+
+test('/ opens a menu of blocks that typing filters, the keys or a click picking one', async () => {
+  await spec.add('# Title\n\nFirst\n', 0, 0)
+  await typeAtEnd(1)
+  const keyboard = editor.page.keyboard
+  await keyboard.press('Enter')
+  await keyboard.type('/')
+  const menu = editor.page.getByTestId('spec-insert-menu')
+  await expect(menu.getByRole('option')).toHaveCount(10)
+
+  await keyboard.type('hea')
+  await expect(menu.getByRole('option')).toHaveText(['Heading 1', 'Heading 2', 'Heading 3'])
+  await keyboard.press('ArrowDown')
+  await keyboard.press('Enter')
+  await expect(menu).toBeHidden()
+  await keyboard.type('Sub')
+  await expect.poll(async () => (await lastSpec()).markdown).toBe('# Title\n\nFirst\n\n## Sub\n')
+
+  await keyboard.press('Enter')
+  await keyboard.type('/')
+  await menu.getByRole('option', { name: 'Divider' }).click()
+  await keyboard.type('After')
+  await keyboard.press('Escape')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Title\n\nFirst\n\n## Sub\n\n---\n\nAfter\n')
+})
+
+test("/ offers the document's components, inserting an instance block", async () => {
+  await editor.page.evaluate(() => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    store.graph.createNode('COMPONENT', store.state.currentPageId, {
+      name: 'Badge',
+      x: 900,
+      y: 0,
+      width: 60,
+      height: 24
+    })
+  })
+  await spec.add('# Title\n\nFirst\n', 0, 0)
+  await typeAtEnd(1)
+  const keyboard = editor.page.keyboard
+  await keyboard.press('Enter')
+  await keyboard.type('/bad')
+  const menu = editor.page.getByTestId('spec-insert-menu')
+  await expect(menu.getByRole('option')).toHaveText(['Badge'])
+  await keyboard.press('Enter')
+  await keyboard.press('Escape')
+  await expect
+    .poll(async () => (await lastSpec()).blocks.map((block) => block.kind))
+    .toEqual(['heading', 'paragraph', 'instance', 'paragraph'])
+  expect((await lastSpec()).markdown).toContain('::instance{component="Badge"}')
+})
+
+test('Escape closes the / menu and typing goes on in the block', async () => {
+  await spec.add('# Title\n\nPay\n', 0, 0)
+  await typeAtEnd(1)
+  const keyboard = editor.page.keyboard
+  await keyboard.type(' a/b')
+  await expect(editor.page.getByTestId('spec-insert-menu')).toBeHidden()
+  await keyboard.type(' /')
+  await expect(editor.page.getByTestId('spec-insert-menu')).toBeVisible()
+  await keyboard.press('Escape')
+  await expect(editor.page.getByTestId('spec-insert-menu')).toBeHidden()
+  await keyboard.type('x')
+  await keyboard.press('Escape')
+  await expect.poll(async () => (await lastSpec()).markdown).toBe('# Title\n\nPay a/b /x\n')
+})
+
+test('Tab nests a spec list item and Shift+Tab takes it back out', async () => {
+  await spec.add('# List\n\n- one\n', 0, 0)
+  await typeAtEnd(1)
+  const keyboard = editor.page.keyboard
+  await keyboard.press('Enter')
+  await keyboard.press('Tab')
+  await keyboard.type('two')
+  await keyboard.press('Enter')
+  await keyboard.press('Shift+Tab')
+  await keyboard.type('three')
+  await keyboard.press('Escape')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# List\n\n- one\n  - two\n- three\n')
+})

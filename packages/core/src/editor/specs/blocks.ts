@@ -7,6 +7,7 @@ import { recordEdit, recordEditAsync } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 import { replaceSpecBlocks, specBlockOf, specBlockState } from '#core/specs'
 import {
+  insertSpecBlock,
   isEmptyLine,
   joinSpecBlock,
   lastLineStart,
@@ -17,7 +18,8 @@ import {
   typedMark,
   type ProseBlock,
   type SpecBlockType,
-  type SpecBlockEdit
+  type SpecBlockEdit,
+  type SpecInsertion
 } from '#core/specs/edit'
 import type { TextEditor } from '#core/text/editor'
 
@@ -271,7 +273,64 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     return true
   }
 
+  /**
+   * After a typed `/`: opens the menu of blocks to insert, when the `/` starts a word of a prose
+   * block, as Figma's does.
+   */
+  function openSpecInsertMenu(): boolean {
+    const edited = editedBlock()
+    if (!edited) return false
+    const { prose, caret, textId } = edited
+    const typed = prose.text.text
+    if (typed[caret - 1] !== '/' || /\S/.test(typed[caret - 2] ?? ' ')) return false
+    ctx.state.specInsertMenu = { textId, slash: caret - 1, highlighted: 0 }
+    return true
+  }
+
+  /**
+   * What is typed after the open menu's `/`, which picks its options; null once the menu is
+   * closed, or the caret, a selection, or the text has left it.
+   */
+  function specInsertQuery(): string | null {
+    void ctx.state.textSelectionVersion
+    const menu = ctx.state.specInsertMenu
+    const edited = editedBlock()
+    if (!menu || edited?.textId !== menu.textId) return null
+    const typed = edited.prose.text.text
+    if (typed[menu.slash] !== '/' || edited.caret <= menu.slash) return null
+    const query = typed.slice(menu.slash + 1, edited.caret)
+    return query.includes('\n') ? null : query
+  }
+
+  function closeSpecInsertMenu() {
+    ctx.state.specInsertMenu = null
+  }
+
+  /** Highlights the open menu's option at `index`, which Enter picks. */
+  function highlightSpecInsertOption(index: number) {
+    const menu = ctx.state.specInsertMenu
+    if (menu) ctx.state.specInsertMenu = { ...menu, highlighted: index }
+  }
+
+  /**
+   * Inserts the menu's pick in place of its `/` and what follows it, as one undo step after the
+   * typing before it; null when the menu has closed.
+   */
+  function insertSpecBlockAtSlash(insertion: SpecInsertion): Promise<void> | null {
+    const menu = ctx.state.specInsertMenu
+    const edited = editedBlock()
+    closeSpecInsertMenu()
+    if (!menu || !edited || edited.textId !== menu.textId) return null
+    const edit = insertSpecBlock(edited.prose, menu.slash, edited.caret, insertion)
+    return apply('Insert block', edited, edit)
+  }
+
   return {
+    openSpecInsertMenu,
+    specInsertQuery,
+    closeSpecInsertMenu,
+    highlightSpecInsertOption,
+    insertSpecBlockAtSlash,
     splitSpecBlockAtCaret,
     joinSpecBlockAtCaret,
     applySpecShorthand,

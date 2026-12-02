@@ -150,6 +150,7 @@ export {
 } from './transform'
 
 export {
+  componentOf,
   designJSXElement,
   instanceElementProps,
   sceneNodeAttributes,

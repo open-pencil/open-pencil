@@ -21,6 +21,8 @@ type TextKeyboardOptions = {
   changeIndentation: (node: SceneNode, delta: 1 | -1) => boolean
   /** Opens where a link for the selected characters is typed, on Mod+K, if the host has one. */
   addLink?: () => void
+  /** Whether a spec's open `/` menu takes the key, before the text and its blocks do. */
+  specInsertTakes: (e: KeyboardEvent) => boolean
 }
 
 /** The way each arrow key moves the caret out of a block. */
@@ -94,6 +96,12 @@ export function createTextKeyDownHandler(options: TextKeyboardOptions) {
 
     const isMeta = e.metaKey || e.ctrlKey
     let textChanged = false
+
+    if (options.specInsertTakes(e)) {
+      options.resetBlink()
+      e.preventDefault()
+      return
+    }
 
     if (e.code === 'Escape') {
       options.store.commitTextEdit()

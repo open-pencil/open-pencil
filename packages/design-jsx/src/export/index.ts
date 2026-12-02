@@ -24,6 +24,7 @@ import { specProps } from '../specs'
 import { instanceProps } from './components/instances'
 
 export { instanceElementProps } from './components/instances'
+export { componentOf } from './components/references'
 import { propertyBindingProps, withPropertyBindings } from './components/properties'
 import {
   componentReferences,
