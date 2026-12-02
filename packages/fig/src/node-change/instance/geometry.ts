@@ -91,13 +91,12 @@ export function instanceExportAddress(
  * written as records of its own, so the instance claims nothing for it.
  */
 function inOwnedSlot(graph: SceneGraph, instance: SceneNode, target: SceneNode): boolean {
-  for (let id = target.parentId; id && id !== instance.id;) {
-    const ancestor = graph.getNode(id)
-    if (!ancestor) return false
-    if (ownsSlotContent(graph, ancestor)) return true
-    id = ancestor.parentId
-  }
-  return false
+  if (!target.parentId) return false
+  const found = graph.closest(
+    target.parentId,
+    (ancestor) => ancestor.id === instance.id || ownsSlotContent(graph, ancestor)
+  )
+  return !!found && found.id !== instance.id
 }
 
 /**

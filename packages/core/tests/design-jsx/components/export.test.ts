@@ -196,6 +196,28 @@ describe('component export', () => {
     expect(jsx).toContain('<Instance name="Icon" of="Star" />')
   })
 
+  test('keeps a nested instance’s rename that only matches its component’s name', async () => {
+    const graph = new SceneGraph()
+    await renderJSX(
+      graph,
+      `<Frame name="Kit">
+        <Component name="Icon" w={4} h={4} />
+        <Component name="Chip" w={20} h={8}><Instance name="Slot" of="Icon" /></Component>
+      </Frame>`
+    )
+    const [created] = await renderJSX(graph, '<Instance of="Chip" />')
+    const instance = getNodeOrThrow(graph, created.id)
+    const slot = getNodeOrThrow(graph, graph.getChildren(instance.id)[0].id)
+    graph.updateNode(slot.id, { name: 'Icon' })
+    const owner = setLayerOverride(graph, slot, 'name', 'Icon')
+    if (owner) graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
+
+    const jsx = sceneNodeToJSX(instance.id, graph)
+
+    // No swap names it Icon, so an instance of Chip alone would draw it as Slot again.
+    expect(jsx.startsWith('<Instance') && !jsx.includes('Slot:name')).toBe(false)
+  })
+
   test('names a component another graph can find, whatever is selected', async () => {
     const { graph, library: libraryId } = await library()
     const [instance] = await renderJSX(graph, '<Instance of="Button" Label="Go" />')

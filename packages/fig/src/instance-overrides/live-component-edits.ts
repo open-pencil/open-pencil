@@ -9,11 +9,12 @@ import type { MaterializedInstance } from './materialize-instance'
 
 /**
  * The layers `target` takes its values from, nearest first: the component layers a copy derives
- * from, then the component an instance shows.
+ * from, then the component an instance shows: its own, which a swap may have changed from the
+ * one the layers it copies show.
  */
 export function syncSourceLayers(graph: SceneGraph, target: SceneNode): SceneNode[] {
   const lineage = instanceLayerLineage(graph, target)
-  const instance = [target, ...lineage].findLast((node) => node.type === 'INSTANCE')
+  const instance = [target, ...lineage].find((node) => node.type === 'INSTANCE')
   const component = instance?.componentId ? graph.getNode(instance.componentId) : undefined
   return component && !lineage.includes(component) ? [...lineage, component] : lineage
 }

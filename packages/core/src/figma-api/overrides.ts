@@ -13,7 +13,8 @@ import {
   instanceLayerSource,
   isInstanceLayerId,
   overriddenFields,
-  overrideTarget
+  overrideTarget,
+  pathStartsWith
 } from '@open-pencil/scene-graph/instances'
 import {
   createInstanceOverrideState,
@@ -172,13 +173,16 @@ function differs(node: SceneNode, source: SceneNode | undefined, field: string):
 
 /**
  * The fields recorded as edited on a node that still differ from its component layer, the one it
- * copies or, for the instance itself, its component. Its outermost instance records them, even
- * when that is above the instance listed. Figma lists a field as overridden only while it
- * differs.
+ * copies or, for an instance that is no copy, such as the instance itself or one placed in its
+ * slot, its component. Its outermost instance records them, even when that is above the instance
+ * listed. Figma lists a field as overridden only while it differs.
  */
 function editedFields(graph: SceneGraph, node: SceneNode, root: SceneNode): string[] {
+  const ownInstance = node.type === 'INSTANCE' && !isInstanceLayerId(node.id)
   const source =
-    node.id === root.id ? graph.getNode(root.componentId ?? '') : instanceLayerSource(graph, node)
+    node.id === root.id || ownInstance
+      ? graph.getNode(node.componentId ?? '')
+      : instanceLayerSource(graph, node)
   const fields = [...overriddenFields(graph, node)]
   // The instance's own size counts once it differs, as a layer that grows it makes it.
   if (node.id === root.id) fields.push('width', 'height')
@@ -203,10 +207,6 @@ export function instanceOverrides(graph: SceneGraph, root: SceneNode): FigmaInst
   return result
 }
 
-function startsWith(path: OverridePath, prefix: OverridePath): boolean {
-  return path.length >= prefix.length && prefix.every((segment, index) => path[index] === segment)
-}
-
 /**
  * Clears what `owner` overrides at `prefix` and below but what component properties set, which
  * Figma keeps on reset. A swap of the instance at `prefix` itself is its owner's, not its own.
@@ -219,7 +219,7 @@ function withoutEdits(
   const state = createInstanceOverrideState()
   forEachInstanceOverride(owner.instanceOverrides, (path, field, value) => {
     const kept =
-      !startsWith(path, prefix) ||
+      !pathStartsWith(path, prefix) ||
       (path.length === prefix.length && prefix.length > 0 && field === 'componentId') ||
       (path.length > 0 &&
         propertyFields(graph.getNode(instanceLayerId(owner.id, path)) ?? owner).has(field))
