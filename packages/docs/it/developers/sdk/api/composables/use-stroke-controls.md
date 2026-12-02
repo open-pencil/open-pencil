@@ -5,7 +5,7 @@ description: Gestire allineamento, lati e spessori dei contorni.
 
 # useStrokeControls
 
-`useStrokeControls()` fornisce contorni, stato misto, valore predefinito, spessore comune o per lato, allineamento, estremità, giunzioni e tratteggio.
+`useStrokeControls()` fornisce opzioni di allineamento, lati predefiniti, un contorno predefinito, spessore comune o per lato, estremità, giunzioni e tratteggio con il loro stato misto nella selezione.
 
 ## Vedi anche
 
