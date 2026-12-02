@@ -16,7 +16,7 @@ for (const protectedField of ['width', 'text'] as const) {
     const instance = expectDefined(graph.createInstance(component.id, graph.getPages()[0].id))
     const clone = graph.getChildren(instance.id)[0]
     graph.updateNode(clone.id, { text: 'Override', visible: true, width: 160 })
-    setLayerOverride(graph, clone, protectedField, true)
+    setLayerOverride(graph, clone, protectedField)
     graph.syncInstances(component.id)
     expect(clone.text).toBe(protectedField === 'text' ? 'Override' : source.text)
     expect(clone.width).toBe(protectedField === 'width' ? 160 : 80)
@@ -36,7 +36,7 @@ test('component synchronization updates and removes opacity bindings while prese
   graph.updateNode(instance.id, {
     boundVariables: { ...instance.boundVariables, width: 'width-var' }
   })
-  setLayerOverride(graph, instance, 'boundVariables/width', true)
+  setLayerOverride(graph, instance, 'boundVariables/width')
   graph.updateNode(component.id, { opacity: 1, boundVariables: {} })
   graph.syncInstances(component.id)
   expect(instance.boundVariables).toEqual({ width: 'width-var' })
@@ -163,7 +163,7 @@ test('a path edited in a component reaches its instances, drawn at their size', 
   const doubled = expectDefined(graph.createInstance(card.id, page))
   // Resized as Figma's resize records it, as the instance's own size.
   graph.updateNode(doubled.id, { width: 400, height: 240 })
-  for (const field of ['width', 'height']) setLayerOverride(graph, doubled, field, true)
+  for (const field of ['width', 'height']) setLayerOverride(graph, doubled, field)
   const copyIn = (instance: SceneNode) => graph.getChildren(instance.id)[0]
 
   graph.updateNode(shape.id, {
@@ -215,7 +215,7 @@ test('a copy keeps its own outlines while its path matches, and drops a stale st
     fillGeometry: outline(7),
     strokeGeometry: outline(8)
   })
-  setLayerOverride(graph, copy, 'strokeWeight', true)
+  setLayerOverride(graph, copy, 'strokeWeight')
 
   graph.syncInstances(card.id)
   expect([...copy.fillGeometry[0].commandsBlob, ...copy.strokeGeometry[0].commandsBlob]).toEqual([
@@ -307,7 +307,7 @@ test('a copy that sizes itself to its own content keeps that size through a comp
   graph.updateNode(copyText.id, { text: '2', width: 8 })
   graph.updateNode(copyLabel.id, { width: 8 })
   graph.updateNode(instance.id, { width: 24 })
-  setLayerOverride(graph, copyText, 'text', true)
+  setLayerOverride(graph, copyText, 'text')
 
   graph.updateNode(text.id, { width: 64, letterSpacing: pixelLength(1) })
   graph.updateNode(label.id, { width: 64 })
@@ -336,8 +336,8 @@ test('content-sized copies retain their constraint anchor through live component
     })
     const instance = expectDefined(graph.createInstance(component.id, graph.getPages()[0].id))
     graph.updateNode(instance.id, { width: 300, height: 160 })
-    setLayerOverride(graph, instance, 'width', true)
-    setLayerOverride(graph, instance, 'height', true)
+    setLayerOverride(graph, instance, 'width')
+    setLayerOverride(graph, instance, 'height')
     const copy = graph.getChildren(instance.id)[0]
     graph.updateNode(copy.id, { width: 10, height: 6 })
     graph.updateNode(source.id, { opacity: 0.5 })
@@ -380,7 +380,7 @@ test('anchor correction respects equal parent sizes, bound positions and auto-la
     graph.updateNode(copy.id, { x: 40, y: 35, width: 10, height: 6 })
     if (mode === 'protected') {
       graph.updateNode(copy.id, { boundVariables: { x: 'local-x', y: 'local-y' } })
-      setLayerOverride(graph, copy, 'boundVariables', true)
+      setLayerOverride(graph, copy, 'boundVariables')
     }
     if (mode === 'scaled') {
       graph.updateNode(instance.id, { componentScale: 2 })
@@ -466,7 +466,7 @@ test('a text copy styled on its own keeps the size it measured, as a badge label
   const instance = expectDefined(graph.createInstance(badge.id, page))
   const [copy] = graph.getChildren(instance.id)
   graph.updateNode(copy.id, { fontSize: 14, width: 43, height: 18 })
-  setLayerOverride(graph, copy, 'fontSize', true)
+  setLayerOverride(graph, copy, 'fontSize')
 
   graph.updateNode(label.id, { width: 38 })
   graph.syncInstances(badge.id)
@@ -497,7 +497,7 @@ test('a copy that fills its parent keeps the size layout gave it', () => {
   const [copyColumn] = graph.getChildren(instance.id)
   const [, copyDivider] = graph.getChildren(copyColumn.id)
   graph.updateNode(copyDivider.id, { visible: false })
-  setLayerOverride(graph, copyDivider, 'visible', true)
+  setLayerOverride(graph, copyDivider, 'visible')
   graph.updateNode(copyColumn.id, { height: 28 })
 
   graph.updateNode(column.id, { itemSpacing: 5 })
