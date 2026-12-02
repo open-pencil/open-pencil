@@ -8,6 +8,7 @@ import {
   generatedFrameText,
   isGeneratedFrame
 } from '@open-pencil/scene-graph/generated'
+import { maxOf } from '@open-pencil/std/arrays'
 
 import type { CanvasLabelKind } from '#vue/canvas/labels/edit'
 import { canvasToLocalPoint } from '#vue/shared/input/geometry'
@@ -28,6 +29,9 @@ type TextEditInputOptions = {
   onEditCanvasLabel?: (kind: CanvasLabelKind, node: SceneNode) => void
   setDrag: SetDrag
 }
+
+/** How far left of its text a hung checklist box can reach, in ems: an indent and the box's half. */
+const HANGING_REACH_EMS = 1.5
 
 export function createTextEditInput(options: TextEditInputOptions) {
   const {
@@ -271,6 +275,7 @@ export function createTextEditInput(options: TextEditInputOptions) {
     for (const text of texts) {
       if (text.locked || !getNodeEditCapability(editor.graph, text.id).editable) continue
       const { lx, ly } = canvasToLocalPoint(cx, cy, text.id, editor)
+      if (text !== hit && !inHangingStrip(text, lx, ly)) continue
       const box = editor.checklistBoxAt(text.id, lx, ly)
       if (box !== null) return editor.toggleChecklistItem(text.id, box)
     }
@@ -278,8 +283,17 @@ export function createTextEditInput(options: TextEditInputOptions) {
   }
 
   /**
-   * The page's texts whose checklist hangs its boxes outside the text, where a press on a box
-   * hits no text or another one.
+   * Whether a point in a text's own space lies where its hung boxes can: in the strip an indent
+   * wide left of its lines, at its largest size, the depth of the text.
+   */
+  function inHangingStrip(text: SceneNode, x: number, y: number): boolean {
+    const em = maxOf([text.fontSize, ...text.styleRuns.map((run) => run.style.fontSize ?? 0)])
+    return x < 0 && x >= -em * HANGING_REACH_EMS && y >= 0 && y <= text.height
+  }
+
+  /**
+   * The page's shown texts whose checklist hangs its boxes outside the text, where a press on a
+   * box hits no text or another one.
    */
   function hangingChecklists(): SceneNode[] {
     const page = editor.state.currentPageId
@@ -287,9 +301,10 @@ export function createTextEditInput(options: TextEditInputOptions) {
       (node) =>
         node.type === 'TEXT' &&
         node.hangingList &&
-        node.visible &&
         node.textParagraphs.some((paragraph) => paragraph.listType === 'CHECKLIST') &&
-        editor.graph.isDescendant(node.id, page)
+        editor.graph.isDescendant(node.id, page) &&
+        // A text a hidden layer holds is hidden too.
+        !editor.graph.closest(node.id, (layer) => !layer.visible)
     )
   }
 
