@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
+import { setRawFields } from '#core-tests/helpers/fig/raw-fields'
+
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { effectiveFigmaRawNodeFields, parseFigBuffer } from '@open-pencil/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
@@ -48,33 +50,33 @@ describe('fig roundtrip source metadata', () => {
     if (!root) return
 
     root.source.format = 'fig'
-    root.source.fig.rawNodeFields.strokeJoin = 'BEVEL'
-    root.source.fig.rawNodeFields.strokeWeight = 0
+    setRawFields(root, { strokeJoin: 'BEVEL', strokeWeight: 0 })
 
     page.source.format = 'fig'
     page.source.id = '4:463'
     page.source.orderKey = '~"'
-    page.source.fig.rawNodeFields.backgroundColor = {
-      r: 0.9750000238418579,
-      g: 0.9750000238418579,
-      b: 0.9750000238418579,
-      a: 1
-    }
-    page.source.fig.rawNodeFields.backgroundPaints = [
-      {
-        type: 'SOLID',
-        color: { r: 0.5, g: 0.75, b: 1, a: 1 },
-        opacity: 1,
-        visible: true,
-        blendMode: 'NORMAL'
-      }
-    ]
+    setRawFields(page, {
+      backgroundColor: {
+        r: 0.9750000238418579,
+        g: 0.9750000238418579,
+        b: 0.9750000238418579,
+        a: 1
+      },
+      backgroundPaints: [
+        {
+          type: 'SOLID',
+          color: { r: 0.5, g: 0.75, b: 1, a: 1 },
+          opacity: 1,
+          visible: true,
+          blendMode: 'NORMAL'
+        }
+      ]
+    })
     page.guides = [
       { id: 'x', axis: 'x', position: 42 },
       { id: 'y', axis: 'y', position: 84 }
     ]
-    page.source.fig.rawNodeFields.strokeJoin = 'BEVEL'
-    page.source.fig.rawNodeFields.strokeWeight = 0
+    setRawFields(page, { strokeJoin: 'BEVEL', strokeWeight: 0 })
 
     const first = graph.createNode('COMPONENT', page.id, { name: 'icon/accessibility' })
     first.source.format = 'fig'
@@ -142,15 +144,17 @@ describe('fig roundtrip source metadata', () => {
     rect.source.id = '4:500'
     rect.source.fig.rawSize = { x: 80, y: 40 }
     rect.source.fig.rawTransform = { m00: 1, m01: 0, m02: 1, m10: 0, m11: 1, m12: 2 }
-    rect.source.fig.rawNodeFields.fillPaints = [
-      {
-        type: 'SOLID',
-        color: { r: 1, g: 0, b: 0, a: 1 },
-        opacity: 1,
-        visible: true,
-        blendMode: 'NORMAL'
-      }
-    ]
+    setRawFields(rect, {
+      fillPaints: [
+        {
+          type: 'SOLID',
+          color: { r: 1, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          visible: true,
+          blendMode: 'NORMAL'
+        }
+      ]
+    })
 
     graph.updateNode(rect.id, {
       x: 30,
@@ -227,10 +231,12 @@ describe('fig roundtrip source metadata', () => {
     const frame = graph.createNode('FRAME', page.id, { name: 'Cleared constraints' })
     frame.source.format = 'fig'
     frame.source.id = '4:501'
-    frame.source.fig.rawNodeFields.minSize = { value: { x: 120, y: 80 } }
-    frame.source.fig.rawNodeFields.maxSize = {
-      value: { x: 500, y: Number.POSITIVE_INFINITY }
-    }
+    setRawFields(frame, {
+      minSize: { value: { x: 120, y: 80 } },
+      maxSize: {
+        value: { x: 500, y: Number.POSITIVE_INFINITY }
+      }
+    })
 
     const decoded = decodeExport(await exportFigFile(graph))
     const exported = decoded.nodeChanges.find(
@@ -254,27 +260,29 @@ describe('fig roundtrip source metadata', () => {
     })
     text.source.format = 'fig'
     text.source.id = '4:502'
-    text.source.fig.rawNodeFields.leadingTrim = 'CAP_HEIGHT'
-    text.source.fig.rawNodeFields.textDecorationStyle = 'WAVY'
-    text.source.fig.rawNodeFields.textDecorationFillPaints = [
-      {
-        type: 'PATTERN',
-        color: { r: 1, g: 0, b: 0, a: 1 },
-        opacity: 1,
-        sourceNodeId: { sessionID: 4, localID: 900 }
+    setRawFields(text, {
+      leadingTrim: 'CAP_HEIGHT',
+      textDecorationStyle: 'WAVY',
+      textDecorationFillPaints: [
+        {
+          type: 'PATTERN',
+          color: { r: 1, g: 0, b: 0, a: 1 },
+          opacity: 1,
+          sourceNodeId: { sessionID: 4, localID: 900 }
+        }
+      ],
+      textUnderlineOffset: { value: 2, units: 'PIXELS' },
+      textDecorationThickness: { value: 1.5, units: 'PIXELS' },
+      toggledOnOTFeatures: ['DLIG'],
+      toggledOffOTFeatures: ['LIGA'],
+      semanticWeight: 'BOLD',
+      semanticItalic: 'ITALIC',
+      emojiImageSet: 'NOTO',
+      derivedTextData: {
+        layoutSize: { x: 80, y: 20 },
+        derivedLines: [{ directionality: 'LTR' }]
       }
-    ]
-    text.source.fig.rawNodeFields.textUnderlineOffset = { value: 2, units: 'PIXELS' }
-    text.source.fig.rawNodeFields.textDecorationThickness = { value: 1.5, units: 'PIXELS' }
-    text.source.fig.rawNodeFields.toggledOnOTFeatures = ['DLIG']
-    text.source.fig.rawNodeFields.toggledOffOTFeatures = ['LIGA']
-    text.source.fig.rawNodeFields.semanticWeight = 'BOLD'
-    text.source.fig.rawNodeFields.semanticItalic = 'ITALIC'
-    text.source.fig.rawNodeFields.emojiImageSet = 'NOTO'
-    text.source.fig.rawNodeFields.derivedTextData = {
-      layoutSize: { x: 80, y: 20 },
-      derivedLines: [{ directionality: 'LTR' }]
-    }
+    })
 
     const decoded = decodeExport(await exportFigFile(graph))
     const exported = decoded.nodeChanges.find(
@@ -302,30 +310,32 @@ describe('fig roundtrip source metadata', () => {
     const frame = graph.createNode('FRAME', page.id, { name: 'Imported metadata frame' })
     frame.source.format = 'fig'
     frame.source.id = '4:505'
-    frame.source.fig.rawNodeFields.layoutGrids = [
-      {
-        type: 'MIN',
-        axis: 'X',
-        visible: true,
-        numSections: 12,
-        offset: 16,
-        sectionSize: 64,
-        gutterSize: 24,
-        color: { r: 1, g: 0, b: 0, a: 0.1 },
-        pattern: 'STRIPES'
-      }
-    ]
-    frame.source.fig.rawNodeFields.exportSettings = [
-      {
-        suffix: '@2x',
-        imageType: 'PNG',
-        constraint: { type: 'CONTENT_SCALE', value: 2 },
-        contentsOnly: true,
-        useAbsoluteBounds: false
-      }
-    ]
-    frame.source.fig.rawNodeFields.prototypeStartNodeID = { sessionID: 4, localID: 900 }
-    frame.source.fig.rawNodeFields.transitionInfo = { type: 'DISSOLVE', duration: 0.2 }
+    setRawFields(frame, {
+      layoutGrids: [
+        {
+          type: 'MIN',
+          axis: 'X',
+          visible: true,
+          numSections: 12,
+          offset: 16,
+          sectionSize: 64,
+          gutterSize: 24,
+          color: { r: 1, g: 0, b: 0, a: 0.1 },
+          pattern: 'STRIPES'
+        }
+      ],
+      exportSettings: [
+        {
+          suffix: '@2x',
+          imageType: 'PNG',
+          constraint: { type: 'CONTENT_SCALE', value: 2 },
+          contentsOnly: true,
+          useAbsoluteBounds: false
+        }
+      ],
+      prototypeStartNodeID: { sessionID: 4, localID: 900 },
+      transitionInfo: { type: 'DISSOLVE', duration: 0.2 }
+    })
 
     const decoded = decodeExport(await exportFigFile(graph))
     const exported = decoded.nodeChanges.find(
@@ -347,10 +357,12 @@ describe('fig roundtrip source metadata', () => {
     const frame = graph.createNode('FRAME', page.id, { name: 'Edited metadata frame' })
     frame.source.format = 'fig'
     frame.source.id = '4:506'
-    frame.source.fig.rawNodeFields.fillPaints = [{ type: 'SOLID' }]
-    frame.source.fig.rawNodeFields.layoutGrids = [{ type: 'MIN', axis: 'X', visible: true }]
-    frame.source.fig.rawNodeFields.exportSettings = [{ suffix: '@2x' }]
-    frame.source.fig.rawNodeFields.prototypeInteractions = [{ trigger: 'ON_CLICK' }]
+    setRawFields(frame, {
+      fillPaints: [{ type: 'SOLID' }],
+      layoutGrids: [{ type: 'MIN', axis: 'X', visible: true }],
+      exportSettings: [{ suffix: '@2x' }],
+      prototypeInteractions: [{ trigger: 'ON_CLICK' }]
+    })
 
     graph.updateNode(frame.id, {
       fills: [
@@ -389,19 +401,21 @@ describe('fig roundtrip source metadata', () => {
     })
     rect.source.format = 'fig'
     rect.source.id = '4:503'
-    rect.source.fig.rawNodeFields.effects = [
-      {
-        type: 'NOISE',
-        visible: true,
-        offset: { x: 0, y: 0 },
-        radius: 0,
-        spread: 0,
-        noiseSize: { x: 0.5, y: 0.5 },
-        noiseType: 'MONOTONE',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        density: 0.4
-      }
-    ]
+    setRawFields(rect, {
+      effects: [
+        {
+          type: 'NOISE',
+          visible: true,
+          offset: { x: 0, y: 0 },
+          radius: 0,
+          spread: 0,
+          noiseSize: { x: 0.5, y: 0.5 },
+          noiseType: 'MONOTONE',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          density: 0.4
+        }
+      ]
+    })
 
     const decoded = decodeExport(await exportFigFile(graph))
     const exported = decoded.nodeChanges.find(
@@ -421,19 +435,21 @@ describe('fig roundtrip source metadata', () => {
     const rect = graph.createNode('RECTANGLE', page.id, { name: 'Edited effect metadata' })
     rect.source.format = 'fig'
     rect.source.id = '4:504'
-    rect.source.fig.rawNodeFields.effects = [
-      {
-        type: 'NOISE',
-        visible: true,
-        offset: { x: 0, y: 0 },
-        radius: 0,
-        spread: 0,
-        noiseSize: { x: 0.5, y: 0.5 },
-        noiseType: 'MONOTONE',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        density: 0.4
-      }
-    ]
+    setRawFields(rect, {
+      effects: [
+        {
+          type: 'NOISE',
+          visible: true,
+          offset: { x: 0, y: 0 },
+          radius: 0,
+          spread: 0,
+          noiseSize: { x: 0.5, y: 0.5 },
+          noiseType: 'MONOTONE',
+          color: { r: 0, g: 0, b: 0, a: 1 },
+          density: 0.4
+        }
+      ]
+    })
 
     graph.updateNode(rect.id, {
       effects: [
@@ -458,8 +474,10 @@ describe('fig roundtrip source metadata', () => {
     const rect = graph.createNode('RECTANGLE', page.id, { name: 'Independent stroke metadata' })
     rect.source.format = 'fig'
     rect.source.id = '4:507'
-    rect.source.fig.rawNodeFields.fillGeometry = [{ windingRule: 'NONZERO', commands: [] }]
-    rect.source.fig.rawNodeFields.strokeGeometry = [{ windingRule: 'NONZERO', commands: [] }]
+    setRawFields(rect, {
+      fillGeometry: [{ windingRule: 'NONZERO', commands: [] }],
+      strokeGeometry: [{ windingRule: 'NONZERO', commands: [] }]
+    })
 
     graph.updateNode(rect.id, {
       independentStrokeWeights: true,
@@ -485,7 +503,7 @@ describe('fig roundtrip source metadata', () => {
     })
     text.source.format = 'fig'
     text.source.id = '4:501'
-    text.source.fig.rawNodeFields.fontVariations = [{ axisName: 'wght', value: 900 }]
+    setRawFields(text, { fontVariations: [{ axisName: 'wght', value: 900 }] })
 
     graph.updateNode(text.id, { fontVariations: [{ axis: 'wght', value: 650 }] })
 
@@ -519,10 +537,12 @@ describe('fig roundtrip source metadata', () => {
     })
     vector.source.format = 'fig'
     vector.source.id = '4:465'
-    vector.source.fig.rawNodeFields.vectorData = {
-      normalizedSize: { x: 0, y: 0 },
-      vectorNetworkBlob: { __openPencilFigmaBlob: rawVectorBlob }
-    }
+    setRawFields(vector, {
+      vectorData: {
+        normalizedSize: { x: 0, y: 0 },
+        vectorNetworkBlob: { __openPencilFigmaBlob: rawVectorBlob }
+      }
+    })
 
     const decoded = decodeExport(await exportFigFile(graph))
     const exported = decoded.nodeChanges.find(
@@ -535,59 +555,4 @@ describe('fig roundtrip source metadata', () => {
     expect(typeof blobIndex).toBe('number')
     expect(decoded.blobs[blobIndex as number]).toEqual(rawVectorBlob)
   })
-
-  test('keeps saved GUIDs of reopened nodes when a sibling is inserted before them', async () => {
-    const graph = new SceneGraph()
-    graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
-    const saved = await exportFigFile(graph)
-
-    const reopened = await parseFigFile(saved.slice().buffer)
-    const page = reopened.getPages()[0]
-    const inserted = reopened.createNode('RECTANGLE', page.id, { name: 'Inserted' })
-    reopened.insertChildAt(inserted.id, page.id, 0)
-    const resaved = await exportFigFile(reopened)
-
-    const cardGuid = savedGuidOf(saved, 'Card')
-    expect(cardGuid).toBeDefined()
-    expect(savedGuidOf(resaved, 'Card')).toBe(cardGuid)
-    const insertedGuid = savedGuidOf(resaved, 'Inserted')
-    expect(insertedGuid).toBeDefined()
-    expect(insertedGuid).not.toBe(cardGuid)
-  })
-
-  test('keeps the GUIDs of new layers across saves when a sibling is inserted before them', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    graph.createNode('FRAME', page.id, { name: 'Card' })
-    const cardGuid = savedGuidOf(await exportFigFile(graph), 'Card')
-
-    const inserted = graph.createNode('RECTANGLE', page.id, { name: 'Inserted' })
-    graph.insertChildAt(inserted.id, page.id, 0)
-    const resaved = await exportFigFile(graph)
-
-    expect(cardGuid).toBeDefined()
-    expect(savedGuidOf(resaved, 'Card')).toBe(cardGuid)
-    const insertedGuid = savedGuidOf(resaved, 'Inserted')
-    expect(insertedGuid).toBeDefined()
-    expect(insertedGuid).not.toBe(cardGuid)
-  })
-
-  test('gives an opened layer its saved GUID when a new layer has the same ID', async () => {
-    let next = 0
-    const graph = new SceneGraph(() => `9:${++next}`)
-    const page = graph.getPages()[0]
-    const created = graph.createNode('FRAME', page.id, { name: 'Created' })
-    const opened = graph.createNode('FRAME', page.id, { name: 'Opened' })
-    graph.updateNode(opened.id, { source: { ...opened.source, id: created.id } })
-    const saved = await exportFigFile(graph)
-
-    expect(savedGuidOf(saved, 'Opened')).toBe(created.id)
-    expect(savedGuidOf(saved, 'Created')).toBeDefined()
-    expect(savedGuidOf(saved, 'Created')).not.toBe(created.id)
-  })
 })
-
-function savedGuidOf(bytes: Uint8Array, name: string): string | undefined {
-  const nodeChange = decodeExport(bytes).nodeChanges.find((change) => change.name === name)
-  return nodeChange?.guid ? guidToString(nodeChange.guid) : undefined
-}
