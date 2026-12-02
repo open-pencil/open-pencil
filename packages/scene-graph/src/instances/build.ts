@@ -9,13 +9,13 @@ import { remeasureChangedText } from './content-size'
 import { sourceInTargetCoordinates } from './coordinates'
 import { copyLayerId, instanceScope, parseInstanceLayerId, type InstanceScope } from './layer-ids'
 import { instanceMainComponent } from './main-component'
-import { overrideValueChanges } from './override-values'
 import {
   createInstanceOverrideState,
   getInstanceOverride,
   instanceOverridesAt,
   type OverridePath
 } from './overrides'
+import { overrideValueChanges } from './overrides/values'
 
 /**
  * Where copies are made: the outermost instance, which records the overrides of every copy in
