@@ -7,7 +7,8 @@ import {
   buildSketchGraph,
   MAX_UNPACKED_BYTES,
   readSketchClipboard,
-  SketchFileError
+  SketchFileError,
+  sketchFontNames
 } from '@open-pencil/sketch'
 import { expectDefined } from '@open-pencil/test-support/assert'
 import {
@@ -21,6 +22,7 @@ import {
   swatch,
   symbolInstance,
   symbolMaster,
+  text,
   textStyle,
   font
 } from '@open-pencil/test-support/sketch/archive'
@@ -67,6 +69,33 @@ describe('readSketchClipboard', () => {
     const { graph } = buildSketchGraph(contents)
     const [, local, library] = graph.getChildren(graph.getPages()[0].id)
     expect([local.type, library.type]).toEqual(['INSTANCE', 'INSTANCE'])
+  })
+
+  test('lists the PostScript names its text, symbols, and text styles name faces by', () => {
+    const contents = readSketchClipboard(
+      pasteboard({
+        layers: [
+          text('Title', font('InterVariable-SemiBold', 20)),
+          text('Body', font('InterVariable-SemiBold', 14)),
+          symbolInstance('button', {}, { name: 'Button' })
+        ],
+        localSymbols: {
+          button: symbolMaster('button', [text('Label', font('SFPro-Bold', 13))])
+        },
+        sharedStyles: [
+          sharedStyle(
+            'caption',
+            'Caption',
+            style({ textStyle: textStyle(font('Helvetica-Light', 11)) })
+          )
+        ]
+      })
+    )
+    expect(sketchFontNames(contents).toSorted()).toEqual([
+      'Helvetica-Light',
+      'InterVariable-SemiBold',
+      'SFPro-Bold'
+    ])
   })
 
   test('puts the layers where they lay on the canvas they were copied from', () => {

@@ -1,3 +1,4 @@
+import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 import { IS_BROWSER } from '#core/constants'
@@ -26,6 +27,32 @@ const BUNDLED_FONTS: Record<string, string> = {
   'OpenPencil Emoji Metrics|Regular': '/OpenPencilEmojiMetrics-Regular.ttf'
 }
 
+/** An Inter weight's named instance in the italic file: `Italic`, `SemiBold Italic`. */
+function italicInstance(weight: string): string {
+  return weight === 'Regular' ? 'Italic' : `${weight} Italic`
+}
+
+/** A PostScript name of Inter's variable files: the default instance's is the prefix alone. */
+function interPostScriptName(prefix: string, weight: string): string {
+  return weight === 'Regular' ? prefix : `${prefix}-${weight}`
+}
+
+/**
+ * The bundled faces by the PostScript names their fonts give them, which design files name faces
+ * by, each with the family and style that loads it (`packages/core/tests/text/font/bundled.test.ts`).
+ */
+const BUNDLED_POSTSCRIPT_NAMES: ReadonlyMap<string, FontFamilyStyle> = new Map([
+  ...INTER_WEIGHTS.map((weight): [string, FontFamilyStyle] => [
+    interPostScriptName('InterVariable', weight),
+    { family: 'Inter', style: weight }
+  ]),
+  ...INTER_WEIGHTS.map((weight): [string, FontFamilyStyle] => [
+    interPostScriptName('InterVariableItalic', weight),
+    { family: 'Inter', style: italicInstance(weight) }
+  ]),
+  ['NotoNaskhArabic-Regular', { family: 'Noto Naskh Arabic', style: 'Regular' }]
+])
+
 /**
  * Maps a bundled font's file name (`InterVariable.ttf`) to the URL a browser fetches it from.
  * Mirrors CanvasKit's `locateFile`; the default expects the host to serve
@@ -48,6 +75,11 @@ export class BundledFonts {
   /** The file that draws a face, or nothing for a face not bundled. */
   file(family: string, style: string): string | undefined {
     return BUNDLED_FONTS[`${family}|${style}`]
+  }
+
+  /** The bundled face a PostScript name names, or `null` for one not bundled. */
+  postScriptFace(postscriptName: string): FontFamilyStyle | null {
+    return BUNDLED_POSTSCRIPT_NAMES.get(postscriptName) ?? null
   }
 
   /** The style keys a family's bundled faces are loaded as. */

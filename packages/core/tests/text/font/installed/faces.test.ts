@@ -10,6 +10,7 @@ import {
   installedFaceRank,
   installedFaceStyles,
   installedFamilies,
+  installedPostScriptFace,
   type InstalledFace
 } from '#core/text/font/installed/faces'
 import { memoryFontReader, readSfntFaces, readTableSubset } from '#core/text/font/installed/sfnt'
@@ -19,6 +20,7 @@ type TestFace = InstalledFace<string>
 
 function installed(face: Partial<TestFace> & Pick<TestFace, 'family' | 'style'>) {
   return {
+    postscriptName: null,
     listed: null,
     instances: [],
     weight: 400,
@@ -62,7 +64,7 @@ describe('chooseInstalledFace', () => {
         family: 'Flex',
         style: 'Regular',
         weightAxis: [100, 900],
-        instances: [{ name: 'Medium', weight: 500 }]
+        instances: [{ name: 'Medium', postscriptName: 'Flex-Medium', weight: 500 }]
       })
     ]
     expect(chooseInstalledFace(faces, 'Sans', 'Bold')?.style).toBe('Bold')
@@ -128,9 +130,24 @@ describe('describeInstalledFace', () => {
       italic: false,
       normalWidth: true,
       weightAxis: [100, 900],
-      listed: null
+      listed: null,
+      postscriptName: 'InterVariable'
     })
-    expect(variable?.instances).toContainEqual({ name: 'SemiBold', weight: 600 })
+    expect(variable?.instances).toContainEqual({
+      name: 'SemiBold',
+      postscriptName: 'InterVariable-SemiBold',
+      weight: 600
+    })
+  })
+
+  test('names an instance as Adobe Technote 5902 does where its font gives it no name', async () => {
+    const symbols = await describe_(FONT_FIXTURES.materialSymbols)
+    expect(symbols?.postscriptName).toBe('MaterialSymbolsRounded-Regular')
+    expect(symbols?.instances).toContainEqual({
+      name: 'Thin',
+      postscriptName: 'MaterialSymbolsRounded-Thin',
+      weight: 100
+    })
   })
 
   test('lists a face under its legacy family where that names another one', async () => {
@@ -144,6 +161,35 @@ describe('describeInstalledFace', () => {
 
   test('describes nothing in bytes that are not a font', () => {
     expect(describeInstalledFace(new ArrayBuffer(40))).toBeNull()
+  })
+})
+
+describe('installedPostScriptFace', () => {
+  async function faces() {
+    const read = await Promise.all(
+      [FONT_FIXTURES.interVariable, FONT_FIXTURES.interSemiBold].map(async (path) =>
+        describeInstalledFace((await readFile(path)).buffer)
+      )
+    )
+    return read.filter((face) => face !== null)
+  }
+
+  test("finds a variable font's named instance by its PostScript name", async () => {
+    expect(installedPostScriptFace(await faces(), 'InterVariable-SemiBold')).toEqual({
+      family: 'Inter Variable',
+      style: 'SemiBold'
+    })
+  })
+
+  test('finds a static face by the PostScript name its font gives it', async () => {
+    expect(installedPostScriptFace(await faces(), 'Inter-SemiBold')).toEqual({
+      family: 'Inter',
+      style: 'SemiBold'
+    })
+  })
+
+  test('finds nothing for a name no installed face has', async () => {
+    expect(installedPostScriptFace(await faces(), 'Helvetica-Light')).toBeNull()
   })
 })
 
@@ -174,7 +220,7 @@ describe('installedFaceRank', () => {
       style: 'Italic',
       italic: true,
       weightAxis: [100, 900],
-      instances: [{ name: 'Bold', weight: 700 }]
+      instances: [{ name: 'Bold', postscriptName: 'Flex-Bold', weight: 700 }]
     })
     expect(installedFaceRank(italic, 'Bold')).toBeNull()
     expect(installedFaceRank(italic, 'Bold Italic')).not.toBeNull()
@@ -186,7 +232,7 @@ describe('installedFaceRank', () => {
         family: 'Flex',
         style: 'Italic',
         italic: true,
-        instances: [{ name: 'Bold', weight: 700 }]
+        instances: [{ name: 'Bold', postscriptName: 'Flex-Bold', weight: 700 }]
       }),
       installed({ family: 'Flex', style: 'Bold', weight: 700 })
     ]
@@ -208,7 +254,7 @@ describe('installedFaceStyles', () => {
     const variable = installed({
       family: 'Retina Sans',
       style: 'Retina',
-      instances: [{ name: 'Retina', weight: 450 }]
+      instances: [{ name: 'Retina', postscriptName: 'Flex-Retina', weight: 450 }]
     })
     expect(installedFaceStyles(variable)).toEqual([{ style: 'Retina', weight: 450, italic: false }])
     expect(installedFaceStyles(installed({ family: 'Plain', style: 'Book', weight: 350 }))).toEqual(
@@ -220,7 +266,7 @@ describe('installedFaceStyles', () => {
     const variable = installed({
       family: 'Optical',
       style: 'Text',
-      instances: [{ name: 'Display', weight: 400 }]
+      instances: [{ name: 'Display', postscriptName: 'Flex-Display', weight: 400 }]
     })
     expect(installedFaceStyles(variable).map((face) => face.style)).toEqual(['Display', 'Text'])
   })
@@ -229,7 +275,7 @@ describe('installedFaceStyles', () => {
     const roman = installed({
       family: 'Flex',
       style: 'Regular',
-      instances: [{ name: 'Bold Italic', weight: 700 }]
+      instances: [{ name: 'Bold Italic', postscriptName: 'Flex-BoldItalic', weight: 700 }]
     })
     expect(installedFaceStyles(roman)[0]).toEqual({
       style: 'Bold Italic',
@@ -247,7 +293,11 @@ describe('installedFamilies', () => {
         family: 'Segoe UI Variable',
         style,
         listed: { family: `Segoe UI Variable ${style}`, style: 'Regular' },
-        instances: ['Bold Display', 'Regular', 'Light Small'].map((name) => ({ name, weight: 400 }))
+        instances: ['Bold Display', 'Regular', 'Light Small'].map((name) => ({
+          name,
+          postscriptName: `SegoeUIVariable-${name.replaceAll(' ', '')}`,
+          weight: 400
+        }))
       })
     const families = installedFamilies([
       segoe('Display'),

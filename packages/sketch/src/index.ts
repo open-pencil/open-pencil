@@ -25,6 +25,7 @@ export type {
   SketchTextAttributes,
   StyleCorners
 } from './model'
+export { sketchFontNames } from './text'
 export {
   buildSketchGraph,
   parseSketchFile,
