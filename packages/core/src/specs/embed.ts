@@ -116,3 +116,19 @@ export function specEmbedTargetOf(graph: SceneGraph, layer: SceneNode): string |
   const frame = graph.closest(layer.id, (node) => readSpecBlock(node)?.target !== undefined)
   return frame ? (readSpecBlock(frame)?.target ?? null) : null
 }
+
+/** A layer a spec shows a copy of, by its node block, and the name it has now; null once gone. */
+export interface SpecEmbed {
+  frameId: string
+  targetId: string
+  name: string | null
+}
+
+/** The layers a spec shows copies of, in its order. */
+export function specEmbeds(graph: SceneGraph, spec: SceneNode): SpecEmbed[] {
+  return graph.getChildren(spec.id).flatMap((layer) => {
+    const target = readSpecBlock(layer)?.target
+    if (!target) return []
+    return [{ frameId: layer.id, targetId: target, name: graph.getNode(target)?.name ?? null }]
+  })
+}

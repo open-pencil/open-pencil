@@ -338,13 +338,17 @@ test('Enter in a to-do list starts another to-do', async () => {
     .toBe('# Tasks\n\n- [ ] Pay\n- [ ] Ship\n')
 })
 
-test('a node block shows a copy of the layer it names, and a double-click goes to that layer', async () => {
+test('a node block shows a copy of the layer it names, which the Spec section goes to', async () => {
   const card = await spec.addFrame('Card', 200, 80)
   await spec.add(`::node{id="${card}"}\n::\n`, 0, 0)
   const placed = await lastSpec()
   expect(placed.blocks.map((block) => block.kind)).toEqual(['node'])
   const at = await spec.blockPoint(placed.id, 0, 60)
+  // A double-click on the copy stays in the spec rather than jumping to the card.
   await doubleClick(at.x, at.y + 20)
+  await expect.poll(async () => (await spec.focus()).selected).toEqual([placed.id])
+  await expect(editor.page.locator('[data-property="spec-embed"]')).toHaveText(['Card'])
+  await editor.page.locator('[data-property="spec-go-to-layer"]').click()
   await expect.poll(async () => (await spec.focus()).selected).toEqual([card])
 })
 

@@ -73,7 +73,7 @@ A node block shows a copy of any frame or layer in the document, kept in step wi
 ::
 ```
 
-The fastest way to add one is the `/` menu: its **Layers** section lists the page's frames, and `/card` finds a frame named Card. In Markdown, the block names the layer by its ID, written `{#123:45}` or `{id="123:45"}`. A layer wider than the spec shrinks to fit, and a component or spec in it is copied as plain layers. Double-click the copy to go to the layer it shows. A block naming a layer the document lacks, or one that holds the spec, shows its Markdown instead.
+The fastest way to add one is the `/` menu: its **Layers** section lists the page's frames, and `/card` finds a frame named Card. In Markdown, the block names the layer by its ID, written `{#123:45}` or `{id="123:45"}`. A layer wider than the spec shrinks to fit, and a component or spec in it is copied as plain layers. A copy is drawn from its layer, so edit the layer, not the copy: select the spec, and its Spec section in the Design panel lists the layers it shows, each with **Go to layer**. A block naming a layer the document lacks, or one that holds the spec, shows its Markdown instead.
 
 ## Share a Spec
 

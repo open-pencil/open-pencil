@@ -55,4 +55,4 @@ export function replaceInMarkdown(markdown: string, oldText: string, newText: st
 }
 export { specComponents, type SpecComponent } from './components'
 export { SPEC_BLOCK_TYPES, specBlockType, type SpecBlockType, type SpecInsertion } from './edit'
-export { specEmbedTargetOf } from './embed'
+export { specEmbeds, specEmbedTargetOf, type SpecEmbed } from './embed'
