@@ -33,4 +33,16 @@ describe('inline SVG in HTML import', () => {
     expect(shapes.find((node) => node.name === 'faded')?.opacity).toBe(0.5)
     expect(shapes.find((node) => node.name === 'gone')?.visible).toBe(false)
   })
+
+  test('applies an inline SVG’s own stylesheet as the page matches it', async () => {
+    // The SVG is not its parent's first child, so the second rule does not match.
+    const { graph } = await readHTMLDocument(
+      `<p>Before</p><svg width="10" height="10">` +
+        `<style>.st0 { fill: #FF0000 } svg:first-child rect { stroke: #00FF00 }</style>` +
+        `<rect id="shape" class="st0" fill="#0000FF" width="10" height="10"/></svg>`
+    )
+    const shape = [...graph.getAllNodes()].find((node) => node.name === 'shape')
+    expect(shape?.fills[0]?.color).toMatchObject({ r: 1, g: 0, b: 0 })
+    expect(shape?.strokes).toEqual([])
+  })
 })
