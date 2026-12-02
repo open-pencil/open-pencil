@@ -266,11 +266,31 @@ export function createTextEditInput(options: TextEditInputOptions) {
    */
   function tickChecklistBoxAt(cx: number, cy: number): boolean {
     const hit = hitTestLayer(cx, cy, true)
-    if (hit?.type !== 'TEXT' || hit.locked) return false
-    if (!getNodeEditCapability(editor.graph, hit.id).editable) return false
-    const { lx, ly } = canvasToLocalPoint(cx, cy, hit.id, editor)
-    const box = editor.checklistBoxAt(hit.id, lx, ly)
-    return box !== null && editor.toggleChecklistItem(hit.id, box)
+    // A box hung outside its text may lie over another layer, a text without boxes included.
+    const texts = [...(hit?.type === 'TEXT' ? [hit] : []), ...hangingChecklists()]
+    for (const text of texts) {
+      if (text.locked || !getNodeEditCapability(editor.graph, text.id).editable) continue
+      const { lx, ly } = canvasToLocalPoint(cx, cy, text.id, editor)
+      const box = editor.checklistBoxAt(text.id, lx, ly)
+      if (box !== null) return editor.toggleChecklistItem(text.id, box)
+    }
+    return false
+  }
+
+  /**
+   * The page's texts whose checklist hangs its boxes outside the text, where a press on a box
+   * hits no text or another one.
+   */
+  function hangingChecklists(): SceneNode[] {
+    const page = editor.state.currentPageId
+    return [...editor.graph.getAllNodes()].filter(
+      (node) =>
+        node.type === 'TEXT' &&
+        node.hangingList &&
+        node.visible &&
+        node.textParagraphs.some((paragraph) => paragraph.listType === 'CHECKLIST') &&
+        editor.graph.isDescendant(node.id, page)
+    )
   }
 
   return { handleTextEditClick, pressDeeper, tickChecklistBoxAt }
