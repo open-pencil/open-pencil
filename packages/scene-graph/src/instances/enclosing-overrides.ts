@@ -1,6 +1,5 @@
 import type { SceneGraph } from '../graph'
-import { overrideTarget } from './addressing'
-import { hasInstanceOverride as hasOverrideAt } from './overrides'
+import { hasLayerOverride } from './addressing'
 
 /**
  * True when a node field is protected from instance synchronization: recorded by the instance
@@ -8,6 +7,5 @@ import { hasInstanceOverride as hasOverrideAt } from './overrides'
  */
 export function hasInstanceOverride(graph: SceneGraph, nodeId: string, field: string): boolean {
   const node = graph.nodes.get(nodeId)
-  const target = node && overrideTarget(graph, node)
-  return !!target && hasOverrideAt(target.owner.instanceOverrides, target.path, field)
+  return !!node && hasLayerOverride(graph, node, field)
 }
