@@ -6,6 +6,7 @@ import { parseFigBuffer } from '@open-pencil/fig'
 import { symbolOverridesOf } from '@open-pencil/fig/instance-overrides'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { getLayerOverride, setLayerOverride } from '@open-pencil/scene-graph/instances'
 import {
   bindingOverrideField,
   setInstanceOverride,
@@ -19,10 +20,10 @@ test('a pasted instance override follows the collections and variables the paste
   const graph = new SceneGraph()
   const instance = graph.createNode('INSTANCE', graph.getPages()[0].id, { name: 'Outer' })
   const state = instance.instanceOverrides
-  setInstanceOverride(state, instance.id, 'nested', variableModeOverrideField('sizes'))
-  setInstanceOverride(state, instance.id, 'nested', variableModeOverrideField('themes'))
-  setInstanceOverride(state, instance.id, 'nested', bindingOverrideField('width'), 'gap')
-  setInstanceOverride(state, instance.id, instance.id, 'name', 'Card')
+  setInstanceOverride(state, ['nested'], variableModeOverrideField('sizes'))
+  setInstanceOverride(state, ['nested'], variableModeOverrideField('themes'))
+  setInstanceOverride(state, ['nested'], bindingOverrideField('width'), 'gap')
+  setInstanceOverride(state, [], 'name', 'Card')
 
   remapClipboardVariableBindings(
     instance,
@@ -31,7 +32,7 @@ test('a pasted instance override follows the collections and variables the paste
   )
 
   expect(instance.instanceOverrides.self).toEqual(new Map([['name', 'Card']]))
-  expect(instance.instanceOverrides.descendants).toEqual(
+  expect(instance.instanceOverrides.layers).toEqual(
     new Map([
       [
         'nested',
@@ -61,7 +62,7 @@ function pinnedNestedMode() {
   const outer = expectDefined(graph.createInstance(card.id, page, { name: 'Outer' }))
   const nested = expectDefined(graph.getChildren(outer.id)[0])
   for (const field of ['variableModes', variableModeOverrideField(sizes.id)]) {
-    setInstanceOverride(outer.instanceOverrides, outer.id, nested.id, field)
+    setLayerOverride(graph, nested, field)
   }
   return { graph, outer }
 }
@@ -98,13 +99,7 @@ test('a variable a pasted instance binds on a nested layer follows the paste int
   graph.createInstance(leaf.id, card.id, { name: 'Nested' })
   const outer = expectDefined(graph.createInstance(card.id, page, { name: 'Outer' }))
   const nested = expectDefined(graph.getChildren(outer.id)[0])
-  setInstanceOverride(
-    outer.instanceOverrides,
-    outer.id,
-    nested.id,
-    bindingOverrideField('width'),
-    width.id
-  )
+  setLayerOverride(graph, nested, bindingOverrideField('width'), width.id)
   const editor = createEditor({ graph })
   editor.select([outer.id])
   const copy = await editor.prepareCopy()
@@ -115,9 +110,7 @@ test('a variable a pasted instance binds on a nested layer follows the paste int
   const pastedWidth = expectDefined([...target.variables.values()].find((v) => v.name === 'Width'))
   const pastedOuter = expectDefined([...target.getAllNodes()].find((node) => node.name === 'Outer'))
   const pastedNested = expectDefined(target.getChildren(pastedOuter.id)[0])
-  const binding = pastedOuter.instanceOverrides.descendants
-    .get(pastedNested.id)
-    ?.get(bindingOverrideField('width'))
+  const binding = getLayerOverride(target, pastedNested, bindingOverrideField('width'))
   expect(pastedWidth.id).not.toBe(width.id)
   expect(binding).toBe(pastedWidth.id)
 })
