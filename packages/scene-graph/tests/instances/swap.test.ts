@@ -5,7 +5,11 @@ import {
   applyComponentPropertyValue,
   recordAssignmentOverride
 } from '@open-pencil/scene-graph/components'
-import { instanceMainComponent, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  hasInstanceOverride,
+  instanceMainComponent,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 
 /** A set with two variants and an instance of the first, left with the variant's name. */
@@ -389,6 +393,8 @@ describe('a nested copy swapped inside an outer instance', () => {
     graph.swapInstanceComponent(copy.id, on.id, { keepName: true })
 
     expect(copyLabel(copy).text).toBe('Password')
+    // The swapped copy holds the override, which a layer inside the caption still reads as its own.
+    expect(hasInstanceOverride(graph, copyLabel(copy).id, 'text')).toBe(true)
   })
 
   test('keeps a binding its outer component gave it, and takes the new variant’s others', () => {
