@@ -71,13 +71,13 @@ test('an edit to the new component reaches the swapped badge', () => {
 test('a fill the template overrides on the badge survives the swap, bound or plain, as in Figma', () => {
   const bound = swappedBadge((graph, badge) => {
     graph.updateNode(badge.id, { boundVariables: { 'fills/0/color': 'purple' } })
-    setLayerOverride(graph, badge, 'boundVariables/fills/0/color', true)
+    setLayerOverride(graph, badge, 'boundVariables/fills/0/color')
   })
   expect(bound.target.boundVariables['fills/0/color']).toBe('purple')
   const plain = swappedBadge((graph, badge) => {
     graph.updateNode(badge.id, { fills: solid(0.5, 0, 1), boundVariables: {} })
     setLayerOverride(graph, badge, 'fills', badge.fills)
-    setLayerOverride(graph, badge, 'boundVariables/fills/0/color', true)
+    setLayerOverride(graph, badge, 'boundVariables/fills/0/color')
   })
   expect(plain.target.fills).toEqual(solid(0.5, 0, 1))
   expect(plain.target.boundVariables['fills/0/color']).toBeUndefined()
@@ -92,7 +92,7 @@ test('the swapped badge keeps its own fill, binding and style overrides through 
     fillStyleId: 'style-own'
   })
   setLayerOverride(graph, target, 'fills', target.fills)
-  setLayerOverride(graph, target, 'boundVariables/fills/0/color', true)
+  setLayerOverride(graph, target, 'boundVariables/fills/0/color')
   setLayerOverride(graph, target, 'fillStyleId', 'style-own')
   graph.updateNode(done.id, { fills: solid(0, 0, 1), boundVariables: { 'fills/0/color': 'blue' } })
   graph.syncInstance(outer.id)
@@ -114,7 +114,7 @@ test('its own plain fill override keeps the swapped badge unbound', () => {
 test('clearing its own fill binding leaves the swapped badge unbound', () => {
   const { graph, outer, target } = swappedBadge()
   graph.updateNode(target.id, { boundVariables: { opacity: 'faded' }, variableBindingScales: {} })
-  setLayerOverride(graph, target, 'boundVariables', true)
+  setLayerOverride(graph, target, 'boundVariables')
   graph.syncInstance(outer.id)
   expect(target.boundVariables).toEqual({ opacity: 'faded' })
   expect(target.variableBindingScales['fills/0/color']).toBeUndefined()

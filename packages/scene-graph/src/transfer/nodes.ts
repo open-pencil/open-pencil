@@ -75,7 +75,9 @@ export function prepareNodeTransfer(
     node,
     variable,
     collection: (id) => refs.collections.get(id),
-    property: (id) => refs.properties.get(id)
+    property: (id) => refs.properties.get(id),
+    style: (id) => refs.styles.get(id) ?? id,
+    mode: (id) => refs.modes.get(id) ?? id
   })
   Object.assign(
     result,

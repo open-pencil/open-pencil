@@ -291,7 +291,9 @@ export function remapLibraryResources(
     const instanceOverrides = remapInstanceOverrideState(node.instanceOverrides, {
       node: (layer) => layer,
       variable: references.variable,
-      collection: references.collection
+      collection: references.collection,
+      style: references.style,
+      mode: references.mode
     })
     if (!isEqual(instanceOverrides, node.instanceOverrides))
       changes.instanceOverrides = instanceOverrides

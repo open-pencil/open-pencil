@@ -24,7 +24,7 @@ for (const text of ['User edit', '']) {
     edited.children[0].characters = text
     const copy = graph.getNode(edited.children[0].id)
     if (!copy) throw new Error('Missing copy')
-    expect(getLayerOverride(graph, copy, 'text')).toBe(true)
+    expect(getLayerOverride(graph, copy, 'text')).toBe(text)
     label.characters = 'Component edit'
     graph.syncInstances(component.id)
     expect(edited.children[0].characters).toBe(text)

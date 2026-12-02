@@ -2,7 +2,7 @@ import { omit, pick, pickBy } from 'es-toolkit/object'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { copyFills, copyStrokes } from '@open-pencil/scene-graph/copy'
-import { overrideTarget } from '@open-pencil/scene-graph/instances'
+import { layerOverrideValue, overrideTarget } from '@open-pencil/scene-graph/instances'
 import {
   bindingOverrideField,
   cloneInstanceOverrideState,
@@ -74,10 +74,17 @@ export function createVariableBindingActions(ctx: EditorContext) {
           setInstanceOverride(state, layerPath, field, previousClaims.get(field))
         else deleteInstanceOverride(state, layerPath, field)
       }
-      // A claim on another binding made since needs the layer's claim beside it.
+      // A claim on another binding made since needs the layer's claim beside it, with the
+      // bindings the layer shows once its own are back.
       const fields = instanceOverridesAt(state, layerPath)
-      if ([...fields.keys()].some((field) => overriddenBindingField(field) !== null))
-        setInstanceOverride(state, layerPath, 'boundVariables')
+      const layer = ctx.graph.getNode(nodeId)
+      if (layer && [...fields.keys()].some((field) => overriddenBindingField(field) !== null))
+        setInstanceOverride(
+          state,
+          layerPath,
+          'boundVariables',
+          layerOverrideValue(layer, 'boundVariables')
+        )
       ctx.graph.updateNode(owner.id, { instanceOverrides: state })
     }
     const apply = () => {
@@ -96,9 +103,11 @@ export function createVariableBindingActions(ctx: EditorContext) {
         }
       },
       inverse: () => {
-        restoreClaims()
         const current = ctx.graph.getNode(nodeId)
-        if (!current) return
+        if (!current) {
+          restoreClaims()
+          return
+        }
         const kept = pickBy(previousBindings, restorable)
         const boundVariables = { ...omit(current.boundVariables, [path]), ...kept }
         const variableBindingScales = {
@@ -117,6 +126,7 @@ export function createVariableBindingActions(ctx: EditorContext) {
           Object.assign(restored, { [list]: paints })
         }
         ctx.graph.updateNode(nodeId, restored)
+        restoreClaims()
         refreshBindings(nodeId)
       }
     })
