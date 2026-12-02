@@ -7,7 +7,7 @@ import type { EditorStore } from '@/app/editor/active-store'
 import { isTauri } from '@/app/tauri/env'
 
 import { mcpFailure, type MCPFailure } from './failure'
-import { getAutomationHealthFailure, type AutomationHealth } from './health'
+import { automationWebSocketURL, getAutomationHealthFailure, type AutomationHealth } from './health'
 import { setMCPToolDescriptors } from './preferences'
 import {
   type AutomationServerHandle,
@@ -71,7 +71,10 @@ function failureDetail(failure: MCPFailure): string {
 export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
   const state = reactive<MCPRuntimeState>({
     status: 'idle',
-    endpoint: getMCPServerURL(),
+    // Follows the port the server runs on, or the one Settings names before it does.
+    get endpoint() {
+      return getMCPServerURL()
+    },
     version: null,
     agentSessionEvents: false,
     failure: null,
@@ -215,7 +218,8 @@ export function localMCPAvailable(): boolean {
 }
 
 const appMCPRuntime = createMCPRuntimeService({
-  connect: (getStore, authToken) => connectAutomation(getStore, authToken).disconnect,
+  connect: (getStore, authToken) =>
+    connectAutomation(getStore, authToken, automationWebSocketURL()).disconnect,
   canConnect: localMCPAvailable,
   readHealth: readAutomationHealth,
   setToolDescriptors: setMCPToolDescriptors,

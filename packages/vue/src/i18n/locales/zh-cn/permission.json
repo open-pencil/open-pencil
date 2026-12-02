@@ -1,0 +1,20 @@
+{
+  "requestTitle": "权限请求",
+  "runCommand": "允许 {agent} 运行此命令？",
+  "changeFile": "允许 {agent} 修改此文件？",
+  "deleteFile": "允许 {agent} 删除此文件？",
+  "readFile": "允许 {agent} 读取此文件？",
+  "openPage": "允许 {agent} 打开此页面？",
+  "useTool": "允许 {agent} 使用 {tool}？",
+  "modeTitle": "无需询问即可运行工具？",
+  "modeRequest": "在 {mode} 模式下，{agent} 会直接运行命令和修改文件，不会先询问你。",
+  "modeAllow": "切换模式",
+  "modeKeep": "继续询问",
+  "moreWaiting": "还有 {count} 个等待中",
+  "fileTitle": "允许代理使用文件？",
+  "fileRead": "{client} 请求读取 {path}。",
+  "fileWrite": "{client} 请求写入 {path}。",
+  "fileSomeAgent": "某个代理",
+  "fileAllow": "允许",
+  "fileRefuse": "不允许"
+}

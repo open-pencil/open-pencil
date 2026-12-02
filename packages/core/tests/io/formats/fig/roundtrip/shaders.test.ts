@@ -4,10 +4,10 @@ import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
+import { stillContentKey } from '@open-pencil/scene-graph/paints'
 import {
   createShaderPaint,
   shaderOfPaint,
-  shaderPresetKey,
   withShaderPaints,
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
@@ -28,7 +28,7 @@ test('a shader fill keeps its frame and preset through a .fig archive', async ()
   await initCodec()
   const graph = new SceneGraph()
   const { paint, shader } = createShaderPaint(PRESET)
-  const frame = { width: 120, height: 80, preset: shaderPresetKey(PRESET) }
+  const frame = { width: 120, height: 80, preset: stillContentKey(PRESET) }
   const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
   graph.images.set(shader.image, png)
   const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, {

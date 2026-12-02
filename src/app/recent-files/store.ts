@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core'
 import { useLocalStorage } from '@vueuse/core'
 import { basename } from 'pathe'
 import * as v from 'valibot'
@@ -13,6 +14,7 @@ import {
   type StorageDocumentBinding,
   type StorageProviderID
 } from '@/app/integrations/storage'
+import { isTauri } from '@/app/tauri/env'
 
 import { recentFilesLimit } from './preferences'
 import { recentDocumentViewSchema } from './schema'
@@ -117,9 +119,11 @@ export function recentDocumentView(id: string): RecentDocumentView | null {
   return parsed.success ? parsed.output : null
 }
 
-/** What a file on this device is by its name: a FigJam `.jam` is a board, anything else a design. */
+/** What a file on this device is by its name; a design when its extension says nothing else. */
 function localDocumentKind(path: string): DocumentKind {
-  return path.toLowerCase().endsWith(`.${DOCUMENT_EXTENSIONS.board}`) ? 'board' : 'design'
+  const lower = path.toLowerCase()
+  if (lower.endsWith(`.${DOCUMENT_EXTENSIONS.board}`)) return 'board'
+  return lower.endsWith(`.${DOCUMENT_EXTENSIONS.slides}`) ? 'slides' : 'design'
 }
 
 /**
@@ -178,6 +182,36 @@ export function forgetRecentStorageProfile(providerId: StorageProviderID, profil
       document.kind !== 'storage' ||
       document.providerId !== providerId ||
       storageProfileId(document) !== profileId
+  )
+}
+
+/** An entry as it was when checked: one opened or saved again since then is a new version. */
+function entryVersion(document: RecentDocument): string {
+  return `${document.id}\0${document.updatedAt}`
+}
+
+/**
+ * Forgets files on this device that the system says are gone. A path it cannot look up for another
+ * reason is kept, and so is an entry opened or saved again while the check ran.
+ */
+export async function forgetMissingRecentFiles(): Promise<void> {
+  if (!isTauri()) return
+  const checked = recentDocuments.value.filter((document) => document.kind === 'local')
+  if (checked.length === 0) return
+  let missingPaths: string[]
+  try {
+    missingPaths = await invoke<string[]>('missing_recent_files', {
+      paths: checked.map((document) => document.path)
+    })
+  } catch (error) {
+    console.warn('[Recent files] Could not check for missing files', error)
+    return
+  }
+  const missing = new Set(missingPaths)
+  const gone = new Set(checked.filter((document) => missing.has(document.path)).map(entryVersion))
+  if (gone.size === 0) return
+  recentDocuments.value = recentDocuments.value.filter(
+    (document) => !gone.has(entryVersion(document))
   )
 }
 

@@ -1,5 +1,6 @@
 import type { LayoutSizing, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { layoutSizing } from '@open-pencil/scene-graph/layout'
+import { computeAccurateBounds } from '@open-pencil/scene-graph/geometry'
+import { layoutSizing, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
 import type { LayoutNode } from '@open-pencil/taffy'
 
 type Axis = 'width' | 'height'
@@ -29,43 +30,50 @@ export function asFlatLeaf(child: SceneNode, parent: SceneNode): SceneNode {
   const main = isRow ? child.width : child.height
   const cross = isRow ? child.height : child.width
   if (main !== 0 && cross !== 0) return child
+  const [mainExtent, crossExtent] = geometryExtents(child, isRow)
+  const flatMain = main === 0 && mainExtent === 0
+  const flatCross = cross === 0 && crossExtent === 0
+  if (!flatMain && !flatCross) return child
   const align = parent.counterAxisAlign === 'STRETCH' ? 'MIN' : parent.counterAxisAlign
   return {
     ...child,
-    layoutGrow: main === 0 ? 0 : child.layoutGrow,
-    layoutAlignSelf: cross === 0 ? align : child.layoutAlignSelf
+    layoutGrow: flatMain ? 0 : child.layoutGrow,
+    layoutAlignSelf: flatCross ? align : child.layoutAlignSelf
+  }
+}
+
+/** The least size Figma lays a layer out at on an axis it fills. */
+const FILL_MIN_SIZE = 1
+
+/**
+ * A layer keeps 1 px on each axis it fills, as Figma lays it out: past its parent's room, as when
+ * the parent is narrower than its padding, and over a smaller minimum of its own. A flat line or
+ * vector does not fill its flat axis, so it keeps no size there.
+ */
+export function holdFillMinimum(item: LayoutNode, child: SceneNode, parent: SceneNode): void {
+  const sized = asFlatLeaf(child, parent)
+  for (const [axis, key] of [
+    ['HORIZONTAL', 'minWidth'],
+    ['VERTICAL', 'minHeight']
+  ] as const) {
+    if (layoutSizingInParent(parent, sized, axis) !== 'FILL') continue
+    const min = item.style[key]
+    item.style[key] = typeof min === 'number' ? Math.max(min, FILL_MIN_SIZE) : FILL_MIN_SIZE
   }
 }
 
 /**
- * The axes a frame hugs but keeps its size on, as Figma keeps them. With nothing in its flow,
- * no visible layer that is not placed absolutely, it keeps every axis it hugs: a new frame keeps
- * the size it was made at, and one that loses its last layer keeps the size it hugged to. On the
- * counter axis it also keeps its size when every child in its flow fills that axis and none has
- * content of its own to hug.
+ * How far a vector's own geometry reaches along its parent's main and cross axes. A layout pass
+ * can leave a Fill vector at no size, as when its parent is first laid out at a fallback size too
+ * small for its padding; its geometry still has extent there, so it is not a flat line and fills
+ * again once its parent has room.
  */
-export function heldHugAxes(graph: SceneGraph, frame: SceneNode): ('width' | 'height')[] {
-  if (frame.layoutMode !== 'HORIZONTAL' && frame.layoutMode !== 'VERTICAL') return []
-  const [primary, counter] =
-    frame.layoutMode === 'HORIZONTAL'
-      ? (['width', 'height'] as const)
-      : (['height', 'width'] as const)
-  const hugged = [
-    ...(frame.primaryAxisSizing === 'HUG' ? [primary] : []),
-    ...(frame.counterAxisSizing === 'HUG' ? [counter] : [])
-  ]
-  const flow = graph
-    .getChildren(frame.id)
-    .filter((child) => child.visible && child.layoutPositioning !== 'ABSOLUTE')
-  if (flow.length === 0) return hugged
-  const filled = flow.every(
-    (child) =>
-      child.layoutMode === 'NONE' &&
-      child.type !== 'TEXT' &&
-      (child.layoutAlignSelf === 'STRETCH' ||
-        (child.layoutAlignSelf === 'AUTO' && frame.counterAxisAlign === 'STRETCH'))
-  )
-  return filled && frame.counterAxisSizing === 'HUG' ? [counter] : []
+function geometryExtents(child: SceneNode, isRow: boolean): [number, number] {
+  const network = child.vectorNetwork
+  if (!network || network.vertices.length === 0) return [0, 0]
+  // A curve reaches past its points, so a curve between points on one line is not flat.
+  const { width, height } = computeAccurateBounds(network)
+  return isRow ? [width, height] : [height, width]
 }
 
 /** The fields that set how a layer sizes in its parent's layout. */

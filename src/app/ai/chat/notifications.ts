@@ -1,7 +1,9 @@
 import type { UIMessage } from 'ai'
-import type { RootContent } from 'mdast'
+import type { Node } from 'comark'
+import { partition } from 'es-toolkit'
 
-import { aiMessages } from '@open-pencil/vue/i18n'
+import { isMarkdownBlock, isMarkdownElement, markdownChildren } from '@open-pencil/core/text'
+import { messageStores } from '@open-pencil/vue/i18n'
 
 import { showChatPanel } from '@/app/ai/chat/panel'
 import type { EditorStore } from '@/app/editor/session'
@@ -19,25 +21,27 @@ const REPLY_PREVIEW_LENGTH = 200
 async function replyPreview(message: UIMessage): Promise<string> {
   const answer = message.parts.findLast((part) => part.type === 'text')
   if (!answer) return ''
-  const [{ fromMarkdown }, { toString }, { gfmFromMarkdown }, { gfm }] = await Promise.all([
-    import('mdast-util-from-markdown'),
-    import('mdast-util-to-string'),
-    import('mdast-util-gfm'),
-    import('micromark-extension-gfm')
+  const [{ parseMarkdown }, { textContent }] = await Promise.all([
+    import('comark'),
+    import('comark/utils')
   ])
-  const root = fromMarkdown(answer.text, {
-    extensions: [gfm()],
-    mdastExtensions: [gfmFromMarkdown()]
-  })
   // Lines of text read as their words; lists and quotes as their lines in turn, while tables
   // and code do not read as a sentence, so the preview keeps to the prose.
-  const lines = (node: RootContent): string[] => {
-    if (node.type === 'paragraph' || node.type === 'heading') return [toString(node)]
-    if (node.type === 'list' || node.type === 'listItem' || node.type === 'blockquote')
-      return node.children.flatMap(lines)
-    return []
+  const lines = (node: Node): string[] => {
+    if (!isMarkdownElement(node)) return []
+    const [tag] = node
+    if (tag === 'p' || /^h[1-6]$/.test(tag)) return [textContent(node)]
+    if (tag === 'ul' || tag === 'ol' || tag === 'blockquote')
+      return markdownChildren(node).flatMap(lines)
+    if (tag !== 'li') return []
+    // An item holds its words and, after them, its paragraphs and nested lists; its code and
+    // tables do not read as a sentence either.
+    const [blocks, words] = partition(markdownChildren(node), (child) => isMarkdownBlock(child))
+    return [words.map((child) => textContent(child)).join(''), ...blocks.flatMap(lines)]
   }
-  const text = root.children.flatMap(lines).join(' ').replaceAll(/\s+/g, ' ').trim()
+  // Paragraphs stay wrapped, so a quote's words read as the paragraph they are.
+  const { nodes } = await parseMarkdown(answer.text, { autoUnwrap: false })
+  const text = nodes.flatMap(lines).join(' ').replaceAll(/\s+/g, ' ').trim()
   if (text.length <= REPLY_PREVIEW_LENGTH) return text
   const cut = text.slice(0, REPLY_PREVIEW_LENGTH)
   return `${cut.slice(0, cut.lastIndexOf(' ') + 1 || REPLY_PREVIEW_LENGTH).trimEnd()}…`
@@ -58,7 +62,7 @@ function notifyChat(
   if (!tabId) return
   notify({
     event,
-    title: aiMessages.get().notifyTitle({ agent, document: store.state.documentName }),
+    title: messageStores.ai.get().notifyTitle({ agent, document: store.state.documentName }),
     body,
     tabId,
     // One per tab, so an agent that keeps working replaces its last notification.
@@ -77,7 +81,7 @@ export async function notifyReplyEnded(
   agent: string,
   message: UIMessage | null
 ): Promise<void> {
-  const messages = aiMessages.get()
+  const messages = messageStores.ai.get()
   if (!message) {
     notifyChat('agentFailed', store, agent, messages.notifyReplyFailed)
     return
@@ -91,7 +95,7 @@ export async function notifyReplyEnded(
 
 /** An agent's permission request is still waiting for an answer. */
 export function notifyPermissionWaiting(store: EditorStore, agent: string, action: string): void {
-  const messages = aiMessages.get()
+  const messages = messageStores.ai.get()
   notifyChat(
     'agentNeedsInput',
     store,

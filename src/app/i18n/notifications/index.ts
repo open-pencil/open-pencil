@@ -14,6 +14,7 @@ export const notificationMessageDefaults = {
   linkCopied: 'Link copied to clipboard.',
   clipboardMissingDesignData: 'Clipboard does not contain design data.',
   clipboardAccessBlocked: 'Clipboard access is blocked in this browser context.',
+  clipboardNothingToPaste: 'The clipboard holds nothing OpenPencil can paste.',
   copiedAs: params('Copied as {format}.'),
   copiedProperties: 'Copied properties.',
   tokensLeftOut: params('Left out of the stylesheet: {names}.'),

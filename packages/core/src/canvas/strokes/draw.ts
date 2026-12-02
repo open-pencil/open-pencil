@@ -9,17 +9,21 @@ import {
   triangleCapPoints
 } from '@open-pencil/scene-graph/arrow-caps'
 import { nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
-import { strokeAlignShare } from '@open-pencil/scene-graph/geometry'
+import { drawsStroke, strokeAlignShare } from '@open-pencil/scene-graph/geometry'
 import { drawnImageHash } from '@open-pencil/scene-graph/images'
+import type { PathTrim } from '@open-pencil/scene-graph/motion'
+import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import {
   applyGradientFill,
   applyImageFill,
+  applyPatternStroke,
   clearFillShader,
   clearStrokeShader
 } from '#core/canvas/fills/paint'
+import { drawnColor } from '#core/canvas/renderer/colors'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import {
   clipNodeShape,
@@ -246,12 +250,13 @@ function fillHead(
 }
 
 /**
- * A gradient or image stroke paints through a shader, the way the same paint does as a fill.
+ * A gradient, image or pattern stroke paints through a shader, the way the same paint does as a
+ * fill.
  * Both paints get it: a vector stroke's outline and an arrowhead are filled shapes drawn with
  * `fillPaint`, so the shader has to be on whichever paint the draw helper reaches for.
  * Returns whether the stroke draws: a solid one paints through the paint's color, while a gradient
- * CanvasKit cannot build, as for a transform that holds no numbers, or an image not yet decoded is
- * skipped rather than drawn in that color, the way a fill is.
+ * CanvasKit cannot build, as for a transform that holds no numbers, an image not yet decoded, or a
+ * shader paint is skipped rather than drawn in that color, the way a fill is.
  */
 export function applyStrokeShader(
   r: SkiaRenderer,
@@ -271,11 +276,14 @@ export function applyStrokeShader(
   if (drawnImageHash(stroke)) {
     let applied = true
     for (const paint of [r.strokePaint, r.fillPaint]) {
-      applied = applyImageFill(r, stroke, node, graph, paint) && applied
+      applied = applyImageFill(r, stroke, node, graph, paint, stroke) && applied
     }
     return applied
   }
-  return true
+  if (stroke.type === 'PATTERN') {
+    applyPatternStroke(r, stroke, node, graph)
+  }
+  return !isFigmaShaderPaint(stroke)
 }
 
 export function setStrokeBlendMode(r: SkiaRenderer, mode: BlendMode | undefined): void {
@@ -295,13 +303,13 @@ export function forVisibleStrokes(
   graph: SceneGraph,
   draw: (stroke: Stroke, color: Color) => void
 ): void {
-  for (let index = 0; index < node.strokes.length; index++) {
-    const stroke = node.strokes[index]
-    if (!stroke.visible) continue
+  for (const stroke of node.strokes) {
+    // Skia would stroke a zero weight as a hairline.
+    if (!drawsStroke(node, stroke)) continue
     const draws = applyStrokeShader(r, stroke, node, graph)
     setStrokeBlendMode(r, stroke.blendMode)
     try {
-      if (draws) draw(stroke, r.resolveStrokeColor(stroke, index, node, graph))
+      if (draws) draw(stroke, drawnColor(stroke.color, graph))
     } finally {
       clearStrokeShader(r)
       clearFillShader(r)
@@ -452,5 +460,27 @@ export function strokeNodeShape(
     canvas.drawLine(0, 0, node.width, node.height, paint)
   } else {
     withNodeOutline(r, node, (outline) => drawOutline(canvas, outline, paint))
+  }
+}
+
+/**
+ * The part of a vector's or line's path `trim` keeps, by fractions of the whole path's length:
+ * from start to end, or, with the start past the end, everything but the part between them, as
+ * Figma draws a trim that wraps round. Null when they meet and nothing is drawn.
+ */
+export function trimmedStrokePath(r: SkiaRenderer, node: SceneNode, trim: PathTrim): Path | null {
+  const start = Math.min(1, Math.max(0, trim.start))
+  const end = Math.min(1, Math.max(0, trim.end))
+  if (start === end) return null
+  const builder = new r.ck.PathBuilder()
+  if (node.type === 'LINE') builder.moveTo(0, 0).lineTo(node.width, node.height)
+  else for (const path of r.getVectorPaths(node) ?? []) builder.addPath(path)
+  const whole = builder.detachAndDelete()
+  // The whole path is kept as it is: Skia refuses to trim from 0 to 1.
+  if (start === 0 && end === 1) return whole
+  try {
+    return start < end ? whole.makeTrimmed(start, end, false) : whole.makeTrimmed(end, start, true)
+  } finally {
+    whole.delete()
   }
 }

@@ -1,0 +1,137 @@
+name: Warm caches
+
+# Builds what CI's jobs restore and saves it under master, the one ref every pull request and merge
+# group can read caches from: CI runs only for those, whose caches no other run can read, so without
+# this each one started cold. CI's Rust caches save only here (`save-if` in ci.yml); each job below
+# runs the compiling steps of the CI job that restores its cache, with the same `shared-key`.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'bun.lock'
+      - 'crates/**'
+      - 'desktop/Cargo.toml'
+      - 'desktop/src/**'
+      - 'packages/*/crate/**'
+      - 'packages/*/release.json'
+      - 'packages/*/scripts/wasm.ts'
+      - 'packages/html-engine/src/exports.ts'
+      - 'tools/release/package-artifacts/**'
+      - '.github/actions/setup/workspace/action.yml'
+      - '.github/workflows/warm-caches.yml'
+      - '.github/workflows/ci.yml'
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: warm-caches
+  cancel-in-progress: true
+
+jobs:
+  workspace:
+    name: Dependencies and WebAssembly modules
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The install, the forks' releases, and both modules, which the action saves.
+      - uses: ./.github/actions/setup/workspace
+        with:
+          packages: 'true'
+
+  rust-crates:
+    name: Rust crates
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup/workspace
+        with:
+          lfs: 'true'
+          lfs-include: tests/fixtures/circle-text.fig
+          cache-save: 'false'
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: . -> target
+          shared-key: html-engine
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Build and test the HTML engine's crate
+        working-directory: packages/html-engine
+        run: bun run check:rust
+
+      - name: Build and test the .fig reader's crate
+        working-directory: packages/fig
+        run: bun run check:rust
+
+      - name: Build and test the scene graph crate
+        working-directory: packages/scene-graph
+        run: bun run check:rust
+
+      - name: Build the open-pencil crate
+        run: cargo clippy -p open-pencil --all-targets
+
+      - name: Build the HTML engine's WebAssembly module
+        working-directory: packages/html-engine
+        run: bun run build:wasm
+
+      - name: Build the .fig reader's WebAssembly module
+        working-directory: packages/fig
+        run: bun run build:wasm
+
+      - name: Build the scene graph crate's WebAssembly module
+        working-directory: packages/scene-graph
+        run: bun run build:wasm
+
+  native-test-contracts:
+    name: Desktop crate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/open-pencil/native-contracts-ci@sha256:64e6b1b50a988c1cefe2b69ac9d58076fd743b18391fa2dbd1d153eba2be9521
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install rustup
+        run: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none && echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: . -> target
+          shared-key: native-test
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - uses: ./.github/actions/setup/workspace
+        with:
+          cache-save: 'false'
+
+      - name: Generate native brand assets
+        run: bun run generate:icons --target desktop
+
+      - name: Compile native-test Tauri feature
+        run: cargo check --manifest-path desktop/Cargo.toml --features native-test
+
+      - name: Check the desktop crate's formatting, lints, and unit tests
+        run: bun run check:rust:desktop

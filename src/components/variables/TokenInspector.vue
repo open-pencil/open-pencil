@@ -13,7 +13,9 @@ import {
   variableUnit
 } from '@open-pencil/dom-css/export'
 import {
+  isLibraryVariable,
   TOKEN_UNITS,
+  type Easing,
   type TokenExpression,
   type Variable,
   type VariableCollection,
@@ -21,17 +23,23 @@ import {
   type VariableValue
 } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
-import { tokenNumberFromUnit, tokenNumberInUnit } from '@open-pencil/scene-graph/variables'
+import {
+  isEasing,
+  tokenNumberFromUnit,
+  tokenNumberInUnit
+} from '@open-pencil/scene-graph/variables'
 import { randomHex } from '@open-pencil/std/random'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
-import type {
-  AliasCandidate,
-  CSSReferenceCandidate,
-  TokenFormulaActions,
-  TokenRow
+import {
+  parseTokenValueText,
+  tokenValueText,
+  type AliasCandidate,
+  type CSSReferenceCandidate,
+  type TokenFormulaActions,
+  type TokenRow
 } from '@/app/editor/tokens/model'
-import { SCOPES_BY_TYPE } from '@/app/editor/tokens/scopes'
+import { scopeLabel, SCOPES_BY_TYPE } from '@/app/editor/tokens/scopes'
 import ColorInput from '@/components/ColorPicker/ColorInput.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
 import { BindingPill, VariablePicker } from '@/components/ui/binding'
@@ -47,6 +55,8 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 import inspectorTheme from '@/theme/variables/inspector'
 
+import EasingField from './easing/EasingField.vue'
+import { easingThumbnail } from './easing/thumbnail'
 import TokenCSSExpression from './TokenCSSExpression.vue'
 import TokenValueEditor from './TokenValueEditor.vue'
 
@@ -56,7 +66,8 @@ const {
   aliasCandidates,
   cssCandidates = [],
   formula,
-  layout = 'side'
+  layout = 'side',
+  readonly = false
 } = defineProps<{
   row: TokenRow
   collection: VariableCollection
@@ -68,6 +79,8 @@ const {
   formula?: TokenFormulaActions
   /** `full` fills the panel behind a back button on narrow screens. */
   layout?: 'side' | 'full'
+  /** A library's variable, which the library changes; the inspector only shows it. */
+  readonly?: boolean
 }>()
 const emit = defineEmits<{
   done: []
@@ -79,7 +92,7 @@ const emit = defineEmits<{
   remove: []
 }>()
 
-const { variables } = useI18n()
+const variables = useMessages('variables/panel')
 const ui = computed(() => tv(inspectorTheme)({ layout }))
 /**
  * A copy per list refresh: the graph edits a variable in place, so the same object coming back
@@ -87,35 +100,18 @@ const ui = computed(() => tv(inspectorTheme)({ layout }))
  */
 const variable = computed(() => ({ ...row.variable }))
 
-const SCOPE_MESSAGES: Partial<Record<VariableScope, () => string>> = {
-  ALL_FILLS: () => variables.value.scopeAllFills,
-  FRAME_FILL: () => variables.value.scopeFrameFill,
-  SHAPE_FILL: () => variables.value.scopeShapeFill,
-  TEXT_FILL: () => variables.value.scopeTextFill,
-  STROKE: () => variables.value.scopeStroke,
-  EFFECT_COLOR: () => variables.value.scopeEffectColor,
-  CORNER_RADIUS: () => variables.value.scopeCornerRadius,
-  WIDTH_HEIGHT: () => variables.value.scopeWidthHeight,
-  GAP: () => variables.value.scopeGap,
-  STROKE_FLOAT: () => variables.value.scopeStrokeFloat,
-  OPACITY: () => variables.value.scopeOpacity,
-  EFFECT_FLOAT: () => variables.value.scopeEffectFloat,
-  FONT_STYLE: () => variables.value.scopeFontStyle,
-  FONT_SIZE: () => variables.value.scopeFontSize,
-  LINE_HEIGHT: () => variables.value.scopeLineHeight,
-  LETTER_SPACING: () => variables.value.scopeLetterSpacing,
-  PARAGRAPH_SPACING: () => variables.value.scopeParagraphSpacing,
-  PARAGRAPH_INDENT: () => variables.value.scopeParagraphIndent,
-  TEXT_CONTENT: () => variables.value.scopeTextContent,
-  FONT_FAMILY: () => variables.value.scopeFontFamily
-}
-
 const scopes = computed(() => SCOPES_BY_TYPE[variable.value.type])
 
 /** Numbers are edited in the token's unit, `1.5` for a 24px `rem` token, and stored as pixels. */
 const numberUnit = computed(() => variableUnit(variable.value))
+/** The unit a plain value's field shows: a number's, or milliseconds for a timing. */
+const valueUnit = computed(() => {
+  if (variable.value.type === 'TIMING') return 'ms'
+  return variable.value.type === 'FLOAT' && numberUnit.value !== 'none' ? numberUnit.value : ''
+})
 
 function displayValue(value: VariableValue | undefined): string {
+  if (variable.value.type === 'TIMING') return tokenValueText(variable.value, value)
   if (typeof value === 'number')
     return String(Number(tokenNumberInUnit(value, numberUnit.value).toFixed(6)))
   return typeof value === 'object' ? '' : String(value ?? '')
@@ -209,7 +205,14 @@ function commitDescription() {
 }
 
 function commitValue(modeId: string) {
-  const text = draft.values[modeId] ?? ''
+  // A number field's model holds a number once typed in.
+  const text = String(draft.values[modeId] ?? '')
+  if (variable.value.type === 'TIMING') {
+    const seconds = parseTokenValueText(variable.value, text)
+    if (seconds === undefined) resetDraft(variable.value)
+    else emit('updateValue', modeId, seconds)
+    return
+  }
   if (variable.value.type === 'FLOAT') {
     const number = Number(text)
     if (text.trim() && Number.isFinite(number))
@@ -264,7 +267,7 @@ function clearExpression(modeId: string) {
  * variable keeps its pill and a composed color its swatch.
  */
 function usesValueEditor(modeId: string) {
-  if (!formula) return false
+  if (!formula || variable.value.type === 'EASING' || variable.value.type === 'TIMING') return false
   if (variable.value.type === 'FLOAT' || variable.value.type === 'BOOLEAN') return true
   const value = variable.value.valuesByMode[modeId]
   if (value === undefined || typeof value !== 'object') return value !== undefined
@@ -346,6 +349,13 @@ function color(modeId: string): Color | undefined {
   return typeof value === 'object' && 'r' in value ? value : undefined
 }
 
+/** A mode's own easing, or the one its alias gives, for the field and the alias's thumbnail. */
+function easing(modeId: string, own = true): Easing | undefined {
+  if (!own) return row.values.find((value) => value.modeId === modeId)?.easing
+  const value = variable.value.valuesByMode[modeId]
+  return isEasing(value) ? value : undefined
+}
+
 /** Enter commits the field and hands the keyboard back to the list, so undo reaches the document. */
 function done(event: KeyboardEvent) {
   if (event.target instanceof HTMLElement) event.target.blur()
@@ -360,210 +370,242 @@ function cssNameDone(event: KeyboardEvent) {
 
 <template>
   <aside :class="ui.root()" data-test-id="token-inspector">
-    <section :class="ui.section()">
-      <PanelFieldGroup :label="variables.name" :for="nameId">
-        <AppInput :id="nameId" v-model="draft.name" size="sm" @change="commitName" @enter="done" />
-      </PanelFieldGroup>
-      <PanelFieldGroup :label="variables.cssName" :for="cssNameId">
-        <Tip :label="variables.cssNameHint">
-          <!-- A CSS name is code: --brand, prefix first, in either direction. -->
-          <div dir="ltr">
-            <AppInput
-              :id="cssNameId"
-              v-model="draft.cssName"
-              size="sm"
-              :placeholder="row.cssName"
-              :state="cssNameInvalid ? 'invalid' : 'idle'"
-              :aria-invalid="cssNameInvalid"
-              :aria-describedby="cssNameInvalid ? cssNameErrorId : cssNameHintId"
-              :ui="{ input: 'font-mono ps-7' }"
-              data-test-id="variables-css-name"
-              @change="commitCSSName"
-              @enter="cssNameDone"
-            >
-              <template #leading><span :class="ui.prefix()">--</span></template>
-            </AppInput>
-          </div>
-        </Tip>
-        <p v-if="cssNameInvalid" :id="cssNameErrorId" :class="ui.error()" role="alert">
-          {{ variables.cssNameInvalid }}
-        </p>
-        <span :id="cssNameHintId" class="sr-only">{{ variables.cssNameHint }}</span>
-      </PanelFieldGroup>
-      <PanelFieldGroup v-if="variable.type === 'FLOAT'" :label="variables.unit" :for="unitId">
-        <AppSelect :id="unitId" v-model="unit" :options="unitOptions" />
-      </PanelFieldGroup>
-    </section>
+    <p v-if="readonly" class="px-3 pt-3 text-xs text-muted">
+      {{ variables.libraryCollectionHint }}
+    </p>
+    <!-- A library's variable or collection shows what it holds; none of it changes here. -->
+    <!-- Its fields keep their own looks when only the fieldset disables them, so they dim here. -->
+    <fieldset
+      :disabled="readonly"
+      :class="['contents', readonly && '[&_:disabled]:cursor-not-allowed [&>*]:opacity-60']"
+    >
+      <section :class="ui.section()">
+        <PanelFieldGroup :label="variables.name" :for="nameId">
+          <AppInput
+            :id="nameId"
+            v-model="draft.name"
+            size="sm"
+            @change="commitName"
+            @enter="done"
+          />
+        </PanelFieldGroup>
+        <PanelFieldGroup :label="variables.cssName" :for="cssNameId">
+          <Tip :label="variables.cssNameHint">
+            <!-- A CSS name is code: --brand, prefix first, in either direction. -->
+            <div dir="ltr">
+              <AppInput
+                :id="cssNameId"
+                v-model="draft.cssName"
+                size="sm"
+                :placeholder="row.cssName"
+                :state="cssNameInvalid ? 'invalid' : 'idle'"
+                :aria-invalid="cssNameInvalid"
+                :aria-describedby="cssNameInvalid ? cssNameErrorId : cssNameHintId"
+                :ui="{ input: 'font-mono ps-7' }"
+                data-test-id="variables-css-name"
+                @change="commitCSSName"
+                @enter="cssNameDone"
+              >
+                <template #leading><span :class="ui.prefix()">--</span></template>
+              </AppInput>
+            </div>
+          </Tip>
+          <p v-if="cssNameInvalid" :id="cssNameErrorId" :class="ui.error()" role="alert">
+            {{ variables.cssNameInvalid }}
+          </p>
+          <span :id="cssNameHintId" class="sr-only">{{ variables.cssNameHint }}</span>
+        </PanelFieldGroup>
+        <PanelFieldGroup v-if="variable.type === 'FLOAT'" :label="variables.unit" :for="unitId">
+          <AppSelect :id="unitId" v-model="unit" :options="unitOptions" />
+        </PanelFieldGroup>
+      </section>
 
-    <section :class="ui.section()">
-      <!-- A value editor heads itself, its tools on its label's row; the section title is for several. -->
-      <h3 v-if="!singleMode || !usesValueEditor(collection.defaultModeId)" :class="ui.title()">
-        {{ singleMode ? variables.value : variables.values }}
-      </h3>
-      <div v-for="mode in collection.modes" :key="mode.modeId" :class="ui.value()">
-        <span
-          v-if="!singleMode && (!usesValueEditor(mode.modeId) || unsupported(mode.modeId))"
-          :class="ui.label()"
-          >{{ mode.name }}</span
-        >
-        <Tip
-          v-if="unsupported(mode.modeId)"
-          :label="variables.unsupportedExpression({ name: unsupported(mode.modeId) ?? '' })"
-        >
-          <span :class="ui.hint()">{{ unsupported(mode.modeId) }}(…)</span>
-        </Tip>
-        <TokenValueEditor
-          v-else-if="usesValueEditor(mode.modeId) && formula"
-          :variable="variable"
-          :mode-id="mode.modeId"
-          :label="singleMode ? variables.value : mode.name"
-          :heading="singleMode ? 'section' : 'mode'"
-          :candidates="aliasCandidates"
-          :formula="formula"
-          :expression="variable.type === 'FLOAT' ? showsExpression(mode.modeId) : undefined"
-          @apply="emit('updateValue', mode.modeId, $event)"
-          @done="emit('done')"
-          @add-expression="addExpression(mode.modeId)"
-          @remove-expression="clearExpression(mode.modeId)"
-        >
-          <template #control="{ picker }">
+      <section :class="ui.section()">
+        <!-- A value editor heads itself, its tools on its label's row; the section title is for several. -->
+        <h3 v-if="!singleMode || !usesValueEditor(collection.defaultModeId)" :class="ui.title()">
+          {{ singleMode ? variables.value : variables.values }}
+        </h3>
+        <div v-for="mode in collection.modes" :key="mode.modeId" :class="ui.value()">
+          <span
+            v-if="!singleMode && (!usesValueEditor(mode.modeId) || unsupported(mode.modeId))"
+            :class="ui.label()"
+            >{{ mode.name }}</span
+          >
+          <Tip
+            v-if="unsupported(mode.modeId)"
+            :label="variables.unsupportedExpression({ name: unsupported(mode.modeId) ?? '' })"
+          >
+            <span :class="ui.hint()">{{ unsupported(mode.modeId) }}(…)</span>
+          </Tip>
+          <TokenValueEditor
+            v-else-if="usesValueEditor(mode.modeId) && formula"
+            :variable="variable"
+            :mode-id="mode.modeId"
+            :label="singleMode ? variables.value : mode.name"
+            :heading="singleMode ? 'section' : 'mode'"
+            :candidates="aliasCandidates"
+            :formula="formula"
+            :expression="variable.type === 'FLOAT' ? showsExpression(mode.modeId) : undefined"
+            @apply="emit('updateValue', mode.modeId, $event)"
+            @done="emit('done')"
+            @add-expression="addExpression(mode.modeId)"
+            @remove-expression="clearExpression(mode.modeId)"
+          >
+            <template #control="{ picker }">
+              <ColorInput
+                v-if="color(mode.modeId)"
+                :color="color(mode.modeId) ?? { r: 0, g: 0, b: 0, a: 1 }"
+                tone="form"
+                editable
+                @update="emit('updateValue', mode.modeId, $event, colorGesture(mode.modeId))"
+                @open-change="setPickerOpen(mode.modeId, $event)"
+              >
+                <template #binding><VariablePicker v-bind="picker" /></template>
+              </ColorInput>
+              <AppInput
+                v-else
+                v-model="draft.values[mode.modeId]"
+                class="min-w-0 flex-1"
+                :aria-label="singleMode ? variables.value : mode.name"
+                size="sm"
+                @change="commitValue(mode.modeId)"
+                @enter="done"
+              >
+                <template #trailing><VariablePicker v-bind="picker" /></template>
+              </AppInput>
+            </template>
+            <template #below>
+              <TokenCSSExpression
+                v-if="showsExpression(mode.modeId)"
+                :id="`${expressionId}-${mode.modeId}`"
+                v-model="draft.expressions[mode.modeId]"
+                :label="singleMode ? variables.expression : `${mode.name}: ${variables.expression}`"
+                :unit="numberUnit"
+                :candidates="cssCandidates"
+                :described-by="`${expressionId}-hint`"
+                @commit="commitExpression(mode.modeId, $event)"
+                @cancel="cancelExpression(mode.modeId)"
+              />
+            </template>
+          </TokenValueEditor>
+          <div v-else :class="ui.valueRow()">
+            <PaintField v-if="alias(mode.modeId)" tone="form">
+              <template #preview>
+                <FillSwatch
+                  v-if="aliasColor(mode.modeId)"
+                  :fill="solidFill(aliasColor(mode.modeId) ?? { r: 0, g: 0, b: 0, a: 1 })"
+                  :ui="{ root: 'size-4 rounded-sm' }"
+                />
+                <component
+                  :is="easingThumbnail(easing(mode.modeId, false) ?? { easing: 'LINEAR' })"
+                  v-else-if="easing(mode.modeId, false)"
+                  class="size-3.5 text-muted"
+                />
+              </template>
+              <template #value>
+                <BindingPill class="min-w-0 flex-1" :label="alias(mode.modeId) ?? ''" />
+              </template>
+              <template #binding>
+                <VariablePicker v-bind="aliasPicker(mode.modeId, mode.name)" />
+              </template>
+            </PaintField>
+            <!-- Keyed by the variable, so a drag under way ends with it rather than writing to the next one. -->
+            <EasingField
+              v-else-if="easing(mode.modeId)"
+              :key="`${variable.id}:${mode.modeId}`"
+              :easing="easing(mode.modeId) ?? { easing: 'LINEAR' }"
+              :label="mode.name"
+              @update="emit('updateValue', mode.modeId, $event)"
+            >
+              <template #binding>
+                <VariablePicker v-bind="aliasPicker(mode.modeId, mode.name)" />
+              </template>
+            </EasingField>
             <ColorInput
-              v-if="color(mode.modeId)"
+              v-else-if="color(mode.modeId)"
               :color="color(mode.modeId) ?? { r: 0, g: 0, b: 0, a: 1 }"
               tone="form"
               editable
               @update="emit('updateValue', mode.modeId, $event, colorGesture(mode.modeId))"
               @open-change="setPickerOpen(mode.modeId, $event)"
             >
-              <template #binding><VariablePicker v-bind="picker" /></template>
+              <template #binding>
+                <VariablePicker v-bind="aliasPicker(mode.modeId, mode.name)" />
+              </template>
             </ColorInput>
+            <AppCheckbox
+              v-else-if="variable.type === 'BOOLEAN'"
+              :model-value="variable.valuesByMode[mode.modeId] === true"
+              :ariaLabel="mode.name"
+              @update:model-value="emit('updateValue', mode.modeId, $event)"
+            />
             <AppInput
               v-else
               v-model="draft.values[mode.modeId]"
-              class="min-w-0 flex-1"
-              :aria-label="singleMode ? variables.value : mode.name"
+              :type="variable.type === 'FLOAT' || variable.type === 'TIMING' ? 'number' : 'text'"
+              :ariaLabel="singleMode ? variables.value : mode.name"
               size="sm"
               @change="commitValue(mode.modeId)"
               @enter="done"
             >
-              <template #trailing><VariablePicker v-bind="picker" /></template>
+              <template #trailing>
+                <span v-if="valueUnit" :class="ui.hint()">{{ valueUnit }}</span>
+                <VariablePicker v-bind="aliasPicker(mode.modeId, mode.name)" />
+              </template>
             </AppInput>
-          </template>
-          <template #below>
-            <TokenCSSExpression
-              v-if="showsExpression(mode.modeId)"
-              :id="`${expressionId}-${mode.modeId}`"
-              v-model="draft.expressions[mode.modeId]"
-              :label="singleMode ? variables.expression : `${mode.name}: ${variables.expression}`"
-              :unit="numberUnit"
-              :candidates="cssCandidates"
-              :described-by="`${expressionId}-hint`"
-              @commit="commitExpression(mode.modeId, $event)"
-              @cancel="cancelExpression(mode.modeId)"
+            <!-- A checkbox has no field to hold the button, so it sits beside it. -->
+            <VariablePicker
+              v-if="!alias(mode.modeId) && !color(mode.modeId) && variable.type === 'BOOLEAN'"
+              v-bind="aliasPicker(mode.modeId, mode.name)"
             />
-          </template>
-        </TokenValueEditor>
-        <div v-else :class="ui.valueRow()">
-          <PaintField v-if="alias(mode.modeId)" tone="form">
-            <template #preview>
-              <FillSwatch
-                v-if="aliasColor(mode.modeId)"
-                :fill="solidFill(aliasColor(mode.modeId) ?? { r: 0, g: 0, b: 0, a: 1 })"
-                :ui="{ root: 'size-4 rounded-sm' }"
-              />
-            </template>
-            <template #value>
-              <BindingPill class="min-w-0 flex-1" :label="alias(mode.modeId) ?? ''" />
-            </template>
-            <template #binding>
-              <VariablePicker v-bind="aliasPicker(mode.modeId, mode.name)" />
-            </template>
-          </PaintField>
-          <ColorInput
-            v-else-if="color(mode.modeId)"
-            :color="color(mode.modeId) ?? { r: 0, g: 0, b: 0, a: 1 }"
-            tone="form"
-            editable
-            @update="emit('updateValue', mode.modeId, $event, colorGesture(mode.modeId))"
-            @open-change="setPickerOpen(mode.modeId, $event)"
-          >
-            <template #binding>
-              <VariablePicker v-bind="aliasPicker(mode.modeId, mode.name)" />
-            </template>
-          </ColorInput>
-          <AppCheckbox
-            v-else-if="variable.type === 'BOOLEAN'"
-            :model-value="variable.valuesByMode[mode.modeId] === true"
-            :ariaLabel="mode.name"
-            @update:model-value="emit('updateValue', mode.modeId, $event)"
-          />
-          <AppInput
-            v-else
-            v-model="draft.values[mode.modeId]"
-            :type="variable.type === 'FLOAT' ? 'number' : 'text'"
-            size="sm"
-            @change="commitValue(mode.modeId)"
-            @enter="done"
-          >
-            <template #trailing>
-              <span v-if="variable.type === 'FLOAT' && numberUnit !== 'none'" :class="ui.hint()">{{
-                numberUnit
-              }}</span>
-              <VariablePicker v-bind="aliasPicker(mode.modeId, mode.name)" />
-            </template>
-          </AppInput>
-          <!-- A checkbox has no field to hold the button, so it sits beside it. -->
-          <VariablePicker
-            v-if="!alias(mode.modeId) && !color(mode.modeId) && variable.type === 'BOOLEAN'"
-            v-bind="aliasPicker(mode.modeId, mode.name)"
-          />
+          </div>
         </div>
-      </div>
-      <span :id="`${expressionId}-hint`" class="sr-only">{{ variables.expressionHint }}</span>
-    </section>
+        <span :id="`${expressionId}-hint`" class="sr-only">{{ variables.expressionHint }}</span>
+      </section>
 
-    <section v-if="scopes.length > 0" :class="ui.section()">
-      <h3 :class="ui.title()">{{ variables.scopes }}</h3>
-      <label v-for="scope in scopes" :key="scope" :class="ui.scope()">
-        <AppCheckbox
-          :model-value="hasScope(scope)"
-          :ariaLabel="SCOPE_MESSAGES[scope]?.() ?? scope"
-          @update:model-value="toggleScope(scope, $event)"
-        />
-        {{ SCOPE_MESSAGES[scope]?.() ?? scope }}
-      </label>
-    </section>
+      <section v-if="scopes.length > 0" :class="ui.section()">
+        <h3 :class="ui.title()">{{ variables.scopes }}</h3>
+        <label v-for="scope in scopes" :key="scope" :class="ui.scope()">
+          <AppCheckbox
+            :model-value="hasScope(scope)"
+            :ariaLabel="scopeLabel(scope, variables)"
+            @update:model-value="toggleScope(scope, $event)"
+          />
+          {{ scopeLabel(scope, variables) }}
+        </label>
+      </section>
 
-    <section :class="ui.section()">
-      <h3 :class="ui.title()">{{ variables.description }}</h3>
-      <AppTextarea v-model="draft.description" :rows="2" @change="commitDescription" />
-    </section>
+      <section :class="ui.section()">
+        <h3 :class="ui.title()">{{ variables.description }}</h3>
+        <AppTextarea v-model="draft.description" :rows="2" @change="commitDescription" />
+      </section>
 
-    <section :class="ui.section()">
-      <label class="flex items-center gap-2 text-xs text-surface">
-        <AppCheckbox
-          :model-value="variable.hiddenFromPublishing"
-          :ariaLabel="variables.hiddenFromPublishing"
-          data-test-id="variables-hidden-from-publishing"
-          @update:model-value="emit('updateToken', { hiddenFromPublishing: $event })"
-        />
-        {{ variables.hiddenFromPublishing }}
-      </label>
-      <span :class="ui.hint()">{{ variables.hiddenFromPublishingHint }}</span>
-    </section>
+      <section v-if="!isLibraryVariable(variable)" :class="ui.section()">
+        <label class="flex items-center gap-2 text-xs text-surface">
+          <AppCheckbox
+            :model-value="variable.hiddenFromPublishing"
+            :ariaLabel="variables.hiddenFromPublishing"
+            data-test-id="variables-hidden-from-publishing"
+            @update:model-value="emit('updateToken', { hiddenFromPublishing: $event })"
+          />
+          {{ variables.hiddenFromPublishing }}
+        </label>
+        <span :class="ui.hint()">{{ variables.hiddenFromPublishingHint }}</span>
+      </section>
 
-    <section :class="ui.section()">
-      <AppButton
-        variant="ghost"
-        color="error"
-        size="sm"
-        class="self-start"
-        data-test-id="variables-delete-variable"
-        @click="emit('remove')"
-      >
-        <template #leading><icon-lucide-trash-2 class="size-3.5" /></template>
-        {{ variables.deleteVariable }}
-      </AppButton>
-    </section>
+      <section :class="ui.section()">
+        <AppButton
+          variant="ghost"
+          color="error"
+          size="sm"
+          class="self-start"
+          data-test-id="variables-delete-variable"
+          @click="emit('remove')"
+        >
+          <template #leading><icon-lucide-trash-2 class="size-3.5" /></template>
+          {{ variables.deleteVariable }}
+        </AppButton>
+      </section>
+    </fieldset>
   </aside>
 </template>

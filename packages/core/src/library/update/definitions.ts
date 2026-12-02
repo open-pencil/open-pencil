@@ -12,7 +12,7 @@ import {
   getInternalLibraryPage,
   libraryDefinitionSource
 } from '#core/library/materialize'
-import { applyLibraryResources } from '#core/library/resources'
+import { applyLibraryResources, heldLibraryResources } from '#core/library/resources'
 import type { ComponentLibraryRevision } from '#core/library/types'
 
 export interface LibraryDefinitionUpdateOptions {
@@ -318,7 +318,8 @@ export function updateLibraryDefinitions(
     graph,
     pairs.map(({ target }) => target.id),
     revision,
-    pairs.map(({ source }) => source)
+    pairs.map(({ source }) => source),
+    heldLibraryResources(graph, revision)
   )
   // The document uses the revision once no definition it holds is left behind.
   if (result.behind.length === 0 && result.replaced.length === 0)

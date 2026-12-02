@@ -42,6 +42,8 @@ function createSaveHarness(
     setDownloadName: vi.fn(),
     getStorageBinding: () => null,
     setStorageBinding: vi.fn(),
+    getDocumentKeeper: () => null,
+    setDocumentKeeper: vi.fn(),
     hasWritableSource: () => true,
     setSourceIdentity,
     setSavedVersion: vi.fn(),

@@ -11,7 +11,7 @@ import type {
   VectorNetwork
 } from './types'
 
-export { cubicPoint } from './cubic'
+export { computeAccurateBounds, cubicExtrema, cubicPoint } from './cubic'
 
 export function degToRad(degrees: number): number {
   return (degrees * Math.PI) / 180
@@ -20,6 +20,9 @@ export function degToRad(degrees: number): number {
 export function radToDeg(radians: number): number {
   return (radians * 180) / Math.PI
 }
+
+/** Bezier handle length, as a share of the radius, for a quarter circle. */
+export const KAPPA = (4 / 3) * (Math.SQRT2 - 1)
 
 const FULL_TURN = 2 * Math.PI
 
@@ -216,7 +219,8 @@ const SIDE_STROKE_TYPES: ReadonlySet<string> = new Set<SceneNode['type']>([
   'COMPONENT',
   'INSTANCE',
   'SECTION',
-  'GROUP'
+  'GROUP',
+  'SLIDE'
 ])
 
 /**
@@ -225,6 +229,17 @@ const SIDE_STROKE_TYPES: ReadonlySet<string> = new Set<SceneNode['type']>([
  */
 export function drawsStrokeSides(node: StrokeSidesInput): boolean {
   return node.independentStrokeWeights === true && (!node.type || SIDE_STROKE_TYPES.has(node.type))
+}
+
+/**
+ * Whether `stroke` draws anything on `node`. A zero weight draws nothing, as in Figma, unless the
+ * node strokes each side by its own weight.
+ */
+export function drawsStroke(
+  node: StrokeSidesInput,
+  stroke: Pick<Stroke, 'visible' | 'weight'>
+): boolean {
+  return stroke.visible && (stroke.weight > 0 || drawsStrokeSides(node))
 }
 
 /** The share of a stroke's weight that lies outside the shape it outlines. */

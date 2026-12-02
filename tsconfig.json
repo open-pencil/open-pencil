@@ -46,6 +46,8 @@
       "@open-pencil/dom-css/export": ["./packages/dom-css/src/export/index.ts"],
       "@open-pencil/dom-css/*": ["./packages/dom-css/src/*"],
       "#std/*": ["./packages/std/src/*"],
+      "#embed/*": ["./packages/embed/src/*"],
+      "@open-pencil/embed": ["./packages/embed/src/index.ts"],
       "#theme/*": ["./packages/theme/src/*"],
       "@open-pencil/std/*": ["./packages/std/src/*"],
       "#scene-graph/*": ["./packages/scene-graph/src/*"],
@@ -61,9 +63,12 @@
       "@open-pencil/design-jsx": ["./packages/design-jsx/src/index.ts"],
       "#pen/*": ["./packages/pen/src/*"],
       "@open-pencil/pen": ["./packages/pen/src/index.ts"],
-      "@open-pencil/pen/*": ["./packages/pen/src/*"]
+      "@open-pencil/pen/*": ["./packages/pen/src/*"],
+      "#sketch/*": ["./packages/sketch/src/*"],
+      "@open-pencil/sketch": ["./packages/sketch/src/index.ts"]
     }
   },
+  "exclude": ["src/service-worker/sw.ts"],
   "include": [
     "src/**/*.ts",
     "src/**/*.vue",

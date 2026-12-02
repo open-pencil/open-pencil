@@ -1,0 +1,193 @@
+import { beforeAll, describe, expect, test } from 'bun:test'
+
+import { buildKitGraph } from '#kits/build'
+import { roundTrip } from '#kits/round-trip/index'
+import { SHADCN_KIT } from '#kits/shadcn/kit'
+
+import { duplicateLibraryAssetKeys, publishableLibraryRoots } from '@open-pencil/core/library'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { missingBindings, readBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { documentThumbnail } from '@open-pencil/scene-graph/thumbnail'
+
+let graph: SceneGraph
+
+/** The first build installs shadcn/ui with its CLI, which downloads the registry and packages. */
+const INSTALL_TIMEOUT = 600_000
+
+beforeAll(async () => {
+  graph = await buildKitGraph(SHADCN_KIT)
+}, INSTALL_TIMEOUT)
+
+function set(name: string): SceneNode {
+  const found = [...graph.getAllNodes()].find(
+    (node) => node.type === 'COMPONENT_SET' && node.name === name
+  )
+  if (!found) throw new Error(`No set ${name}`)
+  return found
+}
+
+describe('the shadcn/ui kit', () => {
+  test('makes a 2:1 frame of its own components the thumbnail, beside the cover', () => {
+    const thumbnail = documentThumbnail(graph)
+    if (!thumbnail) throw new Error('No thumbnail')
+    expect(graph.getNode(graph.pageOf(thumbnail.id) ?? '')?.name).toBe('Cover')
+    expect(thumbnail.width / thumbnail.height).toBe(2)
+    const instances = graph.flattenTree(thumbnail.id).filter(({ node }) => node.type === 'INSTANCE')
+    expect(instances.length).toBeGreaterThan(0)
+  })
+
+  test('draws each component as a set of its variants', () => {
+    expect(graph.getChildren(set('Button').id)).toHaveLength(72)
+    expect(set('Switch').componentPropertyDefinitions.map(({ name }) => name)).toEqual([
+      'Checked',
+      'State',
+      'Thumb'
+    ])
+  })
+
+  test.each([
+    ['Button', 'button'],
+    ['Switch', 'switch'],
+    ['Checkbox', 'checkbox'],
+    ['Toggle', 'toggle'],
+    ['Slider', 'slider'],
+    ['Progress', 'progress'],
+    ['Radio Group', 'radioGroup'],
+    ['Toggle Group', 'toggleGroup'],
+    ['Accordion Item', 'collapsible'],
+    ['Accordion', 'accordion'],
+    ['Tab', 'tab'],
+    ['Tabs', 'tabs'],
+    ['Collapsible', 'collapsible']
+  ] as const)('makes %s behave as a %s, with nothing left to bind', (name, kind) => {
+    const owner = set(name)
+    const behaviour = readBehaviour(owner)
+    expect(behaviour?.kind).toBe(kind)
+    if (!behaviour) return
+    expect(missingBindings(graph, owner, behaviour)).toEqual([])
+  })
+
+  test("draws a closed accordion item's content and an unchosen tab's panel hidden, in no room", () => {
+    const variant = (set: string, name: string) => {
+      const found = graph.getChildren(set).find((child) => child.name === name)
+      if (!found) throw new Error(`No ${name}`)
+      return found
+    }
+    const item = set('Accordion Item').id
+    const closed = variant(item, 'Border=Off, Open=Off')
+    const open = variant(item, 'Border=Off, Open=On')
+    const [header, content] = graph.getChildren(closed.id)
+    expect([header.name, content.name, content.visible]).toEqual(['Header', 'Content', false])
+    expect(closed.height).toBe(header.height)
+    expect(open.height).toBeGreaterThan(closed.height)
+
+    const [tabs] = graph.getChildren(set('Tabs').id)
+    const list = graph.getChildren(tabs.id).find(({ name }) => name === 'List')
+    // The list, as wide as its tabs, keeps them in auto layout, and the tabs it in theirs.
+    expect([tabs.layoutMode, list?.layoutMode]).toEqual(['VERTICAL', 'HORIZONTAL'])
+    const panels = graph.getChildren(tabs.id).find(({ name }) => name === 'Panels')
+    expect(panels && graph.getChildren(panels.id).map(({ visible }) => visible)).toEqual([
+      true,
+      false
+    ])
+  })
+
+  test('draws overlays open where the page writes them, as they rest once open', () => {
+    for (const name of ['Tooltip', 'Popover', 'Hover Card', 'Dropdown Menu', 'Select Content']) {
+      const [variant] = graph.getChildren(set(name).id)
+      const drawn = graph.flattenTree(variant.id).some(({ node }) => node.type === 'TEXT')
+      expect([name, variant.visible, variant.opacity, variant.height > 0, drawn]).toEqual([
+        name,
+        true,
+        1,
+        true,
+        true
+      ])
+    }
+    // A dialog without the backdrop that dims the page around it.
+    const [dialog] = graph.getChildren(set('Dialog').id)
+    const texts = graph
+      .flattenTree(dialog.id)
+      .flatMap(({ node }) => (node.type === 'TEXT' ? [node.text] : []))
+    expect(texts).toContain('Edit profile')
+    expect(dialog.opacity).toBe(1)
+  })
+
+  test("draws blocks as screens built from instances of the kit's components", () => {
+    const page = graph.getPages().find(({ name }) => name === 'Blocks')
+    if (!page) throw new Error('No Blocks page')
+    const used = new Set(
+      graph.flattenTree(page.id).flatMap(({ node }) => {
+        const main = node.type === 'INSTANCE' ? graph.getNode(node.componentId ?? '') : undefined
+        if (!main) return []
+        const owner = main.parentId ? graph.getNode(main.parentId) : undefined
+        return [owner?.type === 'COMPONENT_SET' ? owner.name : main.name]
+      })
+    )
+    for (const name of ['Button', 'Input']) expect(used).toContain(name)
+  })
+
+  test.each(['Slider', 'Progress'])("makes %s's examples instances that run in preview", (name) => {
+    const page = graph.getPages().find((each) => each.name === name)
+    if (!page) throw new Error(`No ${name} page`)
+    const owner = set(name)
+    const examples = graph
+      .flattenTree(page.id)
+      .filter(({ node }) => node.type === 'INSTANCE')
+      .filter(({ node }) => graph.getNode(node.componentId ?? '')?.parentId === owner.id)
+    expect(examples.length).toBeGreaterThan(0)
+  })
+
+  // What each component generated from the kit draws, compared with the kit's own, and what
+  // its code writes out by hand. A fix to the export or the kit shows here as numbers falling.
+  test(
+    'round-trips each component through React code',
+    async () => {
+      expect(await roundTrip(SHADCN_KIT, graph)).toMatchSnapshot()
+    },
+    INSTALL_TIMEOUT
+  )
+
+  test('gives each component it publishes a key of its name, one apiece', () => {
+    // Keys from names, not file IDs, keep each component's identity from one build to the next.
+    const roots = publishableLibraryRoots(graph)
+    expect(roots.map((node) => node.componentKey)).not.toContain(null)
+    expect(set('Button').componentKey).toBe('button')
+    expect([...duplicateLibraryAssetKeys(graph)]).toEqual([])
+  })
+
+  test('leaves components that are no control as they are', () => {
+    expect(readBehaviour(set('Badge'))).toBeNull()
+  })
+
+  test('puts each component on a page of its own, after a cover', () => {
+    const pages = graph.getPages().map(({ name }) => name)
+    expect(pages.slice(0, 4)).toEqual(['Cover', 'Foundations', 'Button', 'Badge'])
+    expect(pages).toHaveLength(40)
+    const switchPage = graph.getPages().find(({ name }) => name === 'Switch')
+    const texts = switchPage
+      ? graph
+          .flattenTree(switchPage.id)
+          .flatMap(({ node }) => (node.type === 'TEXT' ? [node.text] : []))
+      : []
+    // The page says what its documentation says, and shows shadcn's own examples.
+    expect(texts).toContain(
+      'A control that allows the user to toggle between checked and not checked.'
+    )
+    expect(texts).toContain('Airplane Mode')
+  })
+
+  test('shows the dark copies of the examples in the Dark mode', () => {
+    const [collection] = graph.variableCollections.values()
+    const dark = collection.modes.find(({ name }) => name === 'Dark')
+    if (!dark) throw new Error('No Dark mode')
+    const shown = [...graph.getAllNodes()].filter((node) => node.name === 'Dark')
+    expect(shown.length).toBeGreaterThan(16)
+    for (const node of shown) expect(node.variableModes[collection.id]).toBe(dark.modeId)
+  })
+
+  test('imports the light and dark themes as modes', () => {
+    const [collection] = graph.variableCollections.values()
+    expect(collection.modes.map(({ name }) => name)).toEqual(['Light', 'Dark'])
+  })
+})

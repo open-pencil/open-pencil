@@ -22,8 +22,9 @@ import {
 } from '../overrides'
 import { placeVectorPaths } from '../overrides/vector'
 import type { LayerRefs } from '../refs'
-import { readElementProps, readLayerProps, type LayerProps } from '../schema'
-import type { DesignJSXServices, MarkdownService } from '../services'
+import { readElementProps, readLayerProps, specPropsSchema, type LayerProps } from '../schema'
+import type { DesignJSXServices, MarkdownReader } from '../services'
+import { SPEC_ELEMENT } from '../specs'
 import { isTextContent, TEXT_CONTENT_NAMES, textContentFields } from '../text-content'
 import { isTreeNode } from '../tree'
 import type { TreeNode } from '../tree'
@@ -59,7 +60,12 @@ function renderOwnLayerElement(
   const parentLayout = graph.getNode(parentId)?.layoutMode ?? 'NONE'
   const layer = omitBy(
     {
-      ...propsToOverrides(readElementProps(element.layer, props), false, parentLayout),
+      ...propsToOverrides(
+        readElementProps(element.layer, props),
+        false,
+        parentLayout,
+        graph.documentColorSpace
+      ),
       ...layerMetadata(modes, bound.references)
     },
     (value) => value === undefined
@@ -72,7 +78,8 @@ function renderOwnLayerElement(
       propsToOverrides(
         preparePropsForRender(graph, spanProps, true, { parentId, modes }).props,
         true,
-        'NONE'
+        'NONE',
+        graph.documentColorSpace
       )
     graph.updateNode(textLayer.id, textContentFields(tree, {}, textLayer, spanOverrides))
   }
@@ -166,12 +173,15 @@ function placeArtwork<Artwork>(
   if (modes) overrides.variableModes = modes
   const variableId = isVariable(props.color) ? requireVariableId(graph, props.color) : undefined
   const resolved = variableId && resolveForLayer(graph, variableId, parentId, modes)
-  if (isVariable(props.color) && typeof resolved !== 'object')
+  const resolvedColor = typeof resolved === 'object' && 'r' in resolved ? resolved : undefined
+  if (isVariable(props.color) && !resolvedColor)
     throw new Error(`Cannot resolve color variable ${props.color.name} for color`)
-  const color =
-    typeof resolved === 'object'
-      ? resolved
-      : parseColor(typeof props.color === 'string' ? props.color : '#000000')
+  const color = resolvedColor
+    ? resolvedColor
+    : parseColor(
+        typeof props.color === 'string' ? props.color : '#000000',
+        graph.documentColorSpace
+      )
   const node = services.createArtwork(graph, artwork, { parentId, size, color, overrides })
   if (variableId) bindSolidPaints(graph, node, variableId)
   return node
@@ -258,7 +268,7 @@ export function elementOverrides(
   tree: TreeNode,
   parentId: string,
   context?: RenderContext,
-  markdown?: MarkdownService
+  markdown?: MarkdownReader
 ): ElementOverrides {
   const parentLayout = graph.getNode(parentId)?.layoutMode ?? 'NONE'
   const isText = nodeType === 'TEXT'
@@ -274,7 +284,7 @@ export function elementOverrides(
   const layer = { parentId, modes }
   const { props, bindings } = preparePropsForRender(graph, bound.props, isText, layer)
   const overrides = {
-    ...propsToOverrides(props, isText, parentLayout),
+    ...propsToOverrides(props, isText, parentLayout, graph.documentColorSpace),
     ...shapeOverrides(nodeType, props),
     ...layerMetadata(modes, bound.references)
   }
@@ -282,7 +292,12 @@ export function elementOverrides(
   if (isText) {
     // A span's variables give their values; characters keep no bindings of their own.
     const spanOverrides = (spanProps: Record<string, unknown>) =>
-      propsToOverrides(preparePropsForRender(graph, spanProps, true, layer).props, true, 'NONE')
+      propsToOverrides(
+        preparePropsForRender(graph, spanProps, true, layer).props,
+        true,
+        'NONE',
+        graph.documentColorSpace
+      )
     Object.assign(overrides, textContentFields(tree, props, overrides, spanOverrides, markdown))
   }
   return { overrides, bindings }
@@ -298,6 +313,8 @@ export interface RenderContext {
   created: string[]
   /** The component properties the render created, which a failed render removes. */
   properties: string[]
+  /** The Markdown of the render's `<Text markdown>` elements, read before it drew. */
+  markdown?: MarkdownReader
 }
 
 /**
@@ -334,6 +351,29 @@ export async function renderNode<Artwork>(
   return node
 }
 
+/** `<Spec>`: the spec with its Markdown, its blocks drawn by the engine's `spec` service. */
+async function renderSpecElement<Artwork>(
+  services: DesignJSXServices<Artwork>,
+  graph: SceneGraph,
+  tree: TreeNode,
+  parentId: string,
+  context?: RenderContext
+): Promise<SceneNode> {
+  if (!services.spec) throw new Error('<Spec> needs an engine that draws Markdown')
+  const element = elementOwnLayer(SPEC_ELEMENT)
+  if (!element) throw new Error('<Spec> is not defined')
+  const spec = renderOwnLayerElement(graph, tree, parentId, element, context)
+  const { markdown } = readElementProps(specPropsSchema, tree.props)
+  try {
+    await services.spec(graph, spec.id, markdown ?? '')
+  } catch (error) {
+    // A failed render leaves no layers behind, as one whose binding fails.
+    graph.deleteNode(spec.id)
+    throw error
+  }
+  return spec
+}
+
 /**
  * The elements rendered their own way rather than as the layer their definition names, or null
  * for any other element.
@@ -351,6 +391,8 @@ function renderOwnElement<Artwork>(
       return renderArtworkNode(services, graph, tree, parentId, context)
     case 'instance':
       return renderInstanceNode(graph, tree, parentId, context)
+    case SPEC_ELEMENT:
+      return renderSpecElement(services, graph, tree, parentId, context)
     default: {
       const element = elementOwnLayer(tree.type)
       return element
@@ -387,7 +429,7 @@ async function renderNodeContent<Artwork>(
         element,
         elementParentId,
         context,
-        services.markdown
+        context?.markdown
       )
       const created = graph.createNode(nodeType, elementParentId, overrides)
       context?.created.push(created.id)
@@ -415,7 +457,7 @@ async function renderNodeContent<Artwork>(
     tree,
     parentId,
     context,
-    services.markdown
+    context?.markdown
   )
   const node = graph.createNode(nodeType, parentId, overrides)
   context?.created.push(node.id)

@@ -39,16 +39,19 @@ describe('activate_document', () => {
   })
 })
 
-describe('graph commands', () => {
-  test('read the page page_id names rather than the first page', async () => {
+describe('read tools', () => {
+  test('read the page page_id names rather than the page on screen', async () => {
     const { store } = createTab()
     const pageId = store.graph.addPage('Second').id
     store.graph.createNode('FRAME', pageId, { name: 'On Second' })
 
-    const response = await settle(request('tree', { page_id: pageId }))
+    const response = await settle(
+      request('tool', { page_id: pageId, name: 'get_page_tree', args: {} })
+    )
 
     expect(response.result).toMatchObject({
-      page: { id: pageId, name: 'Second' },
+      page: 'Second',
+      pageId,
       children: [{ name: 'On Second' }]
     })
     expect(response.target).toMatchObject({ pageId })

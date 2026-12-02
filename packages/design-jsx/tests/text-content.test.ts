@@ -1,24 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createDesignJSXRenderer } from '#design-jsx/index'
-
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { percentLength, pixelLength } from '@open-pencil/scene-graph/text'
 
-const renderer = createDesignJSXRenderer<never>({
-  icon: () => Promise.resolve(null),
-  svg: () => null,
-  createArtwork: () => {
-    throw new Error('No artwork in these tests')
-  },
-  layout: () => {
-    // Text content does not depend on layout.
-  },
-  vectorBounds: () => {
-    throw new Error('No vectors in these tests')
-  }
-})
+import { createPlainRenderer } from './renderer'
+
+const renderer = createPlainRenderer()
 
 async function renderText(source: string): Promise<{ node: SceneNode; warnings: string[] }> {
   const graph = new SceneGraph()
@@ -223,6 +211,19 @@ describe('Paragraph', () => {
     ])
     // The newline after a bold word is bold too, as Figma styles a newline like the character before.
     expect(node.styleRuns).toEqual([{ start: 6, length: 6, style: { fontWeight: 700 } }])
+  })
+
+  test('makes checklist items, ticked where `checked` says', async () => {
+    const { node } = await renderText(
+      '<Text><Paragraph list="checklist">Pay</Paragraph><Paragraph list="checklist" checked>Ship</Paragraph></Text>'
+    )
+    expect(node.textParagraphs).toEqual([
+      { listType: 'CHECKLIST', indentation: 1 },
+      { listType: 'CHECKLIST', indentation: 1, checked: true }
+    ])
+    await expect(
+      renderText('<Text><Paragraph list="unordered" checked>a</Paragraph></Text>')
+    ).rejects.toThrow('`checked` ticks a checklist item; set `list="checklist"` too')
   })
 
   test('leaves plain paragraphs at the end out', async () => {

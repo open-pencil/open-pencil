@@ -1,130 +1,70 @@
-# Primi passi
+---
+pageClass: guide
+title: Per iniziare
+description: Apri OpenPencil nel browser o sul computer, impara a orientarti e crea il tuo primo design.
+---
 
-## Versione web
+# Per iniziare
 
-OpenPencil funziona direttamente nel browser e non richiede installazione. Apri [app.openpencil.dev](https://app.openpencil.dev) per iniziare a progettare.
+OpenPencil è un editor di design per schermi, da un singolo pulsante a un’intera app. Apre e salva i file Figma e funziona nel browser o come app desktop.
 
-Se vuoi creare un prodotto basato su OpenPencil invece di utilizzare soltanto l'applicazione predefinita, consulta la sezione [Automazione](/developers/) e la documentazione del [Vue SDK](/developers/sdk/).
+## Aprire OpenPencil
 
-## Applicazione desktop
+- **Nel browser:** vai su [cloud.openpencil.dev](https://cloud.openpencil.dev). Non c’è niente da installare.
+- **Sul computer:** scarica l’app per macOS, Windows o Linux dalla [pagina di download](/it/download). Su Mac puoi installarla anche con Homebrew: `brew install --cask openpencil`.
 
-Le versioni pronte per macOS, Windows e Linux sono disponibili nella [pagina dei download](/it/download).
+::: tip Trasferita da app.openpencil.dev
+L’app web si è trasferita su cloud.openpencil.dev. I file che hai conservato nel browser su [app.openpencil.dev](https://app.openpencil.dev) restano lì finché quell’indirizzo non inizia a reindirizzare: aprilo per salvarli su Cloud o scaricarli.
+:::
 
-| Piattaforma | File |
-| --------------------- | -------------------- |
-| macOS (Apple Silicon) | `.dmg` (aarch64) |
-| macOS (Intel) | `.dmg` (x64) |
-| Windows (x64) | `.msi` / `.exe` |
-| Windows (ARM) | `.msi` / `.exe` |
-| Linux (x64) | `.AppImage` / `.deb` |
+## Requisiti di sistema
 
-## Requisiti di sistema {#system-requirements}
+Nel browser, OpenPencil richiede Chrome o Edge 111, Firefox 128 o Safari 16.4 o versioni successive. I browser basati su Chrome, come Brave e Opera, funzionano dalle stesse versioni.
 
-OpenPencil esegue il rendering con CanvasKit su WebGL e usa funzionalità recenti della piattaforma web, quindi richiede un motore del browser aggiornato. L’app web supporta Chrome 111, Edge 111, Firefox 128 e Safari 16.4 o versioni successive; i browser basati su Chromium, come Brave e Opera, seguono la versione di Chrome. L’app desktop usa il WebView di sistema, quindi il requisito minimo dipende dal motore del sistema operativo:
+L’app desktop richiede:
 
-| Piattaforma | Requisito |
-| ----------- | --------- |
-| macOS | macOS 13 Ventura o successivo con gli aggiornamenti correnti di Safari installati (Safari 16.4 è incluso in macOS 13.3). |
-| Windows | Windows 10 o successivo con il runtime Evergreen di Microsoft Edge WebView2, che si aggiorna da solo. |
-| Linux | WebKitGTK 2.40 o successivo (`webkit2gtk-4.1`). |
+- **macOS** 13 Ventura o successivo, con gli aggiornamenti di Safari installati.
+- **Windows** 10 o successivo, con il runtime Microsoft Edge WebView2, che Windows mantiene aggiornato.
+- **Linux** con WebKitGTK 2.40 o successivo (`webkit2gtk-4.1`).
 
-Se il motore è troppo vecchio, OpenPencil mostra cosa aggiornare invece di una finestra vuota. Se vedi questo avviso su un sistema che soddisfa i requisiti, usa il link «Report a problem», che precompila i dettagli di browser e motore.
+Se il browser o il sistema è troppo vecchio, OpenPencil ti dice cosa aggiornare. Se vedi questo messaggio su un sistema che soddisfa i requisiti, fai clic su **Segnala un problema** nel messaggio.
 
-## Installazione in macOS con Homebrew
+## Orientarsi nell’editor
 
-```sh
-brew install --cask openpencil
-```
+<GuideImage name="getting-started/editor" alt="L’editor con otto aree numerate" />
 
-Il comando installa l’app firmata per Mac con Apple Silicon o processore Intel dal [catalogo ufficiale Homebrew](https://formulae.brew.sh/cask/openpencil). Gli aggiornamenti vengono verificati da Homebrew e possono arrivare dopo le versioni su GitHub. Nel frattempo, usa il [download diretto](https://github.com/open-pencil/open-pencil/releases/latest). La CLI si installa separatamente: `npm install -g @open-pencil/cli`.
+1. **Menu.** File, Modifica, Visualizza e gli altri, sotto il nome del file.
+2. **Pagine.** Ogni pagina è una tela separata nello stesso file.
+3. **Livelli.** Tutto ciò che è nella pagina, nell’ordine in cui viene disegnato.
+4. **Tela.** Dove progetti.
+5. **Barra degli strumenti.** Strumenti per cornici, forme, penna e testo.
+6. **Pannello Design.** Le impostazioni di ciò che hai selezionato. Le schede accanto a **Design** lo mostrano come codice, aprono la chat IA e controllano il design alla ricerca di problemi.
+7. **Zoom.** Fai clic sulla percentuale per le opzioni di zoom.
+8. **Condividi e Anteprima.** Invita persone al file o prova il design come prototipo.
 
-Se usavi il tap personalizzato archiviato, migra con:
+## Creare il primo design
 
-```sh
-brew uninstall open-pencil/tap/open-pencil
-brew install --cask openpencil
-```
+1. Premi <Keys mac="F" other="F" /> e trascina sulla tela per disegnare una cornice. Le cornici contengono il resto del design, come uno schermo o una scheda.
+2. Premi <Keys mac="R" other="R" /> e trascina dentro la cornice per disegnare un rettangolo.
+3. Premi <Keys mac="T" other="T" />, fai clic dentro la cornice e scrivi.
+4. Premi <Keys mac="Esc" other="Esc" /> per finire di scrivere. Ora il pannello Design mostra il font e la dimensione del testo.
+5. Premi <Keys mac="⌘ S" other="Ctrl S" /> per salvare.
 
-## Compilazione dal codice sorgente {#building-from-source}
+[Aprire e salvare](./user-guide/files) spiega dove finisce il tuo file.
 
-### Requisiti
+## Trovare un comando
 
-- [Bun](https://bun.sh/) come runtime e package manager;
-- [Rust](https://rustup.rs/) soltanto per l'applicazione Tauri.
+Premi <Keys mac="⌘ K" other="Ctrl K" /> e scrivi cosa vuoi fare, per esempio "allinea a sinistra" o "esporta". Scegli un risultato per eseguirlo. Puoi anche scrivere il nome di una pagina per andare a quella pagina.
 
-### Installazione
+## Usare un telefono o un tablet
 
-```sh
-git clone https://github.com/open-pencil/open-pencil.git
-cd open-pencil
-bun install
-```
+Su uno schermo piccolo, i pannelli si spostano in un cassetto in basso. I suoi pulsanti aprono i livelli, il pannello Design, il codice e la chat IA.
 
-### Server di sviluppo
+## Passi successivi
 
-```sh
-bun run dev
-```
+- [Navigazione canvas](./user-guide/canvas-navigation): spostarti e usare lo zoom.
+- [Selezione e manipolazione](./user-guide/selection-and-manipulation): selezionare, spostare e ridimensionare i livelli.
+- [Livelli e pagine](./user-guide/layers-and-pages): organizzare il contenuto del file.
+- [Auto-layout](./user-guide/auto-layout): creare cornici che si ridimensionano con il contenuto.
 
-L'editor sarà disponibile all'indirizzo `http://localhost:1420`.
-
-### Comandi
-
-| Comando | Funzione |
-| ------------------------------- | ---------------------------------------------------------------------------------- |
-| `bun run dev` | Avvia il server di sviluppo con HMR |
-| `bun run build` | Genera la versione di produzione |
-| `bun run check` | Esegue oxlint e controlla i tipi con TypeScript 7 |
-| `bun run test` | Esegue i test E2E e di regressione visiva con Playwright |
-| `bun run test:update` | Aggiorna gli screenshot di riferimento |
-| `bun run test:unit` | Esegue gli unit test con bun:test |
-| `bun run docs:dev` | Avvia il server di sviluppo della documentazione |
-| `bun run docs:build` | Genera rapidamente la documentazione per la verifica locale |
-| `bun run docs:build:production` | Genera la documentazione completa per la pubblicazione, inclusi i file per gli LLM |
-
-## Applicazione Tauri
-
-Per compilare l'applicazione Tauri sono necessari Rust e i componenti di sistema specifici della piattaforma.
-
-### macOS
-
-```sh
-xcode-select --install
-cargo install tauri-cli --version "^2"
-bun run tauri dev
-```
-
-### Windows
-
-1. Installa [Rust](https://rustup.rs/) con il toolchain `stable-msvc`:
-   ```sh
-   rustup default stable-msvc
-   ```
-2. Installa [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) e seleziona il workload **Desktop development with C++**.
-3. WebView2 è già incluso in Windows 10 dalla versione 1803 e in Windows 11.
-4. Esegui:
-   ```sh
-   bun run tauri dev
-   ```
-
-### Linux
-
-In Debian o Ubuntu, installa le dipendenze di sistema:
-
-```sh
-sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file \
-  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
-```
-
-Quindi esegui:
-
-```sh
-bun run tauri dev
-```
-
-### Generare un pacchetto di installazione
-
-```sh
-bun run tauri build                                    # Piattaforma corrente
-bun run tauri build --target universal-apple-darwin    # Universal Binary per macOS
-```
+Vuoi compilare OpenPencil da solo? Vedi [Contributing](/development/contributing#build-from-source).

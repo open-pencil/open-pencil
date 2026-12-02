@@ -1,75 +1,60 @@
 ---
-title: Eksport i pliki
-description: Eksport obrazów, SVG i wybranych obiektów do .fig oraz otwieranie dokumentów .fig i .pen.
+pageClass: guide
+title: Eksportowanie
+description: Zapisuj warstwy jako obrazy, PDF lub slajdy albo kopiuj je do innej aplikacji.
 ---
 
-# Eksport i pliki
+# Eksportowanie
 
-OpenPencil eksportuje pojedyncze obiekty jako obrazy, SVG albo osobne dokumenty `.fig`. Edytor otwiera pełne dokumenty `.fig` i `.pen`.
+Zapisz warstwę jako plik albo skopiuj ją prosto do innej aplikacji. Jeśli chcesz później dalej pracować nad projektem, [zapisz dokument](./files).
 
-## Eksport obrazów
+## Eksportowanie warstwy
 
-Zaznacz obiekt i otwórz sekcję „Eksport” na panelu właściwości.
+1. Zaznacz jedną lub więcej warstw. Gdy nic nie jest zaznaczone, eksportujesz stronę.
+2. W panelu **Design** kliknij **+** obok **Eksport**.
+3. Wybierz rozmiar i format.
+4. Kliknij **Eksport**.
 
-### Ustawienia
+<GuideLegend>
 
-- **Skala:** od 0,5× do 4×. Dla SVG nie jest wyświetlana, ponieważ grafika wektorowa nie zależy od rozdzielczości.
-- **Format:** PNG z przezroczystym tłem, JPG z białym tłem, WEBP z przezroczystym tłem, SVG albo osobny dokument `.fig`.
+<GuideImage name="exporting/panel" alt="Ustawienia eksportu z czterema ponumerowanymi elementami" />
 
-Dla jednego obiektu można dodać kilka wariantów eksportu. Podgląd na tle szachownicy pokazuje przyszły wynik.
+1. **Skala eksportu** ustawia rozmiar obrazu. Wybierz jedną z wartości albo wpisz własną, na przykład `2.5`.
+2. **Format eksportu** ustawia typ pliku.
+3. **Eksport** zapisuje każdy wiersz jako plik. Kilka plików trafia do jednego archiwum ZIP.
+4. **Podgląd** pokazuje, co otrzymasz.
 
-### Sposoby eksportu
+</GuideLegend>
 
-| Sposób | macOS | Windows / Linux |
-|--------|-------|-----------------|
-| Skrót | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>E</kbd> | <kbd>Shift</kbd> + <kbd>Ctrl</kbd> + <kbd>E</kbd> |
-| Menu kontekstowe | Prawy przycisk → Eksport… | Prawy przycisk → Eksport… |
-| Panel właściwości | Przycisk Eksport | Przycisk Eksport |
+Aby wyeksportować warstwę w kilku rozmiarach, kliknij **+** jeszcze raz. Każdy nowy wiersz ma dwa razy większą skalę niż poprzedni.
 
-W aplikacji komputerowej ścieżkę wybiera się w oknie systemowym. W przeglądarce plik jest pobierany w zwykły sposób.
+## Wybieranie formatu
 
-## Kopiuj jako
+| Do czego | Format |
+| --- | --- |
+| Zrzuty ekranu i obrazy z przezroczystością | PNG |
+| Zdjęcia, gdy przezroczystość nie ma znaczenia | JPG |
+| Mniejsze obrazy do internetu | WEBP |
+| Ikony i grafiki, które mają być ostre w każdym rozmiarze | SVG |
+| Drukowanie i udostępnianie stron | PDF |
+| Prezentacje | PPTX |
+| Diagramy | draw.io |
 
-Menu kontekstowe umieszcza zaznaczenie w schowku w kilku formatach:
+Skala dotyczy tylko formatów PNG, JPG i WEBP.
 
-| Działanie | macOS | Windows / Linux |
-|-----------|-------|-----------------|
-| Kopiuj jako tekst | — | — |
-| Kopiuj jako SVG | — | — |
-| Kopiuj jako PNG | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd> | <kbd>Shift</kbd> + <kbd>Ctrl</kbd> + <kbd>C</kbd> |
-| Kopiuj jako JSX | — | — |
+**Plik → Eksportuj zaznaczenie…** zapisuje też plik `.fig` zawierający tylko zaznaczone warstwy.
 
-Tekst jest kopiowany z widocznej zawartości, SVG jako znaczniki, PNG w skali 2×, a JSX w formacie zgodnym z `renderJsx()`.
+## Kopiowanie do innej aplikacji
 
-## Dokumenty .fig i .pen
+Kliknij warstwę prawym przyciskiem myszy i wybierz **Kopiuj/Wklej jako**.
 
-OpenPencil używa binarnego formatu `.fig` Figmy i otwiera również dokumenty `.pen`.
+<GuideLegend>
 
-### Otwieranie
+<GuideImage name="exporting/copy-as" other="exporting/copy-as-other" alt="Menu Kopiuj/Wklej jako" />
 
-| Działanie | macOS | Windows / Linux |
-|-----------|-------|-----------------|
-| Otwórz plik | <kbd>⌘</kbd><kbd>O</kbd> | <kbd>Ctrl</kbd> + <kbd>O</kbd> |
+- **Kopiuj jako PNG** — do czatów i dokumentów. Naciśnij <Keys mac="⇧ ⌘ C" other="Ctrl Shift C" />.
+- **Kopiuj jako SVG** — do kodu i edytorów wektorowych.
+- **Kopiuj jako JSX** — do kodu.
+- **Kopiuj jako tekst** kopiuje tekst warstwy tekstowej.
 
-### Zapisywanie
-
-| Działanie | macOS | Windows / Linux |
-|-----------|-------|-----------------|
-| Zapisz | <kbd>⌘</kbd><kbd>S</kbd> | <kbd>Ctrl</kbd> + <kbd>S</kbd> |
-| Zapisz jako | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>S</kbd> | <kbd>Shift</kbd> + <kbd>Ctrl</kbd> + <kbd>S</kbd> |
-
-**Zapisz** nadpisuje bieżący plik, jeśli OpenPencil nadal ma uprawnienia do zapisu. **Zapisz jako** pozwala wybrać nową ścieżkę.
-
-W Chrome i Edge przeglądarka korzysta z File System Access API. Inne przeglądarki, w tym Safari, pobierają plik.
-
-Zapisany plik jest skompresowany i zawiera miniaturę widoczną w menedżerze plików.
-
-### Zgodność z Figmą
-
-Pliki wyeksportowane z OpenPencil można otworzyć w Figmie, a dokumenty Figmy — w OpenPencil. Format `.fig` zachowuje typy obiektów, właściwości, zalewy, obwiednie, efekty, dane wektorowe i parametry układu.
-
-## Wskazówki
-
-- Dla ekranów o dużej gęstości pikseli używaj skali 2× lub 3×.
-- JPG zawsze otrzymuje białe tło. Do przezroczystości wybierz PNG lub WEBP.
-- SVG nadaje się do dalszej edycji w Illustratorze, Inkscape lub kodzie.
+</GuideLegend>

@@ -4,6 +4,7 @@ import { removeComponentProperty } from '@open-pencil/scene-graph/components'
 import { CONNECTOR_ELEMENT, resolveConnectorEnds } from '../figjam/connectors'
 import { LayerRefs } from '../refs'
 import type { DesignJSXServices } from '../services'
+import { markdownSources } from '../text-content'
 import { FRAGMENT, isTreeNode, type TreeNode } from '../tree'
 import { applyVariableDefinitions } from '../variables/graph'
 import { renderNode, type RenderContext } from './node'
@@ -85,12 +86,17 @@ async function renderRootsNow<Artwork>(
   const roots = treeRoots(tree)
   if (roots.length === 0) throw new Error('JSX must return a Figma element (Frame, Text, etc)')
   const parentId = options.parentId ?? graph.getPages()[0].id
+  // Markdown reads asynchronously, so every `<Text markdown>` is read before anything is drawn.
+  const sources = markdownSources(tree)
+  const markdown =
+    sources.length > 0 && services.markdown ? await services.markdown(sources) : undefined
   const context: RenderContext = {
     refs: new LayerRefs(),
     order: new RenderOrder(),
     warnings: [],
     created: [],
-    properties: []
+    properties: [],
+    ...(markdown ? { markdown } : {})
   }
   // Variables apply by name, so a failed render's stay and the next render reuses them.
   applyVariableDefinitions(graph, tree)

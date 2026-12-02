@@ -1,5 +1,6 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { layoutIsArranged } from '@open-pencil/scene-graph/generated'
 
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer/skia'
 import { LAYOUT_OUTLINE_DASH, LAYOUT_OUTLINE_GAP } from '#core/constants'
@@ -8,7 +9,8 @@ import { type RotationPreview } from '#core/geometry'
 import { dashEffect } from './outline'
 
 function isFlowLayout(node: SceneNode | undefined): node is SceneNode {
-  return node?.layoutMode === 'HORIZONTAL' || node?.layoutMode === 'VERTICAL'
+  if (!node || !layoutIsArranged(node)) return false
+  return node.layoutMode === 'HORIZONTAL' || node.layoutMode === 'VERTICAL'
 }
 
 function visibleChildren(graph: SceneGraph, container: SceneNode) {

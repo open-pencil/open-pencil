@@ -8,7 +8,7 @@ import {
   TRANSPARENT
 } from '@open-pencil/scene-graph/constants'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
-import { hasLayoutGridAlignment } from '@open-pencil/scene-graph/layout'
+import { enforcedAspectRatio, hasLayoutGridAlignment } from '@open-pencil/scene-graph/layout'
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { POINT_COUNT_RANGE } from '@open-pencil/scene-graph/polygon'
@@ -17,10 +17,12 @@ import { pixelLength } from '@open-pencil/scene-graph/text'
 import { parseVariantName } from '@open-pencil/scene-graph/variant-name'
 /* eslint-disable max-lines -- kiwi↔scene conversion helpers are tightly coupled */
 
+import { isBlobIndexField } from './blobs'
 import { importCanvasGuides } from './canvas-guides'
 import { convertFigmaDerivedTextGlyphs } from './derived-text/glyphs'
 import { convertFontFeatures } from './font/features'
 import { convertFontVariations } from './font/variations'
+import { motionTimelineOf } from './motion'
 import { convertEffects, convertFills, convertStrokeAlign, convertStrokes } from './paint'
 import { expandPathTextLayoutBox } from './path/text-layout'
 import {
@@ -33,6 +35,7 @@ import {
   extractPluginRelaunchData,
   readNodeChangePluginData
 } from './plugin-data'
+import { extractSlideSettings } from './slides'
 import { extractNodeStatus } from './status'
 import { styleRefId } from './style/refs'
 import { importStyleRuns } from './style/runs'
@@ -134,6 +137,10 @@ const NODE_TYPE_MAP: Record<string, NodeType | 'DOCUMENT' | 'VARIABLE'> = {
   CONNECTOR: 'CONNECTOR',
   SHAPE_WITH_TEXT: 'SHAPE_WITH_TEXT',
   STICKY: 'STICKY',
+  SLIDE: 'SLIDE',
+  SLIDE_ROW: 'SLIDE_ROW',
+  SLIDE_GRID: 'SLIDE_GRID',
+  CODE_COMPONENT: 'CODE_COMPONENT',
   // Map to TEXT while retaining a format-neutral text path for rendering/editing.
   TEXT_PATH: 'TEXT'
 }
@@ -225,7 +232,7 @@ export function mapAlignSelf(align?: string): LayoutAlignSelf {
   }
 }
 
-function mapConstraint(c?: string): ConstraintType {
+export function mapConstraint(c?: string): ConstraintType {
   switch (c) {
     case 'CENTER':
       return 'CENTER'
@@ -249,20 +256,38 @@ export function mapArcData(data?: Partial<ArcData>): ArcData | null {
   }
 }
 
+const UNSIZED_LAYER_SIDE = 100
+
+function sizeAxis(value: number | undefined): number {
+  if (value === undefined) {
+    return UNSIZED_LAYER_SIDE
+  }
+  return Number.isFinite(value) ? value : 0
+}
+
+function finiteOrZero(value: number | undefined): number {
+  return value !== undefined && Number.isFinite(value) ? value : 0
+}
+
+function hasFiniteLinearPart(transform: NonNullable<NodeChange['transform']>): boolean {
+  return [transform.m00, transform.m01, transform.m10, transform.m11].every(Number.isFinite)
+}
+
 export function convertFigmaTransformProps(
   nc: NodeChange
 ): Pick<SceneNode, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'flipX' | 'flipY'> {
-  const width = nc.size?.x ?? 100
-  const height = nc.size?.y ?? 100
+  const width = sizeAxis(nc.size?.x)
+  const height = sizeAxis(nc.size?.y)
+  const transform = nc.transform
 
-  let x = nc.transform?.m02 ?? 0
-  let y = nc.transform?.m12 ?? 0
+  let x = finiteOrZero(transform?.m02)
+  let y = finiteOrZero(transform?.m12)
   let rotation = 0
   let flipX = false
   const type = mapNodeType(nc.type)
   // Documents and variables are not placed; every layer type is.
-  if (nc.transform && type !== 'DOCUMENT' && type !== 'VARIABLE') {
-    const t = nc.transform
+  if (transform && hasFiniteLinearPart(transform) && type !== 'DOCUMENT' && type !== 'VARIABLE') {
+    const t = transform
     const det = t.m00 * t.m11 - t.m01 * t.m10
     if (det < 0) flipX = true
     rotation = Math.atan2(t.m10, flipX ? t.m11 : t.m00) * (180 / Math.PI)
@@ -280,8 +305,8 @@ export function convertFigmaTransformProps(
       flipX,
       flipY: false
     })
-    x = t.m02 - placed[2]
-    y = t.m12 - placed[5]
+    x -= placed[2]
+    y -= placed[5]
   }
 
   return { x, y, width, height, rotation, flipX, flipY: false }
@@ -467,7 +492,7 @@ function convertTextProps(nc: NodeChange, blobs: Uint8Array[]): TextProps {
       | 'RIGHT'
       | 'JUSTIFIED',
     textAlignVertical: (nc.textAlignVertical ?? 'TOP') as TextAlignVertical,
-    textAutoResize: (nc.textAutoResize ?? 'NONE') as TextAutoResize,
+    textAutoResize: mapTextAutoResize(nc),
     textCase: (nc.textCase ?? 'ORIGINAL') as TextCase,
     ...convertTextDecorationProps(nc),
     leadingTrim: (nc.leadingTrim ?? 'NONE') as SceneNode['leadingTrim'],
@@ -563,6 +588,22 @@ function targetAspectRatio(nc: NodeChange): SceneNode['targetAspectRatio'] {
   const value = nc.targetAspectRatio?.value
   if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.y)) return null
   return { x: value.x, y: value.y }
+}
+
+function mapTextAutoResize(nc: NodeChange): TextAutoResize {
+  return (nc.textAutoResize ?? 'NONE') as TextAutoResize
+}
+
+export function recordAspectRatio(nc: NodeChange): number | null {
+  const type = mapNodeType(nc.type)
+  if (type === 'DOCUMENT' || type === 'VARIABLE' || isGroupRecord(nc)) {
+    return null
+  }
+  return enforcedAspectRatio({
+    type,
+    targetAspectRatio: targetAspectRatio(nc),
+    textAutoResize: mapTextAutoResize(nc)
+  })
 }
 
 function convertLayoutProps(
@@ -723,19 +764,29 @@ function resolveNodeType(nc: NodeChange): NodeType | 'DOCUMENT' | 'VARIABLE' {
   ) {
     return 'COMPONENT_SET'
   }
-  // Figma stores plain groups as FRAME node-changes flagged with resizeToFit.
-  // Auto-layout "hug" frames instead use stackPrimarySizing/stackCounterSizing and
-  // always carry a stackMode, so guard on the absence of auto-layout — a real group
-  // never has one. This keeps component-sets and auto-layout frames from being
-  // misclassified as groups.
+  // A spec is written as a frame marked as one, its blocks as the frame's children.
   if (
     nodeType === 'FRAME' &&
-    nc.resizeToFit === true &&
-    (nc.stackMode === undefined || nc.stackMode === 'NONE')
-  ) {
+    readNodeChangePluginData(nc, OPEN_PENCIL_PLUGIN_DATA.nodeType) === 'SPEC'
+  )
+    return 'SPEC'
+  if (isFrameStoredGroup(nc)) {
     return 'GROUP'
   }
   return nodeType
+}
+
+// Figma saves a plain group as a FRAME with resizeToFit; a hugging auto-layout frame has a stackMode.
+function isFrameStoredGroup(nc: NodeChange): boolean {
+  return (
+    mapNodeType(nc.type) === 'FRAME' &&
+    nc.resizeToFit === true &&
+    (nc.stackMode === undefined || nc.stackMode === 'NONE')
+  )
+}
+
+function isGroupRecord(nc: NodeChange): boolean {
+  return mapNodeType(nc.type) === 'GROUP' || isFrameStoredGroup(nc)
 }
 
 /** Fields whose saved NaN means something: wrapped lines spaced as the items are. */
@@ -752,8 +803,15 @@ function withFiniteNumbers(nc: NodeChange): NodeChange {
     typeof value === 'number' &&
     !Number.isFinite(value) &&
     !(Number.isNaN(value) && MEANINGFUL_NAN_FIELDS.has(key))
-  if (!Object.entries(nc).some(([key, value]) => dropped(value, key))) return nc
+  // Nearly every record is finite, so look before copying: this runs once per layer.
+  const fields: Readonly<Record<string, unknown>> = nc
+  if (!Object.keys(fields).some((key) => dropped(fields[key], key))) return nc
   return omitBy(nc, dropped)
+}
+
+/** Where a main component kept for its instances sat, as layer IDs. */
+function deletedFrom(nc: NodeChange): string[] {
+  return (nc.ancestorPathBeforeDeletion ?? []).map(guidToString)
 }
 
 /** A node change as scene node properties, with the kind of node it makes. */
@@ -780,6 +838,7 @@ export function nodeChangeToProps(
     visible: nc.visible ?? true,
     locked: nc.locked ?? false,
     internalOnly: nc.internalOnly === true || sharedStyleType(nc.styleType) !== null,
+    deletedFrom: deletedFrom(nc),
     blendMode: (nc.blendMode as Fill['blendMode']) ?? 'PASS_THROUGH',
     booleanOperation: mapBooleanOperation(nc),
     fills: convertFills(nc.fillPaints),
@@ -830,6 +889,8 @@ export function nodeChangeToProps(
     variableModes: extractVariableModes(nc),
     exportSettings: extractExportSettings(nc),
     status: extractNodeStatus(nc),
+    slide: extractSlideSettings(nc),
+    timeline: motionTimelineOf(nc),
     pluginData: extractPluginData(nc),
     librarySource: extractLibrarySource(nc),
     libraryLayerId: extractLibraryLayerId(nc),
@@ -1164,6 +1225,8 @@ function extractSourceMetadata(nc: NodeChange, blobs: Uint8Array[]): SceneNode['
     fig: {
       ...extractFigmaRawGeometry(nc, blobs),
       ...extractFigmaSymbolMetadata(nc, blobs),
+      // The reader fills these in once it knows which slots the instance's layers show.
+      hiddenSlotAssignments: [],
       layout: extractFigmaLayoutMetadata(nc)
     }
   }
@@ -1208,7 +1271,7 @@ function preserveFigmaPayloadBlobs(value: unknown, blobs: Uint8Array[]): unknown
   if (!value || typeof value !== 'object') return value
   const result: Record<string, unknown> = {}
   for (const [key, child] of Object.entries(value)) {
-    if ((key === 'commandsBlob' || key === 'vectorNetworkBlob') && typeof child === 'number') {
+    if (isBlobIndexField(key) && typeof child === 'number') {
       const blob: unknown = blobs[child]
       if (blob == null) {
         result[key] = child
@@ -1322,6 +1385,11 @@ export const FIGMA_RAW_NODE_FIELD_KEYS = [
   'codeSyntax',
   'lockMode',
   'slideThemeMap',
+  'objectAnimations',
+  'animationPresets',
+  'slideSpeakerNotes',
+  'codeObjectType',
+  'customToolArtifactRef',
   'isSoftDeleted',
   'brushType',
   'scatterStrokeSettings',

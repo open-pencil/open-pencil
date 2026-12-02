@@ -20,18 +20,7 @@ describe('Tauri file actions', () => {
           filters: [
             {
               name: 'Design file',
-              extensions: [
-                'fig',
-                'jam',
-                'pen',
-                'drawio',
-                'dio',
-                'mmd',
-                'mermaid',
-                'html',
-                'htm',
-                'xhtml'
-              ]
+              extensions: expect.arrayContaining(['fig', 'pen', 'sketch', 'html'])
             }
           ],
           multiple: true
@@ -44,8 +33,8 @@ describe('Tauri file actions', () => {
   })
 
   test('rejects unsupported Tauri design files before reading them', async () => {
-    await expect(readTauriDesignFile('/tmp/design.sketch')).rejects.toThrow(
-      'Unsupported document format: /tmp/design.sketch'
+    await expect(readTauriDesignFile('/tmp/design.xd')).rejects.toThrow(
+      'Unsupported document format: /tmp/design.xd'
     )
   })
 

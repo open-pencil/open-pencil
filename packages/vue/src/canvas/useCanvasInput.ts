@@ -160,7 +160,7 @@ export function useCanvasInput(
     }
   })
 
-  const { handleTextEditClick, pressDeeper } = createTextEditInput({
+  const { handleTextEditClick, pressDeeper, tickChecklistBoxAt } = createTextEditInput({
     editor,
     getCoords,
     hitTestLayer,
@@ -275,11 +275,24 @@ export function useCanvasInput(
     if (!commenting) editor.setSelectedGuide(null)
 
     const clickCount = recordClick(sx, sy, e.detail)
+    // Each press on a checklist box ticks it, however quickly they follow, as a checkbox does.
+    if (pressesChecklistBox(e, cx, cy)) return
     if (clickCount >= 2 && takesMultiClick(e)) {
       onMultiClickDown(e, clickCount)
       return
     }
     pressCanvasTool({ event: e, cx, cy, sx, sy }, toolContext)
+  }
+
+  /**
+   * Whether a plain press with the Select tool lands on a checklist box, which ticks it. Typing
+   * reads its own presses, and vector editing keeps its presses for its points.
+   */
+  function pressesChecklistBox(e: MouseEvent, cx: number, cy: number): boolean {
+    if (e.button !== 0 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return false
+    const { activeTool, editingTextId, nodeEditState } = editor.state
+    if (activeTool !== 'SELECT' || !editsLayers() || editingTextId || nodeEditState) return false
+    return tickChecklistBoxAt(cx, cy)
   }
 
   function onMouseMove(e: MouseEvent) {
@@ -451,6 +464,16 @@ export function useCanvasInput(
     editor.setMeasurementMode('off')
     cancelPointerInteraction()
   })
+  // Undo or redo mid-drag in vector edit mode: history commits the drag's change so far as a step
+  // first, so undo takes the drag back. The drag ends there, kept off the path history restored.
+  const stopHistoryListener = editor.onEditorEvent('history:changed', (change) => {
+    const type = drag.value?.type
+    if (change !== 'undo' && change !== 'redo') return
+    if (type !== 'edit-node' && type !== 'edit-handle' && type !== 'bend-handle') return
+    drag.value = null
+    cursorOverride.value = null
+    clearTransientInteractionFeedback()
+  })
   // A document that turns read-only mid-gesture drops the gesture and any open inline edit.
   /** Abandons the gestures that change layers once layers may no longer change. */
   function cancelLayerEdits() {
@@ -475,6 +498,7 @@ export function useCanvasInput(
     stopGestureListener()
     stopRotationListener()
     stopToolListener()
+    stopHistoryListener()
     stopReadOnlyListener()
     stopRestrictionsListener()
     for (const stop of stopPlayListeners) stop()

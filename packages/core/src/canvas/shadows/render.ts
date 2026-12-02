@@ -10,9 +10,15 @@ import Matrix from '@open-pencil/scene-graph/matrix'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 import { regionFills } from '@open-pencil/scene-graph/vector-network'
 
-import { needsIsolatedBlendLayer, setPaintBlendMode } from '#core/canvas/blend/modes'
+import {
+  needsIsolatedBlendLayer,
+  restoreBlendedLayer,
+  saveBlendedLayer,
+  setPaintBlendMode
+} from '#core/canvas/blend/modes'
 import { makeBooleanOperationPath } from '#core/canvas/boolean'
 import { renderGlassLight, renderGlassRefraction } from '#core/canvas/glass/render'
+import { resetEffectLayerPaint } from '#core/canvas/renderer/paints'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { nodeOrientationMatrix } from '#core/geometry'
 import { fillsCastShadow, shadowSpread } from '#core/geometry/shadows'
@@ -36,12 +42,6 @@ import {
   silhouetteBounds,
   separateShadowChildren
 } from './silhouette'
-function resetEffectLayerPaint(r: SkiaRenderer): void {
-  r.effectLayerPaint.setImageFilter(null)
-  r.effectLayerPaint.setColorFilter(null)
-  r.effectLayerPaint.setBlendMode(r.ck.BlendMode.SrcOver)
-}
-
 /**
  * `behind` draws drop shadows, background blur, and glass refraction, `inner` inner shadows and
  * glass light over fills. Noise wraps the whole content instead (`withNoiseEffects`).
@@ -90,7 +90,8 @@ function drawSilhouetteDropShadow(
   draw: () => void
 ): void {
   const ck = r.ck
-  const color = ck.Color4f(effect.color.r, effect.color.g, effect.color.b, effect.color.a)
+  const shadow = r.renderColor(effect.color)
+  const color = ck.Color4f(shadow.r, shadow.g, shadow.b, shadow.a)
   const sigma = blurSigma(effect.radius)
   const morphology = spreadFilter(r, spread)
   const filter = morphology
@@ -106,14 +107,13 @@ function drawSilhouetteDropShadow(
   // The layer copies the paint, so the shared one is reset at once for whatever draws inside.
   const paint = r.effectLayerPaint
   paint.setImageFilter(filter)
-  setPaintBlendMode(r, paint, blendMode)
-  canvas.saveLayer(paint, bounds)
+  saveBlendedLayer(r, canvas, paint, blendMode, bounds)
   paint.setImageFilter(null)
   paint.setBlendMode(ck.BlendMode.SrcOver)
   try {
     draw()
   } finally {
-    canvas.restore()
+    restoreBlendedLayer(canvas)
     if (morphology) {
       filter?.delete()
       morphology.delete()
@@ -232,8 +232,7 @@ function renderDropShadow(
 
   const bounds = shadowLayerBounds(r, graph, node, effect, spread, includeChildren)
   if (knockout) {
-    setPaintBlendMode(r, r.effectLayerPaint, blendMode)
-    canvas.saveLayer(r.effectLayerPaint, bounds)
+    saveBlendedLayer(r, canvas, r.effectLayerPaint, blendMode, bounds)
     setPaintBlendMode(r, r.effectLayerPaint, 'NORMAL')
   }
   try {
@@ -252,7 +251,9 @@ function renderDropShadow(
       )
     }
   } finally {
-    if (knockout) canvas.restore()
+    if (knockout) {
+      restoreBlendedLayer(canvas)
+    }
     resetEffectLayerPaint(r)
   }
 }
@@ -273,15 +274,15 @@ function drawSilhouetteInnerShadow(
   let solidBlackFilter: ReturnType<typeof ck.ColorFilter.MakeBlend> | null = null
 
   try {
-    setPaintBlendMode(r, r.effectLayerPaint, effect.blendMode)
-    canvas.saveLayer(r.effectLayerPaint, bounds)
-    restoreCount++
+    saveBlendedLayer(r, canvas, r.effectLayerPaint, effect.blendMode, bounds)
+    restoreCount += 2
     r.effectLayerPaint.setBlendMode(ck.BlendMode.SrcOver)
     draw()
 
     r.effectLayerPaint.setBlendMode(ck.BlendMode.SrcIn)
+    const tint = r.renderColor(effect.color)
     tintFilter = ck.ColorFilter.MakeBlend(
-      ck.Color4f(effect.color.r, effect.color.g, effect.color.b, effect.color.a),
+      ck.Color4f(tint.r, tint.g, tint.b, tint.a),
       ck.BlendMode.SrcIn
     )
     r.effectLayerPaint.setColorFilter(tintFilter)

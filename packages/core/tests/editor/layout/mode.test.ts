@@ -172,3 +172,142 @@ test('the wrapper takes the slot of the topmost selected layer', () => {
     editor.dispose()
   }
 })
+
+// Recorded from Figma's Shift+A: layers sorted by their centres, the axis with the larger smallest
+// gap between neighbours wins.
+describe('the direction of a new auto layout', () => {
+  const cases: [string, [number, number, number, number][], 'HORIZONTAL' | 'VERTICAL', number[]][] =
+    [
+      [
+        'a column with one long text',
+        [
+          [0, 0, 400, 20],
+          [0, 30, 120, 20]
+        ],
+        'VERTICAL',
+        [0, 1]
+      ],
+      [
+        'a row of tall layers',
+        [
+          [0, 0, 20, 200],
+          [30, 0, 20, 200]
+        ],
+        'HORIZONTAL',
+        [0, 1]
+      ],
+      [
+        'steps further apart across',
+        [
+          [0, 0, 100, 20],
+          [150, 30, 100, 20]
+        ],
+        'HORIZONTAL',
+        [0, 1]
+      ],
+      [
+        'steps further apart down',
+        [
+          [0, 0, 100, 20],
+          [30, 100, 100, 20]
+        ],
+        'VERTICAL',
+        [0, 1]
+      ],
+      [
+        'equal gaps',
+        [
+          [0, 0, 40, 40],
+          [60, 60, 40, 40]
+        ],
+        'VERTICAL',
+        [0, 1]
+      ],
+      [
+        'layers overlapping least down',
+        [
+          [0, 0, 300, 20],
+          [100, 10, 300, 20]
+        ],
+        'VERTICAL',
+        [0, 1]
+      ],
+      [
+        'a row with one layer lower',
+        [
+          [100, 0, 40, 40],
+          [50, 30, 40, 40],
+          [0, 0, 40, 40]
+        ],
+        'HORIZONTAL',
+        [2, 1, 0]
+      ],
+      [
+        'three layers, one pair overlapping across',
+        [
+          [0, 0, 40, 40],
+          [140, 50, 40, 40],
+          [150, 100, 40, 40]
+        ],
+        'VERTICAL',
+        [0, 1, 2]
+      ],
+      [
+        'a narrow layer on the left edge of a wide one',
+        [
+          [0, 0, 100, 100],
+          [0, 30, 10, 100]
+        ],
+        'HORIZONTAL',
+        [1, 0]
+      ],
+      [
+        'the same, selected the other way round',
+        [
+          [0, 30, 10, 100],
+          [0, 0, 100, 100]
+        ],
+        'HORIZONTAL',
+        [0, 1]
+      ],
+      [
+        'a narrow layer inside a wide one',
+        [
+          [0, 0, 100, 100],
+          [10, 30, 20, 100]
+        ],
+        'HORIZONTAL',
+        [1, 0]
+      ],
+      [
+        'a short layer on the top edge of a tall one',
+        [
+          [0, 0, 100, 100],
+          [30, 0, 100, 10]
+        ],
+        'VERTICAL',
+        [1, 0]
+      ]
+    ]
+  for (const [name, boxes, direction, order] of cases)
+    test(name, () => {
+      const editor = createEditor()
+      try {
+        const ids = boxes.map(
+          ([x, y, width, height]) =>
+            editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
+              x,
+              y,
+              width,
+              height
+            }).id
+        )
+        editor.select(ids)
+        const frame = editor.graph.getNode(expectDefined(editor.wrapInAutoLayout(), 'wrapper'))
+        expect(frame?.layoutMode).toBe(direction)
+        expect(frame?.childIds).toEqual(order.map((index) => ids[index]))
+      } finally {
+        editor.dispose()
+      }
+    })
+})

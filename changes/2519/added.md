@@ -1,0 +1,1 @@
+- Use a library's styles and variables on their own: the style and variable pickers list those of the file's libraries under each library's name and bring one in when chosen, library updates bring them up to date, and opening a file says when its libraries have updates, with Review to see them (#2519).

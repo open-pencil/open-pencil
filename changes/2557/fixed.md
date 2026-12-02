@@ -1,0 +1,1 @@
+- Auto layout set to stack its first layer on top, as Figma's "first on top" and Sketch's stacks do, draws, exports, and takes clicks in that order (#2557).

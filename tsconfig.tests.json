@@ -53,6 +53,8 @@
       "#pen/*": ["./packages/pen/src/*"],
       "@open-pencil/pen": ["./packages/pen/src/index.ts"],
       "@open-pencil/pen/*": ["./packages/pen/src/*"],
+      "#sketch/*": ["./packages/sketch/src/*"],
+      "@open-pencil/sketch": ["./packages/sketch/src/index.ts"],
       "#cli-tests/*": ["./packages/cli/tests/*"],
       "#cloud/*": ["./packages/cloud/src/*"],
       "#cloud-tests/*": ["./packages/cloud/tests/*"],
@@ -75,5 +77,5 @@
     "packages/*/tests/**/*.tsx",
     "tests/helpers/tauri/native-global.d.ts"
   ],
-  "exclude": ["tests/e2e/native/**", "packages/feedback/**"]
+  "exclude": ["tests/e2e/native/**", "packages/feedback/**", "src/service-worker/sw.ts"]
 }

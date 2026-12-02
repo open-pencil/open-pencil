@@ -34,6 +34,8 @@ export {
   hitTestGradientHandles,
   moveGradientHandle
 } from './gradient'
+export { hitTestMeshHandles, meshHandleLayout } from './mesh'
+export type { MeshHandleLayout, MeshHit } from './mesh'
 export type {
   GradientHandle,
   GradientHandleLayout,

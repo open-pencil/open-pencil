@@ -1,8 +1,9 @@
 import { uniq } from 'es-toolkit/array'
-import { isEmptyObject } from 'es-toolkit/predicate'
+import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
 import {
   TEXT_BINDABLE_FIELDS,
+  type Effect,
   type SceneGraph,
   type SceneNode,
   type TextBindableField,
@@ -16,7 +17,8 @@ import {
   effectBindingTarget,
   effectBindingVariableType,
   independentCornerChanges,
-  paintBindingTarget
+  paintBindingTarget,
+  type EffectBindingProperty
 } from '@open-pencil/scene-graph/variables'
 
 import type { FigmaEffect, FigmaEffectBindings } from '#core/figma-api/effects'
@@ -91,7 +93,7 @@ const CONTAINER_TYPES: ReadonlySet<string> = new Set([
 ])
 
 /** The variable type each field takes from `setBoundVariable`, which is stricter than the panel. */
-function fieldType(field: FigmaBindableField): VariableType {
+export function bindingVariableType(field: FigmaBindableField): VariableType {
   if (field === 'characters' || field === 'fontFamily' || field === 'fontStyle') return 'STRING'
   if (field === 'visible') return 'BOOLEAN'
   return 'FLOAT'
@@ -127,7 +129,7 @@ export function bindingVariable(
   const id = typeof variable === 'string' ? variable : variable.id
   const found = graph.variables.get(id)
   if (!found) throw new Error(`in ${method}: Variable not found`)
-  if (found.type !== fieldType(field)) {
+  if (found.type !== bindingVariableType(field)) {
     throw new Error(
       `in ${method}: variable of resolved type '${found.type}' cannot be bound to '${field}'`
     )
@@ -179,7 +181,7 @@ export function setLayerBinding(
 }
 
 /** Text style fields a text layer itself can hold a binding for. */
-const LAYER_TEXT_FIELDS: ReadonlySet<TextBindableField> = new Set([
+const LAYER_TEXT_FIELDS: ReadonlySet<string> = new Set([
   'fontFamily',
   'fontSize',
   'letterSpacing',
@@ -187,10 +189,11 @@ const LAYER_TEXT_FIELDS: ReadonlySet<TextBindableField> = new Set([
 ])
 
 /**
- * Binds a text style field of text with no characters on the layer, as Figma keeps it for the
- * characters typed later. OpenPencil keeps only some of those fields on a layer.
+ * Binds a text style field on the text layer: on text with no characters, as Figma keeps it for
+ * the characters typed later, and on text one style covers, whose style wins while attached.
+ * OpenPencil keeps only some of those fields on a layer.
  */
-export function setEmptyTextBinding(
+export function setLayerTextBinding(
   graph: SceneGraph,
   node: SceneNode,
   field: TextBindableField,
@@ -204,6 +207,11 @@ export function setEmptyTextBinding(
   if (variable) graph.bindVariable(node.id, field, variable.id)
   else graph.unbindVariable(node.id, field)
   reconcileVariableLayouts(graph, { subtrees: [node.id] })
+}
+
+/** Whether a text layer itself can hold a binding of this text style field. */
+export function isLayerTextField(field: string): boolean {
+  return LAYER_TEXT_FIELDS.has(field)
 }
 
 const FIGMA_FIELD_BY_DOCUMENT_FIELD = new Map<string, string>(
@@ -222,6 +230,19 @@ export function paintBindings(node: SceneNode, key: 'fills' | 'strokes'): Map<nu
   return bindings
 }
 
+/** The colour variable each paint's `boundVariables.color` names, by index, of those that exist. */
+export function paintColorVariables(
+  graph: SceneGraph,
+  paints: readonly FigmaPaint[]
+): Map<number, string> {
+  const bound = new Map<number, string>()
+  paints.forEach((paint, index) => {
+    const id = 'boundVariables' in paint ? paint.boundVariables?.color?.id : undefined
+    if (id && graph.variables.get(id)?.type === 'COLOR') bound.set(index, id)
+  })
+  return bound
+}
+
 /**
  * Binds each paint's colour to the variable its `boundVariables.color` names, as Figma does when
  * paints are set, and drops bindings of paints that no longer carry one.
@@ -233,11 +254,7 @@ export function setPaintBindings(
   paints: readonly FigmaPaint[]
 ): void {
   const current = paintBindings(node, key)
-  const wanted = new Map<number, string>()
-  paints.forEach((paint, index) => {
-    const id = 'boundVariables' in paint ? paint.boundVariables?.color?.id : undefined
-    if (id && graph.variables.get(id)?.type === 'COLOR') wanted.set(index, id)
-  })
+  const wanted = paintColorVariables(graph, paints)
   for (const index of current.keys()) {
     if (!wanted.has(index)) graph.unbindVariable(node.id, `${key}/${index}/color`)
   }
@@ -263,12 +280,16 @@ export function effectBindings(node: SceneNode): Map<number, FigmaEffectBindings
 /**
  * Binds each effect's properties to the variables its `boundVariables` names, as Figma does when
  * effects are set, and drops bindings the effects no longer carry. A reference to a missing
- * variable, one of the wrong type, or a property the effect lacks binds nothing.
+ * variable, one of the wrong type, or a property the effect lacks binds nothing. A reference is a
+ * plain alias, yet a field keeps the constant of its `variable × number` binding in `replaced`
+ * while its effect comes back, at any place, bound to the same variable with the same value there:
+ * Figma reads a bound field from its variable, so only writing another number edits it.
  */
 export function setEffectBindings(
   graph: SceneGraph,
   node: SceneNode,
-  effects: readonly FigmaEffect[]
+  effects: readonly FigmaEffect[],
+  replaced: ReplacedEffects
 ): void {
   const current = new Map(
     Object.entries(node.boundVariables).filter(([field]) => effectBindingTarget(field))
@@ -282,13 +303,116 @@ export function setEffectBindings(
         wanted.set(effectBindingField(index, property), id)
     }
   })
+  const kept = keptEffectConstants(node, wanted, replaced)
   for (const field of current.keys()) {
     if (!wanted.has(field)) graph.unbindVariable(node.id, field)
   }
   for (const [field, id] of wanted) {
-    if (current.get(field) !== id) graph.bindVariable(node.id, field, id)
+    if (current.get(field) !== id || node.variableBindingScales[field] !== kept[field]) {
+      graph.bindVariable(node.id, field, id)
+    }
+  }
+  const scales = node.variableBindingScales
+  if (Object.entries(kept).some(([field, constant]) => scales[field] !== constant)) {
+    graph.updateNode(node.id, {
+      variableBindingScales: { ...scales, ...kept }
+    })
   }
   if (current.size > 0 || wanted.size > 0) reconcileVariableLayouts(graph, { subtrees: [node.id] })
+}
+
+type BoundEffect = { effect: Effect; variables: (string | undefined)[] }
+
+function boundEffects(
+  effects: readonly Effect[],
+  variableAt: (field: string) => string | undefined
+): BoundEffect[] {
+  return effects.map((effect, index) => ({
+    effect,
+    variables: effectBindableProperties(effect.type).map((property) =>
+      variableAt(effectBindingField(index, property))
+    )
+  }))
+}
+
+function sharesBoundValue(old: BoundEffect, next: BoundEffect): boolean {
+  if (old.effect.type !== next.effect.type) {
+    return false
+  }
+  return effectBindableProperties(next.effect.type).some(
+    (property, at) =>
+      old.variables[at] !== undefined &&
+      old.variables[at] === next.variables[at] &&
+      effectPropertyValue(old.effect, property) === effectPropertyValue(next.effect, property)
+  )
+}
+
+function effectSources(
+  replaced: readonly BoundEffect[],
+  effects: readonly BoundEffect[]
+): (number | null)[] {
+  const claimed = new Set<number>()
+  const claim = (index: number) => {
+    claimed.add(index)
+    return index
+  }
+  const unclaimed = (matches: (old: BoundEffect) => boolean) =>
+    replaced.flatMap((old, at) => (!claimed.has(at) && matches(old) ? [at] : []))
+  const twins = effects.map((effect) => {
+    const twin = unclaimed((old) => isEqual(old, effect)).at(0)
+    return twin === undefined ? null : claim(twin)
+  })
+  const sharing = effects.map((effect, index) => {
+    if (twins[index] !== null) {
+      return twins[index]
+    }
+    const candidates = unclaimed((old) => sharesBoundValue(old, effect))
+    return candidates.length === 1 ? claim(candidates[0]) : null
+  })
+  const editedInPlace = (index: number) => index < replaced.length && !claimed.has(index)
+  return sharing.map((source, index) => source ?? (editedInPlace(index) ? claim(index) : null))
+}
+
+export type ReplacedEffects = Pick<
+  SceneNode,
+  'effects' | 'boundVariables' | 'variableBindingScales'
+>
+
+function keptEffectConstants(
+  node: SceneNode,
+  wanted: ReadonlyMap<string, string>,
+  replaced: ReplacedEffects
+): Record<string, number> {
+  const sources = effectSources(
+    boundEffects(replaced.effects, (field) => replaced.boundVariables[field]),
+    boundEffects(node.effects, (field) => wanted.get(field))
+  )
+  const kept: Record<string, number> = {}
+  for (const [field, id] of wanted) {
+    const target = effectBindingTarget(field)
+    const source = target ? sources[target.index] : null
+    if (!target || source === null) {
+      continue
+    }
+    const before = effectBindingField(source, target.property)
+    const constant = replaced.variableBindingScales[before]
+    const value = effectPropertyValue(node.effects[target.index], target.property)
+    const valueBefore = effectPropertyValue(replaced.effects[source], target.property)
+    if (constant !== undefined && replaced.boundVariables[before] === id && value === valueBefore) {
+      kept[field] = constant
+    }
+  }
+  return kept
+}
+
+function effectPropertyValue(effect: Effect | undefined, property: EffectBindingProperty) {
+  if (property === 'offsetX') {
+    return effect?.offset.x
+  }
+  if (property === 'offsetY') {
+    return effect?.offset.y
+  }
+  return effect?.[property]
 }
 
 /** Figma's order for a list of variables: by ID, each once. */
@@ -302,7 +426,8 @@ type FigmaBoundVariables = Record<string, FigmaVariableAlias | FigmaVariableAlia
 
 /**
  * A layer's bindings as Figma's `boundVariables` reads them: a reference per node field, a list
- * per text style field and per bound paint, and one list of every variable its effects use.
+ * per text style field and per bound paint, one list of the variables its ranges' fills use, and
+ * one list of every variable its effects use.
  */
 export function figmaBoundVariables(node: SceneNode): FigmaBoundVariables {
   const result: FigmaBoundVariables = {}
@@ -324,6 +449,13 @@ export function figmaBoundVariables(node: SceneNode): FigmaBoundVariables {
       ])
       if (ids.length > 0) result[field] = ids.map(variableAlias)
     }
+    // Figma lists the colour variables of the ranges' own fills once each, by variable.
+    const rangeFillIds = node.styleRuns.flatMap((run) =>
+      Object.entries(run.style.boundVariables ?? {})
+        .filter(([field]) => paintBindingTarget(field)?.list === 'fills')
+        .map(([, id]) => id)
+    )
+    if (rangeFillIds.length > 0) result.textRangeFills = byVariableId(rangeFillIds)
   }
   for (const key of ['fills', 'strokes'] as const) {
     const bindings = paintBindings(node, key)

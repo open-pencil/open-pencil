@@ -1,14 +1,16 @@
 import { isNumber } from 'es-toolkit'
+import * as v from 'valibot'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   behaviourFromSpec,
+  behaviourSpecSchema,
   withBehaviour,
   type BehaviourKind,
   type BehaviourSpec
 } from '@open-pencil/scene-graph/behaviours'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
-import { createSlotProperty } from '@open-pencil/scene-graph/slots'
+import { createSlotProperty, slotOwner, slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import { node, type TreeNode } from '../tree'
 
@@ -21,8 +23,6 @@ export type RekaRole =
   | { role: 'repeat'; container: string }
   /** The text layer a text value shows, which becomes the field's text property. */
   | { role: 'input'; valueId: string }
-  /** A Reka wrapper with no state of its own, drawn as a plain frame. */
-  | { role: 'frame' }
 
 const root = (kind: BehaviourKind): RekaRole => ({ role: 'root', kind })
 const part = (id: string): RekaRole => ({ role: 'part', part: id })
@@ -58,11 +58,17 @@ const REKA_PARTS = {
     Tab: root('tab'),
     Content: repeat('panels')
   },
-  Collapsible: { Root: root('collapsible'), Trigger: part('trigger'), Content: part('content') },
+  // A header is the heading around the trigger, which an accordion's item renders as one.
+  Collapsible: {
+    Root: root('collapsible'),
+    Header: part('header'),
+    Trigger: part('trigger'),
+    Content: part('content')
+  },
   Accordion: {
     Root: root('accordion'),
     Item: root('collapsible'),
-    Header: { role: 'frame' },
+    Header: part('header'),
     Trigger: part('trigger'),
     Content: part('content')
   },
@@ -162,7 +168,21 @@ export function createScope(kind: BehaviourKind, ownerId: string): RekaScope {
 
 /** Make a rendered part frame its part's slot, with the id the part has in this component. */
 export function bindPart(graph: SceneGraph, scope: RekaScope, frame: SceneNode, partId: string) {
-  const id = scope.slots.get(partId) ?? createComponentPropertyId()
+  // A frame draws one slot, so a part cannot be a frame that is a slot already.
+  if (slotPropertyId(frame)) throw new Error(`<${partId}> is a slot already`)
+  const known = scope.slots.get(partId)
+  // Each variant of a set draws the part in the one slot property the set defines.
+  const owner = slotOwner(graph, frame)
+  if (known && owner?.componentPropertyDefinitions.some(({ id }) => id === known)) {
+    graph.updateNode(frame.id, {
+      componentPropertyReferences: [
+        ...frame.componentPropertyReferences,
+        { propertyId: known, field: 'SLOT_CONTENT' }
+      ]
+    })
+    return
+  }
+  const id = known ?? createComponentPropertyId()
   if (!createSlotProperty(graph, frame.id, id))
     throw new Error(`<${partId}> must be inside a main component`)
   scope.slots.set(partId, id)
@@ -204,6 +224,7 @@ export const BEHAVIOUR_PROPS = [
   'invalid',
   'filled',
   'states',
+  'transition',
   'min',
   'max',
   'step',
@@ -251,9 +272,21 @@ export function finishRoot(
   scope: RekaScope,
   props: Record<string, unknown>
 ): void {
+  const spec = rootSpec(scope.kind, props)
+  // `transition={{ duration: 0.2, easing: 'ease-out' }}`, either one a `{ variable }` by name.
+  if (props.transition !== undefined)
+    spec.transition = v.parse(behaviourSpecSchema.entries.transition, props.transition)
+  finishBehaviour(graph, scope, spec)
+}
+
+/**
+ * Store the behaviour `spec` describes on the scope's owner, with the slots and texts its parts
+ * made, as a root's props or a page's marks give it.
+ */
+export function finishBehaviour(graph: SceneGraph, scope: RekaScope, spec: BehaviourSpec): void {
   const owner = graph.getNode(scope.ownerId)
   if (!owner) return
-  const behaviour = behaviourFromSpec(graph, owner, rootSpec(scope.kind, props))
+  const behaviour = behaviourFromSpec(graph, owner, spec)
   behaviour.parts = { ...behaviour.parts, ...Object.fromEntries(scope.slots) }
   behaviour.texts = {
     ...behaviour.texts,

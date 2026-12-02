@@ -1,4 +1,5 @@
 import { DESIGN_JSX_SUPPORTED_PROPERTIES } from '#design-jsx/definitions'
+import { designJSXHelpers } from '#design-jsx/helpers/index'
 import { countBy, isEmptyObject, isEqual } from 'es-toolkit'
 
 import { es } from '@open-pencil/emit'
@@ -12,9 +13,9 @@ import { componentPropertyDefinitions } from '@open-pencil/scene-graph/component
 import { INSTANCE_OVERRIDE_FIELDS, instanceMainComponent } from '@open-pencil/scene-graph/instances'
 
 import { collectProps, positionProps } from '../props'
-import { plainValue, type JSXProp, type JSXValue } from '../value'
-import type { VariableExport } from '../variables'
-import type { ComponentReference } from './references'
+import { evaluatedValue, plainValue, type JSXProp, type JSXValue } from '../value'
+import { variableReferences, type VariableExport } from '../variables'
+import { componentReferences, type ComponentReference } from './references'
 
 /**
  * The fields `overrides` writes for a layer inside an instance, as it sets them. Bindings and
@@ -194,4 +195,20 @@ export function instanceProps(
     ...assignments,
     ...(Object.keys(overrides).length > 0 ? [['overrides', overrides] as JSXProp] : [])
   ]
+}
+
+/**
+ * The props `Instance()` takes to draw `node` again: its `<Instance>` props, their helper calls
+ * evaluated. Null when some cannot be, such as a value bound to a variable that only exported
+ * JSX declares.
+ */
+export function instanceElementProps(
+  graph: SceneGraph,
+  node: SceneNode
+): Record<string, unknown> | null {
+  const props = instanceProps(node, graph, variableReferences(graph), componentReferences(graph))
+  if (!props) return null
+  const helpers = designJSXHelpers([])
+  const entries = props.map(([name, value]) => [name, evaluatedValue(value, helpers)] as const)
+  return entries.some(([, value]) => value === undefined) ? null : Object.fromEntries(entries)
 }

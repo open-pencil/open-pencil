@@ -28,13 +28,14 @@ export {
   listRecoverySnapshots,
   restoreRecoverySnapshot
 } from '@/app/tabs/open/recovery'
-export { onTabDocumentReplaced } from '@/app/tabs/open/show'
+export { onTabDocumentReplaced, onTabDocumentShown } from '@/app/tabs/open/show'
 export { openStorageDocumentInNewTab, reloadStorageDocumentInTab } from '@/app/tabs/open/storage'
 export {
   activeTab,
   allTabs,
   closeTab,
   createDocumentTab,
+  createDocumentTabWith,
   createHomeTab,
   createTab,
   ensureHomeTab,

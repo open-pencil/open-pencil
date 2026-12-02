@@ -1,7 +1,8 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { nodeHasRadius, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { isVisibleMask } from '@open-pencil/scene-graph/masks'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import Matrix from '@open-pencil/scene-graph/matrix'
@@ -12,6 +13,8 @@ import {
   computeContentBounds,
   worldNodeVisualBounds
 } from '#core/canvas/renderer/visual-bounds'
+import { shadowIncludesChildren } from '#core/canvas/shadows/silhouette'
+import { isFiniteVisualBounds } from '#core/geometry/render-bounds'
 
 export type RenderChunkKind = 'self' | 'subtree'
 
@@ -89,6 +92,52 @@ export function nodeRequiresAtomicChunk(graph: SceneGraph, node: SceneNode): boo
   return isolated || hasMasks
 }
 
+/**
+ * Whether a container's effect draws from what its children draw. A drop shadow does unless the
+ * container's own fill covers everything they draw, as a card's or a spec's does, when it is cast
+ * from the fill alone; every other effect does.
+ */
+function drawsFromChildren(graph: SceneGraph, container: SceneNode, effect: Effect): boolean {
+  return effect.type !== 'DROP_SHADOW' || shadowIncludesChildren(graph, container)
+}
+
+/**
+ * Whether what a container draws depends on more of a child than the child's own bounds: a
+ * boolean operation draws its result from its operands, a mask clips the layers above it (hidden
+ * or not, as a change may be what hid it), and effects drawn from children spread past them.
+ */
+function drawsBeyondChild(graph: SceneGraph, container: SceneNode): boolean {
+  return (
+    container.type === 'BOOLEAN_OPERATION' ||
+    container.effects.some(
+      (effect) => effect.visible && drawsFromChildren(graph, container, effect)
+    ) ||
+    container.childIds.some((childId) => graph.getNode(childId)?.isMask === true)
+  )
+}
+
+/**
+ * Whether a change to `node`, inside the subtree chunk rooted at `rootId`, draws only where the
+ * layer itself draws: neither it nor any container up to the root draws beyond it. Then the rest
+ * of the chunk draws as before, so only the layer's own bounds change.
+ */
+export function changeStaysWithinLayer(
+  graph: SceneGraph,
+  node: SceneNode,
+  rootId: string
+): boolean {
+  if (node.id === rootId || node.isMask) return false
+  const seen = new Set<string>()
+  let parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  while (parent && !seen.has(parent.id)) {
+    seen.add(parent.id)
+    if (drawsBeyondChild(graph, parent)) return false
+    if (parent.id === rootId) return true
+    parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
+  }
+  return false
+}
+
 export function shouldSplit(graph: SceneGraph, node: SceneNode, descendantCount: number): boolean {
   return (
     node.childIds.length > 0 &&
@@ -104,6 +153,18 @@ export function estimateCost(nodeCount: number, node: SceneNode): number {
 
 export function subtreeBounds(graph: SceneGraph, nodeId: string) {
   return computeContentBounds(graph, [nodeId])
+}
+
+export function indexableChunkBounds(
+  graph: SceneGraph,
+  node: SceneNode,
+  kind: RenderChunkKind
+): VisualBounds | null {
+  if (kind === 'subtree') {
+    return subtreeBounds(graph, node.id)
+  }
+  const bounds = worldNodeVisualBounds(graph, node)
+  return isFiniteVisualBounds(bounds) ? bounds : null
 }
 
 /** One walk from the root composes the parent's transform and gathers the clips on the way. */
@@ -191,7 +252,7 @@ export function buildChunks(
     const descendantCount = counts.get(nodeId) ?? 1
     const split = shouldSplit(graph, node, descendantCount)
     const kind: RenderChunkKind = split ? 'self' : 'subtree'
-    const bounds = split ? worldNodeVisualBounds(graph, node) : subtreeBounds(graph, nodeId)
+    const bounds = indexableChunkBounds(graph, node, kind)
     if (bounds) {
       const nodeCount = split ? 1 : descendantCount
       chunks.push({
@@ -210,8 +271,9 @@ export function buildChunks(
       })
     }
     if (!split) continue
-    for (let childIndex = node.childIds.length - 1; childIndex >= 0; childIndex--) {
-      const childId = node.childIds[childIndex]
+    const order = paintOrder(node)
+    for (let childIndex = order.length - 1; childIndex >= 0; childIndex--) {
+      const childId = order[childIndex]
       if (childId) stack.push(childId)
     }
   }

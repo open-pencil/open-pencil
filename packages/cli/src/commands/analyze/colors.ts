@@ -1,10 +1,10 @@
 import { defineCommand } from 'citty'
 
-import type { AnalyzeColorsResult } from '@open-pencil/core/rpc'
+import type { AnalyzeColorsResult } from '@open-pencil/core/tools'
 
-import { appTargetOptions } from '#cli/app/target'
+import { pageOptions } from '#cli/app/target'
 import { bold, fmtHistogram, fmtList, fmtSummary } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { loadToolResult } from '#cli/tool-data'
 
 export default defineCommand({
   meta: { description: 'Analyze color palette usage' },
@@ -21,20 +21,20 @@ export default defineCommand({
       default: '15'
     },
     similar: { type: 'boolean', description: 'Show similar color clusters' },
-    ...appTargetOptions,
+    ...pageOptions('current page'),
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
-    const data = await loadRPCData<AnalyzeColorsResult>(
+    const data = await loadToolResult<AnalyzeColorsResult>(
       args.file,
       'analyze_colors',
       {
+        limit: Number(args.limit),
         threshold: Number(args.threshold),
-        similar: args.similar
+        show_similar: args.similar
       },
       args
     )
-    const limit = Number(args.limit)
 
     if (args.json) {
       console.log(JSON.stringify(data, null, 2))
@@ -46,14 +46,12 @@ export default defineCommand({
       return
     }
 
-    const sorted = data.colors.slice(0, limit)
-
     console.log('')
     console.log(bold('  Colors by usage'))
     console.log('')
     console.log(
       fmtHistogram(
-        sorted.map((c) => ({
+        data.colors.map((c) => ({
           label: c.hex,
           value: c.count,
           tag: c.variableName ? `$${c.variableName}` : undefined
@@ -61,26 +59,24 @@ export default defineCommand({
       )
     )
 
-    const hardcoded = data.colors.filter((c) => !c.variableName)
-    const fromVars = data.colors.filter((c) => c.variableName)
-
     console.log('')
     console.log(
       fmtSummary({
-        'unique colors': data.colors.length,
-        'from variables': fromVars.length,
-        hardcoded: hardcoded.length
+        'unique colors': data.uniqueColors,
+        'from variables': data.variableColors,
+        hardcoded: data.uniqueColors - data.variableColors
       })
     )
 
-    if (args.similar && data.clusters.length > 0) {
+    const clusters = data.similarClusters ?? []
+    if (clusters.length > 0) {
       console.log('')
       console.log(bold('  Similar colors (consider merging)'))
       console.log('')
       console.log(
         fmtList(
-          data.clusters.slice(0, 10).map((cluster) => ({
-            header: cluster.colors.map((c) => c.hex).join(', '),
+          clusters.slice(0, 10).map((cluster) => ({
+            header: cluster.colors.join(', '),
             details: { suggest: cluster.suggestedHex, total: `${cluster.totalCount}×` }
           }))
         )

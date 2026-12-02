@@ -1,10 +1,12 @@
 import { promiseTimeout } from '@vueuse/core'
+import { ref } from 'vue'
 
 import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
 import { parseToolDescriptor, type ToolDescriptor } from '@open-pencil/mcp/tools'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 import { APP_VERSION } from '@/app/runtime/version'
+import { canRunHostProcesses } from '@/app/tauri/capabilities'
 
 import {
   mcpFailure,
@@ -13,6 +15,7 @@ import {
   MCPStartupError,
   type MCPFailure
 } from './failure'
+import { mcpPort } from './preferences'
 
 export interface AutomationHealth {
   status: 'ok' | 'no_app'
@@ -26,10 +29,29 @@ export interface AutomationHealth {
   clientTokens?: boolean
 }
 
-/** The automation server's HTTP origin: the development server's in development. */
-export const AUTOMATION_HTTP_URL = import.meta.env.DEV
-  ? __OPENPENCIL_LOCAL_AUTOMATION_HTTP_URL__
-  : `http://127.0.0.1:${AUTOMATION_HTTP_PORT}`
+/**
+ * The port the desktop app started the server on, which `OPENPENCIL_MCP_PORT` may have chosen
+ * over Settings; null while it runs none.
+ */
+export const runningAutomationPort = ref<number | null>(null)
+
+/**
+ * The automation server's HTTP origin: the development server's in development, else the port
+ * the server runs on or, before it does, the one Settings › MCP names. A package that starts no
+ * programs finds a server the person runs on the default port, whose discovery file is the one
+ * it may read (`discovery_for_sandbox` in `desktop/src/lib.rs`).
+ */
+export function automationHTTPURL(): string {
+  if (import.meta.env.DEV) return __OPENPENCIL_LOCAL_AUTOMATION_HTTP_URL__
+  const configured = canRunHostProcesses() ? mcpPort.value : AUTOMATION_HTTP_PORT
+  return `http://127.0.0.1:${runningAutomationPort.value ?? configured}`
+}
+
+/** Where the editor registers with the server: the development server's, else the same port. */
+export function automationWebSocketURL(): string {
+  if (import.meta.env.DEV) return __OPENPENCIL_LOCAL_AUTOMATION_URL__
+  return automationHTTPURL().replace(/^http/, 'ws')
+}
 
 let healthFailure: MCPFailure | null = null
 
@@ -105,7 +127,7 @@ function parseAutomationHealth(value: unknown): AutomationHealth | null {
 }
 
 /**
- * Asks the server at `AUTOMATION_HTTP_URL` for its health with `authToken`, recording why the probe
+ * Asks the server at `automationHTTPURL()` for its health with `authToken`, recording why the probe
  * failed for `getAutomationHealthFailure()`.
  */
 export async function probeAutomationHealth(
@@ -113,7 +135,7 @@ export async function probeAutomationHealth(
 ): Promise<AutomationHealth | null> {
   try {
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : undefined
-    const res = await fetch(`${AUTOMATION_HTTP_URL}/health`, {
+    const res = await fetch(`${automationHTTPURL()}/health`, {
       headers,
       signal: AbortSignal.timeout(DEADLINE_MS.probe)
     })
@@ -134,7 +156,7 @@ export async function probeAutomationHealth(
     healthFailure = null
     return health
   } catch {
-    healthFailure = mcpFailure('unreachable', AUTOMATION_HTTP_URL)
+    healthFailure = mcpFailure('unreachable', automationHTTPURL())
     return null
   }
 }

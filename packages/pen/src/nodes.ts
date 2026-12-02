@@ -11,6 +11,7 @@ import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
 import { fillSizingFields } from '@open-pencil/scene-graph/layout'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { copyLayers, mergeOverrides } from './copies'
 import { convertEffects } from './effects'
 import { ellipseArc } from './geometry'
 import { drawIcon, insideComponent, useIconComponent } from './icons'
@@ -72,6 +73,8 @@ export interface Build {
   iconPageId: string | null
   /** Layers whose children an override replaced, whose instances are detached. */
   replaced: Set<string>
+  /** Components whose layers are being copied into a use, so a ring of components ends. */
+  copying: Set<string>
 }
 
 function penPlacement(pen: PenOverride, ctx: VarContext): PenPlacement {
@@ -338,12 +341,63 @@ function instanceFields(ref: PenNode, component: PenNode | undefined): PenNode {
   return { ...inherited, ...own, theme, name: ref.name ?? component.name }
 }
 
+/**
+ * What a component draws. pen.dev reads a component that is itself a `ref` as the component it
+ * refs, with its own fields on top, its own children, when it has any, in place of that one's,
+ * and its descendant overrides over that one's. A ref back into the chain ends it there.
+ */
+export function resolveComponent(
+  component: PenNode,
+  build: Build,
+  seen: Set<string> = new Set()
+): PenNode {
+  if (component.type !== 'ref' || !component.ref || seen.has(component.id)) return component
+  const base = build.components.get(component.ref)
+  if (!base) return component
+  seen.add(component.id)
+  const resolved = resolveComponent(base, build, seen)
+  return {
+    ...instanceFields(component, resolved),
+    id: component.id,
+    children: component.children ?? resolved.children,
+    descendants: mergeOverrides(resolved.descendants, component.descendants)
+  }
+}
+
+/**
+ * Builds a layer's children. A use of a component that is not a frame draws its own children, when
+ * it has any, or copies of the component's layers with its overrides on them. A component already
+ * being copied further up is not copied again.
+ */
+function createChildren(
+  pen: PenNode,
+  component: PenNode | undefined,
+  parentId: string,
+  build: Build
+): void {
+  if (pen.type !== 'ref' || pen.children) {
+    for (const child of pen.children ?? []) createSceneNode(child, parentId, build)
+    return
+  }
+  if (!component || build.copying.has(component.id)) return
+  build.copying.add(component.id)
+  try {
+    const overrides = mergeOverrides(component.descendants, pen.descendants)
+    for (const child of copyLayers(component.children ?? [], pen.id, overrides)) {
+      createSceneNode(child, parentId, build)
+    }
+  } finally {
+    build.copying.delete(component.id)
+  }
+}
+
 /** Builds a layer and its children in the layer's theme, merged over its parent's. */
 export function createSceneNode(pen: PenNode, parentId: string, build: Build): string | null {
   if (pen.type === 'prompt') return null
-  const component = pen.type === 'ref' && pen.ref ? build.components.get(pen.ref) : undefined
+  const referenced = pen.type === 'ref' && pen.ref ? build.components.get(pen.ref) : undefined
+  const component = referenced && resolveComponent(referenced, build)
   // A component that is not a frame has no instances; its uses are plain copies.
-  const instanceOf = pen.type === 'ref' && component?.type === 'frame' ? component : undefined
+  const instanceOf = pen.type === 'ref' && component?.type === 'frame' ? referenced : undefined
   const fields = pen.type === 'ref' ? instanceFields(pen, component) : pen
   const iconInstance = fields.type === 'icon' && insideComponent(build.graph, parentId)
   const leaveTheme = fields.theme ? build.ctx.enterTheme(fields.theme) : undefined
@@ -355,14 +409,7 @@ export function createSceneNode(pen: PenNode, parentId: string, build: Build): s
       node.componentId = instanceOf.id
       build.instances.set(node.id, pen)
     } else {
-      const children = pen.type === 'ref' ? (component?.children ?? []) : (pen.children ?? [])
-      for (const child of children) {
-        createSceneNode(
-          pen.type === 'ref' ? { ...child, id: `${pen.id}/${child.id}` } : child,
-          node.id,
-          build
-        )
-      }
+      createChildren(pen, component, node.id, build)
     }
     return node.id
   } finally {

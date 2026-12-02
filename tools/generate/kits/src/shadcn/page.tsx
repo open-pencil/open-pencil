@@ -1,0 +1,317 @@
+/** @jsxImportSource react */
+/**
+ * shadcn/ui as a document: a cover, then a page per component with what its documentation says,
+ * the component as a set of its variants in every interaction state, and the examples shadcn
+ * shows for it, drawn from the modules its CLI installed as an app draws them. Controls built on
+ * a Radix root are marked with the behaviour they bind, so the import makes them behave in
+ * preview and code.
+ */
+import type { ReactElement, ReactNode } from 'react'
+
+import { kitComponent, type KitAbout, type KitCell, type KitMarks, type KitModules } from '../kit'
+import { RenderBoundary } from '../react/boundary'
+import { blockScreens } from './blocks'
+import { SETS, type UI } from './sets'
+import { thumbnail } from './thumbnail'
+import { STATES } from './variants'
+
+/** The order the components' pages come in. */
+const ORDER = [
+  'button',
+  'badge',
+  'input',
+  'textarea',
+  'label',
+  'checkbox',
+  'switch',
+  'toggle',
+  'radio-group',
+  'toggle-group',
+  'slider',
+  'progress',
+  'accordion',
+  'tabs',
+  'collapsible',
+  'tooltip',
+  'popover',
+  'hover-card',
+  'dropdown-menu',
+  'select',
+  'dialog',
+  'sheet',
+  'avatar',
+  'alert',
+  'card',
+  'item',
+  'empty',
+  'field',
+  'input-group',
+  'button-group',
+  'breadcrumb',
+  'pagination',
+  'table',
+  'spinner',
+  'kbd',
+  'separator',
+  'skeleton'
+]
+
+/** What the documentation's links are called on the page. */
+const LINK_LABELS: Record<string, string> = { doc: 'Radix docs', api: 'API reference' }
+
+/** Tailwind's radius scale, which the theme's radius sets. */
+const RADII = ['sm', 'md', 'lg', 'xl', '2xl', '3xl', '4xl']
+/** Steps of Tailwind's spacing scale, each a multiple of the theme's spacing. */
+const SPACING = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32]
+/** Tailwind's type scale. */
+const TYPE_SIZES = ['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl']
+
+/** A swatch of each of the theme's colors, named after its custom property. */
+function Swatches({ colors }: { colors: string[] }) {
+  return (
+    <div className="grid grid-cols-6 gap-4">
+      {colors.map((color) => (
+        <div key={color} className="flex flex-col gap-2">
+          <div
+            className="h-16 rounded-lg border border-border"
+            style={{ background: `var(${color})` }}
+          />
+          <span className="text-xs text-muted-foreground">{color.slice(2)}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** How wide the labels of a set's rows are. */
+const ROW_LABEL_WIDTH = 160
+
+/** A set drawn in rows of states, with the states above it and each row's values beside it. */
+function LabelledSet({
+  rows,
+  cell,
+  children
+}: {
+  rows: string[]
+  cell: KitCell
+  children: ReactNode
+}) {
+  const label = 'flex items-center text-xs text-muted-foreground'
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex" style={{ paddingLeft: ROW_LABEL_WIDTH }}>
+        {STATES.map((state) => (
+          <div key={state} className={`${label} shrink-0`} style={{ width: cell.width }}>
+            {state}
+          </div>
+        ))}
+      </div>
+      <div className="flex">
+        <div className="flex shrink-0 flex-col" style={{ width: ROW_LABEL_WIDTH }}>
+          {rows.map((row) => (
+            <div key={row} className={label} style={{ height: cell.height }}>
+              {row}
+            </div>
+          ))}
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <h2 className="text-sm font-medium text-muted-foreground">{title}</h2>
+      {children}
+    </div>
+  )
+}
+
+export default function page(marks: KitMarks, modules: KitModules, about: KitAbout): ReactElement {
+  const pages = ORDER.map((module) => {
+    const doc = about.docs[module]
+    const ui: UI = (name, from = module) => kitComponent(modules, from, name)
+    const drawing = SETS[module](ui, marks)
+    const Examples = kitComponent(modules, `${module}-example`, 'default')
+    return (
+      <section
+        key={module}
+        {...marks.page(doc.title)}
+        className="flex w-[1280px] flex-col gap-12 bg-background p-16 text-foreground"
+      >
+        <header className="flex max-w-2xl flex-col gap-3">
+          <h1 className="text-4xl font-semibold tracking-tight">{doc.title}</h1>
+          <p className="text-lg text-muted-foreground">{doc.description}</p>
+          <p className="text-sm text-muted-foreground">
+            {Object.entries(doc.links).map(([label, href], index) => (
+              <span key={label}>
+                {index > 0 && ' · '}
+                <a href={href} className="underline underline-offset-4">
+                  {LINK_LABELS[label] ?? label}
+                </a>
+              </span>
+            ))}
+          </p>
+        </header>
+        <Section title="Component">
+          {[drawing].flat().map((each, _, all) => {
+            const name = each.name ?? doc.title
+            const set =
+              each.rows && each.cell ? (
+                <LabelledSet key={name} rows={each.rows} cell={each.cell}>
+                  <div {...marks.set(name, { columns: STATES.length, cell: each.cell })}>
+                    {each.variants}
+                  </div>
+                </LabelledSet>
+              ) : (
+                <div key={name} {...marks.set(name)}>
+                  {each.variants}
+                </div>
+              )
+            // A page of several sets, such as a group and its item, names each.
+            if (all.length === 1) return set
+            return (
+              <div key={name} className="flex flex-col gap-2">
+                <h3 className="text-xs text-muted-foreground">{name}</h3>
+                {set}
+              </div>
+            )
+          })}
+        </Section>
+        <Section title="Examples">
+          <RenderBoundary name={`The ${doc.title} examples`}>
+            <Examples />
+          </RenderBoundary>
+        </Section>
+        <Section title="Examples in dark">
+          <div {...marks.mode('Dark')} className="rounded-xl bg-background p-6">
+            <RenderBoundary name={`The ${doc.title} examples`}>
+              <Examples />
+            </RenderBoundary>
+          </div>
+        </Section>
+      </section>
+    )
+  })
+  const foundations = (
+    <section
+      {...marks.page('Foundations')}
+      className="flex w-[1280px] flex-col gap-12 bg-background p-16 text-foreground"
+    >
+      <header className="flex max-w-2xl flex-col gap-3">
+        <h1 className="text-4xl font-semibold tracking-tight">Foundations</h1>
+        <p className="text-lg text-muted-foreground">
+          The theme's variables, in light and dark: its colors, its radius scale, its spacing, and
+          its type.
+        </p>
+      </header>
+      <Section title="Colors">
+        <Swatches colors={about.theme.colors} />
+      </Section>
+      <Section title="Colors in dark">
+        <div {...marks.mode('Dark')} className="rounded-xl bg-background p-6">
+          <Swatches colors={about.theme.colors} />
+        </div>
+      </Section>
+      <Section title="Radius">
+        <div className="flex flex-wrap gap-6">
+          {RADII.map((radius) => (
+            <div key={radius} className="flex flex-col items-center gap-2">
+              <div className={`size-20 border border-border bg-muted rounded-${radius}`} />
+              <span className="text-xs text-muted-foreground">{radius}</span>
+            </div>
+          ))}
+        </div>
+      </Section>
+      <Section title="Spacing">
+        <div className="flex flex-col gap-2">
+          {SPACING.map((step) => (
+            <div key={step} className="flex items-center gap-4">
+              <span className="w-8 text-xs text-muted-foreground">{step}</span>
+              <div
+                className="h-3 rounded-sm bg-primary"
+                style={{ width: `calc(var(--spacing) * ${step})` }}
+              />
+            </div>
+          ))}
+        </div>
+      </Section>
+      <Section title="Type">
+        <div className="flex flex-col gap-3">
+          {TYPE_SIZES.map((size) => (
+            <p key={size} className={`text-${size}`}>
+              {size} · The quick brown fox jumps over the lazy dog
+            </p>
+          ))}
+        </div>
+      </Section>
+    </section>
+  )
+  const cover = (
+    <section
+      {...marks.page('Cover')}
+      className="flex w-[1280px] flex-col gap-24 bg-background p-16 text-foreground"
+    >
+      <div className="flex flex-col gap-4">
+        <h1 className="text-6xl font-semibold tracking-tight">shadcn/ui</h1>
+        <p className="max-w-2xl text-xl text-muted-foreground">
+          shadcn/ui's components as its CLI installs them on Radix, with the nova style and the
+          neutral theme, in light and dark. Each page has a component with its variants in every
+          state, and the examples shadcn shows for it.
+        </p>
+      </div>
+      <div className="flex flex-col gap-6">
+        <h2 className="text-sm font-medium">Credits</h2>
+        <ul className="grid grid-cols-4 gap-8">
+          {about.credits.map((credit) => (
+            <li key={credit.name} className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">{credit.name}</span>
+              <span className="text-muted-foreground">
+                © {credit.author} · {credit.license}
+              </span>
+              <span className="text-muted-foreground">{credit.url.replace('https://', '')}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Drawn by OpenPencil from shadcn/ui's sources and shared under the {about.license} License.
+          Not made or endorsed by shadcn/ui or the projects above.
+        </p>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Installed with {about.installer} ·{' '}
+        {ORDER.map((module) => about.docs[module].title).join(' · ')}
+      </p>
+    </section>
+  )
+  const blocks = (
+    <section
+      {...marks.page('Blocks')}
+      className="flex w-[1408px] flex-col gap-12 bg-background p-16 text-foreground"
+    >
+      <header className="flex max-w-2xl flex-col gap-3">
+        <h1 className="text-4xl font-semibold tracking-tight">Blocks</h1>
+        <p className="text-lg text-muted-foreground">
+          Whole screens shadcn/ui builds from its components, which are instances of the components
+          on the other pages.
+        </p>
+      </header>
+      {blockScreens(modules)}
+    </section>
+  )
+  // An app wraps itself in the tooltip provider, which the examples that show tooltips need.
+  const TooltipProvider = kitComponent(modules, 'tooltip', 'TooltipProvider')
+  return (
+    <TooltipProvider>
+      <div className="flex flex-col font-sans">
+        {cover}
+        {thumbnail(marks, modules, about, 'Cover')}
+        {foundations}
+        {pages}
+        {blocks}
+      </div>
+    </TooltipProvider>
+  )
+}

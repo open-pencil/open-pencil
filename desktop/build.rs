@@ -8,5 +8,5 @@ fn main() {
         // The Swift runtime the library uses ships with macOS.
         println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     }
-    tauri_build::build()
+    tauri_build::build();
 }

@@ -3695,6 +3695,1163 @@
           ]
         }
       ]
+    },
+    {
+      "id": "jCkMQ",
+      "type": "frame",
+      "x": 0,
+      "y": 5770,
+      "name": "P Mesh",
+      "width": 1200,
+      "height": 770,
+      "fill": "#000000",
+      "layout": "none",
+      "children": [
+        {
+          "type": "rectangle",
+          "id": "eBdkj",
+          "x": 20,
+          "y": 20,
+          "name": "A rgby",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 2,
+            "rows": 2,
+            "colors": [
+              "#FF0000",
+              "#00FF00",
+              "#0000FF",
+              "#FFFF00"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "eu0T8",
+          "x": 256,
+          "y": 20,
+          "name": "B bw cell",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 2,
+            "rows": 2,
+            "colors": [
+              "#000000",
+              "#FFFFFF",
+              "#000000",
+              "#FFFFFF"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "lllkl",
+          "x": 492,
+          "y": 20,
+          "name": "C kwk",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 3,
+            "rows": 2,
+            "colors": [
+              "#000000",
+              "#FFFFFF",
+              "#000000",
+              "#000000",
+              "#FFFFFF",
+              "#000000"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0.5,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "PPmca",
+          "x": 728,
+          "y": 20,
+          "name": "D centre",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 3,
+            "rows": 3,
+            "colors": [
+              "#000000",
+              "#000000",
+              "#000000",
+              "#000000",
+              "#FFFFFF",
+              "#000000",
+              "#000000",
+              "#000000",
+              "#000000"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                0.5
+              ],
+              [
+                0.5,
+                0.5
+              ],
+              [
+                1,
+                0.5
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0.5,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "E1KVT9",
+          "x": 964,
+          "y": 20,
+          "name": "E moved",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 3,
+            "rows": 3,
+            "colors": [
+              "#000000",
+              "#000000",
+              "#000000",
+              "#000000",
+              "#FFFFFF",
+              "#000000",
+              "#000000",
+              "#000000",
+              "#000000"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                0.5
+              ],
+              [
+                0.3,
+                0.3
+              ],
+              [
+                1,
+                0.5
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0.5,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "x2RC6x",
+          "x": 20,
+          "y": 270,
+          "name": "F red blue",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 2,
+            "rows": 2,
+            "colors": [
+              "#FF0000",
+              "#0000FF",
+              "#FF0000",
+              "#0000FF"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "OL1QY",
+          "x": 256,
+          "y": 270,
+          "name": "G handle",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 3,
+            "rows": 3,
+            "colors": [
+              "#000000",
+              "#000000",
+              "#000000",
+              "#000000",
+              "#FFFFFF",
+              "#000000",
+              "#000000",
+              "#000000",
+              "#000000"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                0.5
+              ],
+              {
+                "position": [
+                  0.5,
+                  0.5
+                ],
+                "leftHandle": [
+                  -0.1,
+                  0
+                ],
+                "rightHandle": [
+                  0.4,
+                  0
+                ]
+              },
+              [
+                1,
+                0.5
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0.5,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "DGkDg",
+          "x": 492,
+          "y": 270,
+          "name": "K monotone",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 3,
+            "rows": 2,
+            "colors": [
+              "#000000",
+              "#808080",
+              "#FFFFFF",
+              "#000000",
+              "#808080",
+              "#FFFFFF"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0.5,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "mdoIJ",
+          "x": 728,
+          "y": 270,
+          "name": "I kwk5",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 5,
+            "rows": 2,
+            "colors": [
+              "#000000",
+              "#FFFFFF",
+              "#000000",
+              "#FFFFFF",
+              "#000000",
+              "#000000",
+              "#FFFFFF",
+              "#000000",
+              "#FFFFFF",
+              "#000000"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                0.25,
+                0
+              ],
+              [
+                0.5,
+                0
+              ],
+              [
+                0.75,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0.25,
+                1
+              ],
+              [
+                0.5,
+                1
+              ],
+              [
+                0.75,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "y4uh5G",
+          "x": 964,
+          "y": 270,
+          "name": "J moved no colours change",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 3,
+            "rows": 3,
+            "colors": [
+              "#000000",
+              "#000000",
+              "#000000",
+              "#000000",
+              "#FFFFFF",
+              "#000000",
+              "#000000",
+              "#000000",
+              "#000000"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                0.8,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                0.5
+              ],
+              [
+                0.5,
+                0.5
+              ],
+              [
+                1,
+                0.5
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0.5,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "xMRG1",
+          "x": 20,
+          "y": 520,
+          "name": "L plateau",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 4,
+            "rows": 2,
+            "colors": [
+              "#000000",
+              "#FFFFFF",
+              "#FFFFFF",
+              "#000000",
+              "#000000",
+              "#FFFFFF",
+              "#FFFFFF",
+              "#000000"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                0.3333,
+                0
+              ],
+              [
+                0.6667,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0.3333,
+                1
+              ],
+              [
+                0.6667,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "vaTYx",
+          "x": 256,
+          "y": 520,
+          "name": "M peak moved",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 3,
+            "rows": 2,
+            "colors": [
+              "#000000",
+              "#FFFFFF",
+              "#000000",
+              "#000000",
+              "#FFFFFF",
+              "#000000"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                0.25,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0.25,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "V0t1wN",
+          "x": 492,
+          "y": 520,
+          "name": "N monotone moved",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 3,
+            "rows": 2,
+            "colors": [
+              "#000000",
+              "#808080",
+              "#FFFFFF",
+              "#000000",
+              "#808080",
+              "#FFFFFF"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                0.25,
+                0
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0.25,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "vBkXT",
+          "x": 728,
+          "y": 520,
+          "name": "O kmw explicit zero handles",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 3,
+            "rows": 2,
+            "colors": [
+              "#000000",
+              "#808080",
+              "#FFFFFF",
+              "#000000",
+              "#808080",
+              "#FFFFFF"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              {
+                "position": [
+                  0.5,
+                  0
+                ],
+                "leftHandle": [
+                  0,
+                  0
+                ],
+                "rightHandle": [
+                  0,
+                  0
+                ]
+              },
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              {
+                "position": [
+                  0.5,
+                  1
+                ],
+                "leftHandle": [
+                  0,
+                  0
+                ],
+                "rightHandle": [
+                  0,
+                  0
+                ]
+              },
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        },
+        {
+          "type": "rectangle",
+          "id": "R51UC",
+          "x": 964,
+          "y": 520,
+          "name": "P kmw long handles",
+          "fill": {
+            "type": "mesh_gradient",
+            "enabled": true,
+            "columns": 3,
+            "rows": 2,
+            "colors": [
+              "#000000",
+              "#808080",
+              "#FFFFFF",
+              "#000000",
+              "#808080",
+              "#FFFFFF"
+            ],
+            "points": [
+              [
+                0,
+                0
+              ],
+              {
+                "position": [
+                  0.5,
+                  0
+                ],
+                "leftHandle": [
+                  -0.25,
+                  0
+                ],
+                "rightHandle": [
+                  0.25,
+                  0
+                ]
+              },
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              {
+                "position": [
+                  0.5,
+                  1
+                ],
+                "leftHandle": [
+                  -0.25,
+                  0
+                ],
+                "rightHandle": [
+                  0.25,
+                  0
+                ]
+              },
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "width": 200,
+          "height": 200
+        }
+      ]
+    },
+    {
+      "id": "n1T1w",
+      "type": "frame",
+      "x": 1440,
+      "y": 0,
+      "name": "P Ref components",
+      "width": 460,
+      "height": 360,
+      "fill": "#F4F4F4",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "olWuQ",
+          "x": 20,
+          "y": 20,
+          "name": "RC Tab",
+          "reusable": true,
+          "width": 60,
+          "height": 30,
+          "fill": "#FFFFFF",
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "RpFga",
+              "name": "Label",
+              "fill": "#111111",
+              "content": "Tab",
+              "fontFamily": "Inter",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "tpVFH",
+          "x": 120,
+          "y": 20,
+          "name": "RC Tabs",
+          "reusable": true,
+          "slot": [
+            "olWuQ"
+          ],
+          "fill": "#888888",
+          "gap": 4,
+          "padding": 4,
+          "children": [
+            {
+              "type": "rectangle",
+              "id": "BoEQX",
+              "name": "Base Dot",
+              "fill": "#FF0000",
+              "width": 10,
+              "height": 30
+            }
+          ]
+        },
+        {
+          "id": "GBlLt",
+          "type": "ref",
+          "reusable": true,
+          "ref": "tpVFH",
+          "name": "RC Bar",
+          "x": 300,
+          "y": 20,
+          "children": [
+            {
+              "id": "oOM8L",
+              "type": "ref",
+              "ref": "olWuQ",
+              "name": "First",
+              "descendants": {
+                "RpFga": {
+                  "content": "One"
+                }
+              }
+            },
+            {
+              "id": "J4VOJ",
+              "type": "ref",
+              "ref": "olWuQ",
+              "name": "Second",
+              "descendants": {
+                "RpFga": {
+                  "content": "Two"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "DVPEA",
+          "type": "ref",
+          "ref": "GBlLt",
+          "name": "U plain",
+          "x": 20,
+          "y": 120
+        },
+        {
+          "id": "dsWks",
+          "type": "ref",
+          "ref": "GBlLt",
+          "name": "U override",
+          "x": 20,
+          "y": 180,
+          "descendants": {
+            "oOM8L": {
+              "fill": "#00AAFF"
+            },
+            "J4VOJ/RpFga": {
+              "content": "Deep"
+            }
+          }
+        },
+        {
+          "id": "qwChp",
+          "type": "ref",
+          "ref": "GBlLt",
+          "name": "U own kids",
+          "x": 20,
+          "y": 240,
+          "children": [
+            {
+              "id": "aTm4s",
+              "type": "ref",
+              "ref": "olWuQ",
+              "name": "Only",
+              "descendants": {
+                "RpFga": {
+                  "content": "Own"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "hPld6",
+          "type": "ref",
+          "ref": "GBlLt",
+          "name": "U padding",
+          "x": 20,
+          "y": 300,
+          "padding": 12,
+          "fill": "#22AA22"
+        }
+      ]
+    },
+    {
+      "id": "d1Mfzt",
+      "type": "frame",
+      "x": 1980,
+      "y": 0,
+      "name": "P Group components",
+      "width": 440,
+      "height": 250,
+      "fill": "#F4F4F4",
+      "layout": "none",
+      "children": [
+        {
+          "type": "group",
+          "id": "xMYPC",
+          "x": 20,
+          "y": 20,
+          "name": "GC",
+          "reusable": true,
+          "children": [
+            {
+              "type": "text",
+              "id": "Rw0Aq",
+              "x": 0,
+              "y": 0,
+              "name": "A",
+              "fill": "#111111",
+              "content": "Base",
+              "fontFamily": "Inter",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "rectangle",
+              "id": "T89ZmO",
+              "x": 50,
+              "y": 0,
+              "name": "B",
+              "fill": "#FF0000",
+              "width": 20,
+              "height": 20
+            },
+            {
+              "id": "S2ANDb",
+              "type": "ref",
+              "ref": "olWuQ",
+              "name": "T",
+              "x": 80,
+              "y": 0
+            }
+          ]
+        },
+        {
+          "id": "A1uNv",
+          "type": "ref",
+          "ref": "xMYPC",
+          "name": "G prop",
+          "x": 20,
+          "y": 70,
+          "descendants": {
+            "Rw0Aq": {
+              "content": "Over",
+              "fill": "#0055FF"
+            }
+          }
+        },
+        {
+          "id": "AvSrq",
+          "type": "ref",
+          "ref": "xMYPC",
+          "name": "G replace",
+          "x": 20,
+          "y": 120,
+          "descendants": {
+            "T89ZmO": {
+              "type": "ellipse",
+              "id": "Cfahb",
+              "x": 0,
+              "y": 0,
+              "fill": "#00AA00",
+              "width": 20,
+              "height": 20
+            }
+          }
+        },
+        {
+          "id": "ouamp",
+          "type": "ref",
+          "ref": "xMYPC",
+          "name": "G nested",
+          "x": 20,
+          "y": 170,
+          "descendants": {
+            "S2ANDb": {
+              "fill": "#FFDD00"
+            },
+            "S2ANDb/RpFga": {
+              "content": "Deep"
+            }
+          }
+        },
+        {
+          "id": "lhoKg",
+          "type": "ref",
+          "ref": "xMYPC",
+          "name": "G own kids",
+          "x": 20,
+          "y": 220,
+          "children": [
+            {
+              "type": "rectangle",
+              "id": "dP8ob",
+              "x": 0,
+              "y": 0,
+              "name": "Own",
+              "fill": "#AA00AA",
+              "width": 30,
+              "height": 10
+            }
+          ]
+        },
+        {
+          "id": "HLZqK",
+          "type": "ref",
+          "reusable": true,
+          "ref": "xMYPC",
+          "name": "GM",
+          "x": 260,
+          "y": 20,
+          "descendants": {
+            "Rw0Aq": {
+              "content": "Mid"
+            }
+          }
+        },
+        {
+          "id": "I90cF",
+          "type": "ref",
+          "ref": "HLZqK",
+          "name": "G via middle",
+          "x": 260,
+          "y": 70,
+          "descendants": {
+            "T89ZmO": {
+              "fill": "#0000FF"
+            }
+          }
+        }
+      ]
     }
   ],
   "version": "2.21",

@@ -1,11 +1,12 @@
 import type { CanvasKit } from '@open-pencil/canvaskit'
-import type { DerivedTextGlyph, SceneNode } from '@open-pencil/scene-graph'
+import type { CharacterStyleOverride, DerivedTextGlyph, SceneNode } from '@open-pencil/scene-graph'
 import { faceStyleKey } from '@open-pencil/scene-graph/font-style'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { textVerticalOffset } from '@open-pencil/scene-graph/text'
 import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 
 import type { SkiaRenderer } from '#core/canvas'
+import { checklistBoxIn } from '#core/canvas/text/checklist'
 import type { TextLayout } from '#core/canvas/text/layout'
 import { fontVerticalMetricsSync } from '#core/text/font/glyphs'
 import { nextGraphemeBoundary, previousGraphemeBoundary } from '#core/text/graphemes'
@@ -213,6 +214,50 @@ export class TextEditor {
     return this._state?.cursor ?? null
   }
 
+  /**
+   * The style the next characters typed at the caret take, where it is not the style of the
+   * character before the caret, as after a typed mark ends; it holds while the caret stays put.
+   */
+  private typing: { state: TextEditorState; index: number; style: CharacterStyleOverride } | null =
+    null
+
+  /** Sets the style the next characters typed at the caret, where it is now, take. */
+  setTypingStyle(style: CharacterStyleOverride): void {
+    const s = this.current()
+    this.typing = s ? { state: s, index: s.cursor, style } : null
+  }
+
+  /**
+   * The style characters typed at `index` take, when one was set for the caret there. A
+   * composition keeps its start while the caret moves through what it composes, so the index,
+   * not the caret, says where the style holds.
+   */
+  typingStyleAt(index: number): CharacterStyleOverride | null {
+    const s = this._state
+    const typing = this.typing
+    if (!s || !typing || typing.state !== s || typing.index !== index) return null
+    return this.hasSelection() ? null : typing.style
+  }
+
+  /** Puts the caret at character `index`, kept in the text, with nothing selected. */
+  setCaret(index: number): void {
+    const s = this.current()
+    if (!s) return
+    s.cursor = Math.max(0, Math.min(index, s.text.length))
+    s.selectionAnchor = null
+  }
+
+  /**
+   * Whether the caret sits on the text's first or last line, where moving up or down cannot take
+   * it further within the text.
+   */
+  caretOnEdgeLine(edge: 'first' | 'last'): boolean {
+    const s = this.current()
+    if (!s?.paragraph) return false
+    const line = caretLine(s.paragraph, s.cursor, s.text.length)
+    return edge === 'first' ? line <= 0 : line >= s.paragraph.getLineMetrics().length - 1
+  }
+
   getSelectionRange(): [number, number] | null {
     const s = this.current()
     if (!s || s.selectionAnchor === null || s.selectionAnchor === s.cursor) return null
@@ -244,6 +289,15 @@ export class TextEditor {
     while (end < text.length && !isWordBoundary(text[end])) end++
     s.selectionAnchor = start
     s.cursor = end
+  }
+
+  /**
+   * The paragraph whose checklist box is at `x, y` in the text's own space, with a little room
+   * around the box for a pointer; null where there is none.
+   */
+  checklistBoxAt(x: number, y: number): number | null {
+    const s = this.current()
+    return s?.paragraph ? checklistBoxIn(s.paragraph, s.text, x, this.paragraphY(y)) : null
   }
 
   setCursorAt(x: number, y: number, extend = false): void {
@@ -455,12 +509,13 @@ export class TextEditor {
     return pathTextSelectionQuads(path.glyphs, s.text.length, range[0], range[1], path.metrics)
   }
 
-  getCaretRect(): TextCaret | null {
+  /** The caret's rect in the text's own space, or the rect a caret at `index` would have. */
+  getCaretRect(index?: number): TextCaret | null {
     const s = this.current()
     if (!s?.paragraph) return null
 
     const text = s.text
-    const cursor = s.cursor
+    const cursor = index ?? s.cursor
 
     if (text.length === 0) return this.emptyCaret(s.paragraph)
 

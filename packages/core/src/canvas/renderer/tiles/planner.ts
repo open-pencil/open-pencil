@@ -135,12 +135,14 @@ function planVisibleJobs(options: TilePlanOptions, visible: TilePlan['visible'])
   const jobs: TileJob[] = []
   for (const { key, tile } of visible) {
     if (tile?.contentGeneration === options.contentGeneration) continue
+    // A tile whose content changed draws until replaced, but is no stand-in to wait behind.
+    const standIn = tile && !tile.outdated ? tile : null
     jobs.push({
       key,
       navigationGeneration: options.navigationGeneration,
       contentGeneration: options.contentGeneration,
-      priority: tile || options.globalFallbackAvailable ? 'visible' : 'mandatory',
-      fallbackAvailable: tile !== null || options.globalFallbackAvailable === true,
+      priority: standIn || options.globalFallbackAvailable ? 'visible' : 'mandatory',
+      fallbackAvailable: standIn !== null || options.globalFallbackAvailable === true,
       estimatedCost: options.estimateCost(key)
     })
   }

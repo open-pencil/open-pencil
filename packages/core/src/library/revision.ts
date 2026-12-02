@@ -1,5 +1,6 @@
 import { omit } from 'es-toolkit'
 
+import { libraryLayerAsset } from './asset-keys'
 import { contentHash } from './hash'
 import { assertLibraryId } from './identity'
 import { describeSnapshotAssets, extractLibrarySnapshot } from './snapshot'
@@ -34,7 +35,19 @@ export async function createLibraryRevision(
 ): Promise<ComponentLibraryRevision> {
   assertLibraryId(input.libraryId)
   const snapshot = extractLibrarySnapshot(input.graph, input.assetIds, input.keepLayerIdentities)
-  const assets = await describeSnapshotAssets(snapshot)
+  // Drawn first: a headless renderer lays out text a parsed file only estimated, so the assets
+  // are hashed as the revision stores them, which is what a catalog checks when it reads them.
+  const thumbnails = input.renderThumbnail
+    ? await renderLibraryThumbnails(
+        snapshot.graph,
+        snapshot.assetRoots.map(libraryLayerAsset),
+        input.renderThumbnail
+      )
+    : new Map<string, Uint8Array>()
+  const assets = (await describeSnapshotAssets(snapshot)).map((asset) => {
+    const thumbnail = thumbnails.get(asset.key)
+    return thumbnail ? { ...asset, thumbnail } : asset
+  })
   const previousRevisionId = input.previousRevisionId ?? null
   const revisionId = await libraryRevisionId({
     schemaVersion: COMPONENT_LIBRARY_SCHEMA_VERSION,
@@ -52,7 +65,5 @@ export async function createLibraryRevision(
     description: input.description?.trim() ?? '',
     assets
   }
-  const revision = { manifest, graph: snapshot.graph }
-  if (input.renderThumbnail) await renderLibraryThumbnails(revision, input.renderThumbnail)
-  return revision
+  return { manifest, graph: snapshot.graph }
 }

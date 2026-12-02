@@ -29,12 +29,18 @@ export const UNIT_TEST_GROUPS = {
     'packages/html-engine/tests',
     'packages/design-jsx/tests',
     'packages/dom-css/tests',
-    'packages/pen/tests'
+    'packages/pen/tests',
+    'packages/sketch/tests'
   ],
   fig: ['packages/fig/tests', 'packages/kiwi/tests'],
   mcp: ['packages/mcp/tests'],
   render: ['packages/core/tests/canvas'],
-  'scene-graph': ['packages/std/tests', 'packages/scene-graph/tests', 'packages/collab/tests'],
+  'scene-graph': [
+    'packages/std/tests',
+    'packages/scene-graph/tests',
+    'packages/collab/tests',
+    'packages/embed/tests'
+  ],
   vue: ['packages/vue/tests']
 } as const
 
@@ -62,7 +68,8 @@ export const HEAVY_UNIT_TEST_PATTERNS = [
   'packages/core/tests/io/formats/fig/export/worker.test.ts',
   'packages/core/tests/io/formats/fig/import/group-reclassify.test.ts',
   'packages/core/tests/layout/auto-layout/text/measurement.test.ts',
-  'packages/core/tests/canvas/cache.test.ts'
+  'packages/core/tests/canvas/cache.test.ts',
+  'packages/fig/tests/crate/heavy/'
 ] as const
 
 export function unitTestGroupNames(): UnitTestGroup[] {

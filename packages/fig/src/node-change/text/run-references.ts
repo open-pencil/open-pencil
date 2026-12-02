@@ -2,7 +2,11 @@ import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import type { CharacterStyleOverride, SceneNode } from '@open-pencil/scene-graph'
 
-import { exportedStyleReference, type SceneNodeToKiwiContext } from '../export/context'
+import {
+  exportedStyleReference,
+  withColorVariable,
+  type SceneNodeToKiwiContext
+} from '../export/context'
 import { textRunVariableEntries } from '../variable/bindings'
 import { textStyleOverrides } from './data-export'
 
@@ -14,6 +18,7 @@ export type TextRunReferenceContext = Pick<
 
 function applyRunReferences(
   context: TextRunReferenceContext,
+  node: SceneNode,
   override: NodeChange,
   style: CharacterStyleOverride
 ): void {
@@ -33,12 +38,18 @@ function applyRunReferences(
       : { guid: { ...UNSET_GUID } }
   }
   const entries = textRunVariableEntries(
+    node,
     style.boundVariables ?? {},
     context.graph,
     context.varIdToGuid
   )
-  // Figma writes a range's bindings as parameters only.
+  // Figma writes a range's text bindings as parameters, and its paints' on the paints.
   if (entries.length > 0) override.parameterConsumptionMap = { entries }
+  if (override.fillPaints) {
+    override.fillPaints = override.fillPaints.map((paint, index) =>
+      withColorVariable(context, paint, style.boundVariables?.[`fills/${index}/color`])
+    )
+  }
 }
 
 /**
@@ -55,6 +66,6 @@ export function applyTextRunReferences(
   const styles = new Map(textStyleOverrides(node).map(({ id, style }) => [id, style]))
   for (const override of table) {
     const style = styles.get(override.styleID as number)
-    if (style) applyRunReferences(context, override, style)
+    if (style) applyRunReferences(context, node, override, style)
   }
 }

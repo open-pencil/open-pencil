@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { LibraryAssetChange } from '@open-pencil/core/library'
 import {
@@ -7,8 +7,9 @@ import {
   publishableLibraryAssets,
   readSourceLibraryPublication
 } from '@open-pencil/core/library'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
+import { followWorkspaceLibraries } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
 import { publishLibraryDialogOpen, useLibraryService } from '@/app/libraries'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -26,7 +27,7 @@ import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 const editor = useEditorStore()
 const dialog = useDialogUI()
 const service = useLibraryService()
-const { panels } = useI18n()
+const libraryMessages = useMessages('panels/libraries')
 const libraryId = ref('')
 const libraryName = ref('')
 const description = ref('')
@@ -37,12 +38,24 @@ const error = ref('')
 const changes = ref<LibraryAssetChange[]>([])
 const selectedKeys = ref(new Set<string>())
 const changeLabels = computed(() => ({
-  added: panels.value.libraryChangeAdded,
-  modified: panels.value.libraryChangeModified,
-  renamed: panels.value.libraryChangeRenamed,
-  removed: panels.value.libraryChangeRemoved
+  added: libraryMessages.value.libraryChangeAdded,
+  modified: libraryMessages.value.libraryChangeModified,
+  renamed: libraryMessages.value.libraryChangeRenamed,
+  removed: libraryMessages.value.libraryChangeRemoved
 }))
 const publication = computed(() => readSourceLibraryPublication(editor.graph))
+/** The library this file publishes, once checked against the catalog; its ID can't change. */
+const ownPublication = shallowRef<ReturnType<typeof readSourceLibraryPublication>>(null)
+/** The file holds the ID of a library another file publishes, as a copy of that file does. */
+const idTaken = ref(false)
+const destinationLabel = computed(
+  () =>
+    ({
+      local: libraryMessages.value.localLibraries,
+      storage: libraryMessages.value.storageLibraries,
+      cloud: libraryMessages.value.workspaceLibraries
+    })[service.catalogSource]
+)
 const visibleChanges = computed(() => {
   const normalized = query.value.trim().toLowerCase()
   return normalized
@@ -56,19 +69,38 @@ const selectionState = computed<boolean | 'indeterminate'>(() => {
   return selectedVisible === visibleKeys.length ? true : 'indeterminate'
 })
 
+/** Counts openings, so a read from one the dialog was reopened past changes nothing. */
+let opening = 0
+
 watch(publishLibraryDialogOpen, async (open) => {
   if (!open) return
+  const request = ++opening
+  // Publishing to a workspace goes to the document open now, whichever tab chose Workspace.
+  followWorkspaceLibraries(editor, service)
   error.value = ''
   query.value = ''
+  // A read that fails shows no rows, so nothing from an earlier opening can be published.
+  changes.value = []
+  selectedKeys.value = new Set()
   loading.value = true
-  const existing = publication.value
-  libraryId.value = existing?.libraryId ?? libraryId.value
-  libraryName.value = existing?.name ?? editor.graph.getNode(editor.graph.rootId)?.name ?? ''
+  const recorded = publication.value
+  libraryId.value = recorded?.libraryId ?? libraryId.value
+  libraryName.value = recorded?.name ?? editor.graph.getNode(editor.graph.rootId)?.name ?? ''
+  idTaken.value = false
   try {
-    if (existing) {
-      const discovered = await service.discoverPublicationChanges(editor)
+    const discovered = recorded ? await service.discoverPublicationChanges(editor) : null
+    if (request !== opening) return
+    ownPublication.value = discovered?.publication ?? null
+    if (discovered?.publication) {
+      // The file publishes this library, so its ID is the recorded one, whatever was typed.
+      libraryId.value = discovered.publication.libraryId
       changes.value = discovered.changes
     } else {
+      // A copy of a library's file holds that library's ID, which another file publishes.
+      if (recorded) {
+        idTaken.value = true
+        libraryId.value = ''
+      }
       ensureLibraryAssetKeys(editor.graph)
       changes.value = publishableLibraryAssets(editor.graph).map((asset) => ({
         kind: 'added' as const,
@@ -77,9 +109,11 @@ watch(publishLibraryDialogOpen, async (open) => {
     }
     selectedKeys.value = new Set(changes.value.map((change) => change.asset.key))
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : panels.value.libraryPublishFailed
+    if (request !== opening) return
+    error.value =
+      cause instanceof Error ? cause.message : libraryMessages.value.libraryPublishFailed
   } finally {
-    loading.value = false
+    if (request === opening) loading.value = false
   }
 })
 
@@ -115,7 +149,8 @@ async function publish() {
     })
     publishLibraryDialogOpen.value = false
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : panels.value.libraryPublishFailed
+    error.value =
+      cause instanceof Error ? cause.message : libraryMessages.value.libraryPublishFailed
   } finally {
     publishing.value = false
   }
@@ -124,18 +159,27 @@ async function publish() {
 
 <template>
   <AppDialogRoot v-model:open="publishLibraryDialogOpen" size="md" height="tall">
-    <AppDialogHeader :heading="panels.publishLibrary" :description="panels.publishLibraryHelp" />
+    <AppDialogHeader
+      :heading="libraryMessages.publishLibrary"
+      :description="libraryMessages.publishLibraryHelp"
+    />
     <form
       :class="[dialog.pane, 'flex min-h-0 flex-1 flex-col gap-3 px-4 py-4']"
       @submit.prevent="publish"
     >
       <div class="grid grid-cols-2 gap-3">
         <label class="flex flex-col gap-1.5 text-xs text-muted">
-          {{ panels.libraryId }}
-          <AppInput v-model="libraryId" required size="md" :disabled="!!publication" />
+          {{ libraryMessages.libraryId }}
+          <AppInput
+            v-model="libraryId"
+            required
+            size="md"
+            :disabled="loading || !!ownPublication"
+          />
+          <span v-if="idTaken">{{ libraryMessages.libraryIdTaken }}</span>
         </label>
         <label class="flex flex-col gap-1.5 text-xs text-muted">
-          {{ panels.libraryName }}
+          {{ libraryMessages.libraryName }}
           <AppInput v-model="libraryName" required size="md" />
         </label>
       </div>
@@ -143,43 +187,41 @@ async function publish() {
         v-model="query"
         type="search"
         size="md"
-        :placeholder="panels.searchLibraryChanges"
+        :placeholder="libraryMessages.searchLibraryChanges"
       />
       <label class="flex flex-col gap-1.5 text-xs text-muted">
-        {{ panels.revisionDescription }}
+        {{ libraryMessages.revisionDescription }}
         <AppTextarea v-model="description" :rows="2" />
       </label>
       <div
         class="flex items-center justify-between rounded-lg border border-border bg-input px-3 py-2 text-xs"
       >
-        <span class="text-muted">{{ panels.libraryDestination }}</span>
-        <span>{{
-          service.catalogSource === 'storage' ? panels.storageLibraries : panels.localLibraries
-        }}</span>
+        <span class="text-muted">{{ libraryMessages.libraryDestination }}</span>
+        <span>{{ destinationLabel }}</span>
       </div>
       <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border">
         <div class="flex items-center gap-2 border-b border-border px-3 py-2 text-xs font-medium">
           <AppCheckbox
             :model-value="selectionState"
-            :ariaLabel="panels.libraryChanges"
+            :ariaLabel="libraryMessages.libraryChanges"
             @update:model-value="toggleAll"
           />
-          <span>{{ panels.libraryChanges }}</span>
+          <span>{{ libraryMessages.libraryChanges }}</span>
           <span class="ms-auto text-muted">{{ selectedKeys.size }}/{{ changes.length }}</span>
         </div>
         <div v-if="loading" class="px-3 py-6 text-center text-xs text-muted">
-          {{ panels.loading }}
+          {{ libraryMessages.loading }}
         </div>
         <AppPlaceholder
           v-else-if="changes.length === 0"
-          :label="panels.noLibraryAssetChanges"
+          :label="libraryMessages.noLibraryAssetChanges"
           size="compact"
         >
           <template #icon><icon-lucide-package-check /></template>
         </AppPlaceholder>
         <AppPlaceholder
           v-else-if="visibleChanges.length === 0"
-          :label="panels.noLibraryChangesFound"
+          :label="libraryMessages.noLibraryChangesFound"
           size="compact"
         >
           <template #icon><icon-lucide-search-x /></template>
@@ -218,7 +260,7 @@ async function publish() {
     </form>
     <AppDialogFooter>
       <AppButton size="md" @click="publishLibraryDialogOpen = false">
-        {{ panels.cancel }}
+        {{ libraryMessages.cancel }}
       </AppButton>
       <AppButton
         size="md"
@@ -233,7 +275,7 @@ async function publish() {
         "
         @click="publish"
       >
-        {{ publishing ? panels.publishingLibrary : panels.publishLibrary }}
+        {{ publishing ? libraryMessages.publishingLibrary : libraryMessages.publishLibrary }}
       </AppButton>
     </AppDialogFooter>
   </AppDialogRoot>

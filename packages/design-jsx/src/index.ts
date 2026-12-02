@@ -39,6 +39,16 @@ export {
 } from './behaviours/elements'
 
 export {
+  bindPart,
+  createScope,
+  finishBehaviour,
+  REKA_ELEMENTS,
+  rekaRole,
+  type RekaRole,
+  type RekaScope
+} from './behaviours'
+
+export {
   type TreeNode,
   type BaseProps,
   type EllipseProps,
@@ -140,11 +150,14 @@ export {
 } from './transform'
 
 export {
+  componentReferences,
   designJSXElement,
+  instanceElementProps,
   sceneNodeAttributes,
   sceneNodeToJSX,
   selectionToJSX,
   selectionToJSXWithLayers,
+  type ComponentReference,
   type DesignJSXElement,
   type DesignJSXWithLayers,
   type JSXAttributeSource,

@@ -1,5 +1,13 @@
+import { omitBy } from 'es-toolkit/object'
+import { isEmptyObject } from 'es-toolkit/predicate'
+
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
+import {
+  collectResizeDescendants,
+  computeConstrainedResizeChanges,
+  sharedResizeSnapshot
+} from '../resize'
 import {
   detachOwnedSlotContent,
   restoreOwnedSlotContent,
@@ -18,7 +26,9 @@ import {
   cloneInstanceOverrideState,
   getInstanceOverride,
   hasInstanceOverride as hasNodeInstanceOverride,
-  setInstanceOverride
+  overriddenBindingField,
+  setInstanceOverride,
+  type InstanceOverrideState
 } from './overrides'
 import {
   bindingProtection,
@@ -34,11 +44,14 @@ import {
   copyProp,
   sourceInTargetCoordinates,
   syncChildren,
-  updateSyncedProps
+  updateSyncedProps,
+  withSyncedStyleBindings
 } from './sync'
 
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './cycles'
+export { keepUsedMainComponents, unusedKeptComponents, usedMainComponents } from './deleted'
 export { findInstanceAncestor, instanceMainComponent } from './main-component'
+export { copySources, findCopy, resolveCopyPath } from './lookup'
 export {
   INSTANCE_FOLLOWED_FIELDS,
   INSTANCE_OVERRIDE_FIELDS,
@@ -72,10 +85,58 @@ export function createInstance(
   const instance = graph.createNode('INSTANCE', parentId, { ...props, ...overrides, componentId })
 
   cloneChildrenWithMapping(graph, component.id, instance.id)
+  // The copies arrive at the component's size; an instance created at another one places them by
+  // their constraints, as resizing it afterwards does.
+  placeCopiedChildrenForSize(graph, component, instance)
   // A copy shows its bound paints in its own context, not as its component's paints hold them.
   applyBoundPaintColorsIn(graph, instance.id)
 
   return instance
+}
+
+/**
+ * Places a new instance's copies as its own size asks, from the size the component gave them.
+ * Cloning writes them at the component's size, in the instance's coordinates, so an instance
+ * created straight at another size would otherwise keep every layer at the component's size and
+ * place, while resizing it to the same size scales them; Figma scales a copy's `scale` layers
+ * however it reaches that size.
+ */
+function placeCopiedChildrenForSize(
+  graph: SceneGraph,
+  component: SceneNode,
+  instance: SceneNode
+): void {
+  if (instance.childIds.length === 0) return
+  // The component's size in the copies' coordinates, which a scaled instance holds apart.
+  const from = sourceInTargetCoordinates(component, instance.componentScale)
+  if (from.width === instance.width && from.height === instance.height) return
+  // The copies are new and every pass writes new geometry, so the snapshots need no copies of it.
+  const originals = collectResizeDescendants(graph, instance.id, sharedResizeSnapshot)
+  if (!originals) return
+  // An auto layout frame places its own constrained layers for the size it has, which a pass
+  // only gives it as it writes; each pass starts from the snapshots, so the placement repeats
+  // until no such frame changes size, one level deeper each time.
+  for (let pass = 0; pass <= originals.size; pass++) {
+    const changes = computeConstrainedResizeChanges(graph, instance.id, from, instance, originals)
+    const resizesLayout = [...changes].some(([id, change]) => resizesLayoutFrame(graph, id, change))
+    for (const [id, change] of changes) writeChanged(graph, id, change)
+    if (!resizesLayout) return
+  }
+}
+
+/** Writes only what differs: the plan places every layer, most of them where they already are. */
+function writeChanged(graph: SceneGraph, id: string, change: Partial<SceneNode>): void {
+  const node = graph.nodes.get(id)
+  if (!node) return
+  const changed = omitBy(change, (value, key) => node[key] === value)
+  if (!isEmptyObject(changed)) graph.updateNode(id, changed)
+}
+
+function resizesLayoutFrame(graph: SceneGraph, id: string, change: Partial<SceneNode>): boolean {
+  const node = graph.nodes.get(id)
+  if (!node || node.layoutMode === 'NONE') return false
+  const { width = node.width, height = node.height } = change
+  return width !== node.width || height !== node.height
 }
 
 export function populateInstanceChildren(
@@ -117,6 +178,84 @@ function recordNestedSwap(graph: SceneGraph, instance: SceneNode, componentId: s
   graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
 }
 
+/** Adds, nearest first, the overrides each instance from `layerId` up to `templateId` holds on it. */
+function collectOwnerOverrides(
+  graph: SceneGraph,
+  fields: Map<string, unknown>,
+  layerId: string,
+  templateId: string
+): void {
+  graph.closest(layerId, (owner) => {
+    if (owner.type === 'INSTANCE') {
+      const own =
+        owner.id === layerId
+          ? owner.instanceOverrides.self
+          : owner.instanceOverrides.descendants.get(layerId)
+      for (const [field, value] of own ?? []) if (!fields.has(field)) fields.set(field, value)
+    }
+    return owner.id === templateId
+  })
+}
+
+/**
+ * The fields the template, or an instance inside it, overrides on one of its layers: what the
+ * layer shows that its own component does not, such as a label's text or a binding. Each copy
+ * level keys its overrides by the layers it copies, so the layer and its template are followed
+ * down to where each was made, as a tab in a Tabs component in a Dialog carries the Tabs
+ * component's label.
+ */
+function templateOverrides(
+  graph: SceneGraph,
+  template: SceneNode,
+  layer: SceneNode
+): Map<string, unknown> {
+  const fields = new Map<string, unknown>()
+  let level: SceneNode | undefined = template
+  let source: SceneNode | undefined = layer
+  for (let depth = 0; level?.type === 'INSTANCE' && source && depth < graph.nodes.size; depth++) {
+    collectOwnerOverrides(graph, fields, source.id, level.id)
+    level = level.componentId ? graph.getNode(level.componentId) : undefined
+    source = source.componentId ? graph.getNode(source.componentId) : undefined
+  }
+  return fields
+}
+
+/** Whether adoption keeps a field: one an edit records, or a binding's own marker. */
+function isAdoptedField(field: string): boolean {
+  return (
+    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) ||
+    overriddenBindingField(field) !== null
+  )
+}
+
+/**
+ * A copy nested in an outer instance shows what the component it sits in set on its layers, such
+ * as a tab's label, through the layers it copies: overrides the template holds, or an instance
+ * inside it, such as a caption's. Records those fields, bindings included, as overrides the copy
+ * holds for its layers before a swap relinks it to another component. The swap keeps what the
+ * instance it swaps records, even a value equal to the layer it copies, so they stay, as Figma
+ * keeps a template's overrides across a nested swap.
+ */
+function adoptTemplateOverrides(graph: SceneGraph, copy: SceneNode): void {
+  const template = copy.componentId ? graph.getNode(copy.componentId) : undefined
+  if (template?.type !== 'INSTANCE') return
+  let overrides: InstanceOverrideState | undefined
+  for (const { node } of graph.flattenTree(copy.id)) {
+    const layer = node.id === copy.id ? undefined : graph.getNode(node.componentId ?? '')
+    if (!layer) continue
+    for (const [field, value] of templateOverrides(graph, template, layer)) {
+      const current = overrides ?? copy.instanceOverrides
+      if (!isAdoptedField(field) || hasNodeInstanceOverride(current, copy.id, node.id, field))
+        continue
+      // A new state rather than an edit of the old one, so a preview that captured the old
+      // state puts it back on cancel.
+      overrides ??= cloneInstanceOverrideState(copy.instanceOverrides)
+      setInstanceOverride(overrides, copy.id, node.id, field, value)
+    }
+  }
+  if (overrides) graph.updateNode(copy.id, { instanceOverrides: overrides })
+}
+
 export interface SwapInstanceOptions {
   /**
    * Keep the instance's name even when it is its old component's. A swap otherwise renames such
@@ -151,6 +290,7 @@ export function swapInstanceComponent(
   if (instance.parentId && !canCreateInstance(graph, componentId, instance.parentId)) return
 
   const previousComponent = namedAfter(graph, instance, component)
+  adoptTemplateOverrides(graph, instance)
   recordNestedSwap(graph, instance, componentId)
   const source = sourceInTargetCoordinates(component, instance.componentScale)
   const own = ownSyncedProps(graph, instance, source)
@@ -234,17 +374,19 @@ function syncInstancesOf(
   if (syncing.has(componentId)) return
   syncing.add(componentId)
   try {
-    groupCopyRemovals(graph, (removals) => {
-      for (const instance of instances) {
-        const source = sourceInTargetCoordinates(component, instance.componentScale)
-        const { updates, kept } = ownSyncedProps(graph, instance, source)
-        // An instance that hugs its layers sizes to what it shows, not to the component.
-        keepOwnContentSize(graph, updates, instance, source)
-        updateSyncedProps(graph, instance, updates, kept)
-        const context = createInstanceSyncContext(instance.id, instance.instanceOverrides)
-        syncChildren(graph, component.id, instance.id, instance.instanceOverrides, context)
-        removeLeftoverCopies(graph, context, removals)
-      }
+    withSyncedStyleBindings(graph, () => {
+      groupCopyRemovals(graph, (removals) => {
+        for (const instance of instances) {
+          const source = sourceInTargetCoordinates(component, instance.componentScale)
+          const { updates, kept } = ownSyncedProps(graph, instance, source)
+          // An instance that hugs its layers sizes to what it shows, not to the component.
+          keepOwnContentSize(graph, updates, instance, source)
+          updateSyncedProps(graph, instance, updates, kept)
+          const context = createInstanceSyncContext(instance.id, instance.instanceOverrides)
+          syncChildren(graph, component.id, instance.id, instance.instanceOverrides, context)
+          removeLeftoverCopies(graph, context, removals)
+        }
+      })
     })
   } finally {
     syncing.delete(componentId)
@@ -325,12 +467,18 @@ export function getInstances(graph: SceneGraph, componentId: string): SceneNode[
 }
 
 /**
- * True when a node field is protected from instance synchronization.
+ * True when a node field is protected from instance synchronization: recorded by the nearest
+ * instance above it, or by an outer one, as a swap keeps a template's override on the copy.
  */
 export function hasInstanceOverride(graph: SceneGraph, nodeId: string, field: string): boolean {
-  const instance = findInstanceAncestor(graph, nodeId)
-  if (!instance) return false
-  return hasNodeInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
+  return (
+    graph.closest(
+      nodeId,
+      (owner) =>
+        owner.type === 'INSTANCE' &&
+        hasNodeInstanceOverride(owner.instanceOverrides, owner.id, nodeId, field)
+    ) !== undefined
+  )
 }
 
 /**

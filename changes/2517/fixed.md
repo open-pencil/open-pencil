@@ -1,0 +1,1 @@
+- Opening or pasting a Figma file made with Figma Motion no longer fails with “Unsupported variable expression KEYFRAME”.

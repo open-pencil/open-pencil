@@ -1,7 +1,5 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
 export const variablesMessageDefaults = {
   createCollection: 'Create collection',
   renameCollection: 'Rename collection',
@@ -113,7 +111,7 @@ export const variablesMessageDefaults = {
   exportDesignTokens: 'Export as design tokens',
   importDesignTokens: 'Import design tokens',
   libraryCollection: 'Library',
-  libraryCollectionHint: 'Copied from a library. Edits are saved in this file and show in Figma.',
+  libraryCollectionHint: 'From a library. Change it in the library’s file and publish it again.',
   addedToLibraryCollection:
     "Added here. Figma doesn't show variables added to a library's collection.",
   importTokensDescription:
@@ -142,7 +140,7 @@ export const variablesMessageDefaults = {
   formulaIf: 'condition, then, otherwise',
   formulaText: 'number as text',
   formulaTruthy: 'value as true or false',
-  unsupportedExpression: params('OpenPencil can’t evaluate {name} yet. Saving keeps it as it is.')
+  unsupportedExpression: params('OpenPencil can’t evaluate {name} yet. Saving keeps it as it is.'),
+  numberedCollection: params('{name} ({number})'),
+  appliedMode: params('{collection}: {mode}')
 } as const
-
-export const variablesMessages = i18n('variables', variablesMessageDefaults)

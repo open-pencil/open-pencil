@@ -15,7 +15,7 @@ import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scen
 import { nodeChangeToProps } from '../node-change'
 import { modeledEffectIndexes } from '../node-change/paint'
 import { numericVariableBindingScales } from '../node-change/variable/bindings'
-import { EFFECT_VARIABLE_FIELDS } from '../node-change/variable/effects'
+import { effectBindingScales, effectVariableBinding } from '../node-change/variable/effects'
 import { variableModeLayer } from '../node-change/variable/maps'
 import {
   recordVariableBindingClaims,
@@ -54,6 +54,20 @@ function holdsCollections(value: unknown): boolean {
 }
 
 /**
+ * Component layer values already found free of maps and sets. Every copy of a layer is compared
+ * with the same component layer, so its values are walked once rather than once per copy.
+ */
+const shareable = new WeakSet<object>()
+
+/** Whether a value equal to `original` may be replaced by it. */
+function isShareable(original: object): boolean {
+  if (shareable.has(original)) return true
+  if (holdsCollections(original)) return false
+  shareable.add(original)
+  return true
+}
+
+/**
  * A layer inside an instance holds what its component's layer holds unless an override changed
  * it. Each equal value is the component layer's own object rather than a copy, so a design kit's
  * many instances do not each repeat their components' paints, glyphs, and defaults. Values are
@@ -65,7 +79,12 @@ function shareUnchanged(node: SceneNode, source: SceneNode): void {
     const value: unknown = Reflect.get(node, field)
     const original: unknown = Reflect.get(source, field)
     if (value === original || value === null || typeof value !== 'object') continue
-    if (holdsCollections(value) || !isEqual(value, original)) continue
+    if (original === null || typeof original !== 'object') continue
+    // Most of a layer's lists are empty, and two empty lists need no deep comparison.
+    const bothEmpty =
+      Array.isArray(value) && Array.isArray(original) && value.length + original.length === 0
+    // An equal value holds a map or set exactly where the component layer's does.
+    if (!bothEmpty && (!isEqual(value, original) || !isShareable(original))) continue
     Reflect.set(node, field, original)
   }
   // The layer's source metadata is its own, but the layout Figma saved for it is replaced whole,
@@ -118,6 +137,8 @@ export interface MaterializeInstanceOptions {
    * its saved GUID, so it keeps one id across loads. Undefined creates it under a fresh id.
    */
   recordId?: (occurrence: InstanceOccurrence) => string | undefined
+  /** The motion a record's layer plays, read from records apart from it, such as its tracks. */
+  motion?: (record: InstanceOccurrence['properties']) => Partial<SceneNode>
 }
 
 /** A document or a variable is a resource record, never a node in an expansion. */
@@ -136,12 +157,19 @@ export function materializeInstance(
   components: ReadonlyMap<string, string>,
   options: MaterializeInstanceOptions = {}
 ): MaterializedInstance {
-  const { blobs = [], sourceChildren = new Map(), existingNodes = new Map(), recordId } = options
+  const {
+    blobs = [],
+    sourceChildren = new Map(),
+    existingNodes = new Map(),
+    recordId,
+    motion
+  } = options
   if (!graph.getNode(parentId)) throw new Error('Missing materialization parent')
   const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToProps>>()
   const validate = (current: InstanceOccurrence): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
     const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
+    if (motion) Object.assign(converted, motion(current.properties))
     scaleInheritedOutlines(converted, current)
     if (converted.nodeType === 'TEXT' && current.derivedSize) {
       converted.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }
@@ -200,21 +228,24 @@ export function materializeInstance(
     const { nodeType, ...props } = converted
     assertMaterializableType(nodeType)
     const metadata = occurrenceMetadata(current, converted)
-    const propsWithIdentity = {
-      ...props,
+    // `props` is this call's own copy, so the occurrence's identity is written onto it.
+    const propsWithIdentity = Object.assign(props, {
       variableAssignmentScales: occurrenceAssignmentScales(current),
       componentScale: occurrenceScale(current),
-      variableBindingScales: numericVariableBindingScales(
-        props.boundVariables ?? {},
-        current.layoutScale ?? 1,
-        current.variableBindingScales
-      ),
+      variableBindingScales: {
+        ...numericVariableBindingScales(
+          props.boundVariables ?? {},
+          current.layoutScale ?? 1,
+          current.variableBindingScales
+        ),
+        ...effectBindingScales(props.variableBindingScales, current.scaleSavedInOwnEffectBindings)
+      },
       componentId:
         current.mainComponentId === null
           ? (sourceChildren.get(current) ?? null)
           : components.get(current.mainComponentId),
       source: metadata
-    }
+    })
     const existing = existingNodes.get(current)
     if (existing && existing.parentId !== parent) {
       throw new Error(`Preallocated occurrence has wrong parent ${current.sourceId}`)
@@ -254,7 +285,7 @@ export function materializeInstance(
     return node
   }
   const root = create(occurrence, parentId)
-  recordPropertyClaims(nodes)
+  recordPropertyClaims(graph, nodes)
   return { root, nodes }
 }
 
@@ -336,7 +367,9 @@ function recordEffectBindingClaims(owner: SceneNode, target: SceneNode, effects:
     const index = indexes[rawIndex]
     if (index === null) continue
     for (const property of EFFECT_BINDING_PROPERTIES) {
-      if (!effect[EFFECT_VARIABLE_FIELDS[property]]?.value?.alias) continue
+      if (!effectVariableBinding(effect, property)) {
+        continue
+      }
       const path = effectBindingField(index, property)
       setInstanceOverride(
         owner.instanceOverrides,
@@ -351,7 +384,10 @@ function recordEffectBindingClaims(owner: SceneNode, target: SceneNode, effects:
   if (declared) setInstanceOverride(owner.instanceOverrides, owner.id, target.id, 'boundVariables')
 }
 
-function recordPropertyClaims(nodes: ReadonlyMap<InstanceOccurrence, SceneNode>): void {
+function recordPropertyClaims(
+  graph: SceneGraph,
+  nodes: ReadonlyMap<InstanceOccurrence, SceneNode>
+): void {
   for (const [ownerOccurrence, owner] of nodes) {
     if (owner.type !== 'INSTANCE') continue
     for (const claim of ownerOccurrence.propertyClaims) {
@@ -376,7 +412,7 @@ function recordPropertyClaims(nodes: ReadonlyMap<InstanceOccurrence, SceneNode>)
           recordPaintBindingClaims(owner, target, field.scene[0], claim.properties[raw])
         if (raw === 'effects') recordEffectBindingClaims(owner, target, claim.properties[raw])
       }
-      recordVariableBindingClaims(owner, target, claim.properties)
+      recordVariableBindingClaims(graph, owner, target, claim.properties)
       recordVariableModeClaims(owner, target, claim.properties)
     }
   }
