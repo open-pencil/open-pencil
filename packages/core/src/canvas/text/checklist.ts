@@ -1,6 +1,7 @@
 import { paragraphIndexAt } from '@open-pencil/scene-graph/text'
 
 import type { TextLayout } from '#core/canvas/text/layout'
+import type { TextLayoutMarker } from '#core/canvas/text/layout/types'
 import { CHECKBOX_HIT_ROOM, CHECKBOX_SIZE } from '#core/text/checkbox'
 
 /**
@@ -14,17 +15,20 @@ export function checklistBoxIn(
   y: number
 ): number | null {
   const lines = layout.getLineMetrics()
-  for (const marker of layout.getMarkers()) {
-    if (marker.kind !== 'checkbox') continue
+  const boxes = layout.getMarkers().filter((marker) => marker.kind === 'checkbox')
+  const hits = (marker: TextLayoutMarker, room: number) => {
     const size = CHECKBOX_SIZE * marker.em
-    const room = size * CHECKBOX_HIT_ROOM
-    const inside =
-      x >= marker.x - room &&
-      x <= marker.x + size + room &&
-      y >= marker.y - size - room &&
-      y <= marker.y + room
-    const start = lines.at(marker.lineNumber)?.startIndex
-    if (inside && start !== undefined) return paragraphIndexAt(text, start)
+    const pad = size * room
+    return (
+      x >= marker.x - pad &&
+      x <= marker.x + size + pad &&
+      y >= marker.y - size - pad &&
+      y <= marker.y + pad
+    )
   }
-  return null
+  // A box drawn under the pointer wins over the room around a neighbour's, as lines can be tight.
+  const marker =
+    boxes.find((box) => hits(box, 0)) ?? boxes.find((box) => hits(box, CHECKBOX_HIT_ROOM))
+  const start = marker ? lines.at(marker.lineNumber)?.startIndex : undefined
+  return start === undefined ? null : paragraphIndexAt(text, start)
 }

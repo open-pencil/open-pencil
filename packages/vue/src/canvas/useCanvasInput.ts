@@ -1,7 +1,7 @@
 import { useEventListener } from '@vueuse/core'
 import { onScopeDispose, ref, watch, type Ref } from 'vue'
 
-import { resolveEditorProfile, type Editor } from '@open-pencil/core'
+import { getNodeEditCapability, resolveEditorProfile, type Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { createAutoLayoutValueEdit } from '#vue/canvas/auto-layout/value-edit'
@@ -294,7 +294,9 @@ export function useCanvasInput(
     if (editor.state.activeTool !== 'SELECT' || !editsLayers() || editor.state.editingTextId)
       return false
     const hit = hitTestLayer(cx, cy, true)
-    if (hit?.type !== 'TEXT') return false
+    // Text a library defines, or a locked one, keeps its ticks.
+    if (hit?.type !== 'TEXT' || hit.locked) return false
+    if (!getNodeEditCapability(editor.graph, hit.id).editable) return false
     const { lx, ly } = canvasToLocalPoint(cx, cy, hit.id, editor)
     const box = editor.checklistBoxAt(hit.id, lx, ly)
     return box !== null && editor.toggleChecklistItem(hit.id, box)

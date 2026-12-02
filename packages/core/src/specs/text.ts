@@ -318,7 +318,7 @@ export function textForBlock(text: SpecTextLayer, empty: ElementNode): SpecTextL
   const [tag] = empty
   if (tag !== 'ul' && tag !== 'ol') return text
   const listType = emptyListType(empty)
-  // `[x]` shorthand reads as a ticked task, which its words keep.
+  // `[x]` shorthand ticks the item it starts, not the lines its words break onto.
   const first = markdownChildren(empty).find(isMarkdownElement)
   const ticked =
     listType === 'CHECKLIST' && first !== undefined && taskItem(first)?.checked === true
@@ -326,7 +326,7 @@ export function textForBlock(text: SpecTextLayer, empty: ElementNode): SpecTextL
     ...text,
     textParagraphs: Array.from({ length: paragraphCount(text.text) }, (_, index) => {
       const listed = withListType(paragraphStyleAt(text.textParagraphs, index), listType)
-      return ticked ? { ...listed, checked: true } : listed
+      return ticked && index === 0 ? { ...listed, checked: true } : listed
     })
   }
 }

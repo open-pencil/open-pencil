@@ -264,6 +264,18 @@ describe('lists', () => {
     ])
   })
 
+  test('keep a task item with a checkbox and no words', async () => {
+    const { graph } = await readHTMLDocument(
+      '<ul style="width:200px"><li><input type="checkbox" checked></li><li><input type="checkbox"> Ship</li></ul>'
+    )
+    const [frame] = graph.getChildren(graph.getPages()[0].id)
+    const [list] = graph.getChildren(frame.id)
+    expect(list.textParagraphs).toEqual([
+      { listType: 'CHECKLIST', indentation: 1, checked: true },
+      { listType: 'CHECKLIST', indentation: 1 }
+    ])
+  })
+
   test('hang the markers of a list in the padding it keeps, unless they sit inside its lines', async () => {
     const list = (position: string) =>
       `<ul style="width:200px;list-style-position:${position}"><li>One</li><li>Two</li></ul>`

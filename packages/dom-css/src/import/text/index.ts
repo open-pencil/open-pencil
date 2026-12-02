@@ -456,7 +456,7 @@ function addList(
     )
     collector.pending = Math.max(collector.pending, margin(item, 'top'))
     // An item holding only a nested list, as a skipped level is written, is no paragraph.
-    if (inline.some((child) => !isWhitespace(child))) {
+    if (box || inline.some((child) => !isWhitespace(child))) {
       addParagraph(collector, inline, itemStyle, paragraph, 0)
     }
     for (const child of item.children) {

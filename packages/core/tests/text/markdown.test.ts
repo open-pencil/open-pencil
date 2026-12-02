@@ -48,6 +48,11 @@ describe('Markdown as text, styled as FigJam styles typed Markdown', async () =>
     ])
   })
 
+  test('a checkbox among an item’s words stays a word of a plain item', async () => {
+    const { textParagraphs } = await markdownText('- words <input type="checkbox"> more', BASE)
+    expect(textParagraphs).toEqual([{ listType: 'UNORDERED', indentation: 1 }])
+  })
+
   test('a reference link takes its definition’s URL', async () => {
     const source = 'See the [guide][Manual].\n\n[manual]: https://x.dev/guide'
     expect((await markdownText(source, BASE)).text).toBe('See the guide.')

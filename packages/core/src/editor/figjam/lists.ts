@@ -21,14 +21,14 @@ export interface FigJamListEditing {
  * The list each shorthand starts, typed at the start of a line before a space, as FigJam reads
  * `- ` and `[ ] `. A checklist's box is drawn, where FigJam types a ▢ character.
  */
-const LIST_SHORTHANDS: Readonly<Record<string, { listType: TextListType; checked?: true }>> = {
-  '-': { listType: 'UNORDERED' },
-  '*': { listType: 'UNORDERED' },
-  '1.': { listType: 'ORDERED' },
-  '[]': { listType: 'CHECKLIST' },
-  '[ ]': { listType: 'CHECKLIST' },
-  '[x]': { listType: 'CHECKLIST', checked: true }
-}
+const LIST_SHORTHANDS: ReadonlyMap<string, { listType: TextListType; checked?: true }> = new Map([
+  ['-', { listType: 'UNORDERED' }],
+  ['*', { listType: 'UNORDERED' }],
+  ['1.', { listType: 'ORDERED' }],
+  ['[]', { listType: 'CHECKLIST' }],
+  ['[ ]', { listType: 'CHECKLIST' }],
+  ['[x]', { listType: 'CHECKLIST', checked: true }]
+])
 
 /** Whether a line of the list type `from` turns into `to`: a plain line, or a bullet into a box. */
 function turnsInto(from: TextListType, to: TextListType): boolean {
@@ -52,7 +52,7 @@ export function createFigJamListActions(ctx: EditorContext, editing: FigJamListE
     const { text } = node
     const lineStart = text.lastIndexOf('\n', caret - 1) + 1
     const typed = text.slice(lineStart, caret)
-    const shorthand = typed.endsWith(' ') ? LIST_SHORTHANDS[typed.slice(0, -1)] : undefined
+    const shorthand = typed.endsWith(' ') ? LIST_SHORTHANDS.get(typed.slice(0, -1)) : undefined
     const paragraph = paragraphIndexAt(text, lineStart)
     const from = node.textParagraphs[paragraph]?.listType ?? 'NONE'
     if (!shorthand || !turnsInto(from, shorthand.listType)) return false

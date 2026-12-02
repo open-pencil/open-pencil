@@ -385,3 +385,10 @@ test('a to-do list draws its boxes, its words alone in the text, and writes thei
   })
   expect(await readSpecMarkdown(graph, node)).toBe('- [x] Pay\n- [x] Ship\n  - [ ] Wrap\n')
 })
+
+test('`[x] ` over several lines ticks only the item it starts', async () => {
+  const { graph, node } = await spec('Placeholder\n')
+  type(graph, node, 0, '[x] done\nnext')
+  const result = await applied(graph, node, await shorthandSpecBlock(prose(graph, node, 0), 4))
+  expect(result.markdown).toBe('- [x] done\n- [ ] next\n')
+})

@@ -187,8 +187,18 @@ interface Reading {
  * lists a level deeper. An item with no words before a nested list is a bullet of its own.
  */
 /** Whether a node is the checkbox Comark reads a task item's `[ ]` or `[x]` as. */
-function isTaskBox(node: Node): node is ElementNode {
-  return isMarkdownElement(node) && node[0] === 'input'
+function isTaskBox(node: Node | undefined): node is ElementNode {
+  return (
+    node !== undefined &&
+    isMarkdownElement(node) &&
+    node[0] === 'input' &&
+    markdownAttribute(node, 'type') === 'checkbox'
+  )
+}
+
+/** The first node of a run that is not blank space. */
+function leadingNode(nodes: readonly Node[]): Node | undefined {
+  return nodes.find((node) => typeof node !== 'string' || node.trim() !== '')
 }
 
 /** A task item's words without the box they start with, nor the space after it. */
@@ -207,10 +217,12 @@ function withoutBox(nodes: readonly Node[]): Node[] {
  * tick, and the item with the box taken out; null for an item of no task.
  */
 export function taskItem(item: ElementNode): { checked: boolean; item: ElementNode } | null {
+  // Only a checkbox the item's words start with is its box; one among them is a word.
   const children = markdownChildren(item)
-  const first = children.find(isMarkdownElement)
-  const inParagraph = first?.[0] === 'p' ? markdownChildren(first).find(isTaskBox) : undefined
-  const box = first && isTaskBox(first) ? first : inParagraph
+  const lead = leadingNode(children)
+  const first = lead !== undefined && isMarkdownElement(lead) ? lead : undefined
+  const inParagraph = first?.[0] === 'p' ? leadingNode(markdownChildren(first)) : undefined
+  const box = [first, inParagraph].find(isTaskBox)
   if (!box) return null
   const [tag, attributes] = item
   const rest =
