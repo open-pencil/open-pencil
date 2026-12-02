@@ -60,7 +60,8 @@ export default {
       focusStyles.ring
     ],
     // Over the lanes only, left to right like them, so the playhead lines up in either direction.
-    lanesOverlay: 'pointer-events-none absolute inset-y-0 inset-e-0 inset-s-(--timeline-heads)',
+    lanesOverlay:
+      'pointer-events-none absolute inset-y-0 inset-e-0 inset-s-(--timeline-heads) overflow-hidden',
     playheadLine: 'absolute inset-y-0 w-px bg-accent',
     settings: 'flex flex-col gap-2 text-2xs',
     settingsTitle: 'font-semibold text-surface',
