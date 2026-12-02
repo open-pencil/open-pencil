@@ -174,7 +174,9 @@ export function mergeVariableConsumptionMaps(
 ): Record<string, unknown> {
   const entries = mergedVariableConsumptionEntries(base, patch)
   // VariableDataMap carries nothing but its entries, so the merged list is the whole map.
-  return entries ? { parameterConsumptionMap: { entries: entries.map((entry) => cloneRecord(entry)) } } : {}
+  return entries
+    ? { parameterConsumptionMap: { entries: entries.map((entry) => cloneRecord(entry)) } }
+    : {}
 }
 
 /**
