@@ -62,7 +62,7 @@ An instance block shows a real instance of a component in the document:
 
 `component` names the component or component set. Other attributes pick its variant and set its properties, as design JSX's `<Instance>` does. A block naming a component the document lacks shows its Markdown instead.
 
-The instance is an instance like any other on the canvas: double-click into it to select its layers, change its variant and properties in the Design panel, or edit its text. The block's Markdown follows, with anything the instance overrides written in its props. A change its props cannot describe, such as swapping an instance nested inside it that no instance swap property exposes, or a value bound to a variable, shows on the canvas but leaves the block's Markdown as it was; expose such a layer as a component property to keep it in the Markdown.
+The instance is an instance like any other on the canvas: double-click into it to select its layers, change its variant and properties in the Design panel, or edit its text. The block's Markdown follows, with anything the instance overrides written in its props. Swapping an instance nested inside it is written too, as an `Icon:component` override. A change its props cannot describe, such as a value bound to a variable, shows on the canvas but leaves the block's Markdown as it was; expose such a layer as a component property to keep it in the Markdown.
 
 ## Show Variables
 
