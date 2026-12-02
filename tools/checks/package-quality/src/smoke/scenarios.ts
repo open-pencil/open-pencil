@@ -58,6 +58,10 @@ export const runtimeScenarios: RuntimeScenario[] = [
     code: "const { jsx } = await import('@open-pencil/emit'); const code = jsx.printJSX(jsx.element('Card', [jsx.attribute('wide', null)], [], 0)); if (code !== '<Card wide />') throw new Error('Codegen package smoke failed: ' + code)"
   },
   {
+    name: 'Comark package',
+    code: "const { instanceKey, readSpecBundle } = await import('@open-pencil/comark'); const { specElements } = await import('@open-pencil/comark/vue'); const read = readSpecBundle(JSON.stringify({ format: 'openpencil.spec/1', markdown: '# A', tokens: {}, tables: {}, instances: {} })); if (!read.ok || instanceKey({ b: 1, a: 2 }) !== '[[\"a\",2],[\"b\",1]]' || !specElements(read.bundle).token) throw new Error('Comark package smoke failed')"
+  },
+  {
     name: 'Design JSX package',
     code: "const { Frame, Text, JSX_REFERENCE } = await import('@open-pencil/design-jsx'); const tree = Frame({ w: 100, children: [Text({ children: 'OpenPencil' })] }); if (tree.type !== 'frame' || tree.children.length !== 1 || !JSX_REFERENCE.includes('Frame')) throw new Error('Design JSX package smoke failed')"
   },

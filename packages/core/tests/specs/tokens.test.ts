@@ -1,13 +1,16 @@
 import { expect, test } from 'bun:test'
 
+import { instanceKey, SPEC_BUNDLE_FORMAT } from '@open-pencil/comark'
 import {
   createSpecNode,
+  exportSpecBundle,
   readSpecMarkdown,
   redrawSpecTokens,
   renderSpecMarkdown,
   specTokenVariables
 } from '@open-pencil/core/specs'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { imageDataURL } from '@open-pencil/scene-graph/images'
 
 function tokenGraph() {
   const graph = new SceneGraph()
@@ -90,7 +93,7 @@ test('a spec lists the variables its tokens show, each once', async () => {
       id: primary.id,
       name: 'color/primary',
       text: '#3366FF',
-      color: primary.valuesByMode[Object.keys(primary.valuesByMode)[0]]
+      color: { r: 0.2, g: 0.4, b: 1, a: 1 }
     }
   ])
 })
@@ -133,4 +136,31 @@ test('a tokens block naming no collection shows its Markdown', async () => {
   const { graph, spec } = tokenGraph()
   await renderSpecMarkdown(graph, spec.id, '::tokens{collection="Nope"}\n::\n')
   expect(graph.getChildren(spec.id)[0].text).toBe('::tokens{collection="Nope"}\n::')
+})
+
+test('a spec bundle carries its Markdown, token values, tables, and instance images', async () => {
+  const { graph, spec } = tokenGraph()
+  graph.createNode('COMPONENT', graph.getPages()[0].id, {
+    name: 'Badge',
+    x: 900,
+    width: 40,
+    height: 20
+  })
+  const markdown =
+    'Primary is :token{name="color/primary"}.\n\n::tokens{collection="Colors"}\n::\n\n::instance{component="Badge"}\n::\n'
+  await renderSpecMarkdown(graph, spec.id, markdown)
+  const bundle = await exportSpecBundle(graph, spec, async () => Uint8Array.from([1, 2, 3]))
+  expect(bundle).toEqual({
+    format: SPEC_BUNDLE_FORMAT,
+    markdown,
+    tokens: { 'color/primary': { text: '#3366FF', color: '#3366FF' } },
+    tables: {
+      Colors: {
+        name: 'Colors',
+        modes: ['Mode 1'],
+        rows: [{ name: 'color/primary', values: [{ text: '#3366FF', color: '#3366FF' }] }]
+      }
+    },
+    instances: { [instanceKey({ component: 'Badge' })]: imageDataURL(Uint8Array.from([1, 2, 3])) }
+  })
 })

@@ -79,7 +79,7 @@ function rawLayer(graph: SceneGraph, spec: SceneNode, block: SpecBlock): SceneNo
 const NO_RENDER_DATA = { frontmatter: {}, meta: {}, data: {}, props: {} }
 
 /** An instance block's props, its `:name` bindings read as JSON as Comark's renderers read them. */
-function componentProps(node: ElementNode): Record<string, unknown> {
+export function componentProps(node: ElementNode): Record<string, unknown> {
   return resolveAttributes(node[1], NO_RENDER_DATA, { parseJson: true })
 }
 
