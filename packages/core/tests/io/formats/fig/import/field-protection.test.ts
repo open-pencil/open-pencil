@@ -99,8 +99,8 @@ describe('fig import override field protection', () => {
       fills: [blueFill],
       boundVariables: { 'fills/0/color': 'target-color', width: 'target-width' }
     })
-    setLayerOverride(graph, target, 'text', true)
-    setLayerOverride(graph, target, 'boundVariables/width', true)
+    setLayerOverride(graph, target, 'text')
+    setLayerOverride(graph, target, 'boundVariables/width')
     graph.syncInstances(component.id)
 
     const synced = graph.getNode(target.id)
@@ -126,7 +126,7 @@ describe('fig import override field protection', () => {
       visible: true,
       strokes: [blueStroke]
     })
-    setLayerOverride(graph, target, 'strokes', true)
+    setLayerOverride(graph, target, 'strokes')
     graph.syncInstances(component.id)
 
     const synced = graph.getNode(target.id)

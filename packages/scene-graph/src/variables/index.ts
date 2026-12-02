@@ -4,6 +4,7 @@ import { omit, omitBy } from 'es-toolkit/object'
 import { BLACK } from '../constants'
 import type { SceneGraph } from '../graph'
 import { overrideTarget } from '../instances/addressing'
+import { layerOverrideValue } from '../instances/override-values'
 import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
 import { siblingOrderKeys } from '../order-keys'
 import {
@@ -447,16 +448,18 @@ function markBoundVariablesOverrideOnInstance(
   if (!node || !target) return
   const { owner, path } = target
   graph.willChangeNode(owner)
-  setInstanceOverride(owner.instanceOverrides, path, 'boundVariables')
+  setInstanceOverride(
+    owner.instanceOverrides,
+    path,
+    'boundVariables',
+    layerOverrideValue(node, 'boundVariables')
+  )
   // The instance claims the binding it changed alone, so the layer's other bindings keep
   // following their components, as Figma claims only the paint or effect a script edits.
-  if (field)
-    setInstanceOverride(
-      owner.instanceOverrides,
-      path,
-      bindingOverrideField(field),
-      node.boundVariables[field] ?? null
-    )
+  if (field) {
+    const claim = bindingOverrideField(field)
+    setInstanceOverride(owner.instanceOverrides, path, claim, layerOverrideValue(node, claim))
+  }
   graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
 }
 

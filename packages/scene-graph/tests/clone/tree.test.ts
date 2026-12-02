@@ -150,7 +150,7 @@ describe('SceneGraph.cloneTree', () => {
     const clonedLabel = getNodeOrThrow(graph, instanceLayerId(clone.id, [label.id]))
     expect(clonedLabel.text).toBe('Guided')
     // What the card's tag set on its label stays the clone's own override.
-    expect(getInstanceOverride(clone.instanceOverrides, [label.id], 'text')).toBe(true)
+    expect(getInstanceOverride(clone.instanceOverrides, [label.id], 'text')).toBe('Guided')
   })
 
   // Figma (desktop 126): cloning a frame that holds a component and an instance of it gives an

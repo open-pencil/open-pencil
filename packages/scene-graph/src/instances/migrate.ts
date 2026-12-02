@@ -10,6 +10,7 @@ import {
   type InstanceLayerAddress,
   type InstanceScope
 } from './layer-ids'
+import { layerOverrideValue } from './override-values'
 import {
   createInstanceOverrideState,
   getInstanceOverride,
@@ -49,6 +50,14 @@ function legacySource(migration: Migration, copy: SceneNode): string | undefined
   const recorded = migration.legacy.get(copy.id)?.get('sourceComponentId')
   if (typeof recorded === 'string') return recorded
   return copy.componentId ?? undefined
+}
+
+/**
+ * What an override saved in the earlier shape records: most of those only flagged a field, and
+ * the layer they flagged holds what it overrode.
+ */
+function legacyValue(layer: SceneNode, field: string, value: unknown): unknown {
+  return layerOverrideValue(layer, field) ?? value
 }
 
 function current(migration: Migration, id: string): string {
@@ -159,7 +168,12 @@ function migrateCopies(
     // A copy of a nested instance records nothing itself; its owner holds what it overrode.
     if (owner && address) {
       for (const [field, value] of target.instanceOverrides.self)
-        setInstanceOverride(owner.instanceOverrides, address.path, field, value)
+        setInstanceOverride(
+          owner.instanceOverrides,
+          address.path,
+          field,
+          legacyValue(target, field, value)
+        )
       if (shown !== source.componentId)
         setInstanceOverride(owner.instanceOverrides, address.path, 'componentId', shown)
     }
@@ -222,7 +236,11 @@ export function migrateInstanceLayers(graph: SceneGraph): void {
   const legacy: LegacyFields = new Map()
   for (const node of graph.getAllNodes()) {
     const copies = takeLegacyCopies(node.instanceOverrides)
-    for (const [id, fields] of copies ?? []) {
+    if (!copies) continue
+    // An instance's own overrides keep their key; their flags take the values it shows.
+    const { self } = node.instanceOverrides
+    for (const [field, value] of self) self.set(field, legacyValue(node, field, value))
+    for (const [id, fields] of copies) {
       const merged = legacy.get(id) ?? new Map<string, unknown>()
       for (const [field, value] of fields) merged.set(field, value)
       legacy.set(id, merged)
@@ -243,10 +261,16 @@ export function migrateInstanceLayers(graph: SceneGraph): void {
   for (const [copyId, fields] of legacy) {
     const address = parseInstanceLayerId(current(migration, copyId))
     const owner = address ? graph.getNode(address.owner) : undefined
-    if (!address || !owner) continue
+    const copy = graph.getNode(copyId)
+    if (!address || !owner || !copy) continue
     for (const [field, value] of fields)
       if (field !== 'sourceComponentId' && field !== 'componentId')
-        setInstanceOverride(owner.instanceOverrides, address.path, field, value)
+        setInstanceOverride(
+          owner.instanceOverrides,
+          address.path,
+          field,
+          legacyValue(copy, field, value)
+        )
   }
   graph.renameNodes(migration.renames)
 }

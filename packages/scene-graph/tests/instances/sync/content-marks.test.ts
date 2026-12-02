@@ -63,8 +63,8 @@ function button() {
   /** The copy overrides `fields`, as an edit inside the instance records it. */
   const override = (copy: SceneNode, changes: Partial<SceneNode>) => {
     const path = must(parseInstanceLayerId(copy.id), `path of ${copy.name}`).path
-    for (const field of Object.keys(changes))
-      setInstanceOverride(instance.instanceOverrides, path, field)
+    for (const [field, value] of Object.entries(changes))
+      setInstanceOverride(instance.instanceOverrides, path, field, value)
     graph.updateNode(copy.id, changes)
   }
   return { graph, component, icon, path, swatch, shader, instance, copyOf, override }

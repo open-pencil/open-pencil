@@ -7,6 +7,10 @@ import {
   migrateInstanceLayers,
   recordInstanceOverride
 } from '@open-pencil/scene-graph/instances'
+import {
+  deserializeInstanceOverrideState,
+  getInstanceOverride
+} from '@open-pencil/scene-graph/instances/overrides'
 
 describe('migrating instances whose copies have ids of their own', () => {
   test('syncInstances on instance with imported children without componentId does not duplicate children', () => {
@@ -594,5 +598,49 @@ describe('instance synchronization regressions from review triage', () => {
     graph.syncInstances(compB.id)
 
     expect(instA_N_Child.height).toBe(40)
+  })
+
+  test('overrides saved as flags take the values the layers they flag show', () => {
+    const graph = new SceneGraph()
+    const page = graph.addPage('Page')
+    const card = graph.createNode('COMPONENT', page.id, { name: 'Card' })
+    const label = graph.createNode('TEXT', card.id, { name: 'Label', text: 'Title' })
+    const instance = graph.createNode('INSTANCE', page.id, {
+      name: 'Card',
+      componentId: card.id,
+      opacity: 0.5,
+      componentScale: 2,
+      cornerRadius: 8
+    })
+    const copy = graph.createNode('TEXT', instance.id, {
+      name: 'Label',
+      text: 'Custom',
+      fontSize: 24,
+      componentId: label.id
+    })
+    instance.instanceOverrides = deserializeInstanceOverrideState({
+      self: [
+        ['opacity', { defined: true, value: true }],
+        ['cornerRadius', { defined: true, value: true }]
+      ],
+      descendants: [
+        [
+          copy.id,
+          [
+            ['text', { defined: true, value: true }],
+            ['fontSize', { defined: true, value: true }]
+          ]
+        ]
+      ]
+    })
+
+    migrateInstanceLayers(graph)
+
+    const state = instance.instanceOverrides
+    expect(getInstanceOverride(state, [], 'opacity')).toBe(0.5)
+    // Lengths are recorded without the instance's scale.
+    expect(getInstanceOverride(state, [], 'cornerRadius')).toBe(4)
+    expect(getInstanceOverride(state, [label.id], 'text')).toBe('Custom')
+    expect(getInstanceOverride(state, [label.id], 'fontSize')).toBe(24)
   })
 })
