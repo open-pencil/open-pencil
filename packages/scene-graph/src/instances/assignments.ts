@@ -1,7 +1,9 @@
 // What enclosing instances assign the component properties that drive a copy's layers.
 import type { SceneGraph } from '../graph'
 import type { ComponentPropertyReferenceField, SceneNode } from '../types'
-import { assignmentOverrideField } from './overrides'
+import { overrideTarget } from './addressing'
+import { instanceMainComponent } from './main-component'
+import { assignmentOverrideField, hasInstanceOverride } from './overrides'
 
 /** SLOT_CONTENT is absent because it drives children, which `ownsSlotContent` keeps instead. */
 const PROPERTY_REFERENCE_FIELDS: Partial<Record<ComponentPropertyReferenceField, string>> = {
@@ -79,11 +81,19 @@ function enclosingInstances(graph: SceneGraph, node: SceneNode): SceneNode[] {
   return instances
 }
 
-/** The outermost of `instances` that records `field` as an edit of `node`, or -1. */
-function outermostEdit(instances: SceneNode[], node: SceneNode, field: string): number {
-  return instances.findLastIndex((instance) =>
-    instance.instanceOverrides.descendants.get(node.id)?.has(field)
-  )
+/**
+ * Where among `instances` an edit of `field` on `node` is recorded: its owner, the outermost
+ * instance, which records every edit inside it; -1 when nothing records one.
+ */
+function outermostEdit(
+  graph: SceneGraph,
+  instances: SceneNode[],
+  node: SceneNode,
+  field: string
+): number {
+  const target = overrideTarget(graph, node)
+  if (!target || !hasInstanceOverride(target.owner.instanceOverrides, target.path, field)) return -1
+  return instances.indexOf(target.owner)
 }
 
 /**
@@ -98,9 +108,10 @@ function textEditOutranks(
   assignment: Assignment
 ): boolean {
   const instances = enclosingInstances(graph, layer)
-  const textLevel = outermostEdit(instances, layer, 'text')
+  const textLevel = outermostEdit(graph, instances, layer, 'text')
   if (textLevel < 0) return false
   const overridden = outermostEdit(
+    graph,
     instances,
     assignment.instance,
     assignmentOverrideField(propertyId)
@@ -126,7 +137,12 @@ export function applyEnclosingAssignments(graph: SceneGraph, clone: SceneNode): 
     if (value === undefined) continue
     if (field === 'visible') graph.updateNode(clone.id, { visible: value === 'true' })
     else if (field === 'text') graph.updateNode(clone.id, { text: value })
-    else if (field === 'componentId' && clone.type === 'INSTANCE' && graph.nodes.has(value)) {
+    else if (
+      field === 'componentId' &&
+      clone.type === 'INSTANCE' &&
+      graph.nodes.has(value) &&
+      instanceMainComponent(graph, clone)?.id !== value
+    ) {
       graph.swapInstanceComponent(clone.id, value)
     }
   }
