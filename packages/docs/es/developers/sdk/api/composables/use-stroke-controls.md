@@ -11,10 +11,8 @@ description: Gestionar contornos de la selección actual.
 - contorno predeterminado;
 - grosor común o por lado;
 - alineación, extremos, uniones y patrón de guiones;
-- acciones de lista y visibilidad;
-- enlaces con variables de color.
+- acciones de lista y visibilidad.
 
 ## Véase también
 
 - [PropertyListRoot](../components/property-list-root)
-- [useColorVariableBinding](../advanced/use-color-variable-binding)

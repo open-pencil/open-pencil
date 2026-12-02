@@ -1,18 +1,9 @@
 import { DEFAULT_SHAPE_FILL } from '@open-pencil/core/constants'
 
-import { useColorVariableBinding } from '#vue/controls/color-variable-binding/use'
-
 /**
- * Returns fill-related panel helpers and a reusable default fill value.
- *
- * This composable extends variable-binding behavior with SDK-level defaults for
- * fill editing UIs.
+ * Returns the default fill that fill editing UIs add. Bind fill colours to variables with
+ * `useColorBindingProvider` from `@open-pencil/vue/controls/binding-provider`.
  */
 export function useFillControls() {
-  const ctx = useColorVariableBinding('fills')
-
-  return {
-    ...ctx,
-    defaultFill: DEFAULT_SHAPE_FILL
-  }
+  return { defaultFill: DEFAULT_SHAPE_FILL }
 }

@@ -11,10 +11,8 @@ description: Gérer les contours de la sélection actuelle.
 - un contour par défaut ;
 - une épaisseur commune ou par côté ;
 - alignement, extrémités, jointures et motif de tirets ;
-- les actions de liste et de visibilité ;
-- les liaisons aux variables de couleur.
+- les actions de liste et de visibilité.
 
 ## Voir aussi
 
 - [PropertyListRoot](../components/property-list-root)
-- [useColorVariableBinding](../advanced/use-color-variable-binding)

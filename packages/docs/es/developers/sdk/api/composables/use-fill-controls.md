@@ -5,11 +5,10 @@ description: Gestionar rellenos de la selección actual.
 
 # useFillControls
 
-`useFillControls()` proporciona los rellenos, el estado mixto, un relleno predeterminado y acciones para añadir, eliminar, sustituir, actualizar y cambiar la visibilidad.
+`useFillControls()` es el composable de propiedades de relleno que usan las interfaces de edición de rellenos.
 
-También integra enlaces con variables de color cuando corresponde.
+Añade un valor de relleno predeterminado reutilizable, `defaultFill`.
 
 ## Véase también
 
 - [PropertyListRoot](../components/property-list-root)
-- [useColorVariableBinding](../advanced/use-color-variable-binding)
