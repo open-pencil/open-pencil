@@ -16,20 +16,9 @@ const PLACEMENT: ReadonlySet<string> = new Set(['x', 'y'])
  * change arrives with the copies their editor drew, so it draws none again.
  */
 export function createSpecEmbedSync(ctx: EditorContext) {
-  let graph = ctx.graph
-  let embeds: Map<string, SceneNode[]> | null = null
-  const due = new Set<string>()
+  /** Layers changed since the last flush, and the fields each changed; `null` for all of it. */
+  const changed = new Map<string, Set<string> | null>()
   let timer: ReturnType<typeof setTimeout> | null = null
-
-  function embedsByTarget(): Map<string, SceneNode[]> {
-    if (graph !== ctx.graph) {
-      graph = ctx.graph
-      embeds = null
-      due.clear()
-    }
-    embeds ??= specEmbedsByTarget(graph)
-    return embeds
-  }
 
   /** The layers from `id` up to the page: a change to any of them may change what a copy shows. */
   function lineage(id: string): SceneNode[] {
@@ -43,51 +32,60 @@ export function createSpecEmbedSync(ctx: EditorContext) {
     return layers
   }
 
+  /** The node blocks the changed layers call for, found with one pass over the document. */
+  function dueFrames(): SceneNode[] {
+    const index = specEmbedsByTarget(ctx.graph)
+    if (index.size === 0) return []
+    const due = new Map<string, SceneNode>()
+    for (const [id, fields] of changed) {
+      const moved = fields !== null && [...fields].every((field) => PLACEMENT.has(field))
+      // A copied layer deleted or changed calls for its blocks; one only moved does not.
+      if (!moved) for (const frame of index.get(id) ?? []) due.set(frame.id, frame)
+      const layers = lineage(id)
+      const self = layers.at(0)
+      // A block whose width the spec changed is drawn again to fit it.
+      if (self && readSpecBlock(self)?.target && fields?.has('width')) due.set(self.id, self)
+      // A copy changes as it is drawn, which draws nothing again.
+      if (layers.some((layer) => readSpecBlock(layer)?.target)) continue
+      for (const layer of layers.slice(1)) {
+        for (const frame of index.get(layer.id) ?? []) due.set(frame.id, frame)
+      }
+    }
+    return [...due.values()]
+  }
+
   function flush() {
     timer = null
-    const drawn = ctx.graph
-    const frames = [...due].flatMap((id) => drawn.getNode(id) ?? [])
-    due.clear()
+    const graph = ctx.graph
+    const frames = dueFrames()
+    changed.clear()
     const specs = new Set<string>()
-    drawn.runOutsideEdits(() => {
+    graph.runOutsideEdits(() => {
       for (const frame of frames) {
-        if (redrawEmbed(drawn, frame) && frame.parentId) specs.add(frame.parentId)
+        if (redrawEmbed(graph, frame) && frame.parentId) specs.add(frame.parentId)
       }
     })
     for (const spec of specs) ctx.runLayoutForNode(spec)
     if (specs.size > 0) ctx.requestRender()
   }
 
-  function changed(id: string, fields?: readonly string[]) {
+  /** Notes a changed layer; a burst of changes is looked at once, a moment after it ends. */
+  function note(id: string, fields?: readonly string[]) {
     if (ctx.graph.isApplyingPeerChanges) return
-    const layers = lineage(id)
-    // A copy changes as it is drawn, which draws nothing again.
-    if (layers.some((layer) => readSpecBlock(layer)?.target)) return
-    const index = embedsByTarget()
-    const moved = fields?.every((field) => PLACEMENT.has(field)) === true
-    for (const [depth, layer] of layers.entries()) {
-      // Moving the copied layer itself leaves its copy as it was; moving a layer it holds does not.
-      if (depth === 0 && moved) continue
-      for (const frame of index.get(layer.id) ?? []) due.add(frame.id)
-    }
-    if (due.size > 0 && timer === null) timer = setTimeout(flush, EMBED_SYNC_DELAY_MS)
+    const before = changed.has(id) ? changed.get(id) : new Set<string>()
+    changed.set(id, before && fields ? new Set([...before, ...fields]) : null)
+    if (timer !== null) clearTimeout(timer)
+    timer = setTimeout(flush, EMBED_SYNC_DELAY_MS)
   }
 
-  ctx.onEditorEvent('node:updated', (id, changes) => {
-    // A block marked or drawn as a node block changes which layers are copied.
-    if ('pluginData' in changes) embeds = null
-    changed(id, Object.keys(changes))
-  })
-  ctx.onEditorEvent('node:created', (node) => {
-    embeds = null
-    changed(node.id)
-  })
-  ctx.onEditorEvent('node:deleted', (_id, parentId) => {
-    embeds = null
-    if (parentId) changed(parentId)
+  ctx.onEditorEvent('node:updated', (id, changes) => note(id, Object.keys(changes)))
+  ctx.onEditorEvent('node:created', (node) => note(node.id))
+  ctx.onEditorEvent('node:deleted', (id, parentId) => {
+    note(id)
+    if (parentId) note(parentId)
   })
   ctx.onEditorEvent('node:reparented', (nodeId, oldParentId) => {
-    if (oldParentId) changed(oldParentId)
-    changed(nodeId)
+    if (oldParentId) note(oldParentId)
+    note(nodeId)
   })
 }

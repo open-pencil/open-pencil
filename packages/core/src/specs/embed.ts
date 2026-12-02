@@ -1,6 +1,7 @@
 import type { ElementNode } from 'comark/core'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { specTextFields } from '@open-pencil/scene-graph/generated'
 import { rescaleNodeTree } from '@open-pencil/scene-graph/scaling'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 
@@ -66,17 +67,34 @@ export function drawEmbed(
   graph.updateNode(frame.id, { height: Math.max(drawn.height, 1) })
 }
 
+/** Shows a node block's Markdown in its frame, as a block whose layer is gone is drawn. */
+function drawMarkdown(graph: SceneGraph, frame: SceneNode, source: string): void {
+  for (const child of graph.getChildren(frame.id)) graph.deleteNode(child.id)
+  const text = graph.createNode('TEXT', frame.id, {
+    name: 'Markdown',
+    width: frame.width,
+    textAutoResize: 'HEIGHT',
+    ...specTextFields('raw'),
+    text: source
+  })
+  graph.updateNode(frame.id, { height: Math.max(text.height, 1) })
+}
+
 /**
- * Draws a spec's node block again from the layer it copies, at the width the spec gives it; false
- * when that layer is gone or holds the spec, the last copy staying.
+ * Draws a spec's node block again from the layer it copies, at the width the spec gives it, or
+ * as its Markdown once that layer is gone or holds the spec; false for a layer that is no node
+ * block of a spec.
  */
 export function redrawEmbed(graph: SceneGraph, frame: SceneNode): boolean {
   const block = readSpecBlock(frame)
   const spec = frame.parentId ? graph.getNode(frame.parentId) : undefined
-  const target = block?.target ? graph.getNode(block.target) : undefined
-  if (block?.kind !== 'node' || spec?.type !== 'SPEC' || !target) return false
-  if (target.id === spec.id || graph.isDescendant(spec.id, target.id)) return false
-  drawEmbed(graph, frame, target, frame.width)
+  if (block?.kind !== 'node' || !block.target || spec?.type !== 'SPEC') return false
+  const target = graph.getNode(block.target)
+  if (!target || target.id === spec.id || graph.isDescendant(spec.id, target.id)) {
+    drawMarkdown(graph, frame, block.source)
+  } else {
+    drawEmbed(graph, frame, target, frame.width)
+  }
   return true
 }
 

@@ -8,10 +8,7 @@ export function createComponentFocusActions(ctx: EditorContext) {
     const layer = ctx.graph.getNode(layerId)
     if (!layer || layer.type === 'CANVAS') return
 
-    let page: SceneNode | undefined = layer
-    while (page && page.type !== 'CANVAS') {
-      page = page.parentId ? ctx.graph.getNode(page.parentId) : undefined
-    }
+    const page = ctx.graph.closest(layer.id, (node) => node.type === 'CANVAS')
     if (page && page.id !== ctx.state.currentPageId) await switchPage(page.id)
 
     ctx.setSelectedIds(new Set([layer.id]))

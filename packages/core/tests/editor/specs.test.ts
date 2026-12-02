@@ -173,4 +173,27 @@ describe('a node block in the editor', () => {
     await settled()
     expect(editor.graph.getChildren(embed().id)[0].id).toBe(copy)
   })
+
+  test('shows its Markdown once the layer it copies is deleted', async () => {
+    const editor = createEditor()
+    editors.push(editor)
+    const page = editor.graph.getPages()[0].id
+    const card = editor.graph.createNode('FRAME', page, {
+      name: 'Card',
+      x: 900,
+      width: 200,
+      height: 100
+    })
+    const spec = await editor.placeSpecMarkdown(
+      page,
+      { x: 0, y: 0 },
+      `::node{id="${card.id}"}\n::\n`
+    )
+    editor.graph.deleteNode(card.id)
+    await settled()
+    const [embed] = editor.graph.getChildren(spec.id)
+    const [shown] = editor.graph.getChildren(embed.id)
+    expect(shown.type).toBe('TEXT')
+    expect(shown.text).toContain('::node')
+  })
 })

@@ -164,10 +164,11 @@ function embedLayer(
     width: innerWidth(spec),
     ...specEmbedFrameFields()
   })
-  drawEmbed(graph, frame, target, innerWidth(spec))
+  // Marked first, so the sync reads the copy's layers as a copy as they are made.
   graph.updateNode(frame.id, {
     pluginData: withSpecBlock(frame, { kind: 'node', source: block.source, target: target.id })
   })
+  drawEmbed(graph, frame, target, innerWidth(spec))
   return frame
 }
 
