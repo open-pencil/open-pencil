@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { homeDir } from '@tauri-apps/api/path'
 import { promiseTimeout } from '@vueuse/core'
 import { compact } from 'es-toolkit/array'
+import { noop } from 'es-toolkit/function'
 import * as v from 'valibot'
 
 import { createDeferred } from '@open-pencil/std/async'
@@ -56,7 +57,6 @@ const DEV_AUTOMATION_AUTH_TOKEN =
   import.meta.env.DEV && typeof __OPENPENCIL_LOCAL_AUTOMATION_TOKEN__ === 'string'
     ? __OPENPENCIL_LOCAL_AUTOMATION_TOKEN__
     : null
-const noop = () => undefined
 const MAX_STARTUP_STDERR_LENGTH = 8_192
 
 interface MCPLookup {
