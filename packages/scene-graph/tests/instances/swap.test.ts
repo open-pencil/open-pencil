@@ -300,6 +300,9 @@ describe('a nested copy swapped inside an outer instance', () => {
 
     expect(instanceMainComponent(graph, copy)?.id).toBe(on.id)
     expect(graph.getChildren(copy.id)[0]?.text).toBe('Password')
+    // And back, as Figma keeps it both ways.
+    graph.swapInstanceComponent(copy.id, off.id, { keepName: true })
+    expect(graph.getChildren(copy.id)[0]?.text).toBe('Password')
   })
 })
 
