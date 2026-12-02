@@ -329,7 +329,6 @@ function classifySchemaOnlyField(
       'colorprofile',
       'stability',
       'migration',
-      'ancestorpathbeforedeletion',
       'root',
       'belongs',
       'isprimary',
@@ -384,9 +383,9 @@ describe('Figma Kiwi schema coverage', () => {
     expect(
       Object.fromEntries([...buckets].map(([bucket, items]) => [bucket, items.length]))
     ).toEqual({
-      modeled: 128,
+      modeled: 129,
       schemaTag: 60,
-      internalBookkeeping: 16,
+      internalBookkeeping: 15,
       rawPreserved: 51,
       styleLibraryMetadata: 39,
       componentInstanceMetadata: 33,

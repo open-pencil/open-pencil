@@ -7,6 +7,7 @@ import {
   type FigUnreadVariable
 } from '@open-pencil/fig'
 import {
+  isUnusedDeletedComponent,
   nameImagesForFigma,
   placeKeyframeTracks,
   placeSlotContent,
@@ -206,7 +207,12 @@ async function writeFigFile(
   for (const { page, canvasGuid } of orderedCanvasEntries) {
     const children = graph
       .getChildren(page.id)
-      .filter((child) => !child.internalOnly && child.sharedStyleType === null)
+      .filter(
+        (child) =>
+          !child.internalOnly &&
+          child.sharedStyleType === null &&
+          !isUnusedDeletedComponent(graph, child)
+      )
     const base = countCanvasChildren(nodeChanges, canvasGuid)
     for (let i = 0; i < children.length; i++) {
       appendAll(

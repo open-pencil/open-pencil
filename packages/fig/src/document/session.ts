@@ -74,6 +74,9 @@ function restoreAssemblyState(
   const { graph, checkpoint } = resume
   const components = new Map<string, MaterializedComponentOccurrence>()
   for (const [id, entry] of checkpoint.components) {
+    // A main component deleted since the checkpoint has no layers left to restore. A page whose
+    // instances still use it builds it again on the internal page, as a live session does.
+    if (!graph.getNode(entry.rootId)) continue
     components.set(id, restoreComponentCheckpoint(graph, reader.readComponent(id, options), entry))
   }
   return {
@@ -143,7 +146,8 @@ export function createFigDocumentSession(
       keepContainerOrder(state, reader, reader.dependencyClosure.ancestorIds, () =>
         materializeReader(reader, archive.blobs, sessionOptions, state, {
           edited: edits.edited,
-          onProgress
+          onProgress,
+          loadedPageIds: loaded
         })
       )
       accept()
@@ -216,7 +220,8 @@ export function createFigDocumentSession(
         keepContainerOrder(state, reader, keptContainers, () => {
           materializeReader(reader, archive.blobs, sessionOptions, state, {
             edited: edits.edited,
-            onProgress
+            onProgress,
+            loadedPageIds: loaded
           })
           loaded.add(id)
         })

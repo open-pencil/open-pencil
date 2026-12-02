@@ -7,7 +7,11 @@ import {
   getAxisAlignedBoundsInParent,
   getNodeLocalMatrix
 } from '@open-pencil/scene-graph/coordinate'
-import { cycleSafeParent } from '@open-pencil/scene-graph/instances'
+import {
+  cycleSafeParent,
+  keepUsedMainComponents,
+  usedMainComponents
+} from '@open-pencil/scene-graph/instances'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
@@ -388,8 +392,10 @@ export function createClipboardActions(ctx: EditorContext) {
 
   function deleteLayers(nodeIds: Iterable<string>, nextSelection?: ReadonlySet<string>) {
     const requested = [...nodeIds].filter(deletable)
-    // Connectors go with a layer they attach to, as in FigJam; one that stays keeps them.
-    const attached = attachedConnectors(ctx.graph, requested).map((node) => node.id)
+    // Connectors go with a layer they attach to, as in FigJam; one that stays keeps them, as does
+    // a main component the delete keeps for its instances.
+    const used = new Set(usedMainComponents(ctx.graph, requested).map((node) => node.id))
+    const attached = attachedConnectors(ctx.graph, requested, used).map((node) => node.id)
     const entries: Array<{
       id: string
       parentId: string
@@ -412,17 +418,29 @@ export function createClipboardActions(ctx: EditorContext) {
     for (const entry of entries) entry.subtree = snapshotSubtree(ctx.graph, entry.id)
 
     const relayoutParents = () => ctx.runLayoutForParents(entries.map((entry) => entry.parentId))
+    const remove = () => {
+      // A main component that instances elsewhere still use moves to the internal page instead.
+      const kept = keepUsedMainComponents(
+        ctx.graph,
+        entries.map((entry) => entry.id)
+      )
+      for (const { id } of entries) if (!kept.has(id)) ctx.graph.deleteNode(id)
+    }
 
     const prevSelection = new Set(ctx.state.selectedIds)
-    for (const { id } of entries) ctx.graph.deleteNode(id)
+    // What stays selected leaves out the deleted layers, those kept for instances among them.
+    const deletedIds = new Set(entries.map((entry) => entry.id))
+    const survivors = [...prevSelection].filter(
+      (id) => !ctx.graph.closest(id, (node) => deletedIds.has(node.id))
+    )
+    remove()
     relayoutParents()
-    const selectionAfter =
-      nextSelection ?? new Set([...prevSelection].filter((id) => ctx.graph.getNode(id)))
+    const selectionAfter = nextSelection ?? new Set(survivors.filter((id) => ctx.graph.getNode(id)))
 
     ctx.undo.push({
       label: 'Delete',
       forward: () => {
-        for (const { id } of entries) ctx.graph.deleteNode(id)
+        remove()
         relayoutParents()
         ctx.setSelectedIds(new Set(selectionAfter))
       },

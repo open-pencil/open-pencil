@@ -252,6 +252,7 @@ export function createDefaultNode(
     pluginData: ownList(overrides.pluginData),
     pluginRelaunchData: ownList(overrides.pluginRelaunchData),
     internalOnly: false,
+    deletedFrom: ownList(overrides.deletedFrom),
     flipX: false,
     flipY: false,
     textPicture: null,

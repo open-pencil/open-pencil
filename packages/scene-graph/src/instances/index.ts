@@ -49,6 +49,7 @@ import {
 } from './sync'
 
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './cycles'
+export { keepUsedMainComponents, unusedKeptComponents, usedMainComponents } from './deleted'
 export { findInstanceAncestor, instanceMainComponent } from './main-component'
 export {
   INSTANCE_FOLLOWED_FIELDS,

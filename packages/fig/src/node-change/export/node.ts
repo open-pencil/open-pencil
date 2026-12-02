@@ -20,6 +20,7 @@ import {
   DEFAULT_STROKE_WEIGHT
 } from '@open-pencil/scene-graph/constants'
 import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import { unusedKeptComponents } from '@open-pencil/scene-graph/instances'
 import {
   layoutGridAlignment,
   layoutGridColor,
@@ -405,6 +406,25 @@ function applyRawFigmaNodeFields(
     if (key in nc) continue
     nc[key] = materialized[key]
   }
+}
+
+/**
+ * Where a main component kept for its instances sat, as Figma's "Restore main component" reads
+ * it. A layer deleted since keeps the GUID it was saved under.
+ */
+function applyDeletedFrom(
+  context: SceneNodeToKiwiContext,
+  node: SceneNode,
+  nc: KiwiNodeChange,
+  localIdCounter: { value: number }
+): void {
+  if (node.deletedFrom.length === 0) return
+  nc.ancestorPathBeforeDeletion = node.deletedFrom.flatMap((id) => {
+    const guid = context.graph.getNode(id)
+      ? getOrCreateNodeGuid(context, id, localIdCounter)
+      : parseGuidOrNull(id)
+    return guid ? [guid] : []
+  })
 }
 
 function applyInstancePayload(
@@ -1011,7 +1031,20 @@ function exportedChildren(node: SceneNode, context: SceneNodeToKiwiContext): Sce
   }
   return context.graph
     .getChildren(node.id)
-    .filter((child) => !child.internalOnly && child.sharedStyleType === null)
+    .filter(
+      (child) =>
+        !child.internalOnly &&
+        child.sharedStyleType === null &&
+        !isUnusedDeletedComponent(context.graph, child)
+    )
+}
+
+/**
+ * A deleted main component kept for its instances that none uses any more: a save leaves it out,
+ * as Figma's does.
+ */
+export function isUnusedDeletedComponent(graph: SceneGraph, node: SceneNode): boolean {
+  return node.deletedFrom.length > 0 && unusedKeptComponents(graph).has(node.id)
 }
 
 /** Stroke geometry and lock state, which a layer's record and its instance claims both write. */
@@ -1092,6 +1125,7 @@ export function sceneNodeToKiwiWithContext(
   applyNodeStateProps(node, nc)
   applyNodeVisualProps(context, node, nc)
   applyComponentMetadata(context, node, nc, localIdCounter)
+  applyDeletedFrom(context, node, nc, localIdCounter)
   applyInstancePayload(context, node, nc, localIdCounter)
   if (node.type === 'COMPONENT_SET') {
     node.pluginData = withPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.nodeType, node.type)
