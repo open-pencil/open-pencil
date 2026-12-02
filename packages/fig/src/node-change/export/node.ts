@@ -508,7 +508,7 @@ function applyInstancePayload(
     (target) => ({
       size: exportNodeSize(target),
       transform: exportNodeTransform(context, target),
-      ...derivedOutlines(target, (bytes) =>
+      ...derivedOutlines(context.graph, target, (bytes) =>
         materializeFigmaBlob({ __openPencilFigmaBlob: bytes }, context.blobs, {
           blobIndexByHex: context.blobIndexByHex
         })

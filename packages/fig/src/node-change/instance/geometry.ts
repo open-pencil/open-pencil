@@ -15,24 +15,31 @@ type DerivedGeometry = Pick<
   'size' | 'transform' | 'fillGeometry' | 'strokeGeometry'
 >
 
+type Outlines = Pick<DerivedSymbolOverride, 'fillGeometry' | 'strokeGeometry'>
+
 /**
  * The occurrence's own outlines, as Figma saves them in derived data: a layer an instance
  * reshapes or resizes draws these, not its component's. A reader that finds none falls back to
- * the component's outlines.
+ * the component layer's outlines, so an outline an edit cleared is written as an empty list, and
+ * one neither layer has is `undefined`, which drops an outline retained from the opened file.
  */
 export function derivedOutlines(
+  graph: SceneGraph,
   node: SceneNode,
   addBlob: (bytes: Uint8Array) => number
-): Pick<DerivedSymbolOverride, 'fillGeometry' | 'strokeGeometry'> {
-  const paths = (geometry: SceneNode['fillGeometry']) =>
-    geometry.map((path) => ({
-      windingRule: toKiwiWindingRule(path.windingRule),
-      commandsBlob: addBlob(path.commandsBlob)
-    }))
-  const derived: Pick<DerivedSymbolOverride, 'fillGeometry' | 'strokeGeometry'> = {}
-  if (node.fillGeometry.length > 0) derived.fillGeometry = paths(node.fillGeometry)
-  if (node.strokeGeometry.length > 0) derived.strokeGeometry = paths(node.strokeGeometry)
-  return derived
+): Outlines {
+  const owner = node.parentId ? findInstanceAncestor(graph, node.parentId) : undefined
+  const sourceId = owner ? sourceOf(owner, node) : null
+  const source = sourceId ? graph.getNode(sourceId) : undefined
+  const outline = (field: keyof Outlines) => {
+    if (node[field].length > 0)
+      return node[field].map((path) => ({
+        windingRule: toKiwiWindingRule(path.windingRule),
+        commandsBlob: addBlob(path.commandsBlob)
+      }))
+    return source?.[field].length ? [] : undefined
+  }
+  return { fillGeometry: outline('fillGeometry'), strokeGeometry: outline('strokeGeometry') }
 }
 
 export function instanceExportAddress(
@@ -117,7 +124,10 @@ export function snapshotInstanceGeometry(
       if (visited.has(id))
         throw new Error(`Ambiguous instance geometry address ${id} under ${owner.id}`)
       visited.add(id)
-      entries.set(id, { ...entries.get(id), guidPath: { guids: path }, ...geometry(child) })
+      const entry = { ...entries.get(id), guidPath: { guids: path }, ...geometry(child) }
+      if (entry.fillGeometry === undefined) delete entry.fillGeometry
+      if (entry.strokeGeometry === undefined) delete entry.strokeGeometry
+      entries.set(id, entry)
       // Slot content the instance owns is written as its own records, not as derived data.
       if (!ownsSlotContent(graph, child)) visit(child)
     }

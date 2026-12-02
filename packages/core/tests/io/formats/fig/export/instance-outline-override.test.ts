@@ -36,19 +36,32 @@ function outline(points: readonly (readonly [number, number])[]) {
   return [{ windingRule: 'NONZERO' as const, commandsBlob }]
 }
 
-async function reopenedInstanceSVG(graph: SceneGraph): Promise<string> {
+async function save(graph: SceneGraph) {
   await initCodec()
   const bytes = await exportFigFile(graph)
-  const parsed = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-  const reopened = materializeDocument(parsed.nodeChanges, parsed.blobs, { derivedBounds: true })
-  const instance = expectDefined(
-    [...reopened.graph.nodes.values()].find((node) => node.type === 'INSTANCE')
-  )
-  const page = expectDefined(reopened.graph.getPages()[0])
-  return expectDefined(renderNodesToSVG(reopened.graph, page.id, [instance.id]))
+  return parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
 }
 
-test('an instance layer keeps its own outlines after saving and reopening', async () => {
+function open({ nodeChanges, blobs }: Awaited<ReturnType<typeof save>>): SceneGraph {
+  return materializeDocument(nodeChanges, blobs, { derivedBounds: true }).graph
+}
+
+function instanceOf(graph: SceneGraph) {
+  return expectDefined([...graph.nodes.values()].find((node) => node.type === 'INSTANCE'))
+}
+
+function instanceLayerOf(graph: SceneGraph) {
+  return expectDefined(graph.getChildren(instanceOf(graph).id)[0])
+}
+
+async function reopenedInstanceSVG(graph: SceneGraph): Promise<string> {
+  const reopened = open(await save(graph))
+  const page = expectDefined(reopened.getPages()[0])
+  return expectDefined(renderNodesToSVG(reopened, page.id, [instanceOf(reopened).id]))
+}
+
+/** A square component holding one outlined vector, and an instance of it. */
+function squareComponentWithInstance() {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   const component = graph.createNode('COMPONENT', page.id, { width: 20, height: 20 })
@@ -63,6 +76,11 @@ test('an instance layer keeps its own outlines after saving and reopening', asyn
     strokeGeometry: outline(SQUARE)
   })
   const instance = expectDefined(graph.createInstance(component.id, page.id, { x: 40 }))
+  return { graph, page, instance }
+}
+
+test('an instance layer keeps its own outlines after saving and reopening', async () => {
+  const { graph, page, instance } = squareComponentWithInstance()
   const [layer] = graph.getChildren(instance.id)
   // The instance's copy is reshaped: its outlines are no longer the component's.
   graph.updateNode(layer.id, { fillGeometry: outline(DIAMOND), strokeGeometry: outline(DIAMOND) })
@@ -72,4 +90,23 @@ test('an instance layer keeps its own outlines after saving and reopening', asyn
 
   expect(svg).toContain('M10 0L20 10L10 20L0 10')
   expect(svg).not.toContain('L20 0L20 20')
+})
+
+test('an instance layer still takes its component outlines when it has none of its own', async () => {
+  const { graph } = squareComponentWithInstance()
+
+  const svg = await reopenedInstanceSVG(open(await save(graph)))
+
+  expect(svg).toContain('M0 0L20 0L20 20L0 20Z')
+})
+
+test('an outline an edit clears stays cleared after saving and reopening', async () => {
+  // Reopened, the instance record holds the outlines saved for its layer.
+  const opened = open(await save(squareComponentWithInstance().graph))
+  opened.updateNode(instanceLayerOf(opened).id, { fillGeometry: [], strokeGeometry: [] })
+
+  const layer = instanceLayerOf(open(await save(opened)))
+
+  expect(layer.fillGeometry).toHaveLength(0)
+  expect(layer.strokeGeometry).toHaveLength(0)
 })
