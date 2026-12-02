@@ -19,8 +19,6 @@ import type {
   Stroke
 } from './types'
 
-export { STYLE_LINK_FIELDS } from './fields/styles'
-
 /** The shared styles a layer uses: its own, its text ranges', and its vector regions'. */
 export function referencedStyleIds(node: SceneNode): string[] {
   return compact([
