@@ -124,10 +124,19 @@ export function installedPostScriptFace(
 ): FontFamilyStyle | null {
   for (const face of faces) {
     const instance = face.instances.find((named) => named.postscriptName === postscriptName)
-    if (instance) return { family: face.family, style: instance.name }
+    if (instance) return { family: face.family, style: slantedStyle(face, instance.name) }
   }
   const face = faces.find((installed) => installed.postscriptName === postscriptName)
-  return face ? { family: face.family, style: face.style } : null
+  return face ? { family: face.family, style: slantedStyle(face, face.style) } : null
+}
+
+/**
+ * A style of `face` that says it is italic where the face is, as an italic font's instance named
+ * `Bold` is `Bold Italic`, so text set in it keeps its slant.
+ */
+function slantedStyle(face: InstalledFaceTraits, style: string): string {
+  if (!face.italic || parseFontStyle(style).italic) return style
+  return style === 'Regular' ? 'Italic' : `${style} Italic`
 }
 
 /** The standard weight nearest to `weight`; a tie goes to the lighter one. */

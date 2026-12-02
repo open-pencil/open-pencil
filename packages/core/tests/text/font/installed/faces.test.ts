@@ -188,6 +188,29 @@ describe('installedPostScriptFace', () => {
     })
   })
 
+  test('keeps the slant of an italic font whose instances name only their weight', () => {
+    const italic = installed({
+      family: 'Flex',
+      style: 'Italic',
+      italic: true,
+      weightAxis: [100, 900],
+      instances: [
+        { name: 'Regular', postscriptName: 'Flex-Italic', weight: 400 },
+        { name: 'Bold', postscriptName: 'Flex-BoldItalic', weight: 700 }
+      ]
+    })
+    expect(installedPostScriptFace([italic], 'Flex-BoldItalic')).toEqual({
+      family: 'Flex',
+      style: 'Bold Italic'
+    })
+    expect(installedPostScriptFace([italic], 'Flex-Italic')).toEqual({
+      family: 'Flex',
+      style: 'Italic'
+    })
+    // The face loads under the style found.
+    expect(installedFaceRank(italic, 'Bold Italic')).not.toBeNull()
+  })
+
   test('finds nothing for a name no installed face has', async () => {
     expect(installedPostScriptFace(await faces(), 'Helvetica-Light')).toBeNull()
   })
