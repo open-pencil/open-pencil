@@ -1,0 +1,1 @@
+- Popover, tooltip, hover card, dropdown menu, select, and dialog behaviours: preview opens their content from the trigger and closes it on Escape or a click outside, a select shows the item chosen in it, a dialog dims its frame, and exported Vue and React components use Reka UI's and Radix's overlays (#2563).
