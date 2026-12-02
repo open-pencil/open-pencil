@@ -15,7 +15,7 @@ import {
   type OverridePath
 } from './overrides'
 import { overrideValueChanges } from './overrides/values'
-import { sourceInTargetCoordinates } from './synced-fields'
+import { applySyncedStrokeLines, sourceInTargetCoordinates } from './synced-fields'
 
 /**
  * Where copies are made: the outermost instance, which records the overrides of every copy in
@@ -102,6 +102,8 @@ export function createCopy(
     )
     remeasureChangedText(recorded, source)
     Object.assign(props, recorded)
+    // Strokes win over line fields on creation, so recorded line fields go on the strokes too.
+    applySyncedStrokeLines(source, props, (field) => Object.hasOwn(recorded, field))
   }
   const copy = graph.createNode(
     source.type,
