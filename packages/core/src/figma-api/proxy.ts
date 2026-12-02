@@ -250,9 +250,10 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     const n = this.#raw()
     if (n.type !== 'INSTANCE') throw new Error('detachInstance() can only be called on instances')
     assertNodeEditable(this.#graph, this[INTERNAL_ID])
-    this.#graph.detachInstance(n.id)
+    // A nested instance is detached with the instances around it, which gives it a new id.
+    const frame = this.#graph.detachInstance(n.id)
     // The node is a frame once detached, which `wrapNode` has no way to tell.
-    return this[INTERNAL_API].wrapNode(n.id) as FigmaFrameNode
+    return this[INTERNAL_API].wrapNode(frame?.id ?? n.id) as FigmaFrameNode
   }
 
   /** Points this instance at another component, as Figma's swapComponent does. */

@@ -1,8 +1,5 @@
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import {
-  cloneInstanceOverrideState,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
+import { overrideTarget, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import {
@@ -17,7 +14,8 @@ export function createStructureStateActions(ctx: EditorContext) {
   function applyNodeVisibility(id: string, visible: boolean) {
     const node = ctx.graph.getNode(id)
     if (!node) return
-    const owner = findInstanceAncestor(ctx.graph, id)
+    // An instance, or a copy inside one, records the change on its outermost instance.
+    const owner = overrideTarget(ctx.graph, node)?.owner
     // The property takes the value even where the layer already shows it, so the two agree.
     if (owner && bindsVisibility(node) && applyBoundVisibilityEdit(ctx, id, visible)) return
     if (node.visible === visible) return
@@ -30,9 +28,7 @@ export function createStructureStateActions(ctx: EditorContext) {
       refitGroupsAroundLayers(ctx, [id])
     }
     const forward = () => {
-      const instance = findInstanceAncestor(ctx.graph, id)
-      if (instance)
-        setInstanceOverride(instance.instanceOverrides, instance.id, id, 'visible', true)
+      recordInstanceOverride(ctx.graph, id, ['visible'])
       show(visible)
     }
     forward()

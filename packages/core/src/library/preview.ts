@@ -4,7 +4,7 @@ import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
 import { reapplyInstanceComponentProperties } from '#core/editor/components/properties'
 
 import { isLibraryComponentAsset } from './asset-keys'
-import { libraryDependencyRoots } from './materialize'
+import { copyLibraryTrees, libraryDependencyRoots } from './materialize'
 import type { ComponentLibraryRevision } from './types'
 import { libraryAssetKeyForComponent } from './update/instances'
 import { assetComponent } from './variants'
@@ -23,20 +23,13 @@ function copyPreviewDefinitions(
   pageId: string
 ): Map<string, string> {
   const mapped = new Map<string, string>()
-  const copy = (node: SceneNode, parentId: string): string => {
-    const existing = mapped.get(node.id)
-    if (existing) return existing
-    const created = target.createNode(node.type, parentId, cloneNodeProps(node, node.componentId))
-    mapped.set(node.id, created.id)
-    for (const child of source.getChildren(node.id)) copy(child, created.id)
-    return created.id
-  }
-  for (const component of components) copy(component, pageId)
-  for (const [sourceId, targetId] of mapped) {
-    const componentId = source.getNode(sourceId)?.componentId
-    const remapped = componentId ? mapped.get(componentId) : null
-    if (remapped) target.updateNode(targetId, { componentId: remapped })
-  }
+  copyLibraryTrees(
+    source,
+    target,
+    components.map((component) => component.id),
+    pageId,
+    mapped
+  )
   return mapped
 }
 
