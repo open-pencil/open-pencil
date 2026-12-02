@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { TextCase } from '@open-pencil/scene-graph'
+import type { TextCase, TextListType } from '@open-pencil/scene-graph'
 import { MIXED, type MixedValue } from '@open-pencil/vue/controls/node-props'
 import type { FontFeatureSections } from '@open-pencil/vue/controls/typography'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -73,7 +73,8 @@ function textCaseOptions(sections: FontFeatureSections | null) {
 const listOptions = computed(() => [
   { value: 'NONE', label: panels.value.listNone },
   { value: 'UNORDERED', label: panels.value.listBulleted },
-  { value: 'ORDERED', label: panels.value.listNumbered }
+  { value: 'ORDERED', label: panels.value.listNumbered },
+  { value: 'CHECKLIST', label: panels.value.listChecklist }
 ])
 const paragraphFields = computed(
   () =>
@@ -406,12 +407,16 @@ function decorated(value: MixedValue<string>): boolean {
                 :options="listOptions"
                 :label="panels.listStyle"
                 data-property="list-style"
-                @change="ctx.actions.setListType($event as 'NONE' | 'ORDERED' | 'UNORDERED')"
+                @change="ctx.actions.setListType($event as TextListType)"
               >
                 <template #option="{ option }">
                   <icon-lucide-list v-if="option.value === 'UNORDERED'" class="size-3.5" />
                   <icon-lucide-list-ordered
                     v-else-if="option.value === 'ORDERED'"
+                    class="size-3.5"
+                  />
+                  <icon-lucide-list-todo
+                    v-else-if="option.value === 'CHECKLIST'"
                     class="size-3.5"
                   />
                   <icon-lucide-minus v-else class="size-3.5" />

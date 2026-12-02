@@ -119,6 +119,12 @@
       "penNodeId": "n1T1w",
       "maximumDifferentPercent": 0.2,
       "note": "A component that is a ref to another (Bar → Tabs), used plain, with overrides on Bar's own layers, with its own children, and with its own padding and fill. Only glyph edges differ, as in P Components."
+    },
+    {
+      "node": "P Group components",
+      "penNodeId": "d1Mfzt",
+      "maximumDifferentPercent": 0.35,
+      "note": "Uses of a reusable group, which are plain copies: a property override, a replacement, an override inside a nested instance, the use's own children, and overrides through a middle component. Only glyph edges differ, as in P Components."
     }
   ]
 }

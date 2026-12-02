@@ -36,6 +36,7 @@ import { createDesignTokenActions } from './design-tokens'
 import { createDocumentSettingsActions } from './document-settings'
 import { createFigCompressionActions } from './fig-compression'
 import { createFigJamColorActions } from './figjam/colors'
+import { createFigJamListActions } from './figjam/lists'
 import { createGraphEventSubscription } from './graph-events'
 import { createGraphReadActions } from './graph-reads'
 import { createGuideActions } from './guides'
@@ -58,14 +59,13 @@ import { createPenResumeActions } from './shapes/pen/resume'
 import { createShapeWithTextActions } from './shapes/with-text'
 import { createEditorSignals } from './signals'
 import { createSlideActions } from './slides'
-import { createSpecActions, createSpecSync } from './specs'
-import { createSpecBlockActions } from './specs/blocks'
-import { createSpecFormattingActions } from './specs/format'
+import { createSpecEditing } from './specs/editing'
 import { createDefaultEditorState } from './state'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
 import { createStructureActions } from './structure'
 import { createTextActions } from './text'
+import { createChecklistActions } from './text/checklist'
 import { createPendingTextLayout } from './text/pending-layout'
 import { createTextSelectionStyle } from './text/selection-style'
 import { createFigJamTextActions } from './text/typeface'
@@ -233,14 +233,6 @@ export function createEditor(options?: EditorOptions) {
   const vectorize = createVectorizeActions(ctx)
   const icons = createIconActions(ctx)
   const stickies = createStickyActions(ctx, nodes)
-  const specs = createSpecActions(ctx)
-  const specBlocks = createSpecBlockActions(ctx, {
-    startTextEditing: text.startTextEditing,
-    commitTextEdit: text.commitTextEdit,
-    textSelectionChanged: signals.textSelectionChanged,
-    runTextEditStep: text.runTextEditStep
-  })
-  createSpecSync(ctx)
   const shapesWithText = createShapeWithTextActions(ctx, nodes)
   const figJamText = createFigJamTextActions(ctx, nodes, { ...stickies, ...shapesWithText })
   const figJamColors = createFigJamColorActions(ctx, nodes)
@@ -270,7 +262,9 @@ export function createEditor(options?: EditorOptions) {
   const undoBridge = createUndoBridge(undoActions, selection, nodes.flushNudge)
   const lintFixBridge = createLintFixBridge(ctx, nodes, structure, clipboard)
   const textSelectionStyle = createTextSelectionStyle(ctx, text.runTextEditStep)
-  const specFormatting = createSpecFormattingActions(ctx, {
+  const specs = createSpecEditing(ctx, {
+    ...text,
+    textSelectionChanged: signals.textSelectionChanged,
     getTextSelectionStyle: textSelectionStyle.selectionStyle,
     updateNodeWithUndo: (id, changes, label = 'Update') =>
       textSelectionStyle.updateNodeWithUndo(id, changes, (target, next) =>
@@ -518,8 +512,8 @@ export function createEditor(options?: EditorOptions) {
     ...slides,
     ...stickies,
     ...specs,
-    ...specBlocks,
-    ...specFormatting,
+    ...createFigJamListActions(ctx, { ...text, ...signals }),
+    ...createChecklistActions(ctx, text),
     ...shapesWithText,
     ...figJamText,
     ...figJamColors,

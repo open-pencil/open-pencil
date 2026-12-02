@@ -265,10 +265,14 @@ export type SpanProps = Pick<
   children?: unknown
 }
 
-/** A `<Paragraph>`'s props: a list item at `level` 1–5, or a plain paragraph, and its spacing. */
+/**
+ * A `<Paragraph>`'s props: a list item at `level` 1–5, a checklist item `checked` or not, or a
+ * plain paragraph, and its spacing.
+ */
 export type ParagraphProps = {
   key?: string | number
-  list?: 'ordered' | 'unordered'
+  list?: 'ordered' | 'unordered' | 'checklist'
+  checked?: boolean
   level?: number
   spacing?: number
   listSpacing?: number

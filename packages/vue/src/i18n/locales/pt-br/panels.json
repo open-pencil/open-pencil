@@ -150,6 +150,7 @@
   "listNone": "Sem lista",
   "listBulleted": "Lista com marcadores",
   "listNumbered": "Lista numerada",
+  "listChecklist": "Lista de verificação",
   "listSpacing": "Espaçamento da lista",
   "paragraphSpacing": "Espaçamento entre parágrafos",
   "paragraphIndent": "Recuo do parágrafo",

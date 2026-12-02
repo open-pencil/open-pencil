@@ -72,6 +72,7 @@
   "listNone": "Sin lista",
   "listBulleted": "Lista con viñetas",
   "listNumbered": "Lista numerada",
+  "listChecklist": "Lista de verificación",
   "listSpacing": "Espaciado de lista",
   "paragraphSpacing": "Espaciado de párrafo",
   "paragraphIndent": "Sangría de párrafo",

@@ -10,7 +10,7 @@ import {
   trimParagraphStyles
 } from '@open-pencil/scene-graph/text'
 
-import { HEADING_TAGS, markdownParagraphs, TASK_OPEN } from '#core/text/markdown/read'
+import { HEADING_TAGS, markdownParagraphs } from '#core/text/markdown/read'
 import { isMarkdownElement, markdownChildren } from '#core/text/markdown/tree'
 import { adjustRunsForDelete, applyStyleToRange, getStyleAt } from '#core/text/style-runs'
 
@@ -32,7 +32,6 @@ import {
   TASK_LIST_CLASS,
   textBlock,
   textForBlock,
-  withoutTaskBoxes,
   type SpecTextLayer
 } from './text'
 
@@ -124,13 +123,9 @@ async function written(
 
 const EMPTY_PARAGRAPH: ElementNode = ['p', {}]
 
-/**
- * Whether a line of a list or quote holds nothing: no words, or in a list only an open task's
- * box. A quote's box is a character it shows.
- */
-export function isEmptyLine(line: string, kind: SpecBlock['kind']): boolean {
-  const words = line.trim()
-  return words === '' || (kind === 'list' && words === TASK_OPEN)
+/** Whether a line of a list or quote holds no words; a checklist item's box is drawn, not typed. */
+export function isEmptyLine(line: string): boolean {
+  return line.trim() === ''
 }
 
 /** The last line of a text, from the character after its last line break. */
@@ -175,7 +170,7 @@ export async function splitSpecBlock(
   }
   // An empty last line of a list or quote leaves it, an open task's box going with it.
   const lastLine = lastLineStart(text.text)
-  if (caret !== length || !isEmptyLine(text.text.slice(lastLine), block.kind)) return null
+  if (caret !== length || !isEmptyLine(text.text.slice(lastLine))) return null
   if (lastLine === 0) {
     // The whole block becomes the paragraph, with every definition it carried.
     const paragraph = await written(EMPTY_PARAGRAPH, definitions)
@@ -222,14 +217,18 @@ export async function joinSpecBlock(
 }
 
 /** Figma's shorthand that is not Markdown of its own: `[]` starts a to-do, as `- [ ]` does. */
-const SHORTHAND_SOURCES: Readonly<Record<string, string>> = { '[]': '- [ ] x' }
+const SHORTHAND_SOURCES: Readonly<Record<string, string>> = {
+  '[]': '- [ ] x',
+  '[ ]': '- [ ] x',
+  '[x]': '- [x] x'
+}
 
 /** Shorthand is at most this long, as `######` is. */
 const MAX_SHORTHAND = 6
 
 /**
- * A space typed after shorthand at the start of a paragraph, such as `##`, `-`, `1.`, `[]`, or
- * `>`: the paragraph becomes the block the shorthand is Markdown for, keeping the words after it.
+ * A space typed after shorthand at the start of a paragraph, such as `##`, `-`, `1.`, `[]`,
+ * `[ ]`, `[x]`, or `>`: the paragraph becomes the block the shorthand is Markdown for, keeping the words after it.
  * Comark reads the shorthand, so whatever it reads as an empty heading, list, or quote converts.
  */
 export async function shorthandSpecBlock(
@@ -239,7 +238,9 @@ export async function shorthandSpecBlock(
   const { block, text, index } = prose
   if (block.kind !== 'paragraph' || text.text[caret - 1] !== ' ') return null
   const shorthand = text.text.slice(0, caret - 1)
-  if (!shorthand || shorthand.length > MAX_SHORTHAND || /\s/.test(shorthand)) return null
+  if (!shorthand || shorthand.length > MAX_SHORTHAND) return null
+  // FigJam's `[ ] ` is the one shorthand with a space of its own.
+  if (!(shorthand in SHORTHAND_SOURCES) && /\s/.test(shorthand)) return null
   const parsed = await parseSpecBlock(SHORTHAND_SOURCES[shorthand] ?? shorthand)
   if (!parsed.node || !['heading', 'list', 'quote'].includes(parsed.kind)) return null
   const rest = sliceText(text, caret, text.text.length)
@@ -392,7 +393,7 @@ export async function turnSpecBlockInto(
   if (!original) return null
   const target = await emptyBlock(type)
   const definitions = await blockDefinitions(block.source)
-  const words = withoutTaskBoxes(text, original)
+  const words = text
   if (type === 'code') {
     const code = await written(codeBlock(words.text, target), definitions)
     return { index, count: 1, blocks: [code], focus: { block: 0, tail: 0 } }
@@ -438,7 +439,7 @@ export async function insertSpecBlock(
   const original = await recordedBlockTree(block)
   if (!original) return null
   // A block with no words left, an open task's box aside, is the one the pick replaces.
-  const empty = withoutTaskBoxes(rest, original).text === ''
+  const empty = rest.text === ''
   if (empty && insertion.kind === 'block')
     return turnSpecBlockInto(block, rest, index, 0, insertion.type)
   const definitions = await blockDefinitions(block.source)

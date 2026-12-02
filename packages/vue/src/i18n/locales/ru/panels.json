@@ -52,6 +52,7 @@
   "listNone": "Без списка",
   "listBulleted": "Маркированный список",
   "listNumbered": "Нумерованный список",
+  "listChecklist": "Чек-лист",
   "listSpacing": "Интервал списка",
   "paragraphSpacing": "Интервал между абзацами",
   "paragraphIndent": "Отступ абзаца",

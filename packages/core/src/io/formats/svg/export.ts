@@ -28,6 +28,7 @@ import { round } from './paths'
 export { geometryBlobToSVGPath, nodeOutlinePath, type OutlineNode } from './paths'
 
 import type { ColorProfile, Fill, SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import { hasRegionFills } from '@open-pencil/scene-graph/vector-network'
@@ -257,7 +258,9 @@ function drawNode(layer: SceneNode, ctx: SVGExportContext): SVGNode | null {
   )
 
   // A boolean operation draws its combined shape, not its operands.
-  const childNodes = booleanOutlines(node, ctx) ? [] : ctx.graph.getChildren(node.id)
+  const childNodes = booleanOutlines(node, ctx)
+    ? []
+    : paintOrder(node).flatMap((id) => ctx.graph.getNode(id) ?? [])
   const childContent = renderMaskedChildren(childNodes, ctx, renderNode)
 
   if (clipId && childContent.length > 0) {

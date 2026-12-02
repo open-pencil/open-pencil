@@ -213,6 +213,19 @@ describe('Paragraph', () => {
     expect(node.styleRuns).toEqual([{ start: 6, length: 6, style: { fontWeight: 700 } }])
   })
 
+  test('makes checklist items, ticked where `checked` says', async () => {
+    const { node } = await renderText(
+      '<Text><Paragraph list="checklist">Pay</Paragraph><Paragraph list="checklist" checked>Ship</Paragraph></Text>'
+    )
+    expect(node.textParagraphs).toEqual([
+      { listType: 'CHECKLIST', indentation: 1 },
+      { listType: 'CHECKLIST', indentation: 1, checked: true }
+    ])
+    await expect(
+      renderText('<Text><Paragraph list="unordered" checked>a</Paragraph></Text>')
+    ).rejects.toThrow('`checked` ticks a checklist item; set `list="checklist"` too')
+  })
+
   test('leaves plain paragraphs at the end out', async () => {
     const { node } = await renderText(
       '<Text><Paragraph list="unordered">a</Paragraph><Paragraph>b</Paragraph><Paragraph /></Text>'

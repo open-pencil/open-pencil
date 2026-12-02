@@ -6,6 +6,7 @@ import { textVerticalOffset } from '@open-pencil/scene-graph/text'
 import { resolveNodeTextDirection } from '@open-pencil/scene-graph/text/direction'
 
 import type { SkiaRenderer } from '#core/canvas'
+import { checklistBoxIn } from '#core/canvas/text/checklist'
 import type { TextLayout } from '#core/canvas/text/layout'
 import { fontVerticalMetricsSync } from '#core/text/font/glyphs'
 import { nextGraphemeBoundary, previousGraphemeBoundary } from '#core/text/graphemes'
@@ -288,6 +289,15 @@ export class TextEditor {
     while (end < text.length && !isWordBoundary(text[end])) end++
     s.selectionAnchor = start
     s.cursor = end
+  }
+
+  /**
+   * The paragraph whose checklist box is at `x, y` in the text's own space, with a little room
+   * around the box for a pointer; null where there is none.
+   */
+  checklistBoxAt(x: number, y: number): number | null {
+    const s = this.current()
+    return s?.paragraph ? checklistBoxIn(s.paragraph, s.text, x, this.paragraphY(y)) : null
   }
 
   setCursorAt(x: number, y: number, extend = false): void {
