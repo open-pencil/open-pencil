@@ -7,7 +7,7 @@ import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { OpenPencilAPI } from '@open-pencil/core/openpencil-api'
 import { ALL_TOOLS, type ToolDef } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import { HEAVY_TEST_TIMEOUT_MS } from '@open-pencil/test-support/heavy'
 
 describe('atomic agent tools', () => {
@@ -500,9 +500,9 @@ describe('atomic agent tools', () => {
     const nested = graph.getChildren(slot.id).find((child) => child.type === 'INSTANCE')
     const inner = nested && graph.getChildren(nested.id)[0]
     if (!nested || !inner) throw new Error('Missing nested instance')
-    setInstanceOverride(instance.instanceOverrides, instance.id, inner.id, 'name', 'Renamed')
-    // Claiming drops this override from the outer instance before it reports the nested one.
-    setInstanceOverride(instance.instanceOverrides, instance.id, nested.id, 'name', 'Nested')
+    // Claiming the slot drops the overrides the outer instance holds for its content.
+    setLayerOverride(graph, inner, 'name', 'Renamed')
+    setLayerOverride(graph, nested, 'name', 'Nested')
     const before = {
       instance: structuredClone(instance.instanceOverrides),
       nested: structuredClone(nested.instanceOverrides)
@@ -515,7 +515,7 @@ describe('atomic agent tools', () => {
 
     executeAtomicTool(editor, figma, tool('update_node'), args)
     expect(nested.x).toBe(40)
-    expect(nested.instanceOverrides).not.toEqual(before.nested)
+    expect(instance.instanceOverrides).not.toEqual(before.instance)
     undo.undo()
     expectRestored()
 

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Fill, type Stroke } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 
 function pageId(graph: SceneGraph): string {
   return graph.getPages()[0].id
@@ -99,14 +99,8 @@ describe('fig import override field protection', () => {
       fills: [blueFill],
       boundVariables: { 'fills/0/color': 'target-color', width: 'target-width' }
     })
-    setInstanceOverride(instance.instanceOverrides, instance.id, target.id, 'text', true)
-    setInstanceOverride(
-      instance.instanceOverrides,
-      instance.id,
-      target.id,
-      'boundVariables/width',
-      true
-    )
+    setLayerOverride(graph, target, 'text', true)
+    setLayerOverride(graph, target, 'boundVariables/width', true)
     graph.syncInstances(component.id)
 
     const synced = graph.getNode(target.id)
@@ -132,7 +126,7 @@ describe('fig import override field protection', () => {
       visible: true,
       strokes: [blueStroke]
     })
-    setInstanceOverride(instance.instanceOverrides, instance.id, target.id, 'strokes', true)
+    setLayerOverride(graph, target, 'strokes', true)
     graph.syncInstances(component.id)
 
     const synced = graph.getNode(target.id)
