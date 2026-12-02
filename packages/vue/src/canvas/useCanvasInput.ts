@@ -276,11 +276,12 @@ export function useCanvasInput(
     if (!commenting) editor.setSelectedGuide(null)
 
     const clickCount = recordClick(sx, sy, e.detail)
+    // Each press on a checklist box ticks it, however quickly they follow, as a checkbox does.
+    if (pressesChecklistBox(e, cx, cy)) return
     if (clickCount >= 2 && takesMultiClick(e)) {
       onMultiClickDown(e, clickCount)
       return
     }
-    if (pressesChecklistBox(e, cx, cy, clickCount)) return
     pressCanvasTool({ event: e, cx, cy, sx, sy }, toolContext)
   }
 
@@ -288,9 +289,8 @@ export function useCanvasInput(
    * Whether a plain press with the Select tool lands on a text's checklist box, which ticks it
    * as a checkbox would, the selection staying as it was.
    */
-  function pressesChecklistBox(e: MouseEvent, cx: number, cy: number, clicks: number): boolean {
-    if (clicks !== 1 || e.button !== 0 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey)
-      return false
+  function pressesChecklistBox(e: MouseEvent, cx: number, cy: number): boolean {
+    if (e.button !== 0 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return false
     if (editor.state.activeTool !== 'SELECT' || !editsLayers() || editor.state.editingTextId)
       return false
     const hit = hitTestLayer(cx, cy, true)

@@ -99,11 +99,10 @@ export function createTextEditInput(options: TextEditInputOptions) {
    * selected, as FigJam does, or the spec block `sublayer` sits in with the caret at the click.
    */
   /**
-   * Whether a single click lands on a checklist item's box in `text` at its own `x, y`, which
-   * ticks it, the caret staying where it was.
+   * Whether a click lands on a checklist item's box in `text` at its own `x, y`, which ticks it,
+   * the caret staying where it was; each click of a quick run ticks it again.
    */
   function ticksChecklistBox(text: SceneNode, x: number, y: number): boolean {
-    if (getClickCount() !== 1) return false
     const box = editor.textEditor?.checklistBoxAt(x, y) ?? null
     return box !== null && editor.toggleChecklistItem(text.id, box)
   }
