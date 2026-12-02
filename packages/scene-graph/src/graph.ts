@@ -262,6 +262,9 @@ export class SceneGraph {
   removeVariable(id: string): void {
     Variables.removeVariable(this, id)
   }
+  deleteVariable(id: string): void {
+    Variables.deleteVariable(this, id)
+  }
   addCollection(collection: VariableCollection): void {
     Variables.addCollection(this, collection)
   }
@@ -299,6 +302,10 @@ export class SceneGraph {
 
   removeCollection(id: string): void {
     Variables.removeCollection(this, id)
+  }
+
+  deleteCollection(id: string): void {
+    Variables.deleteCollection(this, id)
   }
 
   getNodeVariableModeId(nodeId: string, collectionId: string): string {

@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 
 import { encodeArchive, open } from '#core-tests/helpers/fig/archive'
+import { aliasGuids, savedRecord } from '#core-tests/helpers/fig/saved-records'
 
 import { createEditor } from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { exportFigFile, populateFigPage } from '@open-pencil/core/io/formats/fig'
 import { parseFigBuffer } from '@open-pencil/fig'
-import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
@@ -54,35 +54,6 @@ async function archiveWithoutItsVariables() {
   )
   parsed.nodeChanges = parsed.nodeChanges.filter((record) => record.type !== 'VARIABLE')
   return { bytes: encodeArchive(parsed), variableGuids }
-}
-
-function savedRecord(bytes: Uint8Array, name: string): NodeChange {
-  const { nodeChanges } = parseFigBuffer(bytes.slice().buffer)
-  return expectDefined(
-    nodeChanges.find((record) => record.name === name),
-    name
-  )
-}
-
-function aliasGuids(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value.flatMap(aliasGuids)
-  }
-  if (value === null || typeof value !== 'object') {
-    return []
-  }
-  const own =
-    'alias' in value &&
-    typeof value.alias === 'object' &&
-    value.alias !== null &&
-    'guid' in value.alias &&
-    typeof value.alias.guid === 'object' &&
-    value.alias.guid !== null &&
-    'sessionID' in value.alias.guid &&
-    'localID' in value.alias.guid
-      ? [`${String(value.alias.guid.sessionID)}:${String(value.alias.guid.localID)}`]
-      : []
-  return [...own, ...Object.values(value).flatMap(aliasGuids)]
 }
 
 function layerNamed(graph: SceneGraph, name: string): SceneNode {

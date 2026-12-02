@@ -70,6 +70,14 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
   }
 
   /**
+   * A peer's delete lists the collection without the variable, and this peer may apply that list
+   * before the variable's own record in the same change.
+   */
+  function deletedInRoom(id: string): boolean {
+    return yvariables.get(id)?.get('deleted') === true
+  }
+
+  /**
    * A collection lists its variables in order. Two peers adding variables at once each write
    * their own list, and the room keeps one, so a variable missing from its collection's list is
    * added at the end, in the same order on every peer.
@@ -83,7 +91,10 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
       const missing = [...variables.values()]
         .filter(
           (variable) =>
-            variable.collectionId === id && !variable.deleted && !listed.has(variable.id)
+            variable.collectionId === id &&
+            !variable.deleted &&
+            !deletedInRoom(variable.id) &&
+            !listed.has(variable.id)
         )
         .map((variable) => variable.id)
         .toSorted()

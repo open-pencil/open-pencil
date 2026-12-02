@@ -114,12 +114,28 @@ describe('variables in a room', () => {
     })
   })
 
-  test('a removed collection is removed for everyone, with its variables', async () => {
+  test('a removed collection is deleted for everyone, with its variables, bindings kept', async () => {
     await withRoom(async ({ host, guest, settle, ids }) => {
       host.removeCollection(ids.collection)
       await settle()
-      expect(guest.graph.variableCollections.has(ids.collection)).toBe(false)
-      expect(guest.graph.variables.has(ids.brand)).toBe(false)
+      expect(guest.graph.variableCollections.get(ids.collection)?.deleted).toBe(true)
+      expect(brandOf(guest, ids.brand).deleted).toBe(true)
+      expect(guest.graph.getLiveCollections()).toEqual([])
+      expect(getNodeOrThrow(guest.graph, ids.card).boundVariables['fills/0/color']).toBe(ids.brand)
+      expect(guest.graph.resolveColorVariableForNode(ids.card, ids.brand)).toEqual(RED)
+    })
+  })
+
+  test('undoing a removed variable brings it back for everyone in its place', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      host.removeVariable(ids.brand)
+      await settle()
+      expect(brandOf(guest, ids.brand).deleted).toBe(true)
+      expect(guest.graph.variableCollections.get(ids.collection)?.variableIds).toEqual([])
+      host.undoAction()
+      await settle()
+      expect(brandOf(guest, ids.brand).deleted).toBeUndefined()
+      expect(guest.graph.variableCollections.get(ids.collection)?.variableIds).toEqual([ids.brand])
     })
   })
 

@@ -93,8 +93,13 @@ export class FigmaVariable {
     this.id = id
   }
 
+  /** Figma throws on reading this of a deleted variable, though it still reads its other fields. */
   get remote(): boolean {
-    return isLibraryVariable(this.#variable)
+    const variable = this.#variable
+    if (variable.deleted) {
+      throw new Error(`Variable ${this.id} has been removed`)
+    }
+    return isLibraryVariable(variable)
   }
 
   get #variable(): Variable {
@@ -219,7 +224,7 @@ export class FigmaVariable {
   }
 
   remove(): void {
-    this.#graph.removeVariable(this.#editable('remove').id)
+    this.#graph.deleteVariable(this.#editable('remove').id)
   }
 
   toJSON() {
@@ -250,8 +255,13 @@ export class FigmaVariableCollection {
     return collection
   }
 
+  /** Figma throws on reading this of a deleted collection, as of a deleted variable. */
   get remote(): boolean {
-    return isLibraryCollection(this.#collection)
+    const collection = this.#collection
+    if (collection.deleted) {
+      throw new Error(`Variable collection ${this.id} has been removed`)
+    }
+    return isLibraryCollection(collection)
   }
 
   #editable(method: string): VariableCollection {
@@ -314,7 +324,7 @@ export class FigmaVariableCollection {
   }
 
   remove(): void {
-    this.#graph.removeCollection(this.#editable('remove').id)
+    this.#graph.deleteCollection(this.#editable('remove').id)
   }
 
   toJSON() {

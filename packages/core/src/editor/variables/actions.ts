@@ -167,7 +167,9 @@ export function createVariableActions(ctx: EditorContext) {
 
   function removeCollection(id: string) {
     const collection = ctx.graph.variableCollections.get(id)
-    if (!collection) return
+    if (!collection || collection.deleted) {
+      return
+    }
     const snapshot = structuredClone(collection)
     const order = [...ctx.graph.variableCollections.keys()]
     const scope: BindingScope = { variables: snapshot.variableIds }
@@ -175,15 +177,15 @@ export function createVariableActions(ctx: EditorContext) {
       .map((vid) => ctx.graph.variables.get(vid))
       .filter((v): v is Variable => v != null)
       .map((v) => structuredClone(v))
-    ctx.graph.removeCollection(id)
+    ctx.graph.deleteCollection(id)
     ctx.undo.push({
       label: 'Remove collection',
       forward: () => {
-        ctx.graph.removeCollection(id)
+        ctx.graph.deleteCollection(id)
         refreshVariables(scope)
       },
       inverse: () => {
-        ctx.graph.addCollection(snapshot)
+        ctx.graph.addCollection(structuredClone(snapshot))
         placeCollections(order)
         for (const v of variables) ctx.graph.addVariable(v)
         refreshVariables(scope)
@@ -220,14 +222,16 @@ export function createVariableActions(ctx: EditorContext) {
 
   function removeVariable(id: string) {
     const variable = ctx.graph.variables.get(id)
-    if (!variable) return
+    if (!variable || variable.deleted) {
+      return
+    }
     const snapshot = structuredClone(variable)
     const order = [...(ctx.graph.variableCollections.get(variable.collectionId)?.variableIds ?? [])]
-    ctx.graph.removeVariable(id)
+    ctx.graph.deleteVariable(id)
     ctx.undo.push({
       label: 'Remove variable',
       forward: () => {
-        ctx.graph.removeVariable(id)
+        ctx.graph.deleteVariable(id)
         refreshVariables({ variables: [id] })
       },
       // Undo puts the variable back where it was, not at the end of its collection.
