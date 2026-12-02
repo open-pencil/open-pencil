@@ -10,7 +10,7 @@ import { formatShortcut } from '@open-pencil/vue/editor/commands'
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { useMessages } from '@open-pencil/vue/i18n'
 
-import { floatingChatOpen } from '@/app/ai/chat/panel'
+import { floatingChatOpen, propertiesTab } from '@/app/ai/chat/panel'
 import { provideTabEditorStore } from '@/app/editor/active-store'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { interfaceScaleFactor } from '@/app/shell/interface-scale'
@@ -28,6 +28,7 @@ import EditorCanvas from '@/components/EditorCanvas.vue'
 import LayersPanel from '@/components/LayersPanel.vue'
 import MobileDrawer from '@/components/MobileDrawer.vue'
 import MobileHud from '@/components/MobileHud/MobileHud.vue'
+import MotionTimeline from '@/components/motion-timeline/MotionTimeline.vue'
 import PropertiesPanel from '@/components/PropertiesPanel.vue'
 import PresentButton from '@/components/slides/present/PresentButton.vue'
 import PresentView from '@/components/slides/present/PresentView.vue'
@@ -133,6 +134,7 @@ const toolsStay = computed(() => {
  * canvas keeps its drawing surfaces and split views rather than starting new ones.
  */
 const showPanels = computed(() => store.state.showUI && !canvasAlone.value)
+const timelineShown = computed(() => showPanels.value && propertiesTab.value === 'motion')
 const notesShown = computed(() => showPanels.value && resolveEditorProfile(store.state).filmstrip)
 const editor = useMessages('editor')
 // Until a room's document arrives there is nothing to edit, so its screen replaces the editor.
@@ -205,6 +207,24 @@ const { pending: roomPending } = useRoomActions()
             </template>
           </div>
         </SplitterPanel>
+        <template v-if="timelineShown">
+          <SplitterResizeHandle
+            data-test-id="motion-timeline-splitter-handle"
+            :class="verticalSplitterStyles.handle()"
+          >
+            <div :class="verticalSplitterStyles.divider()" />
+          </SplitterResizeHandle>
+          <SplitterPanel
+            id="timeline"
+            :order="2"
+            :default-size="30"
+            :min-size="12"
+            :max-size="60"
+            class="flex"
+          >
+            <MotionTimeline />
+          </SplitterPanel>
+        </template>
         <template v-if="notesShown">
           <SplitterResizeHandle
             data-test-id="slide-notes-splitter-handle"
