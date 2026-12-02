@@ -1,6 +1,5 @@
 import type { Shader } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 
 import { compiledProgram } from '#core/canvas/renderer/shaders'
@@ -8,7 +7,7 @@ import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { defineShader, type Float2, type Float3 } from '#core/canvas/sksl'
 
 import magnifiedSource from './magnified.sksl?raw'
-import { devicePixelsPerUnit } from './sampling'
+import { devicePixelsPerUnit, drawnWorldMatrix } from './sampling'
 
 interface MagnifiedUniforms {
   imageFromLocalX: Float3
@@ -43,7 +42,7 @@ export function magnifiedImageShader(
   const pixelsPerUnit = devicePixelsPerUnit(r)
   const deviceFromImage = Matrix.multiply(
     Matrix.scaled(pixelsPerUnit, pixelsPerUnit),
-    getWorldMatrix(node, graph),
+    drawnWorldMatrix(r, node, graph),
     localMatrix
   )
   const imageFromDevice = Matrix.invert(deviceFromImage)

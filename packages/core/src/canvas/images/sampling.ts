@@ -1,7 +1,7 @@
 import type { Image, Shader } from '@open-pencil/canvaskit'
 import type { Fill, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
@@ -22,6 +22,36 @@ function isWholePixel(value: number): boolean {
   return Math.abs(value - Math.round(value)) < PIXEL_TOLERANCE
 }
 
+/** Draws `draw` with `node`'s own content placed at `world`, as a moving layer lands; null keeps its stored place. */
+export function drawLayerAt<T>(
+  r: Pick<SkiaRenderer, 'images'>,
+  node: SceneNode,
+  world: Mat3 | null,
+  draw: () => T
+): T {
+  // A layer drawn where it is stored needs nothing: the place another layer left is keyed by it.
+  if (!world) {
+    return draw()
+  }
+  const outer = r.images.drawnLayer
+  r.images.drawnLayer = { nodeId: node.id, world }
+  try {
+    return draw()
+  } finally {
+    r.images.drawnLayer = outer
+  }
+}
+
+/** Where `node` lands on the page as drawn, a presentation's or timeline's motion included. */
+export function drawnWorldMatrix(
+  r: Pick<SkiaRenderer, 'images'>,
+  node: SceneNode,
+  graph: SceneGraph
+): Mat3 {
+  const drawn = r.images.drawnLayer
+  return drawn?.nodeId === node.id ? drawn.world : getWorldMatrix(node, graph)
+}
+
 /** Figma keeps an export's image sharp where its pixels land on whole output pixels, even at 1:1. */
 function landsOnOutputPixels(
   r: SkiaRenderer,
@@ -35,7 +65,7 @@ function landsOnOutputPixels(
   }
   const [xx, xy, tx, yx, yy, ty] = Matrix.multiply(
     output.outputFromWorld,
-    getWorldMatrix(node, graph),
+    drawnWorldMatrix(r, node, graph),
     localMatrix
   )
   const upright = isWholeScale(xx) && isWholeScale(yy) && isZero(xy) && isZero(yx)
@@ -130,7 +160,7 @@ function magnifiedOnDevice(
   if (r.images.laidOutByShader || !drawsOriginalPixels) {
     return false
   }
-  const step = smallestSingularValue(Matrix.multiply(getWorldMatrix(node, graph), localMatrix))
+  const step = smallestSingularValue(Matrix.multiply(drawnWorldMatrix(r, node, graph), localMatrix))
   if (step <= 0) {
     return false
   }

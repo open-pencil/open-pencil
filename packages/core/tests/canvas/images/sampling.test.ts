@@ -75,6 +75,31 @@ const SHADOW = {
 }
 
 describe('image sampling on the canvas', () => {
+  // A 32 px image on a 64 px layer is enlarged twice, until a playing timeline draws the layer at
+  // an eighth of its size, about its centre: then it samples as the same image on an 8 px layer.
+  test('samples an image where a playing timeline scaling its layer draws it', () => {
+    const image = noiseImage(32, 32)
+    const drawn = (layer: Partial<SceneNode>, scale?: number) => {
+      const { graph, node } = graphWithImage(image, layer)
+      const renderer = makeRenderer()
+      const transform = { x: 0, y: 0, rotation: 0, scaleX: scale ?? 1, scaleY: scale ?? 1 }
+      return drawnPixels(64, 64, (canvas) =>
+        renderer.renderSceneToCanvas(canvas, graph, graph.getPages()[0].id, {
+          playing: true,
+          motion: scale ? new Map([[node.id, { fields: {}, transform }]]) : undefined
+        })
+      )
+    }
+    const scaled = drawn({ width: 64, height: 64 }, 1 / 8)
+    const resized = drawn({ x: 28, y: 28, width: 8, height: 8 })
+    let largest = 0
+    for (const [index, value] of scaled.entries()) {
+      largest = Math.max(largest, Math.abs(value - resized[index]))
+    }
+
+    expect(largest).toBeLessThanOrEqual(2)
+  })
+
   test('a tile picture records again when its image turns from shrunk to enlarged', () => {
     const image = noiseImage(32, 24)
     const { graph, node } = graphWithImage(image, { width: 32, height: 24, effects: [SHADOW] })
