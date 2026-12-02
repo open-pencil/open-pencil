@@ -8,7 +8,7 @@ import { fillGeometryMatchesRegions, hasRegionFills } from '@open-pencil/scene-g
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import { hasImageAdjustments, makeAdjustedImageShader } from '#core/canvas/images/adjustments'
 import { withAdjustedImageForExport } from '#core/canvas/images/exporting'
-import { sampledOncePerOutputPixel } from '#core/canvas/images/output-grid'
+import { magnifiedImageShader } from '#core/canvas/images/magnified'
 import { previewEdge } from '#core/canvas/images/previews'
 import { imageSampling, makeImageShader } from '#core/canvas/images/sampling'
 import { applyMeshFill, drawnMeshOf } from '#core/canvas/mesh/fill'
@@ -286,28 +286,22 @@ function placedImageShader(
   const drawsOriginalPixels =
     !preview || (imgW >= preview.originalWidth && imgH >= preview.originalHeight)
   const sampling = imageSampling(r, node, graph, localMatrix, drawsOriginalPixels)
-  const image = makeImageShader(
-    r,
-    img,
-    fill.imageScaleMode ?? 'FILL',
-    localMatrix,
-    sampling !== 'smooth'
-  )
-  if (sampling !== 'nearest-at-output-pixel-centres') {
+  const image = makeImageShader(r, img, fill.imageScaleMode ?? 'FILL', localMatrix, sampling)
+  if (sampling !== 'magnified') {
     return image
   }
-  let gridded: Shader | null
+  let magnified: Shader | null
   try {
-    gridded = sampledOncePerOutputPixel(r, node, graph, image)
+    magnified = magnifiedImageShader(r, node, graph, localMatrix, image)
   } catch (error) {
     image.delete()
     throw error
   }
-  if (!gridded) {
+  if (!magnified) {
     return image
   }
   image.delete()
-  return gridded
+  return magnified
 }
 
 function setImageShader(

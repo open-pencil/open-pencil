@@ -4,7 +4,7 @@ import {
   encodeImage,
   imageFill,
   noiseImage,
-  pixelsNotNearestAtCentres,
+  largestCoverageError,
   rgbaInfo,
   shareOfImageColours,
   stripesImage,
@@ -76,14 +76,39 @@ describe('raster export of an image scaled up', () => {
     ['noise', 40, noiseImage(16, 16)],
     ['noise', 48, noiseImage(16, 16)],
     ['stripes', 24, stripesImage(16)]
-  ])(
-    'takes each output pixel from the %s pixel nearest its centre, on a %p px layer',
-    (_, size, image) => {
-      const output = exportLayer(image, { width: size, height: size })
+  ])('averages the %s pixels each output pixel covers, on a %p px layer', (_, size, image) => {
+    const output = exportLayer(image, { width: size, height: size })
 
-      expect(pixelsNotNearestAtCentres(output.pixels, image, size, size)).toBe(0)
+    expect(largestCoverageError(output.pixels, image, size, size)).toBeLessThanOrEqual(1)
+  })
+
+  // Figma's own export of a 4 × 1 red, blue, red, blue image (live-measured): sharp at whole
+  // scales, and where two image pixels meet inside an output pixel, their shares of it.
+  test.each([
+    [5, ['255,0,0', '64,0,191', '128,0,128', '191,0,64', '0,0,255']],
+    [6, ['255,0,0', '128,0,128', '0,0,255', '255,0,0', '128,0,128', '0,0,255']],
+    [7, ['255,0,0', '191,0,64', '0,0,255', '128,0,128', '255,0,0', '64,0,191', '0,0,255']],
+    [12, ['255,0,0', '255,0,0', '255,0,0', '0,0,255', '0,0,255', '0,0,255']]
+  ])('matches Figma on a %p px layer', (width, figma) => {
+    const red = [255, 0, 0, 255]
+    const blue = [0, 0, 255, 255]
+    const image: TestImage = {
+      width: 4,
+      height: 1,
+      pixels: new Uint8Array([...red, ...blue, ...red, ...blue])
     }
-  )
+    const output = exportLayer(image, { width, height: width / 4 })
+    const row = Array.from({ length: figma.length }, (_, x) =>
+      Array.from(output.pixels.subarray(x * 4, x * 4 + 3))
+    )
+
+    for (const [x, colour] of figma.entries()) {
+      const expected = colour.split(',').map(Number)
+      for (const [channel, value] of expected.entries()) {
+        expect(Math.abs(row[x][channel] - value)).toBeLessThanOrEqual(1)
+      }
+    }
+  })
 
   test('keeps it sharp through image adjustments', () => {
     const image = twoColourImage(16)
@@ -96,20 +121,20 @@ describe('raster export of an image scaled up', () => {
     expect(colours.size).toBe(2)
   })
 
-  test('takes each output pixel from one adjusted image pixel at 1.5x', () => {
+  test('averages the adjusted image pixels each output pixel covers at 1.5x', () => {
     const image = noiseImage(16, 16)
     const filters = { filters: { exposure: 0.4, contrast: 0.2 } }
-    const colours = (output: Exported) => {
-      const found = new Set<string>()
-      for (let offset = 0; offset < output.pixels.length; offset += 4) {
-        found.add(output.pixels.subarray(offset, offset + 4).join(','))
-      }
-      return found
-    }
-    const atOwnSize = colours(exportLayer(image, { width: 16, height: 16 }, filters))
-    const enlarged = colours(exportLayer(image, { width: 24, height: 24 }, filters))
+    const adjusted = exportLayer(image, { width: 16, height: 16 }, filters)
+    const enlarged = exportLayer(image, { width: 24, height: 24 }, filters)
 
-    expect([...enlarged].filter((colour) => !atOwnSize.has(colour))).toEqual([])
+    expect(
+      largestCoverageError(
+        enlarged.pixels,
+        { ...adjusted, pixels: Uint8Array.from(adjusted.pixels) },
+        24,
+        24
+      )
+    ).toBeLessThanOrEqual(1)
   })
 
   test('copies each pixel into a block when the export doubles an image at its own size', () => {
@@ -126,11 +151,19 @@ describe('raster export of an image scaled up', () => {
     expect(output.pixels).toEqual(doubled)
   })
 
-  test('keeps a turned image sharp', () => {
-    const image = noiseImage(16, 16)
-    const output = exportLayer(image, { width: 64, height: 64, rotation: 30 })
+  // Figma's export of a 4 × 4 red and blue checker on a 32 px layer turned 30° keeps 80% of its
+  // opaque pixels in the image's colours, blending only where image pixels meet (live-measured).
+  test('keeps a turned image sharp but where its pixels meet, as Figma does', () => {
+    const red = [255, 0, 0, 255]
+    const blue = [0, 0, 255, 255]
+    const pixels = new Uint8Array(4 * 4 * 4)
+    for (let index = 0; index < 16; index++) {
+      pixels.set((index + Math.floor(index / 4)) % 2 ? blue : red, index * 4)
+    }
+    const image: TestImage = { width: 4, height: 4, pixels }
+    const output = exportLayer(image, { width: 32, height: 32, rotation: 30 })
 
-    expect(shareOfImageColours(output.pixels, image)).toBe(1)
+    expect(shareOfImageColours(output.pixels, image)).toBeCloseTo(0.8, 1)
   })
 })
 

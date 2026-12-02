@@ -84,7 +84,10 @@ export function renderToPixels(
 
 function supersampledOutput(canvas: Canvas, renderScale: number): SupersampledOutput {
   const outputFromRender = Matrix.scaled(1 / renderScale, 1 / renderScale)
-  return { outputFromWorld: Matrix.multiply(outputFromRender, canvas.getTotalMatrix()) }
+  return {
+    outputFromWorld: Matrix.multiply(outputFromRender, canvas.getTotalMatrix()),
+    renderScale
+  }
 }
 
 /**

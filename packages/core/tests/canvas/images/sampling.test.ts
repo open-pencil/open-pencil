@@ -99,7 +99,9 @@ describe('image sampling on the canvas', () => {
 
     const enlarged = atDetail(4)
     expect(shownFourTimes(enlarged)).toBeGreaterThan(0.9)
-    expect(atDetail(3)).toBe(enlarged)
+    expect(atDetail(4)).toBe(enlarged)
+    // Two image pixels blend in a device pixel by shares that change with the scale.
+    expect(atDetail(3)).not.toBe(enlarged)
 
     const shrunk = atDetail(0.5)
     expect(shrunk).not.toBe(enlarged)
@@ -257,7 +259,7 @@ describe('image sampling in a supersampled export', () => {
     const { graph, node } = graphWithImage(noiseImage(16, 16), layer)
     const renderer = makeRenderer()
     const outputFromWorld = Matrix.scaled(exportScale, exportScale)
-    renderer.images.supersampledOutput = supersampled ? { outputFromWorld } : null
+    renderer.images.supersampledOutput = supersampled ? { outputFromWorld, renderScale: 2 } : null
     renderer.images.detailScale = exportScale
     const localMatrix = imageFillMatrix(node.fills[0], node, 16, 16)
     return imageSampling(renderer, node, graph, localMatrix, true)
@@ -282,14 +284,14 @@ describe('image sampling in a supersampled export', () => {
     ['doubled at half a pixel', { x: 0.5, width: 32, height: 32 }, 1],
     ['at its own size exported at 1.5x', { width: 16, height: 16 }, 1.5]
   ])('moves samples of an image %s to output pixel centres', (_, layer, scale) => {
-    expect(exportSampling(layer, scale)).toBe('nearest-at-output-pixel-centres')
+    expect(exportSampling(layer, scale)).toBe('magnified')
   })
 
   test('smooths an image at its own size off the output pixel grid', () => {
     expect(exportSampling({ x: 0.5, width: 16, height: 16 }, 1)).toBe('smooth')
   })
 
-  test('samples an enlarged image nearest when the export is not supersampled', () => {
-    expect(exportSampling({ width: 24, height: 24 }, 1, false)).toBe('nearest')
+  test('averages an enlarged image under each pixel when the export is not supersampled', () => {
+    expect(exportSampling({ width: 24, height: 24 }, 1, false)).toBe('magnified')
   })
 })

@@ -43,37 +43,48 @@ export function stripesImage(size: number): TestImage {
   return { width: size, height: size, pixels }
 }
 
-/** The source pixels whose square holds `centre`: two at an edge between them, where rounding picks. */
-function nearestSources(centre: number, count: number): number[] {
-  const source = Math.floor(centre)
-  const onEdge = Number.isInteger(centre) && source > 0
-  return onEdge ? [source - 1, Math.min(source, count - 1)] : [Math.min(source, count - 1)]
+/** How much of image pixel `source` the output pixel `output` covers, scaled by `scale`. */
+function overlap(output: number, source: number, scale: number): number {
+  return Math.max(0, Math.min(output + 1, (source + 1) * scale) - Math.max(output, source * scale))
 }
 
-export function pixelsNotNearestAtCentres(
+/**
+ * The largest difference, in any channel, between `output` and `image` drawn upright at
+ * `width` × `height` with each output pixel the average of the image pixels it covers, as
+ * Figma draws an image it enlarges.
+ */
+export function largestCoverageError(
   output: Uint8Array,
   image: TestImage,
   width: number,
   height: number
 ): number {
-  let wrong = 0
+  const scaleX = width / image.width
+  const scaleY = height / image.height
+  let largest = 0
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const at = (y * width + x) * 4
-      const columns = nearestSources(((x + 0.5) * image.width) / width, image.width)
-      const rows = nearestSources(((y + 0.5) * image.height) / height, image.height)
-      const matches = rows.some((row) =>
-        columns.some((column) => {
+      const expected = [0, 0, 0, 0]
+      for (let row = 0; row < image.height; row++) {
+        const rowShare = overlap(y, row, scaleY)
+        if (rowShare === 0) {
+          continue
+        }
+        for (let column = 0; column < image.width; column++) {
+          const share = rowShare * overlap(x, column, scaleX)
           const from = (row * image.width + column) * 4
-          return [0, 1, 2, 3].every(
-            (channel) => output[at + channel] === image.pixels[from + channel]
-          )
-        })
-      )
-      wrong += matches ? 0 : 1
+          for (let channel = 0; channel < 4; channel++) {
+            expected[channel] += share * image.pixels[from + channel]
+          }
+        }
+      }
+      const at = (y * width + x) * 4
+      for (let channel = 0; channel < 4; channel++) {
+        largest = Math.max(largest, Math.abs(output[at + channel] - expected[channel]))
+      }
     }
   }
-  return wrong
+  return largest
 }
 
 export function noiseImage(width: number, height: number): TestImage {

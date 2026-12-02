@@ -110,7 +110,16 @@ export function smallestSingularValue(matrix: number[]): number {
   return longest > 0 ? determinant / longest : 0
 }
 
-/** Figma samples nearest once every image pixel spans over a device pixel, as a GPU mag filter. */
+/** Device pixels per world unit of the drawing in progress: a supersampled export draws finer. */
+export function devicePixelsPerUnit(r: Pick<SkiaRenderer, 'images'>): number {
+  return r.images.detailScale * (r.images.supersampledOutput?.renderScale ?? 1)
+}
+
+/**
+ * Figma keeps an image's pixels sharp once each spans over a device pixel, as a GPU mag filter.
+ * How a device pixel blends two of them depends on the exact scale, so a picture that drew one
+ * is only reused at the scale it was recorded for.
+ */
 function magnifiedOnDevice(
   r: SkiaRenderer,
   node: SceneNode,
@@ -125,16 +134,22 @@ function magnifiedOnDevice(
   if (step <= 0) {
     return false
   }
+  const detail = r.images.detailScale
   const threshold = (1 + SCALE_TOLERANCE) / step
-  const magnified = r.images.detailScale >= threshold
+  const magnified = detail >= threshold
   noteSamplingDetail(
     r,
-    magnified ? { min: threshold, max: Number.POSITIVE_INFINITY } : { min: 0, max: threshold }
+    magnified ? { min: detail, max: detail * (1 + SCALE_TOLERANCE) } : { min: 0, max: threshold }
   )
   return magnified
 }
 
-export type ImageSampling = 'smooth' | 'nearest' | 'nearest-at-output-pixel-centres'
+/**
+ * How an image is sampled: `nearest` where its pixels land on whole output pixels, `magnified`
+ * where each spans over a device pixel elsewhere, which `magnifiedImageShader` averages under
+ * each device pixel, and `smooth` otherwise.
+ */
+export type ImageSampling = 'smooth' | 'nearest' | 'magnified'
 
 export function imageSampling(
   r: SkiaRenderer,
@@ -146,10 +161,9 @@ export function imageSampling(
   if (landsOnOutputPixels(r, node, graph, localMatrix)) {
     return 'nearest'
   }
-  if (!magnifiedOnDevice(r, node, graph, localMatrix, drawsOriginalPixels)) {
-    return 'smooth'
-  }
-  return r.images.supersampledOutput ? 'nearest-at-output-pixel-centres' : 'nearest'
+  return magnifiedOnDevice(r, node, graph, localMatrix, drawsOriginalPixels)
+    ? 'magnified'
+    : 'smooth'
 }
 
 function imageTileMode(r: SkiaRenderer, scaleMode: NonNullable<Fill['imageScaleMode']>) {
@@ -164,18 +178,14 @@ export function makeImageShader(
   img: Image,
   scaleMode: NonNullable<Fill['imageScaleMode']>,
   localMatrix: number[],
-  nearest: boolean
+  sampling: ImageSampling
 ): Shader {
   const { FilterMode, MipmapMode } = r.ck
   const tileMode = imageTileMode(r, scaleMode)
-  if (nearest) {
-    return img.makeShaderOptions(
-      tileMode,
-      tileMode,
-      FilterMode.Nearest,
-      MipmapMode.None,
-      localMatrix
-    )
+  if (sampling !== 'smooth') {
+    // A magnified image blends two neighbouring pixels at the share `magnifiedImageShader` picks.
+    const filter = sampling === 'nearest' ? FilterMode.Nearest : FilterMode.Linear
+    return img.makeShaderOptions(tileMode, tileMode, filter, MipmapMode.None, localMatrix)
   }
   if (scaleMode === 'TILE') {
     return img.makeShaderCubic(tileMode, tileMode, 1 / 3, 1 / 3, localMatrix)

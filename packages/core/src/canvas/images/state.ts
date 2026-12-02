@@ -12,6 +12,8 @@ import { EVERY_DETAIL, type SamplingDetailRange } from './sampling'
 /** A raster export drawn finer than its pixels, and where world space lands on those pixels. */
 export interface SupersampledOutput {
   readonly outputFromWorld: Mat3
+  /** Pixels drawn per output pixel, which the export averages down. */
+  readonly renderScale: number
 }
 
 export interface ExportTarget {
