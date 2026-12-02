@@ -144,4 +144,45 @@ describe('parsePenFile — uses of components that are not frames', () => {
       expect(round).toMatchObject({ type: 'ELLIPSE', parentId: `${id}/swapped` })
     }
   })
+
+  test('names layers put in by overrides nested in an inherited swap under each use', () => {
+    const frame: PenNode = {
+      id: 'frame',
+      type: 'frame',
+      reusable: true,
+      children: [{ id: 'slot', type: 'ref', ref: 'tab' }]
+    }
+    const graph = parseDocument([
+      tab,
+      frame,
+      group,
+      {
+        id: 'middle',
+        type: 'ref',
+        ref: 'group',
+        reusable: true,
+        descendants: {
+          inner: {
+            id: 'swapped',
+            type: 'ref',
+            ref: 'frame',
+            descendants: {
+              slot: {
+                type: 'ref',
+                ref: 'tab',
+                descendants: { label: { id: 'round', type: 'ellipse', width: 5, height: 5 } }
+              }
+            }
+          }
+        }
+      },
+      { id: 'one', type: 'ref', ref: 'middle' },
+      { id: 'two', type: 'ref', ref: 'middle', x: 200 }
+    ])
+    for (const id of ['one', 'two']) {
+      const [slot] = graph.getChildren(`${id}/swapped`)
+      const [round] = slot ? graph.getChildren(slot.id) : []
+      expect(round).toMatchObject({ type: 'ELLIPSE', parentId: slot?.id })
+    }
+  })
 })

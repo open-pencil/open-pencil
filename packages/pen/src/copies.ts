@@ -50,7 +50,8 @@ function newLayer(layer: PenNode, useId: string): PenNode {
 
 /**
  * Overrides a copy passes on to the instance it is, with the layers they put in named under the
- * use's ID, so two uses never put in layers with one ID.
+ * use's ID at every depth, their own overrides included, so two uses never put in layers with
+ * one ID.
  */
 function scopedOverrides(overrides: Overrides | undefined, useId: string): Overrides | undefined {
   return (
@@ -58,6 +59,7 @@ function scopedOverrides(overrides: Overrides | undefined, useId: string): Overr
     mapValues(overrides, (override) => ({
       ...override,
       id: override.type && override.id ? `${useId}/${override.id}` : override.id,
+      descendants: scopedOverrides(override.descendants, useId),
       children: override.children?.map((child) => newLayer(child, useId))
     }))
   )
