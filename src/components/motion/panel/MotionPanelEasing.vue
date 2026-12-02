@@ -9,6 +9,7 @@ import {
   setMotion,
   type MotionPatch
 } from '@open-pencil/vue/controls/motion'
+import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import MotionFields from '@/components/inputs/MotionFields.vue'
@@ -37,7 +38,8 @@ const motion = computed(() => ({
   easing: keyframe.easing,
   ...(keyframe.easingVariableId && { easingVariableId: keyframe.easingVariableId })
 }))
-const control = computed(() => motionControl(store.graph, motion.value))
+// Read again as the document changes: an Easing variable's value and the variables listed.
+const control = useSceneComputed(() => motionControl(store.graph, motion.value))
 
 function write(next: { easing: Easing; easingVariableId?: string }) {
   const node = store.graph.getNode(nodeId)

@@ -5,6 +5,7 @@ import type { Easing } from '@open-pencil/scene-graph'
 import { presetEasing, presetSpan, type MotionPreset } from '@open-pencil/scene-graph/motion'
 import { motionControl } from '@open-pencil/vue/controls/motion'
 import { useMessages } from '@open-pencil/vue/i18n'
+import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import MotionFields from '@/components/inputs/MotionFields.vue'
@@ -32,7 +33,8 @@ const styles = motionPanelStyles()
 
 /** Milliseconds to the hundredth, as the duration field reads them. */
 const toMs = (seconds: number) => Number((seconds * 1000).toFixed(2))
-const control = computed(() => {
+// Read again as the document changes: the Easing variables listed.
+const control = useSceneComputed(() => {
   const span = presetSpan(preset)
   return motionControl(store.graph, {
     duration: span.end - span.start,

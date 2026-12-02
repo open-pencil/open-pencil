@@ -9,6 +9,14 @@ const LABEL_ROOM = 90
 const MIN_PIXELS_PER_SECOND = 20
 const MAX_PIXELS_PER_SECOND = 4000
 
+/** The ruler's step at a zoom: past the longest listed step, whole multiples of it. */
+function rulerStep(pixelsPerSecond: number): number {
+  const listed = RULER_STEPS.find((step) => step * pixelsPerSecond >= LABEL_ROOM)
+  if (listed) return listed
+  const longest = RULER_STEPS[RULER_STEPS.length - 1]
+  return longest * Math.ceil(LABEL_ROOM / (longest * pixelsPerSecond))
+}
+
 export interface TimelineTick {
   /** Seconds from the start of the timeline. */
   at: number
@@ -46,7 +54,7 @@ export function useTimelineScale(options: {
   const secondsAt = (px: number) => start.value + (px - inset.value) / pixelsPerSecond.value
 
   const ticks = computed<TimelineTick[]>(() => {
-    const step = RULER_STEPS.find((s) => s * pixelsPerSecond.value >= LABEL_ROOM) ?? 60
+    const step = rulerStep(pixelsPerSecond.value)
     const list: TimelineTick[] = []
     for (let index = 0; index * step <= duration.value + 1e-6; index++) {
       const at = index * step

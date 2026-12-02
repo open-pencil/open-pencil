@@ -6,6 +6,7 @@ import {
   TIMELINE_FPS,
   trimPreset,
   type MotionOutlineLayer,
+  type MotionPreset,
   type MotionOutlinePreset
 } from '@open-pencil/scene-graph/motion'
 
@@ -28,24 +29,30 @@ type PresetGrip = 'move' | 'start' | 'end'
 
 function dragPreset(event: PointerEvent, grip: PresetGrip) {
   const { preset: original, index, start, end } = preset
-  // Within the timeline: playback stops at its end, so no preset is moved or trimmed past it.
+  // Within the timeline: playback stops at its end, so no preset is moved or trimmed past it,
+  // and one frame long at least, unless the timeline itself is shorter.
   const limit = duration.value
+  const shortest = Math.min(1 / TIMELINE_FPS, limit)
   const changed = (delta: number, snap: (seconds: number) => number) => {
     if (grip === 'move') return movePreset(original, snap(start + delta), limit)
-    if (grip === 'start')
-      return trimPreset(original, snap(start + delta), end, 1 / TIMELINE_FPS, limit)
-    return trimPreset(original, start, snap(end + delta), 1 / TIMELINE_FPS, limit)
+    if (grip === 'start') return trimPreset(original, snap(start + delta), end, shortest, limit)
+    return trimPreset(original, start, snap(end + delta), shortest, limit)
   }
+  // The preset as the drag last wrote it, found again by itself in the layer's current list, so a
+  // preset added or removed meanwhile is not the one changed; once it is gone, the drag stops.
+  let current: MotionPreset | undefined = layer.node.motionPresets[index]
   const text = labels.messages.value
   drag.start(event, {
     label: grip === 'move' ? text.movePreset : text.trimPreset,
     nodeId: layer.node.id,
-    // The layer's presets as they stand at each move, so another one changed meanwhile is kept.
-    apply: (delta, snap) => ({
-      motionPresets: (store.graph.getNode(layer.node.id)?.motionPresets ?? []).map((each, at) =>
-        at === index ? changed(delta, snap) : each
-      )
-    }),
+    apply: (delta, snap) => {
+      const presets = store.graph.getNode(layer.node.id)?.motionPresets ?? []
+      const at = current ? presets.indexOf(current) : -1
+      if (at < 0) return {}
+      const next = changed(delta, snap)
+      current = next
+      return { motionPresets: presets.toSpliced(at, 1, next) }
+    },
     click: () => pick({ kind: 'preset', nodeId: layer.node.id, index })
   })
 }
