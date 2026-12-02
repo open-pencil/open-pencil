@@ -4,10 +4,10 @@ import { booleanScenesDriver } from '#tests/helpers/canvas/boolean/driver'
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const scenes = booleanScenesDriver(() => editor.page)
 
-async function expectCanvas(name: string) {
+async function expectCanvas(name: string, options?: { threshold: number }) {
   editor.canvas.assertNoErrors()
   const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot(`${name}.png`)
+  expect(buffer).toMatchSnapshot(`${name}.png`, options)
 }
 
 test('boolean operations', async () => {
@@ -82,5 +82,6 @@ test('boolean operation strokes keep their alignment and corner radius', async (
 test('boolean operation fills blend as the same fills on an ellipse', async () => {
   await scenes.showFillBlends()
   await editor.canvas.waitForRender()
-  await expectCanvas('boolean-fill-blends')
+  // A blend over a half-opacity grey ramp shifts the red less than the default threshold sees.
+  await expectCanvas('boolean-fill-blends', { threshold: 0.1 })
 })
