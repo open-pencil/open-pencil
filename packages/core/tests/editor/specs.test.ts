@@ -131,3 +131,69 @@ describe("a spec's instance block is an instance as anywhere else", () => {
     expect(editor.graph.getChildren(button.id)[0].fills[0]).toMatchObject({ color: red })
   })
 })
+
+describe('a node block in the editor', () => {
+  /** Waits out the pause a node block takes before copying a changed layer again. */
+  const settled = () =>
+    new Promise((resolve) => {
+      setTimeout(resolve, 300)
+    })
+
+  test('copies the layer it names again as that layer changes, outside undo', async () => {
+    const editor = createEditor()
+    editors.push(editor)
+    const page = editor.graph.getPages()[0].id
+    const card = editor.graph.createNode('FRAME', page, {
+      name: 'Card',
+      x: 900,
+      width: 200,
+      height: 100
+    })
+    const fill = editor.graph.createNode('RECTANGLE', card.id, {
+      name: 'Fill',
+      width: 200,
+      height: 40
+    })
+    const spec = await editor.placeSpecMarkdown(
+      page,
+      { x: 0, y: 0 },
+      `::node{id="${card.id}"}\n::\n`
+    )
+    const embed = () => editor.graph.getChildren(spec.id)[0]
+    const copied = () => editor.graph.getChildren(editor.graph.getChildren(embed().id)[0].id)
+
+    editor.graph.updateNode(fill.id, { name: 'Banner' })
+    editor.graph.createNode('ELLIPSE', card.id, { name: 'Dot', width: 10, height: 10 })
+    await settled()
+    expect(copied().map((layer) => layer.name)).toEqual(['Banner', 'Dot'])
+
+    // Moving the card on its page leaves its copy as it was.
+    const copy = editor.graph.getChildren(embed().id)[0].id
+    editor.graph.updateNode(card.id, { x: 1200 })
+    await settled()
+    expect(editor.graph.getChildren(embed().id)[0].id).toBe(copy)
+  })
+
+  test('shows its Markdown once the layer it copies is deleted', async () => {
+    const editor = createEditor()
+    editors.push(editor)
+    const page = editor.graph.getPages()[0].id
+    const card = editor.graph.createNode('FRAME', page, {
+      name: 'Card',
+      x: 900,
+      width: 200,
+      height: 100
+    })
+    const spec = await editor.placeSpecMarkdown(
+      page,
+      { x: 0, y: 0 },
+      `::node{id="${card.id}"}\n::\n`
+    )
+    editor.graph.deleteNode(card.id)
+    await settled()
+    const [embed] = editor.graph.getChildren(spec.id)
+    const [shown] = editor.graph.getChildren(embed.id)
+    expect(shown.type).toBe('TEXT')
+    expect(shown.text).toContain('::node')
+  })
+})

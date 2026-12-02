@@ -13,7 +13,12 @@ import { computed, useTemplateRef, watch } from 'vue'
 
 import type { ViewportTransform } from '@open-pencil/core/geometry'
 import { useCanvasVirtualReference } from '@open-pencil/vue/canvas/overlays'
-import { specInsertOptions, type SpecInsertOption } from '@open-pencil/vue/canvas/text-edit'
+import {
+  SPEC_INSERT_SECTIONS,
+  specInsertOptions,
+  type SpecInsertOption,
+  type SpecInsertSection
+} from '@open-pencil/vue/canvas/text-edit'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { useEditorStore } from '@/app/editor/active-store'
@@ -53,11 +58,15 @@ const options = computed(() =>
 const highlighted = computed(() =>
   Math.min(store.state.specInsertMenu?.highlighted ?? 0, options.value.length - 1)
 )
+const sectionLabels = computed<Record<SpecInsertSection, string>>(() => ({
+  blocks: panels.value.specBlocks,
+  components: panels.value.specComponents,
+  layers: panels.value.specLayers
+}))
 const sections = computed(() =>
-  (['blocks', 'components'] as const).flatMap((section) => {
+  SPEC_INSERT_SECTIONS.flatMap((section) => {
     const rows = options.value.filter((option) => option.section === section)
-    const label = section === 'blocks' ? panels.value.specBlocks : panels.value.specComponents
-    return rows.length > 0 ? [{ section, label, rows }] : []
+    return rows.length > 0 ? [{ section, label: sectionLabels.value[section], rows }] : []
   })
 )
 

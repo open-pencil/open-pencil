@@ -7,6 +7,7 @@ import {
   readSpecMarkdown,
   specBlockOf,
   specBlockType,
+  specEmbeds,
   type SpecBlockType
 } from '@open-pencil/core/specs'
 import type { SceneGraph } from '@open-pencil/scene-graph'
@@ -18,7 +19,10 @@ import { useEditorStore } from '@/app/editor/active-store'
 import LinkField from '@/components/links/LinkField.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import { AppDialogCancel, AppFormDialog } from '@/components/ui/dialog'
+import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
+import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import specControlsTheme from '@/theme/spec-controls'
 
@@ -29,6 +33,13 @@ import SpecControls from './SpecControls.vue'
 const { nodeId } = defineProps<{ nodeId: string }>()
 
 const store = useEditorStore()
+
+/** The layers the spec shows copies of, which the panel goes to, as an instance's main component. */
+const embeds = computed(() => {
+  void store.state.sceneVersion
+  const spec = store.graph.getNode(nodeId)
+  return spec ? specEmbeds(store.graph, spec) : []
+})
 const panels = useMessages('panels')
 const common = useMessages('common')
 /** A spec's Markdown now: each block's as written, or as Comark writes it from typed text. */
@@ -127,6 +138,23 @@ const blockType = computedAsync<SpecBlockType | null>(async () => {
         />
         <LinkField :node-id="formatting.textId" />
       </template>
+      <PanelFieldGroup v-if="embeds.length > 0" :label="panels.specShows">
+        <PanelItemRow v-for="embed in embeds" :key="embed.frameId" data-property="spec-embed">
+          <span class="truncate text-xs" :class="{ 'text-muted': !embed.name }">
+            {{ embed.name ?? panels.specLayerGone }}
+          </span>
+          <template #rail>
+            <IconButton
+              :label="panels.specGoToLayer"
+              :disabled="!embed.name"
+              data-property="spec-go-to-layer"
+              @click="store.focusLayer(embed.targetId)"
+            >
+              <icon-lucide-crosshair class="size-3.5" />
+            </IconButton>
+          </template>
+        </PanelItemRow>
+      </PanelFieldGroup>
     </div>
     <AppFormDialog
       v-model:open="editing"

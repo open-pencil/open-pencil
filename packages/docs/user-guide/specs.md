@@ -64,6 +64,17 @@ An instance block shows a real instance of a component in the document:
 
 The instance is an instance like any other on the canvas: double-click into it to select its layers, change its variant and properties in the Design panel, or edit its text. The block's Markdown follows, with anything the instance overrides written in its props. A change its props cannot describe, such as swapping an instance nested inside it that no instance swap property exposes, or a value bound to a variable, shows on the canvas but leaves the block's Markdown as it was; expose such a layer as a component property to keep it in the Markdown.
 
+## Show a Layer
+
+A node block shows a copy of any frame or layer in the document, kept in step with it: change the layer and the copy follows a moment later.
+
+```md
+::node{#123:45}
+::
+```
+
+The fastest way to add one is the `/` menu: its **Layers** section lists the page's frames, and `/card` finds a frame named Card. In Markdown, the block names the layer by its ID, written `{#123:45}` or `{id="123:45"}`. A layer wider than the spec shrinks to fit, and a component or spec in it is copied as plain layers. A copy is drawn from its layer, so edit the layer, not the copy: select the spec, and its Spec section in the Design panel lists the layers it shows, each with **Go to layer**. A block naming a layer the document lacks, or one that holds the spec, shows its Markdown instead.
+
 ## Share a Spec
 
 - **Copy Markdown** copies the spec's Markdown.

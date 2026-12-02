@@ -14,6 +14,9 @@ import { emptyTaskList } from './text'
 /** The component name an `::instance` block is written with. */
 export const SPEC_INSTANCE_COMPONENT = 'instance'
 
+/** The component a node block is written as: `::node{id="…"}`, a copy of the layer it names. */
+export const SPEC_NODE_COMPONENT = 'node'
+
 /** A block of a spec's Markdown: its kind, the lines it was written on, and Comark's tree of it. */
 export interface ParsedSpecBlock extends SpecBlock {
   node: ElementNode | null
@@ -40,7 +43,8 @@ const BLOCK_KINDS: Readonly<Record<string, SpecBlockKind>> = {
   blockquote: 'quote',
   pre: 'code',
   hr: 'rule',
-  [SPEC_INSTANCE_COMPONENT]: 'instance'
+  [SPEC_INSTANCE_COMPONENT]: 'instance',
+  [SPEC_NODE_COMPONENT]: 'node'
 }
 
 export function specBlockKind(node: ElementNode | null): SpecBlockKind {

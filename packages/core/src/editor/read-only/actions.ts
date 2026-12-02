@@ -118,6 +118,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'clearPageViewports',
   'commitPageSwitch',
   'focusComponent',
+  'focusLayer',
   'goToMainComponent',
   'pan',
   'preparePage',

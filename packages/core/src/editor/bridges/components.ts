@@ -29,6 +29,7 @@ export function createComponentBridge(
     detachInstance: () => components.detachInstance(selection.getSelectedNode()),
     focusComponent: (componentId: string) =>
       components.focusComponent(componentId, pages.switchPage),
+    focusLayer: (layerId: string) => components.focusLayer(layerId, pages.switchPage),
     goToMainComponent: () =>
       components.goToMainComponent(selection.getSelectedNode(), pages.switchPage),
     getComponentSetPropertyDefs: components.getComponentSetPropertyDefs,

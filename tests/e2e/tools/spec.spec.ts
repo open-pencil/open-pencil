@@ -338,6 +338,38 @@ test('Enter in a to-do list starts another to-do', async () => {
     .toBe('# Tasks\n\n- [ ] Pay\n- [ ] Ship\n')
 })
 
+test('a node block shows a copy of the layer it names, which the Spec section goes to', async () => {
+  const card = await spec.addFrame('Card', 200, 80)
+  await spec.add(`::node{id="${card}"}\n::\n`, 0, 0)
+  const placed = await lastSpec()
+  expect(placed.blocks.map((block) => block.kind)).toEqual(['node'])
+  const at = await spec.blockPoint(placed.id, 0, 60)
+  // A double-click on the copy stays in the spec rather than jumping to the card.
+  await doubleClick(at.x, at.y + 20)
+  await expect.poll(async () => (await spec.focus()).selected).toEqual([placed.id])
+  await expect(editor.page.locator('[data-property="spec-embed"]')).toHaveText(['Card'])
+  await editor.page.locator('[data-property="spec-go-to-layer"]').click()
+  await expect.poll(async () => (await spec.focus()).selected).toEqual([card])
+})
+
+test("/ offers the page's frames, inserting a node block that copies the one picked", async () => {
+  const card = await spec.addFrame('Card', 200, 80)
+  await spec.add('# Title\n\nFirst\n', 0, 0)
+  await typeAtEnd(1)
+  const keyboard = editor.page.keyboard
+  await keyboard.press('Enter')
+  await keyboard.type('/car')
+  const menu = editor.page.getByTestId('spec-insert-menu')
+  await expect(menu.getByRole('option', { name: 'Card' })).toHaveAttribute('data-highlighted')
+  await keyboard.press('Enter')
+  await keyboard.press('Escape')
+  await expect
+    .poll(async () => (await lastSpec()).blocks.map((block) => block.kind))
+    .toEqual(['heading', 'paragraph', 'node', 'paragraph'])
+  // Comark writes an `id` as its `#` shorthand, which reads back the same.
+  expect((await lastSpec()).markdown).toContain(`::node{#${card}}`)
+})
+
 test('a click on a to-do box ticks it, and its Markdown follows', async () => {
   await spec.add('# Tasks\n\n- [ ] Pay\n- [ ] Ship\n', 0, 0)
   const placed = await lastSpec()
