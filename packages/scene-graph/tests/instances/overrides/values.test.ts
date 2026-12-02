@@ -71,6 +71,43 @@ describe('override values', () => {
     expect(getInstanceOverride(instance.instanceOverrides, [rect.id], 'opacity')).toBe(0.5)
   })
 
+  test('a new copy draws its strokes with the line fields its owner records', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const icon = graph.createNode('COMPONENT', page, { name: 'Icon' })
+    graph.createNode('RECTANGLE', icon.id, { name: 'Glyph' })
+    const star = graph.createNode('COMPONENT', page, { name: 'Star' })
+    graph.createNode('RECTANGLE', star.id, {
+      name: 'Point',
+      strokes: [
+        {
+          type: 'SOLID',
+          color: { r: 0, g: 0, b: 1, a: 1 },
+          opacity: 1,
+          visible: true,
+          weight: 1,
+          align: 'INSIDE'
+        }
+      ]
+    })
+    const card = graph.createNode('COMPONENT', page, { name: 'Card' })
+    expectDefined(graph.createInstance(icon.id, card.id, { name: 'Icon' }), 'icon')
+    const instance = expectDefined(graph.createInstance(card.id, page), 'instance')
+    const nested = graph.getChildren(instance.id)[0]
+    graph.swapInstanceComponent(nested.id, star.id)
+    const pointId = graph.getChildren(nested.id)[0].id
+    graph.updateNode(pointId, { strokeWeight: 5 })
+    recordInstanceOverride(graph, pointId, ['strokeWeight'])
+    // The swapped instance is built again with its layers, which no sync visits afterwards.
+    graph.deleteNode(nested.id)
+
+    graph.syncInstances(card.id)
+
+    const point = expectDefined(graph.getNode(pointId), 'point')
+    expect(point.strokeWeight).toBe(5)
+    expect(point.strokes.map((stroke) => stroke.weight)).toEqual([5])
+  })
+
   test('size stays with layout and constraints, and a bound field with its variable', () => {
     const { graph, card, rect, copyId } = scaledCard()
     const copy = expectDefined(graph.getNode(copyId), 'copy')
@@ -128,5 +165,33 @@ describe('override values', () => {
     expect(getInstanceOverride(state, [], 'cornerRadius')).toBe(4)
     expect(getInstanceOverride(state, [label.id], 'text')).toBe('Custom')
     expect(getInstanceOverride(state, [label.id], 'fontSize')).toBe(24)
+  })
+
+  test('a flag on a field the layer leaves empty takes that empty value', () => {
+    const graph = new SceneGraph()
+    const page = graph.addPage('Page')
+    const card = graph.createNode('COMPONENT', page.id, { name: 'Card' })
+    const label = graph.createNode('TEXT', card.id, {
+      name: 'Label',
+      text: 'Title',
+      lineHeight: { value: 20, unit: 'PIXELS' }
+    })
+    const instance = graph.createNode('INSTANCE', page.id, { name: 'Card', componentId: card.id })
+    // Automatic line height is null.
+    const copy = graph.createNode('TEXT', instance.id, {
+      name: 'Label',
+      text: 'Title',
+      lineHeight: null,
+      componentId: label.id
+    })
+    instance.instanceOverrides = deserializeInstanceOverrideState({
+      self: [],
+      descendants: [[copy.id, [['lineHeight', { defined: true, value: true }]]]]
+    })
+
+    migrateInstanceLayers(graph)
+
+    const state = instance.instanceOverrides
+    expect(getInstanceOverride(state, [label.id], 'lineHeight')).toBeNull()
   })
 })
