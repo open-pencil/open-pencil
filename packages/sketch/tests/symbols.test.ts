@@ -2,13 +2,11 @@ import { describe, expect, test } from 'bun:test'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
-
 import {
   color,
   fill,
   font,
   frame,
-  readLayers,
   rectangle,
   sharedStyle,
   style,
@@ -17,7 +15,9 @@ import {
   symbolMaster,
   text,
   textStyle
-} from './helpers/archive'
+} from '@open-pencil/test-support/sketch/archive'
+
+import { readLayers } from './helpers/read'
 
 function named(graph: SceneGraph, root: SceneNode, name: string): SceneNode {
   const queue = graph.getChildren(root.id)

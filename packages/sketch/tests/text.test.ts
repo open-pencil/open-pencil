@@ -1,16 +1,21 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { SketchLayerOf } from '@open-pencil/sketch'
+import {
+  color,
+  fill,
+  font,
+  fontReference,
+  style,
+  swatch,
+  text
+} from '@open-pencil/test-support/sketch/archive'
 
-import { color, fill, font, readLayers, style, swatch, text } from './helpers/archive'
+import { readLayers } from './helpers/read'
 
 const references = [
-  {
-    _class: 'fontReference',
-    fontFamilyName: 'SF Pro',
-    postscriptNames: ['SFPro-SemiboldItalic', 'SFPro-Regular']
-  },
-  { _class: 'fontReference', fontFamilyName: 'Avenir Next', postscriptNames: ['AvenirNext-Bold'] }
+  fontReference('SF Pro', ['SFPro-SemiboldItalic', 'SFPro-Regular']),
+  fontReference('Avenir Next', ['AvenirNext-Bold'])
 ]
 
 function readText(
@@ -45,11 +50,8 @@ describe('fonts', () => {
   })
 
   test('reads no style from a PostScript name that does not start with its family’s name', () => {
-    const references = [
-      { _class: 'fontReference', fontFamilyName: 'Avenir', postscriptNames: ['AvenirNext-Bold'] }
-    ]
     const [node] = readLayers([text('A', font('AvenirNext-Bold', 12))], {
-      fontReferences: references
+      fontReferences: [fontReference('Avenir', ['AvenirNext-Bold'])]
     }).children
     expect(node).toMatchObject({ fontFamily: 'Avenir', fontWeight: 400, italic: false })
   })

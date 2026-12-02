@@ -8,8 +8,14 @@ import {
   readSketchArchive,
   SketchFileError
 } from '@open-pencil/sketch'
+import {
+  group,
+  rawSketchArchive,
+  rectangle,
+  sketchArchive
+} from '@open-pencil/test-support/sketch/archive'
 
-import { group, rawSketchArchive, readLayers, rectangle, sketchArchive } from './helpers/archive'
+import { readLayers } from './helpers/read'
 
 const TOO_LARGE = 'This .sketch file unpacks to more than 1 GB and cannot be opened.'
 

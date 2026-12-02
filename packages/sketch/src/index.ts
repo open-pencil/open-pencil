@@ -3,20 +3,21 @@ export {
   OLDEST_FORMAT,
   readSketchArchive,
   SketchFileError,
-  type SketchArchive,
-  type SketchFontReference,
-  type SketchSharedStyle,
-  type SketchSwatch
+  type SketchArchive
 } from './archive'
 export type {
   FileFormat,
   SketchLayer,
+  SketchFontReference,
   SketchLayerOf,
+  SketchMeta,
   SketchOverride,
   SketchOverrideValue,
   SketchPage,
   SketchShadow,
+  SketchSharedStyle,
   SketchStyle,
+  SketchSwatch,
   SketchTextAttributes,
   StyleCorners
 } from './model'

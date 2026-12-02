@@ -1,18 +1,16 @@
 import { strToU8, zipSync } from 'fflate'
 
-import {
-  parseSketchFile,
-  type FileFormat,
-  type SketchFontReference,
-  type SketchLayer,
-  type SketchLayerOf,
-  type SketchOverrideValue,
-  type SketchReadOptions,
-  type SketchShadow,
-  type SketchSharedStyle,
-  type SketchStyle,
-  type SketchSwatch,
-  type SketchTextAttributes
+import type {
+  FileFormat,
+  SketchFontReference,
+  SketchLayer,
+  SketchLayerOf,
+  SketchOverrideValue,
+  SketchShadow,
+  SketchSharedStyle,
+  SketchStyle,
+  SketchSwatch,
+  SketchTextAttributes
 } from '@open-pencil/sketch'
 
 /**
@@ -342,6 +340,20 @@ export const symbolInstance = (
   ...fields
 })
 
+/** A font the document's text names, which it does not embed unless `fields` give its data. */
+export const fontReference = (
+  fontFamilyName: string,
+  postscriptNames: string[],
+  fields: Partial<SketchFontReference> = {}
+): SketchFontReference => ({
+  _class: 'fontReference',
+  fontFamilyName,
+  fontFileName: `${postscriptNames[0]}.otf`,
+  options: 0,
+  postscriptNames,
+  ...fields
+})
+
 export const sharedStyle = (
   do_objectID: string,
   name: string,
@@ -410,15 +422,4 @@ export function rawSketchArchive(layers: unknown[], options: ArchiveOptions = {}
 /** A `.sketch` archive holding one page of `layers`. */
 export function sketchArchive(layers: SketchLayer[], options: ArchiveOptions = {}): Uint8Array {
   return rawSketchArchive(layers, options)
-}
-
-/** Reads one page of `layers` and returns the page's nodes from the top, in order. */
-export function readLayers(
-  layers: SketchLayer[],
-  options: ArchiveOptions = {},
-  read: SketchReadOptions = {}
-) {
-  const result = parseSketchFile(sketchArchive(layers, options), read)
-  const page = result.graph.getPages()[0]
-  return { ...result, page, children: result.graph.getChildren(page.id) }
 }

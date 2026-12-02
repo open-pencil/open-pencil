@@ -2,18 +2,18 @@ import { describe, expect, test } from 'bun:test'
 
 import { applyGradientTransform } from '@open-pencil/scene-graph/gradient'
 import { expectDefined } from '@open-pencil/test-support/assert'
-
 import {
   color,
   context,
   fill,
   frame,
   gradient,
-  readLayers,
   rectangle,
   shadow,
   style
-} from './helpers/archive'
+} from '@open-pencil/test-support/sketch/archive'
+
+import { readLayers } from './helpers/read'
 
 function paintOf(fields: Record<string, unknown>, box = frame(0, 0, 100, 100)) {
   const [node] = readLayers([

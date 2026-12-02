@@ -14,7 +14,7 @@ import {
   symbolMaster,
   text,
   textStyle
-} from './archive'
+} from '@open-pencil/test-support/sketch/archive'
 
 /**
  * The document `tests/fixtures/saved.sketch` was saved from: one of each thing the reader reads,

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
-
 import {
   artboard,
   bitmap,
@@ -10,14 +9,15 @@ import {
   frame,
   group,
   point,
-  readLayers,
   rectangle,
   shapeGroup,
   shapePath,
   sharedStyle,
   style,
   swatch
-} from './helpers/archive'
+} from '@open-pencil/test-support/sketch/archive'
+
+import { readLayers } from './helpers/read'
 
 const red = style({ fills: [fill()] })
 

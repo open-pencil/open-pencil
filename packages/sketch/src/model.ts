@@ -84,6 +84,23 @@ export type SketchTextAttributes = FileFormat.StringAttribute['attributes'] &
     'underlineStyle' | 'strikethroughStyle' | 'MSAttributedStringTextTransformAttribute'
   >
 
+/** `meta.json` from file format 121 on, whose version Sketch 2025 has taken past the published 146. */
+export type SketchMeta = Omit<FileFormat.Meta, 'version'> & { version: number }
+
+/**
+ * A font the document's text names. Sketch's published type requires `fontData`, which only a font
+ * the document embeds has, and types it as inline data where Sketch writes a reference to the file.
+ */
+export type SketchFontReference = Omit<FileFormat.FontRef, 'fontData'> & {
+  fontData?: Omit<FileFormat.FileRef, '_ref_class'> & { _ref_class: 'MSFontData' }
+}
+
+/** A shared layer or text style, by the ID layers name it with. */
+export type SketchSharedStyle = Omit<FileFormat.SharedStyle, 'value'> & { value: SketchStyle }
+
+/** A colour variable, by the ID colours name it with. */
+export type SketchSwatch = FileFormat.Swatch
+
 /** A layer as any supported format writes it. */
 export type SketchLayer = WithAdditions<FileFormat.AnyLayer>
 

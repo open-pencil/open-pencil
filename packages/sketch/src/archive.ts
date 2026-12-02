@@ -1,7 +1,16 @@
 import { unzipSync } from 'fflate'
 import * as v from 'valibot'
 
-import type { FileFormat, SketchLayerOf, SketchPage, SketchStyle } from './model'
+import type {
+  FileFormat,
+  SketchFontReference,
+  SketchLayerOf,
+  SketchMeta,
+  SketchPage,
+  SketchSharedStyle,
+  SketchStyle,
+  SketchSwatch
+} from './model'
 
 /** The oldest file format Sketch's published types describe; older files are refused. */
 export const OLDEST_FORMAT = 121
@@ -47,18 +56,26 @@ const masterSchema = sketchObject<SketchLayerOf<'symbolMaster'>>('symbolMaster',
   v.is(layerSchema, input)
 )
 
-const sharedStyleSchema = v.looseObject({
-  do_objectID: v.string(),
-  name: v.string(),
-  value: sketchObject<SketchStyle>('style')
-})
+/** What the reader names a shared object by: its ID and name. */
+const namedSchema = v.looseObject({ do_objectID: v.string(), name: v.string() })
 
-const swatchSchema = v.looseObject({
-  do_objectID: v.string(),
-  name: v.string(),
-  value: sketchObject<FileFormat.Color>('color')
-})
+const sharedStyleSchema = sketchObject<SketchSharedStyle>(
+  'sharedStyle',
+  (input) =>
+    v.is(namedSchema, input) &&
+    'value' in input &&
+    v.is(sketchObject<SketchStyle>('style'), input.value)
+)
 
+const swatchSchema = sketchObject<SketchSwatch>(
+  'swatch',
+  (input) =>
+    v.is(namedSchema, input) &&
+    'value' in input &&
+    v.is(sketchObject<FileFormat.Color>('color'), input.value)
+)
+
+/** What tells the reader whether it reads a file at all, in any format's `meta.json`. */
 const metaSchema = v.looseObject({
   version: v.number(),
   appVersion: v.optional(v.string())
@@ -66,11 +83,16 @@ const metaSchema = v.looseObject({
 
 const fileReferenceSchema = v.looseObject({ _ref: v.string() })
 
-const fontReferenceSchema = v.looseObject({
-  fontFamilyName: v.string(),
-  postscriptNames: v.optional(v.array(v.string()), []),
-  fontData: v.optional(fileReferenceSchema)
-})
+const fontReferenceSchema = sketchObject<SketchFontReference>('fontReference', (input) =>
+  v.is(
+    v.looseObject({
+      fontFamilyName: v.string(),
+      postscriptNames: v.array(v.string()),
+      fontData: v.optional(fileReferenceSchema)
+    }),
+    input
+  )
+)
 
 const containerSchema = <T extends v.GenericSchema>(item: T) =>
   v.optional(v.looseObject({ objects: v.array(item) }), { objects: [] })
@@ -95,17 +117,16 @@ const documentSchema = v.looseObject({
   foreignSwatches: v.optional(v.array(v.looseObject({ localSwatch: swatchSchema })), [])
 })
 
-/** A font the document's text names: its family, and its file when the document embeds it. */
-export type SketchFontReference = v.InferOutput<typeof fontReferenceSchema>
-
-/** A shared layer or text style, by the ID layers name it with. */
-export type SketchSharedStyle = v.InferOutput<typeof sharedStyleSchema>
-
-/** A colour variable, by the ID colours name it with. */
-export type SketchSwatch = v.InferOutput<typeof swatchSchema>
+/**
+ * `meta.json` read as Sketch's type once its version is one the published types describe or
+ * follow; older files are refused before anything else is read.
+ */
+function isCurrentMeta(meta: v.InferOutput<typeof metaSchema>): meta is typeof meta & SketchMeta {
+  return meta.version >= OLDEST_FORMAT
+}
 
 export interface SketchArchive {
-  meta: v.InferOutput<typeof metaSchema>
+  meta: SketchMeta
   /** Whether the document's colours are Display P3; others are sRGB, as unmanaged ones draw. */
   displayP3: boolean
   fonts: SketchFontReference[]
@@ -192,7 +213,7 @@ function unzip(bytes: Uint8Array): ReadonlyMap<string, Uint8Array> {
 export function readSketchArchive(bytes: Uint8Array): SketchArchive {
   const entries = unzip(bytes)
   const meta = readJSON(entries, 'meta.json', metaSchema)
-  if (meta.version < OLDEST_FORMAT) {
+  if (!isCurrentMeta(meta)) {
     const app = meta.appVersion ? `Sketch ${meta.appVersion}` : 'an old Sketch'
     throw new SketchFileError(
       `This .sketch file was saved by ${app} (file format ${meta.version}). Open it in a current Sketch and save it again.`

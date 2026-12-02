@@ -1,14 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '@open-pencil/test-support/assert'
-
 import {
   color,
   fill,
   font,
   frame,
   gradient,
-  readLayers,
   rectangle,
   shadow,
   sharedStyle,
@@ -16,7 +14,9 @@ import {
   swatch,
   text,
   textStyle
-} from './helpers/archive'
+} from '@open-pencil/test-support/sketch/archive'
+
+import { readLayers } from './helpers/read'
 
 const red = style({ fills: [fill({ color: color(1, 0, 0) })] })
 describe('shared styles', () => {

@@ -12,9 +12,8 @@ import type {
 import { parseFontStyle, type FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
 import { pixelLength } from '@open-pencil/scene-graph/text'
 
-import type { SketchFontReference } from './archive'
 import { lookup } from './enums'
-import type { FileFormat, SketchLayerOf, SketchTextAttributes } from './model'
+import type { FileFormat, SketchFontReference, SketchLayerOf, SketchTextAttributes } from './model'
 import { solidPaint } from './style'
 
 /** A face's family, and its weight and slant, by the PostScript name Sketch's text names it by. */

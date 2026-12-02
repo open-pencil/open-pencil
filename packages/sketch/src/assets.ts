@@ -4,8 +4,9 @@ import type { Effect, Fill, SceneGraph, SceneNode, SharedStyleType } from '@open
 import { createDefaultSourceMetadata } from '@open-pencil/scene-graph/node-defaults'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
-import type { SketchArchive, SketchSharedStyle } from './archive'
+import type { SketchArchive } from './archive'
 import type { SketchImages } from './images'
+import type { SketchSharedStyle } from './model'
 import { color, effects, fills } from './style'
 import { textStyleFields, type SketchFonts } from './text'
 
