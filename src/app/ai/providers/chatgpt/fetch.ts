@@ -187,6 +187,10 @@ export function createCodexFetch(options: CodexFetchOptions): FetchFunction {
   }
 
   return async (input, init = {}) => {
+    // Only the Responses API takes Codex's rewrite and headers; the images endpoints
+    // take their body as sent.
+    const url = new URL(input instanceof Request ? input.url : input.toString())
+    if (!url.pathname.endsWith('/responses')) return signed(input, init, false)
     const parsed = v.safeParse(
       v.pipe(v.string(), v.parseJson(), requestBodySchema),
       typeof init.body === 'string' ? init.body : ''

@@ -132,6 +132,50 @@ describe('Codex fetch', () => {
     expect(headers?.get('x-openai-internal-codex-responses-lite')).toBeNull()
   })
 
+  test('sends an image generation body untouched, without the Responses headers', async () => {
+    const answer = { data: [{ b64_json: 'aGk=' }] }
+    const server = backend(() => Response.json(answer))
+    const fetch = createCodexFetch({ credential: credential(), fetch: server.fetchImpl })
+    const body = JSON.stringify({
+      model: 'gpt-image-2',
+      prompt: 'A lighthouse',
+      background: 'auto',
+      quality: 'auto',
+      size: 'auto'
+    })
+
+    const response = await fetch('https://chatgpt.com/backend-api/codex/images/generations', {
+      method: 'POST',
+      body
+    })
+
+    expect(server.sent[0]?.body).toBe(body)
+    expect(server.sent[0]?.headers.get('authorization')).toBe('Bearer access-1')
+    expect(server.sent[0]?.headers.get('chatgpt-account-id')).toBe('acct-1')
+    expect(server.sent[0]?.headers.get('openai-beta')).toBeNull()
+    expect(server.sent[0]?.headers.get('accept')).toBeNull()
+    expect(await response.json()).toEqual(answer)
+  })
+
+  test('refreshes once and retries when the images backend rejects the token', async () => {
+    const server = backend((sent) =>
+      sent.headers.get('authorization') === 'Bearer access-1'
+        ? new Response('', { status: 401 })
+        : Response.json({ data: [] })
+    )
+    const fetch = createCodexFetch({ credential: credential(), fetch: server.fetchImpl })
+
+    const response = await fetch('https://chatgpt.com/backend-api/codex/images/generations', {
+      method: 'POST',
+      body: '{"prompt":"x"}'
+    })
+
+    expect(response.status).toBe(200)
+    expect(server.refreshes).toEqual(['refresh-1'])
+    expect(server.sent).toHaveLength(2)
+    expect(server.sent[1]?.body).toBe('{"prompt":"x"}')
+  })
+
   test('answers a non-streaming caller with the completed response', async () => {
     const server = backend(
       () =>
