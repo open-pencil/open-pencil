@@ -9,7 +9,6 @@ import {
   parseInstanceLayerId,
   parseOverridePathKey
 } from './layer-ids'
-import { layerOverrideValue } from './override-values'
 import {
   deleteInstanceOverride,
   getInstanceOverride,
@@ -19,6 +18,7 @@ import {
   type InstanceOverrideField,
   type OverridePath
 } from './overrides'
+import { layerOverrideValue } from './overrides/values'
 
 /** The instance that records a layer's overrides, and the layer's path in it. */
 export interface OverrideTarget {
