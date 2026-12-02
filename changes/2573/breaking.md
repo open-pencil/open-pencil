@@ -1,0 +1,1 @@
+- `@open-pencil/scene-graph/geometry` no longer exports the blur helpers `blurSigma`, `blurReach`, `kernelReach`, `shadowReach`, `drawnBlurRadius`, `widestBlurRadius`, and `blurRadiusForSigma`: import them from `@open-pencil/scene-graph/blur` (#2573).
