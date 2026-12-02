@@ -207,7 +207,7 @@ describe('setting fills on an instance descendant', () => {
 
     const graph = graphOf(api)
     const vector = expectDefined(graph.getNode(vectorProxy.id))
-    expect(getLayerOverride(graph, vector, 'fills')).toBe(true)
+    expect(getLayerOverride(graph, vector, 'fills')).toEqual(vector.fills)
   })
 
   test('preserves text edits on an instance descendant during resync', () => {
@@ -224,7 +224,7 @@ describe('setting fills on an instance descendant', () => {
 
     const graph = graphOf(api)
     expect(getLayerOverride(graph, expectDefined(graph.getNode(instanceText.id)), 'text')).toBe(
-      true
+      'Custom'
     )
 
     text.characters = 'Updated default'

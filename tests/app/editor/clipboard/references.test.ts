@@ -31,7 +31,7 @@ test('pasting a component and instance into another document remaps their compon
   expect(copy.componentId).toBe(master.id)
   expect(copiedChild.id).toBe(instanceLayerId(copy.id, [masterChildId]))
   expect(copiedChild.name).toBe('Overridden')
-  expect(getInstanceOverride(copy.instanceOverrides, [masterChildId], 'name')).toBe(true)
+  expect(getInstanceOverride(copy.instanceOverrides, [masterChildId], 'name')).toBe('Overridden')
   target.undo.undo()
   expect(target.graph.getNode(copy.id)).toBeUndefined()
   target.undo.redo()

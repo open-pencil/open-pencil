@@ -20,8 +20,8 @@ test('a pasted instance override follows the collections and variables the paste
   const graph = new SceneGraph()
   const instance = graph.createNode('INSTANCE', graph.getPages()[0].id, { name: 'Outer' })
   const state = instance.instanceOverrides
-  setInstanceOverride(state, ['nested'], variableModeOverrideField('sizes'))
-  setInstanceOverride(state, ['nested'], variableModeOverrideField('themes'))
+  setInstanceOverride(state, ['nested'], variableModeOverrideField('sizes'), 'compact')
+  setInstanceOverride(state, ['nested'], variableModeOverrideField('themes'), 'dark')
   setInstanceOverride(state, ['nested'], bindingOverrideField('width'), 'gap')
   setInstanceOverride(state, [], 'name', 'Card')
 
@@ -37,8 +37,8 @@ test('a pasted instance override follows the collections and variables the paste
       [
         'nested',
         new Map<string, unknown>([
-          [variableModeOverrideField('pasted-sizes'), true],
-          [variableModeOverrideField('themes'), true],
+          [variableModeOverrideField('pasted-sizes'), 'compact'],
+          [variableModeOverrideField('themes'), 'dark'],
           [bindingOverrideField('width'), 'pasted-gap']
         ])
       ]

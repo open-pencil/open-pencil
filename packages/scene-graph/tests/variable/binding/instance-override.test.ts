@@ -78,7 +78,9 @@ describe('bindVariable on instance child sets override flag', () => {
 
     graph.bindVariable(instanceChild.id, 'fills/0/color', 'v2')
 
-    expect(getLayerOverride(graph, instanceChild, 'boundVariables')).toBe(true)
+    expect(getLayerOverride(graph, instanceChild, 'boundVariables')).toEqual(
+      graph.getNode(instanceChild.id)?.boundVariables
+    )
   })
 
   test('binding on instance child survives syncInstances', () => {
@@ -138,7 +140,9 @@ describe('bindVariable on INSTANCE node itself sets override', () => {
 
     graph.bindVariable(instance.id, 'opacity', 'v2')
 
-    expect(getLayerOverride(graph, instance, 'boundVariables')).toBe(true)
+    expect(getLayerOverride(graph, instance, 'boundVariables')).toEqual(
+      graph.getNode(instance.id)?.boundVariables
+    )
   })
 
   test('binding on INSTANCE node survives syncInstances', () => {
@@ -223,7 +227,9 @@ describe('removeVariable emits events and sets overrides', () => {
 
     graph.removeVariable('v1')
 
-    expect(getLayerOverride(graph, instanceChild, 'boundVariables')).toBe(true)
+    expect(getLayerOverride(graph, instanceChild, 'boundVariables')).toEqual(
+      graph.getNode(instanceChild.id)?.boundVariables
+    )
   })
 
   test('removeVariable does not emit for unaffected nodes', () => {
