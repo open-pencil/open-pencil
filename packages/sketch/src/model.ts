@@ -59,12 +59,17 @@ export type SketchOverride = Omit<FileFormat.OverrideValue, 'value'> & {
   value: SketchOverrideValue
 }
 
+/** A container's layers, with the fields format 182 adds; an interface, so the type can recur. */
+interface ContainerAdditions {
+  layers: SketchLayer[]
+}
+
 type WithAdditions<T> = T extends { _class: 'text' }
   ? Omit<T, 'style' | 'textBehaviour'> & LayerAdditions & TextAdditions
   : T extends { _class: 'symbolInstance' }
     ? Omit<T, 'style' | 'overrideValues'> & LayerAdditions & { overrideValues: SketchOverride[] }
     : T extends { layers: unknown }
-      ? Omit<T, 'style' | 'layers'> & LayerAdditions & { layers: SketchLayer[] }
+      ? Omit<T, 'style' | 'layers'> & LayerAdditions & ContainerAdditions
       : T extends unknown
         ? Omit<T, 'style'> & LayerAdditions
         : never
