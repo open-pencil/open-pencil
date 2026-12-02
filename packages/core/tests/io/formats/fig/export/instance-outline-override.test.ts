@@ -60,6 +60,24 @@ async function reopenedInstanceSVG(graph: SceneGraph): Promise<string> {
   return expectDefined(renderNodesToSVG(reopened, page.id, [instanceOf(reopened).id]))
 }
 
+/** The layer inside the instance an instance of `id` holds first. */
+function nestedLayerOf(graph: SceneGraph, id: string) {
+  return expectDefined(graph.getChildren(expectDefined(graph.getChildren(id)[0]).id)[0])
+}
+
+/** The instance on the page that holds an instance of its own. */
+function placedOuterInstanceOf(graph: SceneGraph) {
+  return expectDefined(
+    graph
+      .getChildren(expectDefined(graph.getPages()[0]).id)
+      .find(
+        (node) =>
+          node.type === 'INSTANCE' &&
+          graph.getChildren(node.id).some((child) => child.type === 'INSTANCE')
+      )
+  )
+}
+
 /** A square component holding one outlined vector, and an instance of it. */
 function squareComponentWithInstance() {
   const graph = new SceneGraph()
@@ -109,4 +127,47 @@ test('an outline an edit clears stays cleared after saving and reopening', async
 
   expect(layer.fillGeometry).toHaveLength(0)
   expect(layer.strokeGeometry).toHaveLength(0)
+})
+
+test('an outline cleared in a nested instance stays cleared after saving and reopening', async () => {
+  const { graph, page, instance } = squareComponentWithInstance()
+  const outer = graph.createNode('COMPONENT', page.id, { y: 60, width: 20, height: 20 })
+  const nested = expectDefined(graph.createInstance(expectDefined(instance.componentId), outer.id))
+  // Cleared inside the enclosing component, so the copy the reader rebuilds has no outline.
+  const [nestedLayer] = graph.getChildren(nested.id)
+  graph.updateNode(nestedLayer.id, { fillGeometry: [], strokeGeometry: [] })
+  const placed = expectDefined(graph.createInstance(outer.id, page.id, { y: 120 }))
+  expect(nestedLayerOf(graph, placed.id).fillGeometry).toHaveLength(0)
+
+  const reopened = open(await save(graph))
+  const reopenedPlaced = placedOuterInstanceOf(reopened)
+  const layer = nestedLayerOf(reopened, reopenedPlaced.id)
+
+  expect(layer.fillGeometry).toHaveLength(0)
+  expect(layer.strokeGeometry).toHaveLength(0)
+})
+
+test('an outline cleared on a nested instance layer the enclosing component reshaped stays cleared', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const inner = graph.createNode('COMPONENT', page.id, { width: 20, height: 20 })
+  graph.createNode('VECTOR', inner.id, {
+    width: 20,
+    height: 20,
+    fills: [{ type: 'SOLID', color: BLACK, opacity: 1, visible: true }]
+  })
+  const outer = graph.createNode('COMPONENT', page.id, { y: 60, width: 20, height: 20 })
+  const nested = expectDefined(graph.createInstance(inner.id, outer.id))
+  // The enclosing component gives its copy an outline the inner component's layer lacks.
+  graph.updateNode(expectDefined(graph.getChildren(nested.id)[0]).id, {
+    fillGeometry: outline(DIAMOND)
+  })
+  const placed = expectDefined(graph.createInstance(outer.id, page.id, { y: 120 }))
+  expect(nestedLayerOf(graph, placed.id).fillGeometry).toHaveLength(1)
+  graph.updateNode(nestedLayerOf(graph, placed.id).id, { fillGeometry: [] })
+
+  const reopened = open(await save(graph))
+  const reopenedPlaced = placedOuterInstanceOf(reopened)
+
+  expect(nestedLayerOf(reopened, reopenedPlaced.id).fillGeometry).toHaveLength(0)
 })
