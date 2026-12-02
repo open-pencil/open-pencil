@@ -5,9 +5,16 @@ import { isOwnedSlotContent } from '../slots/frames'
 import type { SceneNode } from '../types'
 import { copyAppliedBoundPaints } from '../variables/paints'
 import { isSwappedAt } from './addressing'
+import { remeasureChangedText } from './content-size'
 import { copyLayerId, instanceScope, parseInstanceLayerId, type InstanceScope } from './layer-ids'
 import { instanceMainComponent } from './main-component'
-import { createInstanceOverrideState, getInstanceOverride, type OverridePath } from './overrides'
+import { overrideValueChanges } from './override-values'
+import {
+  createInstanceOverrideState,
+  getInstanceOverride,
+  instanceOverridesAt,
+  type OverridePath
+} from './overrides'
 import { sourceInTargetCoordinates } from './synced-fields'
 
 /**
@@ -84,6 +91,18 @@ export function createCopy(
   // Passing the source marks the props as a copy's: no provenance or status of its own.
   const props = cloneNodeProps(sourceInTargetCoordinates(source, componentScale), source.id, mode)
   const path = parseInstanceLayerId(id)?.path ?? []
+  // A layer its owner overrides, such as one a swap or a variant switch carried overrides to,
+  // shows them from the start.
+  const { layers } = context.owner.instanceOverrides
+  if (layers.size > 0 && path.length > 0) {
+    const recorded = overrideValueChanges(
+      instanceOverridesAt(context.owner.instanceOverrides, path),
+      componentScale,
+      props.boundVariables ?? source.boundVariables
+    )
+    remeasureChangedText(recorded, source)
+    Object.assign(props, recorded)
+  }
   const copy = graph.createNode(
     source.type,
     targetParent.id,
