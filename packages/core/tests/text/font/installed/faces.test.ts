@@ -196,7 +196,8 @@ describe('installedPostScriptFace', () => {
       weightAxis: [100, 900],
       instances: [
         { name: 'Regular', postscriptName: 'Flex-Italic', weight: 400 },
-        { name: 'Bold', postscriptName: 'Flex-BoldItalic', weight: 700 }
+        { name: 'Bold', postscriptName: 'Flex-BoldItalic', weight: 700 },
+        { name: 'Bold Display', postscriptName: 'Flex-BoldDisplayItalic', weight: 700 }
       ]
     })
     expect(installedPostScriptFace([italic], 'Flex-BoldItalic')).toEqual({
@@ -207,8 +208,14 @@ describe('installedPostScriptFace', () => {
       family: 'Flex',
       style: 'Italic'
     })
-    // The face loads under the style found.
+    // An instance with a name of its own keeps it, as only that name loads it.
+    expect(installedPostScriptFace([italic], 'Flex-BoldDisplayItalic')).toEqual({
+      family: 'Flex',
+      style: 'Bold Display'
+    })
+    // The face loads under each style found.
     expect(installedFaceRank(italic, 'Bold Italic')).not.toBeNull()
+    expect(installedFaceRank(italic, 'Bold Display')).not.toBeNull()
   })
 
   test('finds nothing for a name no installed face has', async () => {

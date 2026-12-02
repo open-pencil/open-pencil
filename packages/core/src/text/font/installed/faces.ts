@@ -132,10 +132,11 @@ export function installedPostScriptFace(
 
 /**
  * A style of `face` that says it is italic where the face is, as an italic font's instance named
- * `Bold` is `Bold Italic`, so text set in it keeps its slant.
+ * `Bold` is `Bold Italic`, so text set in it keeps its slant. A name of its own, such as
+ * `Bold Display`, stays as it is, since only that name loads its instance.
  */
 function slantedStyle(face: InstalledFaceTraits, style: string): string {
-  if (!face.italic || parseFontStyle(style).italic) return style
+  if (!face.italic || parseFontStyle(style).italic || !namesWeight(style)) return style
   return style === 'Regular' ? 'Italic' : `${style} Italic`
 }
 
