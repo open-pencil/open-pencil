@@ -13,8 +13,8 @@ import type { EditorStore } from '@/app/editor/active-store'
 import { timelineFrameOf, timelineUI, type TimelinePick } from '@/app/editor/motion/timeline'
 import { remToPx } from '@/app/shell/root-font-size'
 
+import { useMotionLabels } from '../labels'
 import { useTimelineDrag } from './drag'
-import { useMotionLabels } from './labels'
 import { useTimelinePlayhead } from './playhead'
 import { useTimelineScale } from './scale'
 

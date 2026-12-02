@@ -19,7 +19,7 @@ import CommentsPanel from './comments/CommentsPanel.vue'
 import DesignCheckPanel from './design-check/DesignCheckPanel.vue'
 import DesignPanel from './DesignPanel.vue'
 import ZoomDropdown from './editor/ZoomDropdown.vue'
-import MotionPanel from './motion-timeline/panel/MotionPanel.vue'
+import MotionPanel from './motion/panel/MotionPanel.vue'
 import AnimatePanel from './slides/animate/AnimatePanel.vue'
 
 const propertiesTabs = tv(propertiesTabsTheme)

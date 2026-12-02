@@ -7,12 +7,12 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import { easingLabel } from '@/components/variables/easing/presets'
 
 import { useMotionLabels } from '../labels'
-import { motionTimelineStyles } from '../ui'
+import { motionPanelStyles } from './ui'
 
 /** When a preset plays and how it eases. Its own settings come with editing presets. */
 const { preset } = defineProps<{ preset: MotionPreset }>()
 const { messages } = useMotionLabels()
-const styles = motionTimelineStyles()
+const styles = motionPanelStyles()
 const easingMessages = useMessages('variables/easing')
 
 const seconds = (value: number) => `${Math.round(value * 1000) / 1000} s`

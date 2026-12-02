@@ -51,7 +51,7 @@ const playback = computed({
           <p :class="styles.settingsTitle()">{{ text.timelineTitle }}</p>
           <div :class="styles.settingsRow()">
             <span :class="styles.settingsLabel()">{{ text.duration }}</span>
-            <span :class="styles.factValue()">{{ duration }} s</span>
+            <span :class="styles.settingsValue()">{{ duration }} s</span>
           </div>
           <SegmentedControl v-model="playback" :options="playbackOptions" :label="text.playback" />
         </div>

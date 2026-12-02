@@ -6,7 +6,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import EasingEditor from '@/components/variables/easing/EasingEditor.vue'
 
 import { useMotionLabels } from '../labels'
-import { motionTimelineStyles } from '../ui'
+import { motionPanelStyles } from './ui'
 
 /** The easing that shapes the stretch arriving at a keyframe, as the easing editor edits it. */
 const { nodeId, address, index, keyframe } = defineProps<{
@@ -19,7 +19,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const store = useEditorStore()
 const { messages, fieldLabel } = useMotionLabels()
-const styles = motionTimelineStyles()
+const styles = motionPanelStyles()
 
 function update(easing: Easing) {
   const node = store.graph.getNode(nodeId)

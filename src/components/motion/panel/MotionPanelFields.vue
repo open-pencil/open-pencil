@@ -7,8 +7,8 @@ import { useMessages } from '@open-pencil/vue/i18n'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
 import { useMotionLabels } from '../labels'
-import { motionTimelineStyles } from '../ui'
 import MotionPanelFieldRow, { type MotionPanelFieldSpec } from './MotionPanelFieldRow.vue'
+import { motionPanelStyles } from './ui'
 
 /**
  * A layer's fields at the playhead, as Figma's Motion panel shows them: where it is, how it turns
@@ -17,7 +17,7 @@ import MotionPanelFieldRow, { type MotionPanelFieldSpec } from './MotionPanelFie
 const { node } = defineProps<{ node: SceneNode }>()
 const { messages } = useMotionLabels()
 const panels = useMessages('panels')
-const styles = motionTimelineStyles()
+const styles = motionPanelStyles()
 
 interface Row {
   key: string

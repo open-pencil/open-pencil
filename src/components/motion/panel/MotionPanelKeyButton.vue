@@ -9,8 +9,8 @@ import { useEditorStore } from '@/app/editor/active-store'
 import IconButton from '@/components/ui/button/IconButton.vue'
 
 import { useMotionLabels } from '../labels'
-import { motionTimelineStyles } from '../ui'
 import { keyStateAt, type KeyState } from './keyed-field'
+import { motionPanelStyles } from './ui'
 
 /**
  * A row's keyframe button, as Figma's ◇ beside a field: filled on a keyframe at the playhead,
@@ -25,7 +25,7 @@ const { node, fields, label } = defineProps<{
 
 const store = useEditorStore()
 const { messages } = useMotionLabels()
-const styles = motionTimelineStyles()
+const styles = motionPanelStyles()
 
 const states = useSceneComputed<KeyState[]>(() =>
   fields.map((field) => keyStateAt(node, field, store.state.motionPlayhead?.time ?? 0))

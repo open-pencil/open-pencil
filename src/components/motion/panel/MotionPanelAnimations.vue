@@ -9,7 +9,7 @@ import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
 import { useMotionLabels } from '../labels'
-import { motionTimelineStyles } from '../ui'
+import { motionPanelStyles } from './ui'
 
 /** The presets a layer applies, each opening its page from the row. */
 const { node } = defineProps<{ node: SceneNode | null }>()
@@ -17,7 +17,7 @@ const { node } = defineProps<{ node: SceneNode | null }>()
 const store = useEditorStore()
 const ui = timelineUI(store)
 const { messages, presetLabel } = useMotionLabels()
-const styles = motionTimelineStyles()
+const styles = motionPanelStyles()
 
 function remove(index: number) {
   if (!node) return
