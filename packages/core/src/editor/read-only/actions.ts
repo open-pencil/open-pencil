@@ -197,6 +197,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'setHostRestrictions',
   'setReadOnly',
   'setShaderRasterizer',
+  'settleMeshFrames',
   'settleShaderFrames',
   'subscribeToGraph',
   'textSelectionChanged'
@@ -212,6 +213,7 @@ export const PATH_EDIT_ACTIONS: ReadonlySet<string> = new Set([
   'enterNodeEditMode',
   'nodeEditAddVertex',
   'nodeEditAlignVertices',
+  'nodeEditBendClick',
   'nodeEditBendHandle',
   'nodeEditBreakAtVertex',
   'nodeEditConnectEndpoints',
@@ -220,7 +222,6 @@ export const PATH_EDIT_ACTIONS: ReadonlySet<string> = new Set([
   'nodeEditRemoveVertex',
   'nodeEditSelectVertex',
   'nodeEditSetHandle',
-  'nodeEditZeroVertexHandles',
   'redoAction',
   'setNodeEditNetwork',
   'undoAction'

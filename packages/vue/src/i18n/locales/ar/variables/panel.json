@@ -106,7 +106,7 @@
   "exportDesignTokens": "تصدير كرموز تصميم",
   "importDesignTokens": "استيراد رموز التصميم",
   "libraryCollection": "المكتبة",
-  "libraryCollectionHint": "منسوخة من مكتبة. تُحفظ التعديلات في هذا الملف وتظهر في Figma.",
+  "libraryCollectionHint": "من مكتبة. غيّره في ملف المكتبة ثم انشرها مجددًا.",
   "addedToLibraryCollection": "أُضيف هنا. لا يعرض Figma المتغيّرات المضافة إلى مجموعة مكتبة.",
   "importTokensDescription": "اختر وجهة كل مجموعة ووضع. تُحدَّث المتغيّرات التي تحمل الاسم نفسه؛ ولا يُحذف شيء.",
   "importNewCollection": "مجموعة جديدة",
@@ -133,5 +133,7 @@
   "formulaIf": "شرط، ثم، وإلا",
   "formulaText": "رقم كنص",
   "formulaTruthy": "قيمة كصواب أو خطأ",
-  "unsupportedExpression": "لا يستطيع OpenPencil تقييم {name} بعد. يحتفظ الحفظ به كما هو."
+  "unsupportedExpression": "لا يستطيع OpenPencil تقييم {name} بعد. يحتفظ الحفظ به كما هو.",
+  "numberedCollection": "{name} ({number})",
+  "appliedMode": "{collection}: {mode}"
 }

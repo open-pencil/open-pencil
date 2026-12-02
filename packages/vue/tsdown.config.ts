@@ -81,6 +81,7 @@ export default defineConfig({
     'controls/fill/index': './src/controls/fill/index.ts',
     'controls/icon/index': './src/controls/icon/index.ts',
     'controls/layout/index': './src/controls/layout/index.ts',
+    'controls/library-assets/index': './src/controls/library-assets/index.ts',
     'controls/mask/index': './src/controls/mask/index.ts',
     'controls/node-props/index': './src/controls/node-props/index.ts',
     'controls/number-expression/index': './src/controls/number-expression/index.ts',

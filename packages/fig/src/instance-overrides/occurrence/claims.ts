@@ -136,10 +136,12 @@ function applyPropertyClaim(
   if ('effects' in retained) {
     markEffectsWrittenByInstance(target)
   }
+  // The claim keeps the values it read rather than a copy: claims are only read, when
+  // materializing records which fields an instance overrides.
   owner.propertyClaims.push({
     declaredBy: owner.sourceId,
     path: structuredClone(layer.path),
-    properties: structuredClone(retained)
+    properties: retained
   })
 }
 

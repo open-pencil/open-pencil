@@ -1,4 +1,5 @@
 import { effectiveFigmaRawNodeFields } from '#fig/source-metadata'
+import { isPlainObject } from 'es-toolkit'
 import { uniqBy } from 'es-toolkit/array'
 import { invert } from 'es-toolkit/object'
 
@@ -147,29 +148,59 @@ export function variableConsumptionEntries(
   return [...unkeyed, ...fields.values()]
 }
 
+/**
+ * `base`'s entries with `patch`'s laid over them, a field's later entry taking its earlier one's
+ * place; `undefined` when `patch` has none.
+ */
+function mergedVariableConsumptionEntries(
+  base: VariableConsumptionSource,
+  patch: VariableConsumptionSource
+): VariableConsumptionEntry[] | undefined {
+  const incoming = variableConsumptionEntries(patch)
+  if (incoming.length === 0) return undefined
+  const entries: VariableConsumptionEntry[] = []
+  const byField = new Map<string, number>()
+  for (const entry of [...variableConsumptionEntries(base), ...incoming]) {
+    const at = entry.variableField ? byField.get(entry.variableField) : undefined
+    if (at !== undefined) {
+      entries[at] = entry
+      continue
+    }
+    if (entry.variableField) byField.set(entry.variableField, entries.length)
+    entries.push(entry)
+  }
+  return entries
+}
+
+/** `base`'s consumption map with `patch`'s entries laid over it, each entry a copy. */
 export function mergeVariableConsumptionMaps(
   base: VariableConsumptionSource,
   patch: VariableConsumptionSource
 ): Record<string, unknown> {
-  const incoming = variableConsumptionEntries(patch)
-  if (incoming.length === 0) return {}
-  const entries: VariableConsumptionEntry[] = []
-  for (const entry of [...variableConsumptionEntries(base), ...incoming]) {
-    const index = entry.variableField
-      ? entries.findIndex((previous) => previous.variableField === entry.variableField)
-      : -1
-    if (index < 0) entries.push(cloneRecord(entry))
-    else entries[index] = cloneRecord(entry)
-  }
+  const entries = mergedVariableConsumptionEntries(base, patch)
   // VariableDataMap carries nothing but its entries, so the merged list is the whole map.
-  return { parameterConsumptionMap: { entries } }
+  return entries
+    ? { parameterConsumptionMap: { entries: entries.map((entry) => cloneRecord(entry)) } }
+    : {}
+}
+
+/**
+ * `mergeVariableConsumptionMaps` for a layer the reader builds, sharing the entries rather than
+ * copying them: the reader replaces entries and never changes one in place.
+ */
+export function shareVariableConsumptionMaps(
+  base: VariableConsumptionSource,
+  patch: VariableConsumptionSource
+): Record<string, unknown> {
+  const entries = mergedVariableConsumptionEntries(base, patch)
+  return entries ? { parameterConsumptionMap: { entries } } : {}
 }
 
 export function claimedVariableMaps(
   layer: VariableConsumptionSource,
   claim: VariableConsumptionSource
 ): Record<string, unknown> {
-  return { ...mergeVariableConsumptionMaps(layer, claim), ...mergeVariableModeMaps(layer, claim) }
+  return { ...shareVariableConsumptionMaps(layer, claim), ...mergeVariableModeMaps(layer, claim) }
 }
 
 const VARIABLE_TYPES = [
@@ -191,15 +222,20 @@ export function entryNamesVariable(entry: VariableConsumptionEntry, variableId: 
   return named
 }
 
-function archivedVariableType(node: SceneNode, variableId: string): VariableType | undefined {
+function archivedVariableType(
+  sources: readonly VariableConsumptionSource[],
+  variableId: string
+): VariableType | undefined {
   const types: Array<string | undefined> = []
   const collect = (reference: { guid?: GUID }, data: { resolvedDataType?: string }) => {
     if (reference.guid !== undefined && guidToString(reference.guid) === variableId) {
       types.push(data.resolvedDataType)
     }
   }
-  for (const entry of variableConsumptionEntries(effectiveFigmaRawNodeFields(node))) {
-    visitVariableReferences(entry.variableData, collect)
+  for (const source of sources) {
+    for (const entry of variableConsumptionEntries(source)) {
+      visitVariableReferences(entry.variableData, collect)
+    }
   }
   return types.find(isVariableType)
 }
@@ -224,7 +260,9 @@ function boundVariable(
   if (held) {
     return held
   }
-  const type = archivedVariableType(node, variableId) ?? singleTypeOfField(field)
+  const type =
+    archivedVariableType([effectiveFigmaRawNodeFields(node)], variableId) ??
+    singleTypeOfField(field)
   return type && { id: variableId, type }
 }
 
@@ -263,18 +301,48 @@ const TEXT_RUN_BINDING_FIELDS_INVERSE: Partial<Record<string, TextBindableField>
   invert(TEXT_RUN_BINDING_FIELDS)
 
 /** The entries a range of characters' bindings are written with, in its style override. */
+/** The type each text run field's variable holds; a face bound by weight shows in the record. */
+const TEXT_RUN_FIELD_TYPES: Readonly<Record<keyof typeof TEXT_RUN_BINDING_FIELDS, VariableType>> = {
+  fontFamily: 'STRING',
+  fontStyle: 'STRING',
+  fontSize: 'FLOAT',
+  letterSpacing: 'FLOAT',
+  lineHeight: 'FLOAT',
+  paragraphSpacing: 'FLOAT',
+  paragraphIndent: 'FLOAT'
+}
+
+function isTextRunBindingField(field: string): field is keyof typeof TEXT_RUN_BINDING_FIELDS {
+  return Object.hasOwn(TEXT_RUN_BINDING_FIELDS, field)
+}
+
+/**
+ * The style overrides of the text a layer was read with. They stay in its record after the text
+ * is rewritten, and name the type of each variable its ranges bound.
+ */
+function savedTextRuns(node: SceneNode): VariableConsumptionSource[] {
+  const textData = node.source.fig.rawNodeFields.textData
+  const table = isPlainObject(textData) ? textData.styleOverrideTable : undefined
+  return Array.isArray(table) ? table.filter(isPlainObject) : []
+}
+
+/**
+ * A range's bindings as Figma writes them. A variable the file does not hold, such as one of a
+ * library, keeps its binding with the type the record saved or the field holds.
+ */
 export function textRunVariableEntries(
+  node: SceneNode,
   bound: TextBoundVariables,
   graph: SceneGraph,
   ids?: Map<string, GUID>
 ): VariableConsumptionEntry[] {
   return Object.entries(bound).flatMap(([field, variableId]) => {
-    const variableField = (TEXT_RUN_BINDING_FIELDS as Partial<Record<string, string>>)[field]
-    const variable = variableId ? graph.variables.get(variableId) : undefined
-    if (!variableField || !variable) {
-      return []
+    if (!variableId || !isTextRunBindingField(field)) return []
+    const variable = graph.variables.get(variableId) ?? {
+      id: variableId,
+      type: archivedVariableType(savedTextRuns(node), variableId) ?? TEXT_RUN_FIELD_TYPES[field]
     }
-    return [consumptionEntry(variableField, variable, graph, ids)]
+    return [consumptionEntry(TEXT_RUN_BINDING_FIELDS[field], variable, graph, ids)]
   })
 }
 

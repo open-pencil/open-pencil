@@ -16,13 +16,13 @@ import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import { focusStyles } from '@open-pencil/theme'
 import { useMessages } from '@open-pencil/vue/i18n'
 
+import { followWorkspaceLibraries } from '@/app/cloud/integration'
 import { useEditorStore } from '@/app/editor/active-store'
 import { useLibraryService } from '@/app/libraries'
 import { openExternalLink } from '@/app/shell/ui'
 import AssetThumbnail from '@/components/assets-panel/AssetThumbnail.vue'
 import { findAssetPage } from '@/components/assets-panel/page'
 import { nodeIcon } from '@/components/icons'
-import LibraryManagerDialog from '@/components/libraries/LibraryManagerDialog.vue'
 import { useLibraryEntry } from '@/components/libraries/useLibraryEntry'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogRoot, useDialogUI } from '@/components/ui/dialog'
@@ -75,12 +75,10 @@ const commands = useMessages('commands')
 const query = ref('')
 const assetView = ref<AssetView>('grid')
 const detailsOpen = ref(false)
-const {
-  open: librariesOpen,
-  initialSection: libraryInitialSection,
-  updateCount: libraryUpdateCount,
-  openManager: openLibraries
-} = useLibraryEntry(editor, libraryService)
+const { updateCount: libraryUpdateCount, openManager: openLibraries } = useLibraryEntry(
+  editor,
+  libraryService
+)
 const selectedAssetId = ref<string | null>(null)
 const previewBlob = shallowRef<Blob | null>(null)
 const previewURL = useObjectUrl(previewBlob)
@@ -222,6 +220,7 @@ watch(selectedAsset, (asset) => {
 })
 
 onMounted(() => {
+  followWorkspaceLibraries(editor, libraryService)
   void libraryService.refresh(editor)
 })
 
@@ -540,8 +539,6 @@ async function insertSelectedAsset() {
         </template>
       </AppPlaceholder>
     </div>
-
-    <LibraryManagerDialog v-model="librariesOpen" :initial-section="libraryInitialSection" />
 
     <AppDialogRoot
       v-if="shownAsset"

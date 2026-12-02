@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
 import {
   createLibraryRevision,
+  importLibraryAssets,
   materializeLibraryAsset,
   updateLibraryDefinitions
 } from '@open-pencil/core/library'
@@ -216,5 +217,43 @@ describe('renaming a library mode', () => {
     expect(updated?.modes.find((mode) => mode.name === 'Night')?.modeId).toBe(copyDark.modeId)
     expect(consumer.getNode(frame.id)?.variableModes[copy.id]).toBe(copyDark.modeId)
     expect(consumer.resolveColorVariableForNode(frame.id, copySurface.id)).toEqual(GREEN)
+  })
+})
+
+describe('using a library style or variable on its own', () => {
+  test('brings a style the library publishes, and once only', async () => {
+    const { graph } = library()
+    const revision = await publish(graph)
+    const consumer = new SceneGraph()
+
+    const first = importLibraryAssets(consumer, revision, { styles: ['S:outline,'] })
+    const again = importLibraryAssets(consumer, revision, { styles: ['S:outline,'] })
+
+    const styles = getSharedStyles(consumer, 'fill')
+    expect(styles.map((style) => style.name)).toEqual(['Outline'])
+    expect(first.styles.get('S:outline,')).toBe(styles[0]?.id)
+    expect(again.styles.get('S:outline,')).toBe(styles[0]?.id)
+    const copy = consumer.getNode(expectDefined(styles[0]).nodeId)
+    expect(copy?.librarySource?.readOnly).toBe(true)
+  })
+
+  test('brings a variable with what it aliases, in the library’s collections', async () => {
+    const { graph } = library()
+    const revision = await publish(graph)
+    const accent = [...revision.graph.variables.values()].find((item) => item.name === 'accent')
+    const consumer = new SceneGraph()
+
+    const { variables } = importLibraryAssets(consumer, revision, {
+      variables: [expectDefined(accent).id]
+    })
+
+    const id = expectDefined(variables.get(expectDefined(accent).id))
+    expect(consumer.variables.get(id)?.name).toBe('accent')
+    expect(consumer.resolveColorVariable(id)).toEqual(RED)
+    expect([...consumer.variables.values()].map((item) => item.name).sort()).toEqual([
+      'accent',
+      'red'
+    ])
+    expect([...consumer.variableCollections.values()].every(isLibraryCollection)).toBe(true)
   })
 })

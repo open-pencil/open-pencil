@@ -12,7 +12,13 @@ exclude_re = [
   # Tauri commands: arguments, state, and responses come from the webview's IPC.
   "native_test_",
   "replace compress_fig_canvas ",
+  # File grants: the app's data folder and fs scope, which only run inside Tauri; the native
+  # fs-scope test reaches the commands.
+  "files/grants\\.rs:.*replace (grants_file|restore|granted|allow_save_partial) ",
+  "files/grants\\.rs:.* in restore\\b",
   # The HTTP proxy's streaming loop and its channel, which need a server and a webview channel.
   "network/http\\.rs:.*replace (run|end_body) with \\(\\)",
   "replace ProxyHttpRequests::requests ",
+  # Rendering a web page, which drives the hidden render webview.
+  "network/page\\.rs:.*replace (evaluate|render_web_page|render_in_window) ",
 ]

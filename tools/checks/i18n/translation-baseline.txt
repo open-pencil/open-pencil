@@ -27,6 +27,8 @@ de:editor.cornerRadius
 de:files.createBoard
 de:files.createDesign
 de:menu.text
+de:panels.mesh
+de:panels/libraries.communityLibraries
 de:panels/pickers.alpha
 de:panels.blendModeNormal
 de:panels/pickers.chroma
@@ -148,6 +150,8 @@ fr:diagnostics.title
 fr:files.createDesign
 fr:pages.pageName
 fr:pages.pages
+fr:panels.meshPoint
+fr:panels.meshPoints
 fr:panels/pickers.alpha
 fr:panels.auto
 fr:panels.blendModeExclusion
@@ -243,6 +247,7 @@ it:panels.framePresetCategoryFigmaCommunity
 it:panels.framePresetCategorySocialMedia
 it:panels.framePresetCategoryTablet
 it:panels.layout
+it:panels.mesh
 it:panels/behaviours.behaviourMin
 it:panels/behaviours.behaviourMax
 it:panels/behaviours.behaviourStateHover
@@ -744,6 +749,7 @@ zh-cn:cloud/portal.methodProvider
 zh-cn:variables/easing.iosWeb
 zh-cn:variables/easing.android
 de:settings.importing
+de:settings.windowFrameSystem
 de:files.openURLSizeDesktop
 de:files.openURLSizeTablet
 de:variables/easing.presets
@@ -759,6 +765,21 @@ de:panels/typography.positionNormal
 de:panels/typography.verticalTrimStandard
 pl:settings.importing
 pl:panels.gradient
+ar:variables/panel.numberedCollection
+de:variables/panel.numberedCollection
+es:variables/panel.numberedCollection
+fr:variables/panel.numberedCollection
+it:variables/panel.numberedCollection
+pl:variables/panel.numberedCollection
+pt-br:variables/panel.numberedCollection
+ru:variables/panel.numberedCollection
+ar:variables/panel.appliedMode
+de:variables/panel.appliedMode
+es:variables/panel.appliedMode
+it:variables/panel.appliedMode
+pl:variables/panel.appliedMode
+pt-br:variables/panel.appliedMode
+ru:variables/panel.appliedMode
 pl:files.openURLSizeTablet
 pl:panels.colorProfileSRGB
 pl:panels.colorProfileDisplayP3
@@ -790,3 +811,6 @@ ru:slides.sizeWide
 ru:slides.sizeStandard
 zh-cn:slides.sizeWide
 zh-cn:slides.sizeStandard
+de:panels.spec
+de:tools.spec
+de:panels.specBlock

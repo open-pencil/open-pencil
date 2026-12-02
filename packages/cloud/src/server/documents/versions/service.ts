@@ -41,6 +41,8 @@ type VersionRow = {
   createdBy: string
   createdByName: string | null
   restoredFromVersionId: string | null
+  libraryId: string | null
+  libraryName: string | null
 }
 
 function versionOf(row: VersionRow, currentRevisionId: string | null): DocumentVersion {
@@ -53,7 +55,9 @@ function versionOf(row: VersionRow, currentRevisionId: string | null): DocumentV
     createdAt: row.createdAt.toISOString(),
     createdBy: { id: row.createdBy, name: row.createdByName },
     restoredFromVersionId: row.restoredFromVersionId,
-    current: row.revisionId === currentRevisionId
+    current: row.revisionId === currentRevisionId,
+    library:
+      row.libraryId && row.libraryName ? { libraryId: row.libraryId, name: row.libraryName } : null
   }
 }
 
@@ -87,7 +91,9 @@ export function createDocumentVersionService(
         'documentVersion.createdAt',
         'documentVersion.createdBy',
         'user.name as createdByName',
-        'documentVersion.restoredFromVersionId'
+        'documentVersion.restoredFromVersionId',
+        'documentVersion.libraryId',
+        'documentVersion.libraryName'
       ])
   }
 

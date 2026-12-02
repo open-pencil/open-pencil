@@ -71,7 +71,7 @@ fn run_for_output(
     timeout: Duration,
 ) -> Option<String> {
     let mut command = Command::new(executable);
-    command
+    crate::system::env::use_host_env(&mut command)
         .args(args)
         .env("PATH", search_path)
         .stdin(Stdio::null())
@@ -179,10 +179,18 @@ fn lookup_with(
     }
 }
 
+/// Why the agents could not be found, as the chat shows it.
+#[derive(Debug, thiserror::Error, serde_with::SerializeDisplay)]
+pub enum LookupError {
+    #[error("Could not discover local agents.")]
+    Discovering,
+}
+
 #[tauri::command]
-pub async fn agent_lookup() -> Result<AgentLookup, String> {
+pub async fn agent_lookup() -> Result<AgentLookup, LookupError> {
     tauri::async_runtime::spawn_blocking(|| {
-        let current = std::env::var("PATH").unwrap_or_default();
+        // Outside the AppImage's own folders, so a found program runs as from a terminal.
+        let current = crate::system::env::host_path();
         let search_path = super::path::augment_path(&current, &super::path::candidate_dirs());
         let cwd = std::env::current_dir().unwrap_or_else(|_| Path::new("/").to_path_buf());
         lookup_with(
@@ -193,22 +201,15 @@ pub async fn agent_lookup() -> Result<AgentLookup, String> {
         )
     })
     .await
-    .map_err(|_| "Could not discover local agents.".to_owned())
+    .map_err(|_| LookupError::Discovering)
 }
 
-/// The folder coding agents start in. Starting them in the home folder lets them read its
-/// project settings (Codex reads `.codex` there) and, sandboxed, write anywhere in it.
+/// The folder coding agents start in (`crate::host::agent_workspace_dir`).
 #[tauri::command]
 pub fn agent_workspace(app: tauri::AppHandle) -> Result<String, String> {
-    use tauri::Manager;
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Could not find the app data folder: {e}"))?
-        .join("agent-workspace");
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("Could not create the agent workspace: {e}"))?;
-    Ok(dir.to_string_lossy().into_owned())
+    Ok(crate::host::agent_workspace_dir(&app)?
+        .to_string_lossy()
+        .into_owned())
 }
 
 #[cfg(test)]
@@ -249,14 +250,14 @@ mod tests {
 
     #[test]
     fn probes_write_access_to_the_global_package_folder() {
-        let prefix = std::env::temp_dir().join(format!("open-pencil-npm-{}", std::process::id()));
+        let home = tempfile::tempdir().expect("create prefix");
+        let prefix = home.path().to_path_buf();
         let packages = if cfg!(windows) {
             prefix.join("node_modules")
         } else {
             prefix.join("lib").join("node_modules")
         };
         // A fresh user prefix has no package folder yet; npm creates it, so the prefix decides.
-        std::fs::create_dir_all(&prefix).expect("create prefix");
         assert_eq!(npm_global_packages(&prefix), packages);
         assert_eq!(nearest_existing(&packages), Some(prefix.as_path()));
         std::fs::create_dir_all(&packages).expect("create package folder");
@@ -268,7 +269,6 @@ mod tests {
             0
         );
         assert!(!can_write(&prefix.join("missing")));
-        std::fs::remove_dir_all(&prefix).expect("clean up");
     }
 
     #[test]
@@ -288,20 +288,20 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn script(name: &str, body: &str) -> PathBuf {
+    /// An executable script in a temporary directory, removed when the directory drops.
+    fn script(name: &str, body: &str) -> (tempfile::TempDir, PathBuf) {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("openpencil-agents-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(name);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(name);
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
+        (dir, path)
     }
 
     #[cfg(unix)]
     #[test]
     fn asks_a_companion_for_its_version() {
-        let current = script("current", "echo 0.15.1");
+        let (_dir, current) = script("current", "echo 0.15.1");
         let path = std::env::var("PATH").unwrap_or_default();
         assert_eq!(
             companion_version(&current, &path, VERSION_TIMEOUT),
@@ -312,7 +312,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn stops_a_companion_that_ignores_the_flags() {
-        let stuck = script("stuck", "sleep 30");
+        let (_dir, stuck) = script("stuck", "sleep 30");
         let path = std::env::var("PATH").unwrap_or_default();
         let started = Instant::now();
         assert_eq!(

@@ -19,7 +19,7 @@ import {
 
 import { parseSVGDocument } from './document'
 import { parseSVGSize, svgRootId } from './metadata'
-import { createSVGText } from './text/import'
+import { createSVGText, importedTextWeights } from './text/import'
 
 export type SVGImportData = SVGVectorizeResult &
   Size & {
@@ -38,12 +38,17 @@ export interface SVGImportOptions {
   keepEmpty?: boolean
   /** Told each vector whose fill or stroke `currentColor` painted, in `defaultColor`. */
   onTint?: (nodeId: string, tint: readonly IconPaint[]) => void
+  /**
+   * Keep each text weight as CSS gives it, as a page draws its inline SVG, rather than taking
+   * it as Regular or Bold, as an SVG file imports.
+   */
+  keepTextWeights?: boolean
 }
 
 /** The layers SVG markup draws, or null when it does not parse as SVG. */
 export function prepareSVGImport(
   source: string,
-  options: Pick<SVGImportOptions, 'defaultColor'> = {}
+  options: Pick<SVGImportOptions, 'defaultColor' | 'keepTextWeights'> = {}
 ): SVGImportData | null {
   if (!parseSVGDocument(source)) return null
   const sized = parseSVGSize(source, { width: 0, height: 0 }).width > 0
@@ -56,7 +61,8 @@ export function prepareSVGImport(
       preserveAspectRatio: true
     }
   ) ?? { paths: [], texts: [], contentBounds: { x: 0, y: 0, width: 0, height: 0 } }
-  return { width, height, name: svgRootId(source), sized, ...vectorized }
+  const texts = options.keepTextWeights ? vectorized.texts : importedTextWeights(vectorized.texts)
+  return { width, height, name: svgRootId(source), sized, ...vectorized, texts }
 }
 
 function createGroup(graph: SceneGraph, parentId: string, props: Partial<SceneNode>): string {

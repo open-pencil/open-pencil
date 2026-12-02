@@ -46,6 +46,17 @@ function radioGroup(name: string, layout: string) {
 
 const COLUMN = 'display:flex;flex-direction:column;gap:8px'
 
+const TRIGGER = 'display:block;padding:4px 8px;border:0;background:#eee'
+
+/** A Tabs component whose list holds `triggers`, and a panel under its root for each tab. */
+function tabs(triggers: string) {
+  return `<div data-op-component="Tabs" data-op-reka="Tabs.Root" data-op-behaviour="{}" style="${COLUMN}">
+    <div data-op-reka="Tabs.List" style="display:flex;gap:4px">${triggers}</div>
+    <div data-op-reka="Tabs.Content" style="height:40px">Account</div>
+    <div data-op-reka="Tabs.Content" data-op-hidden style="height:60px">Password</div>
+  </div>`
+}
+
 describe('controls a page marks with Reka UI elements', () => {
   test('behave as that control, with their parts as its slots', async () => {
     const { graph } = await readHTMLDocument(
@@ -84,6 +95,24 @@ describe('controls a page marks with Reka UI elements', () => {
       .getChildren(set.id)
       .map((variant) => graph.getChildren(variant.id)[0]?.name)
     expect(thumbs).toEqual(['Thumb', 'Thumb'])
+  })
+
+  test('take an accordion item’s header as its header part', async () => {
+    const item = (open: 'Off' | 'On') =>
+      `<div data-op-component="Open=${open}" data-op-reka="Accordion.Item" data-op-behaviour="{}" style="${COLUMN}">
+        <h3 data-op-reka="Accordion.Header" style="display:flex;margin:0">
+          <button data-op-reka="Accordion.Trigger" style="flex:1;border:0">Billing</button>
+        </h3>
+        <div data-op-reka="Accordion.Content" style="height:20px">Monthly</div>
+      </div>`
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component-set="Item">${item('Off')}${item('On')}</div>`,
+      { components: true }
+    )
+    const set = named(graph, 'Item')
+    const behaviour = readBehaviour(set)
+    expect(Object.keys(behaviour?.parts ?? {}).sort()).toEqual(['content', 'header', 'trigger'])
+    expect(behaviour && missingBindings(graph, set, behaviour)).toEqual([])
   })
 
   test('refuse a part of another control, or one outside any', async () => {
@@ -224,6 +253,35 @@ describe('controls a page marks with Reka UI elements', () => {
     const [items] = graph.getChildren(instance.id)
     expect(items.name).toBe('Items')
     expect(graph.getChildren(items.id)).toHaveLength(2)
+  })
+
+  test("hold a tab's panels written under its root in a slot of their own, the triggers in their list", async () => {
+    const { graph } = await readHTMLDocument(
+      tabs(
+        ['Account', 'Password']
+          .map((tab) => `<button data-op-reka="Tabs.Trigger" style="${TRIGGER}">${tab}</button>`)
+          .join('')
+      ),
+      { components: true }
+    )
+    const component = named(graph, 'Tabs')
+    const behaviour = readBehaviour(component)
+    expect(behaviour?.kind).toBe('tabs')
+    if (!behaviour) throw new Error('No behaviour')
+    expect(missingBindings(graph, component, behaviour)).toEqual([])
+    const [list, panels] = graph.getChildren(component.id)
+    expect([list.name, panels.name]).toEqual(['List', 'Panels'])
+    expect(graph.getChildren(list.id).map(({ name }) => name)).toEqual(['Trigger', 'Trigger'])
+    expect(graph.getChildren(panels.id).map(({ visible }) => visible)).toEqual([true, false])
+    // The hidden panel takes no room, as preview shows one panel at a time.
+    expect(panels.height).toBe(40)
+
+    // Preview pairs each trigger with its panel.
+    const instance = graph.createInstance(component.id, graph.getPages()[0].id)
+    if (!instance) throw new Error('No instance')
+    const [control] = behaviourControls(graph, instance.id).values()
+    expect(control?.triggers).toHaveLength(2)
+    expect(control?.panels).toHaveLength(2)
   })
 
   test('leave an instance of a control outside any group as it is', async () => {

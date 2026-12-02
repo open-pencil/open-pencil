@@ -1,32 +1,26 @@
 //! A temporary directory tree for the launch tests.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-/// A unique directory under the system temp dir, removed by `TempTree::drop`.
-/// std only: the crate has no dev-dependency on a tempdir helper.
-pub struct TempTree(pub PathBuf);
+use tempfile::TempDir;
+
+/// A unique directory under the system temp dir, removed when the tree drops.
+pub struct TempTree(TempDir);
 
 impl TempTree {
-    pub fn new(tag: &str) -> Self {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock before the epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("openpencil-{tag}-{unique}"));
-        std::fs::create_dir_all(&root).expect("create the temp tree");
-        Self(root)
+    pub fn new() -> Self {
+        Self(tempfile::tempdir().expect("create the temp tree"))
     }
 
+    pub fn path(&self) -> &Path {
+        self.0.path()
+    }
+
+    /// Writes an empty JSON document at `relative`, creating its folders.
     pub fn file(&self, relative: &str) -> PathBuf {
-        let path = self.0.join(relative);
+        let path = self.path().join(relative);
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("create dirs");
         std::fs::write(&path, b"{}").expect("write the fixture");
         path
-    }
-}
-
-impl Drop for TempTree {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/vue",
-  "version": "0.17.0",
+  "version": "0.18.0-beta.1",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -123,6 +123,11 @@
       "types": "./dist/controls/layout/index.d.ts",
       "import": "./dist/controls/layout/index.js",
       "default": "./dist/controls/layout/index.js"
+    },
+    "./controls/library-assets": {
+      "types": "./dist/controls/library-assets/index.d.ts",
+      "import": "./dist/controls/library-assets/index.js",
+      "default": "./dist/controls/library-assets/index.js"
     },
     "./controls/mask": {
       "types": "./dist/controls/mask/index.d.ts",

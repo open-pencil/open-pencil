@@ -1,0 +1,1 @@
+- Boolean operations keep operands that have an image fill, and image-filled layers can be made into booleans, flattened, and outlined, as in Figma. Flatten keeps a layer's gradients and crops where they were on it (#2455).

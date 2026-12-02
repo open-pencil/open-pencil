@@ -10,7 +10,9 @@ import type { ReactElement, ReactNode } from 'react'
 
 import { kitComponent, type KitAbout, type KitCell, type KitMarks, type KitModules } from '../kit'
 import { RenderBoundary } from '../react/boundary'
+import { blockScreens } from './blocks'
 import { SETS, type UI } from './sets'
+import { thumbnail } from './thumbnail'
 import { STATES } from './variants'
 
 /** The order the components' pages come in. */
@@ -27,9 +29,28 @@ const ORDER = [
   'toggle-group',
   'slider',
   'progress',
+  'accordion',
+  'tabs',
+  'collapsible',
+  'tooltip',
+  'popover',
+  'hover-card',
+  'dropdown-menu',
+  'select',
+  'dialog',
+  'sheet',
   'avatar',
   'alert',
   'card',
+  'item',
+  'empty',
+  'field',
+  'input-group',
+  'button-group',
+  'breadcrumb',
+  'pagination',
+  'table',
+  'spinner',
   'kbd',
   'separator',
   'skeleton'
@@ -111,7 +132,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function page(marks: KitMarks, modules: KitModules, about: KitAbout): ReactElement {
   const pages = ORDER.map((module) => {
     const doc = about.docs[module]
-    const ui: UI = (name) => kitComponent(modules, module, name)
+    const ui: UI = (name, from = module) => kitComponent(modules, from, name)
     const drawing = SETS[module](ui, marks)
     const Examples = kitComponent(modules, `${module}-example`, 'default')
     return (
@@ -241,10 +262,43 @@ export default function page(marks: KitMarks, modules: KitModules, about: KitAbo
           state, and the examples shadcn shows for it.
         </p>
       </div>
+      <div className="flex flex-col gap-6">
+        <h2 className="text-sm font-medium">Credits</h2>
+        <ul className="grid grid-cols-4 gap-8">
+          {about.credits.map((credit) => (
+            <li key={credit.name} className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">{credit.name}</span>
+              <span className="text-muted-foreground">
+                © {credit.author} · {credit.license}
+              </span>
+              <span className="text-muted-foreground">{credit.url.replace('https://', '')}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Drawn by OpenPencil from shadcn/ui's sources and shared under the {about.license} License.
+          Not made or endorsed by shadcn/ui or the projects above.
+        </p>
+      </div>
       <p className="text-sm text-muted-foreground">
         Installed with {about.installer} ·{' '}
         {ORDER.map((module) => about.docs[module].title).join(' · ')}
       </p>
+    </section>
+  )
+  const blocks = (
+    <section
+      {...marks.page('Blocks')}
+      className="flex w-[1408px] flex-col gap-12 bg-background p-16 text-foreground"
+    >
+      <header className="flex max-w-2xl flex-col gap-3">
+        <h1 className="text-4xl font-semibold tracking-tight">Blocks</h1>
+        <p className="text-lg text-muted-foreground">
+          Whole screens shadcn/ui builds from its components, which are instances of the components
+          on the other pages.
+        </p>
+      </header>
+      {blockScreens(modules)}
     </section>
   )
   // An app wraps itself in the tooltip provider, which the examples that show tooltips need.
@@ -253,8 +307,10 @@ export default function page(marks: KitMarks, modules: KitModules, about: KitAbo
     <TooltipProvider>
       <div className="flex flex-col font-sans">
         {cover}
+        {thumbnail(marks, modules, about, 'Cover')}
         {foundations}
         {pages}
+        {blocks}
       </div>
     </TooltipProvider>
   )

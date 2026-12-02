@@ -44,7 +44,7 @@ Each page remembers where you were the last time you saw it.
 
 ## See the Whole Page
 
-The minimap in the corner of the canvas shows the whole page, and the blue rectangle the part you are looking at. To hide it, right-click it and choose **Hide minimap**; **View › Minimap**, or **Minimap** in the zoom menu, brings it back.
+The minimap in the corner of the canvas shows the whole page, and the blue rectangle the part you are looking at. To hide it, right-click it and choose **Hide minimap**; **View → Minimap**, or **Minimap** in the zoom menu, brings it back.
 
 - Click a spot on the minimap to go there.
 - Drag the rectangle to move around.

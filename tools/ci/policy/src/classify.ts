@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { appendFile } from 'node:fs/promises'
 
 import { cloudInputs } from './cloud-inputs'
-import { classifyPaths } from './policy'
+import { classifyPaths, touchesRust } from './policy'
+import { rustInputs } from './rust-inputs'
 import { isVerifiedTree } from './verified-tree/status'
 
 const base = comparisonBase()
@@ -23,9 +24,17 @@ const inputs = await cloudInputs(process.cwd()).catch((error: unknown) => {
   console.log(`Could not read the Cloud inputs, so the Cloud checks run: ${String(error)}`)
   return 'all' as const
 })
+// The Rust inputs likewise: an unreadable Cargo.toml runs the Rust jobs.
+const rust = await rustInputs(process.cwd()).catch((error: unknown) => {
+  console.log(`Could not read the Rust inputs, so the Rust jobs run: ${String(error)}`)
+  return 'all' as const
+})
 const scope = (await queuedTreeVerified()) ? 'verified' : classifyPaths(paths, inputs)
-await appendFile(output, `scope=${scope}\n`)
-console.log(`Selected ${scope} checks for ${paths.length} changed paths`)
+const runsRust = scope !== 'verified' && scope !== 'docs' && touchesRust(paths, rust)
+await appendFile(output, `scope=${scope}\nrust=${runsRust}\n`)
+console.log(
+  `Selected ${scope} checks${runsRust ? ' with the Rust jobs' : ''} for ${paths.length} changed paths`
+)
 
 /**
  * The commit a change is measured from. A pull request checks out GitHub's merge of it into the

@@ -66,7 +66,8 @@ export interface NodeChangeObserver {
 export type ColorProfile = 'srgb' | 'display-p3'
 
 /** What a document is for, as Figma keeps design files, FigJam boards and Slides decks apart. */
-export type DocumentKind = 'design' | 'board' | 'slides'
+export const DOCUMENT_KINDS = ['design', 'board', 'slides'] as const
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number]
 
 export interface FigmaSourcePayload {
   rawSize: Vector | null
@@ -155,6 +156,11 @@ export type NodeType =
   | 'SLIDE'
   | 'SLIDE_ROW'
   | 'SLIDE_GRID'
+  /**
+   * A Markdown document on the canvas, drawn as generated sublayers, one per block, each keeping
+   * the Markdown it was written as in its `specBlock` plugin data (`generated/spec.ts`).
+   */
+  | 'SPEC'
   /**
    * A Figma shader's definition on the internal page, which a shader paint names: its library key,
    * version and property definitions. OpenPencil keeps it for Figma and never draws it.
@@ -1341,6 +1347,17 @@ export interface VariableCollection {
 /** Whether a collection is a library's copy, which takes no variables or modes of the file's. */
 export function isLibraryCollection(collection: Pick<VariableCollection, 'key'>): boolean {
   return !!collection.key
+}
+
+export function isLibraryVariable(variable: Pick<Variable, 'key'>): boolean {
+  return !!variable.key
+}
+
+/** Figma saves library copies as unpublishable, so only a file's own variables can be hidden. */
+export function isHiddenFromPublishing(
+  variable: Pick<Variable, 'key' | 'hiddenFromPublishing'>
+): boolean {
+  return !isLibraryVariable(variable) && variable.hiddenFromPublishing
 }
 
 /** An HTML attribute name a stylesheet can select on unescaped: `data-theme`, `theme`. */

@@ -23,3 +23,9 @@ export {
   type LayerDependencies
 } from './dependencies'
 export { remappedResourceReferences, type ResourceReferences } from './resources'
+export {
+  libraryModeOf,
+  matchLibraryResources,
+  withoutLibraryKey,
+  type LibraryReuse
+} from './library'

@@ -1,8 +1,8 @@
-import { isEqual, pick } from 'es-toolkit'
+import { isEmptyObject, isEqual, pick } from 'es-toolkit'
 import { toRaw } from 'vue'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
+import { embedsLayer, isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
@@ -15,9 +15,8 @@ import type {
   LayerSelectionMode
 } from '#vue/primitives/LayerTree/context'
 
-function explicitModeIds(node: SceneNode): string[] | undefined {
-  const ids = Object.values(node.variableModes)
-  return ids.length > 0 ? ids : undefined
+function explicitVariableModes(node: SceneNode): Record<string, string> | undefined {
+  return isEmptyObject(node.variableModes) ? undefined : { ...node.variableModes }
 }
 
 function shapeWithTextTypeOf(node: SceneNode): ShapeWithTextType | undefined {
@@ -61,7 +60,7 @@ function nodeToLayerNode(node: SceneNode): LayerNode {
     mask: node.isMask,
     visible: node.visible,
     locked: node.locked,
-    modeIds: explicitModeIds(node)
+    variableModes: explicitVariableModes(node)
   }
 }
 
@@ -78,30 +77,69 @@ export function listsChildrenInFlow(node: Pick<SceneNode, 'layoutMode'>): boolea
   return node.layoutMode === 'HORIZONTAL' || node.layoutMode === 'VERTICAL'
 }
 
-export function buildLayerTreeModel(graph: SceneGraph, parentId: string): LayerTreeModel {
-  const byId = new Map<string, LayerNode>()
+/**
+ * Whether `child` of `parent` has a row: any but an internal layer, or one a generated frame
+ * draws from its template; a layer the frame embeds, such as a spec's instance, is listed.
+ */
+function listsChild(parent: SceneNode, child: SceneNode | undefined): child is SceneNode {
+  if (!child || child.internalOnly) return false
+  return !isGeneratedFrame(parent) || embedsLayer(parent, child)
+}
 
-  const buildChildren = (id: string): LayerNode[] => {
+export function listsChildren(graph: SceneGraph, node: SceneNode): boolean {
+  return node.childIds.some((childId) => listsChild(node, graph.getNode(childId)))
+}
+
+export interface LazyLayerTreeModel extends LayerTreeModel {
+  hasChildren(node: Pick<LayerNode, 'id'>): boolean
+  buildExpanded(isExpanded: (id: string) => boolean): void
+}
+
+export function createLayerTreeModel(graph: SceneGraph, parentId: string): LazyLayerTreeModel {
+  const byId = new Map<string, LayerNode>()
+  const parents = new Set<string>()
+
+  const buildRows = (id: string): LayerNode[] => {
     const parent = graph.getNode(id)
     if (!parent) return []
-    const children: LayerNode[] = []
+    const rows: LayerNode[] = []
     // `childIds` runs from back to front, which is also an auto layout's flow.
     const rowOrder = listsChildrenInFlow(parent) ? parent.childIds : parent.childIds.toReversed()
     for (const childId of rowOrder) {
       const sceneNode = graph.getNode(childId)
-      if (!sceneNode || sceneNode.internalOnly) continue
+      if (!listsChild(parent, sceneNode)) continue
       const node = nodeToLayerNode(sceneNode)
       byId.set(node.id, node)
-      // A generated frame, such as a sticky note, is one layer; its template owns what is inside.
-      if (sceneNode.childIds.length > 0 && !isGeneratedFrame(sceneNode)) {
-        node.children = buildChildren(node.id)
+      if (listsChildren(graph, sceneNode)) {
+        parents.add(node.id)
       }
-      children.push(node)
+      rows.push(node)
     }
-    return children
+    return rows
   }
 
-  return { items: buildChildren(parentId), byId }
+  const items = buildRows(parentId)
+
+  const buildExpanded = (isExpanded: (id: string) => boolean) => {
+    const visit = (rows: readonly LayerNode[]) => {
+      for (const row of rows) {
+        if (!parents.has(row.id) || !isExpanded(row.id)) {
+          continue
+        }
+        row.children ??= buildRows(row.id)
+        visit(row.children)
+      }
+    }
+    visit(items)
+  }
+
+  return { items, byId, hasChildren: (node) => parents.has(node.id), buildExpanded }
+}
+
+export function buildLayerTreeModel(graph: SceneGraph, parentId: string): LayerTreeModel {
+  const model = createLayerTreeModel(graph, parentId)
+  model.buildExpanded(() => true)
+  return { items: model.items, byId: model.byId }
 }
 
 export function indexLayerNodes(items: readonly LayerNode[]): Map<string, LayerNode> {
@@ -130,7 +168,7 @@ export function patchLayerNode(target: LayerNode, source: SceneNode): boolean {
     target.mask !== source.isMask ||
     target.visible !== source.visible ||
     target.locked !== source.locked ||
-    !isEqual(target.modeIds, explicitModeIds(source))
+    !isEqual(target.variableModes, explicitVariableModes(source))
   if (!changed) return false
   target.name = source.name
   target.type = source.type
@@ -143,20 +181,26 @@ export function patchLayerNode(target: LayerNode, source: SceneNode): boolean {
   target.mask = source.isMask
   target.visible = source.visible
   target.locked = source.locked
-  target.modeIds = explicitModeIds(source)
+  target.variableModes = explicitVariableModes(source)
   return true
+}
+
+export function hasBuiltChildren(node: LayerNode): boolean {
+  return (node.children?.length ?? 0) > 0
 }
 
 export function visibleLayerRows(
   items: readonly LayerNode[],
-  expandedIds: ReadonlySet<string>
+  expandedIds: ReadonlySet<string>,
+  hasChildren: (node: LayerNode) => boolean = hasBuiltChildren
 ): LayerRow[] {
   const rows: LayerRow[] = []
   const append = (nodes: readonly LayerNode[], level: number) => {
     for (const node of nodes) {
-      const hasChildren = (node.children?.length ?? 0) > 0
-      rows.push({ node, level, hasChildren })
-      if (hasChildren && expandedIds.has(node.id)) append(node.children ?? [], level + 1)
+      rows.push({ node, level, hasChildren: hasChildren(node) })
+      if (node.children && expandedIds.has(node.id)) {
+        append(node.children, level + 1)
+      }
     }
   }
   append(items, 1)

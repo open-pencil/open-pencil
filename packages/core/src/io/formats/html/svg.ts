@@ -331,7 +331,11 @@ function drawArtwork(
 ) {
   const defaultColor = element.computedStyle?.color
   const onTint = (nodeId: string, tint: readonly IconPaint[]) => tinted.set(nodeId, tint)
-  const imported = createSVGNodes(graph, frameId, markup, { defaultColor, onTint })
+  const imported = createSVGNodes(graph, frameId, markup, {
+    defaultColor,
+    onTint,
+    keepTextWeights: true
+  })
   if (!imported) return
   for (const layer of graph.getChildren(imported.id)) graph.reparentNode(layer.id, frameId)
   graph.deleteNode(imported.id)

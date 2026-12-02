@@ -8,6 +8,7 @@ import { applyComputedLayout } from './layout/apply'
 import {
   asLaidOutIn,
   fillKeepsSizeInHuggingParent,
+  holdFillMinimum,
   ownAxisSizing,
   setCrossAxisSizing,
   setMainAxisSizing
@@ -290,6 +291,7 @@ function insertFlexChildren(
       item.style.display = 'none'
     } else {
       configureInFlowChild(item, child, parent, graph, direction)
+      holdFillMinimum(item, child, parent)
       alignCappedFill(item, child, parent, sizedAcross)
       flow.push(item)
     }

@@ -1,4 +1,4 @@
-import { mergeVariableConsumptionMaps } from '#fig/node-change/variable/bindings'
+import { shareVariableConsumptionMaps } from '#fig/node-change/variable/bindings'
 import { omit } from 'es-toolkit/object'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -60,7 +60,7 @@ function inheritedFromBase(
   return {
     mainComponentId: base.mainComponentId ?? base.sourceId,
     mainComponentOverrideKey: base.mainComponentOverrideKey ?? base.overrideKey,
-    propertyClaims: structuredClone(base.propertyClaims),
+    propertyClaims: [...base.propertyClaims],
     variableBindingScales: { ...base.variableBindingScales },
     hasOwnName: sources.get(base.sourceId)?.type === 'INSTANCE' && base.hasOwnName
   }
@@ -102,7 +102,7 @@ export function createOccurrence(
       ...(effective && source.symbolData
         ? { symbolData: { ...source.symbolData, symbolID: effective } }
         : {}),
-      ...mergeVariableConsumptionMaps(base?.properties ?? {}, source)
+      ...shareVariableConsumptionMaps(base?.properties ?? {}, source)
     },
     children: expanded
   }

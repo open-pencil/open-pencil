@@ -451,6 +451,16 @@ export function useCanvasInput(
     editor.setMeasurementMode('off')
     cancelPointerInteraction()
   })
+  // Undo or redo mid-drag in vector edit mode: history commits the drag's change so far as a step
+  // first, so undo takes the drag back. The drag ends there, kept off the path history restored.
+  const stopHistoryListener = editor.onEditorEvent('history:changed', (change) => {
+    const type = drag.value?.type
+    if (change !== 'undo' && change !== 'redo') return
+    if (type !== 'edit-node' && type !== 'edit-handle' && type !== 'bend-handle') return
+    drag.value = null
+    cursorOverride.value = null
+    clearTransientInteractionFeedback()
+  })
   // A document that turns read-only mid-gesture drops the gesture and any open inline edit.
   /** Abandons the gestures that change layers once layers may no longer change. */
   function cancelLayerEdits() {
@@ -475,6 +485,7 @@ export function useCanvasInput(
     stopGestureListener()
     stopRotationListener()
     stopToolListener()
+    stopHistoryListener()
     stopReadOnlyListener()
     stopRestrictionsListener()
     for (const stop of stopPlayListeners) stop()

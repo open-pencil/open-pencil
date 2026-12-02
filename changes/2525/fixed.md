@@ -1,0 +1,1 @@
+- A Ctrl/⌘-click on a point in vector edit mode works like Figma's Bend click: it curves a sharp corner, and makes a point whose handles are all out a corner again, instead of always removing the handles (#2525).

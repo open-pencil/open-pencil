@@ -141,11 +141,6 @@ export async function renderRekaNode(
       )
       return text
     }
-    case 'frame': {
-      const frame = hooks.create('FRAME', laidOut(named(tree, partName)), parentId)
-      await renderChildren(graph, hooks.renderChildren, tree.children, frame.id, scope)
-      return frame
-    }
   }
   return undefined
 }

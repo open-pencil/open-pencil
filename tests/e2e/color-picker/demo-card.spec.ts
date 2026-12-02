@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { waitForDemo } from '#tests/helpers/demo'
+import { openTour } from '#tests/helpers/demo'
 
 async function dragSlider(page: Page, canvas: CanvasHelper, testId: string, ratio: number) {
   const slider = page.getByTestId(testId).getByRole('slider')
@@ -17,10 +18,10 @@ async function dragSlider(page: Page, canvas: CanvasHelper, testId: string, rati
   await canvas.waitForRender()
 }
 
-async function selectDemoCard(page: Page, canvas: CanvasHelper) {
-  await page.goto('/demo')
+async function selectDemoCard(page: Page, canvas: CanvasHelper, tour: readonly number[]) {
+  await page.goto('/demo?test')
   await canvas.waitForInit()
-  await waitForDemo(page)
+  await openTour(page, tour)
 
   await page.evaluate(async () => {
     const store = window.openPencil?.getStore?.()
@@ -83,9 +84,9 @@ function expectFillColorChanged(
   ]).toContain(true)
 }
 
-test('demo card fill changes through color picker', async ({ page }) => {
+test('demo card fill changes through color picker', async ({ page, tour }) => {
   const canvas = new CanvasHelper(page)
-  await selectDemoCard(page, canvas)
+  await selectDemoCard(page, canvas, tour)
 
   const before = await getSelectedFillOrThrow(page)
 
@@ -99,10 +100,13 @@ test('demo card fill changes through color picker', async ({ page }) => {
   expectFillColorChanged(before, after)
 })
 
-test('demo card fill changes from hsb saturation and brightness sliders', async ({ page }) => {
+test('demo card fill changes from hsb saturation and brightness sliders', async ({
+  page,
+  tour
+}) => {
   test.setTimeout(30_000)
   const canvas = new CanvasHelper(page)
-  await selectDemoCard(page, canvas)
+  await selectDemoCard(page, canvas, tour)
 
   await page.getByTestId('fill-picker-swatch').first().click()
   await expect(page.getByTestId('fill-picker-tab-solid')).toBeVisible()

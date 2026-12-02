@@ -1,43 +1,35 @@
 import type { Canvas, Image, Paint, Shader } from '@open-pencil/canvaskit'
-import type { SceneNode, SceneGraph, Fill } from '@open-pencil/scene-graph'
+import type { SceneNode, SceneGraph, Fill, Stroke } from '@open-pencil/scene-graph'
 import { invertGradientTransform } from '@open-pencil/scene-graph/gradient'
 import { drawnImageHash, imageFillMatrix } from '@open-pencil/scene-graph/images'
 import Matrix from '@open-pencil/scene-graph/matrix'
-import { patternTileLayout, type PatternTileLayout } from '@open-pencil/scene-graph/paints'
 import { fillGeometryMatchesRegions, hasRegionFills } from '@open-pencil/scene-graph/vector-network'
 
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import { hasImageAdjustments, makeAdjustedImageShader } from '#core/canvas/images/adjustments'
+import { withAdjustedImageForExport } from '#core/canvas/images/exporting'
 import { previewEdge } from '#core/canvas/images/previews'
-import {
-  drawOffOutputGrid,
-  landsOnOutputPixels,
-  makeImageShader
-} from '#core/canvas/images/sampling'
+import { landsOnOutputPixels, makeImageShader } from '#core/canvas/images/sampling'
+import { applyMeshFill, drawnMeshOf } from '#core/canvas/mesh/fill'
+import { applyPatternFill } from '#core/canvas/patterns/fill'
 import { drawnColor } from '#core/canvas/renderer/colors'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { drawOutline, makeShapeWithTextFillCut, withNodeOutline } from '#core/canvas/shapes'
 
 import { makeDiamondGradient } from './gradients/diamond'
-
-interface PaintFillsOptions {
-  readonly patternStack?: Set<string>
-}
+import { markShaded } from './shaded'
 
 export function paintFills(
   r: SkiaRenderer,
   fills: readonly Fill[],
   node: SceneNode,
   graph: SceneGraph,
-  draw: (fill: Fill) => void,
-  options: PaintFillsOptions = {}
+  draw: (fill: Fill) => void
 ): void {
   for (const fill of fills) {
-    if (!fill.visible) continue
-    const applied = options.patternStack
-      ? applyFill(r, fill, node, graph, options.patternStack)
-      : r.applyFill(fill, node, graph)
-    if (!applied) continue
+    if (!fill.visible || !r.applyFill(fill, node, graph)) {
+      continue
+    }
     r.fillPaint.setAlphaf(fill.opacity)
     const blends = fill.blendMode !== undefined && fill.blendMode !== 'NORMAL'
     if (blends) setPaintBlendMode(r, r.fillPaint, fill.blendMode)
@@ -51,8 +43,7 @@ export function drawVectorMultiStyleFills(
   r: SkiaRenderer,
   canvas: Canvas,
   node: SceneNode,
-  graph: SceneGraph,
-  patternStack?: Set<string>
+  graph: SceneGraph
 ): boolean {
   const network = node.type === 'VECTOR' ? node.vectorNetwork : null
   if (!network || !hasRegionFills(network)) return false
@@ -64,14 +55,7 @@ export function drawVectorMultiStyleFills(
 
   for (const [index, region] of regions.entries()) {
     const path = paths[index]
-    paintFills(
-      r,
-      region.fills ?? node.fills,
-      node,
-      graph,
-      () => canvas.drawPath(path, r.fillPaint),
-      { patternStack }
-    )
+    paintFills(r, region.fills ?? node.fills, node, graph, () => canvas.drawPath(path, r.fillPaint))
   }
   return true
 }
@@ -87,12 +71,6 @@ export function clearStrokeShader(r: SkiaRenderer): void {
   if (!r.strokePaintShaded) return
   r.strokePaint.setShader(null)
   r.strokePaintShaded = false
-}
-
-/** Records that `paint`, when it is a shared one, now carries a shader. */
-function markShaded(r: SkiaRenderer, paint: Paint): void {
-  if (paint === r.fillPaint) r.fillPaintShaded = true
-  else if (paint === r.strokePaint) r.strokePaintShaded = true
 }
 
 export function drawNodeFill(r: SkiaRenderer, canvas: Canvas, node: SceneNode, fill?: Fill): void {
@@ -111,15 +89,35 @@ export function drawNodeFill(r: SkiaRenderer, canvas: Canvas, node: SceneNode, f
   }
 }
 
+function drawSourceFills(r: SkiaRenderer, canvas: Canvas, source: SceneNode, graph: SceneGraph) {
+  if (drawVectorMultiStyleFills(r, canvas, source, graph)) {
+    return
+  }
+  paintFills(r, source.fills, source, graph, (fill) => drawNodeFill(r, canvas, source, fill))
+  if (source.type === 'TEXT') {
+    r.drawTextOwnPaints(canvas, source, graph)
+  }
+}
+
+export function applyPatternStroke(
+  r: SkiaRenderer,
+  stroke: Fill,
+  node: SceneNode,
+  graph: SceneGraph
+): boolean {
+  return applyPatternFill(r, stroke, node, graph, drawSourceFills, [r.strokePaint, r.fillPaint])
+}
+
 export function applyFill(
   r: SkiaRenderer,
   fill: Fill,
   node: SceneNode,
-  graph: SceneGraph,
-  patternStack = new Set<string>()
+  graph: SceneGraph
 ): boolean {
   clearFillShader(r)
-  if (fill.type === 'PATTERN' && applyPatternFill(r, fill, node, graph, patternStack)) return true
+  if (fill.type === 'PATTERN' && applyPatternFill(r, fill, node, graph, drawSourceFills)) {
+    return true
+  }
   return setFillPaint(r, fill, node, graph, r.fillPaint)
 }
 
@@ -169,88 +167,6 @@ function setFillPaint(
     return true
   }
   return false
-}
-
-function recordPatternSource(
-  r: SkiaRenderer,
-  source: SceneNode,
-  graph: SceneGraph,
-  layout: PatternTileLayout,
-  patternStack: Set<string>
-) {
-  const bounds = r.ck.LTRBRect(0, 0, layout.rect.width, layout.rect.height)
-  const recorder = new r.ck.PictureRecorder()
-  const canvas = recorder.beginRecording(bounds)
-
-  for (const position of layout.positions) {
-    canvas.save()
-    canvas.translate(position.x, position.y)
-    canvas.scale(layout.scale, layout.scale)
-    if (!drawVectorMultiStyleFills(r, canvas, source, graph, patternStack)) {
-      paintFills(
-        r,
-        source.fills,
-        source,
-        graph,
-        (sourceFill) => drawNodeFill(r, canvas, source, sourceFill),
-        { patternStack }
-      )
-      if (source.type === 'TEXT') r.drawTextOwnPaints(canvas, source, graph)
-    }
-    canvas.restore()
-  }
-
-  const picture = recorder.finishRecordingAsPicture()
-  recorder.delete()
-  return picture
-}
-
-function resolvePatternSource(graph: SceneGraph, sourceId: string): SceneNode | null {
-  const direct = graph.getNode(sourceId)
-  if (direct) return direct
-  for (const node of graph.getAllNodes()) {
-    if (node.source.id === sourceId) return node
-  }
-  return null
-}
-
-function applyPatternFill(
-  r: SkiaRenderer,
-  fill: Fill,
-  node: SceneNode,
-  graph: SceneGraph,
-  patternStack: Set<string>
-): boolean {
-  const sourceId = fill.sourceNodeId
-  if (!sourceId || sourceId === node.id || sourceId === node.source.id) return false
-  const source = resolvePatternSource(graph, sourceId)
-  if (!source || source.width <= 0 || source.height <= 0) return false
-  if (patternStack.has(source.id)) return false
-
-  patternStack.add(source.id)
-  const layout = patternTileLayout(source, fill)
-  let picture
-  try {
-    picture = drawOffOutputGrid(r, () =>
-      recordPatternSource(r, source, graph, layout, patternStack)
-    )
-  } finally {
-    patternStack.delete(source.id)
-  }
-  const tile = layout.rect
-  const tileRect = r.ck.LTRBRect(tile.x, tile.y, tile.x + tile.width, tile.y + tile.height)
-  const shader = picture.makeShader(
-    r.ck.TileMode.Repeat,
-    r.ck.TileMode.Repeat,
-    r.ck.FilterMode.Linear,
-    undefined,
-    tileRect
-  )
-  r.fillPaint.setShader(shader)
-  r.fillPaintShaded = true
-  shader.delete()
-  picture.delete()
-  return true
 }
 
 /**
@@ -346,9 +262,33 @@ export function applyGradientFill(
 }
 
 /**
- * Sets `paint`'s shader to `img` laid out as `fill` places it on `node`; `preview`, when `img`
- * is a downscaled preview, keeps a tiled image at its original size.
+ * `img` laid out as `fill` places it on `node`; `preview`, when `img` is a downscaled preview,
+ * keeps a tiled image at its original size.
  */
+function placedImageShader(
+  r: SkiaRenderer,
+  fill: Fill,
+  node: SceneNode,
+  graph: SceneGraph,
+  img: Image,
+  preview?: { originalWidth: number; originalHeight: number }
+): Shader {
+  const localMatrix = imageFillMatrix(
+    fill,
+    node,
+    img.width(),
+    img.height(),
+    preview && { width: preview.originalWidth, height: preview.originalHeight }
+  )
+  return makeImageShader(
+    r,
+    img,
+    fill.imageScaleMode ?? 'FILL',
+    localMatrix,
+    landsOnOutputPixels(r, node, graph, localMatrix)
+  )
+}
+
 function setImageShader(
   r: SkiaRenderer,
   fill: Fill,
@@ -358,23 +298,7 @@ function setImageShader(
   paint: Paint,
   preview?: { originalWidth: number; originalHeight: number }
 ): boolean {
-  const imgW = img.width()
-  const imgH = img.height()
-  const scaleMode = fill.imageScaleMode ?? 'FILL'
-  const localMatrix = imageFillMatrix(
-    fill,
-    node,
-    imgW,
-    imgH,
-    preview && { width: preview.originalWidth, height: preview.originalHeight }
-  )
-  const image = makeImageShader(
-    r,
-    img,
-    scaleMode,
-    localMatrix,
-    landsOnOutputPixels(r, node, graph, localMatrix)
-  )
+  const image = placedImageShader(r, fill, node, graph, img, preview)
   let shader = image
   try {
     if (hasImageAdjustments(fill.filters)) shader = makeAdjustedImageShader(r, image, fill.filters)
@@ -387,12 +311,64 @@ function setImageShader(
   return true
 }
 
+function setBakedImageShader(
+  r: SkiaRenderer,
+  fill: Fill,
+  node: SceneNode,
+  graph: SceneGraph,
+  baked: Image,
+  paint: Paint
+): boolean {
+  const shader = placedImageShader(r, fill, node, graph, baked)
+  try {
+    paint.setShader(shader)
+    markShaded(r, paint)
+  } finally {
+    shader.delete()
+  }
+  return true
+}
+
+function decodedOnDemand(r: SkiaRenderer, data: Uint8Array | undefined) {
+  let decoded: Image | null | undefined
+  return {
+    image(): Image | null {
+      if (decoded === undefined) {
+        decoded = data ? r.ck.MakeImageFromEncoded(data) : null
+      }
+      return decoded
+    },
+    release(): void {
+      decoded?.delete()
+    }
+  }
+}
+
 export function applyImageFill(
   r: SkiaRenderer,
   fill: Fill,
   node: SceneNode,
   graph: SceneGraph,
-  paint: Paint = r.fillPaint
+  paint: Paint = r.fillPaint,
+  stroke?: Stroke
+): boolean {
+  // A mesh gradient keeps its still frame as the paint's image for Figma; it is drawn from the
+  // mesh, at every size and zoom.
+  const mesh = drawnMeshOf(r, node, fill)
+  if (!mesh) return applyStoredImage(r, fill, node, graph, paint, stroke)
+  if (!applyMeshFill(r, mesh.mesh, node, graph, paint)) return false
+  markShaded(r, paint)
+  return true
+}
+
+/** Sets `paint`'s shader to the image `fill` stores, decoded or previewed. */
+function applyStoredImage(
+  r: SkiaRenderer,
+  fill: Fill,
+  node: SceneNode,
+  graph: SceneGraph,
+  paint: Paint,
+  stroke?: Stroke
 ): boolean {
   const hash = drawnImageHash(fill)
   if (!hash) return false
@@ -411,19 +387,34 @@ export function applyImageFill(
     : undefined
   if (r.viewportImageRendering && !preview) return false
   const key = preview?.key ?? hash
-  let img = r.images.cache.get(key)
+  const cached = r.images.cache.get(key)
+  const encoded = decodedOnDemand(r, preview?.preview.bytes ?? graph.images.get(hash))
+  let img = cached
   let temporary = false
-  if (!img) {
-    const data = preview?.preview.bytes ?? graph.images.get(hash)
-    if (!data) return false
-    const decoded = r.ck.MakeImageFromEncoded(data)
-    if (!decoded) return false
-    try {
-      img = decoded.makeCopyWithDefaultMipmaps()
-    } finally {
-      decoded.delete()
+  try {
+    const filters = fill.filters
+    const shadedBaked =
+      !preview && hasImageAdjustments(filters)
+        ? withAdjustedImageForExport(
+            r,
+            { hash, filters, node, stroke },
+            () => cached ?? encoded.image(),
+            (baked) => setBakedImageShader(r, fill, node, graph, baked, paint)
+          )
+        : null
+    if (shadedBaked !== null) {
+      return shadedBaked
     }
-    temporary = !r.images.cache.set(key, img)
+    if (!img) {
+      const decoded = encoded.image()
+      if (!decoded) {
+        return false
+      }
+      img = decoded.makeCopyWithDefaultMipmaps()
+      temporary = !r.images.cache.set(key, img)
+    }
+  } finally {
+    encoded.release()
   }
 
   try {

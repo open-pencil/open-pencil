@@ -106,7 +106,7 @@
   "exportDesignTokens": "Exportar como design tokens",
   "importDesignTokens": "Importar design tokens",
   "libraryCollection": "Biblioteca",
-  "libraryCollectionHint": "Copiada de una biblioteca. Los cambios se guardan en este archivo y se ven en Figma.",
+  "libraryCollectionHint": "De una biblioteca. Cámbialo en el archivo de la biblioteca y vuelve a publicarla.",
   "addedToLibraryCollection": "Añadida aquí. Figma no muestra las variables añadidas a la colección de una biblioteca.",
   "importTokensDescription": "Elige adónde va cada colección y cada modo. Las variables con el mismo nombre se actualizan; no se elimina nada.",
   "importNewCollection": "Nueva colección",
@@ -133,5 +133,7 @@
   "formulaIf": "condición, entonces, si no",
   "formulaText": "número como texto",
   "formulaTruthy": "valor como verdadero o falso",
-  "unsupportedExpression": "OpenPencil aún no puede evaluar {name}. Al guardar se conserva tal cual."
+  "unsupportedExpression": "OpenPencil aún no puede evaluar {name}. Al guardar se conserva tal cual.",
+  "numberedCollection": "{name} ({number})",
+  "appliedMode": "{collection}: {mode}"
 }

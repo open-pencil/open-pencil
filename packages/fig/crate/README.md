@@ -5,8 +5,10 @@ its Kiwi records that leaves their fields encoded, pages with their component in
 into the layers they show, and each layer's field values.
 
 Records decode through serde into Rust types generated from Figma's Kiwi schema
-(`open_pencil_fig::model`), and a layer's fields are a typed `NodeChange`. Fields a rule does not
-need are skipped in the bytes, never decoded.
+(`open_pencil_fig::model`), and a layer's fields are a typed `NodeChange`, read through its
+accessors (`fields.name()`, `fields.fill_paints()`): it keeps the few fields every record sets
+inline and the rest as a sorted list of the ones it sets. Fields a rule does not need are skipped
+in the bytes, never decoded.
 
 It is the Rust counterpart of the reader in [OpenPencil](https://github.com/open-pencil/open-pencil),
 an open-source design editor, whose tests compare the two on every page of their fixtures.
@@ -17,9 +19,9 @@ let document = open_pencil_fig::Document::open(&file)?;
 for page in 0..document.index.pages.len() {
     let expansion = document.expand_page(page).expect("the page exists");
     let values = document.properties(&expansion)?;
-    for layer in 0..expansion.occurrences.len() as u32 {
+    for layer in expansion.occurrences.keys() {
         let fields = values.of(layer)?;
-        println!("{:?}", fields.name);
+        println!("{:?}", fields.name());
     }
 }
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -35,8 +37,8 @@ constraints, saved sizes, and saved derived data applied in order. Each record i
 reader prepares it: references to library variables and styles name the records they resolve to,
 and a record takes the fields of the styles it names, or shows detached from one Figma deleted.
 
-Not yet ported: the document-wide repair of component loops, which decides in saved order which
-instance of a loop is left out.
+Component loops are repaired across the document as Figma repairs them, deciding in saved order
+which instance of a loop is left out.
 
 The `exports` feature adds the raw functions a WebAssembly host calls; leave it off when
 depending on the crate.

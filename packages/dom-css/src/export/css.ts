@@ -64,13 +64,23 @@ export function borderWidths(node: SceneNode): Record<BorderSide, number> {
 }
 
 /**
- * Whether preview draws a layer's stroke as box shadows, which take no room, rather than as a
+ * Whether a layer's stroke can be drawn as box shadows, which take no room, rather than as a
  * border: a solid stroke can be, a dashed one cannot. An image keeps a border, since it would
  * cover an inset shadow; an image has no children, so this alone answers for a parent.
  */
 export function strokeDrawsAsShadows(node: SceneNode): boolean {
   const projected = projectedStroke(node)
   return projected !== undefined && !strokeIsDashed(projected.stroke)
+}
+
+/**
+ * Whether a layer's stroke is drawn as box shadows: in preview every one that can be, as the
+ * canvas draws strokes; in exported code one outside the edge or centred on it, which a border,
+ * drawn inside the edge and taking room, cannot draw.
+ */
+export function strokeIsShadows(node: SceneNode, preview: boolean): boolean {
+  if (!strokeDrawsAsShadows(node)) return false
+  return preview || projectedStroke(node)?.stroke.align !== 'INSIDE'
 }
 
 /** Whether a stroke draws dashed; one without its own dash draws solid. */

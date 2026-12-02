@@ -78,7 +78,7 @@ import {
   type CSSCharacterStyle
 } from './text'
 import { decoratedStyle } from './text/decoration'
-import { isTextLikeElement, textContent } from './text/elements'
+import { isTextLikeElement, textBoxStyle, textContent } from './text/elements'
 import { cssTransform, type CSSTransforms } from './transform'
 import type { LayerSources } from './variables/bindings'
 
@@ -170,6 +170,11 @@ function applyTextStyle(node: SceneNode, style: DesignStyleDeclaration): void {
   // Lays out as one line through its sizing; the line limit is for truncating it, as an
   // export writes it back as `nowrap`.
   if (pickStyle(style, 'white-space') === 'nowrap') node.maxLines = 1
+
+  // An element of text aligns across its flow as a box does; text that runs in a box has only
+  // the styles it inherits, which this is not.
+  const alignSelf = parseCSSAlignSelf(pickStyle(style, 'align-self')) ?? 'AUTO'
+  if (alignSelf !== 'AUTO') node.layoutAlignSelf = alignSelf
 }
 
 /**
@@ -296,7 +301,7 @@ function createElementNode(
     return createSVGFrame(graph, parentId, element, parentFlow, recorded)
   if (
     isTextLikeElement(element) &&
-    !hasBoxStyle(element, style, parentFlow) &&
+    !hasBoxStyle(element, textBoxStyle(element, style), parentFlow) &&
     element.children.every((child) => child.type === 'text')
   ) {
     const text = createTextNode(graph, parentId, textContent(element), style, display, parentFlow)

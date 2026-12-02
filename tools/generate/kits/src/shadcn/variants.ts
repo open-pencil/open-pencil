@@ -17,6 +17,13 @@ export const TOGGLE_STYLES = ['default', 'outline']
 export const BADGE_STYLES = ['default', 'secondary', 'destructive', 'outline', 'ghost', 'link']
 export const AVATAR_SIZES = ['sm', 'default', 'lg']
 export const ALERT_STYLES = ['default', 'destructive']
+export const ITEM_STYLES = ['default', 'outline', 'muted']
+/** The spinner's sizes as shadcn's examples draw it, by the classes that size it. */
+export const SPINNER_SIZES = [
+  ['Small', 'size-4'],
+  ['Medium', 'size-6'],
+  ['Large', 'size-8']
+] as const
 
 type Props = Record<string, unknown>
 
@@ -35,6 +42,12 @@ const on = (props: Props, value: string, initial: string) =>
 
 /** A use the set draws no variant of: invalid, or composed with a child of its own. */
 const unlike = (props: Props) => props['aria-invalid'] === true || props.asChild === true
+
+/** How many thumbs a slider draws: one per value it holds or starts with. */
+function thumbs(props: Props): number {
+  const values = props.value ?? props.defaultValue
+  return Array.isArray(values) ? values.length : 1
+}
 
 function instance(of: string, variant: Record<string, string> | null): KitInstance | null {
   return variant ? { of, variant } : null
@@ -118,6 +131,29 @@ export const INSTANCES: KitInstances = {
             }
           }
   },
+  // A tab is chosen as its rendered `data-state` says. An accordion's item draws a border as
+  // its place in the accordion does, which a use cannot tell, so examples' items stay layers.
+  tabs: {
+    TabsTrigger: (props) =>
+      unlike(props)
+        ? null
+        : {
+            of: 'Tab',
+            variant: {
+              Selected: { attribute: 'data-state', values: { active: 'On', inactive: 'Off' } },
+              State: state(props)
+            }
+          }
+  },
+  // A horizontal slider with one thumb and a progress bar are the sets' variants, whatever value
+  // they hold, which their behaviours keep; a range, more thumbs, or a vertical one stays layers.
+  slider: {
+    Slider: (props) =>
+      unlike(props) || thumbs(props) !== 1 || props.orientation === 'vertical'
+        ? null
+        : instance('Slider', { State: state(props) })
+  },
+  progress: { Progress: () => instance('Progress', { Type: 'Default' }) },
   label: { Label: () => instance('Label', { Type: 'Default' }) },
   kbd: { Kbd: () => instance('Kbd', { Type: 'Default' }) },
   avatar: {
