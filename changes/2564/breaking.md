@@ -1,0 +1,1 @@
+- Layers inside instances are named after the component layers they copy, and overrides are kept once on the outermost instance; a variant switch gives those layers new ids, and older builds can no longer join collaboration rooms with this version. Rooms and libraries saved earlier are converted when they load (#2564).
