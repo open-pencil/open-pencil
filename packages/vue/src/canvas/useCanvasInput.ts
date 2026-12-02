@@ -315,7 +315,9 @@ export function useCanvasInput(
     else if (d.type === 'text-select') {
       drag.value = null
       return
-    } else if (d.type === 'resize') commitResizePreview(d, editor)
+    } else if (d.type === 'resize')
+      // On an open Motion timeline the resize keys what the layer ends as, as one step.
+      editor.keyHeldMotion(d.nodeId, 'Resize', () => commitResizePreview(d, editor))
     else if (d.type === 'resize-selection') commitSelectionResize(d, editor)
     else if (d.type === 'pen-drag') {
       // Cleared first: a host that refuses the release cancels the gesture, which drops the drag.
@@ -323,7 +325,9 @@ export function useCanvasInput(
       editor.penRelease()
       return
     } else if (d.type === 'pencil-drag') finishPencilDrag(editor)
-    else if (d.type === 'rotate' || d.type === 'rotate-selection') commitRotationDrag(editor, d)
+    else if (d.type === 'rotate')
+      editor.keyHeldMotion(d.nodeId, 'Rotate', () => commitRotationDrag(editor, d))
+    else if (d.type === 'rotate-selection') commitRotationDrag(editor, d)
     else if ('commit' in d) d.commit()
     else if (d.type === 'marquee') finishMarquee(editor, d)
 
