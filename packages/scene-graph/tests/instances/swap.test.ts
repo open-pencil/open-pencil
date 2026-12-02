@@ -137,6 +137,18 @@ describe('layers of a swapped instance', () => {
     expect([...instance.instanceOverrides.layers.keys()]).toEqual([onVariant.childIds[1]])
   })
 
+  test('give a removed namesake its overrides back by its order, when the instance switches back', () => {
+    const { graph, instance, offVariant, onVariant, child, override } = swappable(
+      rectangles('Bar', 'Bar'),
+      rectangles('Other')
+    )
+    override(child('Bar', 1).id, { opacity: 0.5 })
+    graph.swapInstanceComponent(instance.id, onVariant.id)
+    graph.swapInstanceComponent(instance.id, offVariant.id)
+    expect(child('Bar', 0).opacity).toBe(1)
+    expect(child('Bar', 1).opacity).toBe(0.5)
+  })
+
   test('drop a layer of the same name but another type', () => {
     const { graph, instance, onVariant, child } = swappable(rectangles('Bg'), (g, id) => {
       g.createNode('FRAME', id, { name: 'Bg' })
