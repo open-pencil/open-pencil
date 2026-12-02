@@ -11,6 +11,7 @@ import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
 import { fillSizingFields } from '@open-pencil/scene-graph/layout'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { copyLayers, mergeOverrides } from './copies'
 import { convertEffects } from './effects'
 import { ellipseArc } from './geometry'
 import { drawIcon, insideComponent, useIconComponent } from './icons'
@@ -342,8 +343,8 @@ function instanceFields(ref: PenNode, component: PenNode | undefined): PenNode {
 
 /**
  * What a component draws. pen.dev reads a component that is itself a `ref` as the component it
- * refs, with its own fields on top and its own children, when it has any, in place of that one's.
- * A ref back into the chain ends it there.
+ * refs, with its own fields on top, its own children, when it has any, in place of that one's,
+ * and its descendant overrides over that one's. A ref back into the chain ends it there.
  */
 export function resolveComponent(
   component: PenNode,
@@ -358,14 +359,15 @@ export function resolveComponent(
   return {
     ...instanceFields(component, resolved),
     id: component.id,
-    children: component.children ?? resolved.children
+    children: component.children ?? resolved.children,
+    descendants: mergeOverrides(resolved.descendants, component.descendants)
   }
 }
 
 /**
- * Builds a layer's children; a use of a component that is not a frame gets copies of the
- * component's layers, named under its own ID. A component already being copied further up is not
- * copied again.
+ * Builds a layer's children. A use of a component that is not a frame draws its own children, when
+ * it has any, or copies of the component's layers with its overrides on them. A component already
+ * being copied further up is not copied again.
  */
 function createChildren(
   pen: PenNode,
@@ -373,15 +375,16 @@ function createChildren(
   parentId: string,
   build: Build
 ): void {
-  if (pen.type !== 'ref') {
+  if (pen.type !== 'ref' || pen.children) {
     for (const child of pen.children ?? []) createSceneNode(child, parentId, build)
     return
   }
   if (!component || build.copying.has(component.id)) return
   build.copying.add(component.id)
   try {
-    for (const child of component.children ?? []) {
-      createSceneNode({ ...child, id: `${pen.id}/${child.id}` }, parentId, build)
+    const overrides = mergeOverrides(component.descendants, pen.descendants)
+    for (const child of copyLayers(component.children ?? [], pen.id, overrides)) {
+      createSceneNode(child, parentId, build)
     }
   } finally {
     build.copying.delete(component.id)
