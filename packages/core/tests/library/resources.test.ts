@@ -272,6 +272,7 @@ describe('using a library style or variable on its own', () => {
     graph.variables.set(red.id, { ...red, valuesByMode: { [primitives.defaultModeId]: BLUE } })
     const outline = [...graph.getAllNodes()].find((node) => node.name === 'Outline')
     graph.updateNode(expectDefined(outline).id, { fills: [{ ...solid(), color: BLUE }] })
+    graph.bindVariable(expectDefined(outline).id, 'fills/0/color', red.id)
     const next = await publish(graph, first.manifest.revisionId)
 
     updateLibraryDefinitions(consumer, next)
@@ -280,6 +281,8 @@ describe('using a library style or variable on its own', () => {
     const style = expectDefined(getSharedStyles(consumer, 'fill')[0])
     expect(consumer.getNode(style.nodeId)?.fills[0]?.color).toEqual(BLUE)
     expect(consumer.getNode(card.id)?.fills[0]?.color).toEqual(BLUE)
+    // The layer follows the document's copy of the variable the style now binds.
+    expect(bound(consumer, card.id)).toBe(variables.get(red.id))
     expect(consumer.enabledLibraries.get('ds')?.revisionId).toBe(next.manifest.revisionId)
   })
 })

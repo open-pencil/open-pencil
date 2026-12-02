@@ -129,12 +129,14 @@ function importVariable(graph: SceneGraph, variable: Variable, collectionId: str
   return existing ?? graph.createVariable(variable.name, variable.type, collectionId)
 }
 
-/** The document's style for a library style: the copy the library brought in, or a new one. */
+/**
+ * The document's style for a library style: the copy the library brought in, `held`, or a new one.
+ */
 function importStyle(
   graph: SceneGraph,
   revision: ComponentLibraryRevision,
   style: SceneNode
-): SceneNode {
+): { copy: SceneNode; held: boolean } {
   const { libraryId, revisionId } = revision.manifest
   const assetKey = styleAssetKey(style)
   const existing = [...graph.getAllNodes()].find(
@@ -151,11 +153,7 @@ function importStyle(
   if (existing) {
     const { source: _source, ...fields } = cloneNodeProps(style, null)
     graph.updateNode(existing.id, { ...fields, locked: true, librarySource })
-    // Layers hold a style's values themselves, so they take its new ones as an edit would give.
-    restyleUsers(graph, existing, (node, changes, inInstance) =>
-      applyLayerChanges(graph, node.id, changes, {}, !inInstance)
-    )
-    return existing
+    return { copy: existing, held: true }
   }
   const taken = !!style.source.id && sharedStyleLayers(graph).has(style.source.id)
   const copy = graph.createNode(style.type, internalCanvas(graph).id, {
@@ -165,7 +163,7 @@ function importStyle(
     locked: true,
     librarySource
   })
-  return copy
+  return { copy, held: false }
 }
 
 /**
@@ -259,13 +257,24 @@ export function importLibraryResources(
   }
   copyImages(source.images, graph.images, dependencies.images)
   const styleLayers: string[] = []
+  const updatedStyles: string[] = []
   for (const style of dependencies.styles) {
-    const copy = importStyle(graph, revision, style)
+    const { copy, held } = importStyle(graph, revision, style)
     styleLayers.push(copy.id)
+    if (held) updatedStyles.push(copy.id)
     if (style.source.id && copy.source.id) styles.set(style.source.id, copy.source.id)
   }
   // A style binds variables and names other styles by the revision's IDs until it is remapped.
   remapLibraryResources(graph, styleLayers, references)
+  // Layers hold a style's values themselves, so those of a style the file held take its new ones,
+  // and the document's variables it binds, as editing it would give them.
+  for (const id of updatedStyles) {
+    const style = graph.getNode(id)
+    if (!style) continue
+    restyleUsers(graph, style, (node, changes, inInstance) =>
+      applyLayerChanges(graph, node.id, changes, {}, !inInstance)
+    )
+  }
   return { ...references, styleLayers, variables: [...variables.values()] }
 }
 
