@@ -40,6 +40,9 @@ const QUERYABLE_ATTRS = [
   'letterSpacing'
 ]
 
+const QUERYABLE_ATTR_NAMES = new Set(QUERYABLE_ATTRS)
+const NAME_BUCKET_PREFIX = 'name-'
+
 interface XPathDocument {
   nodeType: number
   nodeName: string
@@ -67,6 +70,7 @@ interface XPathNode {
   _sceneNode: SceneNode
   _siblingIndex: number
   _attrs?: XPathAttr[]
+  _attrsByName?: Map<string, XPathAttr | null>
   _parent?: XPathNode | XPathDocument | null
   _children?: XPathNode[]
 }
@@ -108,36 +112,57 @@ function attrValue(node: SceneNode, name: string): unknown {
   return Reflect.get(node, name)
 }
 
-function getAttrs(wrapped: XPathNode): XPathAttr[] {
+function createAttr(wrapped: XPathNode, attrName: string): XPathAttr | null {
+  const node = wrapped._sceneNode
+  if (!QUERYABLE_ATTR_NAMES.has(attrName) || !(attrName in node)) return null
+  const value = attrValue(node, attrName)
+  if (value === undefined || value === null || typeof value === 'symbol') return null
+  const stringValue =
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    typeof value === 'bigint'
+      ? String(value)
+      : JSON.stringify(value)
+  return {
+    nodeType: NODE_TYPES.ATTRIBUTE_NODE,
+    nodeName: attrName,
+    name: attrName,
+    localName: attrName,
+    namespaceURI: null,
+    prefix: null,
+    value: stringValue,
+    ownerElement: wrapped
+  }
+}
+
+/** One attribute, built on first use so a predicate does not build all of them. */
+function getAttr(wrapped: XPathNode, attrName: string): XPathAttr | null {
+  const attrs = (wrapped._attrsByName ??= new Map())
+  let attr = attrs.get(attrName)
+  if (attr === undefined) {
+    attr = createAttr(wrapped, attrName)
+    attrs.set(attrName, attr)
+  }
+  return attr
+}
+
+/**
+ * The element's attributes. fontoxpath passes a `name-<attribute>` bucket when
+ * it tests one attribute, as `@name` does, so only that one is built.
+ */
+function getAttrs(wrapped: XPathNode, bucket?: string | null): XPathAttr[] {
+  if (bucket?.startsWith(NAME_BUCKET_PREFIX)) {
+    const attr = getAttr(wrapped, bucket.slice(NAME_BUCKET_PREFIX.length))
+    return attr ? [attr] : []
+  }
   if (wrapped._attrs) return wrapped._attrs
 
-  const node = wrapped._sceneNode
   const attrs: XPathAttr[] = []
-
   for (const attrName of QUERYABLE_ATTRS) {
-    if (attrName in node) {
-      const value = attrValue(node, attrName)
-      if (value === undefined || value === null || typeof value === 'symbol') continue
-      const stringValue =
-        typeof value === 'string' ||
-        typeof value === 'number' ||
-        typeof value === 'boolean' ||
-        typeof value === 'bigint'
-          ? String(value)
-          : JSON.stringify(value)
-      attrs.push({
-        nodeType: NODE_TYPES.ATTRIBUTE_NODE,
-        nodeName: attrName,
-        name: attrName,
-        localName: attrName,
-        namespaceURI: null,
-        prefix: null,
-        value: stringValue,
-        ownerElement: wrapped
-      })
-    }
+    const attr = getAttr(wrapped, attrName)
+    if (attr) attrs.push(attr)
   }
-
   wrapped._attrs = attrs
   return attrs
 }
@@ -168,9 +193,9 @@ function siblingNode(node: XPathNode | XPathDocument, offset: -1 | 1): XPathNode
 
 function createDomFacade(graph: SceneGraph) {
   return {
-    getAllAttributes(node: XPathNode | XPathDocument): XPathAttr[] {
+    getAllAttributes(node: XPathNode | XPathDocument, bucket?: string | null): XPathAttr[] {
       if (isDocument(node)) return []
-      return getAttrs(node)
+      return getAttrs(node, bucket)
     },
 
     getAttribute(node: XPathNode | XPathDocument, attributeName: string): string | null {
@@ -228,7 +253,7 @@ type Fontoxpath = typeof FontoxpathModule
 // exports, but Node's ESM loader exposes them only on `default`.
 async function loadFontoxpath(): Promise<Fontoxpath> {
   const mod: Partial<Fontoxpath> & { default?: Fontoxpath } = await import('fontoxpath')
-  if (mod.evaluateXPathToNodes && mod.evaluateXPathToBoolean) return mod as Fontoxpath
+  if (mod.evaluateXPathToAsyncIterator && mod.evaluateXPathToBoolean) return mod as Fontoxpath
   if (mod.default) return mod.default
   throw new Error('fontoxpath exports not found')
 }
@@ -254,20 +279,17 @@ export async function queryByXPath(
 
   if (targetPages.length === 0) return []
 
-  const { evaluateXPathToNodes } = await loadFontoxpath()
+  const { evaluateXPathToAsyncIterator } = await loadFontoxpath()
   const domFacade = createDomFacade(graph) as FontoxpathModule.IDomFacade
   const results: SceneNode[] = []
 
   for (const page of targetPages) {
-    const doc = createDocument(page)
-    const nodes = evaluateXPathToNodes(selector, doc, domFacade)
-
-    for (const node of nodes) {
+    // The iterator evaluates lazily, so a query stops once it has enough layers.
+    const nodes = evaluateXPathToAsyncIterator(selector, createDocument(page), domFacade)
+    for await (const node of nodes) {
       if (results.length >= limit) break
       const sceneNode = (node as XPathNode)._sceneNode
-      if (sceneNode.type !== 'CANVAS') {
-        results.push(sceneNode)
-      }
+      if (sceneNode.type !== 'CANVAS') results.push(sceneNode)
     }
 
     if (results.length >= limit) break

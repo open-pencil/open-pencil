@@ -83,6 +83,32 @@ describe('queryByXPath', () => {
     expect(results.length).toBe(3)
   })
 
+  test('limits results across pages in layer order', async () => {
+    const { graph, figma } = setup()
+    const firstPage = [figma.createRectangle(), figma.createRectangle()]
+    figma.currentPage = figma.createPage()
+    const secondPage = [figma.createRectangle(), figma.createRectangle()]
+
+    const results = await queryByXPath(graph, '//RECTANGLE', { limit: 3 })
+    expect(results.map((node) => node.id)).toEqual([
+      ...firstPage.map((node) => node.id),
+      secondPage[0].id
+    ])
+  })
+
+  test('tests one attribute and lists every attribute on the same layer', async () => {
+    const { graph, figma } = setup()
+    const rect = figma.createRectangle()
+    rect.name = 'Card'
+    rect.resize(120, 40)
+
+    const results = await queryByXPath(
+      graph,
+      "//RECTANGLE[@name='Card'][@width = 120][@*[name() = 'height'] = 40][count(@*) > 10]"
+    )
+    expect(results.map((node) => node.id)).toEqual([rect.id])
+  })
+
   test('filters by page option', async () => {
     const { graph, figma } = setup()
     const rect1 = figma.createRectangle()
