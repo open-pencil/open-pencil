@@ -482,6 +482,7 @@
   "specInsert": "Вставить блок",
   "specBlocks": "Блоки",
   "specComponents": "Компоненты",
+  "specLayers": "Слои",
   "specDivider": "Разделитель",
   "specDocumentReplaced": "Документ был заменён, пока это было открыто, поэтому сохранить нельзя. Скопируйте текст перед закрытием.",
   "specMarkdownDescription": "Неизменённые блоки сохраняют свои слои. Используйте ::instance{component=\"Name\"} для экземпляра компонента.",

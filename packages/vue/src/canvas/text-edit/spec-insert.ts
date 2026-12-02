@@ -1,5 +1,3 @@
-import { partition } from 'es-toolkit'
-
 import type { Editor } from '@open-pencil/core'
 import {
   SPEC_BLOCK_TYPES,
@@ -14,14 +12,22 @@ import { fuzzySearch } from '#vue/shared/search/fuzzy'
 type PanelMessages = MessagesOf<'panels'>
 
 /** What a row of the `/` menu shows a glyph for: a block type, a divider, or a component. */
-export type SpecInsertKind = SpecBlockType | 'rule' | 'instance'
+export type SpecInsertKind = SpecBlockType | 'rule' | 'instance' | 'node'
+
+/** The sections of the `/` menu, in its order: block types, components, and layers to copy. */
+export const SPEC_INSERT_SECTIONS = ['blocks', 'components', 'layers'] as const
+
+export type SpecInsertSection = (typeof SPEC_INSERT_SECTIONS)[number]
+
+/** Layers a node block copies from the menu: the page's frames and groups, as a page holds them. */
+const EMBEDDED_TYPES: ReadonlySet<string> = new Set(['FRAME', 'GROUP'])
 
 /** A row of the `/` menu: what it inserts, under its section. */
 export interface SpecInsertOption {
   id: string
   kind: SpecInsertKind
   label: string
-  section: 'blocks' | 'components'
+  section: SpecInsertSection
   /** Words that find the row besides its name, such as its Markdown or an English name. */
   keywords: readonly string[]
   insertion: SpecInsertion
@@ -43,18 +49,19 @@ export function specBlockTypeLabels(panels: PanelMessages): Record<SpecBlockType
 }
 
 /** What else finds each block: its Markdown, and English names whatever the interface's language. */
-const KEYWORDS: Readonly<Record<Exclude<SpecInsertKind, 'instance'>, readonly string[]>> = {
-  paragraph: ['paragraph', 'text', 'p'],
-  heading1: ['heading 1', 'h1', '#', 'title'],
-  heading2: ['heading 2', 'h2', '##'],
-  heading3: ['heading 3', 'h3', '###'],
-  bulleted: ['bulleted list', 'bullet', 'ul', '-'],
-  numbered: ['numbered list', 'number', 'ol', '1.'],
-  todo: ['to-do list', 'todo', 'task', 'checkbox', '[]'],
-  quote: ['quote', 'blockquote', '>'],
-  code: ['code block', 'code', 'pre', '```'],
-  rule: ['divider', 'separator', 'line', 'hr', '---']
-}
+const KEYWORDS: Readonly<Record<Exclude<SpecInsertKind, 'instance' | 'node'>, readonly string[]>> =
+  {
+    paragraph: ['paragraph', 'text', 'p'],
+    heading1: ['heading 1', 'h1', '#', 'title'],
+    heading2: ['heading 2', 'h2', '##'],
+    heading3: ['heading 3', 'h3', '###'],
+    bulleted: ['bulleted list', 'bullet', 'ul', '-'],
+    numbered: ['numbered list', 'number', 'ol', '1.'],
+    todo: ['to-do list', 'todo', 'task', 'checkbox', '[]'],
+    quote: ['quote', 'blockquote', '>'],
+    code: ['code block', 'code', 'pre', '```'],
+    rule: ['divider', 'separator', 'line', 'hr', '---']
+  }
 
 /**
  * The rows of the `/` menu that `query` finds with the editor's fuzzy search: the block types
@@ -92,12 +99,24 @@ export function specInsertOptions(
     keywords: [],
     insertion: { kind: 'instance' as const, of: component.of }
   }))
-  const all = [...blocks, ...components]
+  const layers = store.graph
+    .getChildren(store.state.currentPageId)
+    .filter((layer) => EMBEDDED_TYPES.has(layer.type))
+    .map((layer) => ({
+      id: layer.id,
+      kind: 'node' as const,
+      label: layer.name,
+      section: 'layers' as const,
+      keywords: [],
+      insertion: { kind: 'node' as const, id: layer.id }
+    }))
+  const all = [...blocks, ...components, ...layers]
   const term = query.trim()
-  // Best match first within each section, blocks before components, as the menu lists them.
+  // Best match first within each section, the sections in the menu's order.
   const found = term ? fuzzySearch(all, ['label', 'keywords'], term) : all
-  const [blockRows, componentRows] = partition(found, (option) => option.section === 'blocks')
-  return [...blockRows, ...componentRows]
+  return SPEC_INSERT_SECTIONS.flatMap((section) =>
+    found.filter((option) => option.section === section)
+  )
 }
 
 /** The keys the open `/` menu takes from the text: Enter and Tab pick, the arrows highlight. */

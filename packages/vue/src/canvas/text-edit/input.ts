@@ -1,5 +1,6 @@
 import { getNodeEditCapability, resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { LAYER_HIT_PAD } from '@open-pencil/core/constants'
+import { specEmbedTargetOf } from '@open-pencil/core/specs'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
   embedsLayer,
@@ -201,11 +202,17 @@ export function createTextEditInput(options: TextEditInputOptions) {
     const readOnly = resolveEditorProfile(editor.state).layerEdits !== 'all'
     if (!readOnly && startLabelRename(cx, cy)) return
 
+    const found = hitTestLayer(cx, cy, true)
+    // A spec's copy of a layer is drawn from that layer, which a double-click goes to.
+    const original = found ? specEmbedTargetOf(editor.graph, found) : null
+    if (original) {
+      void editor.focusLayer(original)
+      return
+    }
+
     const selectedId =
       editor.state.selectedIds.size === 1 ? [...editor.state.selectedIds][0] : undefined
     if (handleContainerDoubleClick(selectedId, cx, cy)) return
-
-    const found = hitTestLayer(cx, cy, true)
     if (!found) return
     // A generated frame's sublayers are edited through the frame.
     const hit = generatedFrameOwner(editor.graph, found) ?? found

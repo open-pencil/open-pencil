@@ -294,6 +294,7 @@
   "specInsert": "Inserir bloco",
   "specBlocks": "Blocos",
   "specComponents": "Componentes",
+  "specLayers": "Camadas",
   "specDivider": "Divisor",
   "specDocumentReplaced": "O documento foi substituído enquanto isto estava aberto, então não pode ser salvo. Copie seu texto antes de fechar.",
   "specMarkdownDescription": "Blocos que não mudam mantêm suas camadas. Use ::instance{component=\"Name\"} para uma instância de componente.",

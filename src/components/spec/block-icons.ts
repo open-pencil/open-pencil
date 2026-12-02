@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import IconCodeXML from '~icons/lucide/code-xml'
 import IconComponent from '~icons/lucide/diamond'
+import IconFrame from '~icons/lucide/frame'
 import IconHeading1 from '~icons/lucide/heading-1'
 import IconHeading2 from '~icons/lucide/heading-2'
 import IconHeading3 from '~icons/lucide/heading-3'
@@ -25,5 +26,6 @@ export const SPEC_BLOCK_ICONS: Record<SpecInsertKind, Component> = {
   quote: IconTextQuote,
   code: IconCodeXML,
   rule: IconMinus,
-  instance: IconComponent
+  instance: IconComponent,
+  node: IconFrame
 }

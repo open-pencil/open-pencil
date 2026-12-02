@@ -301,6 +301,7 @@ export const panelMessageDefaults = {
   specInsert: 'Insert block',
   specBlocks: 'Blocks',
   specComponents: 'Components',
+  specLayers: 'Layers',
   specDivider: 'Divider',
   specDocumentReplaced:
     'The document was replaced while this was open, so this cannot be saved. Copy your text before closing.',

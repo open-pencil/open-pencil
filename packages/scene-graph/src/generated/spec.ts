@@ -112,6 +112,11 @@ export function specCodeFrameFields(): Partial<SceneNode> {
   }
 }
 
+/** A node block's frame: as wide as the page, holding its copy where the copy has its layers. */
+export function specEmbedFrameFields(): Partial<SceneNode> {
+  return { layoutAlignSelf: 'STRETCH', clipsContent: true, fills: [] }
+}
+
 /** A horizontal rule: a hairline as wide as the page. */
 export function specRuleFields(): Partial<SceneNode> {
   return { height: 1, layoutAlignSelf: 'STRETCH', fills: [solid(RULE)] }

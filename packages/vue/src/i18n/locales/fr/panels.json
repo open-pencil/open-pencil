@@ -476,6 +476,7 @@
   "specInsert": "Insérer un bloc",
   "specBlocks": "Blocs",
   "specComponents": "Composants",
+  "specLayers": "Calques",
   "specDivider": "Séparateur",
   "specDocumentReplaced": "Le document a été remplacé pendant que ceci était ouvert, il ne peut donc pas être enregistré. Copiez votre texte avant de fermer.",
   "specMarkdownDescription": "Les blocs inchangés gardent leurs calques. Utilisez ::instance{component=\"Name\"} pour une instance de composant.",

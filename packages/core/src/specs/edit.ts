@@ -21,6 +21,7 @@ import {
   parseSpecBlock,
   recordedBlockTree,
   SPEC_INSTANCE_COMPONENT,
+  SPEC_NODE_COMPONENT,
   specBlockKind,
   type ParsedSpecBlock
 } from './parse'
@@ -412,12 +413,13 @@ export type SpecInsertion =
   | { kind: 'block'; type: SpecBlockType }
   | { kind: 'rule' }
   | { kind: 'instance'; of: string }
+  | { kind: 'node'; id: string }
 
 /** The tree of a divider or an instance block, which Comark writes as `---` or `::instance`. */
 function insertedTree(insertion: Exclude<SpecInsertion, { kind: 'block' }>): ElementNode {
-  return insertion.kind === 'rule'
-    ? ['hr', {}]
-    : [SPEC_INSTANCE_COMPONENT, { component: insertion.of }]
+  if (insertion.kind === 'rule') return ['hr', {}]
+  if (insertion.kind === 'node') return [SPEC_NODE_COMPONENT, { id: insertion.id }]
+  return [SPEC_INSTANCE_COMPONENT, { component: insertion.of }]
 }
 
 /**

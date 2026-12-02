@@ -337,3 +337,31 @@ test('Enter in a to-do list starts another to-do', async () => {
     .poll(async () => (await lastSpec()).markdown)
     .toBe('# Tasks\n\n- [ ] Pay\n- [ ] Ship\n')
 })
+
+test('a node block shows a copy of the layer it names, and a double-click goes to that layer', async () => {
+  const card = await spec.addFrame('Card', 200, 80)
+  await spec.add(`::node{id="${card}"}\n::\n`, 0, 0)
+  const placed = await lastSpec()
+  expect(placed.blocks.map((block) => block.kind)).toEqual(['node'])
+  const at = await spec.blockPoint(placed.id, 0, 60)
+  await doubleClick(at.x, at.y + 20)
+  await expect.poll(async () => (await spec.focus()).selected).toEqual([card])
+})
+
+test("/ offers the page's frames, inserting a node block that copies the one picked", async () => {
+  const card = await spec.addFrame('Card', 200, 80)
+  await spec.add('# Title\n\nFirst\n', 0, 0)
+  await typeAtEnd(1)
+  const keyboard = editor.page.keyboard
+  await keyboard.press('Enter')
+  await keyboard.type('/car')
+  const menu = editor.page.getByTestId('spec-insert-menu')
+  await expect(menu.getByRole('option', { name: 'Card' })).toHaveAttribute('data-highlighted')
+  await keyboard.press('Enter')
+  await keyboard.press('Escape')
+  await expect
+    .poll(async () => (await lastSpec()).blocks.map((block) => block.kind))
+    .toEqual(['heading', 'paragraph', 'node', 'paragraph'])
+  // Comark writes an `id` as its `#` shorthand, which reads back the same.
+  expect((await lastSpec()).markdown).toContain(`::node{#${card}}`)
+})

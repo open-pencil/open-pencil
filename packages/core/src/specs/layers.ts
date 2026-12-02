@@ -7,6 +7,7 @@ import { Instance, instanceElementProps } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   specCodeFrameFields,
+  specEmbedFrameFields,
   specRuleFields,
   specTextFields
 } from '@open-pencil/scene-graph/generated'
@@ -26,6 +27,7 @@ import { codeText } from '#core/text/markdown/read'
 import { markdownChildren } from '#core/text/markdown/tree'
 
 import { proseFields, SPEC_PROSE_KINDS } from './blocks'
+import { drawEmbed, embeddedLayer } from './embed'
 import {
   blockDefinitions,
   blockMarkdown,
@@ -44,6 +46,7 @@ const BLOCK_NAMES: Readonly<Record<SpecBlock['kind'], string>> = {
   code: 'Code',
   rule: 'Divider',
   instance: 'Instance',
+  node: 'Embed',
   raw: 'Markdown'
 }
 
@@ -135,6 +138,8 @@ function staticBlockLayer(
         width: innerWidth(spec),
         ...specRuleFields()
       })
+    case 'node':
+      return embedLayer(graph, spec, block, node)
     case 'raw':
       return rawLayer(graph, spec, block)
     default:
@@ -142,9 +147,39 @@ function staticBlockLayer(
   }
 }
 
+/**
+ * The frame that draws a node block: a copy of the layer it names, or the block's Markdown when
+ * that layer is gone or holds the spec.
+ */
+function embedLayer(
+  graph: SceneGraph,
+  spec: SceneNode,
+  block: SpecBlock,
+  node: ElementNode
+): SceneNode {
+  const target = embeddedLayer(graph, spec, node)
+  if (!target) return rawLayer(graph, spec, block)
+  const frame = graph.createNode('FRAME', spec.id, {
+    name: target.name,
+    width: innerWidth(spec),
+    ...specEmbedFrameFields()
+  })
+  drawEmbed(graph, frame, target, innerWidth(spec))
+  graph.updateNode(frame.id, {
+    pluginData: withSpecBlock(frame, { kind: 'node', source: block.source, target: target.id })
+  })
+  return frame
+}
+
+/** Marks a layer as drawing `block`, keeping the layer a node block's frame copies. */
 function marked(graph: SceneGraph, layer: SceneNode, block: SpecBlock): SceneNode {
+  const target = readSpecBlock(layer)?.target
   graph.updateNode(layer.id, {
-    pluginData: withSpecBlock(layer, { kind: block.kind, source: block.source })
+    pluginData: withSpecBlock(layer, {
+      kind: block.kind,
+      source: block.source,
+      ...(target ? { target } : {})
+    })
   })
   return layer
 }

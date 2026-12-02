@@ -318,6 +318,7 @@
   "specInsert": "إدراج كتلة",
   "specBlocks": "الكتل",
   "specComponents": "المكوّنات",
+  "specLayers": "الطبقات",
   "specDivider": "فاصل",
   "specDocumentReplaced": "استُبدل المستند أثناء فتح هذا، لذا لا يمكن حفظه. انسخ نصك قبل الإغلاق.",
   "specMarkdownDescription": "تحتفظ الكتل التي لم تتغير بطبقاتها. استخدم ::instance{component=\"Name\"} لنسخة من مكوّن.",

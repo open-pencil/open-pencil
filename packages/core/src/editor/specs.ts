@@ -5,6 +5,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { readSpecBlock } from '@open-pencil/scene-graph/specs'
 
 import { layerEditRefusal } from '#core/editor/read-only'
+import { createSpecEmbedSync } from '#core/editor/specs/embeds'
 import type { EditorContext } from '#core/editor/types'
 import { pushCreatedSubtreesUndo } from '#core/editor/undo'
 import { resolveEditorProfile } from '#core/editor/views'
@@ -72,6 +73,15 @@ export function createSpecMarkdownRecorder(ctx: EditorContext) {
     if (pending.size === 0) queueMicrotask(flush)
     pending.add(found.layer.id)
   })
+}
+
+/**
+ * What keeps specs in step with their layers: a block's Markdown recorded as it is typed into,
+ * and node blocks drawn again as the layers they copy change.
+ */
+export function createSpecSync(ctx: EditorContext) {
+  createSpecMarkdownRecorder(ctx)
+  createSpecEmbedSync(ctx)
 }
 
 /** Spec commands: placing a new spec and replacing its Markdown. */

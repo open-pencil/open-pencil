@@ -470,6 +470,7 @@
   "specInsert": "ブロックを挿入",
   "specBlocks": "ブロック",
   "specComponents": "コンポーネント",
+  "specLayers": "レイヤー",
   "specDivider": "区切り線",
   "specDocumentReplaced": "開いている間にドキュメントが置き換えられたため、保存できません。閉じる前にテキストをコピーしてください。",
   "specMarkdownDescription": "変わらないブロックはレイヤーを保ちます。コンポーネントのインスタンスには ::instance{component=\"Name\"} を使います。",

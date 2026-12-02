@@ -8,6 +8,7 @@ export const MAX_SPEC_SOURCE_LENGTH = 1_000_000
  * - prose (`heading`, `paragraph`, `list`, `quote`) is a text edited in place;
  * - `code` is a text in a code frame; `rule` a line;
  * - `instance` is an instance of the component its `::instance` names;
+ * - `node` is a copy of the layer its `::node` names, kept in step as that layer changes;
  * - `raw` is Markdown a spec has no layer for, such as a table or an unknown component, shown
  *   as its source and kept as written.
  */
@@ -19,6 +20,7 @@ export const SPEC_BLOCK_KINDS = [
   'code',
   'rule',
   'instance',
+  'node',
   'raw'
 ] as const
 
@@ -33,9 +35,12 @@ const sourceSchema = v.pipe(v.string(), v.maxLength(MAX_SPEC_SOURCE_LENGTH))
 export interface SpecBlock {
   kind: SpecBlockKind
   source: string
+  /** The layer a node block's frame holds a copy of, which it keeps in step with. */
+  target?: string
 }
 
 export const specBlockSchema: v.GenericSchema<unknown, SpecBlock> = v.object({
   kind: v.picklist(SPEC_BLOCK_KINDS),
-  source: sourceSchema
+  source: sourceSchema,
+  target: v.optional(v.string())
 })

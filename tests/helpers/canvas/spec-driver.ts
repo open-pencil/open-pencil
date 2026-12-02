@@ -56,6 +56,28 @@ export function specDriver(page: () => Page) {
       )
     },
 
+    /** Setup: a frame named `name` on the page, away from the specs, for node blocks to copy. */
+    addFrame(name: string, width: number, height: number): Promise<string> {
+      return page().evaluate(
+        ({ name, width, height }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          const frame = store.graph.createNode('FRAME', store.state.currentPageId, {
+            name,
+            x: 900,
+            y: 0,
+            width,
+            height,
+            fills: [
+              { type: 'SOLID', color: { r: 0.2, g: 0.4, b: 1, a: 1 }, opacity: 1, visible: true }
+            ]
+          })
+          return frame.id
+        },
+        { name, width, height }
+      )
+    },
+
     /** Probe: the page point of a spec block's first line, `x` units in from its left. */
     blockPoint(specId: string, index: number, x = 40): Promise<Vector> {
       return page().evaluate(
