@@ -1,6 +1,7 @@
 import { readBehaviour, withBehaviour } from '../behaviours/model'
 import { mapTransitionVariables, transitionVariableIds } from '../behaviours/transition'
 import { cloneNodeProps } from '../copy'
+import { parseOverridePathKey } from '../instances/layer-ids'
 import { overriddenBindingField, remapInstanceOverrideState } from '../instances/overrides'
 import { keyframeVariableIds, mapKeyframeVariables } from '../motion/variables'
 import { referencedStyleIds } from '../shared-styles'
@@ -30,15 +31,13 @@ export function semanticTransferReferences(node: SceneNode): string[] {
         ? [definition.defaultValue]
         : [])
     ]),
-    ...node.instanceOverrides.descendants.keys(),
+    ...[...node.instanceOverrides.layers.keys()].flatMap(parseOverridePathKey),
     ...[
       ...node.instanceOverrides.self,
-      ...[...node.instanceOverrides.descendants.values()].flatMap((fields) => [...fields])
+      ...[...node.instanceOverrides.layers.values()].flatMap((fields) => [...fields])
     ].flatMap(([field, value]) =>
       typeof value === 'string' &&
-      (field === 'componentId' ||
-        field === 'sourceComponentId' ||
-        overriddenBindingField(field) !== null)
+      (field === 'componentId' || overriddenBindingField(field) !== null)
         ? [value]
         : []
     )

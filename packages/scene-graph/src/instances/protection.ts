@@ -1,15 +1,10 @@
 // What an instance's copy keeps through a sync: the fields it, or an instance around it, overrides.
 import { isEmptyObject } from 'es-toolkit/predicate'
 
-import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { effectBindingTarget, paintBindingTarget } from '../variables/fields'
-import { ownsSelfFillField } from './main-component'
-import {
-  bindingOverrideField,
-  overriddenBindingField,
-  type InstanceOverrideState
-} from './overrides'
+import { ownsFillField } from './main-component'
+import { bindingOverrideField, overriddenBindingField } from './overrides'
 
 /** Protection for a copy that keeps nothing of its own. */
 export const NOTHING_PROTECTED = (_field: string): boolean => false
@@ -75,29 +70,15 @@ export function isProtectedSyncField(
   )
 }
 
-export function enclosingInstanceOverrideFields(graph: SceneGraph, node: SceneNode): Set<string>[] {
-  const fields: Set<string>[] = []
-  if (!node.parentId) return fields
-  graph.closest(node.parentId, (ancestor) => {
-    if (ancestor.type === 'INSTANCE') {
-      fields.push(new Set(ancestor.instanceOverrides.descendants.get(node.id)?.keys()))
-    }
-    return false
-  })
-  return fields
-}
-
-/** The fields a copy keeps: its own overrides and those of every instance around it. */
-export function childBindingProtection(
-  graph: SceneGraph,
-  child: SceneNode,
-  overrides: InstanceOverrideState
-) {
-  const fields = enclosingInstanceOverrideFields(graph, child)
-  fields.push(new Set(overrides.descendants.get(child.id)?.keys()))
-  if (child.instanceOverrides.self.size === 0 && fields.every((scope) => scope.size === 0)) {
-    return NOTHING_PROTECTED
-  }
-  const protectedField = bindingProtection(fields)
-  return (field: string) => protectedField(field) || ownsSelfFillField(child, field)
+/**
+ * The fields a copy keeps through a sync: those its owner overrides at its path, the bindings
+ * they claim, and a paint's style and bindings when the paints are overridden.
+ */
+export function copyProtection(
+  overridden: ReadonlyMap<string, unknown> | ReadonlySet<string>
+): (field: string) => boolean {
+  if (overridden.size === 0) return NOTHING_PROTECTED
+  const fields = new Set(overridden.keys())
+  const protectedField = bindingProtection([fields])
+  return (field: string) => protectedField(field) || ownsFillField(fields, field)
 }

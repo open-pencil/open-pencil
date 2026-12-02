@@ -2,6 +2,7 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import { copyFills, copyStrokes } from '../copy'
 import type { SceneGraph } from '../graph'
+import { overrideTarget } from '../instances/addressing'
 import { hasInstanceOverride } from '../instances/overrides'
 import { solidPaintColor } from '../paints/solid'
 import type { Color } from '../primitives'
@@ -180,21 +181,16 @@ type PaintLists = Pick<Partial<SceneNode>, 'fills' | 'strokes'>
 
 /**
  * Whether `node` is an instance, or a layer an instance copies from its component, with a paint
- * list neither it nor an instance around it overrides: such paints follow the component, and
- * refreshing them is no edit.
+ * list the instance that holds its overrides does not override: such paints follow the
+ * component, and refreshing them is no edit.
  */
 export function copiesComponentPaints(
   graph: SceneGraph,
   node: SceneNode,
   list: PaintBindingList
 ): boolean {
-  const walk = { copied: false }
-  const overriding = graph.closest(node.id, (current) => {
-    if (current.type !== 'INSTANCE') return false
-    walk.copied = true
-    return hasInstanceOverride(current.instanceOverrides, current.id, node.id, list)
-  })
-  return walk.copied && !overriding
+  const target = overrideTarget(graph, node)
+  return !!target && !hasInstanceOverride(target.owner.instanceOverrides, target.path, list)
 }
 
 /**

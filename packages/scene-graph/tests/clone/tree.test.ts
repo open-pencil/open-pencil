@@ -2,10 +2,11 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import {
-  cloneInstanceOverrideState,
-  copiedComponentLayerId,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
+  instanceLayerId,
+  isInstanceLayerId,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
+import { getInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 describe('SceneGraph.cloneTree', () => {
   test('clone clears source.id from the clone', () => {
@@ -107,10 +108,10 @@ describe('SceneGraph.cloneTree', () => {
     const clonedChild = graph.getChildren(clone.id)[0]
     expect(clonedChild.source.id).toBeNull()
   })
-  // A badge with a left and a right icon, as the shadcn/ui kit draws one. A .fig file records
-  // which badge layer each icon copy copies, by the copy's id: both copies are instances of the
-  // same icon, so their own componentId cannot tell them apart.
-  test('a cloned instance keeps which component layer each copy copies', () => {
+  // A badge with a left and a right icon, as the shadcn/ui kit draws one: both copies are
+  // instances of the same icon, so only their ids, which name the badge layer each copies, tell
+  // them apart.
+  test('a cloned instance names its copies after the clone and the layers they copy', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
     const icon = graph.createNode('COMPONENT', page.id, { name: 'Icon', width: 16, height: 16 })
@@ -119,24 +120,37 @@ describe('SceneGraph.cloneTree', () => {
       expectDefined(graph.createInstance(icon.id, badge.id, { name }), name)
     const instance = expectDefined(graph.createInstance(badge.id, page.id), 'badge instance')
     const layers = graph.getChildren(badge.id).map((layer) => layer.id)
-    // As the .fig reader builds them: each icon copy names the icon itself, and the instance
-    // records the badge layer it copies.
-    const overrides = cloneInstanceOverrideState(instance.instanceOverrides)
-    for (const [index, copy] of graph.getChildren(instance.id).entries()) {
-      graph.updateNode(copy.id, { componentId: icon.id })
-      setInstanceOverride(overrides, instance.id, copy.id, 'sourceComponentId', layers[index])
-    }
-    graph.updateNode(instance.id, { instanceOverrides: overrides })
-    const sources = (id: string) => {
-      const node = getNodeOrThrow(graph, id)
-      return graph
-        .getChildren(id)
-        .map((copy) => copiedComponentLayerId(node.instanceOverrides, id, copy))
-    }
-    expect(sources(instance.id)).toEqual(layers)
+    const copies = (id: string) => graph.getChildren(id).map((copy) => copy.id)
+    expect(copies(instance.id)).toEqual(
+      layers.map((layer) => instanceLayerId(instance.id, [layer]))
+    )
 
     const clone = expectDefined(graph.cloneTree(instance.id, page.id), 'clone')
-    expect(sources(clone.id)).toEqual(layers)
+    expect(copies(clone.id)).toEqual(layers.map((layer) => instanceLayerId(clone.id, [layer])))
+    for (const copy of graph.getChildren(clone.id)) expect(copy.componentId).toBe(icon.id)
+  })
+
+  test('a copy cloned out of its instance becomes an instance of its own', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const tag = graph.createNode('COMPONENT', page.id, { name: 'Tag' })
+    const label = graph.createNode('TEXT', tag.id, { name: 'Label', text: 'Tag' })
+    const card = graph.createNode('COMPONENT', page.id, { name: 'Card' })
+    const nested = expectDefined(graph.createInstance(tag.id, card.id), 'nested tag')
+    const nestedLabel = graph.getChildren(nested.id)[0]
+    graph.updateNode(nestedLabel.id, { text: 'Guided' })
+    setLayerOverride(graph, nestedLabel, 'text')
+    const instance = expectDefined(graph.createInstance(card.id, page.id), 'card instance')
+    const tagCopy = graph.getChildren(instance.id)[0]
+
+    const clone = expectDefined(graph.cloneTree(tagCopy.id, page.id), 'clone')
+
+    expect(isInstanceLayerId(clone.id)).toBe(false)
+    expect(clone.componentId).toBe(tag.id)
+    const clonedLabel = getNodeOrThrow(graph, instanceLayerId(clone.id, [label.id]))
+    expect(clonedLabel.text).toBe('Guided')
+    // What the card's tag set on its label stays the clone's own override.
+    expect(getInstanceOverride(clone.instanceOverrides, [label.id], 'text')).toBe(true)
   })
 
   // Figma (desktop 126): cloning a frame that holds a component and an instance of it gives an
@@ -146,11 +160,17 @@ describe('SceneGraph.cloneTree', () => {
     const page = graph.getPages()[0]
     const frame = graph.createNode('FRAME', page.id, { name: 'Holder', width: 300, height: 100 })
     const component = graph.createNode('COMPONENT', frame.id, { name: 'Inner', width: 40 })
+    graph.createNode('RECTANGLE', component.id, { name: 'Fill' })
     expectDefined(graph.createInstance(component.id, frame.id, { x: 100 }), 'instance')
     const clone = expectDefined(graph.cloneTree(frame.id, page.id), 'clone')
     const [clonedComponent, clonedInstance] = graph.getChildren(clone.id)
     expect(clonedComponent.id).not.toBe(component.id)
     expect(clonedInstance.componentId).toBe(clonedComponent.id)
+    // Its copy is named after the cloned component's layer, so syncing keeps it.
+    const copyId = instanceLayerId(clonedInstance.id, [clonedComponent.childIds[0]])
+    expect(clonedInstance.childIds).toEqual([copyId])
+    graph.syncInstances(clonedComponent.id)
+    expect(clonedInstance.childIds).toEqual([copyId])
   })
 
   test('clone deep-copies source.fig so mutations do not affect original', () => {

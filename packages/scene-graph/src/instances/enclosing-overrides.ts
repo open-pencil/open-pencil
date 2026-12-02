@@ -1,17 +1,13 @@
 import type { SceneGraph } from '../graph'
-import { hasInstanceOverride as hasNodeInstanceOverride } from './overrides'
+import { overrideTarget } from './addressing'
+import { hasInstanceOverride as hasOverrideAt } from './overrides'
 
 /**
- * True when a node field is protected from instance synchronization: recorded by the nearest
- * instance above it, or by an outer one, as a swap keeps a template's override on the copy.
+ * True when a node field is protected from instance synchronization: recorded by the instance
+ * that holds the layer's overrides, its outermost one.
  */
 export function hasInstanceOverride(graph: SceneGraph, nodeId: string, field: string): boolean {
-  return (
-    graph.closest(
-      nodeId,
-      (owner) =>
-        owner.type === 'INSTANCE' &&
-        hasNodeInstanceOverride(owner.instanceOverrides, owner.id, nodeId, field)
-    ) !== undefined
-  )
+  const node = graph.nodes.get(nodeId)
+  const target = node && overrideTarget(graph, node)
+  return !!target && hasOverrideAt(target.owner.instanceOverrides, target.path, field)
 }

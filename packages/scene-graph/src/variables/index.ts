@@ -1,9 +1,9 @@
-import { compact, partition, uniq } from 'es-toolkit/array'
+import { partition } from 'es-toolkit/array'
 import { omit, omitBy } from 'es-toolkit/object'
 
 import { BLACK } from '../constants'
 import type { SceneGraph } from '../graph'
-import { findInstanceAncestor } from '../instances'
+import { overrideTarget } from '../instances/addressing'
 import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
 import { siblingOrderKeys } from '../order-keys'
 import {
@@ -17,11 +17,7 @@ import {
   type VariableType,
   type VariableValue
 } from '../types'
-import {
-  isNumericVariableBindingField,
-  variableBindingOwner,
-  assignVariableBindingUnits
-} from './bindings'
+import { isNumericVariableBindingField, assignVariableBindingUnits } from './bindings'
 import {
   BOOLEAN_BINDING_FIELDS,
   effectBindableProperties,
@@ -447,28 +443,21 @@ function markBoundVariablesOverrideOnInstance(
   field?: string
 ): void {
   const node = graph.nodes.get(nodeId)
-  if (!node) return
-
-  const owner = variableBindingOwner(graph, node)
-  if (owner.type !== 'INSTANCE') return
-  const nearest = findInstanceAncestor(graph, nodeId)
-  const instances = uniq(compact([nearest, owner])).filter((x) => x.id !== nodeId)
-  for (const instance of instances) graph.willChangeNode(instance)
-  if (nearest) setInstanceOverride(nearest.instanceOverrides, nearest.id, nodeId, 'boundVariables')
-  setInstanceOverride(owner.instanceOverrides, owner.id, nodeId, 'boundVariables')
-  // Each instance claims the binding it changed alone, so the layer's other bindings keep
+  const target = node && overrideTarget(graph, node)
+  if (!node || !target) return
+  const { owner, path } = target
+  graph.willChangeNode(owner)
+  setInstanceOverride(owner.instanceOverrides, path, 'boundVariables')
+  // The instance claims the binding it changed alone, so the layer's other bindings keep
   // following their components, as Figma claims only the paint or effect a script edits.
   if (field)
-    for (const instance of uniq(compact([nearest, owner])))
-      setInstanceOverride(
-        instance.instanceOverrides,
-        instance.id,
-        nodeId,
-        bindingOverrideField(field),
-        node.boundVariables[field] ?? null
-      )
-  for (const instance of instances)
-    graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
+    setInstanceOverride(
+      owner.instanceOverrides,
+      path,
+      bindingOverrideField(field),
+      node.boundVariables[field] ?? null
+    )
+  graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
 }
 
 export * from './bindings'

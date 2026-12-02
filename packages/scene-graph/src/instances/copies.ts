@@ -1,155 +1,45 @@
 // How an instance's copies follow the component's layers when its structure changes.
 import type { SceneGraph } from '../graph'
-import { ownsSlotContent, slotPropertyId } from '../slots/frames'
 import type { SceneNode } from '../types'
 import { DEFAULT_HISTORY_LIMIT } from '../undo'
-import {
-  copiedComponentLayerId,
-  hasInstanceOverride as hasNodeInstanceOverride,
-  type InstanceOverrideState
-} from './overrides'
+import type { CopyScope } from './build'
+import { overridePathKey, parseInstanceLayerId, parseOverridePathKey } from './layer-ids'
+import type { InstanceOverrideField } from './overrides'
 
 /**
- * One instance's sync: the copies it has matched to the component's layers, the parents it
- * synced, and, built on first need, the copies the instance had before, by the layer they copy.
- * Copies follow their layers when the component's structure changes, as Figma moves them: a
- * layer moved inside the component keeps its copy and the copy's overrides, and a copy whose
- * layer left or was deleted goes.
+ * One sync of an instance's copies: the copies it placed, and the ones it found where their
+ * layers no longer are. A copy is named by the layer it copies, so a layer moved inside the
+ * component keeps its copy and the copy's overrides, as Figma moves them; a copy whose layer
+ * left or was deleted goes once the sync has placed every copy it keeps.
  */
-export interface InstanceSyncContext {
-  instanceId: string
-  overrides: InstanceOverrideState
+export interface InstanceSyncContext extends CopyScope {
   matched: Set<string>
   leftovers: Set<string>
-  copies?: Map<string, SceneNode[]>
 }
 
-export function createInstanceSyncContext(
-  instanceId: string,
-  overrides: InstanceOverrideState
-): InstanceSyncContext {
-  return { instanceId, overrides, matched: new Set(), leftovers: new Set() }
+export function createInstanceSyncContext(scope: CopyScope): InstanceSyncContext {
+  return { ...scope, matched: new Set(), leftovers: new Set() }
 }
 
-/** The component layer a copy in the instance stands for. */
-function copiedLayerId(node: SceneNode, context: InstanceSyncContext): string | undefined {
-  return copiedComponentLayerId(context.overrides, context.instanceId, node)
-}
-
-/** Whether sync goes inside a copy: not into slot content, a swapped instance, or an instance. */
-function syncsInside(graph: SceneGraph, node: SceneNode, context: InstanceSyncContext): boolean {
-  if (node.type === 'INSTANCE') return false
-  if (hasNodeInstanceOverride(context.overrides, context.instanceId, node.id, 'componentId')) {
-    return false
-  }
-  const layer = node.componentId ? graph.nodes.get(node.componentId) : undefined
-  return !layer || !ownsSlotContent(graph, node, slotPropertyId(layer))
-}
-
-/**
- * Whether the instance holds two copies of one component layer, which no sync makes and no `.fig`
- * can address. It looks where the instance's sync goes, into the copies of nested instances too,
- * and that sync keeps the first copy and removes the others.
- */
-export function hasDoubledCopies(graph: SceneGraph, instance: SceneNode): boolean {
-  const context = createInstanceSyncContext(instance.id, instance.instanceOverrides)
-  const layers = new Set<string>()
-  const doubledIn = (parent: SceneNode): boolean => {
-    for (const id of parent.childIds) {
-      const child = graph.nodes.get(id)
-      if (!child) continue
-      const layerId = copiedLayerId(child, context)
-      if (layerId && layers.has(layerId)) return true
-      if (layerId) layers.add(layerId)
-      if (syncsChildrenOf(graph, child, context) && doubledIn(child)) return true
-    }
-    return false
-  }
-  return doubledIn(instance)
-}
-
-/** Whether the instance's sync goes on to a copy's children: not a swap's, not slot content. */
-function syncsChildrenOf(
-  graph: SceneGraph,
-  node: SceneNode,
-  context: InstanceSyncContext
-): boolean {
-  if (hasNodeInstanceOverride(context.overrides, context.instanceId, node.id, 'componentId')) {
-    return false
-  }
-  const layerId = copiedLayerId(node, context)
-  const layer = layerId ? graph.nodes.get(layerId) : undefined
-  return !layer || !ownsSlotContent(graph, node, slotPropertyId(layer))
-}
-
-function copiesOf(graph: SceneGraph, context: InstanceSyncContext): Map<string, SceneNode[]> {
-  if (context.copies) return context.copies
-  const copies = new Map<string, SceneNode[]>()
-  const visit = (parent: SceneNode) => {
-    for (const id of parent.childIds) {
-      const child = graph.nodes.get(id)
-      if (!child) continue
-      const layerId = copiedLayerId(child, context)
-      if (layerId) copies.set(layerId, [...(copies.get(layerId) ?? []), child])
-      if (syncsInside(graph, child, context)) visit(child)
-    }
-  }
-  const instance = graph.nodes.get(context.instanceId)
-  if (instance) visit(instance)
-  context.copies = copies
-  return copies
-}
-
-/** A copy of `layerId` the sync has not placed yet, which a moved layer takes along. */
-export function unplacedCopy(
-  graph: SceneGraph,
-  context: InstanceSyncContext,
-  layerId: string,
-  instParentId: string
-): SceneNode | undefined {
-  return copiesOf(graph, context)
-    .get(layerId)
-    ?.find(
-      (copy) =>
-        !context.matched.has(copy.id) &&
-        graph.nodes.has(copy.id) &&
-        copy.id !== instParentId &&
-        !graph.isDescendant(instParentId, copy.id)
-    )
-}
-
-/** Whether any layer in the component subtree at `layerId` already has a copy to move. */
-export function hasUnplacedCopiesBelow(
-  graph: SceneGraph,
-  context: InstanceSyncContext,
-  layerId: string
-): boolean {
-  const copies = copiesOf(graph, context)
-  if (copies.size === 0) return false
-  const layer = graph.nodes.get(layerId)
-  return (layer?.childIds ?? []).some(
-    (id) =>
-      copies.get(id)?.some((copy) => !context.matched.has(copy.id)) ||
-      hasUnplacedCopiesBelow(graph, context, id)
-  )
-}
-
-/** The copies one sync of a component's instances removed, by instance and layer. */
+/** The copies one sync of a component's instances removed, by owner and copy. */
 export interface CopyRemovals {
-  keys: Array<[instanceId: string, layerId: string]>
+  keys: Array<[ownerId: string, copyId: string]>
 }
+
+type OverrideFields = Map<InstanceOverrideField, unknown>
 
 /** A copy the sync removed, kept so the layer coming back, as on undo, brings it back as it was. */
 interface RemovedCopy {
   /** The copy and everything in it, parents first. */
   nodes: SceneNode[]
-  overrides: Map<string, Map<string, unknown>>
+  /** What the owner overrode on them, by path key. */
+  overrides: Map<string, OverrideFields>
   removals: CopyRemovals
 }
 
 interface RemovedCopyStore {
-  /** Removed copies by instance, then by the layer they copied. */
-  byInstance: Map<string, Map<string, RemovedCopy>>
+  /** Removed copies by owner, then by copy id. */
+  byOwner: Map<string, Map<string, RemovedCopy>>
   /** Syncs that removed copies, oldest first. */
   removals: CopyRemovals[]
 }
@@ -159,7 +49,7 @@ const removedCopies = new WeakMap<SceneGraph, RemovedCopyStore>()
 function removedCopyStore(graph: SceneGraph): RemovedCopyStore {
   let store = removedCopies.get(graph)
   if (!store) {
-    store = { byInstance: new Map(), removals: [] }
+    store = { byOwner: new Map(), removals: [] }
     removedCopies.set(graph, store)
   }
   return store
@@ -175,12 +65,12 @@ function keepCopyRemovals(graph: SceneGraph, removals: CopyRemovals): void {
   store.removals.push(removals)
   while (store.removals.length > DEFAULT_HISTORY_LIMIT) {
     const oldest = store.removals.shift()
-    for (const [instanceId, layerId] of oldest?.keys ?? []) {
-      const copies = store.byInstance.get(instanceId)
-      // A later sync may have removed the same layer's copy again; that one stays.
-      if (!copies || copies.get(layerId)?.removals !== oldest) continue
-      copies.delete(layerId)
-      if (copies.size === 0) store.byInstance.delete(instanceId)
+    for (const [ownerId, copyId] of oldest?.keys ?? []) {
+      const copies = store.byOwner.get(ownerId)
+      // A later sync may have removed the same copy again; that one stays.
+      if (!copies || copies.get(copyId)?.removals !== oldest) continue
+      copies.delete(copyId)
+      if (copies.size === 0) store.byOwner.delete(ownerId)
     }
   }
 }
@@ -204,35 +94,59 @@ export function groupCopyRemovals<T>(graph: SceneGraph, fn: (removals: CopyRemov
   }
 }
 
+function startsWith(path: readonly string[], prefix: readonly string[]): boolean {
+  return path.length >= prefix.length && prefix.every((segment, index) => path[index] === segment)
+}
+
 /**
- * Brings back the copy of `layerId` the sync removed from this instance, with the same layers
- * and overrides, as Figma restores an instance's override when the layer's deletion is undone.
+ * Brings back the copy `copyId` the sync removed from its owner, with the same layers and
+ * overrides, as Figma restores an instance's override when the layer's deletion is undone.
  */
 export function restoreRemovedCopy(
   graph: SceneGraph,
   context: InstanceSyncContext,
-  layerId: string,
-  instParentId: string
+  copyId: string,
+  parentId: string
 ): SceneNode | undefined {
   const store = removedCopyStore(graph)
-  const removed = store.byInstance.get(context.instanceId)
-  const entry = removed?.get(layerId)
+  const removed = store.byOwner.get(context.owner.id)
+  const entry = removed?.get(copyId)
   if (!removed || !entry) return undefined
-  removed.delete(layerId)
-  if (removed.size === 0) store.byInstance.delete(context.instanceId)
+  removed.delete(copyId)
+  if (removed.size === 0) store.byOwner.delete(context.owner.id)
   const root = entry.nodes.at(0)
   if (!root || entry.nodes.some((node) => graph.nodes.has(node.id))) return undefined
   for (const node of entry.nodes) {
-    const { id, type, parentId, childIds: _childIds, ...props } = structuredClone(node)
-    graph.createNodeWithId(id, type, id === root.id ? instParentId : parentId, props)
+    const { id, type, parentId: nodeParent, childIds: _childIds, ...props } = structuredClone(node)
+    graph.createNodeWithId(id, type, id === root.id ? parentId : nodeParent, props)
   }
-  for (const [id, fields] of entry.overrides) context.overrides.descendants.set(id, new Map(fields))
+  if (entry.overrides.size > 0) {
+    graph.willChangeNode(context.owner)
+    for (const [key, fields] of entry.overrides)
+      context.owner.instanceOverrides.layers.set(key, new Map(fields))
+  }
   return graph.nodes.get(root.id)
 }
 
+/** What the owner overrides on the layers of a copy about to go: at their paths, and below. */
+function overridesOf(owner: SceneNode, nodes: readonly SceneNode[]): Map<string, OverrideFields> {
+  const paths = nodes.flatMap((node) => {
+    const address = parseInstanceLayerId(node.id)
+    return address?.owner === owner.id ? [address.path] : []
+  })
+  const keys = new Set(paths.map(overridePathKey))
+  const overrides = new Map<string, OverrideFields>()
+  for (const [key, fields] of owner.instanceOverrides.layers) {
+    const path = parseOverridePathKey(key)
+    if (keys.has(key) || (paths.length > 0 && startsWith(path, paths[0])))
+      overrides.set(key, new Map(fields))
+  }
+  return overrides
+}
+
 /**
- * Deletes the copies the sync left over: ones whose layer left the component, was deleted, or
- * now has another copy. Copies the instance owns, such as slot content, are never reached.
+ * Deletes the copies the sync left over: ones whose layer left the component or was deleted.
+ * Layers the instance owns, such as slot content, are never reached.
  */
 export function removeLeftoverCopies(
   graph: SceneGraph,
@@ -240,32 +154,28 @@ export function removeLeftoverCopies(
   removals: CopyRemovals
 ): void {
   const store = removedCopyStore(graph)
+  const { owner } = context
   for (const id of context.leftovers) {
     const node = graph.nodes.get(id)
-    const layerId = node ? copiedLayerId(node, context) : undefined
-    if (!node || !layerId || context.matched.has(id)) continue
+    if (!node || context.matched.has(id)) continue
     const nodes: SceneNode[] = []
     const collect = (current: SceneNode) => {
       nodes.push(structuredClone(current))
-      for (const childId of current.childIds) {
-        const child = graph.nodes.get(childId)
-        if (child) collect(child)
-      }
+      for (const child of graph.getChildren(current.id)) collect(child)
     }
     collect(node)
-    const overrides = new Map<string, Map<string, unknown>>()
-    for (const removed of nodes) {
-      const fields = context.overrides.descendants.get(removed.id)
-      if (fields) overrides.set(removed.id, new Map(fields))
-      context.overrides.descendants.delete(removed.id)
+    const overrides = overridesOf(owner, nodes)
+    if (overrides.size > 0) {
+      graph.willChangeNode(owner)
+      for (const key of overrides.keys()) owner.instanceOverrides.layers.delete(key)
     }
-    let copies = store.byInstance.get(context.instanceId)
+    let copies = store.byOwner.get(owner.id)
     if (!copies) {
       copies = new Map()
-      store.byInstance.set(context.instanceId, copies)
+      store.byOwner.set(owner.id, copies)
     }
-    copies.set(layerId, { nodes, overrides, removals })
-    removals.keys.push([context.instanceId, layerId])
+    copies.set(id, { nodes, overrides, removals })
+    removals.keys.push([owner.id, id])
     graph.deleteNode(id)
   }
   context.leftovers.clear()

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import { setLayerOverride } from '@open-pencil/scene-graph/instances'
 import {
   reconcileVariableBindings,
   resolvedEffectBindings
@@ -168,7 +168,7 @@ describe('effect bindings in instances', () => {
     if (!copy) throw new Error('No instance copy')
     // A .fig override replaces the effects without a radius alias, claiming effects alone.
     graph.updateNode(copy.id, { effects: [{ ...SHADOW, radius: 2 }], boundVariables: {} })
-    setInstanceOverride(instance.instanceOverrides, instance.id, copy.id, 'effects', [])
+    setLayerOverride(graph, copy, 'effects', [])
 
     graph.updateNode(shape.id, { name: 'Edited' })
     graph.syncInstances(component.id)
