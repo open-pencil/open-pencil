@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
 
+import type { Vector } from '@open-pencil/scene-graph/primitives'
+
 /** A FigJam board in the open document: its kind, its page, and the view it shows. */
 export function boardDriver(page: () => Page) {
   return {
@@ -60,7 +62,7 @@ export function boardDriver(page: () => Page) {
     },
 
     /** Probe: where the page's origin stands in the canvas, as the view pans it. */
-    async pan(): Promise<{ x: number; y: number }> {
+    async pan(): Promise<Vector> {
       return page().evaluate(() => {
         const store = window.openPencil?.getStore?.()
         if (!store) throw new Error('OpenPencil store not initialized')
