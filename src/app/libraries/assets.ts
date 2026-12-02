@@ -56,6 +56,23 @@ function optionSource(
   return match ? { revision: match.revision, sourceId } : null
 }
 
+/**
+ * The heading each library's options are grouped under: its name, with its ID when another of
+ * `enabled` has the same name, so the pickers keep two such libraries apart.
+ */
+function libraryHeadings(enabled: readonly EnabledLibraryRevision[]): Map<string, string> {
+  const counts = new Map<string, number>()
+  for (const { revision } of enabled)
+    counts.set(revision.manifest.name, (counts.get(revision.manifest.name) ?? 0) + 1)
+  return new Map(
+    enabled.map(({ libraryId, revision }) => {
+      const { name } = revision.manifest
+      const shared = (counts.get(name) ?? 0) > 1
+      return [libraryId, shared ? `${name} (${libraryId})` : name]
+    })
+  )
+}
+
 /** Styles of `kind` the document's libraries publish that it does not hold yet. */
 export function libraryStyleOptions(
   graph: SceneGraph,
@@ -72,6 +89,7 @@ export function libraryStyleOptions(
         : []
     )
   )
+  const headings = libraryHeadings(enabled)
   return enabled.flatMap(({ libraryId, revision }) =>
     revision.manifest.assets.flatMap((asset) => {
       if (asset.type !== 'STYLE' || held.has(`${libraryId}${SEPARATOR}${asset.key}`)) return []
@@ -80,7 +98,7 @@ export function libraryStyleOptions(
       return [
         {
           id: optionId(libraryId, revision.manifest.revisionId, layer.source.id),
-          libraryName: revision.manifest.name,
+          libraryName: headings.get(libraryId) ?? revision.manifest.name,
           name: asset.name
         }
       ]
@@ -96,6 +114,7 @@ export function libraryVariableOptions(
 ): LibraryVariableOption[] {
   // A copy the file deleted holds nothing any more, so the library offers the variable again.
   const held = new Set(graph.getLiveVariables().flatMap((item) => item.key ?? []))
+  const headings = libraryHeadings(enabled)
   return enabled.flatMap(({ libraryId, revision }) => {
     const published = new Set(
       revision.manifest.assets
@@ -110,7 +129,7 @@ export function libraryVariableOptions(
       return [
         {
           id: optionId(libraryId, revision.manifest.revisionId, variable.id),
-          libraryName: revision.manifest.name,
+          libraryName: headings.get(libraryId) ?? revision.manifest.name,
           collection: revision.graph.variableCollections.get(variable.collectionId)?.name ?? '',
           name: variable.name,
           type: variable.type,

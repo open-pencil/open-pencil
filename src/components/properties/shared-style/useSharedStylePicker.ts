@@ -1,4 +1,3 @@
-import { groupBy } from 'es-toolkit'
 import { computed } from 'vue'
 
 import type { SharedStyleKind } from '@open-pencil/scene-graph'
@@ -36,11 +35,15 @@ export function useSharedStylePicker(kind: SharedStyleKind) {
     return result
   })
   /** The options as `AppSelect` groups: the file's own, then each library's under its name. */
-  const groups = computed(() =>
-    Object.entries(groupBy(options.value, (option) => option.group ?? '')).map(
-      ([label, entries]) => ({ label: label || undefined, options: entries })
-    )
-  )
+  const groups = computed(() => {
+    // A Map keeps any library name as a key, where an object would not keep `__proto__`.
+    const byGroup = new Map<string, typeof options.value>()
+    for (const option of options.value) {
+      const key = option.group ?? ''
+      byGroup.set(key, [...(byGroup.get(key) ?? []), option])
+    }
+    return [...byGroup].map(([label, entries]) => ({ label: label || undefined, options: entries }))
+  })
   function update(next: string) {
     if (next === 'MIXED') return
     if (next === 'NONE') binding.unbind()

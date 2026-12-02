@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { uniq } from 'es-toolkit'
+
 import { createLibraryRevision } from '@open-pencil/core/library'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { getSharedStyles } from '@open-pencil/scene-graph/shared-styles'
@@ -20,7 +22,7 @@ function solid(): Fill {
 }
 
 /** A library publishing a fill style and a color token that aliases another. */
-async function library(): Promise<EnabledLibraryRevision> {
+async function library(libraryId = 'ds'): Promise<EnabledLibraryRevision> {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   const brand = graph.createCollection('Brand')
@@ -33,8 +35,8 @@ async function library(): Promise<EnabledLibraryRevision> {
     fills: [solid()]
   })
   style.source.id = 'S:danger,'
-  const revision = await createLibraryRevision({ libraryId: 'ds', name: 'Acme UI', graph })
-  return { libraryId: 'ds', revision }
+  const revision = await createLibraryRevision({ libraryId, name: 'Acme UI', graph })
+  return { libraryId, revision }
 }
 
 function sourceFor(graph: SceneGraph, enabled: EnabledLibraryRevision[]) {
@@ -61,6 +63,19 @@ describe('library styles and variables for pickers', () => {
     const red = source.variables(['COLOR']).find((option) => option.name === 'red')
     expect(red).toMatchObject({ collection: 'Brand', color: RED })
     expect(source.variables(['FLOAT']).map((option) => option.name)).toEqual(['radius'])
+  })
+
+  test('keeps two libraries of the same name apart by their IDs', async () => {
+    const { source } = sourceFor(new SceneGraph(), [await library('ds'), await library('ds-2')])
+
+    expect(source.styles('fill').map((option) => option.libraryName)).toEqual([
+      'Acme UI (ds)',
+      'Acme UI (ds-2)'
+    ])
+    expect(uniq(source.variables(['FLOAT']).map((option) => option.libraryName))).toEqual([
+      'Acme UI (ds)',
+      'Acme UI (ds-2)'
+    ])
   })
 
   test('brings one in on use, and no longer offers what the file holds', async () => {
