@@ -33,6 +33,17 @@ export function boardDriver(page: () => Page) {
       }, zoom)
     },
 
+    /** Probe: the words of the text being typed into, and each paragraph's list style. */
+    async editedText() {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        const id = store?.state.editingTextId
+        const node = id ? store.graph.getNode(id) : undefined
+        if (!node) throw new Error('No text is being edited')
+        return { text: node.text, paragraphs: node.textParagraphs }
+      })
+    },
+
     /** Adds a rectangle, which a board keeps though its tools draw none. */
     async addRectangle(x: number, y: number, width: number, height: number) {
       await page().evaluate(

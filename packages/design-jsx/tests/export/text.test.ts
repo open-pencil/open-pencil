@@ -87,6 +87,20 @@ describe('rich text export', () => {
 </Text>`)
   })
 
+  test('writes checklist items with their ticks', () => {
+    const code = exportText({
+      text: 'Pay\nShip',
+      textParagraphs: [
+        { listType: 'CHECKLIST', indentation: 1 },
+        { listType: 'CHECKLIST', indentation: 1, checked: true }
+      ]
+    })
+    expect(code).toBe(`<Text name="Note" color="#000000">
+  <Paragraph list="checklist">Pay</Paragraph>
+  <Paragraph list="checklist" checked>Ship</Paragraph>
+</Text>`)
+  })
+
   test('writes decoration details on the text and on spans', () => {
     const code = exportText({
       text: 'ab',

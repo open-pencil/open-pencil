@@ -52,6 +52,7 @@
   "listNone": "无列表",
   "listBulleted": "项目符号列表",
   "listNumbered": "编号列表",
+  "listChecklist": "核对清单",
   "listSpacing": "列表间距",
   "paragraphSpacing": "段落间距",
   "paragraphIndent": "段落缩进",

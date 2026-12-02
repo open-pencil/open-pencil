@@ -1,4 +1,4 @@
-import type { TextParagraphStyle } from '../types'
+import type { TextListType, TextParagraphStyle } from '../types'
 import { paragraphStyleAt, textParagraphRanges, type TextParagraphRange } from './paragraphs'
 
 /** How an ordered item's number is written at its nesting level. */
@@ -7,12 +7,14 @@ export type ListNumberFormat = 'DECIMAL' | 'LOWER_ALPHA' | 'LOWER_ROMAN'
 /** A list item paragraph and what marks it. */
 export interface TextListItem extends TextParagraphRange {
   paragraph: number
-  listType: 'ORDERED' | 'UNORDERED'
+  listType: Exclude<TextListType, 'NONE'>
+  /** Whether a checklist item's box is ticked; false for other items. */
+  checked: boolean
   /** Nesting level, from 1. */
   level: number
   /** The item's number among the items of its list at its level, from 1. */
   ordinal: number
-  /** The marker drawn before the item: a bullet, or its number and a period. */
+  /** The marker drawn before the item: a bullet, or its number and a period; a box is drawn. */
   marker: string
   /** Whether the item starts a new count at its level. */
   startsList: boolean
@@ -26,6 +28,12 @@ export interface TextListItem extends TextParagraphRange {
 
 /** The marker of an unordered item, at every level. */
 export const LIST_BULLET = '•'
+
+/**
+ * The side of a checklist item's box, in ems of its list: about a capital's height, as the ▢
+ * FigJam types for `[ ] ` measures in Inter.
+ */
+export const LIST_CHECKBOX_SIZE = 0.72
 
 const NUMBER_FORMATS: readonly ListNumberFormat[] = ['DECIMAL', 'LOWER_ALPHA', 'LOWER_ROMAN']
 
@@ -74,6 +82,13 @@ export function formatListNumber(ordinal: number, format: ListNumberFormat): str
   return String(ordinal)
 }
 
+/** The marker text of an item: a bullet, its number and a period, or none for a drawn box. */
+function listMarker(listType: Exclude<TextListType, 'NONE'>, count: number, level: number): string {
+  if (listType === 'CHECKLIST') return ''
+  if (listType === 'UNORDERED') return LIST_BULLET
+  return `${formatListNumber(count, listNumberFormat(level))}.`
+}
+
 interface LevelCount {
   listType: TextListItem['listType']
   count: number
@@ -107,14 +122,12 @@ export function textListItems(
     counts[level - 1] = { listType: style.listType, count }
     const shallower = counts.slice(0, level - 1).some((entry) => entry !== undefined)
     if (groupStart === -1 || (!continues && !shallower)) groupStart = paragraph
-    const marker =
-      style.listType === 'UNORDERED'
-        ? LIST_BULLET
-        : `${formatListNumber(count, listNumberFormat(level))}.`
+    const marker = listMarker(style.listType, count, level)
     items.push({
       ...range,
       paragraph,
       listType: style.listType,
+      checked: style.listType === 'CHECKLIST' && style.checked === true,
       level,
       ordinal: count,
       marker,

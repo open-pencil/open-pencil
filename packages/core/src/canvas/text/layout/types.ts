@@ -3,15 +3,23 @@ import type { LineMetrics, Paragraph } from '@open-pencil/canvaskit'
 import type { TextLayoutBlockLines } from '#core/canvas/text/layout/lines'
 import type { ParagraphNode } from '#core/canvas/text/paragraph/inputs'
 
-/** A list item's number or bullet, laid out on its own. */
+/** A list item's number, bullet, or checklist box, laid out on its own. */
 export interface TextLayoutMarker {
+  /** The number or bullet; empty for a box, which is drawn. */
   paragraph: Paragraph
-  kind: 'bullet' | 'number'
+  kind: 'bullet' | 'number' | 'checkbox'
+  /** Whether a checklist item's box is ticked. */
+  checked: boolean
+  /** The color a box is drawn in: the list's first character's. */
+  color: Float32Array
   /** Font size of the list's first character, which sets the marker's distance from the text. */
   em: number
   /** The marker's text in its list's style, for the fonts its glyphs come from. */
   node: ParagraphNode
-  /** Where the marker is drawn and the line of the item it marks, set by layout. */
+  /**
+   * Where the marker is drawn and the line of the item it marks, set by layout: a number or
+   * bullet's top-left, or a box's left edge on its item's baseline.
+   */
   x: number
   y: number
   lineNumber: number

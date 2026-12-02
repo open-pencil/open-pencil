@@ -66,8 +66,10 @@ export function useTextEdit(
     // and a delimiter closing inline Markdown, such as the last `*` of `**bold**`, styles it.
     insertText: (text, node) => {
       insertText(text, node)
-      if (text === ' ') void store.applySpecShorthand()
-      else if (MARK_DELIMITERS.has(text)) void store.applySpecInlineMark()
+      // A board's `- ` or `[ ] ` starts a list, as in FigJam; a spec reads its own shorthand.
+      if (text === ' ') {
+        if (!store.applyListShorthand()) void store.applySpecShorthand()
+      } else if (MARK_DELIMITERS.has(text)) void store.applySpecInlineMark()
       // A `/` starting a word opens the menu of blocks to insert.
       else if (text === '/') store.openSpecInsertMenu()
     },

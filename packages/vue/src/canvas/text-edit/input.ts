@@ -68,6 +68,7 @@ export function createTextEditInput(options: TextEditInputOptions) {
       }
       return false
     }
+    if (!shiftKey && ticksChecklistBox(editNode, localX, localY)) return true
     if (getClickCount() >= 3) {
       textEd.selectAll()
     } else if (getClickCount() === 2) {
@@ -97,6 +98,16 @@ export function createTextEditInput(options: TextEditInputOptions) {
    * Edits a generated frame's text: a sticky note's body or a connector's label with all of it
    * selected, as FigJam does, or the spec block `sublayer` sits in with the caret at the click.
    */
+  /**
+   * Whether a single click lands on a checklist item's box in `text` at its own `x, y`, which
+   * ticks it, the caret staying where it was.
+   */
+  function ticksChecklistBox(text: SceneNode, x: number, y: number): boolean {
+    if (getClickCount() !== 1) return false
+    const box = editor.textEditor?.checklistBoxAt(x, y) ?? null
+    return box !== null && editor.toggleChecklistItem(text.id, box)
+  }
+
   function startGeneratedTextEditing(
     frame: SceneNode,
     sublayer: SceneNode,
@@ -128,6 +139,9 @@ export function createTextEditInput(options: TextEditInputOptions) {
     if (selection === 'caret') {
       const { lx, ly } = canvasToLocalPoint(cx, cy, text.id, editor)
       textEd.setCursorAt(lx, ly, false)
+      // A click into a spec's to-do list on a box ticks it as it starts typing there.
+      const box = textEd.checklistBoxAt(lx, ly)
+      if (box !== null) editor.toggleChecklistItem(text.id, box)
     } else {
       textEd.selectAll()
     }

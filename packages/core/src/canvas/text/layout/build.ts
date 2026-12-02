@@ -28,6 +28,7 @@ import {
   buildSkParagraph,
   buildTruncateOpts,
   resolveParagraphLayoutWidth,
+  styleRunColor,
   type ParagraphBlockOptions
 } from '#core/canvas/text/paragraph'
 import type { ParagraphNode } from '#core/canvas/text/paragraph/inputs'
@@ -347,6 +348,12 @@ function listInset(
   return node.hangingList ? inset - unit : inset
 }
 
+const MARKER_KINDS: Record<TextListItem['listType'], TextLayoutMarker['kind']> = {
+  ORDERED: 'number',
+  UNORDERED: 'bullet',
+  CHECKLIST: 'checkbox'
+}
+
 function buildMarker(
   r: TextRenderer,
   node: ParagraphNode,
@@ -358,9 +365,14 @@ function buildMarker(
   const marker = markerNode(node, item, list)
   const paragraph = buildSkParagraph(r, marker, color, options)
   paragraph.layout(1e6)
+  const base = color ?? r.ck.BLACK
   return {
     paragraph,
-    kind: item.listType === 'ORDERED' ? 'number' : 'bullet',
+    kind: MARKER_KINDS[item.listType],
+    checked: item.checked,
+    color: list.override
+      ? styleRunColor(r.ck, list.override, base, r.documentColorSpace ?? 'srgb')
+      : base,
     em: list.em,
     node: marker,
     x: 0,

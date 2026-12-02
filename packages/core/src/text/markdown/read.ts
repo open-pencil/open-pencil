@@ -186,11 +186,55 @@ interface Reading {
  * A list item's paragraphs: its words as one bullet, any later paragraph under it, and its nested
  * lists a level deeper. An item with no words before a nested list is a bullet of its own.
  */
+/** Whether a node is the checkbox Comark reads a task item's `[ ]` or `[x]` as. */
+function isTaskBox(node: Node): node is ElementNode {
+  return isMarkdownElement(node) && node[0] === 'input'
+}
+
+/** A task item's words without the box they start with, nor the space after it. */
+function withoutBox(nodes: readonly Node[]): Node[] {
+  const index = nodes.findIndex(isTaskBox)
+  if (index === -1) return [...nodes]
+  const after = nodes.slice(index + 1)
+  const next = after.at(0)
+  // The space between the box and the words goes with the box.
+  const words = typeof next === 'string' ? [next.replace(/^\s+/, ''), ...after.slice(1)] : after
+  return [...nodes.slice(0, index), ...words.filter((node) => node !== '')]
+}
+
+/**
+ * A task item's box, which Comark puts before its words, alone or in its first paragraph: its
+ * tick, and the item with the box taken out; null for an item of no task.
+ */
+export function taskItem(item: ElementNode): { checked: boolean; item: ElementNode } | null {
+  const children = markdownChildren(item)
+  const first = children.find(isMarkdownElement)
+  const inParagraph = first?.[0] === 'p' ? markdownChildren(first).find(isTaskBox) : undefined
+  const box = first && isTaskBox(first) ? first : inParagraph
+  if (!box) return null
+  const [tag, attributes] = item
+  const rest =
+    first && first !== box && first[0] === 'p'
+      ? children.map((child) =>
+          child === first
+            ? ([...first.slice(0, 2), ...withoutBox(markdownChildren(first))] as ElementNode)
+            : child
+        )
+      : withoutBox(children)
+  return { checked: isChecked(box), item: [tag, attributes, ...rest] }
+}
+
 function itemParagraphs(
-  item: ElementNode,
-  bullet: TextParagraphStyle,
+  listed: ElementNode,
+  listStyle: TextParagraphStyle,
   reading: Reading
 ): Paragraph[] {
+  // A task item is a checklist item, its box drawn rather than written.
+  const task = taskItem(listed)
+  const item = task?.item ?? listed
+  const bullet: TextParagraphStyle = task
+    ? { ...listStyle, listType: 'CHECKLIST', ...(task.checked ? { checked: true } : {}) }
+    : listStyle
   const paragraphs: Paragraph[] = []
   let words: Node[] = []
   const flush = () => {

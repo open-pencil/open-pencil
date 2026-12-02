@@ -26,6 +26,7 @@ import type {
   TextLayoutBlock,
   TextLayoutMarker
 } from '#core/canvas/text/layout/types'
+import { CHECKBOX_SIZE } from '#core/text/checkbox'
 
 export type {
   LineCapHeight,
@@ -273,21 +274,20 @@ export class TextLayout {
     const first = block.metrics.at(0)
     if (!marker || !first) return
     const markerLine = marker.paragraph.getLineMetrics().at(0)
-    const width = marker.paragraph.getLongestLine()
-    // A bullet centres on the middle of the indent; a number ends a third of an em before the
-    // text, so numbers of any width line up on their periods.
+    const box = marker.kind === 'checkbox'
+    const width = box ? CHECKBOX_SIZE * marker.em : marker.paragraph.getLongestLine()
+    // A bullet or box centres on the middle of the indent; a number ends a third of an em before
+    // the text, so numbers of any width line up on their periods.
+    const centred = marker.kind !== 'number'
     if (block.rtl) {
       const start = block.x + first.left + first.width
-      marker.x =
-        marker.kind === 'bullet' ? start + marker.em * 0.75 - width / 2 : start + marker.em / 3
+      marker.x = centred ? start + marker.em * 0.75 - width / 2 : start + marker.em / 3
     } else {
       const start = block.x + first.left
-      marker.x =
-        marker.kind === 'bullet'
-          ? start - marker.em * 0.75 - width / 2
-          : start - marker.em / 3 - width
+      marker.x = centred ? start - marker.em * 0.75 - width / 2 : start - marker.em / 3 - width
     }
-    marker.y = block.y + first.baseline - (markerLine?.baseline ?? 0)
+    // A box stands on the item's baseline; a number or bullet's own baseline meets it.
+    marker.y = block.y + first.baseline - (box ? 0 : (markerLine?.baseline ?? 0))
   }
 
   private toTextIndex(block: TextLayoutBlock, index: number): number {
@@ -493,7 +493,7 @@ export class TextLayout {
   draw(canvas: Canvas, x: number, y: number): void {
     const drawing = this.prepareDrawing(y)
     for (const block of this.visibleBlocks()) {
-      drawBlock(canvas, block, this.placements.get(block), drawing.get(block), x, y)
+      drawBlock(this.ck, canvas, block, this.placements.get(block), drawing.get(block), x, y)
     }
   }
 

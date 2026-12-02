@@ -39,8 +39,13 @@ describe('Markdown as text, styled as FigJam styles typed Markdown', async () =>
     ])
   })
 
-  test('a task item shows its box', async () => {
-    expect((await markdownText('- [ ] open\n- [x] done', BASE)).text).toBe('⬜ open\n✅ done')
+  test('a task item is a checklist item, its box drawn and its tick kept', async () => {
+    const { text, textParagraphs } = await markdownText('- [ ] open\n- [x] done', BASE)
+    expect(text).toBe('open\ndone')
+    expect(textParagraphs).toEqual([
+      { listType: 'CHECKLIST', indentation: 1 },
+      { listType: 'CHECKLIST', indentation: 1, checked: true }
+    ])
   })
 
   test('a reference link takes its definition’s URL', async () => {
