@@ -49,6 +49,23 @@ export function useLibraryManager(
   const visibleUpdateGroups = computed(() =>
     scopeLibraryUpdateGroups(editor, updateGroups.value, showAllPages.value)
   )
+  /**
+   * Updates of libraries that change none of the document's instances, such as one changing only
+   * the styles and variables it brought in, which no asset row would offer.
+   */
+  const libraryUpdates = computed(() =>
+    service.updates.value.flatMap((update) => {
+      if (updateGroups.value.some((group) => group.libraryId === update.libraryId)) return []
+      const summary = service.summaries.value.find((item) => item.libraryId === update.libraryId)
+      return [
+        {
+          libraryId: update.libraryId,
+          name: summary?.name ?? update.libraryId,
+          changeCount: update.changes.length
+        }
+      ]
+    })
+  )
 
   /** Whether the document is in a Cloud workspace, whose libraries it may use. */
   const workspaceAvailable = ref(workspaceLibraryCatalog(editor) !== null)
@@ -140,6 +157,18 @@ export function useLibraryManager(
     }
   }
 
+  async function updateLibrary(update: { libraryId: string; name: string }) {
+    applying.value = `library:${update.libraryId}`
+    try {
+      await runOperation(async () => {
+        await service.applyUpdateGroups(editor, [], `Update ${update.name}`, [update.libraryId])
+        await refresh()
+      })
+    } finally {
+      applying.value = null
+    }
+  }
+
   async function updateAll() {
     applying.value = 'all'
     try {
@@ -147,7 +176,8 @@ export function useLibraryManager(
         await service.applyUpdateGroups(
           editor,
           visibleUpdateGroups.value,
-          'Update all library assets'
+          'Update all library assets',
+          libraryUpdates.value.map((update) => update.libraryId)
         )
         await refresh()
       })
@@ -182,11 +212,13 @@ export function useLibraryManager(
     showAllPages,
     applying,
     visibleUpdateGroups,
+    libraryUpdates,
     refresh,
     setSource,
     toggleLibrary,
     preferLibrary,
     updateAsset,
+    updateLibrary,
     updateAll
   }
 }

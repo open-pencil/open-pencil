@@ -19,6 +19,7 @@
   },
   "libraryLicense": "{license} ライセンス",
   "libraryInstanceCount": "インスタンス: {count}",
+  "libraryChangeCount": "変更: {count}",
   "libraryUpdateAvailable": "利用可能なアップデート",
   "applyLibraryUpdate": "更新を適用",
   "browseLibraries": "ライブラリを参照",

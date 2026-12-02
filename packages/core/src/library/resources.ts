@@ -293,11 +293,42 @@ export function applyLibraryResources(
   graph: SceneGraph,
   ids: Iterable<string>,
   revision: ComponentLibraryRevision,
-  layers: Iterable<SceneNode>
+  layers: Iterable<SceneNode>,
+  seeds: { styles?: Iterable<string>; variables?: Iterable<string> } = {}
 ): void {
-  const imported = importLibraryResources(graph, revision, layers)
+  const imported = importLibraryResources(graph, revision, layers, seeds)
   remapLibraryResources(graph, ids, imported)
   reconcileVariableLayouts(graph, { variables: imported.variables })
+}
+
+/**
+ * The styles and variables of `revision` that `graph` holds copies of, by their IDs in the
+ * revision, as a picker brought them in on their own: an update takes them too, not only what
+ * the library's components use.
+ */
+export function heldLibraryResources(
+  graph: SceneGraph,
+  revision: ComponentLibraryRevision
+): { styles: string[]; variables: string[] } {
+  const { libraryId } = revision.manifest
+  const heldStyles = new Set(
+    [...graph.getAllNodes()].flatMap((node) =>
+      node.sharedStyleType !== null && node.librarySource?.identity.libraryId === libraryId
+        ? [node.librarySource.identity.assetKey]
+        : []
+    )
+  )
+  const styles = revision.manifest.assets.flatMap((asset) => {
+    if (asset.type !== 'STYLE' || !heldStyles.has(asset.key)) return []
+    const id = revision.graph.getNode(asset.sourceId)?.source.id
+    return id ? [id] : []
+  })
+  const heldVariables = new Set(graph.getLiveVariables().flatMap((variable) => variable.key ?? []))
+  const variables = revision.graph
+    .getLiveVariables()
+    .filter((variable) => heldVariables.has(variableAssetKey(variable)))
+    .map((variable) => variable.id)
+  return { styles, variables }
 }
 
 /**
