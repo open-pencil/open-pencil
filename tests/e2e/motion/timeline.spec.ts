@@ -1,7 +1,7 @@
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { motionDriver, type AnimatedFrame } from '#tests/helpers/canvas/motion-driver'
+import { motionDriver, type AnimatedFrame } from '#tests/helpers/canvas/motion/driver'
 
 const editor = useEditorSetup()
 const motion = motionDriver(() => editor.page)
@@ -201,6 +201,10 @@ test('Escape puts back a keyframe being dragged', async () => {
   await editor.page.mouse.move(box.x + box.width / 2, y)
   await editor.page.mouse.down()
   await editor.page.mouse.move(box.x + box.width / 2 + 60, y, { steps: 6 })
+  // The drag is under way: the keyframe has followed the pointer before Escape.
+  await expect
+    .poll(async () => ((await keyframe.boundingBox())?.x ?? 0) - box.x)
+    .toBeGreaterThan(50)
   await editor.page.keyboard.press('Escape')
   await editor.page.mouse.up()
   expect(await motion.keyframeTimes(card, 'motion/translationX')).toEqual([0, 0.6, 1.4])
@@ -267,4 +271,22 @@ test("a preset's delay is set from the Motion tab", async () => {
   await editor.page.keyboard.type('600')
   await editor.page.keyboard.press('Enter')
   expect((await motion.presets(dot))?.[0]?.offset).toBe(0.6)
+})
+
+test('the playhead follows the frame the timeline shows', async () => {
+  // Built at rest: a scene drawn at a playhead never settles into tiles, which building waits for.
+  await editor.page.getByTestId('properties-tab-design').click()
+  const second = await motion.addSecondFrame()
+  await motion.select([animated?.frame ?? ''])
+  await editor.page.getByTestId('properties-tab-motion').click()
+  await expect.poll(() => motion.playheadFrame()).toBe(animated?.frame)
+  await motion.select([second])
+  await expect.poll(() => motion.playheadFrame()).toBe(second)
+  expect(await motion.playhead()).toBe(0)
+  await editor.page.evaluate((id) => window.openPencil?.getStore?.().graph.deleteNode(id), second)
+})
+
+test('leaving Motion leaves the timeline: layers draw and edit as they rest', async () => {
+  await editor.page.getByTestId('properties-tab-design').click()
+  await expect.poll(() => motion.playhead()).toBeNull()
 })

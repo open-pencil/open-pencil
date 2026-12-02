@@ -1,17 +1,18 @@
 import type { Page } from '@playwright/test'
 
-/** The IDs of the animated frame `addAnimatedFrame` builds. */
-export interface AnimatedFrame {
-  frame: string
-  card: string
-  dot: string
-}
+import type * as MotionScenes from '#tests/helpers/canvas/motion/scene'
+import type { AnimatedFrame } from '#tests/helpers/canvas/motion/scene'
+import { pageScene } from '#tests/helpers/canvas/page-scene'
+
+export type { AnimatedFrame }
 
 /**
  * A frame with motion in the open document: a card that slides and fades in, keyed, and a dot
  * the Rotation preset turns in, and the Motion playhead over it.
  */
 export function motionDriver(page: () => Page) {
+  const scenes = pageScene<typeof MotionScenes>(page, '/tests/helpers/canvas/motion/scene.ts')
+
   /** A layer's keyframes on `address`, their times and number values to the hundredth. */
   const keyframes = (id: string, address: string) =>
     page().evaluate(
@@ -29,56 +30,21 @@ export function motionDriver(page: () => Page) {
   return {
     /** Builds the frame on the current page and selects it. */
     async addAnimatedFrame(): Promise<AnimatedFrame> {
-      return page().evaluate(() => {
-        const store = window.openPencil?.getStore?.()
-        if (!store) throw new Error('OpenPencil store not initialized')
-        const solid = (r: number, g: number, b: number) => [
-          { type: 'SOLID' as const, color: { r, g, b, a: 1 }, opacity: 1, visible: true }
-        ]
-        const linear = { easing: 'LINEAR' as const }
-        const frame = store.graph.createNode('FRAME', store.state.currentPageId, {
-          name: 'Hero',
-          width: 480,
-          height: 320,
-          fills: solid(1, 1, 1)
-        })
-        const card = store.graph.createNode('RECTANGLE', frame.id, {
-          name: 'Card',
-          x: 40,
-          y: 40,
-          width: 120,
-          height: 80,
-          fills: solid(0.2, 0.4, 1),
-          keyframeTracks: {
-            'motion/translationX': {
-              operation: 'OFFSET',
-              keyframes: [
-                { time: 0, value: { type: 'FLOAT', value: 0 }, easing: linear },
-                { time: 0.6, value: { type: 'FLOAT', value: 160 }, easing: linear },
-                { time: 1.4, value: { type: 'FLOAT', value: 260 }, easing: linear }
-              ]
-            },
-            opacity: {
-              operation: 'SET',
-              keyframes: [
-                { time: 0, value: { type: 'FLOAT', value: 0 }, easing: linear },
-                { time: 0.8, value: { type: 'FLOAT', value: 1 }, easing: linear }
-              ]
-            }
-          }
-        })
-        const dot = store.graph.createNode('ELLIPSE', frame.id, {
-          name: 'Dot',
-          x: 300,
-          y: 200,
-          width: 60,
-          height: 60,
-          fills: solid(1, 0.4, 0.2),
-          motionPresets: [{ kind: 'rotation', settings: { duration: 0.8 }, offset: 0.4 }]
-        })
-        store.select([frame.id])
-        return { frame: frame.id, card: card.id, dot: dot.id }
-      })
+      const built = await scenes.build('createAnimatedFrame')
+      await page().evaluate((id) => window.openPencil?.getStore?.().select([id]), built.frame)
+      return built
+    },
+
+    /** Builds a second animated frame beside the first, and returns its ID. */
+    addSecondFrame(): Promise<string> {
+      return scenes.build('createSecondFrame')
+    },
+
+    /** The frame the playhead stands on, or null outside Motion. */
+    async playheadFrame(): Promise<string | null> {
+      return page().evaluate(
+        () => window.openPencil?.getStore?.().state.motionPlayhead?.frameId ?? null
+      )
     },
 
     /** Where the playhead stands, in seconds, or null outside Motion. */
