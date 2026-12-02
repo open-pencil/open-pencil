@@ -201,6 +201,24 @@ describe('library definition updates', () => {
     )
   })
 
+  test('keeps what a nested instance the revision adds overrides, inside a component the document has', async () => {
+    const source = library()
+    const doc = await document(source.graph)
+    const badge = source.graph.createInstance(source.icon.id, source.button.id, { name: 'Badge' })
+    if (!badge) throw new Error('Expected the badge')
+    const glyph = layer(source.graph, badge.id, 'Glyph')
+    source.graph.updateNode(glyph.id, { width: 24 })
+    recordInstanceOverride(source.graph, glyph.id, ['width'])
+    updateLibraryDefinitions(doc.graph, await revisionOf(source.graph))
+
+    const added = layer(doc.graph, doc.componentId, 'Badge')
+    const copied = layer(doc.graph, added.id, 'Glyph')
+    expect(copied.width).toBe(24)
+    expect(instanceLayerSource(doc.graph, copied)?.parentId).toBe(added.componentId)
+    const placed = layer(doc.graph, layer(doc.graph, doc.direct.id, 'Badge').id, 'Glyph')
+    expect(placed.width).toBe(24)
+  })
+
   test("points instance-swap properties at the document's copies of their components", async () => {
     const source = new SceneGraph()
     const page = source.getPages()[0]
