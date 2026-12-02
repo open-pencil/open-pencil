@@ -277,7 +277,7 @@ export async function queryByXPath(
   if (options.pageId) targetPages = pages.filter((p) => p.id === options.pageId)
   else if (options.page) targetPages = pages.filter((p) => p.name === options.page)
 
-  if (targetPages.length === 0) return []
+  if (targetPages.length === 0 || limit <= 0) return []
 
   const { evaluateXPathToAsyncIterator } = await loadFontoxpath()
   const domFacade = createDomFacade(graph) as FontoxpathModule.IDomFacade
@@ -287,9 +287,11 @@ export async function queryByXPath(
     // The iterator evaluates lazily, so a query stops once it has enough layers.
     const nodes = evaluateXPathToAsyncIterator(selector, createDocument(page), domFacade)
     for await (const node of nodes) {
-      if (results.length >= limit) break
       const sceneNode = (node as XPathNode)._sceneNode
-      if (sceneNode.type !== 'CANVAS') results.push(sceneNode)
+      if (sceneNode.type === 'CANVAS') continue
+      results.push(sceneNode)
+      // Asking for one more would evaluate the rest of the page to find none.
+      if (results.length >= limit) break
     }
 
     if (results.length >= limit) break
