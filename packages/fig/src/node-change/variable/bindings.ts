@@ -143,29 +143,57 @@ export function variableConsumptionEntries(
   return [...unkeyed, ...fields.values()]
 }
 
+/**
+ * `base`'s entries with `patch`'s laid over them, a field's later entry taking its earlier one's
+ * place; `undefined` when `patch` has none.
+ */
+function mergedVariableConsumptionEntries(
+  base: VariableConsumptionSource,
+  patch: VariableConsumptionSource
+): VariableConsumptionEntry[] | undefined {
+  const incoming = variableConsumptionEntries(patch)
+  if (incoming.length === 0) return undefined
+  const entries: VariableConsumptionEntry[] = []
+  const byField = new Map<string, number>()
+  for (const entry of [...variableConsumptionEntries(base), ...incoming]) {
+    const at = entry.variableField ? byField.get(entry.variableField) : undefined
+    if (at !== undefined) {
+      entries[at] = entry
+      continue
+    }
+    if (entry.variableField) byField.set(entry.variableField, entries.length)
+    entries.push(entry)
+  }
+  return entries
+}
+
+/** `base`'s consumption map with `patch`'s entries laid over it, each entry a copy. */
 export function mergeVariableConsumptionMaps(
   base: VariableConsumptionSource,
   patch: VariableConsumptionSource
 ): Record<string, unknown> {
-  const incoming = variableConsumptionEntries(patch)
-  if (incoming.length === 0) return {}
-  const entries: VariableConsumptionEntry[] = []
-  for (const entry of [...variableConsumptionEntries(base), ...incoming]) {
-    const index = entry.variableField
-      ? entries.findIndex((previous) => previous.variableField === entry.variableField)
-      : -1
-    if (index < 0) entries.push(cloneRecord(entry))
-    else entries[index] = cloneRecord(entry)
-  }
+  const entries = mergedVariableConsumptionEntries(base, patch)
   // VariableDataMap carries nothing but its entries, so the merged list is the whole map.
-  return { parameterConsumptionMap: { entries } }
+  return entries ? { parameterConsumptionMap: { entries: entries.map((entry) => cloneRecord(entry)) } } : {}
+}
+
+/**
+ * `mergeVariableConsumptionMaps` for a layer the reader builds, sharing the entries rather than
+ * copying them: the reader replaces entries and never changes one in place.
+ */
+export function shareVariableConsumptionMaps(
+  base: VariableConsumptionSource,
+  patch: VariableConsumptionSource
+): Record<string, unknown> {
+  const entries = mergedVariableConsumptionEntries(base, patch)
+  return entries ? { parameterConsumptionMap: { entries } } : {}
 }
 
 export function claimedVariableMaps(
   layer: VariableConsumptionSource,
   claim: VariableConsumptionSource
 ): Record<string, unknown> {
-  return { ...mergeVariableConsumptionMaps(layer, claim), ...mergeVariableModeMaps(layer, claim) }
+  return { ...shareVariableConsumptionMaps(layer, claim), ...mergeVariableModeMaps(layer, claim) }
 }
 
 const VARIABLE_TYPES = [
