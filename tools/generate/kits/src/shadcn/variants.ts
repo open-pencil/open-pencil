@@ -43,6 +43,12 @@ const on = (props: Props, value: string, initial: string) =>
 /** A use the set draws no variant of: invalid, or composed with a child of its own. */
 const unlike = (props: Props) => props['aria-invalid'] === true || props.asChild === true
 
+/** How many thumbs a slider draws: one per value it holds or starts with. */
+function thumbs(props: Props): number {
+  const values = props.value ?? props.defaultValue
+  return Array.isArray(values) ? values.length : 1
+}
+
 function instance(of: string, variant: Record<string, string> | null): KitInstance | null {
   return variant ? { of, variant } : null
 }
@@ -139,10 +145,13 @@ export const INSTANCES: KitInstances = {
             }
           }
   },
-  // A slider at its default size and a progress bar are the sets' variants, whatever value they
-  // hold, which their behaviours keep; one with two thumbs or a size of its own stays layers.
+  // A horizontal slider with one thumb and a progress bar are the sets' variants, whatever value
+  // they hold, which their behaviours keep; a range, more thumbs, or a vertical one stays layers.
   slider: {
-    Slider: (props) => (unlike(props) ? null : instance('Slider', { State: state(props) }))
+    Slider: (props) =>
+      unlike(props) || thumbs(props) !== 1 || props.orientation === 'vertical'
+        ? null
+        : instance('Slider', { State: state(props) })
   },
   progress: { Progress: () => instance('Progress', { Type: 'Default' }) },
   label: { Label: () => instance('Label', { Type: 'Default' }) },
