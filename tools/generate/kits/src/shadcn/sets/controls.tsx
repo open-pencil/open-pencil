@@ -3,6 +3,8 @@
  * shadcn/ui's controls as sets of their variants, in every interaction state, each built on a
  * Radix root marked with the behaviour it binds, and the groups and disclosures that hold them.
  */
+import type { KitMarks, KitState } from '#kits/kit'
+
 import { BUTTON_SIZES, BUTTON_STYLES, named, OFF_ON, STATES, TOGGLE_STYLES } from '../variants'
 import { type DrawSet, checked, rowsOf } from './drawing'
 
@@ -393,34 +395,68 @@ export const CONTROL_SETS: Record<string, DrawSet> = {
       ]
     }
   },
-  input: (ui, { variant }) => {
+  input: (ui, marks) => {
     const Input = ui('Input')
     return {
-      rows: ['Default'],
+      rows: OFF_ON.map((filled) => `Filled ${filled}`),
       cell: { width: 248, height: 48 },
-      variants: STATES.map((state) => (
-        <Input
-          key={state}
-          placeholder="Email"
-          className="w-60"
-          {...variant({ State: state }, { state })}
-        />
-      ))
+      variants: OFF_ON.flatMap((filled) =>
+        STATES.map((state) => (
+          <Input
+            key={`${filled}${state}`}
+            placeholder="Email"
+            // Written as the markup's value, which a drawn field shows; a page never edits it.
+            {...(filled === 'On' ? { value: 'Email', readOnly: true } : {})}
+            className="w-60"
+            {...field(marks, 'TextField', filled, state)}
+          />
+        ))
+      )
     }
   },
-  textarea: (ui, { variant }) => {
+  textarea: (ui, marks) => {
     const Textarea = ui('Textarea')
     return {
-      rows: ['Default'],
+      rows: OFF_ON.map((filled) => `Filled ${filled}`),
       cell: { width: 248, height: 96 },
-      variants: STATES.map((state) => (
-        <Textarea
-          key={state}
-          placeholder="Type your message here."
-          className="w-60"
-          {...variant({ State: state }, { state })}
-        />
-      ))
+      variants: OFF_ON.flatMap((filled) =>
+        STATES.map((state) => (
+          <Textarea
+            key={`${filled}${state}`}
+            placeholder="Type your message here."
+            {...(filled === 'On' ? { value: 'Type your message here.', readOnly: true } : {})}
+            className="w-60"
+            {...field(marks, 'Textarea', filled, state)}
+          />
+        ))
+      )
     }
+  }
+}
+
+/**
+ * A text field's marks: the field behaviour, its text a Value property that takes typing, and its
+ * Filled variants: one text, drawn as the empty field's placeholder in the Off one and as typed
+ * in the On one, as a set's variants share their text properties.
+ */
+function field(
+  { variant, text }: KitMarks,
+  namespace: 'TextField' | 'Textarea',
+  filled: (typeof OFF_ON)[number],
+  state: KitState
+) {
+  return {
+    ...variant(
+      { Filled: filled, State: state },
+      {
+        state,
+        element: `${namespace}.Root`,
+        behaviour: {
+          values: { value: 'Value', filled: { property: 'Filled', on: 'On', off: 'Off' } },
+          states: 'State'
+        }
+      }
+    ),
+    ...text('Value')
   }
 }

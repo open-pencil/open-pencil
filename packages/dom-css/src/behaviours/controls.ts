@@ -5,6 +5,7 @@ import {
   behaviourProperties,
   booleanBinding,
   hasBehaviour,
+  isOverlayKind,
   layerPath,
   partBinding,
   readBehaviour,
@@ -175,7 +176,11 @@ function controlModel(graph: SceneGraph, rootId: string, instance: SceneNode): C
   const childPaths = (frame: SceneNode | undefined) =>
     (frame ? graph.getChildren(frame.id) : []).map((child) => layerPath(graph, rootId, child.id))
   const panels = behaviour.kind === 'tabs' ? childPaths(frameOf('panels')) : []
-  const content = behaviour.kind === 'collapsible' ? frameOf('content') : undefined
+  // A collapsible's or an overlay's content shows while it is open, wherever the design hides it.
+  const content =
+    behaviour.kind === 'collapsible' || isOverlayKind(behaviour.kind)
+      ? frameOf('content')
+      : undefined
   return {
     path,
     kind: behaviour.kind,

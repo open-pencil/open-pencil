@@ -87,29 +87,44 @@ function Swatches({ colors }: { colors: string[] }) {
 const ROW_LABEL_WIDTH = 160
 
 /** A set drawn in rows of states, with the states above it and each row's values beside it. */
+/** How far a row's label sits from the top of a row of overlays, level with their triggers. */
+const TOP_LABEL_OFFSET = 8
+
 function LabelledSet({
   rows,
+  columns,
   cell,
+  align,
   children
 }: {
   rows: string[]
+  columns: readonly string[]
   cell: KitCell
+  align?: 'start' | 'center'
   children: ReactNode
 }) {
   const label = 'flex items-center text-xs text-muted-foreground'
   return (
     <div className="flex flex-col gap-2">
       <div className="flex" style={{ paddingLeft: ROW_LABEL_WIDTH }}>
-        {STATES.map((state) => (
-          <div key={state} className={`${label} shrink-0`} style={{ width: cell.width }}>
-            {state}
+        {columns.map((column) => (
+          <div key={column} className={`${label} shrink-0`} style={{ width: cell.width }}>
+            {column}
           </div>
         ))}
       </div>
       <div className="flex">
         <div className="flex shrink-0 flex-col" style={{ width: ROW_LABEL_WIDTH }}>
           {rows.map((row) => (
-            <div key={row} className={label} style={{ height: cell.height }}>
+            <div
+              key={row}
+              className={label}
+              style={
+                align === 'start'
+                  ? { height: cell.height, alignItems: 'flex-start', paddingTop: TOP_LABEL_OFFSET }
+                  : { height: cell.height }
+              }
+            >
               {row}
             </div>
           ))}
@@ -160,8 +175,20 @@ export default function page(marks: KitMarks, modules: KitModules, about: KitAbo
             const name = each.name ?? doc.title
             const set =
               each.rows && each.cell ? (
-                <LabelledSet key={name} rows={each.rows} cell={each.cell}>
-                  <div {...marks.set(name, { columns: STATES.length, cell: each.cell })}>
+                <LabelledSet
+                  key={name}
+                  rows={each.rows}
+                  columns={each.columns ?? STATES}
+                  cell={each.cell}
+                  align={each.align}
+                >
+                  <div
+                    {...marks.set(name, {
+                      columns: (each.columns ?? STATES).length,
+                      cell: each.cell,
+                      align: each.align
+                    })}
+                  >
                     {each.variants}
                   </div>
                 </LabelledSet>

@@ -65,4 +65,9 @@ export interface StateStyles {
   /** The variant drawing the rest state, which the merged tree starts from. */
   restId: string
   root: StateElement
+  /**
+   * A layer rendered outside the root, as an overlay's content is in a portal: it and its layers
+   * are selected from it rather than from the root, whose descendants they no longer are.
+   */
+  portal?: StateElement
 }

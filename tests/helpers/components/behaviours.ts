@@ -214,3 +214,106 @@ export async function createAccordion(page: Page) {
     return { instanceId: instance.id }
   }, fills)
 }
+
+/**
+ * An overlay set of `kind` whose Open=On variant draws its content below the trigger, outside
+ * the component, and an Off instance in a frame. A select's content holds fruits, and its trigger
+ * a label bound to its value; a menu's holds items.
+ */
+export async function createOverlay(
+  page: Page,
+  kind: 'popover' | 'tooltip' | 'dropdownMenu' | 'select' | 'dialog'
+) {
+  const fills = { trigger: [solid(0.9, 0.9, 0.95)], content: [solid(0.2, 0.4, 1)] }
+  return page.evaluate(
+    ({ kind, trigger, content }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      const { graph } = store
+      const pageId = store.state.currentPageId
+      const slot = (propertyId: string) => [{ propertyId, field: 'SLOT_CONTENT' as const }]
+      const set = graph.createNode('COMPONENT_SET', pageId, {
+        name: 'Overlay',
+        x: 120,
+        y: 60,
+        width: 400,
+        height: 60,
+        componentPropertyDefinitions: [
+          {
+            id: 'open',
+            name: 'Open',
+            type: 'VARIANT' as const,
+            defaultValue: 'Off',
+            variantOptions: ['Off', 'On']
+          },
+          { id: 'value', name: 'Value', type: 'TEXT' as const, defaultValue: 'Pick a fruit' }
+        ]
+      })
+      const variants = new Map<string, string>()
+      for (const [index, open] of ['Off', 'On'].entries()) {
+        const variant = graph.createNode('COMPONENT', set.id, {
+          name: `Open=${open}`,
+          x: 10 + index * 200,
+          y: 10,
+          width: 120,
+          height: 28,
+          componentPropertyValues: { Open: open }
+        })
+        const triggerFrame = graph.createNode('FRAME', variant.id, {
+          name: 'Trigger',
+          width: 120,
+          height: 28,
+          fills: trigger,
+          componentPropertyReferences: slot('trigger-slot')
+        })
+        graph.createNode('TEXT', triggerFrame.id, {
+          name: 'Label',
+          text: 'Pick a fruit',
+          width: 110,
+          height: 20,
+          componentPropertyReferences: [{ propertyId: 'value', field: 'TEXT' as const }]
+        })
+        const contentFrame = graph.createNode('FRAME', variant.id, {
+          name: 'Content',
+          x: 0,
+          y: 36,
+          width: 120,
+          height: 80,
+          layoutMode: 'VERTICAL',
+          layoutPositioning: 'ABSOLUTE',
+          visible: open === 'On',
+          fills: content,
+          componentPropertyReferences: slot('content-slot')
+        })
+        for (const fruit of ['Apple', 'Banana'])
+          graph.createNode('TEXT', contentFrame.id, {
+            name: fruit,
+            text: fruit,
+            width: 100,
+            height: 20
+          })
+        variants.set(open, variant.id)
+      }
+      store.setBehaviour(set.id, {
+        kind,
+        booleans: { open: { propertyId: 'open', on: 'On', off: 'Off' } },
+        texts: kind === 'select' ? { value: { propertyId: 'value' } } : {},
+        numbers: {},
+        parts: { trigger: 'trigger-slot', content: 'content-slot' }
+      })
+      const frame = graph.createNode('FRAME', pageId, {
+        name: 'Screen',
+        x: 120,
+        y: 200,
+        width: 400,
+        height: 240,
+        fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
+      })
+      const closed = variants.get('Off')
+      if (!closed) throw new Error('No closed variant')
+      graph.createInstance(closed, frame.id, { x: 20, y: 20 })
+      return { frameId: frame.id }
+    },
+    { kind, ...fills }
+  )
+}

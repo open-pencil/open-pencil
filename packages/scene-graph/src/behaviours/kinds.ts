@@ -15,10 +15,35 @@ export const BEHAVIOUR_KINDS = [
   'tabs',
   'tab',
   'collapsible',
-  'accordion'
+  'accordion',
+  'popover',
+  'tooltip',
+  'hoverCard',
+  'dropdownMenu',
+  'select',
+  'dialog'
 ] as const
 
 export type BehaviourKind = (typeof BEHAVIOUR_KINDS)[number]
+
+/**
+ * The controls whose content opens over the design rather than in its flow: a trigger opens it,
+ * after Reka's Popover, Tooltip, HoverCard, DropdownMenu, Select, and Dialog. A design draws the
+ * content where it shows, beside the trigger or over the frame, in the component's Open variant.
+ */
+export const OVERLAY_KINDS: ReadonlySet<BehaviourKind> = new Set([
+  'popover',
+  'tooltip',
+  'hoverCard',
+  'dropdownMenu',
+  'select',
+  'dialog'
+])
+
+/** Whether a kind's content opens over the design, as `OVERLAY_KINDS` lists. */
+export function isOverlayKind(kind: BehaviourKind): boolean {
+  return OVERLAY_KINDS.has(kind)
+}
 
 /**
  * The interaction states a control can show, each drawn as a value of one variant property:
@@ -94,6 +119,20 @@ const TEXT_INPUT: BehaviourContract = {
     INVALID
   ],
   parts: []
+}
+
+const OPEN: BehaviourValueContract = { id: 'open', type: 'boolean', required: false }
+
+/**
+ * An overlay: a trigger, and the content it opens, which `open` shows when bound to the
+ * component's Open variant.
+ */
+const OVERLAY: BehaviourContract = {
+  values: [OPEN, DISABLED],
+  parts: [
+    { id: 'trigger', required: true },
+    { id: 'content', required: true }
+  ]
 }
 
 /**
@@ -188,7 +227,20 @@ export const BEHAVIOUR_CONTRACTS: Readonly<Record<BehaviourKind, BehaviourContra
   accordion: {
     values: [DISABLED],
     parts: [{ id: 'items', required: true, items: true, children: 'item' }]
-  }
+  },
+  popover: OVERLAY,
+  // Opens while the pointer is over the trigger, or it has focus.
+  tooltip: OVERLAY,
+  hoverCard: OVERLAY,
+  // An item chosen in its content closes it.
+  dropdownMenu: OVERLAY,
+  // The item chosen in its content becomes its value, which the trigger shows as a text property.
+  select: {
+    values: [OPEN, { id: 'value', type: 'text', required: false }, DISABLED],
+    parts: OVERLAY.parts
+  },
+  // Its content opens over its frame, which a backdrop dims, and keeps focus until it closes.
+  dialog: OVERLAY
 }
 
 export function behaviourContract(kind: BehaviourKind): BehaviourContract {

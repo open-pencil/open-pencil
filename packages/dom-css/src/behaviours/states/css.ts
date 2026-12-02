@@ -7,6 +7,7 @@ import type {
 import cssesc from 'cssesc'
 import { compact, sortBy } from 'es-toolkit/array'
 
+import { allElements } from './layers'
 import { layerClassNames, propAttribute } from './names'
 import type { StateCondition, StateElement, StateNode, StateStyles } from './types'
 
@@ -59,15 +60,18 @@ function designNode(node: StateNode, classes: Map<StateElement, string>): Design
  */
 export async function stateStylesToCSS(styles: StateStyles): Promise<StateStylesheet> {
   const classes = layerClassNames(styles)
-  const rootClass = classes.get(styles.root) ?? ''
+  const portal = new Set(styles.portal ? allElements(styles.portal) : [])
   const rules: { order: number; selector: string; style: DesignStyleDeclaration }[] = []
   for (const [element, className] of classes) {
-    const own = element === styles.root ? '' : ` .${className}`
+    // A portal's layers are not inside the root, so they are selected from the portal.
+    const scope = styles.portal && portal.has(element) ? styles.portal : styles.root
+    const rootClass = classes.get(scope) ?? ''
+    const own = element === scope ? '' : ` .${className}`
     if (Object.keys(element.base).length > 0)
       rules.push({ order: 0, selector: `.${rootClass}${own}`, style: element.base })
     for (const rule of element.rules) {
       const when = rule.conditions.map(conditionSelector).join('')
-      const on = rule.on && classes.get(rule.on)
+      const on = rule.on && rule.on !== scope && classes.get(rule.on)
       const pseudo = rule.pseudo ? `::${rule.pseudo}` : ''
       const tested = on
         ? ` .${on}${when}${rule.on === element ? '' : own}${pseudo}`

@@ -110,7 +110,7 @@ Slot settings take a description, the components it prefers, and how many items 
 
 ## Make a Component Work Like a Control
 
-A behaviour turns a component into a working button, switch, slider, tab, or text field when you preview your design. The controls come from [Reka UI](https://reka-ui.com).
+A behaviour turns a component into a working button, switch, slider, tab, text field, popover, menu, select, or dialog when you preview your design. The controls come from [Reka UI](https://reka-ui.com).
 
 1. Select the component or component set.
 2. Click **+** beside **Behaviour** and choose a control.
@@ -128,7 +128,7 @@ A behaviour turns a component into a working button, switch, slider, tab, or tex
 
 **Ready** shows once the control works. Until then, a line under its name says what's missing: click it to go there.
 
-To try your controls, press <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> or click ▶ next to **Share**. Switches flip, sliders drag, tabs open, and text fields take typing. Preview doesn't change your file. **Reset** puts every control back, and <Keys mac="Esc" other="Esc" /> returns to editing.
+To try your controls, press <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> or click ▶ next to **Share**. Switches flip, sliders drag, tabs open, and text fields take typing. Popovers, menus, selects, and dialogs open from their trigger and close on <Keys mac="Esc" other="Esc" /> or a click outside, and a dialog dims the frame it's in. Draw an overlay's content where it shows in its **Open** variant, beside the trigger. Preview doesn't change your file. **Reset** puts every control back, and <Keys mac="Esc" other="Esc" /> returns to editing once no popover or dialog is open.
 
 Behaviours are saved in `.fig` files, and exported Vue, React, and Storybook components keep them, with each transition written as CSS.
 

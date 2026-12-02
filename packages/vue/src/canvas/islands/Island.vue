@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, h, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { resolvePlayState } from '@open-pencil/core'
 import { vectorElement } from '@open-pencil/core/io'
@@ -12,6 +12,7 @@ import {
 
 import { useEditor } from '#vue/editor/context'
 
+import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
 import { renderNode } from './render'
 import { useShadowContainer } from './shadow'
 import { createIslandState, instanceStates } from './state'
@@ -66,6 +67,19 @@ const projection = computed(() => {
   return { graph, root }
 })
 
+/**
+ * The backdrop an open dialog lays over the island's frame, and only it, under the dialog's
+ * content, which takes a layer above it.
+ */
+function Backdrop() {
+  return dialogOpen(controls.value.values(), state.value)
+    ? h('div', {
+        'data-island-backdrop': '',
+        style: { position: 'absolute', inset: '0', pointerEvents: 'auto', ...DIALOG_BACKDROP }
+      })
+    : null
+}
+
 /** The island's layers, rendered from the projection of their current states. */
 function Layers() {
   const { graph, root } = projection.value
@@ -91,6 +105,7 @@ function Layers() {
   <div ref="host" :data-island="rootId">
     <Teleport v-if="container" :to="container">
       <Layers />
+      <Backdrop />
     </Teleport>
   </div>
 </template>

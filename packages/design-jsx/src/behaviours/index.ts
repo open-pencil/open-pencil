@@ -5,6 +5,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   behaviourFromSpec,
   behaviourSpecSchema,
+  isOverlayKind,
   withBehaviour,
   type BehaviourKind,
   type BehaviourSpec
@@ -79,7 +80,14 @@ const REKA_PARTS = {
     Decrement: part('decrement')
   },
   TextField: { Root: root('textField'), Input: input('value') },
-  Textarea: { Root: root('textarea'), Input: input('value') }
+  Textarea: { Root: root('textarea'), Input: input('value') },
+  // Overlays: a trigger and the content it opens, drawn where it shows in the Open variant.
+  Popover: { Root: root('popover'), Trigger: part('trigger'), Content: part('content') },
+  Tooltip: { Root: root('tooltip'), Trigger: part('trigger'), Content: part('content') },
+  HoverCard: { Root: root('hoverCard'), Trigger: part('trigger'), Content: part('content') },
+  DropdownMenu: { Root: root('dropdownMenu'), Trigger: part('trigger'), Content: part('content') },
+  Select: { Root: root('select'), Trigger: part('trigger'), Content: part('content') },
+  Dialog: { Root: root('dialog'), Trigger: part('trigger'), Content: part('content') }
 } as const satisfies Readonly<Record<string, Readonly<Record<string, RekaRole>>>>
 
 /** Each Reka namespace and its parts, as typed elements are built from them. */
@@ -247,8 +255,10 @@ function isBinding(value: unknown): value is BindingProp {
 /** The spec a root's props give: values by property name, a range, and states. */
 function rootSpec(kind: BehaviourKind, props: Record<string, unknown>): BehaviourSpec {
   const values: NonNullable<BehaviourSpec['values']> = {}
-  const main = kind === 'collapsible' ? props.open : props.modelValue
-  if (isBinding(main)) values[kind === 'collapsible' ? 'open' : 'value'] = main
+  // A collapsible or an overlay is open or closed; a select also holds the value chosen in it.
+  const opens = kind === 'collapsible' || isOverlayKind(kind)
+  if (opens && isBinding(props.open)) values.open = props.open
+  if ((!opens || kind === 'select') && isBinding(props.modelValue)) values.value = props.modelValue
   for (const flag of ['disabled', 'invalid', 'filled'] as const) {
     const binding = props[flag]
     if (isBinding(binding)) values[flag] = binding

@@ -25,6 +25,12 @@ import {
   tabsOfTabSets,
   toggleGroupComponent
 } from '#dom-css-tests/behaviours/fixtures/groups'
+import {
+  dialogSet,
+  popoverSet,
+  selectSet,
+  tooltipSet
+} from '#dom-css-tests/behaviours/fixtures/overlays'
 import { plainBadgeSet } from '#dom-css-tests/behaviours/fixtures/plain'
 import { componentSet } from '#dom-css-tests/behaviours/fixtures/sets'
 import { shaderBackdropSet, shaderHeroSet } from '#dom-css-tests/export/components/shader-fixtures'
@@ -74,6 +80,9 @@ async function generate(fixture: ReturnType<typeof switchSet>, styling?: Compone
   return { files, component: component.default, stories }
 }
 
+/** Rendered markup without the comments Vue marks fragments and absent branches with. */
+const withoutComments = (html: string) => html.replace(/<!--.*?-->/g, '')
+
 function render(component: Component, props: Record<string, unknown> = {}): Promise<string> {
   return renderToString(createSSRApp({ render: () => h(component, props) }))
 }
@@ -101,6 +110,54 @@ describe('generated Vue components', () => {
     const open = await render(component, { open: true })
     expect(open).toMatch(/^<div data-state="open" class="disclosure"/)
     expect(content(open)).not.toContain(' hidden ')
+  })
+
+  test('an overlay is the design element inside the Reka root, its trigger around the button it holds', async () => {
+    const { component } = await generate(popoverSet())
+    const trigger = (html: string) =>
+      /<div[^>]*class="popover__trigger"[^>]*>/.exec(html)?.[0] ?? ''
+    // Reka's root renders no element, so the design's root takes the caller's attributes.
+    const closed = withoutComments(await render(component, { id: 'details' }))
+    expect(closed).toMatch(/^<div class="popover" id="details"/)
+    expect(trigger(closed)).toContain('aria-expanded="false"')
+    expect(closed.match(/<button/g)).toHaveLength(1)
+    const open = await render(component, { open: true })
+    expect(trigger(open)).toContain('aria-expanded="true"')
+    expect(trigger(open)).toContain('data-state="open"')
+  })
+
+  test('an overlay opens its content in a portal, placed by Reka where the design draws it', async () => {
+    const { files } = await generate(popoverSet())
+    const source = fileText(files, 'Popover.vue')
+    expect(source).toMatch(
+      /<PopoverPortal>\s*<PopoverContent class="popover__content" side="bottom" :side-offset="8" align="start">/
+    )
+    // Outside the root in a portal, the content is styled from itself, and shown whenever open.
+    const content = cssRules(source.slice(source.indexOf('<style'))).get('.popover__content')
+    expect(content).toMatchObject({ width: '160px', position: 'relative' })
+    expect(content).not.toHaveProperty('top')
+    expect(content).not.toHaveProperty('display')
+    expect(source).not.toContain('popover__place')
+    expect(
+      fileText(await exportStorybook(tooltipSet().graph, { framework: 'vue' }), 'Tooltip.vue')
+    ).toMatch(/<TooltipProvider>\s*<TooltipRoot v-model:open="open">/)
+  })
+
+  test('a dialog opens its content in a portal the app places', async () => {
+    const { files, component } = await generate(dialogSet())
+    const source = fileText(files, 'Dialog.vue')
+    expect(source).toMatch(/<DialogPortal>\s*<DialogContent class="dialog__content">/)
+    expect(await render(component, { open: true })).toContain('aria-expanded="true"')
+  })
+
+  test('a select shows its value in its trigger, the placeholder until one is chosen', async () => {
+    const { files, component } = await generate(selectSet())
+    const html = withoutComments(await render(component))
+    expect(html).toContain('role="combobox"')
+    expect(html).toMatch(/<span [^>]*class="select__value"[^>]*>Pick a fruit<\/span>/)
+    const source = fileText(files, 'Select.vue')
+    expect(source).toContain('<SelectRoot v-model:open="open" v-model="value">')
+    expect(source).toMatch(/<SelectContent [^>]*position="popper" side="bottom" :side-offset="4"/)
   })
 
   test('a text property is a prop the bound layer draws, the design value by default', async () => {

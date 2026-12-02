@@ -6,7 +6,7 @@ import {
   type Flag
 } from '#dom-css/behaviours/args'
 import { behaviourControls, booleanOf } from '#dom-css/behaviours/controls'
-import { BUTTON_RESET } from '#dom-css/behaviours/reset'
+import { buttonReset } from '#dom-css/behaviours/reset'
 import { allElements } from '#dom-css/behaviours/states/layers'
 import { ownerVariants, restLayerOf, stateStyles } from '#dom-css/behaviours/states/model'
 import { layerClassNames, propAttribute } from '#dom-css/behaviours/states/names'
@@ -19,22 +19,13 @@ import {
   behaviourProperties,
   layerPath,
   readBehaviour,
-  textBinding,
   type Behaviour
 } from '@open-pencil/scene-graph/behaviours'
 import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import type { SceneGraphToDesignOptions } from '../projection'
 import { claimName, identifierName } from '../storybook/names'
-import {
-  blockRoot,
-  freePlacedParts,
-  inputLayers,
-  inputValue,
-  numberInput,
-  rangeModel,
-  textModel
-} from './fields'
+import { blockRoot, freePlacedParts, inputOf, numberInput, valueModels } from './fields'
 import {
   groupItems,
   GROUP_ITEMS,
@@ -43,6 +34,7 @@ import {
   type ItemBuilder,
   type ItemKind
 } from './groups'
+import { bindContent, overlayModel, type OverlayModel } from './overlays'
 import {
   booleanProps,
   slotProps,
@@ -78,10 +70,15 @@ export const GENERATED_KINDS = [
   'progress',
   'numberField',
   'textField',
-  'textarea'
+  'textarea',
+  'popover',
+  'tooltip',
+  'hoverCard',
+  'dropdownMenu',
+  'select',
+  'dialog'
 ] as const
 
-/** What a generated component is: a control on its own, or a group's item. */
 /**
  * What a generated component is: a control on its own, a group's item, or `plain`, a component
  * without a behaviour, which takes its properties as props and has no control of its own.
@@ -162,7 +159,10 @@ export type ComponentNode =
   | { type: 'text'; value: string }
   /** The value of a text prop, drawn where the design binds a text layer to it. */
   | { type: 'textProp'; name: string }
-  /** A field's input, drawn where the design binds its text layer to the field's text. */
+  /**
+   * A field's input, drawn where the design binds its text layer to the field's text, or the
+   * label a select's trigger shows its value in.
+   */
   | { type: 'input'; className: string; layerId?: string }
   | ComponentReference
   | IconReference
@@ -198,6 +198,8 @@ export interface ComponentModel {
   range: RangeModel | null
   /** The text a text field or textarea binds. */
   text: TextModel | null
+  /** Where an overlay's content opens, and a select's placeholder; null for other kinds. */
+  overlay: OverlayModel | null
   /** A group's item takes the `value` it stands for, which the group chooses among. */
   valueProp: boolean
   /** The component of a group's items, generated beside the group's own. */
@@ -256,6 +258,13 @@ const BUTTON_PARTS: Record<GeneratedKind, readonly string[]> = {
   numberField: ['increment', 'decrement'],
   textField: [],
   textarea: [],
+  // An overlay's trigger is the design's own element, but a select's is Radix's button.
+  popover: [],
+  tooltip: [],
+  hoverCard: [],
+  dropdownMenu: [],
+  select: ['trigger'],
+  dialog: [],
   plain: [],
   radioGroupItem: ['root'],
   toggleGroupItem: ['root'],
@@ -328,7 +337,8 @@ function resetButtons(
 ): void {
   const all = [...parts, ...[...repeated].map(([element, item]) => [element, item.part] as const)]
   for (const [element, part] of all)
-    if (BUTTON_PARTS[kind].includes(part)) element.base = { ...BUTTON_RESET, ...element.base }
+    if (BUTTON_PARTS[kind].includes(part))
+      element.base = { ...buttonReset(element.base), ...element.base }
 }
 
 /** The variant properties that are not values or states, as props set as `data-*`. */
@@ -493,25 +503,6 @@ function drawnParts(
   return { parts, tabs, repeated }
 }
 
-/** The number or text the component holds, and the text property a field's input shows. */
-function valueModels(
-  graph: SceneGraph,
-  set: SceneNode,
-  kind: GeneratedKind,
-  behaviour: Behaviour | null,
-  args: BehaviourArgs
-): { range: RangeModel | null; text: TextModel | null; inputProperty: string | undefined } {
-  if (!behaviour) return { range: null, text: null, inputProperty: undefined }
-  const valueText = inputValue(kind)
-  const inputProperty = valueText && textBinding(behaviour, valueText)
-  const definition = behaviourProperties(graph, set).find((item) => item.id === inputProperty)
-  return {
-    range: rangeModel(kind, behaviour),
-    text: textModel(kind, definition, args),
-    inputProperty
-  }
-}
-
 export function componentModel(
   graph: SceneGraph,
   set: SceneNode,
@@ -527,6 +518,7 @@ export function componentModel(
 
   const { parts, tabs, repeated } = drawnParts(graph, set, behaviour, kind, styles.root)
   disableDrawnTabs(graph, styles, repeated)
+  const overlay = overlayModel(graph, set, behaviour, styles, parts, options)
 
   // A group's items first, so its item component is used for them rather than a standalone one.
   const variantIds = [styles.restId, ...ownerVariants(graph, set).map((variant) => variant.id)]
@@ -556,34 +548,37 @@ export function componentModel(
   const used = usedLayers(graph, styles.root, variantIds, items?.used, options.references)
   const elements = allElements(styles.root)
   const texts = textProps(graph, set, elements, taken, inputProperty)
-  const input = inputLayers(texts.input)
+  const input = inputOf(kind, texts.input)
   numberInput(input, range)
   const { booleans, shownBy } = booleanProps(graph, set, elements, taken)
   const { slots, slotOf } = slotProps(graph, set, elements, taken, parts)
+  const tree = componentTree(
+    styles.root,
+    {
+      parts,
+      classes: layerClassNames(styles),
+      texts: texts.bound,
+      used,
+      repeated,
+      input,
+      shownBy,
+      slotOf,
+      shaders: shaderLayers(graph, styles.restId, elements),
+      layerOf: (element) => restLayerOf(graph, styles, element)
+    },
+    rootBindings(model, !!options.itemOf, flags, props)
+  )
+  if (overlay) bindContent(tree, tree)
   return {
     name,
     kind,
     styles,
-    tree: componentTree(
-      styles.root,
-      {
-        parts,
-        classes: layerClassNames(styles),
-        texts: texts.bound,
-        used,
-        repeated,
-        input,
-        shownBy,
-        slotOf,
-        shaders: shaderLayers(graph, styles.restId, elements),
-        layerOf: (element) => restLayerOf(graph, styles, element)
-      },
-      rootBindings(model, !!options.itemOf, flags, props)
-    ),
+    tree,
     model,
     choice,
     range,
     text,
+    overlay,
     valueProp: !!options.itemOf,
     item: items?.item ?? null,
     ...flags,

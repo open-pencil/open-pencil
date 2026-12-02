@@ -7,11 +7,12 @@ import { mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { omit } from 'es-toolkit'
+import { mapKeys, omit } from 'es-toolkit'
 
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
-import { exportStorybook, variantStories } from '@open-pencil/dom-css'
+import { exportStorybook, variantStories, type VariantStory } from '@open-pencil/dom-css'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { isOverlayKind, readBehaviour } from '@open-pencil/scene-graph/behaviours'
 
 import { compileKitStylesheet, renderKitPage } from '../build'
 import type { KitDefinition, KitSources } from '../kit'
@@ -55,6 +56,20 @@ function storySet(graph: SceneGraph, title: string): SceneNode | undefined {
 }
 
 /**
+ * An overlay's variants held open by its controlled `open`, where its stories open it from
+ * `defaultOpen`. On one page each overlay that opens takes focus, which closes those opened
+ * before it, as a story alone on its page never sees; the kit holds its own open the same way.
+ */
+function heldOpen(set: SceneNode, variants: VariantStory[] | null): VariantStory[] | null {
+  const behaviour = readBehaviour(set)
+  if (!variants || !behaviour || !isOverlayKind(behaviour.kind)) return variants
+  return variants.map((variant) => ({
+    ...variant,
+    args: mapKeys(variant.args, (_, name) => (name === 'defaultOpen' ? 'open' : name))
+  }))
+}
+
+/**
  * Exports the kit's graph to React components styled with Tailwind, into its installed project
  * so they import what its own components do, and plans a page of their variants.
  */
@@ -81,7 +96,7 @@ async function exportComponents(
     if (!file.path.endsWith('.stories.ts') || typeof file.content !== 'string') continue
     const story = storyOf(file.content)
     const set = story && storySet(graph, story.title)
-    const variants = set && variantStories(graph, set, 'react')
+    const variants = set && heldOpen(set, variantStories(graph, set, 'react'))
     if (!story || !set || !variants) continue
     const module = `round-trip:${story.path}`
     modules[module] = join(folder, `${story.path}.tsx`)
@@ -139,7 +154,8 @@ export async function roundTrip(kit: KitDefinition, graph: SceneGraph): Promise<
     if (!set) continue
     const diffs: VariantDiff[] = variants.flatMap(({ variantId }) => {
       const original = graph.getNode(variantId)
-      const rendered = byName.get(`${VARIANT_PREFIX}${variantId}`)
+      const box = byName.get(`${VARIANT_PREFIX}${variantId}`)
+      const [rendered] = box ? drawn.getChildren(box.id) : []
       if (!original || !rendered) return []
       const diff = compareVariant(graph, original, drawn, rendered)
       // Named after the variant, as a set of many tells which one to look at.

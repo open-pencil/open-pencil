@@ -1,10 +1,12 @@
 import type { OpenOverlays } from '#vue/lifecycle/overlays'
 
 // A key pressed inside a dialog, menu, list, or picker is that widget's own, such as an arrow in
-// an inline list that never opened as an overlay. One already closing is not: Reka keeps it, and
-// the focus in it, until its exit animation ends, and a key pressed then belongs to the canvas.
+// an inline list that never opened as an overlay, and so is one pressed in an overlay a preview
+// island has open, its trigger included, as the Escape that closes it. One already closing is
+// not: Reka keeps it, and the focus in it, until its exit animation ends, and a key pressed then
+// belongs to the canvas.
 const ANY_OVERLAY_SELECTOR =
-  ':is([data-picker-content], [role="dialog"], [role="listbox"], [role="menu"])'
+  ':is([data-picker-content], [data-island-overlay], [role="dialog"], [role="listbox"], [role="menu"])'
 const OVERLAY_SELECTOR = `${ANY_OVERLAY_SELECTOR}:not([data-state="closed"])`
 const CLOSING_OVERLAY_SELECTOR = `${ANY_OVERLAY_SELECTOR}[data-state="closed"]`
 const PICKER_SELECTOR = '[data-picker-content]'

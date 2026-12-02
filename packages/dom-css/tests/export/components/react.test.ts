@@ -26,6 +26,12 @@ import {
   tabsOfTabSets,
   toggleGroupComponent
 } from '#dom-css-tests/behaviours/fixtures/groups'
+import {
+  dialogSet,
+  popoverSet,
+  selectSet,
+  tooltipSet
+} from '#dom-css-tests/behaviours/fixtures/overlays'
 import { plainBadgeSet } from '#dom-css-tests/behaviours/fixtures/plain'
 import { shaderBackdropSet, shaderHeroSet } from '#dom-css-tests/export/components/shader-fixtures'
 import type { ComponentStyling } from '#dom-css/export'
@@ -332,6 +338,60 @@ describe('generated React components', () => {
     const { component } = await generate(collapsibleSet())
     expect(render(component)).toContain('data-state="closed"')
     expect(render(component, { defaultOpen: true })).toMatch(/^<div data-state="open"/)
+  })
+
+  test('an overlay is the design element inside the Radix root, its trigger around the button it holds', async () => {
+    const { component, folder } = await generate(popoverSet())
+    expect(await typeErrors(folder, 'Popover')).toEqual([])
+    const trigger = (html: string) => /<div[^>]*aria-expanded[^>]*>/.exec(html)?.[0] ?? ''
+    // Radix's root renders no element, so the design's root takes the caller's props.
+    const closed = render(component, { id: 'details' })
+    expect(closed).toMatch(/^<div id="details"/)
+    expect(trigger(closed)).toContain('aria-expanded="false"')
+    expect(closed.match(/<button/g)).toHaveLength(1)
+    const open = render(component, { defaultOpen: true })
+    expect(trigger(open)).toContain('aria-expanded="true"')
+    expect(trigger(open)).toContain('data-state="open"')
+  })
+
+  test('an overlay opens its content in a portal, placed by Radix where the design draws it', async () => {
+    const { files } = await generate(popoverSet())
+    const source = fileText(files, 'Popover.tsx')
+    expect(source).toMatch(
+      /<PopoverPrimitive.Portal>\s*<PopoverPrimitive.Content side="bottom" sideOffset=\{8\} align="start"/
+    )
+    // Outside the root in a portal, the content is styled from itself, and shown whenever open.
+    const content = cssRules(fileText(files, 'Popover.module.css')).get('.popover__content')
+    expect(content).toMatchObject({ width: '160px', position: 'relative' })
+    expect(content).not.toHaveProperty('top')
+    expect(content).not.toHaveProperty('display')
+    const tooltip = await generate(tooltipSet())
+    expect(await typeErrors(tooltip.folder, 'Tooltip')).toEqual([])
+    expect(fileText(tooltip.files, 'Tooltip.tsx')).toMatch(
+      /<TooltipPrimitive.Provider>\s*<TooltipPrimitive.Root [^>]*>[\s\S]*side="top"/
+    )
+    expect(render(tooltip.component)).toContain('data-state="closed"')
+  })
+
+  test('a dialog opens its content in a portal the app places', async () => {
+    const { files, component, folder } = await generate(dialogSet())
+    expect(await typeErrors(folder, 'Dialog')).toEqual([])
+    expect(fileText(files, 'Dialog.tsx')).toMatch(
+      /<DialogPrimitive.Portal>\s*<DialogPrimitive.Content className=/
+    )
+    expect(render(component, { defaultOpen: true })).toContain('aria-expanded="true"')
+  })
+
+  test('a select shows its value in its trigger, the placeholder until one is chosen', async () => {
+    const { files, component, folder } = await generate(selectSet())
+    expect(await typeErrors(folder, 'Select')).toEqual([])
+    const html = render(component)
+    expect(html).toContain('role="combobox"')
+    // Radix's label takes no class, so the text layer's span around it carries its look.
+    expect(html).toMatch(/<span[^>]*><span style="pointer-events:none">Pick a fruit<\/span>/)
+    expect(fileText(files, 'Select.tsx')).toMatch(
+      /<SelectPrimitive.Content position="popper" side="bottom" sideOffset=\{4\}/
+    )
   })
 
   test('a text property is a prop the bound layer draws, kept off the root element', async () => {
