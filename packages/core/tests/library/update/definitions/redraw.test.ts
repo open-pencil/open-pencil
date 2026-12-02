@@ -9,7 +9,7 @@ import {
 import { initCodec } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import { applyComponentPropertyValue } from '@open-pencil/scene-graph/components'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { instanceLayerSource, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 
 /** A library whose button holds an icon and a label, and whose card holds a relabeled button. */
 function library() {
@@ -95,12 +95,13 @@ describe('library definition updates', () => {
     updateLibraryDefinitions(graph, await revisionOf(source))
 
     const remove = layer(graph, cardId, 'Remove')
-    const named = [...remove.instanceOverrides.descendants.values()].flatMap((fields) => {
-      const id = fields.get('sourceComponentId')
-      return typeof id === 'string' ? [id] : []
-    })
+    // Each copy in it is named after a layer of the button it shows.
+    const named = graph
+      .flattenTree(remove.id)
+      .flatMap(({ node }) => instanceLayerSource(graph, node) ?? [])
     expect(named.length).toBeGreaterThan(0)
-    for (const id of named) expect(graph.isDescendant(id, remove.componentId ?? '')).toBe(true)
+    for (const source of named)
+      expect(graph.isDescendant(source.id, remove.componentId ?? '')).toBe(true)
     expect(layer(graph, remove.id, 'Label').text).toBe('Remove')
   })
 

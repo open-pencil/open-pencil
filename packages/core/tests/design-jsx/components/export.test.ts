@@ -3,7 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import { renderJSX } from '@open-pencil/core/design-jsx'
 import { sceneNodeToJSX, selectionToJSX } from '@open-pencil/design-jsx'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  hasLayerOverride,
+  recordInstanceOverride,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 const BUTTON = `<Frame name="Library">
@@ -97,8 +101,7 @@ describe('component export', () => {
     if (!dot) throw new Error('No dot')
     const red = [{ ...dot.fills[0], color: { r: 1, g: 0, b: 0, a: 1 } }]
     graph.updateNode(dot.id, { fills: red, name: 'Red dot' })
-    for (const field of ['fills', 'name'])
-      setInstanceOverride(instance.instanceOverrides, instance.id, dot.id, field)
+    for (const field of ['fills', 'name']) setLayerOverride(graph, dot, field)
 
     const jsx = sceneNodeToJSX(instance.id, graph)
     expect(jsx).toContain('overrides={{')
@@ -116,16 +119,14 @@ describe('component export', () => {
     const instance = getNodeOrThrow(graph, created.id)
     const dot = graph.getChildren(instance.id).find((child) => child.name === 'Dot')
     if (!dot) throw new Error('No dot')
-    setInstanceOverride(instance.instanceOverrides, instance.id, dot.id, 'opacity')
+    setLayerOverride(graph, dot, 'opacity')
 
     const jsx = sceneNodeToJSX(instance.id, graph)
     expect(jsx).toContain('overrides={{ "Dot:opacity": 1 }}')
     const [copy] = await renderJSX(graph, jsx)
     const copiedDot = graph.getChildren(copy.id).find((child) => child.name === 'Dot')
-    const claimed = getNodeOrThrow(graph, copy.id).instanceOverrides.descendants.get(
-      copiedDot?.id ?? ''
-    )
-    expect(claimed?.has('opacity')).toBe(true)
+    if (!copiedDot) throw new Error('No copied dot')
+    expect(hasLayerOverride(graph, copiedDot, 'opacity')).toBe(true)
   })
 
   test('keeps the styling of text bound to a property', async () => {
@@ -170,8 +171,8 @@ describe('component export', () => {
     graph.swapInstanceComponent(icon.id, named(graph, 'Heart').id)
     const lobe = graph.getChildren(icon.id)[0]
     graph.updateNode(lobe.id, { opacity: 0.5 })
+    recordInstanceOverride(graph, lobe.id, ['opacity'])
     const instance = getNodeOrThrow(graph, created.id)
-    setInstanceOverride(instance.instanceOverrides, instance.id, lobe.id, 'opacity')
 
     const jsx = sceneNodeToJSX(instance.id, graph)
     expect(jsx).toContain('"Icon:component": "Heart"')

@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import {
+  isInstanceLayerId,
+  overriddenFields,
+  recordInstanceOverride
+} from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
-test('undoing a detach gives the instances it held back the overrides they had', () => {
+test('undoing a detach gives back the instance and the copies it held, under their ids', () => {
   const editor = createEditor()
   const page = editor.state.currentPageId
   const tag = editor.graph.createNode('COMPONENT', page, { name: 'Tag' })
@@ -19,22 +23,31 @@ test('undoing a detach gives the instances it held back the overrides they had',
   if (!instance) throw new Error('No instance')
   const [tagCopy] = editor.graph.getChildren(instance.id)
   const [label] = editor.graph.getChildren(tagCopy.id)
-  const overriddenLayers = () => [
-    ...(editor.graph.getNode(tagCopy.id)?.instanceOverrides.descendants.keys() ?? [])
-  ]
-  const copied = overriddenLayers()
+  // Detaching renames the copies in place, so their ids are read before it.
+  const ids = [tagCopy.id, label.id]
+  // The detached frame's tag is an instance of its own, which keeps the label the card gave it.
+  const detachedTag = () => {
+    const [tagLayer] = editor.graph.getChildren(instance.id)
+    const [labelLayer] = editor.graph.getChildren(tagLayer.id)
+    expect(tagLayer.type).toBe('INSTANCE')
+    expect(isInstanceLayerId(tagLayer.id)).toBe(false)
+    expect(labelLayer.text).toBe('Práctica guiada')
+    expect(overriddenFields(editor.graph, labelLayer).has('text')).toBe(true)
+  }
 
   editor.select([instance.id])
   editor.detachInstance()
-  expect(overriddenLayers()).toEqual([label.id])
+  expect(editor.graph.getNode(instance.id)?.type).toBe('FRAME')
+  detachedTag()
 
   editor.undoAction()
   expect(editor.graph.getNode(instance.id)?.type).toBe('INSTANCE')
-  expect(overriddenLayers()).toEqual(copied)
+  expect(ids.map((id) => editor.graph.getNode(id)?.id)).toEqual(ids)
+  expect(editor.graph.getNode(ids[1])?.text).toBe('Práctica guiada')
 
   editor.redoAction()
   expect(editor.graph.getNode(instance.id)?.type).toBe('FRAME')
-  expect(overriddenLayers()).toEqual([label.id])
+  detachedTag()
 })
 
 test('an instance an undone detach brings back still follows its component', () => {
