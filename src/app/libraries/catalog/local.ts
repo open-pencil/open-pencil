@@ -1,3 +1,4 @@
+import { omit } from 'es-toolkit'
 import type { DBSchema } from 'idb'
 
 import type {
@@ -48,6 +49,12 @@ const libraryDatabase = defineAppDatabase<LocalLibraryDatabase>({
   }
 })
 
+/**
+ * A library's latest revision as this browser keeps it. `cachedFrom` names the source a library
+ * published elsewhere was read from, kept so it opens offline but not listed as this browser's.
+ */
+type StoredLibrarySummary = LibrarySummary & { cachedFrom?: string }
+
 interface StoredLibraryRevision {
   libraryId: string
   revisionId: string
@@ -62,7 +69,7 @@ interface LocalLibraryDatabase extends DBSchema {
   }
   latest: {
     key: string
-    value: LibrarySummary
+    value: StoredLibrarySummary
   }
 }
 
@@ -73,8 +80,16 @@ export class LocalLibraryCatalog implements LibraryCatalog {
     this.#database = connectAppDatabase({ ...libraryDatabase, name: databaseName })
   }
 
+  /** Every library this browser keeps, its own and those cached from other sources. */
   async listLibraries(): Promise<LibrarySummary[]> {
-    return (await this.#database.open()).getAll('latest')
+    const stored = await (await this.#database.open()).getAll('latest')
+    return stored.map((summary) => omit(summary, ['cachedFrom']))
+  }
+
+  /** The libraries published in this browser, leaving out those only cached from elsewhere. */
+  async listOwnLibraries(): Promise<LibrarySummary[]> {
+    const stored = await (await this.#database.open()).getAll('latest')
+    return stored.flatMap((summary) => (summary.cachedFrom ? [] : [omit(summary, ['cachedFrom'])]))
   }
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
@@ -89,7 +104,12 @@ export class LocalLibraryCatalog implements LibraryCatalog {
     return deserializeLibraryRevision(stored.revision)
   }
 
-  async cacheRevision(revision: ComponentLibraryRevision, updateLatest = true): Promise<void> {
+  /** Keeps a revision read from `cachedFrom`, and with `updateLatest` as its library's latest. */
+  async cacheRevision(
+    revision: ComponentLibraryRevision,
+    cachedFrom: string,
+    updateLatest = true
+  ): Promise<void> {
     const database = await this.#database.open()
     const transaction = database.transaction(['latest', 'revisions'], 'readwrite')
     const manifest = revision.manifest
@@ -99,7 +119,9 @@ export class LocalLibraryCatalog implements LibraryCatalog {
       revision: serializeLibraryRevision(revision)
     })
     if (updateLatest) {
-      await transaction.objectStore('latest').put(librarySummary(manifest), manifest.libraryId)
+      await transaction
+        .objectStore('latest')
+        .put({ ...librarySummary(manifest), cachedFrom }, manifest.libraryId)
     }
     await transaction.done
   }
