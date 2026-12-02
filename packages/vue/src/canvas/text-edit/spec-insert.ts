@@ -44,16 +44,16 @@ export function specBlockTypeLabels(panels: PanelMessages): Record<SpecBlockType
 
 /** What else finds each block: its Markdown, and English names whatever the interface's language. */
 const KEYWORDS: Readonly<Record<Exclude<SpecInsertKind, 'instance'>, readonly string[]>> = {
-  paragraph: ['text', 'p'],
-  heading1: ['h1', '#', 'heading', 'title'],
-  heading2: ['h2', '##', 'heading'],
-  heading3: ['h3', '###', 'heading'],
-  bulleted: ['ul', '-', 'bullet', 'list'],
-  numbered: ['ol', '1.', 'number', 'list'],
-  todo: ['task', 'checkbox', '[]', 'list'],
-  quote: ['>', 'blockquote'],
-  code: ['```', 'pre'],
-  rule: ['---', 'hr', 'separator', 'line']
+  paragraph: ['paragraph', 'text', 'p'],
+  heading1: ['heading 1', 'h1', '#', 'title'],
+  heading2: ['heading 2', 'h2', '##'],
+  heading3: ['heading 3', 'h3', '###'],
+  bulleted: ['bulleted list', 'bullet', 'ul', '-'],
+  numbered: ['numbered list', 'number', 'ol', '1.'],
+  todo: ['to-do list', 'todo', 'task', 'checkbox', '[]'],
+  quote: ['quote', 'blockquote', '>'],
+  code: ['code block', 'code', 'pre', '```'],
+  rule: ['divider', 'separator', 'line', 'hr', '---']
 }
 
 /**
@@ -127,7 +127,9 @@ export function createSpecInsertKeys(store: Editor, panels: () => PanelMessages)
     const step = HIGHLIGHT_STEPS[e.code]
     if (step && options.length > 0 && !e.shiftKey) {
       const count = options.length
-      store.highlightSpecInsertOption((menu.highlighted + step + count) % count)
+      // The list may have shrunk under the highlight, as an undo can shrink it.
+      const current = Math.min(menu.highlighted, count - 1)
+      store.highlightSpecInsertOption((current + step + count) % count)
       return true
     }
     if (PICK_KEYS.has(e.code) && !e.shiftKey) {

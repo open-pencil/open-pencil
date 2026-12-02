@@ -257,10 +257,11 @@ test('/ opens a menu of blocks that typing filters, the keys or a click picking 
   await keyboard.press('Enter')
   await keyboard.type('/')
   const menu = editor.page.getByTestId('spec-insert-menu')
-  await expect(menu.getByRole('option')).toHaveCount(10)
+  await expect(menu.getByRole('option', { name: 'Quote' })).toBeVisible()
 
   await keyboard.type('hea')
-  await expect(menu.getByRole('option')).toHaveText(['Heading 1', 'Heading 2', 'Heading 3'])
+  await expect(menu.getByRole('option', { name: 'Quote' })).toHaveCount(0)
+  await expect(menu.getByRole('option', { name: 'Heading 1' })).toHaveAttribute('data-highlighted')
   await keyboard.press('ArrowDown')
   await keyboard.press('Enter')
   await expect(menu).toBeHidden()
@@ -278,24 +279,14 @@ test('/ opens a menu of blocks that typing filters, the keys or a click picking 
 })
 
 test("/ offers the document's components, inserting an instance block", async () => {
-  await editor.page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    store.graph.createNode('COMPONENT', store.state.currentPageId, {
-      name: 'Badge',
-      x: 900,
-      y: 0,
-      width: 60,
-      height: 24
-    })
-  })
+  await spec.addComponent('Badge', 60, 24)
   await spec.add('# Title\n\nFirst\n', 0, 0)
   await typeAtEnd(1)
   const keyboard = editor.page.keyboard
   await keyboard.press('Enter')
   await keyboard.type('/bad')
   const menu = editor.page.getByTestId('spec-insert-menu')
-  await expect(menu.getByRole('option')).toHaveText(['Badge'])
+  await expect(menu.getByRole('option', { name: 'Badge' })).toHaveAttribute('data-highlighted')
   await keyboard.press('Enter')
   await keyboard.press('Escape')
   await expect

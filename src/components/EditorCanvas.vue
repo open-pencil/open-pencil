@@ -372,7 +372,7 @@ const cursor = computed(() =>
           @commit="commitCanvasLabelEdit"
           @cancel="cancelCanvasLabelEdit"
         />
-        <SpecInsertMenu :canvas="canvasRef" :view="overlayView" />
+        <SpecInsertMenu v-if="isActivePane" :canvas="canvasRef" :view="overlayView" />
         <SelectionToolbar
           v-if="selectionToolbar"
           :canvas="canvasRef"

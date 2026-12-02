@@ -73,7 +73,11 @@ export function useTextEdit(
     },
     replaceComposedText,
     restoreComposition,
-    finishComposition,
+    // Text an input method commits opens the `/` menu as typed text does.
+    finishComposition: () => {
+      finishComposition()
+      store.openSpecInsertMenu()
+    },
     resetBlink
   })
 

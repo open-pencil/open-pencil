@@ -82,18 +82,16 @@ function pick(option: SpecInsertOption) {
 }
 
 // The keys in the text move the editor's highlight, which the list shows and scrolls to without
-// taking focus from the text; a hover moves it back the other way.
+// taking focus from the text; a hover moves it back the other way, and the editor's shows again
+// when the pointer leaves, as Enter picks it.
 const listbox = useTemplateRef<{
   highlightItem: (value: AcceptableValue, options?: { focus?: boolean }) => void
 }>('listbox')
-watch(
-  [highlighted, options, listbox],
-  ([index]) => {
-    const option = options.value.at(index)
-    if (option) listbox.value?.highlightItem(option.id, { focus: false })
-  },
-  { flush: 'post' }
-)
+function showHighlight() {
+  const option = options.value.at(highlighted.value)
+  if (option) listbox.value?.highlightItem(option.id, { focus: false })
+}
+watch([highlighted, options, listbox], showHighlight, { flush: 'post' })
 
 function hovered(payload: { value: unknown } | undefined) {
   const index = options.value.findIndex((option) => option.id === payload?.value)
@@ -117,7 +115,13 @@ function hovered(payload: { value: unknown } | undefined) {
         @close-auto-focus.prevent
         @interact-outside.prevent
       >
-        <ListboxRoot ref="listbox" highlight-on-hover @highlight="hovered">
+        <ListboxRoot
+          ref="listbox"
+          class="flex min-h-0 flex-col"
+          highlight-on-hover
+          @highlight="hovered"
+          @leave="showHighlight"
+        >
           <MenuScrollArea>
             <ListboxContent :aria-label="panels.specInsert">
               <div v-if="options.length === 0" :class="cls.label">{{ common.noResults }}</div>

@@ -23,6 +23,7 @@ import {
   typedMark,
   type SpecBlockEdit
 } from '#core/specs/edit'
+import { TASK_OPEN } from '#core/text/markdown/read'
 
 async function spec(markdown: string) {
   const graph = makeSceneGraph()
@@ -337,6 +338,14 @@ describe('a pick from the / menu', () => {
     const result = await picked('# Title\n\nx\n', '/hea', { kind: 'block', type: 'heading2' })
     expect(result.markdown).toBe('# Title\n\n##\n')
     expect(result.focus).toEqual({ block: 0, tail: 0 })
+  })
+
+  test('turns an empty to-do item into the pick, its box going with the words', async () => {
+    const result = await picked('- [ ] x\n', `${TASK_OPEN} /hea`, {
+      kind: 'block',
+      type: 'heading2'
+    })
+    expect(result.markdown).toBe('##\n')
   })
 
   test('follows the words the block keeps with the pick', async () => {

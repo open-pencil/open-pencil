@@ -433,16 +433,18 @@ export async function insertSpecBlock(
 ): Promise<SpecBlockEdit | null> {
   const { block, text, index } = prose
   const rest = joinText(sliceText(text, 0, slash), sliceText(text, caret, text.text.length))
-  if (rest.text === '' && insertion.kind === 'block')
+  const original = await recordedBlockTree(block)
+  if (!original) return null
+  // A block with no words left, an open task's box aside, is the one the pick replaces.
+  const empty = withoutTaskBoxes(rest, original).text === ''
+  if (empty && insertion.kind === 'block')
     return turnSpecBlockInto(block, rest, index, 0, insertion.type)
   const definitions = await blockDefinitions(block.source)
   const inserted =
     insertion.kind === 'block' ? await emptyBlock(insertion.type) : insertedTree(insertion)
   // Words around the `/` stay in the block, which keeps its kind.
-  const original = rest.text === '' ? null : await recordedBlockTree(block)
-  if (rest.text !== '' && !original) return null
   const trees = compact([
-    original && textBlock(rest, original),
+    empty ? null : textBlock(rest, original),
     inserted,
     insertion.kind === 'block' ? null : EMPTY_PARAGRAPH
   ])

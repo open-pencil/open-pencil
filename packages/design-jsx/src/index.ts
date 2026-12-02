@@ -150,13 +150,14 @@ export {
 } from './transform'
 
 export {
-  componentOf,
+  componentReferences,
   designJSXElement,
   instanceElementProps,
   sceneNodeAttributes,
   sceneNodeToJSX,
   selectionToJSX,
   selectionToJSXWithLayers,
+  type ComponentReference,
   type DesignJSXElement,
   type DesignJSXWithLayers,
   type JSXAttributeSource,

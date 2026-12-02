@@ -1,6 +1,6 @@
 import { sortBy } from 'es-toolkit'
 
-import { componentOf } from '@open-pencil/design-jsx'
+import { componentReferences } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 
 /** A component the `/` menu offers as an instance block. */
@@ -21,8 +21,11 @@ function isNamedComponent(graph: SceneGraph, node: SceneNode): boolean {
 /** The document's components an instance block can name, a set standing for its variants, by name. */
 export function specComponents(graph: SceneGraph): SpecComponent[] {
   const components = [...graph.getAllNodes()].filter((node) => isNamedComponent(graph, node))
-  return sortBy(
-    components.map((node) => ({ id: node.id, name: node.name, of: componentOf(graph, node) })),
-    ['name']
-  )
+  // One resolver counts the names once for every component.
+  const references = componentReferences(graph)
+  const named = components.map((node) => {
+    const of = references.of(node)
+    return { id: node.id, name: node.name, of: typeof of === 'string' ? of : node.id }
+  })
+  return sortBy(named, ['name'])
 }

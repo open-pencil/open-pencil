@@ -45,15 +45,6 @@ export function componentReferences(
 }
 
 /**
- * The name `of` takes for `component` in its own graph: its name where no other component has
- * it, else its ID, as an `<Instance>` written for that graph names it.
- */
-export function componentOf(graph: SceneGraph, component: SceneNode): string {
-  const of = componentReferences(graph).of(component)
-  return typeof of === 'string' ? of : component.id
-}
-
-/**
  * The refs an export declares: `connectorRefs`, and one for each component in `named` that it
  * writes, named apart from the names in `taken`. A layer both need takes one ref.
  */
