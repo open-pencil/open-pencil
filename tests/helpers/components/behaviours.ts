@@ -1,7 +1,25 @@
 import { expect, type Page } from '@playwright/test'
 
+import type { ComponentPropertyReference } from '@open-pencil/scene-graph'
+
 import { solid } from '#tests/helpers/canvas/paints'
 import { propertySection } from '#tests/helpers/properties'
+
+const slotReference = (propertyId: string): ComponentPropertyReference[] => [
+  { propertyId, field: 'SLOT_CONTENT' }
+]
+
+/**
+ * The slot references the helpers' layers take, built here and passed into the page, whose
+ * code shares nothing with this module's.
+ */
+const SLOTS = {
+  header: slotReference('header-slot'),
+  trigger: slotReference('trigger-slot'),
+  content: slotReference('content-slot'),
+  items: slotReference('items-slot'),
+  viewport: slotReference('viewport-slot')
+}
 
 /** The live island a previewing canvas runs for a top-level layer. */
 export function island(page: Page, layerId: string) {
@@ -119,100 +137,102 @@ export async function setSwitchBehaviour(page: Page, setId: string) {
  */
 export async function createAccordion(page: Page) {
   const fills = { trigger: [solid(0.9, 0.9, 0.95)], content: [solid(0.2, 0.4, 1)] }
-  return page.evaluate(({ trigger, content }) => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const { graph } = store
-    const pageId = store.state.currentPageId
-    const slot = (propertyId: string) => [{ propertyId, field: 'SLOT_CONTENT' as const }]
-    const item = graph.createNode('COMPONENT_SET', pageId, {
-      name: 'Question',
-      x: 120,
-      y: 60,
-      width: 520,
-      height: 80,
-      componentPropertyDefinitions: [
-        {
-          id: 'open',
-          name: 'Open',
-          type: 'VARIANT' as const,
-          defaultValue: 'Off',
-          variantOptions: ['Off', 'On']
-        }
-      ]
-    })
-    const variants = new Map<string, string>()
-    for (const [index, open] of ['Off', 'On'].entries()) {
-      const variant = graph.createNode('COMPONENT', item.id, {
-        name: `Open=${open}`,
-        x: 10 + index * 260,
-        y: 10,
+  return page.evaluate(
+    ({ trigger, content, slots }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      const { graph } = store
+      const pageId = store.state.currentPageId
+      const item = graph.createNode('COMPONENT_SET', pageId, {
+        name: 'Question',
+        x: 120,
+        y: 60,
+        width: 520,
+        height: 80,
+        componentPropertyDefinitions: [
+          {
+            id: 'open',
+            name: 'Open',
+            type: 'VARIANT' as const,
+            defaultValue: 'Off',
+            variantOptions: ['Off', 'On']
+          }
+        ]
+      })
+      const variants = new Map<string, string>()
+      for (const [index, open] of ['Off', 'On'].entries()) {
+        const variant = graph.createNode('COMPONENT', item.id, {
+          name: `Open=${open}`,
+          x: 10 + index * 260,
+          y: 10,
+          width: 240,
+          height: open === 'On' ? 60 : 28,
+          layoutMode: 'VERTICAL',
+          componentPropertyValues: { Open: open }
+        })
+        // The heading row around the trigger, bound as the item's header part.
+        const header = graph.createNode('FRAME', variant.id, {
+          name: 'Header',
+          layoutMode: 'HORIZONTAL',
+          width: 240,
+          height: 28,
+          componentPropertyReferences: slots.header
+        })
+        graph.createNode('FRAME', header.id, {
+          name: 'Trigger',
+          width: 240,
+          height: 28,
+          fills: trigger,
+          componentPropertyReferences: slots.trigger
+        })
+        graph.createNode('FRAME', variant.id, {
+          name: 'Content',
+          width: 240,
+          height: 32,
+          visible: open === 'On',
+          fills: content,
+          componentPropertyReferences: slots.content
+        })
+        variants.set(open, variant.id)
+      }
+      store.setBehaviour(item.id, {
+        kind: 'collapsible',
+        booleans: { open: { propertyId: 'open', on: 'On', off: 'Off' } },
+        texts: {},
+        numbers: {},
+        parts: { header: 'header-slot', trigger: 'trigger-slot', content: 'content-slot' }
+      })
+      const accordion = graph.createNode('COMPONENT', pageId, {
+        name: 'FAQ',
+        x: 120,
+        y: 180,
         width: 240,
-        height: open === 'On' ? 60 : 28,
+        height: 120,
+        layoutMode: 'VERTICAL'
+      })
+      const items = graph.createNode('FRAME', accordion.id, {
+        name: 'Items',
         layoutMode: 'VERTICAL',
-        componentPropertyValues: { Open: open }
-      })
-      // The heading row around the trigger, bound as the item's header part.
-      const header = graph.createNode('FRAME', variant.id, {
-        name: 'Header',
-        layoutMode: 'HORIZONTAL',
         width: 240,
-        height: 28,
-        componentPropertyReferences: slot('header-slot')
+        height: 120,
+        componentPropertyReferences: slots.items
       })
-      graph.createNode('FRAME', header.id, {
-        name: 'Trigger',
-        width: 240,
-        height: 28,
-        fills: trigger,
-        componentPropertyReferences: slot('trigger-slot')
+      const closed = variants.get('Off')
+      if (!closed) throw new Error('No closed item')
+      for (const name of ['Billing', 'Usage']) graph.createInstance(closed, items.id, { name })
+      store.setBehaviour(accordion.id, {
+        kind: 'accordion',
+        booleans: {},
+        texts: {},
+        numbers: {},
+        parts: { items: 'items-slot' }
       })
-      graph.createNode('FRAME', variant.id, {
-        name: 'Content',
-        width: 240,
-        height: 32,
-        visible: open === 'On',
-        fills: content,
-        componentPropertyReferences: slot('content-slot')
-      })
-      variants.set(open, variant.id)
-    }
-    store.setBehaviour(item.id, {
-      kind: 'collapsible',
-      booleans: { open: { propertyId: 'open', on: 'On', off: 'Off' } },
-      texts: {},
-      numbers: {},
-      parts: { header: 'header-slot', trigger: 'trigger-slot', content: 'content-slot' }
-    })
-    const accordion = graph.createNode('COMPONENT', pageId, {
-      name: 'FAQ',
-      x: 120,
-      y: 180,
-      width: 240,
-      height: 120,
-      layoutMode: 'VERTICAL'
-    })
-    const items = graph.createNode('FRAME', accordion.id, {
-      name: 'Items',
-      layoutMode: 'VERTICAL',
-      width: 240,
-      height: 120,
-      componentPropertyReferences: slot('items-slot')
-    })
-    const closed = variants.get('Off')
-    if (!closed) throw new Error('No closed item')
-    for (const name of ['Billing', 'Usage']) graph.createInstance(closed, items.id, { name })
-    store.setBehaviour(accordion.id, {
-      kind: 'accordion',
-      booleans: {},
-      texts: {},
-      numbers: {},
-      parts: { items: 'items-slot' }
-    })
-    const instance = graph.createInstance(accordion.id, pageId, { x: 120, y: 340 })
-    if (!instance) throw new Error('Instance not created')
-    return { instanceId: instance.id }
-  }, fills)
+      const instance = graph.createInstance(accordion.id, pageId, { x: 120, y: 340 })
+      if (!instance) throw new Error('Instance not created')
+      return { instanceId: instance.id }
+    },
+    { ...fills, slots: SLOTS }
+  )
 }
 
 /**
@@ -226,12 +246,11 @@ export async function createOverlay(
 ) {
   const fills = { trigger: [solid(0.9, 0.9, 0.95)], content: [solid(0.2, 0.4, 1)] }
   return page.evaluate(
-    ({ kind, trigger, content }) => {
+    ({ kind, trigger, content, slots }) => {
       const store = window.openPencil?.getStore?.()
       if (!store) throw new Error('OpenPencil store not initialized')
       const { graph } = store
       const pageId = store.state.currentPageId
-      const slot = (propertyId: string) => [{ propertyId, field: 'SLOT_CONTENT' as const }]
       const set = graph.createNode('COMPONENT_SET', pageId, {
         name: 'Overlay',
         x: 120,
@@ -264,7 +283,7 @@ export async function createOverlay(
           width: 120,
           height: 28,
           fills: trigger,
-          componentPropertyReferences: slot('trigger-slot')
+          componentPropertyReferences: slots.trigger
         })
         graph.createNode('TEXT', triggerFrame.id, {
           name: 'Label',
@@ -283,7 +302,7 @@ export async function createOverlay(
           layoutPositioning: 'ABSOLUTE',
           visible: open === 'On',
           fills: content,
-          componentPropertyReferences: slot('content-slot')
+          componentPropertyReferences: slots.content
         })
         // A select's items are in its viewport, under a heading that chooses nothing.
         let items = contentFrame.id
@@ -299,7 +318,7 @@ export async function createOverlay(
             width: 120,
             height: 40,
             layoutMode: 'VERTICAL',
-            componentPropertyReferences: slot('viewport-slot')
+            componentPropertyReferences: slots.viewport
           }).id
         }
         for (const fruit of ['Apple', 'Banana'])
@@ -334,6 +353,6 @@ export async function createOverlay(
       graph.createInstance(closed, frame.id, { x: 20, y: 20 })
       return { frameId: frame.id }
     },
-    { kind, ...fills }
+    { kind, ...fills, slots: SLOTS }
   )
 }
