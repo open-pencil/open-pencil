@@ -1,6 +1,7 @@
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
 import { generateId, SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { isInstanceLayerId, takeOverrideValuesFromLayers } from '@open-pencil/scene-graph/instances'
 import { OPEN_PENCIL_PLUGIN_DATA } from '@open-pencil/scene-graph/plugin-data'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 import { remapStyleRunReferences } from '@open-pencil/scene-graph/text'
@@ -523,5 +524,16 @@ function materializeReaderInto(
     applyDocumentValueBindings(graph, materialized)
     restoreBakedShaderEffects(graph, materialized)
   })
+  settleOverrideValues(graph, materialized)
   return state
+}
+
+/**
+ * Overrides are recorded while the copies are built; the values they hold are what the layers
+ * show once the page's later passes resolve their styles and bindings.
+ */
+function settleOverrideValues(graph: SceneGraph, materialized: readonly SceneNode[]): void {
+  for (const node of materialized)
+    if (node.type === 'INSTANCE' && !isInstanceLayerId(node.id))
+      takeOverrideValuesFromLayers(graph, node)
 }
