@@ -30,14 +30,13 @@ import {
   blockDefinitions,
   blockMarkdown,
   markdownDefinitions,
-  parseSpecBlock,
   parseSpecBlocks,
   recordedBlockTree,
   type ParsedSpecBlock
 } from './parse'
 import { codeBlock, textBlock } from './text'
-import { drawnTokenTableText, drawTokenTable, tokenTable, tokenTableText } from './token-table'
-import { specTokenRef, specTokenSegments, tokenOf } from './tokens'
+import { specTokenRef, specTokenSegments } from './tokens/inline'
+import { drawTokenTable, tokenTable } from './tokens/table'
 
 const BLOCK_NAMES: Readonly<Record<SpecBlock['kind'], string>> = {
   heading: 'Heading',
@@ -196,22 +195,34 @@ function blockKey(block: SpecBlock | null, layer: SceneNode): string {
   return block ? `${block.kind}\n${block.source}` : `layer\n${layer.id}`
 }
 
-/** A layer that was a block now gone, which a changed block of the same kind may take over. */
+/**
+ * A layer that was a block now gone, which a changed block of the same kind may take over, so
+ * what follows the layer, such as a comment's pin, follows the block: a prose block's text, or a
+ * code block's frame, its text set to the new code.
+ */
 function takeOver(
   graph: SceneGraph,
   removed: SceneNode[],
   block: ParsedSpecBlock
 ): SceneNode | null {
-  if (!block.node || !SPEC_PROSE_KINDS.has(block.kind)) return null
+  const { node } = block
+  if (!node) return null
+  const code = block.kind === 'code'
+  if (!code && !SPEC_PROSE_KINDS.has(block.kind)) return null
   const index = removed.findIndex(
-    (layer) => layer.type === 'TEXT' && readSpecBlock(layer)?.kind === block.kind
+    (layer) => layer.type === (code ? 'FRAME' : 'TEXT') && readSpecBlock(layer)?.kind === block.kind
   )
   if (index === -1) return null
   const [layer] = removed.splice(index, 1)
-  graph.updateNode(
-    layer.id,
-    proseFields(block.node, specTokenSegments(graph, layer.parentId ?? layer.id))
-  )
+  if (code) {
+    const text = typedText(graph, layer)
+    if (text) graph.updateNode(text.id, { text: codeText(node) })
+  } else {
+    graph.updateNode(
+      layer.id,
+      proseFields(node, specTokenSegments(graph, layer.parentId ?? layer.id))
+    )
+  }
   return marked(graph, layer, block)
 }
 
@@ -533,58 +544,4 @@ export function recordBlockMarkdown(graph: SceneGraph, layer: SceneNode, source:
   // A block over the limit would not read back; it keeps the Markdown it had.
   if (!block || block.source === source || source.length > MAX_SPEC_SOURCE_LENGTH) return
   graph.updateNode(layer.id, { pluginData: withSpecBlock(layer, { ...block, source }) })
-}
-
-/** How tokens are drawn again: the layers left alone, and how each layer is written. */
-export interface TokenRedrawOptions {
-  skip?: ReadonlySet<string>
-  write?: (draw: () => void) => void
-}
-
-/**
- * Draws the tokens of `specs` again with their variables' values now, leaving any other text
- * as it is, and returns the specs whose blocks changed. A block's Markdown names its tokens, so
- * a block typed into keeps its words.
- */
-export async function redrawSpecTokens(
-  graph: SceneGraph,
-  specs: readonly SceneNode[],
-  { skip = new Set(), write = (draw) => draw() }: TokenRedrawOptions = {}
-): Promise<SceneNode[]> {
-  const changed = new Set<SceneNode>()
-  for (const spec of specs) {
-    for (const { layer, block } of specBlockLayers(graph, spec)) {
-      if (block.kind === 'tokens' && layer.type === 'FRAME') {
-        if (await redrawTokenTable(graph, layer, block, write)) changed.add(spec)
-        continue
-      }
-      if (skip.has(layer.id) || layer.type !== 'TEXT' || !SPEC_PROSE_KINDS.has(block.kind)) continue
-      if (!layer.styleRuns.some((run) => tokenOf(run.style) !== null)) continue
-      const { node } = await parseSpecBlock(block.source)
-      const current = graph.getNode(layer.id)
-      if (!node || current?.type !== 'TEXT' || readSpecBlock(current)?.source !== block.source)
-        continue
-      const fields = proseFields(node, specTokenSegments(graph, spec.id))
-      if (drawsAs(current, fields)) continue
-      write(() => graph.updateNode(current.id, pick(fields, TEXT_FIELDS)))
-      changed.add(spec)
-    }
-  }
-  return [...changed]
-}
-
-/** Draws a `::tokens` table again where its collection's variables or modes changed. */
-async function redrawTokenTable(
-  graph: SceneGraph,
-  frame: SceneNode,
-  block: SpecBlock,
-  write: (draw: () => void) => void
-): Promise<boolean> {
-  const { node } = await parseSpecBlock(block.source)
-  const current = graph.getNode(frame.id)
-  if (!node || !current || readSpecBlock(current)?.source !== block.source) return false
-  const table = tokenTable(graph, markdownAttribute(node, 'collection') ?? '')
-  if (!table || tokenTableText(table) === drawnTokenTableText(graph, current)) return false
-  write(() => drawTokenTable(graph, current, table))
-  return true
 }

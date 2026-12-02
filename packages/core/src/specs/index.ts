@@ -11,7 +11,6 @@ export {
   readSpecMarkdown,
   recordBlockMarkdown,
   recordedSpecMarkdown,
-  redrawSpecTokens,
   renderSpecMarkdown,
   replaceSpecBlocks,
   type ReplacedSpecBlock,
@@ -61,5 +60,6 @@ export {
   specTokenVariables,
   tokenOf,
   type SpecTokenVariable
-} from './tokens'
+} from './tokens/inline'
+export { redrawSpecTokens, type TokenRedrawOptions } from './tokens/redraw'
 export { SPEC_BLOCK_TYPES, specBlockType, type SpecBlockType, type SpecInsertion } from './edit'

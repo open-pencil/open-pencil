@@ -10,7 +10,7 @@ import type { SpecBlock, SpecBlockKind } from '@open-pencil/scene-graph/specs'
 import { isMarkdownElement, markdownChildren } from '#core/text/markdown/tree'
 
 import { emptyTaskList } from './text'
-import { SPEC_TOKENS_COMPONENT } from './token-table'
+import { SPEC_TOKENS_COMPONENT } from './tokens/table'
 
 /** The component name an `::instance` block is written with. */
 export const SPEC_INSTANCE_COMPONENT = 'instance'

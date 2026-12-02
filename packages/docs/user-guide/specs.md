@@ -85,7 +85,9 @@ Type `/` and the name of a variable or collection to insert either. The Spec sec
 
 ## Share a Spec
 
-- **Copy Markdown** copies the spec's Markdown.
+- **Copy Markdown** in the Spec section, or **Copy/Paste as → Copy as Markdown** in the canvas menu, copies the spec's Markdown.
 - In the **Export** section, add an export and choose **MD** to save it as a `.md` file.
+
+A comment pinned to a spec stays on the block it was left on as the blocks above it change, and on the spec if that block is removed.
 
 Agents read and edit specs the same way, with the `get_spec` and `edit_spec` tools. See [MCP server](/developers/mcp-server#specs).

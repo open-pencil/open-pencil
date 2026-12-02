@@ -33,8 +33,8 @@ import {
   textForBlock,
   type SpecTextLayer
 } from './text'
-import { SPEC_TOKENS_COMPONENT } from './token-table'
-import { SPEC_TOKEN_FIELD, specTokenRef, TOKEN_SWATCH } from './tokens'
+import { SPEC_TOKEN_FIELD, specTokenRef, TOKEN_SWATCH } from './tokens/inline'
+import { SPEC_TOKENS_COMPONENT } from './tokens/table'
 
 /**
  * A run of a spec's blocks replaced by others, and where typing goes on: in `blocks[focus]`,

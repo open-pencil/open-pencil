@@ -49,14 +49,16 @@ export function findLiveCommentThread(
 
 /**
  * The layer a comment on `node` is kept on: its top-level layer, as Figma attaches comments, or
- * within a section the section's own child, as frames move about inside it.
+ * within a section the section's own child, as frames move about inside it. On a spec it is the
+ * block, as a spec's blocks move as the blocks above them change.
  */
 function commentLayer(graph: SceneGraph, node: SceneNode, pageId: string): SceneNode {
   const isSection = (id: string | null) => !!id && graph.getNode(id)?.type === 'SECTION'
-  return (
+  const top =
     graph.closest(node.id, (layer) => layer.parentId === pageId || isSection(layer.parentId)) ??
     node
-  )
+  if (top.type !== 'SPEC' || top.id === node.id) return top
+  return graph.closest(node.id, (layer) => layer.parentId === top.id) ?? top
 }
 
 /**

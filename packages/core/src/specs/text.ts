@@ -28,7 +28,7 @@ import {
 } from '#core/text/markdown/read'
 import { isMarkdownElement, markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
 
-import { tokenOf } from './tokens'
+import { tokenOf } from './tokens/inline'
 
 type Style = CharacterStyleOverride
 

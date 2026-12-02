@@ -13,7 +13,7 @@ import {
   resolveVariable
 } from '@open-pencil/scene-graph/variables'
 
-import { tokenValueOf, type TokenValue } from './tokens'
+import { tokenValueOf, type TokenValue } from './inline'
 
 /** The component a `::tokens{collection="…"}` block is written as. */
 export const SPEC_TOKENS_COMPONENT = 'tokens'

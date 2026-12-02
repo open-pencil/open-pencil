@@ -246,6 +246,14 @@ describe('a spec draws its Markdown as one layer per block', () => {
     expect(graph.getNode(icon.componentId ?? '')?.name).toBe('Heart')
   })
 
+  test('a changed code or prose block keeps its layer, so what follows the layer follows it', async () => {
+    const { graph, node } = await spec('# Title\n\n```\na\n```\n')
+    const before = graph.getChildren(node.id).map((layer) => layer.id)
+    await renderSpecMarkdown(graph, node.id, '# Renamed\n\n```\nb\n```\n')
+    expect(graph.getChildren(node.id).map((layer) => layer.id)).toEqual(before)
+    expect(await readSpecMarkdown(graph, node)).toBe('# Renamed\n\n```\nb\n```\n')
+  })
+
   test('an ::instance block naming no component shows its Markdown', async () => {
     const { graph, node } = await spec('::instance{component="Missing"}\n::\n')
     const [layer] = graph.getChildren(node.id)
