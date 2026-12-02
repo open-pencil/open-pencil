@@ -1,0 +1,86 @@
+import { describe, expect, test } from 'bun:test'
+
+import { SceneGraph } from '@open-pencil/scene-graph'
+import {
+  instanceLayerId,
+  recordInstanceOverride,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
+import {
+  getInstanceOverride,
+  setInstanceOverride
+} from '@open-pencil/scene-graph/instances/overrides'
+import { expectDefined } from '@open-pencil/test-support/assert'
+
+/** A card component holding a rectangle, and an instance of it drawn at twice its size. */
+function scaledCard() {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const card = graph.createNode('COMPONENT', page, { name: 'Card', width: 100, height: 100 })
+  const rect = graph.createNode('RECTANGLE', card.id, {
+    name: 'Rect',
+    width: 40,
+    height: 40,
+    cornerRadius: 4,
+    opacity: 1
+  })
+  const instance = expectDefined(graph.createInstance(card.id, page), 'instance')
+  graph.updateNode(instance.id, { componentScale: 2 })
+  graph.syncInstance(instance.id)
+  const copyId = instanceLayerId(instance.id, [rect.id])
+  return { graph, card, rect, instance, copyId }
+}
+
+describe('override values', () => {
+  test('an override records the layer’s value without the instance’s scale', () => {
+    const { graph, rect, instance, copyId } = scaledCard()
+    graph.updateNode(copyId, { cornerRadius: 12 })
+    recordInstanceOverride(graph, copyId, ['cornerRadius'])
+    expect(getInstanceOverride(instance.instanceOverrides, [rect.id], 'cornerRadius')).toBe(6)
+
+    // A later edit records its value over the earlier one.
+    graph.updateNode(copyId, { cornerRadius: 20 })
+    recordInstanceOverride(graph, copyId, ['cornerRadius'])
+    expect(getInstanceOverride(instance.instanceOverrides, [rect.id], 'cornerRadius')).toBe(10)
+  })
+
+  test('a sync gives a copy the value its owner records, at the copy’s scale', () => {
+    const { graph, card, rect, instance, copyId } = scaledCard()
+    // As a collaborator's or an undone override arrives: the record, not the copy, holds it.
+    setInstanceOverride(instance.instanceOverrides, [rect.id], 'cornerRadius', 5)
+    setInstanceOverride(instance.instanceOverrides, [rect.id], 'opacity', 0.25)
+
+    graph.syncInstances(card.id)
+
+    const copy = expectDefined(graph.getNode(copyId), 'copy')
+    expect(copy.cornerRadius).toBe(10)
+    expect(copy.opacity).toBe(0.25)
+  })
+
+  test('a copy built again shows what its owner records for its path', () => {
+    const { graph, card, rect, instance, copyId } = scaledCard()
+    graph.updateNode(copyId, { opacity: 0.5 })
+    recordInstanceOverride(graph, copyId, ['opacity'])
+    graph.deleteNode(copyId)
+
+    graph.syncInstances(card.id)
+
+    expect(graph.getNode(copyId)?.opacity).toBe(0.5)
+    expect(getInstanceOverride(instance.instanceOverrides, [rect.id], 'opacity')).toBe(0.5)
+  })
+
+  test('size stays with layout and constraints, and a bound field with its variable', () => {
+    const { graph, card, rect, copyId } = scaledCard()
+    const copy = expectDefined(graph.getNode(copyId), 'copy')
+    graph.updateNode(copyId, { width: 30 })
+    setLayerOverride(graph, copy, 'width', 7)
+    setLayerOverride(graph, copy, 'opacity', 0.3)
+    // The component binds the opacity, so the copy shows what the variable gives it.
+    graph.updateNode(rect.id, { boundVariables: { opacity: 'faded' } })
+
+    graph.syncInstances(card.id)
+
+    expect(graph.getNode(copyId)?.width).toBe(30)
+    expect(graph.getNode(copyId)?.opacity).toBe(1)
+  })
+})

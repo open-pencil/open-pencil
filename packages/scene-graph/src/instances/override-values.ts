@@ -33,13 +33,16 @@ export function layerOverrideValue(node: SceneNode, field: InstanceOverrideField
   return scaleFieldValue(field, node[field], 1 / node.componentScale)
 }
 
-/** A recorded value as a layer drawn at `componentScale` shows it. */
+/**
+ * A recorded value as a layer drawn at `componentScale` shows it. Like layer values, recorded
+ * ones are replaced rather than written into, so an unscaled one is shared, not copied.
+ */
 export function appliedOverrideValue<K extends keyof SceneNode>(
   field: K,
   value: unknown,
   componentScale: number
 ): SceneNode[K] {
-  return scaleFieldValue(field, structuredClone(value) as SceneNode[K], componentScale)
+  return scaleFieldValue(field, value as SceneNode[K], componentScale)
 }
 
 /**
