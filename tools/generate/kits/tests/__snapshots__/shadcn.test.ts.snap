@@ -423,7 +423,7 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   "Tooltip": {
     "code": {
       "fixedWidths": 5,
-      "longFractions": 3,
+      "longFractions": 2,
     },
     "first": "Open=On: layer 4: x 0 → 61, y -36 → 0, width 98 → 58",
     "matching": 1,
