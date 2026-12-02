@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type StyleRun } from '@open-pencil/scene-graph'
 import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
 
 const end = (nodeId: string) => ({ nodeId, magnet: 'AUTO' as const, position: { x: 0, y: 0 } })
@@ -138,5 +138,36 @@ describe('remapCopiedReferences', () => {
     )
     expect(linkOf(copy.id)).toBe(copiedTarget.id)
     expect(linkOf(frame.id)).toBe(target.id)
+  })
+
+  test('points a recorded text link at the copy along with the shown one', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const card = graph.createNode('COMPONENT', page, { name: 'Card' })
+    const label = graph.createNode('TEXT', card.id, { name: 'Label' })
+    const target = graph.createNode('RECTANGLE', page, { name: 'Target' })
+    const copiedTarget = graph.createNode('RECTANGLE', page, { name: 'Target' })
+    const runs = (value: string): StyleRun[] => [
+      { start: 0, length: 5, style: { hyperlink: { type: 'NODE', value } } }
+    ]
+    const instance = graph.createNode('INSTANCE', page, {
+      componentId: card.id,
+      instanceOverrides: {
+        self: new Map(),
+        layers: new Map([[label.id, new Map<string, unknown>([['styleRuns', runs(target.id)]])]])
+      }
+    })
+
+    remapCopiedReferences(
+      graph,
+      new Map([
+        [target.id, copiedTarget.id],
+        [instance.id, instance.id]
+      ]),
+      { followTextLinks: true }
+    )
+
+    const recorded = graph.getNode(instance.id)?.instanceOverrides.layers.get(label.id)
+    expect(recorded?.get('styleRuns')).toEqual(runs(copiedTarget.id))
   })
 })
