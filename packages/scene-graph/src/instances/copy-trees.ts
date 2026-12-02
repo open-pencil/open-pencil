@@ -10,7 +10,9 @@ import { remapInstanceOverrideState } from './overrides'
  * layer copied. Layers of their own get fresh ids; a copy inside an instance is named after its
  * instance's and component layers' new ids, so instances keep showing the components copied
  * with them. Component references and override paths follow the components copied; ones that
- * point outside the copied trees stay as they are. Trees already copied are skipped.
+ * point outside the copied trees stay as they are. Trees already copied are skipped, and so are
+ * roots that are copies inside an instance, which that instance's sync builds. A root inside
+ * another is copied once, with the tree around it.
  */
 export function copyLayerTrees(
   source: SceneGraph,
@@ -20,6 +22,9 @@ export function copyLayerTrees(
   props: (node: SceneNode) => Partial<SceneNode> = (node) => cloneNodeProps(node, null),
   ids = new Map<string, string>()
 ): Map<string, string> {
+  const roots = rootIds.filter(
+    (id) => !rootIds.some((other) => other !== id && source.isDescendant(id, other))
+  )
   const fresh = new Set<string>()
   const issued = new Set<string>()
   const allocate = (id: string): void => {
@@ -31,7 +36,7 @@ export function copyLayerTrees(
     }
     for (const childId of node.childIds) allocate(childId)
   }
-  for (const id of rootIds) allocate(id)
+  for (const id of roots) allocate(id)
   const remap = (id: string) => ids.get(id) ?? id
   const idOf = (node: SceneNode): string => {
     const address = parseInstanceLayerId(node.id)
@@ -54,7 +59,7 @@ export function copyLayerTrees(
     })
     for (const child of source.getChildren(node.id)) copy(child, id)
   }
-  for (const rootId of rootIds) {
+  for (const rootId of roots) {
     const root = source.getNode(rootId)
     if (root && fresh.has(rootId) && !target.getNode(ids.get(rootId) ?? '')) copy(root, parentId)
   }

@@ -44,6 +44,8 @@ export function setLayerOverride(
 ): SceneNode | undefined {
   const target = overrideTarget(graph, node)
   if (!target) return undefined
+  // Reported first, so an edit that records the instance keeps it as it was before this write.
+  graph.willChangeNode(target.owner)
   setInstanceOverride(target.owner.instanceOverrides, target.path, field, value)
   return target.owner
 }
@@ -80,10 +82,11 @@ export function deleteLayerOverride(
   field: InstanceOverrideField
 ): SceneNode | undefined {
   const target = overrideTarget(graph, node)
-  if (!target) return undefined
-  return deleteInstanceOverride(target.owner.instanceOverrides, target.path, field)
-    ? target.owner
-    : undefined
+  if (!target || !hasInstanceOverride(target.owner.instanceOverrides, target.path, field))
+    return undefined
+  graph.willChangeNode(target.owner)
+  deleteInstanceOverride(target.owner.instanceOverrides, target.path, field)
+  return target.owner
 }
 
 /** The fields overridden on `node`, empty when it is not a copy or nothing is overridden. */
@@ -97,9 +100,12 @@ export function overriddenFields(
   )
 }
 
-/** Whether the nested instance at `path` shows another component than its component layer. */
+/**
+ * Whether the nested instance at `path` shows another component than its component layer: its
+ * owner records the component it shows there, as `shownComponentId` reads it.
+ */
 export function isSwappedAt(owner: SceneNode, path: OverridePath): boolean {
-  return hasInstanceOverride(owner.instanceOverrides, path, 'componentId')
+  return typeof getInstanceOverride(owner.instanceOverrides, path, 'componentId') === 'string'
 }
 
 /** Whether a copy of an instance is swapped, so its contents come from its own component. */

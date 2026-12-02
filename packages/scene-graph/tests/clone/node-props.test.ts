@@ -132,18 +132,17 @@ describe('cloneNodeProps deep-copies overrides values', () => {
     expect(graph.getChildren(clonedInstance.id)[0].id).toBe(
       instanceLayerId(clonedInstance.id, path)
     )
-    const cloneOverrideVal = getInstanceOverride(
-      clonedInstance.instanceOverrides,
-      path,
-      'fills'
-    ) as Array<{ color: { r: number } }> | undefined
-    if (cloneOverrideVal) cloneOverrideVal[0].color.r = 0.5
+    const cloneOverrideVal = expectDefined(
+      getInstanceOverride(clonedInstance.instanceOverrides, path, 'fills'),
+      'clone fills override'
+    ) as Array<{ color: { r: number } }>
+    cloneOverrideVal[0].color.r = 0.5
 
-    const origOverrideVal = getInstanceOverride(instance.instanceOverrides, path, 'fills') as
-      | Array<{ color: { r: number } }>
-      | undefined
-
-    if (origOverrideVal) expect(origOverrideVal[0].color.r).toBe(0)
+    const origOverrideVal = expectDefined(
+      getInstanceOverride(instance.instanceOverrides, path, 'fills'),
+      'original fills override'
+    ) as Array<{ color: { r: number } }>
+    expect(origOverrideVal[0].color.r).toBe(0)
   })
 })
 

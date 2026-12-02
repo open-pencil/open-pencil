@@ -2,7 +2,7 @@
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { instanceLayerLineage, overrideTarget } from './addressing'
-import { instanceLayerId, overridePathKey, parseInstanceLayerId } from './layer-ids'
+import { instanceLayerId, overridePathKey, parseInstanceLayerId, pathStartsWith } from './layer-ids'
 import {
   createInstanceOverrideState,
   forEachInstanceOverride,
@@ -18,10 +18,6 @@ import {
 export interface AdoptedInstance {
   readonly node: SceneNode
   readonly prefix: OverridePath
-}
-
-function startsWith(path: OverridePath, prefix: OverridePath): boolean {
-  return path.length >= prefix.length && prefix.every((segment, index) => path[index] === segment)
 }
 
 /**
@@ -47,7 +43,7 @@ function copiesBelow(graph: SceneGraph, instance: SceneNode, prefix: OverridePat
   const owner = parseInstanceLayerId(instance.id)?.owner
   return [instance, ...graph.flattenTree(instance.id).map(({ node }) => node)].filter((node) => {
     const address = parseInstanceLayerId(node.id)
-    return !!address && address.owner === owner && startsWith(address.path, prefix)
+    return !!address && address.owner === owner && pathStartsWith(address.path, prefix)
   })
 }
 
@@ -65,7 +61,7 @@ export function ownOverrides(
   const state = createInstanceOverrideState()
   const { prefix } = adopted
   forEachInstanceOverride(ownerOverrides, (path, field, value) => {
-    if (!startsWith(path, prefix)) return
+    if (!pathStartsWith(path, prefix)) return
     const own = path.slice(prefix.length)
     if (own.length > 0 || field !== 'componentId') setInstanceOverride(state, own, field, value)
   })
@@ -86,6 +82,21 @@ export function ownOverrides(
  * layer.
  */
 export function adoptCopies(graph: SceneGraph, root: SceneNode): ReadonlyMap<string, string> {
+  // The instance that records overrides for the root's layers: the root itself, or the
+  // outermost instance a nested copy sits in.
+  return adoptLayers(graph, overrideTarget(graph, root)?.owner, graph.getChildren(root.id))
+}
+
+/**
+ * Turns `layers`, copies `owner` records overrides for, and the copies inside them into layers of
+ * their own, as `adoptCopies` does for an instance's layers. Returns the new id of every renamed
+ * layer.
+ */
+export function adoptLayers(
+  graph: SceneGraph,
+  owner: SceneNode | undefined,
+  layers: readonly SceneNode[]
+): ReadonlyMap<string, string> {
   const renames = new Map<string, string>()
   const issued = new Set<string>()
   const adopted: AdoptedInstance[] = []
@@ -106,12 +117,9 @@ export function adoptCopies(graph: SceneGraph, root: SceneNode): ReadonlyMap<str
     }
     for (const child of graph.getChildren(node.id)) visit(child, next)
   }
-  for (const child of graph.getChildren(root.id)) visit(child, null)
+  for (const layer of layers) visit(layer, null)
   if (renames.size === 0) return renames
 
-  // The instance that records overrides for the root's layers: the root itself, or the
-  // outermost instance a nested copy sits in.
-  const owner = overrideTarget(graph, root)?.owner
   // What adopted instances need is read while their copies still name the layers they copy.
   const states = owner
     ? adopted.map((instance) => ownOverrides(graph, instance, owner.instanceOverrides))
@@ -131,7 +139,7 @@ export function adoptCopies(graph: SceneGraph, root: SceneNode): ReadonlyMap<str
   // The owner no longer overrides layers that are now its own or another instance's.
   const remaining = createInstanceOverrideState()
   forEachInstanceOverride(owner.instanceOverrides, (path, field, value) => {
-    const inside = adopted.some((instance) => startsWith(path, instance.prefix))
+    const inside = adopted.some((instance) => pathStartsWith(path, instance.prefix))
     if (path.length === 0 || (!adoptedPaths.has(overridePathKey(path)) && !inside))
       setInstanceOverride(remaining, path, field, value)
   })
