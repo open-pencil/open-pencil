@@ -52,19 +52,25 @@ export function usedMainComponents(graph: SceneGraph, rootIds: readonly string[]
 /**
  * The main components a delete kept on the internal page that no instance uses any more, counted
  * together: one used only from inside another unused one is unused too. A save leaves them out,
- * as Figma's does.
+ * as Figma's does, and writes the others whole, so every instance inside one it writes counts.
  */
 export function unusedKeptComponents(graph: SceneGraph): ReadonlySet<string> {
   const internal = graph.getPages(true).find((page) => page.internalOnly)
   if (!internal) return new Set()
-  const kept = graph.getChildren(internal.id).filter((child) => child.deletedFrom.length > 0)
-  const keptIds = new Set(kept.map((node) => node.id))
-  const used = new Set(
-    usedMainComponents(graph, [...keptIds]).flatMap(
-      (node) => graph.closest(node.id, (each) => keptIds.has(each.id))?.id ?? []
-    )
+  const unused = new Set(
+    graph
+      .getChildren(internal.id)
+      .filter((child) => child.deletedFrom.length > 0)
+      .map((node) => node.id)
   )
-  return new Set([...keptIds].filter((id) => !used.has(id)))
+  // A component used by a layer nested in it is written whole, instances of others among it.
+  for (;;) {
+    const used = usedMainComponents(graph, [...unused]).flatMap(
+      (node) => graph.closest(node.id, (each) => unused.has(each.id))?.id ?? []
+    )
+    if (used.length === 0) return unused
+    for (const id of used) unused.delete(id)
+  }
 }
 
 /**

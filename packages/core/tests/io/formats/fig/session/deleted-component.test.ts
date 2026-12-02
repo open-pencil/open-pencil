@@ -98,6 +98,28 @@ test('a save leaves out a kept main component used only inside another unused on
   expect(records.some((record) => record.name === 'Card' || record.name === 'Badge')).toBe(false)
 })
 
+test('a save keeps a kept main component an instance inside another saved one uses', async () => {
+  await initCodec()
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const screens = graph.addPage('Screens').id
+  const badge = graph.createNode('COMPONENT', page, { name: 'Badge' })
+  graph.createNode('TEXT', badge.id, { name: 'Mark', text: '!' })
+  const card = graph.createNode('COMPONENT', page, { name: 'Card' })
+  const icon = graph.createNode('COMPONENT', card.id, { name: 'Icon' })
+  graph.createInstance(badge.id, card.id, { name: 'Badge use' })
+  graph.createInstance(icon.id, screens, { name: 'Icon use' })
+  const use = graph.createInstance(card.id, screens, { name: 'Card use' })
+  if (!use) throw new Error('Missing instance')
+  deleteWithEditor(graph, [badge.id, card.id])
+  deleteWithEditor(graph, [use.id])
+  const records = recordsOf(await exportFigFile(graph))
+  const named = (name: string) => records.find((record) => record.name === name)
+  expect(named('Card')).toBeDefined()
+  expect(named('Badge')).toBeDefined()
+  expect(named('Badge use')?.symbolData?.symbolID).toEqual(named('Badge')?.guid)
+})
+
 test.each(['all', 'first-page'] as const)(
   'a file opened with %s pages patches in a deleted main component as Figma keeps one',
   async (populate) => {
