@@ -8,13 +8,13 @@ import { isSwappedAt } from './addressing'
 import { remeasureChangedText } from './content-size'
 import { copyLayerId, instanceScope, parseInstanceLayerId, type InstanceScope } from './layer-ids'
 import { instanceMainComponent } from './main-component'
-import { overrideValueChanges } from './override-values'
 import {
   createInstanceOverrideState,
   getInstanceOverride,
   instanceOverridesAt,
   type OverridePath
 } from './overrides'
+import { overrideValueChanges } from './overrides/values'
 import { sourceInTargetCoordinates } from './synced-fields'
 
 /**

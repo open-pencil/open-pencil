@@ -10,13 +10,13 @@ import {
   type InstanceLayerAddress,
   type InstanceScope
 } from './layer-ids'
-import { layerOverrideValue } from './override-values'
 import {
   createInstanceOverrideState,
   getInstanceOverride,
   setInstanceOverride,
   type InstanceOverrideState
 } from './overrides'
+import { layerOverrideValue } from './overrides/values'
 
 type LegacyFields = Map<string, Map<string, unknown>>
 

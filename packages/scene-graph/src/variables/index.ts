@@ -4,8 +4,8 @@ import { omit, omitBy } from 'es-toolkit/object'
 import { BLACK } from '../constants'
 import type { SceneGraph } from '../graph'
 import { overrideTarget } from '../instances/addressing'
-import { layerOverrideValue } from '../instances/override-values'
 import { bindingOverrideField, setInstanceOverride } from '../instances/overrides'
+import { layerOverrideValue } from '../instances/overrides/values'
 import { siblingOrderKeys } from '../order-keys'
 import {
   TEXT_BINDABLE_FIELDS,
