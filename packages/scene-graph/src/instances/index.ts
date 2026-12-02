@@ -66,6 +66,7 @@ export {
   type OverrideTarget
 } from './addressing'
 export { adoptCopies, lineageOverrides, ownOverrides } from './adopt'
+export { propertyDrivenFields } from './assignments'
 export { copyLayerTrees } from './copy-trees'
 export { renameKeptOverrides } from './kept-overrides'
 export { clonedLayerIds, clonedLayerOverrides } from './clone-tree'
