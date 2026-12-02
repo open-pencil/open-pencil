@@ -7,7 +7,9 @@ import { expectDefined } from '@open-pencil/test-support/assert'
 
 import {
   createLibraryAssetSource,
+  DocumentLibraryAssets,
   type EnabledLibraryRevision,
+  type LibraryAssetEditor,
   type LibraryAssetTarget
 } from '@/app/libraries/assets'
 
@@ -123,6 +125,24 @@ describe('library styles and variables for pickers', () => {
     expect(source.importVariable(again.id)).toBe(id)
     expect(collection.deleted).toBeUndefined()
     expect(graph.getLiveVariables().map((item) => item.id)).toEqual([id])
+  })
+
+  test('offers what a read through a stand-in for the active editor found', async () => {
+    const enabled = await library()
+    const graph = new SceneGraph()
+    graph.enabledLibraries.set('ds', {
+      libraryId: 'ds',
+      revisionId: enabled.revision.manifest.revisionId,
+      enabled: true
+    })
+    const editor: LibraryAssetEditor = { graph, requestRender: () => undefined }
+    // App-level UI reads through an object that follows the active tab, never the tab's editor.
+    const standIn: LibraryAssetEditor = { graph, requestRender: () => undefined }
+    const assets = new DocumentLibraryAssets(() => editor)
+
+    assets.remember(standIn, [enabled])
+
+    expect(assets.source.styles('fill').map((style) => style.name)).toEqual(['Danger'])
   })
 
   test('offers nothing and brings nothing in without a document', async () => {

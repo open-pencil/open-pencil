@@ -152,28 +152,35 @@ export function createLibraryAssetSource(
   }
 }
 
+/** What `DocumentLibraryAssets` needs of a document's editor. */
+export type LibraryAssetEditor = Pick<EditorStore, 'graph' | 'requestRender'>
+
 /**
  * The revisions each document uses, as the last read of it found them, and what its pickers
  * offer of them while it is the active document.
  */
 export class DocumentLibraryAssets {
-  readonly #read = new WeakMap<EditorStore, EnabledLibraryRevision[]>()
+  /**
+   * By the document's graph, not its editor: app-level UI such as Manage libraries reads through
+   * a stand-in that follows the active tab, which is never the tab's own editor.
+   */
+  readonly #read = new WeakMap<SceneGraph, EnabledLibraryRevision[]>()
   /** Changes with `#read`, which pickers follow. */
   readonly #version = shallowRef(0)
 
-  constructor(private readonly activeEditor: () => EditorStore | null) {}
+  constructor(private readonly activeEditor: () => LibraryAssetEditor | null) {}
 
   readonly source: LibraryAssetSource = createLibraryAssetSource(() => {
     void this.#version.value
     const editor = this.activeEditor()
-    const read = editor && this.#read.get(editor)
+    const read = editor && this.#read.get(editor.graph)
     if (!editor || !read) return null
     const enabled = stillEnabledRevisions(editor.graph, read)
     return { graph: editor.graph, enabled, changed: () => editor.requestRender() }
   })
 
-  remember(editor: EditorStore, revisions: EnabledLibraryRevision[]): void {
-    this.#read.set(editor, revisions)
+  remember(editor: LibraryAssetEditor, revisions: EnabledLibraryRevision[]): void {
+    this.#read.set(editor.graph, revisions)
     this.#version.value++
   }
 }
