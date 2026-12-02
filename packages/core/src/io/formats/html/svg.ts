@@ -279,17 +279,22 @@ export async function drawInlineSVGs(
       element.attrs.id ? [[element.attrs.id, element] as const] : []
     )
   )
-  const marked = [...svgs].flatMap(([frameId, element]) => {
+  const sized = [...svgs].flatMap(([frameId, element]) => {
     const frame = graph.getNode(frameId)
     if (!frame || frame.width <= 0 || frame.height <= 0) return []
     const box = { width: frame.width, height: frame.height }
     const own = elementSVG(element)
-    const markup = own ? elementSVGMarkup(own, box) : svgMarkup(element, byId, box)
-    return markup ? [{ frameId, element, box, markup, paint: own?.paint }] : []
+    const source = own ? own.markup : svgMarkup(element, byId, box)
+    return source ? [{ frameId, element, box, own, source }] : []
   })
-  // An image's SVG is drawn as a file is, with its own stylesheets, as an icon or as artwork.
-  await Promise.all(marked.map(({ markup }) => prepareSVGStyles(markup)))
-  const drawn = marked.map((entry) => ({ ...entry, markup: withLoadedStylesheets(entry.markup) }))
+  // An image's SVG is drawn as a file is, with its own stylesheets, as an icon or as artwork. They
+  // apply before a mask paints its shapes, so a rule cannot take the place of the mask's paint.
+  await Promise.all(sized.map(({ source }) => prepareSVGStyles(source)))
+  const drawn = sized.flatMap(({ own, source, ...entry }) => {
+    const styled = withLoadedStylesheets(source)
+    const markup = own ? elementSVGMarkup({ ...own, markup: styled }, entry.box) : styled
+    return markup ? [{ ...entry, markup, paint: own?.paint }] : []
+  })
   const unnamed = drawn.filter(({ element }) => !iconName(element))
   const matched = matchIcon ? await matchIcon(unnamed.map(({ markup }) => markup)) : []
   const found = new Map(unnamed.map(({ frameId }, i) => [frameId, matched[i] ?? null]))

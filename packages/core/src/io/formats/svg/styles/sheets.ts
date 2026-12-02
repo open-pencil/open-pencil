@@ -86,6 +86,8 @@ export function withStylesheetStyles(markup: string, engine: HTMLEngine): string
       : undefined
   if (around?.type !== 'element' || svg?.type !== 'element') return markup
   const inherited = pick(around.computedStyle ?? {}, SVG_STYLE_PROPERTIES)
-  writeStyles(root, withComputedPaint(svg, inherited, artworkColor(svg)))
+  // The artwork's color is the page's, so a color the SVG's own rules give it is written, and
+  // its `currentColor` paints take it.
+  writeStyles(root, withComputedPaint(svg, inherited, artworkColor(around)))
   return new XMLSerializer().serializeToString(parsed)
 }

@@ -110,6 +110,18 @@ describe('SVG import applies the SVG’s own stylesheets', async () => {
     expect(imported.third).toMatchObject({ fill: '#000000' })
   })
 
+  test('paints currentColor in the color a rule gives the SVG, over its attribute', () => {
+    const imported =
+      layers(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10" color="#0000FF">
+      <style>svg { color: #FF0000 } .tinted { fill: currentColor }</style>
+      <rect id="byRule" class="tinted" width="10" height="10"/>
+      <rect id="byAttribute" fill="currentColor" x="10" width="10" height="10"/>
+    </svg>`)
+
+    expect(imported.byRule).toMatchObject({ fill: '#FF0000' })
+    expect(imported.byAttribute).toMatchObject({ fill: '#FF0000' })
+  })
+
   test('applies what it can of a sheet that imports another, without fetching it', () => {
     const imported = layers(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
       <style>@import url("https://example.com/more.css"); .st0 { fill: #FF0000 }</style>
