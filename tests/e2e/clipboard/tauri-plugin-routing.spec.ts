@@ -11,6 +11,7 @@ import {
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { layerDriver } from '#tests/helpers/canvas/layers'
 import { installTauriClipboardMock } from '#tests/helpers/tauri/clipboard-mock'
 
 type PageChildSummary = {
@@ -289,15 +290,7 @@ test('Tauri paste builds layers copied in Sketch, with the symbols they use', as
       { name: 'Card', type: 'RECTANGLE' },
       { name: 'Badge', type: 'INSTANCE' }
     ])
-  const card = await page.evaluate(() => {
-    const store = window.openPencil?.getStore?.()
-    if (!store) throw new Error('OpenPencil store not initialized')
-    const node = store.graph
-      .getChildren(store.state.currentPageId)
-      .find((child) => child.name === 'Card')
-    return node && { x: node.x, y: node.y }
-  })
-  expect(card).toEqual({ x: 300, y: 200 })
+  expect(await layerDriver(() => page).position('Card')).toEqual({ x: 300, y: 200 })
   canvas.assertNoErrors()
 })
 

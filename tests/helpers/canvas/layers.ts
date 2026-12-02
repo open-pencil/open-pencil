@@ -69,6 +69,19 @@ export function layerDriver(page: () => Page) {
       )
     },
 
+    /** Probe: where the named layer on the current page lies, in canvas coordinates. */
+    position(name: string): Promise<Vector> {
+      return page().evaluate((layerName) => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        const layer = store.graph
+          .getChildren(store.state.currentPageId)
+          .find((node) => node.name === layerName)
+        if (!layer) throw new Error(`No layer named ${layerName}`)
+        return { x: layer.x, y: layer.y }
+      }, name)
+    },
+
     /** Where the centre of the named layer shows on the canvas, in canvas-element pixels. */
     screenCenter(name: string): Promise<Vector> {
       return page().evaluate((layerName) => {
