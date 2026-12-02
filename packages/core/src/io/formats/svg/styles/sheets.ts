@@ -10,6 +10,9 @@ import { parseSVGDocument } from '#core/io/formats/svg/document'
 
 import { artworkColor, SVG_STYLE_PROPERTIES, withComputedPaint } from './computed'
 
+/** The color of the page around an SVG, which its `currentColor` paints take unless it sets one. */
+const PAGE_COLOR = 'rgb(0, 0, 0)'
+
 function isStylesheet(element: Element): boolean {
   return element.localName === 'style'
 }
@@ -65,9 +68,9 @@ function writeStyles(element: Element, styled: DesignElement): void {
 
 /**
  * SVG markup with what its `<style>` sheets give each element written into its `style`, as a
- * browser cascades them over its presentation attributes, so an import that reads attributes and
- * inline styles draws what they draw. Markup without stylesheets, or that does not parse, is
- * returned as it is. `engine` styles at once and fetches nothing, so a sheet's `@import` is left
+ * browser cascades them over its presentation attributes, and the sheets removed, so an import
+ * that reads attributes and inline styles draws what they draw, and applies them only once.
+ * Markup without stylesheets, or that does not parse, is returned as it is. `engine` styles at once and fetches nothing, so a sheet's `@import` is left
  * out (`computeStylesSync`).
  */
 export function withStylesheetStyles(markup: string, engine: HTMLEngine): string {
@@ -75,10 +78,15 @@ export function withStylesheetStyles(markup: string, engine: HTMLEngine): string
   const root = parsed?.documentElement
   if (!parsed || !root || stylesheets(root).length === 0) return markup
   // A plain element around the SVG computes what the SVG inherits, so only what it sets is written.
-  const page = computeStylesSync(engine, {
-    type: 'document',
-    children: [{ type: 'element', tagName: 'div', attrs: {}, children: [designElement(root)] }]
-  })
+  // Its color is the page's whatever the SVG's rules match, so a color they give the SVG differs.
+  const wrapper: DesignElement = {
+    type: 'element',
+    tagName: 'div',
+    attrs: {},
+    inlineStyle: { color: `${PAGE_COLOR} !important` },
+    children: [designElement(root)]
+  }
+  const page = computeStylesSync(engine, { type: 'document', children: [wrapper] })
   const around = page.children.at(0)
   const svg =
     around?.type === 'element'
@@ -89,5 +97,7 @@ export function withStylesheetStyles(markup: string, engine: HTMLEngine): string
   // The artwork's color is the page's, so a color the SVG's own rules give it is written, and
   // its `currentColor` paints take it.
   writeStyles(root, withComputedPaint(svg, inherited, artworkColor(around)))
+  // What the sheets give each element is in its `style` now, so importing it again applies none.
+  for (const sheet of stylesheets(root)) sheet.parentNode?.removeChild(sheet)
   return new XMLSerializer().serializeToString(parsed)
 }

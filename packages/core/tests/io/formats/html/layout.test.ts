@@ -355,7 +355,7 @@ describe('CSS mask icons', () => {
 
   test('paints a mask’s shapes in the element’s background over what its stylesheet gives them', async () => {
     const icon =
-      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><style>rect { fill: #0000FF } .line { stroke: #0000FF }</style><rect width='8' height='8'/><path class='line' fill='none' d='M2 20h20'/></svg>"
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><style>rect { fill: #0000FF !important } .line { stroke: #0000FF }</style><rect width='8' height='8'/><path class='line' fill='none' d='M2 20h20'/></svg>"
     const masked = element(
       {
         ...box(16, 16),

@@ -283,16 +283,16 @@ export async function drawInlineSVGs(
     const frame = graph.getNode(frameId)
     if (!frame || frame.width <= 0 || frame.height <= 0) return []
     const box = { width: frame.width, height: frame.height }
-    const own = elementSVG(element)
-    const source = own ? own.markup : svgMarkup(element, byId, box)
-    return source ? [{ frameId, element, box, own, source }] : []
+    return [{ frameId, element, box, own: elementSVG(element) }]
   })
   // An image's SVG is drawn as a file is, with its own stylesheets, as an icon or as artwork. They
   // apply before a mask paints its shapes, so a rule cannot take the place of the mask's paint.
-  await Promise.all(sized.map(({ source }) => prepareSVGStyles(source)))
-  const drawn = sized.flatMap(({ own, source, ...entry }) => {
-    const styled = withLoadedStylesheets(source)
-    const markup = own ? elementSVGMarkup({ ...own, markup: styled }, entry.box) : styled
+  // An inline SVG's stylesheets are the page's, which `svgMarkup` writes.
+  await Promise.all(sized.flatMap(({ own }) => (own ? [prepareSVGStyles(own.markup)] : [])))
+  const drawn = sized.flatMap(({ own, ...entry }) => {
+    const markup = own
+      ? elementSVGMarkup({ ...own, markup: withLoadedStylesheets(own.markup) }, entry.box)
+      : svgMarkup(entry.element, byId, entry.box)
     return markup ? [{ ...entry, markup, paint: own?.paint }] : []
   })
   const unnamed = drawn.filter(({ element }) => !iconName(element))
