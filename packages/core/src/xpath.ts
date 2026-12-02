@@ -65,15 +65,16 @@ interface XPathNode {
   namespaceURI: null
   prefix: null
   _sceneNode: SceneNode
+  _siblingIndex: number
   _attrs?: XPathAttr[]
   _parent?: XPathNode | XPathDocument | null
   _children?: XPathNode[]
 }
 
 function wrapNode(
-  _graph: SceneGraph,
   node: SceneNode,
-  parent?: XPathNode | XPathDocument | null
+  parent?: XPathNode | XPathDocument,
+  siblingIndex = 0
 ): XPathNode {
   const wrapped: XPathNode = {
     nodeType: NODE_TYPES.ELEMENT_NODE,
@@ -82,18 +83,19 @@ function wrapNode(
     namespaceURI: null,
     prefix: null,
     _sceneNode: node,
-    _parent: parent
+    _parent: parent,
+    _siblingIndex: siblingIndex
   }
   return wrapped
 }
 
-function createDocument(graph: SceneGraph, rootNode: SceneNode): XPathDocument {
+function createDocument(rootNode: SceneNode): XPathDocument {
   const doc: XPathDocument = {
     nodeType: NODE_TYPES.DOCUMENT_NODE,
     nodeName: '#document',
     documentElement: null
   }
-  const root = wrapNode(graph, rootNode, doc)
+  const root = wrapNode(rootNode, doc)
   doc.documentElement = root
   doc._children = [root]
   return doc
@@ -143,31 +145,22 @@ function getAttrs(wrapped: XPathNode): XPathAttr[] {
 function getChildren(graph: SceneGraph, wrapped: XPathNode): XPathNode[] {
   if (wrapped._children) return wrapped._children
 
-  const node = wrapped._sceneNode
-  wrapped._children = node.childIds
-    .map((id) => graph.getNode(id))
-    .filter((n): n is SceneNode => n !== undefined)
-    .map((child) => wrapNode(graph, child, wrapped))
-
-  return wrapped._children
+  const children: XPathNode[] = []
+  for (const id of wrapped._sceneNode.childIds) {
+    const child = graph.getNode(id)
+    if (child) children.push(wrapNode(child, wrapped, children.length))
+  }
+  wrapped._children = children
+  return children
 }
 
 function isDocument(node: unknown): node is XPathDocument {
   return (node as XPathDocument).nodeType === NODE_TYPES.DOCUMENT_NODE
 }
 
-function siblingNode(
-  graph: SceneGraph,
-  node: XPathNode | XPathDocument,
-  offset: -1 | 1
-): XPathNode | null {
+function siblingNode(node: XPathNode | XPathDocument, offset: -1 | 1): XPathNode | null {
   if (isDocument(node)) return null
-  const parent = node._parent
-  if (!parent || isDocument(parent)) return null
-  const siblings = getChildren(graph, parent)
-  const index = siblings.indexOf(node)
-  if (index === -1) return null
-  return siblings[index + offset] ?? null
+  return node._parent?._children?.[node._siblingIndex + offset] ?? null
 }
 
 function createDomFacade(graph: SceneGraph) {
@@ -212,7 +205,7 @@ function createDomFacade(graph: SceneGraph) {
     },
 
     getNextSibling(node: XPathNode | XPathDocument): XPathNode | null {
-      return siblingNode(graph, node, 1)
+      return siblingNode(node, 1)
     },
 
     getParentNode(node: XPathNode | XPathDocument): XPathNode | XPathDocument | null {
@@ -221,7 +214,7 @@ function createDomFacade(graph: SceneGraph) {
     },
 
     getPreviousSibling(node: XPathNode | XPathDocument): XPathNode | null {
-      return siblingNode(graph, node, -1)
+      return siblingNode(node, -1)
     }
   }
 }
@@ -263,7 +256,7 @@ export async function queryByXPath(
   const results: SceneNode[] = []
 
   for (const page of targetPages) {
-    const doc = createDocument(graph, page)
+    const doc = createDocument(page)
     const nodes = evaluateXPathToNodes(selector, doc, domFacade)
 
     for (const node of nodes) {
@@ -339,7 +332,7 @@ export async function matchByXPath(
 ): Promise<boolean> {
   const { evaluateXPathToBoolean } = await loadFontoxpath()
   const domFacade = createDomFacade(graph) as FontoxpathModule.IDomFacade
-  const wrapped = wrapNode(graph, node)
+  const wrapped = wrapNode(node)
   try {
     return evaluateXPathToBoolean(`self::*[${selector}]`, wrapped, domFacade)
   } catch {
