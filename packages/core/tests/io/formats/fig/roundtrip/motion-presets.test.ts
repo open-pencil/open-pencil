@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { encodeArchive } from '#core-tests/helpers/fig/archive'
+import { childrenOf, floatOf, parametersOf, recordKey } from '#core-tests/helpers/fig/motion'
 import { recordsOf } from '#core-tests/helpers/fig/patch'
 
 import { exportFigFile, parseFigFile } from '@open-pencil/core/io/formats/fig'
@@ -42,7 +43,46 @@ function records(): NodeChange[] {
       name: 'Slides in',
       size: { x: 60, y: 60 },
       parentIndex: { guid: guid(1, 0), position: '!' },
-      animationPresets: { presets: [{ animationPresetId: { guid: guid(21) }, sortPosition: '!' }] }
+      animationPresets: { presets: [{ animationPresetId: { guid: guid(21) }, sortPosition: '!' }] },
+      // Figma binds the layer's move to the preset's saved track.
+      parameterConsumptionMap: {
+        entries: [
+          {
+            variableField: 'MOTION_TRANSLATION_X',
+            variableData: {
+              value: {
+                expressionValue: {
+                  expressionFunction: 'KEYFRAME',
+                  expressionArguments: [
+                    { value: { floatValue: 0 }, dataType: 'FLOAT', resolvedDataType: 'FLOAT' },
+                    {
+                      value: {
+                        keyframeTrackParameterValue: {
+                          parameters: [
+                            {
+                              type: 'ANIMATION_PRESET',
+                              value: {
+                                animationPreset: {
+                                  animationPresetId: { guid: guid(21) },
+                                  keyframeTrackId: { guid: guid(22) }
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      dataType: 'KEYFRAME_TRACK_PARAMETER_DATA',
+                      resolvedDataType: 'KEYFRAME_TRACK_PARAMETER_DATA'
+                    }
+                  ]
+                }
+              },
+              dataType: 'EXPRESSION',
+              resolvedDataType: 'FLOAT'
+            }
+          }
+        ]
+      }
     },
     {
       guid: guid(20),
@@ -52,6 +92,14 @@ function records(): NodeChange[] {
       key: ASSET.key,
       version: ASSET.version,
       codeObjectType: 'ANIMATION_PRESET',
+      componentPropDefs: [
+        {
+          id: guid(34, 66),
+          name: 'duration',
+          type: 'NUMBER',
+          varValue: { value: { floatValue: 0.5 }, dataType: 'FLOAT', resolvedDataType: 'FLOAT' }
+        }
+      ],
       parentIndex: { guid: INTERNAL, position: '!' }
     },
     {
@@ -82,33 +130,78 @@ async function opened(): Promise<SceneGraph> {
   return parseFigFile(bytes.slice().buffer, { populate: 'all' })
 }
 
-function expectPresetKept(saved: Uint8Array) {
+/** Figma's hosted position preset, which a preset written from the scene graph names. */
+const POSITION = { key: 'fe27a855e62104e12173fc35fd4e58aed5ad4bb7', version: '66:64' }
+
+/**
+ * The saved layer's preset as Figma plays it: an instance with its start, backed by the position
+ * preset's definition, and the keyframe tracks below it that move the layer in from the left.
+ */
+async function expectPresetKept(saved: Uint8Array) {
   const byGuid = recordsOf(saved)
-  const layer = expectDefined([...byGuid.values()].find((record) => record.name === 'Slides in'))
+  const records = [...byGuid.values()]
+  const layer = expectDefined(records.find((record) => record.name === 'Slides in'))
   const [instanceId] = appliedMotionPresetIds(layer)
   const instance = expectDefined(byGuid.get(expectDefined(instanceId)))
   expect(instance).toMatchObject({
     type: 'ANIMATION_PRESET_INSTANCE',
     timelineOffset: 200_000n,
-    backingCodeComponentId: { assetRef: ASSET }
+    backingCodeComponentId: { assetRef: POSITION }
   })
-  // The instance's definition is saved beside it, the one its asset reference names.
   expect(
-    [...byGuid.values()].filter(
-      (record) =>
-        record.type === 'CODE_COMPONENT' &&
-        record.key === ASSET.key &&
-        record.version === ASSET.version &&
-        record.codeObjectType === 'ANIMATION_PRESET'
-    )
+    records.filter((record) => record.type === 'CODE_COMPONENT' && record.key === POSITION.key)
   ).toHaveLength(1)
+  // x from 200 px left to its place over the preset's 0.6 s, then y held still.
+  const tracks = childrenOf(records, instance).filter((record) => record.type === 'KEYFRAME_TRACK')
+  const values = tracks.map((track) =>
+    childrenOf(records, track).map((keyframe) => [
+      Number(keyframe.timelinePosition ?? 0n) / 1e6,
+      floatOf(keyframe)
+    ])
+  )
+  expect(values).toEqual([
+    [
+      [0, -200],
+      [0.6, 0]
+    ],
+    [
+      [0, 0],
+      [0.6, 0]
+    ]
+  ])
+  // The layer binds its move to the written tracks only, not to the ones its file had.
+  const bound = (layer.parameterConsumptionMap?.entries ?? []).map((entry) => [
+    entry.variableField,
+    parametersOf(entry.variableData)?.map((parameter) =>
+      recordKey({ guid: parameter.value?.animationPreset?.keyframeTrackId?.guid })
+    )
+  ])
+  expect(bound).toEqual([
+    ['MOTION_TRANSLATION_X', [recordKey(tracks[0])]],
+    ['MOTION_TRANSLATION_Y', [recordKey(tracks[1])]]
+  ])
+  // Each animates the layer's resting value itself, with no expression left from the file.
+  for (const entry of layer.parameterConsumptionMap?.entries ?? [])
+    expect(
+      (
+        entry.variableData as {
+          value?: { expressionValue?: { expressionArguments?: { value?: unknown }[] } }
+        }
+      ).value?.expressionValue?.expressionArguments?.[0]?.value
+    ).toEqual({ floatValue: 0 })
+  // Opened again, the layer applies the same preset.
+  const reopened = await parseFigFile(saved.slice().buffer, { populate: 'all' })
+  const again = expectDefined([...reopened.getAllNodes()].find((node) => node.name === 'Slides in'))
+  expect(again.motionPresets).toMatchObject([
+    { kind: 'position', offset: 0.2, settings: { duration: 0.6 } }
+  ])
 }
 
 test('a layer rewritten in its file keeps the motion preset it applies', async () => {
   const graph = await opened()
   const layer = expectDefined([...graph.getAllNodes()].find((node) => node.name === 'Slides in'))
   graph.updateNode(layer.id, { name: 'Slides in', x: 40 })
-  expectPresetKept(await exportFigFile(graph))
+  await expectPresetKept(await exportFigFile(graph))
 })
 
 test('a whole save keeps the motion presets its layers apply', async () => {
@@ -127,5 +220,5 @@ test('a whole save keeps the motion presets its layers apply', async () => {
       }
     }
   })
-  expectPresetKept(await exportFigFile(graph))
+  await expectPresetKept(await exportFigFile(graph))
 })

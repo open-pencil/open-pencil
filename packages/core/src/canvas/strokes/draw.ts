@@ -11,6 +11,7 @@ import {
 import { nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import { drawsStroke, strokeAlignShare } from '@open-pencil/scene-graph/geometry'
 import { drawnImageHash } from '@open-pencil/scene-graph/images'
+import type { PathTrim } from '@open-pencil/scene-graph/motion'
 import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -459,5 +460,27 @@ export function strokeNodeShape(
     canvas.drawLine(0, 0, node.width, node.height, paint)
   } else {
     withNodeOutline(r, node, (outline) => drawOutline(canvas, outline, paint))
+  }
+}
+
+/**
+ * The part of a vector's or line's path `trim` keeps, by fractions of the whole path's length:
+ * from start to end, or, with the start past the end, everything but the part between them, as
+ * Figma draws a trim that wraps round. Null when they meet and nothing is drawn.
+ */
+export function trimmedStrokePath(r: SkiaRenderer, node: SceneNode, trim: PathTrim): Path | null {
+  const start = Math.min(1, Math.max(0, trim.start))
+  const end = Math.min(1, Math.max(0, trim.end))
+  if (start === end) return null
+  const builder = new r.ck.PathBuilder()
+  if (node.type === 'LINE') builder.moveTo(0, 0).lineTo(node.width, node.height)
+  else for (const path of r.getVectorPaths(node) ?? []) builder.addPath(path)
+  const whole = builder.detachAndDelete()
+  // The whole path is kept as it is: Skia refuses to trim from 0 to 1.
+  if (start === 0 && end === 1) return whole
+  try {
+    return start < end ? whole.makeTrimmed(start, end, false) : whole.makeTrimmed(end, start, true)
+  } finally {
+    whole.delete()
   }
 }

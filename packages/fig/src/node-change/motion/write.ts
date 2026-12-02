@@ -20,7 +20,14 @@ import {
   PERCENT_ADDRESSES,
   VARIABLE_FIELD_BY_ADDRESS
 } from './fields'
-import { keyframeTrackId } from './read'
+import { isKeyframeExpression } from './read'
+
+type Fields = Record<string, unknown>
+/** A record's fields by name, to read and write the ones its typings leave out. */
+const fieldsOf = (value: unknown): Fields =>
+  typeof value === 'object' && value !== null ? (value as Fields) : {}
+const listOf = (value: unknown): Fields[] =>
+  Array.isArray(value) ? value.filter((item): item is Fields => typeof item === 'object') : []
 
 const MICROSECONDS = 1_000_000
 
@@ -42,14 +49,41 @@ function valueData(value: KeyframeValue, percent: boolean): VariableDataEntry {
 }
 
 /**
- * A field animated by the track `trackGuid`: Figma's `KEYFRAME` expression around what the field
- * holds when nothing animates it, its own value or the variable it is bound to.
+ * What names a track in a field's `KEYFRAME` expression: a layer's own track, or a track of a
+ * preset it applies, with the preset's instance.
+ */
+type TrackParameter =
+  | { type: 'MANUAL'; value: { manual: { keyframeTrackId: { guid: GUID } } } }
+  | {
+      type: 'ANIMATION_PRESET'
+      value: {
+        animationPreset: { animationPresetId: { guid: GUID }; keyframeTrackId: { guid: GUID } }
+      }
+    }
+
+const manualTrack = (trackGuid: GUID): TrackParameter => ({
+  type: 'MANUAL',
+  value: { manual: { keyframeTrackId: { guid: trackGuid } } }
+})
+
+/**
+ * A field animated by the track `parameter` names: Figma's `KEYFRAME` expression around what the
+ * field holds when nothing animates it, its own value or the variable it is bound to. A field
+ * already animated keeps its expression and names one more track in it.
  */
 function animatedData(
   base: VariableDataEntry,
   resolvedDataType: string,
-  trackGuid: GUID
+  parameter: TrackParameter
 ): VariableDataEntry {
+  if (isKeyframeExpression(base)) {
+    const animated = structuredClone(base)
+    const expression = fieldsOf(fieldsOf(animated.value).expressionValue)
+    const reference = listOf(expression.expressionArguments).at(1)
+    const parameters = fieldsOf(fieldsOf(reference?.value).keyframeTrackParameterValue).parameters
+    if (Array.isArray(parameters)) parameters.push(parameter)
+    return animated
+  }
   return {
     value: {
       expressionValue: {
@@ -59,9 +93,7 @@ function animatedData(
           {
             value: {
               keyframeTrackParameterValue: {
-                parameters: [
-                  { value: { manual: { keyframeTrackId: { guid: trackGuid } } }, type: 'MANUAL' }
-                ]
+                parameters: [parameter]
               }
             },
             dataType: 'KEYFRAME_TRACK_PARAMETER_DATA',
@@ -76,7 +108,7 @@ function animatedData(
 }
 
 /** A track's record and its keyframes', the keyframes children of the track. */
-function trackRecords(
+export function trackRecords(
   context: SceneNodeToKiwiContext,
   trackGuid: GUID,
   track: KeyframeTrack,
@@ -96,7 +128,7 @@ function trackRecords(
   track.keyframes.forEach((keyframe, index) => {
     const time = Math.round(keyframe.time * MICROSECONDS)
     records.push({
-      guid: mintGuid(context, localIdCounter),
+      guid: mintMotionGuid(context, localIdCounter),
       phase: 'CREATED',
       parentIndex: { guid: trackGuid, position: context.fractionalPosition(index) },
       type: 'KEYFRAME',
@@ -113,23 +145,15 @@ function trackRecords(
   return records
 }
 
-function mintGuid(context: SceneNodeToKiwiContext, localIdCounter: { value: number }): GUID {
+/** A new GUID for a motion record, marked as taken in the write. */
+export function mintMotionGuid(
+  context: SceneNodeToKiwiContext,
+  localIdCounter: { value: number }
+): GUID {
   const guid: GUID = { sessionID: 1, localID: localIdCounter.value++ }
   context.assignedGuidValues?.add(`${guid.sessionID}:${guid.localID}`)
   return guid
 }
-
-type Fields = Record<string, unknown>
-/** A record's fields by name, to read and write the ones its typings leave out. */
-const fieldsOf = (value: object): Fields => value as Fields
-const listOf = (value: unknown): Fields[] =>
-  Array.isArray(value) ? value.filter((item): item is Fields => typeof item === 'object') : []
-
-const isKeyframeExpression = (data: unknown) =>
-  typeof data === 'object' &&
-  data !== null &&
-  fieldsOf(data).dataType === 'EXPRESSION' &&
-  keyframeTrackId(data) !== undefined
 
 /**
  * What a field holds once the track around it is taken away: its static value or variable, as
@@ -199,7 +223,7 @@ function wrapField(
   target: MotionTarget,
   address: string,
   track: KeyframeTrack,
-  trackGuid: GUID
+  parameter: TrackParameter
 ): boolean {
   const first = track.keyframes[0].value
   const percent = PERCENT_ADDRESSES.has(address)
@@ -213,7 +237,7 @@ function wrapField(
     const data = animatedData(
       (bound?.variableData as VariableDataEntry | undefined) ?? valueData(base, percent),
       DATA_TYPES[base.type],
-      trackGuid
+      parameter
     )
     nc.parameterConsumptionMap = {
       entries: [
@@ -229,7 +253,7 @@ function wrapField(
     const base = motionBaseValue(node, target) ?? first
     const key = PAINT_MOTION_VARIABLE_FIELDS[target.field]
     const bound = paint[key] as VariableDataEntry | undefined
-    paint[key] = animatedData(bound ?? valueData(base, false), DATA_TYPES[base.type], trackGuid)
+    paint[key] = animatedData(bound ?? valueData(base, false), DATA_TYPES[base.type], parameter)
     return true
   }
   const effects = nc.effects ?? []
@@ -240,7 +264,7 @@ function wrapField(
   // A field the scene graph keeps nowhere takes the saved effect's own value as its base.
   const base = motionBaseValue(node, target) ?? recordValue(effect, key) ?? first
   const bound = effect[key] as VariableDataEntry | undefined
-  effect[key] = animatedData(bound ?? valueData(base, false), DATA_TYPES[base.type], trackGuid)
+  effect[key] = animatedData(bound ?? valueData(base, false), DATA_TYPES[base.type], parameter)
   return true
 }
 
@@ -262,13 +286,38 @@ export function serializeKeyframeTracks(
   for (const [address, track] of Object.entries(node.keyframeTracks)) {
     const target = motionTarget(address)
     if (!target || track.keyframes.length === 0) continue
-    const trackGuid = mintGuid(context, localIdCounter)
-    if (!wrapField(node, nc, target, address, track, trackGuid)) continue
+    const trackGuid = mintMotionGuid(context, localIdCounter)
+    if (!wrapField(node, nc, target, address, track, manualTrack(trackGuid))) continue
     appendAll(
       sink,
       trackRecords(context, trackGuid, track, PERCENT_ADDRESSES.has(address), localIdCounter)
     )
   }
+}
+
+/**
+ * Binds the field `address` names to a track of the preset `instance` on the written record, as
+ * Figma binds a preset's tracks to what they animate; false for a field the record cannot name.
+ */
+export function bindPresetTrack(
+  node: SceneNode,
+  nc: KiwiNodeChange,
+  address: string,
+  track: KeyframeTrack,
+  instance: GUID,
+  trackGuid: GUID
+): boolean {
+  const target = motionTarget(address)
+  if (!target) return false
+  return wrapField(node, nc, target, address, track, {
+    type: 'ANIMATION_PRESET',
+    value: {
+      animationPreset: {
+        animationPresetId: { guid: instance },
+        keyframeTrackId: { guid: trackGuid }
+      }
+    }
+  })
 }
 
 /** Writes how a frame's timeline plays, as a file keeps it beside the frame's video settings. */
@@ -284,7 +333,10 @@ export function serializeMotionTimeline(node: SceneNode, nc: KiwiNodeChange): vo
   }
 }
 
-/** Places the tracks a write collected on the internal canvas, after its `firstIndex` children. */
+/**
+ * Places the motion records a write collected on the internal canvas, after its `firstIndex`
+ * children: the manual tracks, and the preset instances and definitions; the rest sit below them.
+ */
 export function placeKeyframeTracks(
   records: readonly KiwiNodeChange[],
   canvas: GUID,
@@ -293,6 +345,5 @@ export function placeKeyframeTracks(
 ): void {
   let index = firstIndex
   for (const record of records)
-    if (record.type === 'KEYFRAME_TRACK')
-      record.parentIndex = { guid: canvas, position: position(index++) }
+    if (!record.parentIndex) record.parentIndex = { guid: canvas, position: position(index++) }
 }

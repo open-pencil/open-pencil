@@ -139,8 +139,23 @@ describe('Figma’s motion presets', () => {
     })
   })
 
-  test('path and text stagger presets play nothing yet', () => {
-    expect(presetTracks(preset('path'))).toEqual({})
+  test('path draws, erases, and travels along a layer’s stroke by trimming it', () => {
+    const trims = (settings: MotionPreset['settings'], time = 0.25) => {
+      const values = at(time, preset('path', { ...linear, ...settings }))
+      const start = values['motion/trimStart']
+      const end = values['motion/trimEnd']
+      return [start?.type === 'FLOAT' ? start.value : 0, end?.type === 'FLOAT' ? end.value : 1]
+    }
+    expect(trims({})).toEqual([0, 0.5])
+    expect(trims({ direction: 'reverse' })).toEqual([0.5, 1])
+    expect(trims({ type: 'erase' })).toEqual([0.5, 1])
+    expect(trims({ type: 'erase', direction: 'reverse' })).toEqual([0, 0.5])
+    expect(trims({ type: 'travel' })).toEqual([0.45, 0.55])
+    // Figma's combined custom trim wraps round once its start passes its end.
+    expect(trims({ type: 'custom', axis: 'combined' }, 0)).toEqual([1, 0.2])
+  })
+
+  test('text stagger presets play nothing yet', () => {
     expect(presetTracks(preset('text_stagger'))).toEqual({})
   })
 })

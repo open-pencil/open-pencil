@@ -23,7 +23,8 @@ import {
   holdsMovingLayer,
   layerMotionOffset,
   layerMotionMatrix,
-  turnsOrScales
+  turnsOrScales,
+  withStrokeTrim
 } from './layer-motion'
 import { drawLayoutGrids } from './layout-grids'
 import { renderMaskedChildIds } from './masks'
@@ -50,6 +51,7 @@ import {
   renderText
 } from './text/draw/text'
 import { stickyPlaceholderNode } from './text/placeholder'
+import { withTextStagger } from './text/stagger'
 import { beginTexture, endTexture, visibleTexture } from './texture/render'
 
 /** Draws each visible fill a layer has, its shader and blend mode set, with `draw`. */
@@ -211,7 +213,12 @@ function renderMaskNodeContent(
     r.opacityPaint.setImageFilter(null)
   }
   applyNodeTransforms(canvas, node, overlays)
-  renderNodeContent(r, canvas, graph, asMaskShape(node), {})
+  // A mask's strokes trim and its text's pieces move as they do where it is drawn.
+  withStrokeTrim(r, node, overlays, () =>
+    withTextStagger(r, canvas, node, overlays, () =>
+      renderNodeContent(r, canvas, graph, asMaskShape(node), {})
+    )
+  )
   // A group or frame used as a mask masks with what its layers draw, as in Figma.
   renderChildren(
     r,
@@ -458,7 +465,11 @@ export function renderNode(
         const drawContent = () => {
           const textureSaves = texture ? beginTexture(r, canvas, node, texture) : 0
           try {
-            renderNodeContent(r, canvas, graph, node, overlays)
+            withStrokeTrim(r, node, overlays, () =>
+              withTextStagger(r, canvas, node, overlays, () =>
+                renderNodeContent(r, canvas, graph, node, overlays)
+              )
+            )
             drawLayoutGrids(r, canvas, node)
             renderChildren(
               r,

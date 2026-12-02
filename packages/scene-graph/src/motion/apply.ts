@@ -4,6 +4,7 @@ import type { Effect, Fill, SceneNode } from '../types'
 import { setEffectFieldValue } from './effects'
 import { motionAt } from './evaluate'
 import { MOTION_FIELD_REST, motionTarget, type MotionField, type MotionTarget } from './fields'
+import type { MotionPreset } from './presets'
 import type { KeyframeValue } from './types'
 
 /**
@@ -20,10 +21,23 @@ export interface MotionTransform {
   scaleY: number
 }
 
+/**
+ * How much of a layer's path a stroke draws, as fractions of its length. A start past the end
+ * draws from the start to the path's end and on from its beginning to the end, as Figma does.
+ */
+export interface PathTrim {
+  start: number
+  end: number
+}
+
 /** A layer as it is drawn at a moment: the fields its tracks change, and its motion transform. */
 export interface AnimatedLayer {
   fields: Partial<SceneNode>
   transform: MotionTransform
+  /** How much of its path the layer's strokes draw, when a track trims it. */
+  trim?: PathTrim
+  /** The text staggers a text plays, and the moment it is drawn at, to move its pieces. */
+  stagger?: { presets: MotionPreset[]; time: number }
 }
 
 const float = (value: KeyframeValue | undefined, fallback: number) =>
@@ -97,12 +111,34 @@ function animatedFields(
   return fields
 }
 
-/** A layer as it is drawn with these animated values. */
+/** How much of its path a layer draws, when a track trims it. */
+function pathTrim(values: ReadonlyMap<string, KeyframeValue>): PathTrim | undefined {
+  const start = values.get('motion/trimStart')
+  const end = values.get('motion/trimEnd')
+  if (!start && !end) return undefined
+  return {
+    start: float(start, MOTION_FIELD_REST.trimStart),
+    end: float(end, MOTION_FIELD_REST.trimEnd)
+  }
+}
+
+/** A layer as it is drawn with these animated values, at `time` for a text's staggers. */
 export function animatedLayer(
   node: SceneNode,
-  values: ReadonlyMap<string, KeyframeValue>
+  values: ReadonlyMap<string, KeyframeValue>,
+  time = 0
 ): AnimatedLayer {
-  return { fields: animatedFields(node, values), transform: motionTransform(values) }
+  const trim = pathTrim(values)
+  const staggers =
+    node.type === 'TEXT'
+      ? node.motionPresets.filter((preset) => preset.kind === 'text_stagger')
+      : []
+  return {
+    fields: animatedFields(node, values),
+    transform: motionTransform(values),
+    ...(trim && { trim }),
+    ...(staggers.length > 0 && { stagger: { presets: staggers, time } })
+  }
 }
 
 /** The animated layers under `rootId`, its own included, as they are drawn at `time`. */
@@ -114,7 +150,7 @@ export function animatedLayersAt(
   const layers = new Map<string, AnimatedLayer>()
   for (const [id, values] of motionAt(graph, rootId, time)) {
     const node = graph.getNode(id)
-    if (node) layers.set(id, animatedLayer(node, values))
+    if (node) layers.set(id, animatedLayer(node, values, time))
   }
   return layers
 }

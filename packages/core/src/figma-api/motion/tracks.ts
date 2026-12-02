@@ -36,9 +36,8 @@ import {
   type ProxyThis
 } from '#core/figma-api/accessors/utils'
 import { graphOf } from '#core/figma-api/graph'
-
-import { invalid, parseFigma } from './validation'
-import { figmaEasing, storedEasing } from './variables/easing'
+import { invalid, parseFigma } from '#core/figma-api/validation'
+import { figmaEasing, storedEasing } from '#core/figma-api/variables/easing'
 
 /** The track address each of the plugin API's keyframe properties animates. */
 const PROPERTY_ADDRESSES = {
@@ -229,7 +228,7 @@ function assertValueKinds(method: string, base: KeyframeValue, keyframes: readon
 
 /** The Motion members of `MotionNodeMixin` that work on keyframe tracks and timelines. */
 export function installMotionNodeProxyAccessors(
-  prototype: object,
+  layer: object,
   internals: NodeProxyInternals
 ): void {
   const tracksOf = <B>(
@@ -245,7 +244,7 @@ export function installMotionNodeProxyAccessors(
     }
     return bindings
   }
-  Object.defineProperties(prototype, {
+  Object.defineProperties(layer, {
     manualKeyframeTracks: {
       get(this: ProxyThis): ManualKeyframeTracks {
         return tracksOf<ManualKeyframeBinding>(this, pluginBinding) as ManualKeyframeTracks

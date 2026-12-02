@@ -20,7 +20,7 @@ import {
   renameBehaviourProperties,
   withBehaviour
 } from '@open-pencil/scene-graph/behaviours'
-import { hasKeyframes } from '@open-pencil/scene-graph/motion'
+import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { orderKeyBetween, siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
@@ -273,13 +273,11 @@ function buildCanvasEntries(
 
   const hasSharedStyles = [...graph.nodes.values()].some((node) => node.sharedStyleType !== null)
   const hasSlotContent = [...graph.nodes.values()].some((node) => ownsSlotContent(graph, node))
-  // A layer applying a saved motion preset names the preset's records on the internal canvas.
-  const hasMotion = [...graph.nodes.values()].some(
-    (node) => hasKeyframes(node) || 'animationPresets' in node.source.fig.rawNodeFields
-  )
+  // A layer's tracks and presets are written on the internal canvas.
+  const writesMotion = [...graph.nodes.values()].some(hasMotion)
   const hasVariables = graph.variableCollections.size > 0 || keepsUnreadRecords
   if (
-    (hasVariables || hasSharedStyles || hasSlotContent || hasMotion) &&
+    (hasVariables || hasSharedStyles || hasSlotContent || writesMotion) &&
     internalCanvasGuid === null
   ) {
     internalCanvasGuid = { sessionID: 0, localID: localIdCounter.value++ }

@@ -5,6 +5,7 @@ import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { MotionTransform } from '@open-pencil/scene-graph/motion'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
+import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import type { RenderOverlays } from '#core/canvas/renderer/types'
 
 /** Whether a presentation keeps the layer off its slide for now, as its build has not brought it on. */
@@ -101,10 +102,34 @@ export function holdsMovingLayer(
   )
 }
 
-/** Whether a playing timeline turns or scales a layer, so it may draw past its own box. */
+/**
+ * Whether a playing timeline turns or scales a layer, or staggers its text's pieces, so it may
+ * draw past its own box.
+ */
 export function turnsOrScales(node: SceneNode, overlays: RenderOverlays): boolean {
-  const transform = overlays.motion?.get(node.id)?.transform
+  const layer = overlays.motion?.get(node.id)
+  const transform = layer?.transform
   return (
-    !!transform && (transform.rotation !== 0 || transform.scaleX !== 1 || transform.scaleY !== 1)
+    !!layer?.stagger ||
+    (!!transform && (transform.rotation !== 0 || transform.scaleX !== 1 || transform.scaleY !== 1))
   )
+}
+
+/**
+ * Draws a layer's own content with its strokes trimmed as a playing timeline trims them, and
+ * leaves the trim as it was for what is drawn next, such as the layer's children.
+ */
+export function withStrokeTrim(
+  r: SkiaRenderer,
+  node: SceneNode,
+  overlays: RenderOverlays,
+  draw: () => void
+): void {
+  const previous = r.strokeTrim
+  r.strokeTrim = overlays.motion?.get(node.id)?.trim ?? null
+  try {
+    draw()
+  } finally {
+    r.strokeTrim = previous
+  }
 }

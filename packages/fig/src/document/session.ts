@@ -196,7 +196,6 @@ export function createFigDocumentSession(
         records: archive.records,
         resources: archive.reader.resources,
         slotContent: archive.reader.slotContent,
-        motionPresets: archive.reader.motionPresets,
         blobs: archive.blobs,
         imageHashes: archive.images.map(([hash]) => hash)
       })

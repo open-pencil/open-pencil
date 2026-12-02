@@ -45,3 +45,14 @@ test('a presented slide draws its layers as their timeline has them', async () =
   )
   await deck.stopPresenting()
 })
+
+test('a presented slide draws a trimmed path and a staggered text as their timeline has them', async () => {
+  // Held at its start, the line shows the first 40% it travels and the letters wait above.
+  const [first] = await deck.open([1])
+  await deck.addPresetLayers(first)
+  await deck.present(first)
+  await expect(editor.page.getByTestId('slides-presentation')).toHaveScreenshot(
+    'presentation-presets.png'
+  )
+  await deck.stopPresenting()
+})

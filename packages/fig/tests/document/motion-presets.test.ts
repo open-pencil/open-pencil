@@ -98,6 +98,7 @@ test('a layer reads the preset it applies: its kind, settings over the defaults,
   const layer = expectDefined([...graph.getAllNodes()].find((node) => node.name === 'Slides in'))
   expect(layer.motionPresets).toEqual([
     {
+      id: '1:21',
       kind: 'position',
       settings: {
         type: 'slide_in',
@@ -114,6 +115,7 @@ test('a layer reads the preset it applies: its kind, settings over the defaults,
 })
 
 const SLIDES_IN_FROM_TOP: MotionPreset = {
+  id: '1:21',
   kind: 'position',
   settings: {
     type: 'slide_in',

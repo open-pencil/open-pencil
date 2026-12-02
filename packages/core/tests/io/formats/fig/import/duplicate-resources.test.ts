@@ -26,7 +26,6 @@ function duplicates(bytes: Uint8Array): string[] {
     records: parsed.nodeChanges,
     resources: [],
     slotContent: [],
-    motionPresets: [],
     blobs: [],
     imageHashes: []
   }).duplicateResources

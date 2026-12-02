@@ -27,7 +27,6 @@ import {
 import { symbolOverridesOf } from '../instance-overrides/types'
 import { isComponentSetRecord } from '../node-change/convert'
 import {
-  isMotionPresetRecord,
   presetBackedBy,
   type KeyframeTrackRecords,
   type MotionPresetRecords
@@ -495,10 +494,6 @@ function createScopedReader(
     /** Slot content frames on the internal canvas and the records below them, whole. */
     get slotContent() {
       return structuredClone(savedSlotContent(changes, whole))
-    },
-    /** Figma's motion presets: their definitions and the instances layers apply, whole. */
-    get motionPresets() {
-      return structuredClone(changes.filter(isMotionPresetRecord).map(whole))
     },
     bindingDiagnostics,
     /** A preset instance's record and the definition backing it, whole, by the instance's GUID. */

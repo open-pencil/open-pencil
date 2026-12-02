@@ -2,57 +2,13 @@ import type { SceneGraph } from '../graph'
 import { counterAxisSpacingOf } from '../layout/spacing'
 import type { Color } from '../primitives'
 import type { Easing, SceneNode } from '../types'
-import {
-  bezierPosition,
-  easingBezier,
-  easingSpring,
-  isEasing,
-  springBounce,
-  settleSpan,
-  springPosition
-} from '../variables/easing'
+import { isEasing } from '../variables/easing'
 import { liveVariable } from '../variables/motion'
 import { effectFieldValue } from './effects'
 import { motionFieldRest, motionTarget, type MotionTarget } from './fields'
-import { layerTracks } from './presets'
+import { layerTracks, staggerEnd } from './presets'
+import { segmentProgress } from './segment'
 import type { Keyframe, KeyframeTrack, KeyframeValue } from './types'
-
-/**
- * How far a spring fitted into a segment is `seconds` in: a spring with the easing's bounce,
- * sped up or slowed down so it settles exactly when the segment ends, as Figma fits its springs
- * between keyframes.
- */
-function segmentSpringPosition(easing: Easing, seconds: number, duration: number): number {
-  const spring = easingSpring(easing)
-  if (!spring) return seconds / duration
-  const ratio = 1 - springBounce(spring)
-  // An undamped spring never settles, so there is no span to fit: it swings at its own
-  // frequency, without growing, and the segment ends on its value.
-  if (!(ratio > 0))
-    return springPosition({ ...spring, damping: Math.max(0, spring.damping) }, seconds)
-  // Fitted, the spring settles as the segment ends: its span at a frequency of 1, over the time.
-  const frequency = settleSpan(ratio) / duration
-  return springPosition(
-    { stiffness: frequency * frequency, damping: 2 * ratio * frequency, mass: 1 },
-    seconds
-  )
-}
-
-/**
- * How far along a segment of `duration` seconds the value is `seconds` in, from 0 to 1, by the
- * easing of the keyframe it arrives at; a spring or a back curve may pass 1 on its way.
- */
-export function segmentProgress(easing: Easing, seconds: number, duration: number): number {
-  if (seconds >= duration) return 1
-  if (seconds <= 0) return 0
-  if (easing.easing === 'HOLD') return 0
-  if (easingSpring(easing)) return segmentSpringPosition(easing, seconds, duration)
-  const bezier = easingBezier(easing)
-  const progress = seconds / duration
-  // A curve along the diagonal is linear: exact, without solving it.
-  if (!bezier || (bezier.x1 === bezier.y1 && bezier.x2 === bezier.y2)) return progress
-  return bezierPosition(bezier, progress)
-}
 
 function mixColor(from: Color, to: Color, progress: number): Color {
   const mix = (a: number, b: number) => a + (b - a) * progress
@@ -202,5 +158,7 @@ export function motionAt(
 export function layerMotionEnd(node: SceneNode): number {
   let end = 0
   for (const [, track] of layerTracks(node)) end = Math.max(end, track.keyframes.at(-1)?.time ?? 0)
+  for (const preset of node.motionPresets)
+    if (preset.kind === 'text_stagger') end = Math.max(end, staggerEnd(preset))
   return end
 }
