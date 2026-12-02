@@ -28,6 +28,8 @@ pub struct ProxyHttpRequest {
     max_response_bytes: Option<usize>,
     follow_redirects: Option<bool>,
     timeout_ms: Option<u64>,
+    /// How long the request may wait for the server to speak again, in milliseconds.
+    read_timeout_ms: Option<u64>,
 }
 
 /// Status and headers; the body follows on the request's channel.
@@ -146,12 +148,18 @@ async fn send(request: ProxyHttpRequest) -> Result<reqwest::Response, ProxyHttpE
     } else {
         reqwest::redirect::Policy::none()
     };
+    // An idle limit, not a total one: a streamed model response can run for minutes while
+    // still delivering bytes. Callers cap the total with timeout_ms, and a request that waits
+    // longer for its answer, such as an image generation, raises the idle limit.
+    let read_timeout = match request.read_timeout_ms {
+        Some(0) => return Err(ProxyHttpError::request("readTimeoutMs must be greater than 0")),
+        Some(ms) => Duration::from_millis(ms),
+        None => Duration::from_secs(30),
+    };
     let client = reqwest::Client::builder()
         .redirect(redirect_policy)
-        // An idle limit, not a total one: a streamed model response can run for
-        // minutes while still delivering bytes. Callers cap the total with timeout_ms.
         .connect_timeout(Duration::from_secs(30))
-        .read_timeout(Duration::from_secs(30))
+        .read_timeout(read_timeout)
         .build()
         .map_err(|e| ProxyHttpError::request(e.to_string()))?;
     let mut builder = client
@@ -308,5 +316,22 @@ mod tests {
         // The refusal is spent; the id is not refused again.
         assert!(requests.admit("early"));
         assert!(requests.admit("other"));
+    }
+
+    #[test]
+    fn a_zero_read_timeout_is_refused() {
+        let request = super::ProxyHttpRequest {
+            id: "1".into(),
+            url: "https://example.test".into(),
+            method: None,
+            headers: None,
+            body: None,
+            max_response_bytes: None,
+            follow_redirects: None,
+            timeout_ms: None,
+            read_timeout_ms: Some(0),
+        };
+        let error = tauri::async_runtime::block_on(super::send(request)).unwrap_err();
+        assert_eq!(error.message, "readTimeoutMs must be greater than 0");
     }
 }

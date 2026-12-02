@@ -20,6 +20,8 @@ export interface ProxyHttpRequest {
   max_response_bytes?: number
   follow_redirects?: boolean
   timeout_ms?: number
+  /** How long the request may wait for the server to speak again, as a slow generation does. */
+  read_timeout_ms?: number
 }
 
 /** Status and headers; the body streams over the request's channel. */
@@ -67,6 +69,7 @@ function headersToProxyHeaders(headers: Headers): ProxyHttpHeader[] {
 
 export interface TauriFetchOptions {
   timeoutMs?: number
+  readTimeoutMs?: number
   maxResponseBytes?: number
   nativeFetch?: FetchFunction
 }
@@ -80,7 +83,8 @@ export function createTauriFetch(options: TauriFetchOptions = {}): FetchFunction
       input,
       init,
       options.maxResponseBytes,
-      options.timeoutMs
+      options.timeoutMs,
+      options.readTimeoutMs
     )
 }
 
@@ -98,7 +102,8 @@ async function executeTauriFetch(
   input: RequestInfo | URL,
   init?: RequestInit,
   maxResponseBytes?: number,
-  timeoutMs?: number
+  timeoutMs?: number,
+  readTimeoutMs?: number
 ): Promise<Response> {
   const parsedURL = new URL(input instanceof Request ? input.url : input.toString())
   const isIpcURL =
@@ -172,7 +177,8 @@ async function executeTauriFetch(
     body: bodyData ? Array.from(bodyData) : undefined,
     max_response_bytes: maxResponseBytes,
     follow_redirects: request.redirect === 'follow',
-    timeout_ms: timeoutMs
+    timeout_ms: timeoutMs,
+    read_timeout_ms: readTimeoutMs
   }
   let head: ProxyHttpHead
   try {
