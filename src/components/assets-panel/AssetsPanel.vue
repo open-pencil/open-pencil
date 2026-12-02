@@ -440,13 +440,17 @@ async function insertSelectedAsset() {
                 <span :class="assetView === 'grid' ? 'w-full min-w-0' : 'min-w-0 flex-1'">
                   <span class="flex min-w-0 items-center gap-1">
                     <span data-test-id="asset-name" class="truncate">{{ asset.name }}</span>
-                    <span
-                      v-if="asset.sourceLibraryKey"
-                      data-test-id="asset-library-badge"
-                      class="shrink-0 rounded bg-component/15 px-1 py-px text-4xs font-medium text-component uppercase"
-                    >
-                      {{ libraryMessages.assetLibraryBadge }}
-                    </span>
+                    <!-- An icon, not a word, so a long name keeps the room to show. -->
+                    <Tip v-if="asset.sourceLibraryKey" :label="libraryMessages.assetLibraryBadge">
+                      <span
+                        data-test-id="asset-library-badge"
+                        role="img"
+                        :aria-label="libraryMessages.assetLibraryBadge"
+                        class="flex shrink-0 text-component"
+                      >
+                        <icon-lucide-library class="size-3" />
+                      </span>
+                    </Tip>
                   </span>
                   <span
                     v-if="assetView === 'list' && asset.variants.length > 0"
