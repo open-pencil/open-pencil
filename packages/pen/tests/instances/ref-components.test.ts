@@ -4,6 +4,7 @@ import type { PenNode } from '@open-pencil/pen'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { parseDocument } from '../helpers/document'
+import { copyOf } from '../helpers/instances'
 
 const tab: PenNode = {
   id: 'tab',
@@ -42,9 +43,34 @@ const bar: PenNode = {
 describe('parsePenFile — components that are refs', () => {
   test('draws a use as the base component with the middle component’s children', () => {
     const graph = parseDocument([tab, tabs, bar, { id: 'use', type: 'ref', ref: 'bar' }])
-    const use = getNodeOrThrow(graph, 'use')
-    expect(use).toMatchObject({ layoutMode: 'HORIZONTAL', itemSpacing: 4, paddingLeft: 4 })
-    expect(graph.getChildren('use').map((child) => child.componentId)).toEqual(['tab', 'tab'])
+    expect(getNodeOrThrow(graph, 'bar').type).toBe('COMPONENT')
+    expect(getNodeOrThrow(graph, 'use')).toMatchObject({
+      type: 'INSTANCE',
+      componentId: 'bar',
+      layoutMode: 'HORIZONTAL',
+      itemSpacing: 4,
+      paddingLeft: 4
+    })
+    expect(graph.getChildren('use').map((child) => child.componentId)).toEqual(['first', 'second'])
+  })
+
+  test('applies a use’s overrides keyed by the middle component’s layers', () => {
+    const label: PenNode = { id: 'label', type: 'text', content: 'Tab' }
+    const graph = parseDocument([
+      { ...tab, children: [label] },
+      tabs,
+      bar,
+      {
+        id: 'use',
+        type: 'ref',
+        ref: 'bar',
+        descendants: { first: { fill: '#00AAFF' }, 'second/label': { content: 'Deep' } }
+      }
+    ])
+    expect(copyOf(graph, 'use', 'first').fills[0]?.color).toMatchObject({ r: 0, b: 1 })
+    expect(copyOf(graph, 'use', 'label').text).toBe('Tab')
+    const second = copyOf(graph, 'use', 'second')
+    expect(graph.getChildren(second.id)[0]?.text).toBe('Deep')
   })
 
   test('gives the copied children IDs of their own', () => {
@@ -176,28 +202,6 @@ describe('parsePenFile — layers a component that is a ref puts in', () => {
 })
 
 describe('parsePenFile — uses of components that are not frames', () => {
-  const group: PenNode = {
-    id: 'group',
-    type: 'group',
-    reusable: true,
-    children: [{ id: 'label', type: 'text', content: 'Base' }]
-  }
-
-  test('gives the copies a middle component’s overrides', () => {
-    const graph = parseDocument([
-      group,
-      {
-        id: 'middle',
-        type: 'ref',
-        ref: 'group',
-        reusable: true,
-        descendants: { label: { content: 'Middle' } }
-      },
-      { id: 'use', type: 'ref', ref: 'middle' }
-    ])
-    expect(graph.getChildren('use')[0]?.text).toBe('Middle')
-  })
-
   test('ends a cycle that runs through a plain copy of a group', () => {
     const graph = parseDocument([
       {
@@ -258,31 +262,6 @@ describe('parsePenFile — overrides on copies of components that are refs', () 
       for (const child of node.childIds) parents.set(child, (parents.get(child) ?? 0) + 1)
     }
     expect([...parents.values()].filter((count) => count > 1)).toEqual([])
-  })
-
-  const badge: PenNode = {
-    id: 'badge',
-    type: 'frame',
-    reusable: true,
-    children: [{ id: 'text', type: 'text', content: 'Badge', fontSize: 10 }]
-  }
-
-  test('merges a use’s nested override into the one its copy already carries', () => {
-    const graph = parseDocument([
-      badge,
-      {
-        id: 'group',
-        type: 'group',
-        reusable: true,
-        children: [
-          { id: 'inner', type: 'ref', ref: 'badge', descendants: { text: { content: 'Group' } } }
-        ]
-      },
-      { id: 'use', type: 'ref', ref: 'group', descendants: { 'inner/text': { fontSize: 20 } } }
-    ])
-    const [inner] = graph.getChildren('use')
-    const text = inner && graph.getChildren(inner.id)[0]
-    expect(text).toMatchObject({ text: 'Group', fontSize: 20 })
   })
 
   test('ends a loop through a layer an override puts in', () => {

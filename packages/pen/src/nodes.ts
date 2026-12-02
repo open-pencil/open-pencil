@@ -25,12 +25,6 @@ import {
 } from './layout'
 import { applyStroke, convertPaints, strokeFields } from './paints'
 import { isPlain, type PenPlacement } from './placement'
-import {
-  applyCopyOverrides,
-  copiedLayers,
-  NO_ANCESTRY,
-  throughRefComponents
-} from './ref-components'
 import type { NodeFields, PenNode, PenOverride } from './schema'
 import { applyTextProps } from './text'
 import { bindIfVar, resolveBoolean, resolveNumber, type VarContext } from './variables'
@@ -78,11 +72,8 @@ export interface Build {
   iconPageId: string | null
   /** Layers whose children an override replaced, whose instances are detached. */
   replaced: Set<string>
-  /**
-   * The components that are refs whose children each copied layer came through, by the copy's ID,
-   * so a copy never takes the children of a component it is already inside.
-   */
-  refCopyAncestry: Map<string, ReadonlySet<string>>
+  /** Components whose layers are being copied into a use, so a ring of components ends. */
+  copying: Set<string>
 }
 
 function penPlacement(pen: PenOverride, ctx: VarContext): PenPlacement {
@@ -350,15 +341,35 @@ function instanceFields(ref: PenNode, component: PenNode | undefined): PenNode {
 }
 
 /**
- * Builds a layer's children under `parentId`. A use of a component that is not a frame draws
- * copies of the component's layers, named under its own ID, with its overrides on them; children
- * a middle component gave are such copies already. A copy inside a component's own layers does
- * not copy them again, so a cycle of components ends.
+ * What a component draws. pen.dev reads a component that is itself a `ref` as the component it
+ * refs, with its own fields on top and its own children, when it has any, in place of that one's.
+ * A ref back into the chain ends it there.
  */
-function createCopiedChildren(
+export function resolveComponent(
+  component: PenNode,
+  build: Build,
+  seen: Set<string> = new Set()
+): PenNode {
+  if (component.type !== 'ref' || !component.ref || seen.has(component.id)) return component
+  const base = build.components.get(component.ref)
+  if (!base) return component
+  seen.add(component.id)
+  const resolved = resolveComponent(base, build, seen)
+  return {
+    ...instanceFields(component, resolved),
+    id: component.id,
+    children: component.children ?? resolved.children
+  }
+}
+
+/**
+ * Builds a layer's children; a use of a component that is not a frame gets copies of the
+ * component's layers, named under its own ID. A component already being copied further up is not
+ * copied again.
+ */
+function createChildren(
   pen: PenNode,
   component: PenNode | undefined,
-  copiedChildren: boolean,
   parentId: string,
   build: Build
 ): void {
@@ -366,24 +377,24 @@ function createCopiedChildren(
     for (const child of pen.children ?? []) createSceneNode(child, parentId, build)
     return
   }
-  const ancestry = build.refCopyAncestry.get(pen.id) ?? NO_ANCESTRY
-  let copies = pen.children ?? []
-  if (!copiedChildren) {
-    if (!component || ancestry.has(component.id)) return
-    const through = new Set([...ancestry, component.id])
-    copies = copiedLayers(component.children ?? [], pen.id, through, build)
+  if (!component || build.copying.has(component.id)) return
+  build.copying.add(component.id)
+  try {
+    for (const child of component.children ?? []) {
+      createSceneNode({ ...child, id: `${pen.id}/${child.id}` }, parentId, build)
+    }
+  } finally {
+    build.copying.delete(component.id)
   }
-  copies = applyCopyOverrides(copies, pen.descendants, pen.id, ancestry, build)
-  for (const child of copies) createSceneNode(child, parentId, build)
 }
 
 /** Builds a layer and its children in the layer's theme, merged over its parent's. */
-export function createSceneNode(layer: PenNode, parentId: string, build: Build): string | null {
-  if (layer.type === 'prompt') return null
-  const { pen, copiedChildren, blocked } = throughRefComponents(layer, build)
-  const component = pen.type === 'ref' && pen.ref ? build.components.get(pen.ref) : undefined
+export function createSceneNode(pen: PenNode, parentId: string, build: Build): string | null {
+  if (pen.type === 'prompt') return null
+  const referenced = pen.type === 'ref' && pen.ref ? build.components.get(pen.ref) : undefined
+  const component = referenced && resolveComponent(referenced, build)
   // A component that is not a frame has no instances; its uses are plain copies.
-  const instanceOf = pen.type === 'ref' && component?.type === 'frame' ? component : undefined
+  const instanceOf = pen.type === 'ref' && component?.type === 'frame' ? referenced : undefined
   const fields = pen.type === 'ref' ? instanceFields(pen, component) : pen
   const iconInstance = fields.type === 'icon' && insideComponent(build.graph, parentId)
   const leaveTheme = fields.theme ? build.ctx.enterTheme(fields.theme) : undefined
@@ -394,8 +405,8 @@ export function createSceneNode(layer: PenNode, parentId: string, build: Build):
     if (instanceOf) {
       node.componentId = instanceOf.id
       build.instances.set(node.id, pen)
-    } else if (!blocked) {
-      createCopiedChildren(pen, component, copiedChildren, node.id, build)
+    } else {
+      createChildren(pen, component, node.id, build)
     }
     return node.id
   } finally {
