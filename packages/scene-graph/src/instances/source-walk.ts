@@ -1,11 +1,13 @@
 import type { SceneGraph } from '../graph'
+import { ownsSlotContent } from '../slots/frames'
 import type { SceneNode } from '../types'
 import { copyLayerId, instanceScope } from './layer-ids'
 
 /**
  * Walks an instance's layers beside the component layers they copy, each copy found by its id.
  * `visit` returns whether to continue into that pair's children. A swapped nested instance's
- * layers copy another component's, so the walk does not reach them.
+ * layers copy another component's, so the walk does not reach them, and neither does it enter a
+ * slot whose content the instance owns: those layers keep their ids but follow nothing.
  */
 export function walkInstanceSources(
   graph: SceneGraph,
@@ -19,7 +21,7 @@ export function walkInstanceSources(
   const walk = (sourceParent: SceneNode): void => {
     for (const source of graph.getChildren(sourceParent.id)) {
       const target = graph.getNode(copyLayerId(scope, source))
-      if (target && visit(source, target)) walk(source)
+      if (target && visit(source, target) && !ownsSlotContent(graph, target)) walk(source)
     }
   }
   walk(component)

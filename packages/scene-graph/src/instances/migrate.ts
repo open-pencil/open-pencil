@@ -7,10 +7,12 @@ import {
   instanceScope,
   isInstanceLayerId,
   parseInstanceLayerId,
+  type InstanceLayerAddress,
   type InstanceScope
 } from './layer-ids'
 import {
   createInstanceOverrideState,
+  getInstanceOverride,
   setInstanceOverride,
   type InstanceOverrideState
 } from './overrides'
@@ -100,6 +102,25 @@ function pairCopies(
   return pairs
 }
 
+/**
+ * The component a copy of a nested instance shows: the one a swap recorded before put in, the one
+ * its owner swapped in at its path when the copy is already named by it, or its layer's.
+ */
+function shownComponent(
+  migration: Migration,
+  target: SceneNode,
+  source: SceneNode,
+  owner: SceneNode | undefined,
+  address: InstanceLayerAddress | null
+): string | null {
+  const swapped =
+    migration.legacy.get(target.id)?.get('componentId') ??
+    (owner && address
+      ? getInstanceOverride(owner.instanceOverrides, address.path, 'componentId')
+      : undefined)
+  return typeof swapped === 'string' ? current(migration, swapped) : source.componentId
+}
+
 function migrateCopies(
   migration: Migration,
   scope: InstanceScope,
@@ -120,8 +141,9 @@ function migrateCopies(
       migrateCopies(migration, scope, source, target)
       continue
     }
-    const swapped = migration.legacy.get(target.id)?.get('componentId')
-    const shown = typeof swapped === 'string' ? current(migration, swapped) : source.componentId
+    const owner = graph.getNode(scope.owner)
+    const address = parseInstanceLayerId(id)
+    const shown = shownComponent(migration, target, source, owner, address)
     // Renaming later indexes the copy under its new id; one already named keeps its entry.
     if (target.componentId !== shown) {
       if (target.componentId) graph.instanceIndex.get(target.componentId)?.delete(target.id)
@@ -130,8 +152,6 @@ function migrateCopies(
       target.componentId = shown
     }
     // A copy of a nested instance records nothing itself; its owner holds what it overrode.
-    const owner = graph.getNode(scope.owner)
-    const address = parseInstanceLayerId(id)
     if (owner && address) {
       for (const [field, value] of target.instanceOverrides.self)
         setInstanceOverride(owner.instanceOverrides, address.path, field, value)
