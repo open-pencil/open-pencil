@@ -303,7 +303,7 @@ function tabsWithTemplate(
   }
   const copyLabel = (copy: SceneNode) =>
     must(graph.flattenTree(copy.id).find(({ node }) => node.type === 'TEXT')?.node)
-  return { graph, off, on, label, copyOf, copyLabel }
+  return { graph, off, on, tabs, label, copyOf, copyLabel }
 }
 
 describe('a nested copy swapped inside an outer instance', () => {
@@ -321,6 +321,24 @@ describe('a nested copy swapped inside an outer instance', () => {
     expect(copyLabel(copy).text).toBe('Password')
     // And back, as Figma keeps it both ways.
     graph.swapInstanceComponent(copy.id, off.id, { keepName: true })
+    expect(copyLabel(copy).text).toBe('Password')
+  })
+
+  test('keeps the label a component two levels up gave it, as a tab in Tabs in a Dialog', () => {
+    const { graph, on, label, tabs, copyLabel } = tabsWithTemplate((g, id) => {
+      g.createNode('TEXT', id, { name: 'Label', text: 'Tab' })
+    })
+    graph.updateNode(label().id, { text: 'Password' })
+    recordInstanceOverride(graph, label().id, ['text'])
+    const pageId = graph.getPages()[0].id
+    const dialog = graph.createNode('COMPONENT', pageId, { name: 'Dialog', y: 400 })
+    must(graph.createInstance(tabs.id, dialog.id))
+    const outer = must(graph.createInstance(dialog.id, pageId, { y: 800 }))
+    const copy = must(graph.getChildren(must(graph.getChildren(outer.id)[0]).id)[0])
+
+    graph.swapInstanceComponent(copy.id, on.id, { keepName: true })
+
+    expect(instanceMainComponent(graph, copy)?.id).toBe(on.id)
     expect(copyLabel(copy).text).toBe('Password')
   })
 

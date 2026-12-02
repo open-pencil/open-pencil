@@ -176,9 +176,31 @@ function recordNestedSwap(graph: SceneGraph, instance: SceneNode, componentId: s
   graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
 }
 
+/** Adds, nearest first, the overrides each instance from `layerId` up to `templateId` holds on it. */
+function collectOwnerOverrides(
+  graph: SceneGraph,
+  fields: Map<string, unknown>,
+  layerId: string,
+  templateId: string
+): void {
+  graph.closest(layerId, (owner) => {
+    if (owner.type === 'INSTANCE') {
+      const own =
+        owner.id === layerId
+          ? owner.instanceOverrides.self
+          : owner.instanceOverrides.descendants.get(layerId)
+      for (const [field, value] of own ?? []) if (!fields.has(field)) fields.set(field, value)
+    }
+    return owner.id === templateId
+  })
+}
+
 /**
  * The fields the template, or an instance inside it, overrides on one of its layers: what the
- * layer shows that its own component does not, such as a label's text or a binding.
+ * layer shows that its own component does not, such as a label's text or a binding. Each copy
+ * level keys its overrides by the layers it copies, so the layer and its template are followed
+ * down to where each was made, as a tab in a Tabs component in a Dialog carries the Tabs
+ * component's label.
  */
 function templateOverrides(
   graph: SceneGraph,
@@ -186,15 +208,12 @@ function templateOverrides(
   layer: SceneNode
 ): Map<string, unknown> {
   const fields = new Map<string, unknown>()
-  for (let owner = graph.getNode(layer.id); owner; owner = graph.getNode(owner.parentId ?? '')) {
-    if (owner.type === 'INSTANCE') {
-      const own =
-        owner.id === layer.id
-          ? owner.instanceOverrides.self
-          : owner.instanceOverrides.descendants.get(layer.id)
-      for (const [field, value] of own ?? []) if (!fields.has(field)) fields.set(field, value)
-    }
-    if (owner.id === template.id) break
+  let level: SceneNode | undefined = template
+  let source: SceneNode | undefined = layer
+  for (let depth = 0; level?.type === 'INSTANCE' && source && depth < graph.nodes.size; depth++) {
+    collectOwnerOverrides(graph, fields, source.id, level.id)
+    level = level.componentId ? graph.getNode(level.componentId) : undefined
+    source = source.componentId ? graph.getNode(source.componentId) : undefined
   }
   return fields
 }
