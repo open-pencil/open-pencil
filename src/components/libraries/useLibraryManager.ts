@@ -50,12 +50,13 @@ export function useLibraryManager(
     scopeLibraryUpdateGroups(editor, updateGroups.value, showAllPages.value)
   )
   /**
-   * Updates of libraries that change none of the document's instances, such as one changing only
-   * the styles and variables it brought in, which no asset row would offer.
+   * Updates of libraries no asset row shown here offers, such as one changing only the styles and
+   * variables it brought in, which are the whole document's, or one whose instances are on other
+   * pages.
    */
   const libraryUpdates = computed(() =>
     service.updates.value.flatMap((update) => {
-      if (updateGroups.value.some((group) => group.libraryId === update.libraryId)) return []
+      if (visibleUpdateGroups.value.some((group) => group.libraryId === update.libraryId)) return []
       const summary = service.summaries.value.find((item) => item.libraryId === update.libraryId)
       return [
         {
