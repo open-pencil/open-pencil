@@ -43,6 +43,7 @@ function newLayer(layer: PenNode, useId: string): PenNode {
   return {
     ...layer,
     id: `${useId}/${layer.id}`,
+    descendants: scopedOverrides(layer.descendants, useId),
     children: layer.children?.map((child) => newLayer(child, useId))
   }
 }

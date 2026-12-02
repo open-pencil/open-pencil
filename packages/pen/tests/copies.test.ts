@@ -117,4 +117,31 @@ describe('parsePenFile — uses of components that are not frames', () => {
       expect(round).toMatchObject({ type: 'ELLIPSE', parentId: `${id}/inner` })
     }
   })
+
+  test('names layers a replacement’s own overrides put in under each use', () => {
+    const graph = parseDocument([
+      tab,
+      group,
+      {
+        id: 'middle',
+        type: 'ref',
+        ref: 'group',
+        reusable: true,
+        descendants: {
+          inner: {
+            id: 'swapped',
+            type: 'ref',
+            ref: 'tab',
+            descendants: { label: { id: 'round', type: 'ellipse', width: 5, height: 5 } }
+          }
+        }
+      },
+      { id: 'one', type: 'ref', ref: 'middle' },
+      { id: 'two', type: 'ref', ref: 'middle', x: 200 }
+    ])
+    for (const id of ['one', 'two']) {
+      const [round] = graph.getChildren(`${id}/swapped`)
+      expect(round).toMatchObject({ type: 'ELLIPSE', parentId: `${id}/swapped` })
+    }
+  })
 })
