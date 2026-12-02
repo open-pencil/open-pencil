@@ -3,7 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import {
   KEYFRAME_GAP,
   keyField,
+  keyframeIndexAt,
   keyframeTimeBefore,
+  keyableTrackValue,
+  keyableValueAt,
   movePreset,
   removeKeyframe,
   retimeKeyframe,
@@ -105,5 +108,51 @@ describe('presets on the timeline', () => {
     const squeezed = trimPreset(rotation, 1.2, 1.2, 0.05)
     expect(squeezed.offset).toBeCloseTo(1.15)
     expect(squeezed.settings.duration).toBeCloseTo(0.05)
+  })
+})
+
+describe('a keyframe without room to move', () => {
+  test('stays where it is when its neighbours are closer than the gap', () => {
+    const t = track([0, 0], [0.0005, 1])
+    expect(times(retimeKeyframe(t, 0, 0))).toEqual([0, 0.0005])
+  })
+})
+
+describe('keyframeIndexAt', () => {
+  test('picks the nearest keyframe within half a frame, an exact one first', () => {
+    const t = track([0, 0], [1.999, 1], [2, 2])
+    expect(keyframeIndexAt(t.keyframes, 2)).toBe(2)
+    expect(keyframeIndexAt(t.keyframes, 1.5)).toBe(-1)
+  })
+})
+
+describe('presets within the timeline', () => {
+  const rotation = { kind: 'rotation' as const, settings: { duration: 0.8 }, offset: 0.4 }
+
+  test('move no later than ends with the timeline', () => {
+    expect(movePreset(rotation, 1.8, 2).offset).toBeCloseTo(1.2)
+  })
+
+  test('trim to the end of the timeline at most', () => {
+    const trimmed = trimPreset(rotation, 0.4, 3, 0.05, 2)
+    expect(trimmed.offset).toBe(0.4)
+    expect(trimmed.settings.duration).toBeCloseTo(1.6)
+  })
+})
+
+describe('a key under a preset', () => {
+  test('stores what keeps the layer showing the value keyed, the preset applied after it', () => {
+    const node = createDefaultNode(() => 'layer', 'RECTANGLE', {
+      motionPresets: [{ kind: 'opacity', settings: { duration: 1 }, offset: 0 }]
+    })
+    const time = 0.5
+    const { address, operation, value } = keyableTrackValue(node, 'opacity', 0.5, time)
+    const keyed = {
+      ...node,
+      keyframeTracks: {
+        [address]: { operation, keyframes: [{ time, value, easing: easingPreset('LINEAR') }] }
+      }
+    }
+    expect(keyableValueAt(keyed, 'opacity', time)).toBeCloseTo(0.5)
   })
 })

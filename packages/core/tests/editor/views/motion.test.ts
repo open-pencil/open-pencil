@@ -191,3 +191,30 @@ describe('a resize held on the timeline', () => {
     expect(editor.holdLayerMotion(group.id)).toBe(false)
   })
 })
+
+describe('a held layer while the timeline plays', () => {
+  test('stays held as the playhead moves on, so its edit is still keyed', async () => {
+    const { editor, frameId, cardId } = withCard()
+    const setClock = clockAt(0)
+    editor.setMotionPlayhead(frameId, 0.2)
+    editor.holdLayerMotion(cardId)
+    editor.playMotion(frameId)
+    setClock(0.5)
+    await nextFrame()
+    expect(Object.keys(editor.state.motionPlayhead?.held ?? {})).toEqual([cardId])
+    editor.pauseMotion()
+  })
+})
+
+describe('disposing the editor', () => {
+  test('stops a playing timeline, which would go on asking to draw', async () => {
+    const { editor, frameId } = setup()
+    const setClock = clockAt(0)
+    editor.playMotion(frameId)
+    editor.dispose()
+    expect(editor.state.motionPlayhead).toBeNull()
+    setClock(1)
+    await nextFrame()
+    expect(editor.state.motionPlayhead).toBeNull()
+  })
+})

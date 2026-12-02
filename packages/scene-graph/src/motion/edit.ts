@@ -2,7 +2,7 @@ import { clamp } from 'es-toolkit'
 
 import type { Easing, SceneNode } from '../types'
 import { layerTracks } from './presets'
-import type { MotionPreset } from './presets/settings'
+import { numberOf, type MotionPreset } from './presets/settings'
 import { defaultKeyframeEasing } from './timeline'
 import type { Keyframe, KeyframeOperation, KeyframeTrack, KeyframeValue } from './types'
 
@@ -26,6 +26,8 @@ export function retimeKeyframe(track: KeyframeTrack, index: number, time: number
   const next = keyframes.at(index + 1)
   const min = previous ? previous.time + KEYFRAME_GAP : 0
   const max = next ? next.time - KEYFRAME_GAP : Infinity
+  // Neighbours closer than the gap leave it no room to move: it stays where it is.
+  if (max < min) return track
   const at = clamp(time, min, max)
   return {
     ...track,
@@ -33,9 +35,24 @@ export function retimeKeyframe(track: KeyframeTrack, index: number, time: number
   }
 }
 
-/** The keyframe at the playhead, give or take half a frame, or -1. */
-export function keyframeIndexAt(keyframes: readonly Keyframe[], time: number): number {
-  return keyframes.findIndex((keyframe) => Math.abs(keyframe.time - time) <= AT_PLAYHEAD)
+/**
+ * The keyframe at the playhead, give or take half a frame, or -1: the nearest, so a keyframe
+ * exactly there wins over one dragged to within half a frame of it.
+ */
+export function keyframeIndexAt(
+  keyframes: readonly Keyframe[],
+  time: number,
+  tolerance = AT_PLAYHEAD
+): number {
+  let nearest = -1
+  let distance = tolerance
+  for (const [index, keyframe] of keyframes.entries()) {
+    const off = Math.abs(keyframe.time - time)
+    if (off > distance || (nearest !== -1 && off === distance)) continue
+    nearest = index
+    distance = off
+  }
+  return nearest
 }
 
 /** A track without keyframe `index`, or null once it has none left. */
@@ -86,7 +103,7 @@ export function keyField(options: {
       time - begin > tolerance ? [added(begin, from), added(time, value)] : [added(time, value)]
     return { operation, keyframes }
   }
-  const at = track.keyframes.findIndex((keyframe) => Math.abs(keyframe.time - time) <= tolerance)
+  const at = keyframeIndexAt(track.keyframes, time, tolerance)
   if (at !== -1)
     return {
       ...track,
@@ -100,23 +117,32 @@ export function keyField(options: {
   }
 }
 
-/** A preset moved to start at `offset`, never before the timeline's start. */
-export function movePreset(preset: MotionPreset, offset: number): MotionPreset {
-  return { ...preset, offset: Math.max(0, offset) }
+/**
+ * A preset moved to start at `offset`, within the timeline: never before its start, and never so
+ * late that it plays past `limit`, its end, where playback stops.
+ */
+export function movePreset(preset: MotionPreset, offset: number, limit = Infinity): MotionPreset {
+  const length = numberOf(preset, 'duration')
+  return { ...preset, offset: clamp(offset, 0, Math.max(0, limit - length)) }
 }
 
-/** A preset trimmed to play from `start` to `end`, at least `minimum` long. */
+/**
+ * A preset trimmed to play from `start` to `end`, at least `minimum` long and within the
+ * timeline: from its start to `limit`, its end, where playback stops.
+ */
 export function trimPreset(
   preset: MotionPreset,
   start: number,
   end: number,
-  minimum: number
+  minimum: number,
+  limit = Infinity
 ): MotionPreset {
+  const last = Math.min(end, limit)
   // Never before the timeline's start, even when the end leaves less than the least length.
-  const offset = clamp(start, 0, Math.max(0, end - minimum))
+  const offset = clamp(start, 0, Math.max(0, last - minimum))
   return {
     ...preset,
     offset,
-    settings: { ...preset.settings, duration: Math.max(minimum, end - offset) }
+    settings: { ...preset.settings, duration: Math.max(minimum, last - offset) }
   }
 }

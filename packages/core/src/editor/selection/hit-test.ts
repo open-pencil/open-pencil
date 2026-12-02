@@ -1,71 +1,12 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import Matrix from '@open-pencil/scene-graph/matrix'
-import type { Vector } from '@open-pencil/scene-graph/primitives'
+import type { SceneNode } from '@open-pencil/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { LAYER_HIT_PAD } from '#core/constants'
 import type { EditorContext } from '#core/editor/types'
 import { canvasRootId, resolveEditorProfile, stagedSlide } from '#core/editor/views'
-import { motionAtPlayhead, type MotionView } from '#core/geometry/motion'
-import { createSceneGeometry } from '#core/geometry/scene'
+import { motionAtPlayhead } from '#core/geometry/motion'
 
-/** The layers a timeline moves under `frameId`, topmost first, as a click meets them. */
-function drawingOrder(graph: SceneGraph, frameId: string, view: MotionView): string[] {
-  const order: string[] = []
-  const visit = (id: string) => {
-    const node = graph.getNode(id)
-    if (!node) return
-    for (const child of node.childIds.toReversed()) visit(child)
-    if (view.has(id)) order.push(id)
-  }
-  visit(frameId)
-  return order
-}
-
-function insideBox(node: SceneNode, point: Vector, pad: number): boolean {
-  return (
-    point.x >= -pad &&
-    point.y >= -pad &&
-    point.x <= node.width + pad &&
-    point.y <= node.height + pad
-  )
-}
-
-const isWithin = (graph: SceneGraph, id: string, ancestorId: string) => {
-  for (
-    let node = graph.getNode(id);
-    node;
-    node = node.parentId ? graph.getNode(node.parentId) : undefined
-  )
-    if (node.id === ancestorId) return true
-  return false
-}
-
-/** Whether one layer holds the other, or they are the same. */
-const relatedLayers = (graph: SceneGraph, a: string, b: string) =>
-  isWithin(graph, a, b) || isWithin(graph, b, a)
-
-/** Whether a layer, or one holding it, is moved by the timeline from where it rests. */
-function movedAway(graph: SceneGraph, id: string, view: MotionView): boolean {
-  for (
-    let node = graph.getNode(id);
-    node;
-    node = node.parentId ? graph.getNode(node.parentId) : undefined
-  ) {
-    const transform = view.get(node.id)?.transform
-    if (
-      transform &&
-      (transform.x !== 0 ||
-        transform.y !== 0 ||
-        transform.rotation !== 0 ||
-        transform.scaleX !== 1 ||
-        transform.scaleY !== 1)
-    )
-      return true
-  }
-  return false
-}
+import { drawnHitAt } from './drawn-hit'
 
 export function createSelectionHitTestActions(
   ctx: EditorContext,
@@ -86,21 +27,14 @@ export function createSelectionHitTestActions(
     const playhead = ctx.state.motionPlayhead
     if (!playhead) return restingHitAt(cx, cy, deep, locked)
     const view = motionAtPlayhead(ctx.graph, { ...playhead, sceneVersion: ctx.state.sceneVersion })
-    const pad = LAYER_HIT_PAD / ctx.state.zoom
-    const drawn = createSceneGeometry(ctx.graph, null, view)
-    // A layer the timeline moves is hit where it is drawn: the click is taken back to where the
-    // layer rests, and the usual hit test decides what it selects there.
-    for (const id of drawingOrder(ctx.graph, playhead.frameId, view)) {
-      const node = ctx.graph.getNode(id)
-      const local = node && drawn.toLocal(node, { x: cx, y: cy })
-      if (!node || !local || !insideBox(drawn.node(node), local, pad)) continue
-      const resting = Matrix.mapPoint(getWorldMatrix(node, ctx.graph), local)
-      const hit = restingHitAt(resting.x, resting.y, deep, locked)
-      if (hit && relatedLayers(ctx.graph, hit.id, id)) return hit
-    }
-    // Elsewhere, what rests under the click, unless the timeline has moved it away from there.
-    const hit = restingHitAt(cx, cy, deep, locked)
-    return hit && movedAway(ctx.graph, hit.id, view) ? null : hit
+    return drawnHitAt(
+      ctx.graph,
+      playhead.frameId,
+      view,
+      { x: cx, y: cy },
+      LAYER_HIT_PAD / ctx.state.zoom,
+      (point) => restingHitAt(point.x, point.y, deep, locked)
+    )
   }
 
   function restingHitAt(cx: number, cy: number, deep: boolean, locked: boolean): SceneNode | null {

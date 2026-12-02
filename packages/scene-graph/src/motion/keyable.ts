@@ -1,7 +1,8 @@
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
-import { layerMotionAt } from './evaluate'
-import type { KeyframeOperation, KeyframeValue } from './types'
+import { layerMotionAt, trackValueAt } from './evaluate'
+import { presetTracks } from './presets'
+import type { KeyframeOperation, KeyframeTrack, KeyframeValue } from './types'
 
 /**
  * The fields Motion shows a layer with at the playhead and keys when they change, as Figma's
@@ -107,13 +108,34 @@ export function keyableValueAt(
   return spec.shown(node, track)
 }
 
-/** What keying a field to `shown` stores: the track, how it applies, and the field at rest. */
-export function keyableTrackValue(node: SceneNode, field: KeyableField, shown: number) {
+/**
+ * A track value for `address` with the layer's presets taken off as they stand at `time`: what
+ * the layer's own track must hold so that, with its presets applied after it, the field shows
+ * `value`. A preset that sets the field outright leaves nothing to take off.
+ */
+function beforePresets(node: SceneNode, address: string, value: number, time: number): number {
+  let own = value
+  for (const preset of node.motionPresets.toReversed()) {
+    const track = presetTracks(preset)[address] as KeyframeTrack | undefined
+    const at = track ? float(trackValueAt(track, time) ?? undefined) : null
+    if (!track || at === null) continue
+    if (track.operation === 'OFFSET') own -= at
+    else if (track.operation === 'SCALE' && at !== 0) own /= at
+  }
+  return own
+}
+
+/**
+ * What keying a field to `shown` at `time` stores: the track, how it applies, and the field at
+ * rest. A preset playing then keeps applying to what is stored, so the layer shows `shown`.
+ */
+export function keyableTrackValue(node: SceneNode, field: KeyableField, shown: number, time = 0) {
   const spec = SPECS[field]
+  const stored = beforePresets(node, spec.address, spec.stored(node, shown), time)
   return {
     address: spec.address,
     operation: spec.operation,
-    value: { type: 'FLOAT' as const, value: spec.stored(node, shown) },
+    value: { type: 'FLOAT' as const, value: stored },
     rest: { type: 'FLOAT' as const, value: spec.rest(node) }
   }
 }

@@ -165,7 +165,6 @@ export function createEditor(options?: EditorOptions) {
     }
   }
 
-  // Build the shared context
   const movePolicy = createMovePolicy(undo)
   const ctx: EditorContext = {
     get graph() {
@@ -372,9 +371,10 @@ export function createEditor(options?: EditorOptions) {
     stopUnblockEvents()
     meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
-    // A presentation's frames and timer, and a build preview's frames, would go on asking to draw.
+    // A presentation's, a build preview's, and a playing timeline's frames would go on drawing.
     presenting.stopPresenting()
     presenting.stopBuildPreview()
+    canvasViews.clearMotionPlayhead()
   }
 
   /** Releases what a document opened from a `.fig` holds: the editor's own, or one it replaced. */

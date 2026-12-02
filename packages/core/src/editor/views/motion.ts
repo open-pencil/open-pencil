@@ -17,7 +17,7 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 
 import { nextFrame } from '#core/editor/next-frame'
-import type { EditorContext } from '#core/editor/types'
+import type { EditorContext, MotionPlayhead } from '#core/editor/types'
 import { motionAtPlayhead, type HeldMotion, type MotionView } from '#core/geometry/motion'
 
 /** What a resize or a turn changes on a layer without children, put back once it is keyed. */
@@ -48,6 +48,12 @@ export function createMotionActions(
 ) {
   let cancel: (() => void) | null = null
 
+  /** The layers held on `frameId`'s timeline, which a moving playhead keeps holding. */
+  function heldOn(frameId: string): Pick<MotionPlayhead, 'held'> {
+    const playhead = ctx.state.motionPlayhead
+    return playhead?.frameId === frameId && playhead.held ? { held: playhead.held } : {}
+  }
+
   function stopFrames(): void {
     cancel?.()
     cancel = null
@@ -59,6 +65,7 @@ export function createMotionActions(
     const frame = ctx.graph.getNode(frameId)
     const duration = frame ? motionTimeline(frame).duration : 0
     ctx.state.motionPlayhead = {
+      ...heldOn(frameId),
       frameId,
       time: clamp(time, 0, duration),
       playing: false
@@ -80,7 +87,8 @@ export function createMotionActions(
       const time = timeline.loop
         ? elapsed % timeline.duration
         : Math.min(elapsed, timeline.duration)
-      ctx.state.motionPlayhead = { frameId, time, playing: !ended }
+      // A layer held for a resize or turn begun while the timeline plays stays held.
+      ctx.state.motionPlayhead = { ...heldOn(frameId), frameId, time, playing: !ended }
       ctx.requestRepaint()
       cancel = ended ? null : nextFrame(frameStep)
     }
@@ -119,8 +127,9 @@ export function createMotionActions(
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
     const time = keyTime()
-    const { address, operation, value } = keyableTrackValue(node, field, shown)
-    const before = keyableTrackValue(node, field, keyableValueAt(node, field, time, ctx.graph))
+    const { address, operation, value } = keyableTrackValue(node, field, shown, time)
+    const shownNow = keyableValueAt(node, field, time, ctx.graph)
+    const before = keyableTrackValue(node, field, shownNow, time)
     const track = keyField({
       track: node.keyframeTracks[address],
       operation,
@@ -164,12 +173,9 @@ export function createMotionActions(
   /** Whether `nodeId` sits inside the frame whose timeline the playhead is on. */
   function onTimeline(nodeId: string): boolean {
     const frameId = ctx.state.motionPlayhead?.frameId
-    if (!frameId) return false
-    for (let node = ctx.graph.getNode(nodeId); node?.parentId;) {
-      if (node.parentId === frameId) return true
-      node = ctx.graph.getNode(node.parentId)
-    }
-    return false
+    const parentId = ctx.graph.getNode(nodeId)?.parentId
+    // From the parent up, so the frame is not on its own timeline; bounded against bad data.
+    return Boolean(frameId && parentId && ctx.graph.isDescendant(parentId, frameId))
   }
 
   /**
