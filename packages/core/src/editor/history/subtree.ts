@@ -30,6 +30,13 @@ export function restoreSubtree(
   parentId: string,
   index: Map<string, SceneNode>
 ): void {
+  // A main component the delete kept for its instances comes back from the internal page, with
+  // the layers in it.
+  if (graph.getNode(snapshot.id)) {
+    graph.reparentNode(snapshot.id, parentId)
+    graph.updateNode(snapshot.id, { deletedFrom: snapshot.deletedFrom })
+    return
+  }
   const { parentId: _parentId, childIds, ...rest } = snapshot
   graph.createNode(snapshot.type, parentId, { ...rest, id: snapshot.id })
   for (const childId of childIds) {

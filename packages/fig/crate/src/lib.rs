@@ -38,6 +38,11 @@ pub use index::Index;
 pub use kiwi::Schema;
 pub use properties::Properties;
 
+/// The README's examples, compiled as doc tests.
+#[doc = include_str!("../README.md")]
+#[cfg(doctest)]
+pub struct ReadmeDoctests;
+
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +106,12 @@ pub struct Document {
 impl Document {
     /// Opens a `.fig` file, zipped or bare.
     pub fn open(file: &[u8]) -> Result<Self> {
-        let canvas = container::read_canvas(file)?;
+        Self::from_canvas(container::read_canvas(file)?)
+    }
+
+    /// Opens a canvas already read from its file, for a host that keeps the schema and message
+    /// it decompressed.
+    pub fn from_canvas(canvas: Canvas) -> Result<Self> {
         let schema = Schema::parse(&canvas.schema).map_err(|_| Error::Schema("a valid schema"))?;
         let index = Index::build(&schema, &canvas.message)?;
         Ok(Self {

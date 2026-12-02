@@ -6,10 +6,19 @@ import { Scanner } from '@tailwindcss/oxide'
 
 import { exportFigFile } from '@open-pencil/core/io/formats/fig'
 import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
+import { ensureLibraryAssetKeys } from '@open-pencil/core/library'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { setDocumentThumbnail } from '@open-pencil/scene-graph/thumbnail'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
 
-import { MODE_PREFIX, PAGE_PREFIX, type KitAbout, type KitDefinition, type KitSources } from './kit'
+import {
+  MODE_PREFIX,
+  PAGE_PREFIX,
+  THUMBNAIL_PREFIX,
+  type KitAbout,
+  type KitDefinition,
+  type KitSources
+} from './kit'
 import type { RenderReply, RenderRequest } from './react/worker'
 import { kitTheme } from './theme'
 
@@ -85,7 +94,13 @@ export async function compileKitStylesheet(
 export async function buildKitGraph(kit: KitDefinition): Promise<SceneGraph> {
   const sources = await kit.sources()
   const theme = kitTheme(await Bun.file(sources.stylesheet).text())
-  const about: KitAbout = { installer: sources.installer, docs: sources.docs, theme }
+  const about: KitAbout = {
+    installer: sources.installer,
+    docs: sources.docs,
+    license: kit.license,
+    credits: kit.credits,
+    theme
+  }
   const html = await renderKitPage(kit, sources, about)
   const cssText = await compileKitStylesheet(kit, sources, html)
   const { graph } = await readHTMLDocument(html, {
@@ -97,6 +112,9 @@ export async function buildKitGraph(kit: KitDefinition): Promise<SceneGraph> {
   })
   showModes(graph, kit.name)
   splitPages(graph)
+  // Keys from the components' names, so a library published from the kit keeps each one's
+  // identity from one build to the next, as instances of it update by them.
+  ensureLibraryAssetKeys(graph)
   return graph
 }
 
@@ -138,8 +156,9 @@ function drawsNothing(graph: SceneGraph, node: SceneNode): boolean {
 
 /**
  * Moves each layer the page marked as a page of its own onto a page of that name, in the order
- * the page drew them, and removes the page they were imported on once what is left of it draws
- * nothing, as the frames that held them; a page with anything else on it stays.
+ * the page drew them, and the layer it marked as the thumbnail beside what its page holds, chosen
+ * as the document's thumbnail. Removes the page they were imported on once what is left of it
+ * draws nothing, as the frames that held them; a page with anything else on it stays.
  */
 function splitPages(graph: SceneGraph): void {
   const [imported] = graph.getPages()
@@ -152,9 +171,28 @@ function splitPages(graph: SceneGraph): void {
     graph.reparentNode(node.id, page.id)
     graph.updateNode(node.id, { x: 0, y: 0, name: page.name })
   }
+  const thumbnail = graph
+    .flattenTree(imported.id)
+    .find(({ node }) => node.name.startsWith(THUMBNAIL_PREFIX))?.node
+  if (thumbnail) placeThumbnail(graph, thumbnail)
   const left = graph.getChildren(imported.id)
   if (marked.length > 0 && left.every((node) => drawsNothing(graph, node)))
     graph.deleteNode(imported.id)
+}
+
+/** The room between the thumbnail and what its page holds. */
+const THUMBNAIL_GAP = 160
+
+/** Moves the thumbnail to the right of what its page holds and makes it the document's thumbnail. */
+function placeThumbnail(graph: SceneGraph, node: SceneNode): void {
+  const name = node.name.slice(THUMBNAIL_PREFIX.length)
+  const page = graph.getPages().find((each) => each.name === name)
+  if (!page) throw new Error(`The kit has no page ${name} for its thumbnail`)
+  let right = 0
+  for (const child of graph.getChildren(page.id)) right = Math.max(right, child.x + child.width)
+  graph.reparentNode(node.id, page.id)
+  graph.updateNode(node.id, { x: right + THUMBNAIL_GAP, y: 0, name: 'Thumbnail' })
+  setDocumentThumbnail(graph, node.id)
 }
 
 /** The kit as a `.fig` file, as the gallery publishes it. */

@@ -4,8 +4,10 @@ import { buildKitGraph } from '#kits/build'
 import { roundTrip } from '#kits/round-trip/index'
 import { SHADCN_KIT } from '#kits/shadcn/kit'
 
+import { duplicateLibraryAssetKeys, publishableLibraryRoots } from '@open-pencil/core/library'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { missingBindings, readBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { documentThumbnail } from '@open-pencil/scene-graph/thumbnail'
 
 let graph: SceneGraph
 
@@ -25,6 +27,15 @@ function set(name: string): SceneNode {
 }
 
 describe('the shadcn/ui kit', () => {
+  test('makes a 2:1 frame of its own components the thumbnail, beside the cover', () => {
+    const thumbnail = documentThumbnail(graph)
+    if (!thumbnail) throw new Error('No thumbnail')
+    expect(graph.getNode(graph.pageOf(thumbnail.id) ?? '')?.name).toBe('Cover')
+    expect(thumbnail.width / thumbnail.height).toBe(2)
+    const instances = graph.flattenTree(thumbnail.id).filter(({ node }) => node.type === 'INSTANCE')
+    expect(instances.length).toBeGreaterThan(0)
+  })
+
   test('draws each component as a set of its variants', () => {
     expect(graph.getChildren(set('Button').id)).toHaveLength(72)
     expect(set('Switch').componentPropertyDefinitions.map(({ name }) => name)).toEqual([
@@ -35,6 +46,7 @@ describe('the shadcn/ui kit', () => {
   })
 
   test.each([
+    ['Button', 'button'],
     ['Switch', 'switch'],
     ['Checkbox', 'checkbox'],
     ['Toggle', 'toggle'],
@@ -115,6 +127,17 @@ describe('the shadcn/ui kit', () => {
     for (const name of ['Button', 'Input']) expect(used).toContain(name)
   })
 
+  test.each(['Slider', 'Progress'])("makes %s's examples instances that run in preview", (name) => {
+    const page = graph.getPages().find((each) => each.name === name)
+    if (!page) throw new Error(`No ${name} page`)
+    const owner = set(name)
+    const examples = graph
+      .flattenTree(page.id)
+      .filter(({ node }) => node.type === 'INSTANCE')
+      .filter(({ node }) => graph.getNode(node.componentId ?? '')?.parentId === owner.id)
+    expect(examples.length).toBeGreaterThan(0)
+  })
+
   // What each component generated from the kit draws, compared with the kit's own, and what
   // its code writes out by hand. A fix to the export or the kit shows here as numbers falling.
   test(
@@ -125,8 +148,16 @@ describe('the shadcn/ui kit', () => {
     INSTALL_TIMEOUT
   )
 
-  test('leaves components without a Radix root as they are', () => {
-    expect(readBehaviour(set('Button'))).toBeNull()
+  test('gives each component it publishes a key of its name, one apiece', () => {
+    // Keys from names, not file IDs, keep each component's identity from one build to the next.
+    const roots = publishableLibraryRoots(graph)
+    expect(roots.map((node) => node.componentKey)).not.toContain(null)
+    expect(set('Button').componentKey).toBe('button')
+    expect([...duplicateLibraryAssetKeys(graph)]).toEqual([])
+  })
+
+  test('leaves components that are no control as they are', () => {
+    expect(readBehaviour(set('Badge'))).toBeNull()
   })
 
   test('puts each component on a page of its own, after a cover', () => {

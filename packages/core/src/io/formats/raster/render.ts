@@ -1,12 +1,21 @@
-import { pick } from 'es-toolkit'
+import { pick, uniq } from 'es-toolkit'
 
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, ColorProfile } from '@open-pencil/scene-graph'
 import { toExtendedSRGB } from '@open-pencil/scene-graph/color'
-import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import {
+  getAxisAlignedWorldBounds,
+  getNodeLocalMatrix,
+  getWorldMatrix
+} from '@open-pencil/scene-graph/coordinate'
 import { CORNER_FIELDS } from '@open-pencil/scene-graph/fields'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import {
+  animatedLayersAt,
+  type AnimatedLayer,
+  type MotionTransform
+} from '@open-pencil/scene-graph/motion'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import {
   createPatternSourceLookup,
@@ -16,6 +25,7 @@ import {
 import type { SkiaRenderer } from '#core/canvas'
 import { absoluteRenderBounds } from '#core/geometry/render-bounds'
 import { extractExportGraph, findPageId } from '#core/io/subgraph'
+import { layoutContext, withMotionLayout } from '#core/layout/motion'
 
 import { renderToBytes, renderToPixels, type RasterPixels, type RasterTarget } from './surface'
 
@@ -27,6 +37,8 @@ interface NodeRasterOptions {
   colorSpace?: ColorProfile
   /** Crop to the layers' boxes rather than to everything they draw, as Figma can for text. */
   useAbsoluteBounds?: boolean
+  /** Seconds into the layers' timelines: they are drawn as their keyframes have them then. */
+  time?: number
 }
 
 interface RenderOptions extends NodeRasterOptions {
@@ -297,7 +309,8 @@ function nodesRasterTarget(
     throw new Error('Raster export selection must stay on a single page')
   }
 
-  const bounds = exportBounds(graph, nodeIds, options.useAbsoluteBounds)
+  const measured = options.time === undefined ? graph : sampledAt(graph, nodeIds, options.time)
+  const bounds = exportBounds(measured, nodeIds, options.useAbsoluteBounds)
   if (!bounds) return null
 
   const contentW = bounds.maxX - bounds.minX
@@ -307,8 +320,9 @@ function nodesRasterTarget(
   const { width: pixelW, height: pixelH } = rasterSize(bounds, options.scale)
   if (pixelW <= 0 || pixelH <= 0) return null
 
-  // Figma exports a layer by itself, without the page behind it, even when it blends.
-  const extracted = extractExportGraph(graph, { scope: 'selection', nodeIds })
+  // Figma exports a layer by itself, without the page behind it, even when it blends. The graph
+  // is drawn and dropped, so it shares the layers it keeps as they are.
+  const extracted = extractExportGraph(graph, { scope: 'selection', nodeIds }, { shareNodes: true })
   if (!extracted.pageId) return null
   prepareSelectionRenderGraph(graph, extracted.graph, extracted.pageId, nodeIds)
 
@@ -322,9 +336,116 @@ function nodesRasterTarget(
       canvas.scale(options.scale, options.scale)
       canvas.translate(-bounds.minX, -bounds.minY)
     },
-    colorSpace: options.colorSpace
+    colorSpace: options.colorSpace,
+    ...(options.time !== undefined && {
+      overlays: {
+        motion: inExportAxes(
+          graph,
+          extracted.graph,
+          nodeIds,
+          motionOf(graph, nodeIds, options.time)
+        )
+      }
+    })
   }
 }
+
+/**
+ * A copy of the selection with its layers' fields as their timelines have them `time` seconds
+ * in, moved and scaled about their centres as their motion transforms do, for measuring what an
+ * export of that moment covers: a layer fading in from no opacity, or moving out of its box.
+ * A motion turn is left out of the measure.
+ */
+function sampledAt(graph: SceneGraph, nodeIds: string[], time: number): SceneGraph {
+  const { graph: copy } = extractExportGraph(graph, { scope: 'selection', nodeIds })
+  for (const [id, layer] of inExportAxes(graph, copy, nodeIds, motionOf(graph, nodeIds, time))) {
+    const node = copy.getNode(id)
+    // The copy keeps the layers above the selection where they are: each selected layer's own
+    // entry already carries how they move it.
+    const selected = nodeIds.some((root) => root === id || graph.isDescendant(id, root))
+    if (!node || !selected) continue
+    const { x, y, scaleX, scaleY } = layer.transform
+    const width = (layer.fields.width ?? node.width) * Math.abs(scaleX)
+    const height = (layer.fields.height ?? node.height) * Math.abs(scaleY)
+    copy.updateNode(id, {
+      ...layer.fields,
+      x: (layer.fields.x ?? node.x) + x - (width - (layer.fields.width ?? node.width)) / 2,
+      y: (layer.fields.y ?? node.y) + y - (height - (layer.fields.height ?? node.height)) / 2,
+      width,
+      height
+    })
+  }
+  return copy
+}
+
+/**
+ * The layers under `nodeIds` that animate, as the document draws them `time` seconds in: laid out
+ * among all their siblings, before the export leaves any out. A selected layer inside another
+ * takes its motion from that one's, which lays it out with its ancestors, and selected layers
+ * that share an auto layout are laid out together, with the layers around them that animate.
+ */
+function motionOf(graph: SceneGraph, nodeIds: readonly string[], time: number) {
+  const roots = nodeIds.filter(
+    (id) => !nodeIds.some((other) => other !== id && graph.isDescendant(id, other))
+  )
+  // Layers around a root that animate, such as a sibling sharing its row, lay it out too.
+  const contexts = uniq(roots.map((id) => layoutContext(graph, id)))
+  const layers = new Map(contexts.flatMap((id) => [...animatedLayersAt(graph, id, time)]))
+  return withMotionLayout(graph, roots, layers)
+}
+
+/**
+ * The motion of selected layers the export places under another parent, moving along their own
+ * parents' axes as they do in the document: a layer under a turned frame moves the way it turns.
+ * The export folds that turn into the layer, which turns about its own centre, so a layer whose
+ * timeline resizes it is also moved for its corner to stay where its parent's axes keep it.
+ */
+function inExportAxes(
+  source: SceneGraph,
+  render: SceneGraph,
+  nodeIds: readonly string[],
+  layers: Map<string, AnimatedLayer>
+): Map<string, AnimatedLayer> {
+  for (const id of nodeIds) {
+    // A layer that does not animate still follows a parent that layout moves.
+    const layer = layers.get(id) ?? { fields: {}, transform: STILL }
+    const node = source.getNode(id)
+    const placed = render.getNode(id)
+    const from = source.getNode(node?.parentId ?? '')
+    const to = render.getNode(placed?.parentId ?? '')
+    if (!node || !placed || !from || !to) continue
+    // The parent as drawn at the moment, moved by any auto layout around it.
+    const asDrawn = {
+      getNode: (nodeId: string) => {
+        const found = source.getNode(nodeId)
+        const fields = layers.get(nodeId)?.fields
+        return found && fields ? { ...found, ...fields } : found
+      }
+    }
+    const axes = relativeTo(
+      getWorldMatrix(to, render),
+      getWorldMatrix(asDrawn.getNode(from.id) ?? from, asDrawn)
+    )
+    const origin = Matrix.mapPoint(axes, { x: 0, y: 0 })
+    const moved = Matrix.mapPoint(axes, layer.transform)
+    const corner = Matrix.mapPoint(
+      Matrix.multiply(axes, getNodeLocalMatrix({ ...node, ...layer.fields })),
+      { x: 0, y: 0 }
+    )
+    const drawn = Matrix.mapPoint(getNodeLocalMatrix({ ...placed, ...layer.fields }), {
+      x: 0,
+      y: 0
+    })
+    const x = moved.x - origin.x + corner.x - drawn.x
+    const y = moved.y - origin.y + corner.y - drawn.y
+    if (!layers.has(id) && Math.abs(x) < 1e-9 && Math.abs(y) < 1e-9) continue
+    layers.set(id, { ...layer, transform: { ...layer.transform, x, y } })
+  }
+  return layers
+}
+
+/** No move, turn or scale. */
+const STILL: MotionTransform = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }
 
 /** Draws a page region with `renderer`; `region.ts` gives it a renderer of its own. */
 export function drawRegionToImage(

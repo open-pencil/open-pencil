@@ -6,6 +6,7 @@ export type {
   CloudDatabase,
   Document,
   DocumentRevision,
+  DocumentUpdate,
   MFAAssuranceMethod,
   NewDocument,
   NewDocumentRevision,

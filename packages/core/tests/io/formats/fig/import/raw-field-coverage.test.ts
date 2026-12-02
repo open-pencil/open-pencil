@@ -107,6 +107,7 @@ const RAW_FIELD_COVERAGE = {
     'maxSize',
     'minSize',
     'pageType',
+    'animationPresets',
     'objectAnimations',
     'parameterConsumptionMap',
     'prototypeInteractions',

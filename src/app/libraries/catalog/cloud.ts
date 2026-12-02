@@ -9,7 +9,8 @@ import {
 import {
   DOCUMENT_VERSION_DESCRIPTION_MAX_LENGTH,
   DOCUMENT_VERSION_NAME_MAX_LENGTH,
-  type CloudLibrary
+  type CloudLibrary,
+  type CloudLibraryDownload
 } from '@open-pencil/cloud/contract'
 import {
   assertPublishesOnLatest,
@@ -58,7 +59,8 @@ export class CloudLibraryTakenError extends Error {
   }
 }
 
-function summaryOf(library: CloudLibrary): LibrarySummary {
+/** A Cloud server's record of a library, as catalogs list it. */
+export function cloudLibrarySummary(library: CloudLibrary): LibrarySummary {
   return {
     libraryId: library.libraryId,
     name: library.name,
@@ -66,6 +68,27 @@ function summaryOf(library: CloudLibrary): LibrarySummary {
     publishedAt: library.publishedAt,
     assetCount: library.assetCount
   }
+}
+
+/**
+ * The revision of `libraryId` a Cloud server's download names, read and checked against its
+ * checksum and the library asked for.
+ */
+export async function readCloudLibraryRevision(
+  libraryId: string,
+  download: CloudLibraryDownload,
+  objectFetch: CloudObjectFetch
+): Promise<ComponentLibraryRevision> {
+  let bytes: Uint8Array
+  try {
+    bytes = await downloadCloudLibrary(download, objectFetch)
+  } catch (error) {
+    // A corrupt file is reported as such, never replaced by an older cached revision.
+    if (error instanceof CloudObjectIntegrityError)
+      throw new LibraryRevisionIntegrityError(error.message, { cause: error })
+    throw error
+  }
+  return decodeLibraryRevisionFile(bytes, { libraryId, revisionId: download.library.revisionId })
 }
 
 /**
@@ -87,25 +110,13 @@ export class CloudLibraryCatalog implements LibraryCatalog {
   async listLibraries(): Promise<LibrarySummary[]> {
     const libraries = await this.#target.client.listWorkspaceLibraries(this.#target.workspaceId)
     // One in Trash or taken down is listed for its ID, never to enable.
-    return libraries.filter((library) => library.available).map(summaryOf)
+    return libraries.filter((library) => library.available).map(cloudLibrarySummary)
   }
 
   async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
     const { client, workspaceId, objectFetch } = this.#target
     const download = await client.getWorkspaceLibrary(workspaceId, libraryId, revisionId)
-    let bytes: Uint8Array
-    try {
-      bytes = await downloadCloudLibrary(download, objectFetch)
-    } catch (error) {
-      // A corrupt file is reported as such, never replaced by an older cached revision.
-      if (error instanceof CloudObjectIntegrityError)
-        throw new LibraryRevisionIntegrityError(error.message, { cause: error })
-      throw error
-    }
-    return decodeLibraryRevisionFile(bytes, {
-      libraryId,
-      revisionId: download.library.revisionId
-    })
+    return readCloudLibraryRevision(libraryId, download, objectFetch)
   }
 
   /**

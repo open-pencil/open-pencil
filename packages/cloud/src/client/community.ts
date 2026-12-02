@@ -1,4 +1,10 @@
-import type { CommunityDocuments, CommunityDownload } from '#cloud/contract'
+import type {
+  CloudLibraryDownload,
+  CommunityLibrary,
+  CommunityDocuments,
+  CommunityDownload
+} from '#cloud/contract'
+import { joinURL, withQuery } from 'ufo'
 
 import type { CloudContractClient } from './contract'
 
@@ -21,6 +27,35 @@ export function createCommunityRequests(contract: CloudContractClient['community
         params: { documentId },
         query: versionId ? { version: versionId } : {}
       })
+    },
+    /** The libraries the gallery's documents publish, which any workspace may use read-only. */
+    async listCommunityLibraries(): Promise<CommunityLibrary[]> {
+      return (await contract.libraries()).body.libraries
+    },
+    /** A revision of a gallery library, its newest by default, and where its file is. */
+    getCommunityLibrary(libraryId: string, revisionId?: string): Promise<CloudLibraryDownload> {
+      return contract.library({ params: { libraryId }, query: revisionId ? { revisionId } : {} })
+    }
+  }
+}
+
+/**
+ * A gallery library's file, read through the gallery's route for its documents' stored parts
+ * rather than the storage link, which answers only the deployment's own pages: an editor on any
+ * origin, or the desktop app, may use a gallery library.
+ */
+export function throughCommunityRoute(
+  library: CloudLibraryDownload,
+  apiURL: string
+): CloudLibraryDownload {
+  const { documentId, versionId } = library.library
+  const route = joinURL(apiURL, 'community', documentId, 'objects')
+  return {
+    ...library,
+    download: {
+      ...library.download,
+      url: withQuery(route, { checksum: library.checksum, version: versionId }),
+      headers: {}
     }
   }
 }

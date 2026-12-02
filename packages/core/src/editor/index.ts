@@ -117,6 +117,8 @@ export {
 export type { EyedropperTarget, ScenePixels } from './eyedropper'
 export type { RenameSelectionOptions, RenameSelectionPreview } from './structure/rename'
 export type { EditorToolDef } from './tool-registry'
+export type { SpecBlockDirection } from './specs/blocks'
+export type { SpecFormatting, SpecMark } from './specs/format'
 export type {
   VariantConflict,
   VariantMutationResult,

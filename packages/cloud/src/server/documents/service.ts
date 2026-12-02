@@ -7,7 +7,7 @@ import type {
 } from '#cloud/contract'
 import { workspaceRoleCan } from '#cloud/server/auth/access-control'
 import { createUploadCleanupService } from '#cloud/server/cleanup'
-import type { CloudDatabase } from '#cloud/server/db'
+import type { CloudDatabase, DocumentUpdate } from '#cloud/server/db'
 import {
   canDeleteDocument,
   canEditDocument,
@@ -49,6 +49,7 @@ import type { ObjectStore } from '#cloud/server/objects'
 import type { CloudPolicy } from '#cloud/server/policy/policy'
 import { storageLimitReached } from '#cloud/server/policy/storage'
 import { createStorageQuotaService, StorageQuotaExceededError } from '#cloud/server/quota'
+import { isEmptyObject } from 'es-toolkit'
 import type { Kysely } from 'kysely'
 
 export type DocumentServiceOptions = {
@@ -80,6 +81,20 @@ async function holdsDocumentId(
   if (taken.workspaceId !== workspaceId || taken.disabledAt) throw new DocumentForbiddenError()
   if (taken.deletedAt) throw new DocumentInTrashError()
   return true
+}
+
+/**
+ * The columns an update sets: only those the request sends, with an empty description or list
+ * stored as none. Credits are sent as JSON text, which the column parses.
+ */
+function documentChanges(input: UpdateDocumentInput): DocumentUpdate {
+  const changes: DocumentUpdate = {}
+  if (input.description !== undefined) changes.description = input.description || null
+  if (input.license !== undefined) changes.license = input.license
+  if (input.credits !== undefined) {
+    changes.credits = input.credits.length > 0 ? JSON.stringify(input.credits) : null
+  }
+  return changes
 }
 
 export function createDocumentService(
@@ -247,9 +262,11 @@ export function createDocumentService(
       const access = await resolveDocumentAccess(database, userId, documentId)
       if (!access) throw new DocumentNotFoundError()
       if (!canEditDocument(access)) throw new DocumentForbiddenError()
+      const changes = documentChanges(input)
+      if (isEmptyObject(changes)) return
       await database
         .updateTable('document')
-        .set({ description: input.description || null })
+        .set(changes)
         .where('id', '=', documentId)
         .where('deletedAt', 'is', null)
         .execute()

@@ -7,6 +7,7 @@ export {
   documentKindOfFile,
   figFormat,
   penFormat,
+  sketchFormat,
   pngFormat,
   jpgFormat,
   webpFormat,

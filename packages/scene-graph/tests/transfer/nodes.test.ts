@@ -95,3 +95,27 @@ test('node preparation remaps the variables a behaviour’s transition follows',
   })
   expect(readBehaviour(set)?.transition?.durationVariableId).toBe('token')
 })
+
+test('node preparation remaps the EASING variables a layer’s keyframes follow', () => {
+  const graph = new SceneGraph()
+  const easing = { easing: 'OUT_CUBIC' as const }
+  const value = (number: number) => ({ type: 'FLOAT' as const, value: number })
+  const layer = graph.createNode('RECTANGLE', graph.getPages()[0].id, {
+    keyframeTracks: {
+      opacity: {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: value(0), easing, easingVariableId: 'left-behind' },
+          { time: 1, value: value(1), easing, easingVariableId: 'token' }
+        ]
+      }
+    }
+  })
+  const result = prepareNodeTransfer(layer, references())
+  // A variable the copy leaves behind is let go; the keyframe keeps its own easing.
+  expect(result.keyframeTracks?.opacity.keyframes).toEqual([
+    { time: 0, value: value(0), easing },
+    { time: 1, value: value(1), easing, easingVariableId: 'new-token' }
+  ])
+  expect(layer.keyframeTracks.opacity.keyframes[1].easingVariableId).toBe('token')
+})

@@ -1,0 +1,1 @@
+- Deleting a main component that instances still use keeps it for them, as in Figma: the instances keep their contents, undo brings it back, and a `.fig` save writes it as Figma does, so Restore main component works there. Saving such a file to `.fig`, or opening one of its pages not shown yet, no longer fails (#2527).

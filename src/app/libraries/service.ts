@@ -31,9 +31,11 @@ import type {
   ComponentCatalogLibraryAsset
 } from '@open-pencil/core/tools'
 import { appendAll } from '@open-pencil/std/arrays'
+import type { LibraryAssetSource } from '@open-pencil/vue/controls/library-assets'
 
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
+import { DocumentLibraryAssets, type EnabledLibraryRevision } from '@/app/libraries/assets'
 import { LocalLibraryCatalog } from '@/app/libraries/catalog/local'
 import { RoutedLibraryCatalog, type LibraryCatalogSource } from '@/app/libraries/catalog/routed'
 import {
@@ -68,9 +70,12 @@ export class LibraryService implements ComponentCatalog {
   readonly #catalog: LibraryCatalog
   readonly #routedCatalog: RoutedLibraryCatalog | null
   readonly #summaries = shallowRef<LibrarySummary[]>([])
+  /** Which of the listed libraries come from the community gallery. */
+  readonly #communityIds = shallowRef<ReadonlySet<string>>(new Set())
   /** Where libraries come from now, kept reactive so labels and toggles follow a switch. */
   readonly #source = shallowRef<LibraryCatalogSource>('local')
   readonly #enabledAssets = shallowRef<EnabledLibraryAsset[]>([])
+  readonly #documentAssets = new DocumentLibraryAssets(getActiveEditorStoreOrNull)
   readonly #updates = shallowRef<LibraryUpdateSummary[]>([])
   readonly #watched = new WeakSet<EditorStore>()
   /** Counts reads of a document's libraries, so one finishing after a newer one is dropped. */
@@ -109,8 +114,25 @@ export class LibraryService implements ComponentCatalog {
     writeLibraryCatalogSource(source)
   }
 
+  /**
+   * Lists the community gallery's libraries beside the chosen source's, to use read-only; Cloud
+   * registers the gallery when it starts, so a build without Cloud lists none.
+   */
+  useCommunityCatalog(catalog: LibraryCatalog | null): void {
+    this.#routedCatalog?.useCommunity(catalog && markRaw(catalog))
+  }
+
   get summaries() {
     return this.#summaries
+  }
+
+  get communityLibraryIds() {
+    return this.#communityIds
+  }
+
+  #showSummaries(summaries: LibrarySummary[]): void {
+    this.#summaries.value = summaries
+    this.#communityIds.value = this.#routedCatalog?.communityLibraryIds ?? new Set()
   }
 
   get enabledAssets() {
@@ -126,7 +148,7 @@ export class LibraryService implements ComponentCatalog {
   }
 
   async listLibraries(): Promise<LibrarySummary[]> {
-    this.#summaries.value = await this.#catalog.listLibraries()
+    this.#showSummaries(await this.#catalog.listLibraries())
     return this.#summaries.value
   }
 
@@ -165,6 +187,11 @@ export class LibraryService implements ComponentCatalog {
     writeLibraryPriority(libraryId, priority)
   }
 
+  /** The styles and variables of the active document's libraries, as its pickers offer them. */
+  get assetSource(): LibraryAssetSource {
+    return this.#documentAssets.source
+  }
+
   bindEditor(editor: EditorStore): void {
     this.#followWorkspace?.(editor, this)
     this.#activeEditor = editor
@@ -199,17 +226,23 @@ export class LibraryService implements ComponentCatalog {
     return { id, componentId }
   }
 
-  async refresh(editor: EditorStore): Promise<void> {
+  /**
+   * Reads `editor`'s libraries and their updates. Whether this read is the one the service shows:
+   * false when a later read, of this document or another, started before it finished.
+   */
+  async refresh(editor: EditorStore): Promise<boolean> {
     this.#activeEditor = editor
     this.#watch(editor)
     const read = ++this.#reads
     const summaries = await this.#catalog.listLibraries()
-    if (read !== this.#reads) return
-    this.#summaries.value = summaries
+    if (read !== this.#reads) return false
+    this.#showSummaries(summaries)
     const assets: EnabledLibraryAsset[] = []
+    const revisions: EnabledLibraryRevision[] = []
     for (const binding of editor.graph.enabledLibraries.values()) {
       if (!binding.enabled) continue
       const revision = await this.#getRevision(binding.libraryId, binding.revisionId)
+      revisions.push({ libraryId: binding.libraryId, revision })
       appendAll(
         assets,
         revision.manifest.assets.filter(isLibraryComponentAsset).map((asset) => ({
@@ -222,9 +255,10 @@ export class LibraryService implements ComponentCatalog {
         }))
       )
     }
-    if (read !== this.#reads) return
+    if (read !== this.#reads) return false
     this.#enabledAssets.value = assets
-    await this.refreshUpdates(editor)
+    this.#documentAssets.remember(editor, revisions)
+    return this.refreshUpdates(editor)
   }
 
   /**
@@ -242,7 +276,8 @@ export class LibraryService implements ComponentCatalog {
     })
   }
 
-  async refreshUpdates(editor: EditorStore): Promise<void> {
+  /** Reads `editor`'s library updates; whether this read is the one the service shows. */
+  async refreshUpdates(editor: EditorStore): Promise<boolean> {
     const read = ++this.#reads
     const summariesById = new Map(
       this.#summaries.value.map((summary) => [summary.libraryId, summary])
@@ -271,9 +306,10 @@ export class LibraryService implements ComponentCatalog {
         impacts.set(binding.libraryId, libraryUpdateImpact(plans))
       }
     }
-    if (read !== this.#reads) return
+    if (read !== this.#reads) return false
     this.#updates.value = updates
     this.#updateImpacts.value = impacts
+    return true
   }
 
   async applyUpdate(editor: EditorStore, libraryId: string): Promise<void> {
@@ -465,7 +501,7 @@ export class LibraryService implements ComponentCatalog {
       catalogSource: this.catalogSource
     })
     this.#cacheRevision(revision)
-    this.#summaries.value = await this.#catalog.listLibraries()
+    this.#showSummaries(await this.#catalog.listLibraries())
     return revision
   }
 
@@ -473,7 +509,7 @@ export class LibraryService implements ComponentCatalog {
     ensureLibraryAssetKeys(input.graph, input.assetIds)
     const revision = await this.#catalog.publishRevision(input)
     this.#cacheRevision(revision)
-    this.#summaries.value = await this.#catalog.listLibraries()
+    this.#showSummaries(await this.#catalog.listLibraries())
     return revision
   }
 

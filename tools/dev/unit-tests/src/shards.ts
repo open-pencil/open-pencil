@@ -29,7 +29,8 @@ export const UNIT_TEST_GROUPS = {
     'packages/html-engine/tests',
     'packages/design-jsx/tests',
     'packages/dom-css/tests',
-    'packages/pen/tests'
+    'packages/pen/tests',
+    'packages/sketch/tests'
   ],
   fig: ['packages/fig/tests', 'packages/kiwi/tests'],
   mcp: ['packages/mcp/tests'],

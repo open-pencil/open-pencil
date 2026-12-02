@@ -1,4 +1,4 @@
-import { mergeVariableConsumptionMaps } from '#fig/node-change/variable/bindings'
+import { shareVariableConsumptionMaps } from '#fig/node-change/variable/bindings'
 import { omit } from 'es-toolkit/object'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -8,7 +8,7 @@ import type { BoundPropertyClaim } from '../bindings/properties'
 import { UNINHERITED_COMPONENT_FIELDS } from '../fields'
 import { ownerAssignedProperties } from '../layers'
 import { readOverrideKey, sameGuid, type InterpreterIndex } from '../source-index'
-import { assignedSlotContent, type ComponentPropAssignment } from '../types'
+import { assignedSlotContent, symbolDataOf, type ComponentPropAssignment } from '../types'
 import { componentKeys, type RootResolution } from './root'
 import type { InstanceOccurrence } from './types'
 
@@ -60,10 +60,14 @@ function inheritedFromBase(
   return {
     mainComponentId: base.mainComponentId ?? base.sourceId,
     mainComponentOverrideKey: base.mainComponentOverrideKey ?? base.overrideKey,
-    propertyClaims: structuredClone(base.propertyClaims),
+    propertyClaims: [...base.propertyClaims],
     variableBindingScales: { ...base.variableBindingScales },
     hasOwnName: sources.get(base.sourceId)?.type === 'INSTANCE' && base.hasOwnName
   }
+}
+
+export function markEffectsWrittenByInstance(occurrence: InstanceOccurrence): void {
+  occurrence.scaleSavedInOwnEffectBindings = symbolDataOf(occurrence.properties)?.uniformScaleFactor
 }
 
 /** The occurrence a record places: its own fields over the subtree it expanded. */
@@ -98,9 +102,12 @@ export function createOccurrence(
       ...(effective && source.symbolData
         ? { symbolData: { ...source.symbolData, symbolID: effective } }
         : {}),
-      ...mergeVariableConsumptionMaps(base?.properties ?? {}, source)
+      ...shareVariableConsumptionMaps(base?.properties ?? {}, source)
     },
     children: expanded
+  }
+  if (source.effects) {
+    markEffectsWrittenByInstance(occurrence)
   }
   if (source.type === 'INSTANCE') {
     occurrence.properties.componentPropAssignments = groups

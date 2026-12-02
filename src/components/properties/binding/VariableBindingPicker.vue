@@ -51,8 +51,12 @@ function isColor(value: unknown): value is Color {
   return typeof value === 'object' && value !== null && 'r' in value
 }
 
-const items = computed<VariablePickerItem[]>(() =>
-  binding.variables.value.map((variable) => {
+const libraryIds = computed(
+  () => new Set(binding.libraryVariables.value.map((option) => option.id))
+)
+// The file's own variables come first; a library's follow, grouped by library and collection.
+const items = computed<VariablePickerItem[]>(() => [
+  ...binding.variables.value.map((variable) => {
     const value = variable.type === 'COLOR' ? binding.provider.resolve(variable.id) : undefined
     return {
       id: variable.id,
@@ -60,8 +64,21 @@ const items = computed<VariablePickerItem[]>(() =>
       collection: binding.provider.collectionName?.(variable),
       color: isColor(value) ? value : undefined
     }
-  })
-)
+  }),
+  ...binding.libraryVariables.value.map((option) => ({
+    id: option.id,
+    name: option.name,
+    collection: option.collection
+      ? `${option.libraryName} · ${option.collection}`
+      : option.libraryName,
+    color: option.color
+  }))
+])
+
+function select(id: string) {
+  if (libraryIds.value.has(id)) binding.actions.bindLibrary(id)
+  else binding.actions.bind(id)
+}
 
 defineOptions({ inheritAttrs: false })
 </script>
@@ -85,7 +102,7 @@ defineOptions({ inheritAttrs: false })
     :items="items"
     :selected="binding.variable.value?.id"
     :state="binding.state.value"
-    @select="binding.actions.bind($event)"
+    @select="select($event)"
     @detach="binding.actions.unbind()"
     @create="binding.actions.create($event)"
   />

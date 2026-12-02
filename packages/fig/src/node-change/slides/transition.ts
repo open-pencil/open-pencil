@@ -10,18 +10,13 @@ import {
   type SlideTransitionTiming
 } from '@open-pencil/scene-graph/slides'
 
+import { float32Decimal } from '../basics'
 import {
   getOrCreateNodeGuid,
   type KiwiNodeChange,
   type SceneNodeToKiwiContext
 } from '../export/context'
-import {
-  easingActionFields,
-  easingFromAction,
-  float32Decimal,
-  variableOf,
-  variableRecord
-} from './motion'
+import { easingActionFields, easingFromAction, variableOf, variableRecord } from './motion'
 import { guidSchema, variableDataSchema } from './schema'
 
 const transitionSchema = v.looseObject({

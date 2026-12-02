@@ -46,6 +46,7 @@ export type Tool =
   | 'STAR'
   | 'TEXT'
   | 'STICKY'
+  | 'SPEC'
   | 'SHAPE_WITH_TEXT'
   | 'CONNECTOR'
   | 'PEN'
@@ -225,6 +226,11 @@ export interface EditorViewState {
   editingTextId: string | null
   /** The layer whose name a field over the canvas renames; the canvas leaves its title to the field. */
   renamingLabelId: string | null
+  /**
+   * The `/` menu of the spec block being typed into: its text, where the `/` that opened it is,
+   * and the option highlighted.
+   */
+  specInsertMenu: { textId: string; slash: number; highlighted: number } | null
   penState: {
     vertices: VectorVertex[]
     segments: VectorSegment[]

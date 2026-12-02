@@ -17,7 +17,10 @@ inputs:
     default: ''
 
   packages:
-    description: Build the workspace packages (`bun run build:packages`) after installing.
+    description: >-
+      Build the workspace packages after installing: 'true' for all of them (`bun run
+      build:packages`), or space-separated package names to build only those and their
+      dependencies, for a job that imports no others.
     required: false
     default: 'false'
 
@@ -109,3 +112,11 @@ runs:
       if: inputs.packages == 'true'
       shell: bash
       run: bun run build:packages
+
+    - name: Build the named workspace packages
+      if: inputs.packages != 'true' && inputs.packages != 'false'
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      # Unquoted: the input holds several names.
+      run: bun run build:packages $PACKAGES

@@ -3,7 +3,7 @@ import { filename } from 'pathe/utils'
 
 import { sceneNodeToJSX, selectionToJSX } from '@open-pencil/design-jsx'
 import { isDrawIOExportFileName } from '@open-pencil/drawio'
-import type { DocumentKind, SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type DocumentKind } from '@open-pencil/scene-graph'
 
 import { layoutAuthoredNodes } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
@@ -161,12 +161,32 @@ export const penFormat: IOFormatAdapter<'pen'> = {
   }
 }
 
+export const sketchFormat: IOFormatAdapter<'sketch'> = {
+  id: 'sketch',
+  label: 'Sketch Document',
+  role: 'interchange-document',
+  category: 'document',
+  extensions: ['sketch'],
+  mimeTypes: [],
+  support: {
+    readDocument: true
+  },
+  matchesFile(fileName) {
+    return lowerExt(fileName) === 'sketch'
+  },
+  async readDocument(input) {
+    const { readSketchDocument } = await import('./formats/sketch/read')
+    return { graph: await readSketchDocument(input), sourceFormat: 'sketch' }
+  }
+}
+
 export const drawioFormat: IOFormatAdapter<'drawio'> = {
   id: 'drawio',
   label: 'draw.io Diagram',
   role: 'interchange-document',
   category: 'document',
-  extensions: ['drawio', 'dio'],
+  // draw.io names an editable PNG or SVG export `flow.drawio.png` or `flow.drawio.svg`.
+  extensions: ['drawio', 'dio', 'drawio.png', 'drawio.svg'],
   mimeTypes: ['application/vnd.jgraph.mxfile'],
   support: {
     readDocument: true,
@@ -249,6 +269,52 @@ export const mermaidFormat: IOFormatAdapter<'mermaid'> = {
     // Mermaid stores a diagram's structure, which reading lays out with its text measured.
     const { mermaidToSceneGraph } = await import('./formats/mermaid')
     return { graph: await mermaidToSceneGraph(text), sourceFormat: 'mermaid' }
+  }
+}
+
+export const markdownFormat: IOFormatAdapter<'md'> = {
+  id: 'md',
+  label: 'Markdown',
+  role: 'interchange-document',
+  category: 'document',
+  extensions: ['md', 'markdown'],
+  mimeTypes: ['text/markdown'],
+  support: {
+    readDocument: true,
+    exportSelection: true,
+    exportNode: true
+  },
+  laysOutOnRead: true,
+  matchesFile(fileName, mimeType) {
+    const ext = lowerExt(fileName)
+    return ext === 'md' || ext === 'markdown' || mimeType === 'text/markdown'
+  },
+  exportsNode: (node) => node.type === 'SPEC',
+  async readDocument(input) {
+    // A Markdown file opens as a spec on a page of its own, named after the file.
+    const graph = new SceneGraph()
+    const page = graph.getPages().at(0)
+    if (!page) throw new Error('A new document has no page')
+    const title = input.name?.replace(/\.(md|markdown)$/i, '')
+    if (title) graph.updateNode(page.id, { name: title })
+    // Drawn, its fonts prepared, and laid out, as a script's spec is.
+    const { createSpec } = await import('#core/openpencil-api/specs')
+    const spec = await createSpec(graph, page.id, new TextDecoder().decode(input.data))
+    if (title) graph.updateNode(spec.id, { name: title })
+    return { graph, sourceFormat: 'md' }
+  },
+  async exportContent(request): Promise<ExportResult> {
+    const nodeId = singleExportNode(request.target)
+    const node = nodeId ? request.graph.getNode(nodeId) : undefined
+    if (node?.type !== 'SPEC') throw new Error('Only a spec exports as Markdown')
+    const { readSpecMarkdown } = await import('#core/specs')
+    return {
+      format: 'md',
+      mimeType: 'text/markdown',
+      extension: 'md',
+      data: await readSpecMarkdown(request.graph, node),
+      encoding: 'utf8'
+    }
   }
 }
 
@@ -475,8 +541,10 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
 export const BUILTIN_IO_FORMATS = [
   figFormat,
   penFormat,
+  sketchFormat,
   drawioFormat,
   mermaidFormat,
+  markdownFormat,
   pngFormat,
   jpgFormat,
   webpFormat,

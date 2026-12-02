@@ -1,0 +1,1 @@
+- The Open dialog lists draw.io's editable PNG and SVG exports, and in Chrome and Edge also draw.io, Mermaid, and Markdown files, which it hid unless all files were shown (#2535).

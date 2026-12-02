@@ -51,7 +51,7 @@ describe('tile image cache', () => {
     expect(second.image?.delete).toHaveBeenCalledTimes(1)
   })
 
-  test('invalidates intersecting tiles and advances unaffected generations', () => {
+  test('marks intersecting tiles outdated and advances unaffected generations', () => {
     const cache = new TileImageCache()
     const first = tile(0)
     const second = tile(1)
@@ -60,7 +60,15 @@ describe('tile image cache', () => {
 
     expect(cache.invalidateBounds('page', { minX: 600, minY: 10, maxX: 640, maxY: 40 }, 2)).toBe(1)
     expect(cache.get(first.key)?.contentGeneration).toBe(2)
-    expect(cache.get(second.key)).toBeNull()
+    // The changed tile stays to draw until replaced, due for rendering through later generations.
+    expect(cache.get(second.key)).toMatchObject({ outdated: true, contentGeneration: 1 })
+    cache.advanceGeneration(3)
+    expect(cache.get(second.key)).toMatchObject({ outdated: true, contentGeneration: 2 })
+    expect(second.image?.delete).not.toHaveBeenCalled()
+
+    // Its replacement takes its place, and its image goes with it.
+    cache.install(tile(1), 3)
+    expect(cache.get(second.key)?.outdated).toBeUndefined()
     expect(second.image?.delete).toHaveBeenCalledTimes(1)
     cache.clear()
   })
@@ -100,17 +108,24 @@ describe('tile fallback lookup', () => {
     )
     expect(fallback?.map((entry) => entry.key.level)).toEqual([1])
 
-    // Without the level-1 tile, the coarser level-0.5 tile still spans the area.
+    // An outdated tile still stands in until it is drawn again.
     cache.invalidateBounds('page', { minX: 0, minY: 0, maxX: 256, maxY: 256 }, 2)
-    expect(
-      cache.findFallback({ pageId: 'page', level: 2, x: 1, y: 1 }, cache.fallbackLevels('page', 2))
-    ).toBeNull()
-    cache.install(tileAt(0.5, 0, 0), 2)
     expect(
       cache
         .findFallback({ pageId: 'page', level: 2, x: 1, y: 1 }, cache.fallbackLevels('page', 2))
         ?.map((entry) => entry.key.level)
+    ).toEqual([1])
+    cache.clear()
+
+    // Without a level-1 tile, the coarser level-0.5 tile spans the area.
+    const coarser = new TileImageCache()
+    coarser.install(tileAt(0.5, 0, 0), 1)
+    expect(
+      coarser
+        .findFallback({ pageId: 'page', level: 2, x: 1, y: 1 }, coarser.fallbackLevels('page', 2))
+        ?.map((entry) => entry.key.level)
     ).toEqual([0.5])
+    coarser.clear()
   })
 
   test('layers nearer partial levels over the nearest level that covers the whole area', () => {

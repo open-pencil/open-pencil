@@ -216,6 +216,7 @@ ja:panels.colorHintHsb
 ja:panels.colorHintHsl
 ja:panels.colorHintOkhcl
 ja:panels/libraries.libraryId
+ja:panels/libraries.communityLibrariesDescription
 ja:panels/libraries.libraryIdTaken
 ja:panels/libraries.workspaceLibrariesUnavailable
 ja:panels/pickers.localFontsAccessHint
@@ -460,6 +461,7 @@ zh-cn:panels.colorHintHsb
 zh-cn:panels.colorHintHsl
 zh-cn:panels.colorHintOkhcl
 zh-cn:panels/libraries.libraryId
+zh-cn:panels/libraries.communityLibrariesDescription
 zh-cn:panels/libraries.libraryIdTaken
 zh-cn:panels/libraries.workspaceLibrariesUnavailable
 zh-cn:panels/pickers.localFontsAccessHint
@@ -493,7 +495,6 @@ ja:variables/panel.cssExpressionSyntax
 ja:variables/panel.expressionHint
 ja:variables/panel.conditionHint
 ja:variables/panel.conditionCustom
-ja:variables/panel.libraryCollectionHint
 ja:variables/panel.addedToLibraryCollection
 ja:variables/panel.unsupportedExpression
 zh-cn:variables/panel.cssName
@@ -505,7 +506,6 @@ zh-cn:variables/panel.cssExpressionSyntax
 zh-cn:variables/panel.expressionHint
 zh-cn:variables/panel.conditionHint
 zh-cn:variables/panel.conditionCustom
-zh-cn:variables/panel.libraryCollectionHint
 zh-cn:variables/panel.addedToLibraryCollection
 zh-cn:variables/panel.unsupportedExpression
 zh-cn:panels.shaderPreset
@@ -811,3 +811,9 @@ zh-cn:files.openURLUnsupported
 zh-cn:menu.openURL
 ja:cloud/embed.openInEditor
 zh-cn:cloud/embed.openInEditor
+ja:panels.specEditMarkdown
+ja:panels.specCopyMarkdown
+ja:panels.specMarkdownDescription
+zh-cn:panels.specEditMarkdown
+zh-cn:panels.specCopyMarkdown
+zh-cn:panels.specMarkdownDescription

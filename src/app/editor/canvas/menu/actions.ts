@@ -10,7 +10,7 @@ import {
   copySelectionProperties,
   pasteClipboardProperties
 } from '@/app/editor/clipboard/properties'
-import { executeClipboardCommand } from '@/app/editor/clipboard/system'
+import { executeClipboardCommand, pasteFromClipboard } from '@/app/editor/clipboard/system'
 import { createTextClipboard } from '@/app/editor/clipboard/text'
 import { canVectorizeImageNode, vectorizeImageNode } from '@/app/editor/vectorize'
 import { notificationMessages } from '@/app/i18n/notifications'
@@ -31,9 +31,12 @@ export function createCanvasMenuActions(store: EditorStore, selectedIds: Ref<Set
   }
 
   function execCommand(cmd: 'copy' | 'cut' | 'paste') {
-    const { cursorCanvasX: ccx, cursorCanvasY: ccy } = store.state
-    const cursorPos = ccx != null && ccy != null ? { x: ccx, y: ccy } : undefined
-    void executeClipboardCommand(store, cmd, cursorPos).then((ok) => {
+    if (cmd === 'paste') {
+      const { cursorCanvasX: ccx, cursorCanvasY: ccy } = store.state
+      void pasteFromClipboard(store, ccx != null && ccy != null ? { x: ccx, y: ccy } : undefined)
+      return
+    }
+    void executeClipboardCommand(store, cmd).then((ok) => {
       if (!ok) toast.error(notificationMessages.get().clipboardAccessBlocked)
       return undefined
     })

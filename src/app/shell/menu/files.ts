@@ -28,9 +28,10 @@ const READABLE_DOCUMENT_EXTENSIONS = uniq([
   ...io.listReadableFormats().flatMap((format) => format.extensions),
   ...DOM_DOCUMENT_EXTENSIONS
 ])
-const DESIGN_FILE_ACCEPT = READABLE_DOCUMENT_EXTENSIONS.map((extension) => `.${extension}`).join(
-  ','
+const DESIGN_FILE_SUFFIXES = READABLE_DOCUMENT_EXTENSIONS.map(
+  (extension): `.${string}` => `.${extension}`
 )
+const DESIGN_FILE_ACCEPT = DESIGN_FILE_SUFFIXES.join(',')
 
 const fileDialog = useFileDialog({
   accept: DESIGN_FILE_ACCEPT,
@@ -97,6 +98,14 @@ function isSupportedDesignFile(fileName: string): boolean {
 }
 
 /** Whether a file is an HTML page by its name, which opens or is placed as layers. */
+/** Markdown, which the canvas places as a spec and File → Open opens as one. */
+export const MARKDOWN_EXTENSIONS = ['md', 'markdown'] as const
+
+export function isMarkdownFile(fileName: string): boolean {
+  const lowerName = fileName.toLowerCase()
+  return MARKDOWN_EXTENSIONS.some((extension) => lowerName.endsWith(`.${extension}`))
+}
+
 export function isDOMDocumentFile(fileName: string): boolean {
   const lowerName = fileName.toLowerCase()
   return DOM_DOCUMENT_EXTENSIONS.some((extension) => lowerName.endsWith(`.${extension}`))
@@ -211,13 +220,8 @@ export async function openFileDialog() {
         types: [
           {
             description: 'Design file',
-            accept: {
-              'application/octet-stream': ['.fig', '.jam', '.deck'],
-              'application/json': ['.pen'],
-              'text/html': ['.html', '.htm'],
-              'application/xhtml+xml': ['.xhtml'],
-              'text/plain': ['.pen']
-            }
+            // Every format the app opens, by extension, as the other pickers list them.
+            accept: { 'application/octet-stream': DESIGN_FILE_SUFFIXES }
           }
         ]
       })

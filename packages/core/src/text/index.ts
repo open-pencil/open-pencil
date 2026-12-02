@@ -31,5 +31,13 @@ export {
 export { layerTextStyleChanges, shownTextStyle } from './character/style'
 export { automaticUnderline } from './decorations'
 export { linkFromInput } from './links'
-export { markdownText, type MarkdownBase, type MarkdownText } from './markdown'
+export {
+  markdownText,
+  readMarkdown,
+  type MarkdownBase,
+  type MarkdownReader,
+  type MarkdownText
+} from './markdown'
+export { isMarkdownBlock } from './markdown/read'
+export { isMarkdownElement, markdownAttribute, markdownChildren } from './markdown/tree'
 export { installTextInkMeasurer, withTextInkMeasurer, type TextInkMeasurer } from './ink'

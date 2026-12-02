@@ -24,6 +24,7 @@ import {
 import {
   layerDependencies,
   remappedResourceReferences,
+  variableDependencies,
   type ResourceReferences
 } from '@open-pencil/scene-graph/transfer'
 import { mapVariableValueReferences } from '@open-pencil/scene-graph/variables'
@@ -111,6 +112,8 @@ function importCollection(
       return source ? { ...mode, name: source.name, libraryModeId: source.modeId } : mode
     })
   })
+  // Bringing a variable in again brings back the collection the file had deleted.
+  delete copy.deleted
   graph.setDefaultMode(copy.id, paired.get(collection.defaultModeId) ?? copy.defaultModeId)
   return copy
 }
@@ -160,6 +163,26 @@ function importStyle(
 }
 
 /**
+ * What `layers` of `source` use, and the styles and variables `seeds` names with what they use in
+ * turn: a seeded style brings what it binds and paints with, as a layer using it would.
+ */
+function seededDependencies(
+  source: SceneGraph,
+  layers: Iterable<SceneNode>,
+  seeds: { styles?: Iterable<string>; variables?: Iterable<string> }
+) {
+  const sourceStyles = seeds.styles ? sharedStyleLayers(source) : null
+  const seededStyles = [...(seeds.styles ?? [])].flatMap((id) => sourceStyles?.get(id) ?? [])
+  const dependencies = layerDependencies(source, [...layers, ...seededStyles])
+  for (const style of seededStyles)
+    if (!dependencies.styles.includes(style)) dependencies.styles.push(style)
+  const seededVariables = variableDependencies(source, seeds.variables ?? [])
+  for (const id of seededVariables.variables) dependencies.variables.add(id)
+  for (const id of seededVariables.collections) dependencies.collections.add(id)
+  return dependencies
+}
+
+/**
  * Brings the styles, variables, collections, and images that `layers` of `revision` use into
  * `graph` as the library's, and returns how the revision's references name them there. A collection the
  * document already has from the library, by key, is reused and takes the revision's values, as
@@ -169,10 +192,12 @@ function importStyle(
 export function importLibraryResources(
   graph: SceneGraph,
   revision: ComponentLibraryRevision,
-  layers: Iterable<SceneNode>
+  layers: Iterable<SceneNode>,
+  /** Styles and variables of the revision to bring in themselves, by style and variable ID. */
+  seeds: { styles?: Iterable<string>; variables?: Iterable<string> } = {}
 ): LibraryResourceReferences & { styleLayers: string[]; variables: string[] } {
   const source = revision.graph
-  const dependencies = layerDependencies(source, layers)
+  const dependencies = seededDependencies(source, layers, seeds)
   const collections = new Map<string, string>()
   const modes = new Map<string, string>()
   const variables = new Map<string, string>()
@@ -199,6 +224,7 @@ export function importLibraryResources(
   // Values name other variables and modes, so they are written once every copy exists.
   for (const [variable, copy] of imported) {
     const collection = graph.variableCollections.get(copy.collectionId)
+    graph.willChangeVariable(copy.id)
     Object.assign(copy, {
       ...structuredClone(variable),
       id: copy.id,
@@ -220,6 +246,8 @@ export function importLibraryResources(
           ])
         )
     })
+    // The library's record has no `deleted`, so a copy the file had deleted is restored here.
+    delete copy.deleted
     if (collection && !collection.variableIds.includes(copy.id))
       collection.variableIds.push(copy.id)
   }
@@ -270,4 +298,21 @@ export function applyLibraryResources(
   const imported = importLibraryResources(graph, revision, layers)
   remapLibraryResources(graph, ids, imported)
   reconcileVariableLayouts(graph, { variables: imported.variables })
+}
+
+/**
+ * Brings styles and variables of `revision` into `graph` on their own, as a picker uses them, with
+ * what they in turn use. The document's ID of each: a style's `source.id`, a variable's ID.
+ */
+export function importLibraryAssets(
+  graph: SceneGraph,
+  revision: ComponentLibraryRevision,
+  assets: { styles?: readonly string[]; variables?: readonly string[] }
+): { styles: Map<string, string>; variables: Map<string, string> } {
+  const imported = importLibraryResources(graph, revision, [], assets)
+  reconcileVariableLayouts(graph, { variables: imported.variables })
+  return {
+    styles: new Map((assets.styles ?? []).map((id) => [id, imported.style(id)])),
+    variables: new Map((assets.variables ?? []).map((id) => [id, imported.variable(id)]))
+  }
 }

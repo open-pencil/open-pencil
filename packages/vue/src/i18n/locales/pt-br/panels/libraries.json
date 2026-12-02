@@ -8,6 +8,10 @@
   "manageLibraries": "Gerenciar bibliotecas",
   "manageLibrariesDescription": "Navegue pelas bibliotecas e revise as atualizações disponíveis neste arquivo.",
   "reviewLibraryUpdates": "Revisar atualizações da biblioteca",
+  "libraryUpdatesAvailable": {
+    "one": "Uma biblioteca usada por este arquivo tem uma atualização",
+    "many": "{count} bibliotecas usadas por este arquivo têm atualizações"
+  },
   "enableLibrary": "Ativar biblioteca",
   "disableLibrary": "Desativar biblioteca",
   "noLibraries": "Nenhuma biblioteca publicada",
@@ -15,6 +19,7 @@
     "one": "{count} recurso",
     "many": "{count} recursos"
   },
+  "libraryLicense": "Licença {license}",
   "libraryInstanceCount": "Instâncias: {count}",
   "libraryUpdateAvailable": "Atualização disponível",
   "applyLibraryUpdate": "Aplicar atualização",
@@ -65,5 +70,7 @@
   "storageNotConfigured": "O armazenamento não está configurado",
   "storageLibrariesUnavailable": "Este provedor de armazenamento não oferece suporte a bibliotecas",
   "workspaceLibrariesUnavailable": "Abra um documento de um espaço de trabalho do Cloud para usar as bibliotecas dele",
+  "communityLibraries": "Comunidade",
+  "communityLibrariesDescription": "Publicadas pela galeria do OpenPencil Cloud para qualquer documento usar. Novas versões publicadas pela galeria aparecem como atualizações.",
   "preferLibrary": "Preferir esta biblioteca"
 }
