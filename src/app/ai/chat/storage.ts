@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import { providerKind } from '@open-pencil/core/constants'
 
+import { refreshImageGenerationProvider } from '@/app/ai/image-generation'
 import {
   designCustomAPIType,
   designCustomBaseURL,
@@ -158,6 +159,17 @@ export function registerAIChatEffects(markTransportDirty: () => void) {
         designModelConnection.value?.cloudWorkspaceId
       ] as const,
     () => void refreshWebSearchProvider(designModelConnection.value ?? null),
+    { immediate: true }
+  )
+  // `generate_image` follows the Design model's ChatGPT sign-in, which Settings may change.
+  watch(
+    () =>
+      [
+        designModelConnection.value?.id,
+        designModelConnection.value?.providerID,
+        modelCredentialRevision.value
+      ] as const,
+    () => void refreshImageGenerationProvider(designModelConnection.value ?? null),
     { immediate: true }
   )
 }

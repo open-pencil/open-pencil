@@ -7,39 +7,11 @@ import {
   completedResponse,
   createCodexFetch
 } from '@/app/ai/providers/chatgpt/fetch'
-import { CHATGPT_TOKEN_URL, ChatGPTTokenError } from '@/app/ai/providers/chatgpt/oauth'
+import { ChatGPTTokenError } from '@/app/ai/providers/chatgpt/oauth'
 
-import { accessToken, credential, tokenResponse } from '#tests/helpers/ai/chatgpt'
+import { accessToken, chatGPTBackend as backend, credential } from '#tests/helpers/ai/chatgpt'
 
 const RESPONSES_URL = 'https://chatgpt.com/backend-api/codex/responses'
-
-interface Sent {
-  url: string
-  headers: Headers
-  body: string
-}
-
-/** Answers token refreshes with a new pair and every other request with `answer`. */
-function backend(answer: (sent: Sent) => Response) {
-  const sent: Sent[] = []
-  const refreshes: string[] = []
-  const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input)
-    const body = typeof init?.body === 'string' ? init.body : ''
-    if (url === CHATGPT_TOKEN_URL) {
-      refreshes.push(new URLSearchParams(body).get('refresh_token') ?? '')
-      return tokenResponse({
-        access_token: accessToken,
-        refresh_token: `refresh-${refreshes.length + 1}`,
-        expires_in: 3600
-      })
-    }
-    const request = { url, headers: new Headers(init?.headers), body }
-    sent.push(request)
-    return answer(request)
-  }
-  return { sent, refreshes, fetchImpl }
-}
 
 const ok = () => new Response('data: {}\n\n', { headers: { 'content-type': 'text/event-stream' } })
 
