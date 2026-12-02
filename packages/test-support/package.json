@@ -20,6 +20,7 @@
     "./fig/schema": "./src/fig/schema.ts",
     "./fig/shader-definition": "./src/fig/shader-definition.ts",
     "./fig/traversal": "./src/fig/traversal.ts",
+    "./fig/variable-expressions": "./src/fig/variable-expressions.ts",
     "./fonts/bundled": "./src/fonts/bundled.ts",
     "./fonts/files": "./src/fonts/files.ts",
     "./geometry": "./src/geometry.ts",

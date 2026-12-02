@@ -298,6 +298,10 @@ export function parseFigmaEffects(value: unknown): Effect[] {
   }
   const mismatch = grainSizeMismatch(value)
   if (mismatch) throw new Error(`in ${method}: ${mismatch}`)
+  return toSceneEffects(effects)
+}
+
+export function toSceneEffects(effects: readonly FigmaEffect[]): Effect[] {
   return firstTextureOnly(effects).map(toSceneEffect)
 }
 
@@ -331,7 +335,7 @@ export function tryParseFigmaEffects(value: unknown): Effect[] | null {
   if (!result.success) return null
   if (result.output.filter((effect) => effect.type === 'GLASS').length > 1) return null
   if (grainSizeMismatch(value)) return null
-  return firstTextureOnly(result.output).map(toSceneEffect)
+  return toSceneEffects(result.output)
 }
 
 /**
@@ -359,7 +363,7 @@ function grainSize(effect: { noiseSize: number; noiseSizeVector?: Vector }): Vec
     : { x: effect.noiseSize, y: effect.noiseSize }
 }
 
-function toSceneEffect(effect: FigmaEffect): Effect {
+export function toSceneEffect(effect: FigmaEffect): Effect {
   if (effect.type === 'NOISE') {
     const noise: NoiseEffectParams = {
       noiseType: effect.noiseType,
