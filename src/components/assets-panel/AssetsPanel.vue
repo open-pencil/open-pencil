@@ -426,20 +426,17 @@ async function insertSelectedAsset() {
                     assetView === 'grid' ? ASSET_GRID_THUMBNAIL_SIZE : ASSET_LIST_THUMBNAIL_SIZE
                   "
                 />
+                <!-- A library asset without a drawn thumbnail keeps the box, with its kind's icon. -->
                 <AssetThumbnail
-                  v-else-if="asset.thumbnail"
-                  :png="asset.thumbnail"
+                  v-else
+                  :png="asset.thumbnail ?? undefined"
                   :alt="`${asset.name} preview`"
                   :size="
                     assetView === 'grid' ? ASSET_GRID_THUMBNAIL_SIZE : ASSET_LIST_THUMBNAIL_SIZE
                   "
-                />
-                <component
-                  :is="nodeIcon(asset.node)"
-                  v-else
-                  class="size-4 shrink-0 text-component"
-                  aria-hidden="true"
-                />
+                >
+                  <component :is="nodeIcon(asset.node)" class="size-4 text-component" />
+                </AssetThumbnail>
                 <span :class="assetView === 'grid' ? 'w-full min-w-0' : 'min-w-0 flex-1'">
                   <span class="flex min-w-0 items-center gap-1">
                     <span data-test-id="asset-name" class="truncate">{{ asset.name }}</span>
