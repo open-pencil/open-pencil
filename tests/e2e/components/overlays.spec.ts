@@ -39,12 +39,36 @@ test('a tooltip shows while its trigger is hovered', async () => {
   await expect(apple).toBeHidden()
 })
 
+test('Escape closes a tooltip the pointer opened, and stays in preview', async () => {
+  const { trigger, apple } = await previewed('tooltip')
+  await trigger.hover()
+  await expect(apple).toBeVisible()
+  await editor.page.keyboard.press('Escape')
+  await expect(apple).toBeHidden()
+  await expect(trigger).toBeVisible()
+})
+
+test('a tooltip focus opened stays open when the pointer leaves', async () => {
+  const { trigger, apple } = await previewed('tooltip')
+  await trigger.hover()
+  await trigger.focus()
+  await expect(apple).toBeVisible()
+  await editor.page.mouse.move(0, 0)
+  await expect(apple).toBeVisible()
+  await trigger.blur()
+  await expect(apple).toBeHidden()
+})
+
 test('a select takes the item chosen in it as the value its trigger shows', async () => {
   const { trigger, apple } = await previewed('select')
   await expect(trigger).toContainText('Pick a fruit')
   await trigger.click()
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-  await trigger.locator('xpath=..').getByText('Banana').click()
+  // A heading in the list is not an item: pressing it chooses nothing.
+  await trigger.locator('xpath=..').getByText('Fruits').click()
+  await expect(trigger).toContainText('Pick a fruit')
+  await expect(apple).toBeVisible()
+  await trigger.locator('xpath=..').getByRole('option', { name: 'Banana' }).click()
   await expect(trigger).toContainText('Banana')
   await expect(apple).toBeHidden()
 })

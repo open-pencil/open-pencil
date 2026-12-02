@@ -21,33 +21,57 @@ function triggerButtonSet(graph: SceneGraph) {
   )
 }
 
+/** How an overlay fixture differs from the kit's: more variant properties, and what it draws. */
+interface OverlayOptions {
+  /** Variant properties beside Open. */
+  axes?: Record<string, string[]>
+  /** Where the content shows in a variant; `below` by default. */
+  side?: (values: Record<string, string>) => Side
+  /** The trigger's fills in a variant, which it draws none of by default. */
+  triggerFills?: (values: Record<string, string>) => typeof COLORS.on | undefined
+  /** Draws words alone in the trigger, rather than a button. */
+  plainTrigger?: boolean
+  /** Draws a dialog's title and description in its content, as slots of their own. */
+  titled?: boolean
+}
+
+const TITLED_PARTS = { title: 'title-slot', description: 'description-slot' }
+
 /**
  * An overlay as the shadcn/ui kit draws one: a root as big as its trigger, a trigger holding a
  * button, and the content 8px beside it, lined up with its start, in a frame that only places
  * it, drawn in every variant and shown only while open.
  */
-function overlaySet(kind: BehaviourKind, name: string, side: Side) {
+function overlaySet(kind: BehaviourKind, name: string, options: OverlayOptions = {}) {
   const graph = new SceneGraph()
   const button = triggerButtonSet(graph)
   const [rest] = graph.getChildren(button.set.id)
   if (!rest) throw new Error('Expected the button drawn')
   return componentSet(
     name,
-    { Open: ['No', 'Yes'] },
+    { ...options.axes, Open: ['No', 'Yes'] },
     {
       ...emptyBehaviour(kind),
       booleans: { open: { propertyId: 'open', on: 'Yes', off: 'No' } },
-      parts: { trigger: 'trigger-slot', content: 'content-slot' }
+      parts: {
+        trigger: 'trigger-slot',
+        content: 'content-slot',
+        ...(options.titled ? TITLED_PARTS : {})
+      }
     },
-    (graph, variant, { Open }) => {
+    (graph, variant, values) => {
       graph.updateNode(variant, { width: 80, height: 24 })
       const trigger = graph.createNode('FRAME', variant, {
         name: 'Trigger',
         componentPropertyReferences: slot('trigger-slot'),
         width: 80,
-        height: 24
+        height: 24,
+        fills: options.triggerFills?.(values) ?? []
       })
-      graph.createInstance(rest.id, trigger.id, { name: 'Button' })
+      if (options.plainTrigger)
+        graph.createNode('TEXT', trigger.id, { name: 'Words', text: 'Open', x: 8, y: 4 })
+      else graph.createInstance(rest.id, trigger.id, { name: 'Button' })
+      const side = options.side?.(values) ?? 'below'
       const place = graph.createNode('FRAME', variant, {
         name: 'Place',
         y: side === 'below' ? 32 : -68,
@@ -60,9 +84,26 @@ function overlaySet(kind: BehaviourKind, name: string, side: Side) {
         width: 160,
         height: 60,
         fills: COLORS.white,
-        visible: Open === 'Yes'
+        visible: values.Open === 'Yes'
       })
-      graph.createNode('TEXT', content.id, { name: 'Body', text: 'Details', x: 8, y: 8 })
+      if (!options.titled) {
+        graph.createNode('TEXT', content.id, { name: 'Body', text: 'Details', x: 8, y: 8 })
+        return
+      }
+      for (const [part, words, y] of [
+        ['title', 'Edit profile', 8],
+        ['description', 'Save when done.', 32]
+      ] as const) {
+        const frame = graph.createNode('FRAME', content.id, {
+          name: part === 'title' ? 'Title' : 'Description',
+          componentPropertyReferences: slot(TITLED_PARTS[part]),
+          x: 8,
+          y,
+          width: 144,
+          height: 20
+        })
+        graph.createNode('TEXT', frame.id, { name: 'Words', text: words })
+      }
     },
     undefined,
     graph
@@ -70,19 +111,44 @@ function overlaySet(kind: BehaviourKind, name: string, side: Side) {
 }
 
 /** A popover whose content opens below its trigger. */
-export const popoverSet = () => overlaySet('popover', 'Popover', 'below')
+export const popoverSet = () => overlaySet('popover', 'Popover')
 
 /** A tooltip whose content opens above its trigger. */
-export const tooltipSet = () => overlaySet('tooltip', 'Tooltip', 'above')
+export const tooltipSet = () => overlaySet('tooltip', 'Tooltip', { side: () => 'above' })
 
 /** A dialog, its content drawn below its trigger, which the app places in code. */
-export const dialogSet = () => overlaySet('dialog', 'Dialog', 'below')
+export const dialogSet = () => overlaySet('dialog', 'Dialog')
+
+/** A dialog whose content draws a title and a description. */
+export const titledDialogSet = () => overlaySet('dialog', 'Dialog', { titled: true })
 
 /**
- * A select whose trigger shows its value's text property in a label, and whose content lists
- * its options below it while open.
+ * A popover whose trigger draws its words alone, and whose open trigger is filled in a colour
+ * of each Size.
  */
-export function selectSet() {
+export const sizedPopoverSet = () =>
+  overlaySet('popover', 'Popover', {
+    axes: { Size: ['Small', 'Large'] },
+    plainTrigger: true,
+    triggerFills: ({ Size, Open }) => {
+      if (Open !== 'Yes') return undefined
+      return Size === 'Large' ? COLORS.error : COLORS.on
+    }
+  })
+
+/** A popover whose Placement property draws its content below or above its trigger. */
+export const placedPopoverSet = () =>
+  overlaySet('popover', 'Popover', {
+    axes: { Placement: ['Below', 'Above'] },
+    side: ({ Placement }) => (Placement === 'Above' ? 'above' : 'below')
+  })
+
+/**
+ * A select whose trigger shows its value's text property in a label, and whose content's
+ * viewport lists its options below it while open. With `relabel`, the open variant draws the label as a layer
+ * of another name, as a kit may.
+ */
+export function selectSet({ relabel = false } = {}) {
   const fixture = componentSet(
     'Select',
     { Open: ['No', 'Yes'] },
@@ -90,7 +156,7 @@ export function selectSet() {
       ...emptyBehaviour('select'),
       booleans: { open: { propertyId: 'open', on: 'Yes', off: 'No' } },
       texts: { value: { propertyId: 'value' } },
-      parts: { trigger: 'trigger-slot', content: 'content-slot' }
+      parts: { trigger: 'trigger-slot', content: 'content-slot', viewport: 'viewport-slot' }
     },
     (graph, variant, { Open }) => {
       graph.updateNode(variant, { width: 120, height: 24 })
@@ -102,7 +168,7 @@ export function selectSet() {
         fills: COLORS.white
       })
       graph.createNode('TEXT', trigger.id, {
-        name: 'Value',
+        name: relabel && Open === 'Yes' ? 'Chosen' : 'Value',
         text: 'Pick a fruit',
         x: 8,
         y: 4,
@@ -117,8 +183,21 @@ export function selectSet() {
         height: 48,
         fills: COLORS.white
       })
-      for (const [index, fruit] of ['Apple', 'Banana'].entries())
-        graph.createNode('TEXT', content.id, { name: fruit, text: fruit, x: 8, y: 4 + index * 24 })
+      const viewport = graph.createNode('FRAME', content.id, {
+        name: 'Viewport',
+        componentPropertyReferences: slot('viewport-slot'),
+        width: 120,
+        height: 48
+      })
+      for (const [index, fruit] of ['Apple', 'Banana'].entries()) {
+        const item = graph.createNode('FRAME', viewport.id, {
+          name: fruit,
+          y: index * 24,
+          width: 120,
+          height: 24
+        })
+        graph.createNode('TEXT', item.id, { name: 'Words', text: fruit, x: 8, y: 4 })
+      }
     }
   )
   return withTextProperty(fixture.graph, fixture.set, {

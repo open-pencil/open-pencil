@@ -6,7 +6,6 @@ import {
   type Flag
 } from '#dom-css/behaviours/args'
 import { behaviourControls, booleanOf } from '#dom-css/behaviours/controls'
-import { buttonReset } from '#dom-css/behaviours/reset'
 import { allElements } from '#dom-css/behaviours/states/layers'
 import { ownerVariants, restLayerOf, stateStyles } from '#dom-css/behaviours/states/model'
 import { layerClassNames, propAttribute } from '#dom-css/behaviours/states/names'
@@ -25,6 +24,7 @@ import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
 import type { SceneGraphToDesignOptions } from '../projection'
 import { claimName, identifierName } from '../storybook/names'
+import { resetButtons } from './buttons'
 import { blockRoot, freePlacedParts, inputOf, numberInput, valueModels } from './fields'
 import {
   groupItems,
@@ -34,7 +34,7 @@ import {
   type ItemBuilder,
   type ItemKind
 } from './groups'
-import { bindContent, overlayModel, type OverlayModel } from './overlays'
+import { bindContent, overlayModel, placeTrigger, type OverlayModel } from './overlays'
 import {
   booleanProps,
   slotProps,
@@ -132,6 +132,8 @@ export interface ComponentElement {
   value?: string
   /** A tab trigger that cannot be chosen. */
   disabled?: boolean
+  /** An overlay's trigger frame that holds no button, so it takes focus itself as a button. */
+  focusable?: boolean
   /** The shader the layer fills with, which plays behind its content. */
   shader?: ShaderLayer
   children: ComponentNode[]
@@ -242,35 +244,6 @@ export type ComponentGenerator = (
   options?: ComponentGeneratorOptions
 ) => Promise<GeneratedComponent>
 
-/** Parts each kind renders as a native button, which the reset clears for the design. */
-const BUTTON_PARTS: Record<GeneratedKind, readonly string[]> = {
-  button: ['root'],
-  switch: ['root'],
-  checkbox: ['root'],
-  toggle: ['root'],
-  collapsible: ['trigger'],
-  tabs: ['trigger'],
-  radioGroup: [],
-  toggleGroup: [],
-  accordion: [],
-  slider: [],
-  progress: [],
-  numberField: ['increment', 'decrement'],
-  textField: [],
-  textarea: [],
-  // An overlay's trigger is the design's own element, but a select's is Radix's button.
-  popover: [],
-  tooltip: [],
-  hoverCard: [],
-  dropdownMenu: [],
-  select: ['trigger'],
-  dialog: [],
-  plain: [],
-  radioGroupItem: ['root'],
-  toggleGroupItem: ['root'],
-  accordionItem: ['trigger']
-}
-
 const isGenerated = (kind: Behaviour['kind']): kind is (typeof GENERATED_KINDS)[number] =>
   (GENERATED_KINDS as readonly string[]).includes(kind)
 
@@ -327,18 +300,6 @@ function behaviourParts(
     if (part && contract.some((item) => item.id === part)) parts.set(element, part)
   }
   return parts
-}
-
-/** Clears the native button look from the parts a kind renders as buttons. */
-function resetButtons(
-  kind: GeneratedKind,
-  parts: ReadonlyMap<StateElement, string>,
-  repeated: ReadonlyMap<StateElement, RepeatedPart>
-): void {
-  const all = [...parts, ...[...repeated].map(([element, item]) => [element, item.part] as const)]
-  for (const [element, part] of all)
-    if (BUTTON_PARTS[kind].includes(part))
-      element.base = { ...buttonReset(element.base), ...element.base }
 }
 
 /** The variant properties that are not values or states, as props set as `data-*`. */
@@ -518,7 +479,7 @@ export function componentModel(
 
   const { parts, tabs, repeated } = drawnParts(graph, set, behaviour, kind, styles.root)
   disableDrawnTabs(graph, styles, repeated)
-  const overlay = overlayModel(graph, set, behaviour, styles, parts, options)
+  const overlay = overlayModel(graph, set, behaviour, styles, { parts, repeated }, options)
 
   // A group's items first, so its item component is used for them rather than a standalone one.
   const variantIds = [styles.restId, ...ownerVariants(graph, set).map((variant) => variant.id)]
@@ -546,6 +507,7 @@ export function componentModel(
   const props = variantProps(graph, set, args, taken)
   const flags = drawnFlags(args)
   const used = usedLayers(graph, styles.root, variantIds, items?.used, options.references)
+  const focusable = placeTrigger(overlay, kind, { parts, used }, options.references)
   const elements = allElements(styles.root)
   const texts = textProps(graph, set, elements, taken, inputProperty)
   const input = inputOf(kind, texts.input)
@@ -564,7 +526,8 @@ export function componentModel(
       shownBy,
       slotOf,
       shaders: shaderLayers(graph, styles.restId, elements),
-      layerOf: (element) => restLayerOf(graph, styles, element)
+      layerOf: (element) => restLayerOf(graph, styles, element),
+      focusable
     },
     rootBindings(model, !!options.itemOf, flags, props)
   )

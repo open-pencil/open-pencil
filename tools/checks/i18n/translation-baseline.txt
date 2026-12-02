@@ -158,6 +158,7 @@ fr:pages.pages
 fr:panels.meshPoint
 fr:panels.meshPoints
 fr:panels/behaviours.behaviourPopover
+fr:panels/behaviours.behaviourDescription
 fr:panels/pickers.alpha
 fr:panels.auto
 fr:panels.blendModeExclusion

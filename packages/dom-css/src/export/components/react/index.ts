@@ -16,6 +16,7 @@ import {
   type ComponentNode,
   type GeneratedKind
 } from '../model'
+import { holdsItemText } from '../overlays'
 import type { ComponentReference } from '../references'
 import {
   drawnEffects,
@@ -38,7 +39,14 @@ import {
   radixPlacement,
   STEPPERS
 } from './fields'
-import { contentPlacement, inOverlayParts, overlayDepth, selectValue } from './overlays'
+import {
+  contentPlacement,
+  focusAttributes,
+  inOverlayParts,
+  itemText,
+  overlayDepth,
+  selectValue
+} from './overlays'
 import { PRIMITIVE, RADIX, radixImport, ROOT_ATTRIBUTES, SINGLE_PROPS } from './radix'
 import { classValue, drawing, elementLayers, moduleClass, numeric, type MarkupUses } from './shared'
 import { defaultOf, parameters, propsType, reactImport, valueArg } from './signature'
@@ -90,7 +98,9 @@ function referenceValue(value: string | boolean): es.SyntaxNode | null {
 
 function reference(node: ComponentReference, uses: MarkupUses, depth: number): es.SyntaxNode {
   uses.components.add(node.component)
-  return drawing(
+  // An overlay's trigger may go on it, which then sits deeper.
+  const at = depth + overlayDepth(node, uses.component)
+  const drawn = drawing(
     jsx.element(
       node.component,
       [
@@ -99,11 +109,12 @@ function reference(node: ComponentReference, uses: MarkupUses, depth: number): e
         ...(node.model ? [jsx.attribute(defaultOf(node.model), null)] : [])
       ],
       [],
-      depth
+      at
     ),
     node.layerId,
     uses
   )
+  return inOverlayParts(node, uses.component, drawn, depth)
 }
 
 function element(node: ComponentNode, uses: MarkupUses, depth: number): es.SyntaxNode {
@@ -255,6 +266,7 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     ),
     ...partAttributes(node, uses),
     ...contentPlacement(node, uses.component),
+    ...focusAttributes(node),
     // The heading around the trigger keeps its level but not its own margins.
     ...(isAccordionHeader(node, kind) ? [jsx.attribute('style', HEADING_STYLE)] : []),
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
@@ -263,7 +275,8 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
   const inline = wordsOnly(node)
   // An overlay's Radix parts that render no element go around the design's.
   const at = depth + overlayDepth(node, uses.component)
-  const childDepth = at + 1
+  const wrapsText = holdsItemText(node, uses.component)
+  const childDepth = at + (wrapsText ? 2 : 1)
   // Radix puts an accordion item's trigger in a header, which carries the heading level: the
   // header the design draws, or one put around it where the design draws none.
   const content = node.children.map((child) =>
@@ -276,15 +289,12 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
         )
       : element(child, uses, childDepth)
   )
-  const shader = node.shader ? [shaderCanvas(node.shader, uses, childDepth)] : []
+  const shader = node.shader ? [shaderCanvas(node.shader, uses, at + 1)] : []
+  // A select item's content goes in Radix's item text, a level deeper.
+  const items = wrapsText ? [itemText(content, at + 1)] : content
+  const body = node.slot ? [slotContent(node.slot, content, childDepth)] : items
   const drawn = drawing(
-    jsx.element(
-      tagOf(node, kind),
-      attributes,
-      [...shader, ...(node.slot ? [slotContent(node.slot, content, childDepth)] : content)],
-      at,
-      inline
-    ),
+    jsx.element(tagOf(node, kind), attributes, [...shader, ...body], at, inline),
     node.layerId,
     uses
   )

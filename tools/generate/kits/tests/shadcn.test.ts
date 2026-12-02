@@ -76,6 +76,13 @@ describe('the shadcn/ui kit', () => {
     expect(missingBindings(graph, owner, behaviour)).toEqual([])
   })
 
+  test("marks a dialog's and a sheet's title and description, and the viewport a select lists its items in", () => {
+    const parts = (name: string) => Object.keys(readBehaviour(set(name))?.parts ?? {}).sort()
+    expect(parts('Dialog')).toEqual(['content', 'description', 'title', 'trigger'])
+    expect(parts('Sheet')).toEqual(['content', 'description', 'title', 'trigger'])
+    expect(parts('Select')).toEqual(['content', 'trigger', 'viewport'])
+  })
+
   test.each(['Popover', 'Dialog', 'Select'])(
     'draws an open %s’s content outside the component, and a closed one’s hidden',
     (name) => {

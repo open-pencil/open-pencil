@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { progressComponent, sliderComponent } from '#dom-css-tests/behaviours/fixtures/fields'
 import { tabsOfTabSets } from '#dom-css-tests/behaviours/fixtures/groups'
+import { selectSet } from '#dom-css-tests/behaviours/fixtures/overlays'
 import { behaviourControls, booleanOf } from '#dom-css/behaviours/controls'
 import { controlRoles } from '#dom-css/behaviours/roles'
 
@@ -102,6 +103,42 @@ describe('behaviour controls', () => {
       2,
       'Settings/List/Billing'
     ])
+  })
+
+  test("a select's viewport items are its options, each with the words it reads", () => {
+    const { graph, set } = selectSet()
+    const open = graph
+      .getChildren(set.id)
+      .find((each) => each.componentPropertyValues.Open === 'Yes')
+    const card = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
+    const instance = open && graph.createInstance(open.id, card.id)
+    if (!instance) throw new Error('No instance')
+    const roles = controlRoles(behaviourControls(graph, card.id))
+    expect(roles.get(`${instance.name}/Content/Viewport/Banana`)).toMatchObject({
+      type: 'option',
+      index: 1,
+      text: 'Banana'
+    })
+    // The viewport keeps its part role; only its children are items.
+    expect(roles.get(`${instance.name}/Content/Viewport`)?.type).toBe('part')
+  })
+
+  test('an item drawn as text reads its own words', () => {
+    const { graph, set } = selectSet()
+    const open = graph
+      .getChildren(set.id)
+      .find((each) => each.componentPropertyValues.Open === 'Yes')
+    const viewport = open && graph.flattenTree(open.id).find(({ node }) => node.name === 'Viewport')
+    if (!open || !viewport) throw new Error('No viewport')
+    graph.createNode('TEXT', viewport.node.id, { name: 'Cherry', text: 'Cherry' })
+    const card = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
+    const instance = graph.createInstance(open.id, card.id)
+    if (!instance) throw new Error('No instance')
+    const roles = controlRoles(behaviourControls(graph, card.id))
+    expect(roles.get(`${instance.name}/Content/Viewport/Cherry`)).toMatchObject({
+      type: 'option',
+      text: 'Cherry'
+    })
   })
 
   test('gives a control root its role by layer path', () => {

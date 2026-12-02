@@ -1,7 +1,13 @@
 import { es, jsx } from '@open-pencil/emit'
 
-import type { ComponentElement, ComponentModel } from '../model'
-import { overlayPart, overlayWrappers, type OverlayWrapper } from '../overlays'
+import type { ComponentElement, ComponentModel, ComponentNode } from '../model'
+import {
+  AS_CHILD,
+  overlayPart,
+  overlayWrappers,
+  placementAttributes,
+  type OverlayWrapper
+} from '../overlays'
 import type { Parameter } from './fields'
 import { PRIMITIVE, qualified } from './radix'
 import { classValue, numeric, type MarkupUses } from './shared'
@@ -53,9 +59,12 @@ function qualifiedPart(component: ComponentModel, wrapper: OverlayWrapper) {
   return qualified(namespace, part)
 }
 
-/** What a wrapper takes: the root its open state and a select's value, the trigger its child. */
+/**
+ * What a wrapper takes: the root its open state and a select's value; the trigger, title, and
+ * description render their child.
+ */
 function wrapperAttributes(wrapper: OverlayWrapper, component: ComponentModel): es.SyntaxNode[] {
-  if (wrapper === 'trigger') return [jsx.attribute('asChild', null)]
+  if (AS_CHILD.has(wrapper)) return [jsx.attribute('asChild', null)]
   if (wrapper !== 'root') return []
   return rootProps(component).map((name) => jsx.attribute(name, jsx.container(es.identifier(name))))
 }
@@ -77,12 +86,12 @@ function wrapperElement(
 }
 
 /** How many Radix parts an overlay puts around one of its elements, which sits that much deeper. */
-export const overlayDepth = (node: ComponentElement, component: ComponentModel) =>
+export const overlayDepth = (node: ComponentNode, component: ComponentModel) =>
   component.overlay ? overlayWrappers(node, component.kind).length : 0
 
-/** One of an overlay's elements inside the Radix parts that go around it. */
+/** One of an overlay's elements, or the component its trigger goes on, in the Radix parts around it. */
 export function inOverlayParts(
-  node: ComponentElement,
+  node: ComponentNode,
   component: ComponentModel,
   drawn: es.SyntaxNode,
   depth: number
@@ -96,19 +105,34 @@ export function inOverlayParts(
 }
 
 /**
- * Where Radix opens the content beside the trigger, as the design draws it there. A select's
- * content opens beside its trigger only placed as a popper; by default it covers the trigger.
+ * Where Radix opens the content beside the trigger, as the design draws it there, chosen by the
+ * variant prop that moves it. A select's content opens beside its trigger only placed as a
+ * popper; by default it covers the trigger.
  */
 export function contentPlacement(node: ComponentElement, component: ComponentModel) {
-  const placement = component.overlay?.placement
-  if (node.part !== 'content' || !placement) return []
+  const placement = placementAttributes(component)
+  if (node.part !== 'content' || placement.length === 0) return []
   return [
     ...(component.kind === 'select' ? [jsx.attribute('position', jsx.stringValue('popper'))] : []),
-    jsx.attribute('side', jsx.stringValue(placement.side)),
-    ...(placement.sideOffset > 0 ? [numeric('sideOffset', placement.sideOffset)] : []),
-    ...(placement.align ? [jsx.attribute('align', jsx.stringValue(placement.align))] : [])
+    ...placement.map(({ name, value }) => {
+      if (typeof value === 'string') return jsx.attribute(name, jsx.stringValue(value))
+      return typeof value === 'number'
+        ? numeric(name, value)
+        : jsx.attribute(name, jsx.container(value))
+    })
   ]
 }
+
+/** A trigger frame that holds no button takes focus itself, as a button. */
+export const focusAttributes = (node: ComponentElement): es.SyntaxNode[] =>
+  node.focusable ? [numeric('tabIndex', 0), jsx.attribute('role', jsx.stringValue('button'))] : []
+
+/**
+ * A select item's content inside Radix's item text, which the trigger shows once chosen, where
+ * no one layer of it reads its words.
+ */
+export const itemText = (content: es.SyntaxNode[], depth: number) =>
+  jsx.element(`${PRIMITIVE('Select')}.ItemText`, [], content, depth)
 
 /**
  * A select's value label: the chosen value, or the placeholder until one is chosen, in the text

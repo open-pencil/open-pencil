@@ -1,16 +1,20 @@
 import { difference } from '#dom-css/behaviours/states/model'
 import type { StateElement, StateNode } from '#dom-css/behaviours/states/types'
 import type { DesignStyleDeclaration } from '#dom-css/types'
+import { compact } from 'es-toolkit/array'
 import { isEmptyObject } from 'es-toolkit/predicate'
 import { kebabCase } from 'es-toolkit/string'
 
 import { claimName } from '../storybook/names'
 import { isPlacement } from './references'
 
-/** A layer drawn once per value, such as a tab's trigger or its panel, and the value it is. */
+/**
+ * A layer drawn once per value, such as a tab's trigger or its panel, or an item of a select's
+ * or a menu's content, and the value it stands for, which a menu's item has none of.
+ */
 export interface RepeatedPart {
   part: string
-  value: string
+  value?: string
   /** A trigger drawn as a disabled tab, which cannot be chosen. */
   disabled?: boolean
 }
@@ -24,10 +28,10 @@ export interface ChoiceModel {
   default: string | null
 }
 
-/** The words a layer reads, joined across its text. */
+/** The words a layer reads, joined across its text, leaving out layers that read none. */
 export function textOf(node: StateNode): string {
-  if (node.type === 'text') return node.text
-  return node.children.map(textOf).join(' ')
+  if (node.type === 'text') return node.text.trim()
+  return compact(node.children.map(textOf)).join(' ')
 }
 
 const elementsOf = (element: StateElement | undefined) =>

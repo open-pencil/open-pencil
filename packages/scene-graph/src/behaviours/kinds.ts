@@ -233,14 +233,30 @@ export const BEHAVIOUR_CONTRACTS: Readonly<Record<BehaviourKind, BehaviourContra
   tooltip: OVERLAY,
   hoverCard: OVERLAY,
   // An item chosen in its content closes it.
-  dropdownMenu: OVERLAY,
+  // Each child of its content is an item.
+  dropdownMenu: {
+    values: OVERLAY.values,
+    parts: [
+      { id: 'trigger', required: true },
+      { id: 'content', required: true, children: 'item' }
+    ]
+  },
   // The item chosen in its content becomes its value, which the trigger shows as a text property.
+  // As in Reka's anatomy, its items are the children of the viewport inside its content.
   select: {
     values: [OPEN, { id: 'value', type: 'text', required: false }, DISABLED],
-    parts: OVERLAY.parts
+    parts: [...OVERLAY.parts, { id: 'viewport', required: false, children: 'item' }]
   },
-  // Its content opens over its frame, which a backdrop dims, and keeps focus until it closes.
-  dialog: OVERLAY
+  // Its content opens over its frame, which a backdrop dims, and keeps focus until it closes. Its
+  // title names it to assistive technology, and its description says more.
+  dialog: {
+    values: OVERLAY.values,
+    parts: [
+      ...OVERLAY.parts,
+      { id: 'title', required: false },
+      { id: 'description', required: false }
+    ]
+  }
 }
 
 export function behaviourContract(kind: BehaviourKind): BehaviourContract {

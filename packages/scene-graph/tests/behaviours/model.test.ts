@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import {
+  behaviourContract,
   behaviourOwner,
   emptyBehaviour,
   guessInteractionStates,
@@ -68,6 +69,16 @@ describe('behaviour model', () => {
     expect(
       missingBindings(graph, set, { ...slider, parts: { track: 'state', thumb: 'thumb' } })
     ).toEqual(['track'])
+  })
+
+  test("a dialog's title and description and a select's viewport are optional parts that list items", () => {
+    const { graph, set } = switchSet()
+    const dialog = emptyBehaviour('dialog')
+    expect(missingBindings(graph, set, dialog)).toEqual(['trigger', 'content'])
+    const listing = (kind: 'select' | 'dropdownMenu') =>
+      behaviourContract(kind).parts.find((part) => part.children === 'item')?.id
+    expect([listing('select'), listing('dropdownMenu')]).toEqual(['viewport', 'content'])
+    expect(missingBindings(graph, set, emptyBehaviour('select'))).toEqual(['trigger', 'content'])
   })
 
   test('a number range that cannot be stepped through reads as no behaviour', () => {

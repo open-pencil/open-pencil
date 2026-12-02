@@ -30,8 +30,9 @@ export type StateCondition =
 export interface StateRule {
   conditions: StateCondition[]
   /**
-   * The layer the conditions test when it is not the control's root, such as a tab trigger
-   * that Reka and Radix mark active itself: the layer the rule styles, or one around it.
+   * The layer the state conditions test when it is not the control's root, such as a tab trigger
+   * that Reka and Radix mark active itself: the layer the rule styles, or one around it. Variant
+   * props are still tested on the root, which carries them, unless the layer is in a portal.
    */
   on?: StateElement
   /** The part of the layer the rule styles: an input's placeholder, or a number input's spinner. */

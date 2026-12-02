@@ -35,6 +35,8 @@ export interface ComponentReference {
   props: ReferenceProp[]
   /** The two-way value the instance is drawn with, when it is on. */
   model: string | null
+  /** The behaviour part it is, such as the button an overlay's trigger goes on. */
+  part?: string
 }
 
 /** An icon from a set, drawn by the framework's Iconify component. */

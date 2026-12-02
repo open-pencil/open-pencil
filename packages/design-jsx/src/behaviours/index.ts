@@ -85,9 +85,27 @@ const REKA_PARTS = {
   Popover: { Root: root('popover'), Trigger: part('trigger'), Content: part('content') },
   Tooltip: { Root: root('tooltip'), Trigger: part('trigger'), Content: part('content') },
   HoverCard: { Root: root('hoverCard'), Trigger: part('trigger'), Content: part('content') },
-  DropdownMenu: { Root: root('dropdownMenu'), Trigger: part('trigger'), Content: part('content') },
-  Select: { Root: root('select'), Trigger: part('trigger'), Content: part('content') },
-  Dialog: { Root: root('dialog'), Trigger: part('trigger'), Content: part('content') }
+  // A menu's content lists its items, and a select's its viewport, as in Reka's anatomy.
+  DropdownMenu: {
+    Root: root('dropdownMenu'),
+    Trigger: part('trigger'),
+    Content: part('content'),
+    Item: repeat('content')
+  },
+  Select: {
+    Root: root('select'),
+    Trigger: part('trigger'),
+    Content: part('content'),
+    Viewport: part('viewport'),
+    Item: repeat('viewport')
+  },
+  Dialog: {
+    Root: root('dialog'),
+    Trigger: part('trigger'),
+    Content: part('content'),
+    Title: part('title'),
+    Description: part('description')
+  }
 } as const satisfies Readonly<Record<string, Readonly<Record<string, RekaRole>>>>
 
 /** Each Reka namespace and its parts, as typed elements are built from them. */
@@ -98,7 +116,13 @@ export const REKA_ELEMENTS: Readonly<Record<string, Readonly<Record<string, Reka
   REKA_PARTS
 
 /** The container a repeated part goes in when written directly under its root. */
-const CONTAINER_NAMES: Record<string, string> = { list: 'List', panels: 'Panels', items: 'Items' }
+const CONTAINER_NAMES: Record<string, string> = {
+  list: 'List',
+  panels: 'Panels',
+  items: 'Items',
+  content: 'Content',
+  viewport: 'Viewport'
+}
 
 /** The role of a Reka element type such as `Switch.Thumb`, or undefined for other elements. */
 export function rekaRole(type: string): RekaRole | undefined {

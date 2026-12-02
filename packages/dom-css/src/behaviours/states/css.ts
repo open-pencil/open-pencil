@@ -5,7 +5,7 @@ import type {
   DesignStyleDeclaration
 } from '#dom-css/types'
 import cssesc from 'cssesc'
-import { compact, sortBy } from 'es-toolkit/array'
+import { compact, partition, sortBy } from 'es-toolkit/array'
 
 import { allElements } from './layers'
 import { layerClassNames, propAttribute } from './names'
@@ -70,15 +70,19 @@ export async function stateStylesToCSS(styles: StateStyles): Promise<StateStyles
     if (Object.keys(element.base).length > 0)
       rules.push({ order: 0, selector: `.${rootClass}${own}`, style: element.base })
     for (const rule of element.rules) {
-      const when = rule.conditions.map(conditionSelector).join('')
       const on = rule.on && rule.on !== scope && classes.get(rule.on)
+      // A layer that is tested carries the state; the root keeps carrying the variant props.
+      const [stated, rooted] = on
+        ? partition(rule.conditions, (condition) => condition.type === 'state')
+        : [rule.conditions, []]
+      const when = stated.map(conditionSelector).join('')
       const pseudo = rule.pseudo ? `::${rule.pseudo}` : ''
       const tested = on
         ? ` .${on}${when}${rule.on === element ? '' : own}${pseudo}`
         : `${when}${own}${pseudo}`
       rules.push({
         order: rule.conditions.length,
-        selector: `.${rootClass}${tested}`,
+        selector: `.${rootClass}${rooted.map(conditionSelector).join('')}${tested}`,
         style: rule.style
       })
     }

@@ -34,7 +34,7 @@ import { isOverlayKind, numberSettings } from '@open-pencil/scene-graph/behaviou
 import type { ElementOverride, IslandRenderContext } from '#vue/canvas/islands/render'
 
 import { fieldRole, fieldRoot } from './fields'
-import { overlayPart, overlayRoot } from './overlays'
+import { overlayOption, overlayPart, overlayRoot } from './overlays'
 import { chooseItem, disabled, interaction, stateOf, type RoleContext } from './shared'
 
 /** Wrap an element in a Reka part that renders through it. */
@@ -275,6 +275,8 @@ export function wrapRole(
       return trigger(island, role, base)
     case 'panel':
       return asChild(TabsContent, { value: String(role.index) }, () => base())
+    case 'option':
+      return overlayOption(island, role, base)
     case 'text':
       // A select's trigger shows the value chosen in it, as its label.
       if (role.control.kind === 'select')

@@ -42,8 +42,11 @@ export const RADIX: Record<
   popover: { namespace: 'Popover', parts: { content: 'Content' } },
   tooltip: { namespace: 'Tooltip', parts: { content: 'Content' } },
   hoverCard: { namespace: 'HoverCard', parts: { content: 'Content' } },
-  dropdownMenu: { namespace: 'DropdownMenu', parts: { content: 'Content' } },
-  select: { namespace: 'Select', parts: { trigger: 'Trigger', content: 'Content' } },
+  dropdownMenu: { namespace: 'DropdownMenu', parts: { content: 'Content', item: 'Item' } },
+  select: {
+    namespace: 'Select',
+    parts: { trigger: 'Trigger', content: 'Content', viewport: 'Viewport', item: 'Item' }
+  },
   dialog: { namespace: 'Dialog', parts: { content: 'Content' } },
   // Radix has no number or text field; these are native inputs in the design's own elements.
   numberField: null,

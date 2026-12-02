@@ -28,8 +28,11 @@ import {
 } from '#dom-css-tests/behaviours/fixtures/groups'
 import {
   dialogSet,
+  placedPopoverSet,
   popoverSet,
   selectSet,
+  sizedPopoverSet,
+  titledDialogSet,
   tooltipSet
 } from '#dom-css-tests/behaviours/fixtures/overlays'
 import { plainBadgeSet } from '#dom-css-tests/behaviours/fixtures/plain'
@@ -340,14 +343,16 @@ describe('generated React components', () => {
     expect(render(component, { defaultOpen: true })).toMatch(/^<div data-state="open"/)
   })
 
-  test('an overlay is the design element inside the Radix root, its trigger around the button it holds', async () => {
+  test('an overlay is the design element inside the Radix root, its trigger the button it holds', async () => {
     const { component, folder } = await generate(popoverSet())
     expect(await typeErrors(folder, 'Popover')).toEqual([])
-    const trigger = (html: string) => /<div[^>]*aria-expanded[^>]*>/.exec(html)?.[0] ?? ''
+    const trigger = (html: string) => /<button[^>]*>/.exec(html)?.[0] ?? ''
     // Radix's root renders no element, so the design's root takes the caller's props.
     const closed = render(component, { id: 'details' })
     expect(closed).toMatch(/^<div id="details"/)
+    // The button is the trigger, which takes focus back when the content closes.
     expect(trigger(closed)).toContain('aria-expanded="false"')
+    expect(closed).toMatch(/<div[^>]*><button/)
     expect(closed.match(/<button/g)).toHaveLength(1)
     const open = render(component, { defaultOpen: true })
     expect(trigger(open)).toContain('aria-expanded="true"')
@@ -373,6 +378,24 @@ describe('generated React components', () => {
     expect(render(tooltip.component)).toContain('data-state="closed"')
   })
 
+  test('a trigger holding no button takes focus itself, and the content opens where a prop moves it', async () => {
+    const sized = await generate(sizedPopoverSet())
+    expect(await typeErrors(sized.folder, 'Popover')).toEqual([])
+    expect(fileText(sized.files, 'Popover.tsx')).toMatch(
+      /<PopoverPrimitive.Trigger asChild>\s*<div tabIndex=\{0\} role="button"/
+    )
+    expect(
+      cssRules(fileText(sized.files, 'Popover.module.css')).get(
+        '.popover[data-size="Large"] .popover__trigger[data-state="open"]'
+      )
+    ).toMatchObject({ 'background-color': '#DB2626' })
+    const placed = await generate(placedPopoverSet())
+    expect(await typeErrors(placed.folder, 'Popover')).toEqual([])
+    expect(fileText(placed.files, 'Popover.tsx')).toContain(
+      'side={placement === "Below" ? "bottom" : "top"} sideOffset={8} align="start"'
+    )
+  })
+
   test('a dialog opens its content in a portal the app places', async () => {
     const { files, component, folder } = await generate(dialogSet())
     expect(await typeErrors(folder, 'Dialog')).toEqual([])
@@ -380,6 +403,13 @@ describe('generated React components', () => {
       /<DialogPrimitive.Portal>\s*<DialogPrimitive.Content className=/
     )
     expect(render(component, { defaultOpen: true })).toContain('aria-expanded="true"')
+    const titled = await generate(titledDialogSet())
+    expect(await typeErrors(titled.folder, 'Dialog')).toEqual([])
+    const source = fileText(titled.files, 'Dialog.tsx')
+    expect(source).toMatch(
+      /<DialogPrimitive.Title asChild>\s*<div className=\{styles.dialog__title\}>/
+    )
+    expect(source).toMatch(/<DialogPrimitive.Description asChild>/)
   })
 
   test('a select shows its value in its trigger, the placeholder until one is chosen', async () => {
@@ -391,6 +421,10 @@ describe('generated React components', () => {
     expect(html).toMatch(/<span[^>]*><span style="pointer-events:none">Pick a fruit<\/span>/)
     expect(fileText(files, 'Select.tsx')).toMatch(
       /<SelectPrimitive.Content position="popper" side="bottom" sideOffset=\{4\}/
+    )
+    // Each item stands for the words it reads, which the trigger shows once it is chosen.
+    expect(fileText(files, 'Select.tsx')).toMatch(
+      /<SelectPrimitive.Item value="Banana" className=\{styles.select__banana\}>\s*<SelectPrimitive.ItemText asChild>\s*<span/
     )
   })
 

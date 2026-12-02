@@ -79,7 +79,8 @@ function overlay(
         }
       )}
     >
-      <Root open={open === 'On'} {...marksParts()}>
+      {/* A disabled root disables its trigger, as a select's does, beyond the marks around it. */}
+      <Root open={open === 'On'} disabled={item.state === 'Disabled'} {...marksParts()}>
         {item.ownTrigger ? (
           <Trigger>{item.trigger}</Trigger>
         ) : (

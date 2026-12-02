@@ -28,15 +28,18 @@ export interface TreeLabels {
   shaders: Map<StateElement, ShaderPreset>
   /** The layer of the rest variant each element draws. */
   layerOf: (element: StateElement) => string | undefined
+  /** A trigger frame that takes focus itself, holding no button to take it. */
+  focusable?: StateElement | null
 }
 
 /** What a repeated part adds to its element: the value it stands for, and a disabled trigger. */
 function repeatedFields(
   repeated: RepeatedPart | undefined
 ): Pick<ComponentElement, 'value' | 'disabled'> {
-  if (!repeated) return {}
-  if (repeated.disabled) return { value: repeated.value, disabled: true }
-  return { value: repeated.value }
+  const fields: Pick<ComponentElement, 'value' | 'disabled'> = {}
+  if (repeated?.value !== undefined) fields.value = repeated.value
+  if (repeated?.disabled) fields.disabled = true
+  return fields
 }
 
 export function componentTree(
@@ -61,6 +64,7 @@ export function componentTree(
     shownBy: labels.shownBy.get(node),
     slot: labels.slotOf.get(node),
     shader: shaderLayer(node, className, labels.shaders.get(node)),
+    ...(labels.focusable === node ? { focusable: true } : {}),
     // A bound text layer draws its prop in place of the design's words and their runs.
     children: text
       ? [{ type: 'textProp', name: text }]
@@ -77,5 +81,6 @@ function childNode(element: StateElement, labels: TreeLabels): ComponentNode[] {
   if (labels.input?.replaced.includes(element)) return []
   const used = labels.used.get(element)
   if (!used) return [componentTree(element, labels, [])]
-  return [{ ...used, className, layerId }]
+  const part = labels.parts.get(element)
+  return [{ ...used, className, layerId, ...(part && used.type === 'reference' ? { part } : {}) }]
 }

@@ -1,35 +1,36 @@
 import { allElements, PLACEMENT } from '#dom-css/behaviours/states/layers'
 import { restLayerOf, stateStyles } from '#dom-css/behaviours/states/model'
-import type { StateElement, StateStyles } from '#dom-css/behaviours/states/types'
-import { maxBy } from 'es-toolkit/array'
+import type { StateElement, StateNode, StateStyles } from '#dom-css/behaviours/states/types'
+import type { SceneGraphToDesignOptions } from '#dom-css/export/projection'
+import { compact } from 'es-toolkit/array'
 import { upperFirst } from 'es-toolkit/string'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
+  behaviourContract,
   behaviourProperties,
   isOverlayKind,
-  partBinding,
   textBinding,
   type Behaviour
 } from '@open-pencil/scene-graph/behaviours'
-import type { Rect } from '@open-pencil/scene-graph/primitives'
-import { slotPropertyId } from '@open-pencil/scene-graph/slots'
 
-import type { SceneGraphToDesignOptions } from '../projection'
-import { freeStyles } from './fields'
-import type { ComponentElement, ComponentNode } from './model'
+import { freeStyles } from '../fields'
+import type { ComponentElement, ComponentNode } from '../model'
+import type { RepeatedPart } from '../repeats'
+import {
+  placementByProperty,
+  placementOf,
+  type OverlayPlacement,
+  type PlacementByProperty
+} from './placement'
 
-/** The sides Reka and Radix open an overlay's content on, beside its trigger. */
-export type OverlaySide = 'top' | 'right' | 'bottom' | 'left'
-
-/** Where an overlay's content opens beside its trigger, as Reka and Radix place it. */
-export interface OverlayPlacement {
-  side: OverlaySide
-  /** The gap between the trigger and the content, in pixels. */
-  sideOffset: number
-  /** How the content lines up with the trigger along that side, when the design lines it up. */
-  align: 'start' | 'center' | 'end' | null
-}
+export {
+  placementAttributes,
+  type OverlayPlacement,
+  type OverlaySide,
+  type PlacementAttribute
+} from './placement'
+export { placeTrigger } from './trigger'
 
 /** What an overlay generates beyond its parts: where its content opens, and a select's label. */
 export interface OverlayModel {
@@ -38,17 +39,14 @@ export interface OverlayModel {
    * which the app places, and for content the design does not draw beside its trigger.
    */
   placement: OverlayPlacement | null
+  /** Where the content opens for each value of a variant property, when one moves it. */
+  placementBy: PlacementByProperty | null
   /** The words a select's trigger shows until a value is chosen. */
   placeholder: string | null
 }
 
-/** How far apart two edges may be drawn and still line up, in pixels. */
-const ALIGNED = 0.5
-
 /** The condition an open overlay shows under, which Reka and Radix mark its root with. */
 const OPEN = { type: 'state', value: 'open' } as const
-
-const near = (a: number, b: number) => Math.abs(a - b) <= ALIGNED
 
 /** The element of `root`'s tree whose children hold `element`, if any. */
 function parentOf(root: StateElement, element: StateElement): StateElement | undefined {
@@ -121,82 +119,59 @@ function openContent(
 }
 
 /**
- * A trigger's look while open, which tests the trigger: Reka and Radix mark it open too, where
- * the root that would carry the state renders no element of its own.
+ * Moves the parts drawn in the content, such as a dialog's title, onto the content drawn open,
+ * which took its place: each to its layer there.
  */
-function openTrigger(trigger: StateElement | undefined): void {
-  if (!trigger) return
-  for (const element of allElements(trigger))
-    for (const rule of element.rules)
-      if (!rule.on && rule.conditions.every((condition) => condition.type === 'state'))
-        rule.on = trigger
-}
-
-/** A layer's box on the canvas. */
-function boxOf(graph: SceneGraph, node: SceneNode): Rect {
-  const at = graph.getAbsolutePosition(node.id)
-  return { x: at.x, y: at.y, width: node.width, height: node.height }
-}
-
-/** The frame of `variant` that draws a part, the slot frame the behaviour binds it to. */
-function partFrame(
-  graph: SceneGraph,
-  variant: SceneNode,
-  behaviour: Behaviour,
-  part: string
-): SceneNode | undefined {
-  const slot = partBinding(behaviour, part)
-  return graph
-    .flattenTree(variant.id)
-    .map(({ node }) => node)
-    .find((node) => slot !== undefined && slotPropertyId(node) === slot)
-}
-
-/** How the content lines up with the trigger along a side: their starts, middles, or ends. */
-function alignment(
-  start: number,
-  size: number,
-  triggerStart: number,
-  triggerSize: number
-): OverlayPlacement['align'] {
-  if (near(start, triggerStart)) return 'start'
-  if (near(start + size / 2, triggerStart + triggerSize / 2)) return 'center'
-  if (near(start + size, triggerStart + triggerSize)) return 'end'
-  return null
-}
-
-/** Where the content opens beside the trigger, as the open variant draws them. */
-function placementOf(
-  graph: SceneGraph,
-  variantId: string | null,
-  behaviour: Behaviour
-): OverlayPlacement | null {
-  const variant = variantId ? graph.getNode(variantId) : undefined
-  const trigger = variant && partFrame(graph, variant, behaviour, 'trigger')
-  const content = variant && partFrame(graph, variant, behaviour, 'content')
-  if (!trigger || !content) return null
-  const t = boxOf(graph, trigger)
-  const c = boxOf(graph, content)
-  const gaps: [OverlaySide, number][] = [
-    ['bottom', c.y - (t.y + t.height)],
-    ['top', t.y - (c.y + c.height)],
-    ['right', c.x - (t.x + t.width)],
-    ['left', t.x - (c.x + c.width)]
-  ]
-  // Content drawn over its trigger opens nowhere beside it.
-  const beside = maxBy(
-    gaps.filter(([, gap]) => gap > -ALIGNED),
-    ([, gap]) => gap
-  )
-  if (!beside) return null
-  const [side, gap] = beside
-  const across = side === 'top' || side === 'bottom'
-  return {
-    side,
-    sideOffset: Math.max(0, Math.round(gap)),
-    align: across ? alignment(c.x, c.width, t.x, t.width) : alignment(c.y, c.height, t.y, t.height)
+function reparts(parts: Map<StateElement, string>, from: StateElement, to: StateElement): void {
+  const drawn = new Map(allElements(to).map((element) => [element.key, element]))
+  for (const element of allElements(from)) {
+    const part = parts.get(element)
+    const next = drawn.get(element.key)
+    if (!part || !next) continue
+    parts.delete(element)
+    parts.set(next, part)
   }
 }
+
+/**
+ * The items a menu's content or a select's viewport lists, each a child of it, as its contract
+ * names them. A select's item stands for the words it reads, which become the select's value,
+ * and the one layer in it that reads them all is its item text, which the trigger shows.
+ */
+function contentItems(
+  behaviour: Behaviour,
+  parts: Map<StateElement, string>,
+  repeated: Map<StateElement, RepeatedPart>
+): void {
+  const listing = behaviourContract(behaviour.kind).parts.find(
+    (part) => part.children && !part.items
+  )
+  const list = listing && [...parts].find(([, part]) => part === listing.id)?.[0]
+  if (!listing?.children || !list) return
+  for (const child of list.children) {
+    if (child.type !== 'element') continue
+    if (behaviour.kind !== 'select') {
+      repeated.set(child, { part: listing.children })
+      continue
+    }
+    const value = shownWords(child)
+    repeated.set(child, { part: listing.children, value })
+    const texts = child.children.filter(
+      (layer): layer is StateElement => layer.type === 'element' && shownWords(layer) === value
+    )
+    if (texts.length === 1) parts.set(texts[0], ITEM_TEXT)
+  }
+}
+
+/** The words a layer shows at rest, leaving out the layers other states draw in its place. */
+function shownWords(node: StateNode): string {
+  if (node.type === 'text') return node.text.trim()
+  if (node.base.display === 'none') return ''
+  return compact(node.children.map(shownWords)).join(' ')
+}
+
+/** The layer of a select's item that reads its words, which Reka and Radix show once chosen. */
+export const ITEM_TEXT = 'itemText'
 
 /** The words a select shows until a value is chosen: its value's text property's default. */
 function placeholderOf(graph: SceneGraph, set: SceneNode, behaviour: Behaviour): string | null {
@@ -209,31 +184,35 @@ function placeholderOf(graph: SceneGraph, set: SceneNode, behaviour: Behaviour):
 /**
  * Readies an overlay's markup for Reka and Radix, which render its content in a portal while
  * open and place it beside the trigger: the content drawn open, free of the frames and offsets
- * that place it in the design, and the trigger's open look on the trigger. Returns where the
- * content opens and a select's placeholder; null for an owner that is no overlay.
+ * that place it in the design, with the items it lists. Returns where the content opens and a
+ * select's placeholder; null for an owner that is no overlay.
  */
 export function overlayModel(
   graph: SceneGraph,
   set: SceneNode,
   behaviour: Behaviour | null,
   styles: StateStyles,
-  parts: Map<StateElement, string>,
+  {
+    parts,
+    repeated
+  }: { parts: Map<StateElement, string>; repeated: Map<StateElement, RepeatedPart> },
   options: Pick<SceneGraphToDesignOptions, 'vectorElement'>
 ): OverlayModel | null {
   if (!behaviour || !isOverlayKind(behaviour.kind)) return null
-  const partOf = (id: string) => [...parts].find(([, part]) => part === id)?.[0]
+  const drawn = [...parts].find(([, part]) => part === 'content')?.[0]
   const placeholder = placeholderOf(graph, set, behaviour)
-  openTrigger(partOf('trigger'))
-  const drawn = partOf('content')
-  if (!drawn) return { placement: null, placeholder }
+  if (!drawn) return { placement: null, placementBy: null, placeholder }
   const { content, restId } = openContent(graph, set, styles, drawn, options)
-  parts.delete(drawn)
-  parts.set(content, 'content')
+  reparts(parts, drawn, content)
   unwrapContent(graph, styles, content, parts)
   freePlacement(content)
+  contentItems(behaviour, parts, repeated)
   styles.portal = content
+  // A dialog opens where the app places it.
+  const placed = behaviour.kind !== 'dialog'
   return {
-    placement: behaviour.kind === 'dialog' ? null : placementOf(graph, restId, behaviour),
+    placement: placed ? placementOf(graph, restId, behaviour) : null,
+    placementBy: placed ? placementByProperty(graph, set, behaviour) : null,
     placeholder
   }
 }
@@ -250,19 +229,36 @@ export function bindContent(node: ComponentNode, root: ComponentElement): void {
 }
 
 /** A renderless part Reka and Radix put around one of an overlay's elements. */
-export type OverlayWrapper = 'provider' | 'root' | 'trigger' | 'portal'
+export type OverlayWrapper =
+  | 'provider'
+  | 'root'
+  | 'trigger'
+  | 'portal'
+  | 'title'
+  | 'description'
+  | 'itemText'
+
+/** The wrappers that render the element they hold as their own (`asChild`). */
+export const AS_CHILD: ReadonlySet<OverlayWrapper> = new Set([
+  'trigger',
+  'title',
+  'description',
+  'itemText'
+])
 
 /**
  * The renderless parts around one of an overlay's elements, outermost first. The root, whose
  * element is the design's own, sits in the overlay's root, and a tooltip's in its provider too;
- * the trigger is the design's element as the trigger's child, so the button it holds is not
- * nested in another, except a select's, which is Radix's and Reka's own button; the content
- * opens in a portal.
+ * the trigger is the design's element or the button it holds as the trigger's child, except a
+ * select's, which is Radix's and Reka's own button; the content opens in a portal; a dialog's
+ * title and description name the design's elements to assistive technology.
  */
-export function overlayWrappers(node: ComponentElement, kind: string): OverlayWrapper[] {
-  if (node.part === 'root') return kind === 'tooltip' ? ['provider', 'root'] : ['root']
-  if (node.part === 'trigger') return kind === 'select' ? [] : ['trigger']
-  if (node.part === 'content') return ['portal']
+export function overlayWrappers(node: ComponentNode, kind: string): OverlayWrapper[] {
+  const part = node.type === 'element' || node.type === 'reference' ? node.part : null
+  if (part === 'root') return kind === 'tooltip' ? ['provider', 'root'] : ['root']
+  if (part === 'trigger') return kind === 'select' ? [] : ['trigger']
+  if (part === 'content') return ['portal']
+  if (part === 'title' || part === 'description' || part === ITEM_TEXT) return [part]
   return []
 }
 
@@ -270,7 +266,10 @@ const WRAPPER_PARTS: Record<OverlayWrapper, string> = {
   provider: 'Provider',
   root: 'Root',
   trigger: 'Trigger',
-  portal: 'Portal'
+  portal: 'Portal',
+  title: 'Title',
+  description: 'Description',
+  itemText: 'ItemText'
 }
 
 /**
@@ -283,3 +282,12 @@ export function overlayPart(
 ): { namespace: string; part: string } {
   return { namespace: upperFirst(kind), part: WRAPPER_PARTS[wrapper] }
 }
+
+/**
+ * Whether an element is a select's item whose content goes in the library's item text as a
+ * whole, holding no one layer that reads its words.
+ */
+export const holdsItemText = (node: ComponentElement, component: { kind: string }) =>
+  component.kind === 'select' &&
+  node.part === 'item' &&
+  !node.children.some((child) => child.type === 'element' && child.part === ITEM_TEXT)

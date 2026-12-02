@@ -286,6 +286,34 @@ function recordElement(
   if (transform) recorded.transforms.set(node.id, transform)
 }
 
+/**
+ * The text layer an element is when it only styles its words, or null when it draws a box. A
+ * part of a control, such as a dialog's title, is a slot, which needs a box of its own.
+ */
+function textLayer(
+  graph: SceneGraph,
+  parentId: string,
+  element: DesignElement,
+  at: { style: DesignStyleDeclaration; display: string; parentFlow: ParentFlow; recorded: Recorded }
+): SceneNode | null {
+  const { style, display, parentFlow, recorded } = at
+  if (Object.hasOwn(element.attrs, COMPONENT_ATTRIBUTES.reka)) return null
+  if (
+    isTextLikeElement(element) &&
+    !hasBoxStyle(element, textBoxStyle(element, style), parentFlow) &&
+    element.children.every((child) => child.type === 'text')
+  ) {
+    const text = createTextNode(graph, parentId, textContent(element), style, display, parentFlow)
+    linkText(text, element)
+    recordElement(graph, recorded, text, element, style)
+    return text
+  }
+  if (hasBoxStyle(element, style, parentFlow) || !holdsRichText(element)) return null
+  const text = createRichTextNode(graph, parentId, element, style, display, parentFlow)
+  recordElement(graph, recorded, text, element, style)
+  return text
+}
+
 function createElementNode(
   graph: SceneGraph,
   parentId: string,
@@ -299,21 +327,8 @@ function createElementNode(
   if (display === 'none' || isTableColumn(display) || isUnseen(element)) return null
   if (isInlineSVG(element) || isSVGArtwork(element))
     return createSVGFrame(graph, parentId, element, parentFlow, recorded)
-  if (
-    isTextLikeElement(element) &&
-    !hasBoxStyle(element, textBoxStyle(element, style), parentFlow) &&
-    element.children.every((child) => child.type === 'text')
-  ) {
-    const text = createTextNode(graph, parentId, textContent(element), style, display, parentFlow)
-    linkText(text, element)
-    recordElement(graph, recorded, text, element, style)
-    return text
-  }
-  if (!hasBoxStyle(element, style, parentFlow) && holdsRichText(element)) {
-    const text = createRichTextNode(graph, parentId, element, style, display, parentFlow)
-    recordElement(graph, recorded, text, element, style)
-    return text
-  }
+  const text = textLayer(graph, parentId, element, { style, display, parentFlow, recorded })
+  if (text) return text
 
   const node = graph.createNode('FRAME', parentId, {
     name: element.attrs.id || element.attrs.class || element.tagName,

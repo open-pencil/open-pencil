@@ -31,75 +31,15 @@ import {
   type ShaderLayer
 } from '../shaders'
 import { componentClasses } from '../styling'
-import { contentPlacement, inOverlayParts, overlayModels, selectValue } from './overlays'
-
-/** The Reka UI components a kind renders, by part, and the prop its model binds. */
-const REKA: Record<
-  GeneratedKind,
-  { parts: Record<string, string>; model?: 'modelValue' | 'open' }
-> = {
-  button: { parts: {} },
-  switch: { parts: { root: 'SwitchRoot', thumb: 'SwitchThumb' }, model: 'modelValue' },
-  checkbox: {
-    parts: { root: 'CheckboxRoot', indicator: 'CheckboxIndicator' },
-    model: 'modelValue'
-  },
-  toggle: { parts: { root: 'Toggle' }, model: 'modelValue' },
-  collapsible: {
-    parts: {
-      root: 'CollapsibleRoot',
-      trigger: 'CollapsibleTrigger',
-      content: 'CollapsibleContent'
-    },
-    model: 'open'
-  },
-  tabs: {
-    parts: { root: 'TabsRoot', list: 'TabsList', trigger: 'TabsTrigger', content: 'TabsContent' },
-    model: 'modelValue'
-  },
-  radioGroup: { parts: { root: 'RadioGroupRoot' }, model: 'modelValue' },
-  toggleGroup: { parts: { root: 'ToggleGroupRoot' }, model: 'modelValue' },
-  accordion: { parts: { root: 'AccordionRoot' }, model: 'modelValue' },
-  radioGroupItem: { parts: { root: 'RadioGroupItem', indicator: 'RadioGroupIndicator' } },
-  toggleGroupItem: { parts: { root: 'ToggleGroupItem' } },
-  accordionItem: {
-    parts: {
-      root: 'AccordionItem',
-      header: 'AccordionHeader',
-      trigger: 'AccordionTrigger',
-      content: 'AccordionContent'
-    }
-  },
-  slider: {
-    parts: { root: 'SliderRoot', track: 'SliderTrack', range: 'SliderRange', thumb: 'SliderThumb' },
-    model: 'modelValue'
-  },
-  progress: {
-    parts: { root: 'ProgressRoot', indicator: 'ProgressIndicator' },
-    model: 'modelValue'
-  },
-  numberField: {
-    parts: {
-      root: 'NumberFieldRoot',
-      increment: 'NumberFieldIncrement',
-      decrement: 'NumberFieldDecrement'
-    },
-    model: 'modelValue'
-  },
-  // An overlay's root and trigger are the design's own elements inside Reka's renderless root
-  // and trigger (`overlays.ts`); its content is Reka's, and a select's trigger is too.
-  popover: { parts: { content: 'PopoverContent' }, model: 'open' },
-  tooltip: { parts: { content: 'TooltipContent' }, model: 'open' },
-  hoverCard: { parts: { content: 'HoverCardContent' }, model: 'open' },
-  dropdownMenu: { parts: { content: 'DropdownMenuContent' }, model: 'open' },
-  select: { parts: { trigger: 'SelectTrigger', content: 'SelectContent' }, model: 'open' },
-  dialog: { parts: { content: 'DialogContent' }, model: 'open' },
-  // Reka has no text field; the root is the design's own element around a native input.
-  textField: { parts: {} },
-  textarea: { parts: {} },
-  // A component without a behaviour is the design's own elements.
-  plain: { parts: {} }
-}
+import {
+  contentPlacement,
+  focusAttributes,
+  inOverlayParts,
+  itemText,
+  overlayModels,
+  selectValue
+} from './overlays'
+import { REKA } from './reka'
 
 /**
  * Kinds whose two-way value is their input's, which binds it rather than the root. Their input
@@ -298,6 +238,7 @@ function elementAttributes(
     ...(root && attrsToInput(uses.component) ? [vue.bound('class', ROOT_CLASS)] : []),
     ...(root && uses.component.overlay ? [vue.spread(ALL_ATTRS)] : []),
     ...contentPlacement(node, uses.component),
+    ...focusAttributes(node),
     ...(node.value === undefined ? [] : [vue.attribute('value', node.value)]),
     ...(node.disabled ? [vue.bound('disabled', es.parseExpression('true'))] : []),
     ...node.bindings.flatMap((binding) => bindingAttributes(binding, uses, native))
@@ -345,7 +286,10 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
       ? accordionHeader([templateNode(child, uses)], uses)
       : templateNode(child, uses)
   )
-  const children = node.shader ? [shaderCanvas(node.shader, uses), ...content] : content
+  const children = [
+    ...(node.shader ? [shaderCanvas(node.shader, uses)] : []),
+    ...itemText(node, uses.component, content, uses.reka)
+  ]
   const drawn = drawing(
     vue.element(
       reka ?? (button ? 'button' : node.tag),
@@ -367,7 +311,13 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
 function templateNode(node: ComponentNode, uses: TemplateUses): vue.VueNode {
   if (node.type === 'text') return vue.text(node.value)
   if (node.type === 'textProp') return vue.interpolation(identifier(node.name))
-  if (node.type === 'reference') return drawing(reference(node, uses), node.layerId, uses)
+  if (node.type === 'reference')
+    return inOverlayParts(
+      node,
+      uses.component,
+      drawing(reference(node, uses), node.layerId, uses),
+      uses.reka
+    )
   if (node.type === 'input') {
     // A select's label shows its value, where a field's input takes it.
     const input = uses.component.overlay

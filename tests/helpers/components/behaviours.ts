@@ -285,8 +285,25 @@ export async function createOverlay(
           fills: content,
           componentPropertyReferences: slot('content-slot')
         })
-        for (const fruit of ['Apple', 'Banana'])
+        // A select's items are in its viewport, under a heading that chooses nothing.
+        let items = contentFrame.id
+        if (kind === 'select') {
           graph.createNode('TEXT', contentFrame.id, {
+            name: 'Heading',
+            text: 'Fruits',
+            width: 100,
+            height: 20
+          })
+          items = graph.createNode('FRAME', contentFrame.id, {
+            name: 'Viewport',
+            width: 120,
+            height: 40,
+            layoutMode: 'VERTICAL',
+            componentPropertyReferences: slot('viewport-slot')
+          }).id
+        }
+        for (const fruit of ['Apple', 'Banana'])
+          graph.createNode('TEXT', items, {
             name: fruit,
             text: fruit,
             width: 100,
@@ -299,7 +316,10 @@ export async function createOverlay(
         booleans: { open: { propertyId: 'open', on: 'On', off: 'Off' } },
         texts: kind === 'select' ? { value: { propertyId: 'value' } } : {},
         numbers: {},
-        parts: { trigger: 'trigger-slot', content: 'content-slot' }
+        parts:
+          kind === 'select'
+            ? { trigger: 'trigger-slot', content: 'content-slot', viewport: 'viewport-slot' }
+            : { trigger: 'trigger-slot', content: 'content-slot' }
       })
       const frame = graph.createNode('FRAME', pageId, {
         name: 'Screen',

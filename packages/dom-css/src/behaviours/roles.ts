@@ -8,11 +8,13 @@ export type ControlRole =
   /** A tab trigger; `tab` is its own control when it is an instance with the tab behaviour. */
   | { type: 'trigger'; control: ControlModel; index: number; tab?: ControlModel }
   | { type: 'panel'; control: ControlModel; index: number }
+  /** An item of a select's or a menu's content; a select takes its `text` as its value. */
+  | { type: 'option'; control: ControlModel; index: number; text: string }
   | { type: 'text'; control: ControlModel; valueId: string }
 
 /**
  * Each layer's role by layer path: control roots, their parts, items of groups, tab triggers
- * and panels, and the text layers that become inputs. Items of a group take the item role in
+ * and panels, a select's or a menu's items, and the text layers that become inputs. Items of a group take the item role in
  * place of their root role, since the group drives them.
  */
 export function controlRoles(
@@ -29,6 +31,8 @@ export function controlRoles(
       roles.set(path, { type: 'trigger', control, index })
     for (const [index, path] of control.panels.entries())
       roles.set(path, { type: 'panel', control, index })
+    for (const [index, option] of control.options.entries())
+      roles.set(option.path, { type: 'option', control, index, text: option.text })
     for (const [index, item] of control.items.entries()) {
       // A tab stays its list's trigger, at its place among the triggers, with its own states.
       const trigger = control.kind === 'tabs' ? control.triggers.indexOf(item.path) : -1

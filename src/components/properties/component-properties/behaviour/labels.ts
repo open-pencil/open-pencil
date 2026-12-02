@@ -61,6 +61,9 @@ export function useBehaviourLabels() {
       trigger: p.behaviourTrigger,
       content: p.behaviourContent,
       panels: p.behaviourPanels,
+      title: p.behaviourTitle,
+      description: p.behaviourDescription,
+      viewport: p.behaviourViewport,
       items: p.behaviourItems,
       increment: p.behaviourIncrement,
       decrement: p.behaviourDecrement

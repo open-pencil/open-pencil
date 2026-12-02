@@ -109,11 +109,17 @@ const PLACED: Partial<Record<GeneratedKind, Record<string, readonly string[]>>> 
 
 /**
  * A select's value label, the text layer bound to its value, which shows the chosen value or
- * the placeholder; other variants' text layers for it are the same label.
+ * the placeholder; other variants' text layers for it are the same label. It shows in every
+ * state, so states that drew the value in another layer no longer hide it.
  */
 export function valueLabel(bound: readonly StateElement[]): InputLayers | null {
   const element = bound.find((layer) => layer.base.display !== 'none') ?? bound.at(0)
-  return element ? { element, replaced: bound.filter((layer) => layer !== element) } : null
+  if (!element) return null
+  if (element.base.display === 'none') element.base = omit(element.base, ['display'])
+  element.rules = element.rules
+    .map((rule) => ({ ...rule, style: omit(rule.style, ['display']) }))
+    .filter((rule) => !isEmptyObject(rule.style))
+  return { element, replaced: bound.filter((layer) => layer !== element) }
 }
 
 /** The layer a kind draws its text value with: a select's label, or else a field's input. */
