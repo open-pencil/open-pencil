@@ -10,9 +10,6 @@ import { parseSVGDocument } from '#core/io/formats/svg/document'
 
 import { artworkColor, SVG_STYLE_PROPERTIES, withComputedPaint } from './computed'
 
-/** The color of the page around an SVG, which its `currentColor` paints take unless it sets one. */
-const PAGE_COLOR = 'rgb(0, 0, 0)'
-
 function isStylesheet(element: Element): boolean {
   return element.localName === 'style'
 }
@@ -77,13 +74,15 @@ export function withStylesheetStyles(markup: string, engine: HTMLEngine): string
   const parsed = parseSVGDocument(markup)
   const root = parsed?.documentElement
   if (!parsed || !root || stylesheets(root).length === 0) return markup
-  // A plain element around the SVG computes what the SVG inherits, so only what it sets is written.
-  // Its color is the page's whatever the SVG's rules match, so a color they give the SVG differs.
+  // An element around the SVG computes what the SVG inherits, so only what it sets is written. It
+  // keeps the initial values whatever the SVG's rules match, so what they give the SVG differs.
   const wrapper: DesignElement = {
     type: 'element',
     tagName: 'div',
     attrs: {},
-    inlineStyle: { color: `${PAGE_COLOR} !important` },
+    inlineStyle: Object.fromEntries(
+      [...SVG_STYLE_PROPERTIES, 'color'].map((property) => [property, 'initial !important'])
+    ),
     children: [designElement(root)]
   }
   const page = computeStylesSync(engine, { type: 'document', children: [wrapper] })

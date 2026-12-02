@@ -131,6 +131,15 @@ describe('SVG import applies the SVG’s own stylesheets', async () => {
     expect(imported.shape).toMatchObject({ fill: '#FF0000' })
   })
 
+  test('paints what a rule matching every element gives the shapes', () => {
+    const imported = layers(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+      <style>* { fill: #FF0000; stroke: #00FF00 }</style>
+      <rect id="shape" width="10" height="10"/>
+    </svg>`)
+
+    expect(imported.shape).toMatchObject({ fill: '#FF0000', stroke: '#00FF00' })
+  })
+
   test('applies what it can of a sheet that imports another, without fetching it', () => {
     const imported = layers(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
       <style>@import url("https://example.com/more.css"); .st0 { fill: #FF0000 }</style>
