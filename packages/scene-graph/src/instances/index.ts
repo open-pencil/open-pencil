@@ -16,7 +16,7 @@ import {
 import { changesMoreThanStrokeLines } from '../strokes'
 import type { SceneNode } from '../types'
 import { applyBoundPaintColorsIn, keepCopyBoundPaints } from '../variables/paints'
-import { overrideTarget, overriddenFields } from './addressing'
+import { instanceLayerSource, overrideTarget, overriddenFields } from './addressing'
 import { adoptCopies, lineageOverrides } from './adopt'
 import { copyScopeOf, createCopies, syncsFromComponent } from './build'
 import { keepOwnContentSize } from './content-size'
@@ -247,7 +247,12 @@ function namedAfter(
   if (set?.type === 'COMPONENT_SET' && component.parentId === set.id) {
     return main
   }
-  return instance.componentId ? graph.nodes.get(instance.componentId) : undefined
+  // A copy is named after the layer it copies too, as that layer is after its component.
+  const named = [
+    instanceLayerSource(graph, instance),
+    instance.componentId ? graph.nodes.get(instance.componentId) : undefined
+  ]
+  return named.find((node) => node?.name === instance.name) ?? named[1]
 }
 
 export function swapInstanceComponent(
