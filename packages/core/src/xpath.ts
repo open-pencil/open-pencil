@@ -145,8 +145,11 @@ function getAttrs(wrapped: XPathNode): XPathAttr[] {
 function getChildren(graph: SceneGraph, wrapped: XPathNode): XPathNode[] {
   if (wrapped._children) return wrapped._children
 
+  const { childIds } = wrapped._sceneNode
+  if (childIds.length === 0) return []
+
   const children: XPathNode[] = []
-  for (const id of wrapped._sceneNode.childIds) {
+  for (const id of childIds) {
     const child = graph.getNode(id)
     if (child) children.push(wrapNode(child, wrapped, children.length))
   }
