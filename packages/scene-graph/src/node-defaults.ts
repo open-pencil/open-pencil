@@ -144,7 +144,8 @@ const COLLECTION_FIELDS = [
   'variableModes',
   'exportSettings',
   'pluginData',
-  'pluginRelaunchData'
+  'pluginRelaunchData',
+  'deletedFrom'
 ] as const satisfies readonly (keyof SceneNode)[]
 
 export function createDefaultNode(
@@ -325,7 +326,7 @@ export function createDefaultNode(
     pluginData: sharedList(overrides.pluginData),
     pluginRelaunchData: sharedList(overrides.pluginRelaunchData),
     internalOnly: false,
-    deletedFrom: ownList(overrides.deletedFrom),
+    deletedFrom: sharedList(overrides.deletedFrom),
     flipX: false,
     flipY: false,
     textPicture: null,
