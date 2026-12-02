@@ -42,6 +42,8 @@ const QUERYABLE_ATTRS = [
 
 const QUERYABLE_ATTR_NAMES = new Set(QUERYABLE_ATTRS)
 const NAME_BUCKET_PREFIX = 'name-'
+/** Marks the layers this module wraps; XPath maps cannot carry a symbol key. */
+const XPATH_NODE: unique symbol = Symbol('XPathNode')
 
 interface XPathDocument {
   nodeType: number
@@ -62,6 +64,7 @@ interface XPathAttr {
 }
 
 interface XPathNode {
+  [XPATH_NODE]: true
   nodeType: number
   nodeName: string
   localName: string
@@ -86,6 +89,7 @@ function wrapNode(
     localName: node.type,
     namespaceURI: null,
     prefix: null,
+    [XPATH_NODE]: true,
     _sceneNode: node,
     _parent: parent,
     _siblingIndex: siblingIndex
@@ -183,7 +187,7 @@ function getChildren(graph: SceneGraph, wrapped: XPathNode): XPathNode[] {
 }
 
 function isXPathNode(value: unknown): value is XPathNode {
-  return typeof value === 'object' && value !== null && '_sceneNode' in value
+  return typeof value === 'object' && value !== null && XPATH_NODE in value
 }
 
 function isDocument(node: unknown): node is XPathDocument {
@@ -288,20 +292,21 @@ export async function queryByXPath(
   const results: SceneNode[] = []
 
   for (const page of targetPages) {
-    // The selector is parsed here, so an invalid one throws even when the
-    // limit is already reached; evaluation is lazy and stops at the limit.
+    // Evaluation is lazy and stops at the limit. The first result is still
+    // read and type-checked, so a zero limit rejects what any limit would.
     const nodes = evaluateXPathToAsyncIterator(selector, createDocument(page), domFacade)
-    if (results.length >= limit) break
     for await (const node of nodes) {
       if (!isXPathNode(node)) {
         throw new Error(`Expected XPath ${selector} to resolve to a sequence of Nodes.`)
       }
+      if (results.length >= limit) break
       const sceneNode = node._sceneNode
       if (sceneNode.type === 'CANVAS') continue
       results.push(sceneNode)
       // Asking for one more would evaluate the rest of the page to find none.
       if (results.length >= limit) break
     }
+    if (results.length >= limit) break
   }
 
   return results

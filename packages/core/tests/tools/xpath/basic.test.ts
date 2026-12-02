@@ -151,9 +151,22 @@ describe('queryByXPath', () => {
   test('rejects a selector that does not return layers', async () => {
     const { graph, figma } = setup()
     figma.createRectangle()
-    await expect(queryByXPath(graph, 'count(//RECTANGLE)')).rejects.toThrow(
-      'to resolve to a sequence of Nodes'
-    )
+    for (const selector of [
+      'count(//RECTANGLE)',
+      "map { '_sceneNode': map { 'type': 'RECTANGLE', 'id': 'fake' } }"
+    ]) {
+      for (const limit of [0, 10]) {
+        await expect(queryByXPath(graph, selector, { limit })).rejects.toThrow(
+          'to resolve to a sequence of Nodes'
+        )
+      }
+    }
+  })
+
+  test('returns no layers for a zero limit', async () => {
+    const { graph, figma } = setup()
+    figma.createRectangle()
+    expect(await queryByXPath(graph, '//RECTANGLE', { limit: 0 })).toEqual([])
   })
 })
 
