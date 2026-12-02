@@ -141,6 +141,11 @@ export interface InstanceOverrideReferenceMapper {
   style?: (id: string) => string
   /** The variable modes recorded values set, for a transfer that renames them. */
   mode?: (id: string) => string
+  /**
+   * The layer a recorded text link names, for a transfer that renames the links the layers show;
+   * links keep naming their layers without it.
+   */
+  link?: (id: string) => string
 }
 
 function isStringRecord(value: unknown): value is Record<string, string> {
@@ -154,14 +159,15 @@ function isStringRecord(value: unknown): value is Record<string, string> {
 
 /**
  * A recorded value with the identities it names renamed: the component a swap shows, bound
- * variables, linked styles, and set modes. Other values, such as text, stay as they are.
+ * variables, linked styles, set modes, and the layers text links name. Other values, such as
+ * text, stay as they are.
  */
 function remapOverrideValue(
   field: string,
   value: unknown,
   references: InstanceOverrideReferenceMapper
 ): unknown {
-  const { style, mode, collection } = references
+  const { style, mode, collection, link } = references
   if (typeof value === 'string') {
     if (field === 'componentId') return references.node(value)
     if (overriddenBindingField(field) !== null) return references.variable(value)
@@ -175,8 +181,12 @@ function remapOverrideValue(
     const modes = mode ? mapValues(value, (id) => mode(id)) : { ...value }
     return collection ? mapKeys(modes, (_, id) => collection(id) ?? id) : modes
   }
-  if (field === 'styleRuns' && Array.isArray(value) && style)
-    return remapStyleRunReferences(value as StyleRun[], { variable: references.variable, style })
+  if (field === 'styleRuns' && Array.isArray(value) && (style || link))
+    return remapStyleRunReferences(value as StyleRun[], {
+      variable: references.variable,
+      style: style ?? ((id) => id),
+      node: link
+    })
   return structuredClone(value)
 }
 

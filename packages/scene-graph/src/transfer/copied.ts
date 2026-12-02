@@ -64,7 +64,8 @@ export function resolvedReferences(
   if (componentId !== node.componentId) changes.componentId = componentId
   const overrides = remapInstanceOverrideState(node.instanceOverrides, {
     node: (id) => resolve.layer(id, componentId),
-    variable: resolve.variable
+    variable: resolve.variable,
+    link: resolve.link
   })
   if (!isEqual(overrides, node.instanceOverrides)) changes.instanceOverrides = overrides
   const previousDefaults = new Map(
