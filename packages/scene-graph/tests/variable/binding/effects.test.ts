@@ -168,7 +168,7 @@ describe('effect bindings in instances', () => {
     if (!copy) throw new Error('No instance copy')
     // A .fig override replaces the effects without a radius alias, claiming effects alone.
     graph.updateNode(copy.id, { effects: [{ ...SHADOW, radius: 2 }], boundVariables: {} })
-    setLayerOverride(graph, copy, 'effects', [])
+    setLayerOverride(graph, copy, 'effects')
 
     graph.updateNode(shape.id, { name: 'Edited' })
     graph.syncInstances(component.id)
