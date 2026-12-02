@@ -7,9 +7,21 @@ import type {
   SceneNode,
   Stroke
 } from '@open-pencil/scene-graph'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
-import type { InstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
-import { appendAll } from '@open-pencil/std/arrays'
+import {
+  findInstanceAncestor,
+  instanceLayerId,
+  instanceLayerSource,
+  isInstanceLayerId,
+  overriddenFields,
+  overrideTarget
+} from '@open-pencil/scene-graph/instances'
+import {
+  createInstanceOverrideState,
+  forEachInstanceOverride,
+  setInstanceOverride,
+  type InstanceOverrideState,
+  type OverridePath
+} from '@open-pencil/scene-graph/instances/overrides'
 
 import { graphOf } from '#core/figma-api/graph'
 
@@ -148,18 +160,6 @@ function figmaFields(fields: Iterable<string>, skipped: Set<string>): string[] {
   return [...names].sort((a, b) => sortKey(a).localeCompare(sortKey(b), 'en'))
 }
 
-/**
- * The layer of the component a node copies, which its overrides are measured against. A nested
- * instance links to the component's instance it copies, until a swap points it at a component;
- * the enclosing instance then keeps the layer it copied.
- */
-function componentLayer(graph: SceneGraph, node: SceneNode, owner: SceneNode | undefined) {
-  const linked = node.componentId ? graph.getNode(node.componentId) : undefined
-  if (node.type !== 'INSTANCE' || linked?.type === 'INSTANCE') return linked
-  const source = owner?.instanceOverrides.descendants.get(node.id)?.get('sourceComponentId')
-  return typeof source === 'string' ? graph.getNode(source) : undefined
-}
-
 /** Figma keeps stroke weight and alignment on the layer, so a paint differs by its colour alone. */
 const paints = (strokes: readonly Stroke[]) =>
   strokes.map((stroke) => omit(stroke, ['weight', 'align']))
@@ -171,23 +171,15 @@ function differs(node: SceneNode, source: SceneNode | undefined, field: string):
 }
 
 /**
- * The fields recorded as edited on a node that still differ from its component layer: an edit
- * kept in an instance above it up to the root, nearest first, as a swap keeps a template's
- * override on the copy, and one kept on the node itself if it is an instance. Figma lists a
- * field as overridden only while it differs.
+ * The fields recorded as edited on a node that still differ from its component layer, the one it
+ * copies or, for the instance itself, its component. Its outermost instance records them, even
+ * when that is above the instance listed. Figma lists a field as overridden only while it
+ * differs.
  */
 function editedFields(graph: SceneGraph, node: SceneNode, root: SceneNode): string[] {
-  const owner =
-    node.id === root.id || !node.parentId ? undefined : findInstanceAncestor(graph, node.parentId)
   const source =
-    node.id === root.id ? graph.getNode(root.componentId ?? '') : componentLayer(graph, node, owner)
-  const fields = [...(node.type === 'INSTANCE' ? node.instanceOverrides.self.keys() : [])]
-  if (owner)
-    graph.closest(owner.id, (above) => {
-      if (above.type === 'INSTANCE')
-        appendAll(fields, above.instanceOverrides.descendants.get(node.id)?.keys() ?? [])
-      return above.id === root.id
-    })
+    node.id === root.id ? graph.getNode(root.componentId ?? '') : instanceLayerSource(graph, node)
+  const fields = [...overriddenFields(graph, node)]
   // The instance's own size counts once it differs, as a layer that grows it makes it.
   if (node.id === root.id) fields.push('width', 'height')
   return uniq(fields).filter((field) => differs(node, source, field))
@@ -211,19 +203,29 @@ export function instanceOverrides(graph: SceneGraph, root: SceneNode): FigmaInst
   return result
 }
 
-/** Clears an override state but what component properties set, which Figma keeps on reset. */
-function withoutEdits(graph: SceneGraph, state: InstanceOverrideState): InstanceOverrideState {
-  const keep = (nodeId: string, fields: Map<string, unknown>) => {
-    const node = graph.getNode(nodeId)
-    const driven = node ? propertyFields(node) : new Set<string>()
-    return new Map([...fields].filter(([field]) => driven.has(field)))
-  }
-  const descendants = new Map(
-    [...state.descendants]
-      .map(([nodeId, fields]) => [nodeId, keep(nodeId, fields)] as const)
-      .filter(([, fields]) => fields.size > 0)
-  )
-  return { self: new Map(), descendants }
+function startsWith(path: OverridePath, prefix: OverridePath): boolean {
+  return path.length >= prefix.length && prefix.every((segment, index) => path[index] === segment)
+}
+
+/**
+ * Clears what `owner` overrides at `prefix` and below but what component properties set, which
+ * Figma keeps on reset. A swap of the instance at `prefix` itself is its owner's, not its own.
+ */
+function withoutEdits(
+  graph: SceneGraph,
+  owner: SceneNode,
+  prefix: OverridePath
+): InstanceOverrideState {
+  const state = createInstanceOverrideState()
+  forEachInstanceOverride(owner.instanceOverrides, (path, field, value) => {
+    const kept =
+      !startsWith(path, prefix) ||
+      (path.length === prefix.length && prefix.length > 0 && field === 'componentId') ||
+      (path.length > 0 &&
+        propertyFields(graph.getNode(instanceLayerId(owner.id, path)) ?? owner).has(field))
+    if (kept) setInstanceOverride(state, path, field, value)
+  })
+  return state
 }
 
 /**
@@ -231,10 +233,18 @@ function withoutEdits(graph: SceneGraph, state: InstanceOverrideState): Instance
  * components, keeping the values their component properties set.
  */
 function resetInstanceOverrides(graph: SceneGraph, root: SceneNode): void {
+  const target = overrideTarget(graph, root)
+  if (target)
+    graph.updateNode(target.owner.id, {
+      instanceOverrides: withoutEdits(graph, target.owner, target.path)
+    })
+  // Instances inside it of their own, such as ones placed in its slots, record their own.
   const visit = (node: SceneNode) => {
-    if (node.type === 'INSTANCE')
-      graph.updateNode(node.id, { instanceOverrides: withoutEdits(graph, node.instanceOverrides) })
-    for (const child of graph.getChildren(node.id)) visit(child)
+    for (const child of graph.getChildren(node.id)) {
+      if (child.type === 'INSTANCE' && !isInstanceLayerId(child.id))
+        graph.updateNode(child.id, { instanceOverrides: withoutEdits(graph, child, []) })
+      visit(child)
+    }
   }
   visit(root)
   // The outermost instance passes its component's content down to the ones inside it.

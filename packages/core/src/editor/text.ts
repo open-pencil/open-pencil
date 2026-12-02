@@ -1,5 +1,6 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { faceStyleKey } from '@open-pencil/scene-graph/font-style'
+import { overrideTarget } from '@open-pencil/scene-graph/instances'
 import {
   cloneInstanceOverrideState,
   setInstanceOverride,
@@ -47,14 +48,11 @@ type InstanceOverridesSnapshot = {
   instanceOverrides: InstanceOverrideState
 }
 
-function containingInstanceIds(ctx: EditorContext, nodeId: string): string[] {
-  const ids: string[] = []
-  let current = ctx.graph.getNode(nodeId)
-  while (current?.parentId) {
-    current = ctx.graph.getNode(current.parentId)
-    if (current?.type === 'INSTANCE') ids.push(current.id)
-  }
-  return ids
+/** The instance that records overrides of `nodeId`, when it is a copy inside one. */
+function overrideOwnerIds(ctx: EditorContext, nodeId: string): string[] {
+  const node = ctx.graph.getNode(nodeId)
+  const target = node && overrideTarget(ctx.graph, node)
+  return target && target.path.length > 0 ? [target.owner.id] : []
 }
 
 function snapshotInstanceOverrides(
@@ -69,18 +67,14 @@ function snapshotInstanceOverrides(
   })
 }
 
-function applyTextInstanceOverride(
-  ctx: EditorContext,
-  instanceIds: string[],
-  nodeId: string,
-  text: string
-) {
-  for (const instanceId of instanceIds) {
-    const instance = ctx.graph.getNode(instanceId)
-    if (instance?.type !== 'INSTANCE') continue
-    setInstanceOverride(instance.instanceOverrides, instance.id, nodeId, 'text', text)
-    ctx.graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
-  }
+function applyTextInstanceOverride(ctx: EditorContext, nodeId: string, text: string) {
+  const node = ctx.graph.getNode(nodeId)
+  const target = node && overrideTarget(ctx.graph, node)
+  if (!target || target.path.length === 0) return
+  // A new state rather than an edit of the old one, which history may still hold.
+  const overrides = cloneInstanceOverrideState(target.owner.instanceOverrides)
+  setInstanceOverride(overrides, target.path, 'text', text)
+  ctx.graph.updateNode(target.owner.id, { instanceOverrides: overrides })
 }
 
 export function createTextActions(ctx: EditorContext) {
@@ -195,7 +189,7 @@ export function createTextActions(ctx: EditorContext) {
       before.text !== after.text ? resizeTextNodeForEdit(node, textState.paragraph) : {}
     if (Object.keys(sizeChanges).length > 0) after.size = sizeChanges
     const changed = textSnapshotChanged(before, after)
-    const containingInstances = containingInstanceIds(ctx, result.nodeId)
+    const containingInstances = overrideOwnerIds(ctx, result.nodeId)
     const instanceOverridesBefore = snapshotInstanceOverrides(ctx, containingInstances)
 
     if (!changed) return
@@ -207,7 +201,7 @@ export function createTextActions(ctx: EditorContext) {
       ...sizeChanges
     })
     if (before.text !== after.text) {
-      applyTextInstanceOverride(ctx, containingInstances, result.nodeId, after.text)
+      applyTextInstanceOverride(ctx, result.nodeId, after.text)
     }
 
     // Text a property drives becomes the property's value too, and typing over text a variable

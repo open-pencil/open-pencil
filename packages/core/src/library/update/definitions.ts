@@ -8,7 +8,7 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { componentSyncOrder } from '#core/editor/components/sync'
 import {
-  copyLibraryTree,
+  copyLibraryTrees,
   getInternalLibraryPage,
   libraryDefinitionSource
 } from '#core/library/materialize'
@@ -90,7 +90,7 @@ function copyTree(
   pairs: DefinitionPair[]
 ): void {
   const copied = new Map<string, string>()
-  copyLibraryTree(revision.graph, graph, sourceId, parentId, copied)
+  copyLibraryTrees(revision.graph, graph, [sourceId], parentId, copied)
   for (const [id, targetId] of copied) {
     const source = revision.graph.getNode(id)
     const target = graph.getNode(targetId)

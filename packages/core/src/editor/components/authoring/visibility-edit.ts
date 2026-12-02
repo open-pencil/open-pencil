@@ -7,7 +7,7 @@ import {
   findComponentPropertyTargets,
   recordAssignmentOverride
 } from '@open-pencil/scene-graph/components'
-import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
+import { overrideTarget } from '@open-pencil/scene-graph/instances'
 import { cloneInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
 
 import { recordEdit } from '#core/editor/history/edit'
@@ -51,7 +51,9 @@ export function applyBoundVisibilityEdit(
   const layers = findComponentPropertyTargets(ctx.graph, instance, propertyId).flatMap((target) =>
     target.field === 'VISIBLE' ? [target.node.id] : []
   )
-  const owner = instance.parentId ? findInstanceAncestor(ctx.graph, instance.parentId) : undefined
+  // A copy of a nested instance records its overrides on the outermost instance it sits in.
+  const target = overrideTarget(ctx.graph, instance)
+  const owner = target && target.path.length > 0 ? target.owner : undefined
   const snapshot = () => ({
     componentPropertyAssignments: { ...instance.componentPropertyAssignments },
     instanceOverrides: cloneInstanceOverrideState(instance.instanceOverrides),
