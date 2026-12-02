@@ -49,7 +49,8 @@ export function isElement(node: Node): node is Element {
   return node.nodeType === node.ELEMENT_NODE
 }
 
-export function inlineStyles(element: Element): ReadonlyMap<string, string> {
+/** The declarations an element's `style` attribute holds, by property. */
+export function inlineStyles(element: Pick<Element, 'getAttribute'>): ReadonlyMap<string, string> {
   const styles = new Map<string, string>()
   for (const declaration of (element.getAttribute('style') ?? '').split(';')) {
     const separator = declaration.indexOf(':')

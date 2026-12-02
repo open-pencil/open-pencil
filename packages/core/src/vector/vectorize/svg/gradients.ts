@@ -18,6 +18,7 @@ import {
 } from '@open-pencil/scene-graph/gradient'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
+import { inlineStyles } from '#core/icons/svg/presentation'
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 
 import { mapSVGPointToViewport, transformSVGPoint, type SVGViewportMapping } from './transform'
@@ -65,8 +66,12 @@ function readStops(gradient: SVGElementLike): RawStop[] {
   const stopEls = Array.from(gradient.getElementsByTagName('stop'))
   for (const [i, stop] of stopEls.entries()) {
     const offset = coord(stop.getAttribute('offset'), i === 0 ? 0 : 1)
-    const color = parseColor(stop.getAttribute('stop-color') ?? '#000000')
-    const opacity = stop.getAttribute('stop-opacity')
+    // A stop's inline style wins over its attributes, as for any presentation attribute.
+    const styles = inlineStyles(stop)
+    const color = parseColor(
+      styles.get('stop-color') ?? stop.getAttribute('stop-color') ?? '#000000'
+    )
+    const opacity = styles.get('stop-opacity') ?? stop.getAttribute('stop-opacity')
     if (opacity != null) {
       const a = Number.parseFloat(opacity)
       if (Number.isFinite(a)) color.a = a
