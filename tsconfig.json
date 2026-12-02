@@ -63,7 +63,9 @@
       "@open-pencil/design-jsx": ["./packages/design-jsx/src/index.ts"],
       "#pen/*": ["./packages/pen/src/*"],
       "@open-pencil/pen": ["./packages/pen/src/index.ts"],
-      "@open-pencil/pen/*": ["./packages/pen/src/*"]
+      "@open-pencil/pen/*": ["./packages/pen/src/*"],
+      "#sketch/*": ["./packages/sketch/src/*"],
+      "@open-pencil/sketch": ["./packages/sketch/src/index.ts"]
     }
   },
   "exclude": ["src/service-worker/sw.ts"],

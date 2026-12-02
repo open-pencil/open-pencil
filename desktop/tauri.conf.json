@@ -62,6 +62,14 @@
         "rank": "Alternate"
       },
       {
+        "ext": ["sketch"],
+        "name": "Sketch Document",
+        "description": "Sketch document",
+        "role": "Editor",
+        "mimeType": "application/x-sketch",
+        "rank": "Alternate"
+      },
+      {
         "ext": ["fig"],
         "name": "Figma Design File",
         "description": "Figma design file",
