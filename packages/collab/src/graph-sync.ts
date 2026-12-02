@@ -17,6 +17,7 @@ import {
   type FileLoad,
   type FileLoadOutcome
 } from './file-pages'
+import { hasLegacyInstanceLayers, migrateRoomInstanceLayers } from './instance-layers'
 import { decodeNodeFromYjs, DOCUMENT_NODE_FIELDS, syncEncodedNodeToYMap } from './node/codec'
 import { FILE_LOAD_ORIGIN } from './saves'
 import {
@@ -69,7 +70,8 @@ type YjsObserverOptions = {
   hasImageRef?: (name: string) => boolean
   getSuppressYjsEvents: () => boolean
   setSuppressGraphSync: (value: boolean) => void
-  applyYjsToGraph: (events: Y.YEvent<Y.Map<unknown>>[]) => void
+  /** Returns whether the changes brought layers in the shape older rooms shared. */
+  applyYjsToGraph: (events: Y.YEvent<Y.Map<unknown>>[]) => boolean
 }
 
 type YjsGraphSyncOptions = {
@@ -204,16 +206,19 @@ export function registerYjsObservers({
   function onNodes(events: Y.YEvent<Y.Map<unknown>>[]) {
     if (getSuppressYjsEvents()) return
     setSuppressGraphSync(true)
+    let legacy = false
     try {
       // A collaborator's change is never an edit in progress here, such as an agent's, and it
       // carries what its edit derived, such as the layers instances gained from a component.
-      editor.graph.applyPeerChangesDuring(() => applyYjsToGraph(events))
+      legacy = editor.graph.applyPeerChangesDuring(() => applyYjsToGraph(events))
       editor.requestRender()
     } catch (error) {
       logCollabSyncError('Failed to apply remote graph changes', error)
     } finally {
       setSuppressGraphSync(false)
     }
+    // Converting them is this peer's edit, which reaches the room.
+    if (legacy) migrateRoomInstanceLayers(editor.graph)
   }
 
   function onImages(event: Y.YMapEvent<Uint8Array>) {
@@ -374,11 +379,12 @@ export function createYjsGraphSync({
     }
   }
 
-  function applyYjsToGraph(events: Y.YEvent<Y.Map<unknown>>[]) {
+  /** Applies the room's changes; returns whether they brought layers in the shape older rooms shared. */
+  function applyYjsToGraph(events: Y.YEvent<Y.Map<unknown>>[]): boolean {
     const editor = getEditor()
     const ydoc = getYdoc()
     const ynodes = getYnodes()
-    if (!ydoc || !ynodes) return
+    if (!ydoc || !ynodes) return false
     const changed = new Set<string>()
     const deleted = new Set<string>()
     for (const event of events) {
@@ -406,6 +412,7 @@ export function createYjsGraphSync({
     applySharedTree(sharedTreeOf(ydoc), editor.graph, ynodes, ydoc.getMap('meta'), changed, gone)
     for (const nodeId of gone) editor.graph.deleteNode(nodeId)
     onApplied?.()
+    return hasLegacyInstanceLayers(editor.graph, changed)
   }
 
   /**
