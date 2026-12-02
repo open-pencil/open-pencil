@@ -63,6 +63,20 @@ function keptFor(scope: OverrideScope, create: boolean) {
   return byPath
 }
 
+/**
+ * Keeps what switches kept for renamed instances, such as a nested instance an outer switch names
+ * after its new layer, under their new ids as well. The old ids keep them too, so an undo that
+ * brings an old id back finds them there.
+ */
+export function renameKeptOverrides(graph: SceneGraph, renames: ReadonlyMap<string, string>): void {
+  const byInstance = keptByGraph.get(graph)
+  if (!byInstance) return
+  for (const [from, to] of renames) {
+    const kept = byInstance.get(from)
+    if (kept) byInstance.set(to, kept)
+  }
+}
+
 /** A layer's path from the switched instance, by names and their order among namesakes. */
 function layerPath(scope: OverrideScope, node: SceneNode): string | undefined {
   const steps: string[] = []

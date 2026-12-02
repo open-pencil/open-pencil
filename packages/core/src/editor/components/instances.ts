@@ -1,4 +1,5 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { attachedConnectors } from '@open-pencil/scene-graph/connectors'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import { canCreateInstance, overrideTarget } from '@open-pencil/scene-graph/instances'
 import Matrix from '@open-pencil/scene-graph/matrix'
@@ -118,10 +119,12 @@ export function createComponentInstanceActions(ctx: EditorContext) {
     // Detaching gives the layers inside ids of their own, and detaching a nested instance
     // detaches the instances around it too, so undo puts back the outermost one whole.
     const rootId = overrideTarget(ctx.graph, selectedNode)?.owner.id ?? selectedNode.id
+    // Connectors outside that end on its layers follow their new ids, and undo puts them back.
+    const connectors = attachedConnectors(ctx.graph, [rootId]).map((node) => node.id)
     const previousSelection = new Set(ctx.state.selectedIds)
     let frameId = selectedNode.id
     ctx.undo.runBatch('Detach instance', () => {
-      recordSubtreeEdit(ctx, 'Detach instance', rootId, () => {
+      recordSubtreeEdit(ctx, 'Detach instance', [rootId, ...connectors], () => {
         frameId = ctx.graph.detachInstance(selectedNode.id)?.id ?? frameId
       })
       ctx.setSelectedIds(new Set([frameId]))
