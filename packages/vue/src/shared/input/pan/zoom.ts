@@ -4,7 +4,6 @@ import type { Ref } from 'vue'
 import type { Editor } from '@open-pencil/core'
 
 import { setupGestureZoom } from '#vue/shared/input/gesture'
-import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
 import type { DragState } from '#vue/shared/input/types'
 import { setupWheelPanZoom } from '#vue/shared/input/wheel'
 
@@ -22,7 +21,6 @@ export function setupPanZoom(
   let pinchStartZoom = 0
   let pinchMidX = 0
   let pinchMidY = 0
-  const { navigate, scheduleSettle } = useNavigationSettle(editor)
 
   function touchDist(a: Touch, b: Touch) {
     return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
@@ -94,7 +92,6 @@ export function setupPanZoom(
       editor.setHoveredNode(null)
       const newDist = touchDist(a, b)
       if (pinchStartDist > 0) {
-        navigate('zoom', performance.now())
         const scale = newDist / pinchStartDist
         const newZoom = pinchStartZoom * scale
         const panDx = newMidX - pinchMidX
@@ -123,9 +120,6 @@ export function setupPanZoom(
   function onTouchEnd(e: TouchEvent) {
     e.preventDefault()
     activeTouches = Array.from(e.touches)
-    if (pinchStartDist > 0) {
-      scheduleSettle()
-    }
 
     if (activeTouches.length === 0) {
       if (touchAsMouse) {
