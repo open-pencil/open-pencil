@@ -1,5 +1,6 @@
 import { cloneDeep, isPlainObject, omit } from 'es-toolkit'
 import * as v from 'valibot'
+import * as Y from 'yjs'
 
 import type { Fill, GeometryPath, SceneNode, SourceMetadata } from '@open-pencil/scene-graph'
 import {
@@ -15,6 +16,7 @@ import {
   type Vector
 } from '@open-pencil/scene-graph/primitives'
 
+import { SPEC_SOURCE_FIELD, withoutSpecSource, withSpecSource, writeSpecSource } from './node-text'
 import { writeRecord, type YFields } from './records'
 import { ORDER_KEY_FIELD, PAGE_FIELD, PARENTS_FIELD } from './shared-tree/fields'
 
@@ -47,6 +49,8 @@ export function encodeNodeForYjs(node: SceneNode): Record<string, unknown> {
     encoded[key] = cloneDeep(value)
   }
   encoded.instanceOverrides = serializeInstanceOverrideState(node.instanceOverrides)
+  // A spec block's Markdown is shared as text of its own (`node-text.ts`).
+  encoded.pluginData = withoutSpecSource(node)
   return encoded
 }
 
@@ -66,6 +70,7 @@ export function syncEncodedNodeToYMap(
   }
   // The tree's fields live beside the layer's own, so fields the layer lacks are left alone.
   writeRecord(ynode, omit(encodeNodeForYjs(node), omitted), { drop: false })
+  if (!omitted.includes('pluginData')) writeSpecSource(ynode, node)
 }
 
 /**
@@ -76,7 +81,12 @@ export function syncEncodedNodeToYMap(
  */
 export function decodeNodeFromYjs(ynode: YjsNodeLike): Partial<SceneNode> {
   const props: Record<string, unknown> = {}
+  let specSource: string | null = null
   for (const [key, value] of ynode.entries()) {
+    if (key === SPEC_SOURCE_FIELD) {
+      specSource = value instanceof Y.Text ? value.toJSON() : null
+      continue
+    }
     if (DERIVED_NODE_FIELDS.has(key as keyof SceneNode) || TREE_FIELDS.has(key)) continue
     // eslint-disable-next-line unicorn/prefer-structured-clone -- copies a byte array view's own bytes, not its whole buffer.
     props[key] = cloneDeep(value)
@@ -90,6 +100,9 @@ export function decodeNodeFromYjs(ynode: YjsNodeLike): Partial<SceneNode> {
   if ('fillGeometry' in props) props.fillGeometry = normalizeGeometryPaths(props.fillGeometry)
   if ('strokeGeometry' in props) props.strokeGeometry = normalizeGeometryPaths(props.strokeGeometry)
   if ('vectorNetwork' in props) props.vectorNetwork = normalizeRegionFills(props.vectorNetwork)
+  if (specSource !== null && Array.isArray(props.pluginData)) {
+    props.pluginData = withSpecSource({ pluginData: props.pluginData }, specSource)
+  }
   props.textPicture = null
   return props
 }

@@ -16,6 +16,7 @@ import {
   parseSpecBlocks,
   queueSpecBlocks,
   recordBlockMarkdown,
+  redrawSpecBlock,
   specBlockOf,
   specBlockState
 } from '#core/specs'
@@ -46,6 +47,8 @@ function changesMarkdown(block: SceneNode, changes: object): boolean {
  */
 export function createSpecMarkdownRecorder(ctx: EditorContext) {
   const pending = new Set<string>()
+  /** Blocks a collaborator's change reached, drawn again from their merged Markdown. */
+  const merged = new Set<string>()
 
   async function record(layerId: string) {
     const graph = ctx.graph
@@ -59,18 +62,38 @@ export function createSpecMarkdownRecorder(ctx: EditorContext) {
     graph.runOutsideEdits(() => recordBlockMarkdown(graph, current, source))
   }
 
+  /**
+   * A collaborator's change brings the block's Markdown, merged character by character with this
+   * peer's, so the block is drawn from it rather than recording its text over it.
+   */
+  async function redraw(layerId: string) {
+    const graph = ctx.graph
+    const layer = graph.getNode(layerId)
+    if (!layer) return
+    const changed = await redrawSpecBlock(graph, layer, (draw) => graph.runOutsideEdits(draw))
+    if (!changed || ctx.graph !== graph) return
+    if (layer.parentId) ctx.runLayoutForNode(layer.parentId)
+    ctx.requestRender()
+  }
+
   function flush() {
     const ids = [...pending]
+    const fromPeers = [...merged]
     pending.clear()
+    merged.clear()
     for (const id of ids) void record(id)
+    for (const id of fromPeers) void redraw(id)
   }
 
   ctx.onEditorEvent('node:updated', (id, changes) => {
     const node = ctx.graph.getNode(id)
     const found = node && specBlockOf(ctx.graph, node)
-    if (!found || !changesMarkdown(found.layer, changes)) return
-    if (pending.size === 0) queueMicrotask(flush)
-    pending.add(found.layer.id)
+    if (!found) return
+    const peer = ctx.graph.isApplyingPeerChanges
+    if (!peer && !changesMarkdown(found.layer, changes)) return
+    if (pending.size === 0 && merged.size === 0) queueMicrotask(flush)
+    if (peer) merged.add(found.layer.id)
+    else pending.add(found.layer.id)
   })
 }
 

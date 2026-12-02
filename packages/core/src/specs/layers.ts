@@ -30,6 +30,7 @@ import {
   blockDefinitions,
   blockMarkdown,
   markdownDefinitions,
+  parseSpecBlock,
   parseSpecBlocks,
   recordedBlockTree,
   type ParsedSpecBlock
@@ -544,4 +545,33 @@ export function recordBlockMarkdown(graph: SceneGraph, layer: SceneNode, source:
   // A block over the limit would not read back; it keeps the Markdown it had.
   if (!block || block.source === source || source.length > MAX_SPEC_SOURCE_LENGTH) return
   graph.updateNode(layer.id, { pluginData: withSpecBlock(layer, { ...block, source }) })
+}
+
+/**
+ * Draws a block's layer again from the Markdown it records, as when a collaborator's typing was
+ * merged into it, and returns whether it changed: a prose block's words and marks, or a code
+ * block's code. Other blocks are drawn whole when their Markdown changes.
+ */
+export async function redrawSpecBlock(
+  graph: SceneGraph,
+  layer: SceneNode,
+  write: (draw: () => void) => void = (draw) => draw()
+): Promise<boolean> {
+  const block = readSpecBlock(layer)
+  if (!block) return false
+  const { node } = await parseSpecBlock(block.source)
+  const current = graph.getNode(layer.id)
+  if (!node || !current || readSpecBlock(current)?.source !== block.source) return false
+  if (block.kind === 'code') {
+    const text = typedText(graph, current)
+    const code = codeText(node)
+    if (!text || text.text === code) return false
+    write(() => graph.updateNode(text.id, { text: code }))
+    return true
+  }
+  if (!SPEC_PROSE_KINDS.has(block.kind) || current.type !== 'TEXT') return false
+  const fields = proseFields(node, specTokenSegments(graph, current.parentId ?? current.id))
+  if (drawsAs(current, fields)) return false
+  write(() => graph.updateNode(current.id, pick(fields, TEXT_FIELDS)))
+  return true
 }

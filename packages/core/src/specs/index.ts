@@ -11,6 +11,7 @@ export {
   readSpecMarkdown,
   recordBlockMarkdown,
   recordedSpecMarkdown,
+  redrawSpecBlock,
   renderSpecMarkdown,
   replaceSpecBlocks,
   type ReplacedSpecBlock,
