@@ -378,3 +378,20 @@ test('quick clicks on a to-do box tick it each time and start no typing', async 
   await expect.poll(async () => (await lastSpec()).markdown).toBe('# Tasks\n\n- [x] Pay\n')
   await editor.page.keyboard.press('Escape')
 })
+
+test('Copy/Paste as copies a selected spec as its Markdown', async () => {
+  await editor.page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await spec.add('# Title\n\nWords with **bold**.\n', 0, 0)
+  const placed = await lastSpec()
+  const start = await spec.blockPoint(placed.id, 1)
+  const point = spec.point(start.x, start.y)
+  await editor.canvas.click(point.x, point.y)
+  const box = await editor.canvas.canvas.boundingBox()
+  if (!box) throw new Error('Canvas has no bounds')
+  await editor.page.mouse.click(box.x + point.x, box.y + point.y, { button: 'right' })
+  await editor.page.getByTestId('context-copy-paste-as').click()
+  await editor.page.getByTestId('context-copy-as-markdown').click()
+  await expect
+    .poll(() => editor.page.evaluate(() => navigator.clipboard.readText()))
+    .toBe('# Title\n\nWords with **bold**.\n')
+})

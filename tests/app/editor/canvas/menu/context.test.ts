@@ -14,10 +14,17 @@ import {
 const labels = new Proxy({} as CanvasMenuLabels, { get: (_, key) => String(key) })
 
 const noop = () => undefined
-const actions = new Proxy({} as CanvasMenuSources['actions'], { get: () => noop })
+const actions = new Proxy({} as CanvasMenuSources['actions'], {
+  get: (_, key) => (key === 'ids' ? () => ['layer'] : noop)
+})
+
+/** An editor whose selection, `layer`, is a layer of type `type`. */
+function editorOf(type: string): Editor {
+  return { graph: { getNode: (id: string) => ({ id, type }) } } as unknown as Editor
+}
 
 const sources: CanvasMenuSources = {
-  editor: {} as Editor,
+  editor: editorOf('RECTANGLE'),
   actions,
   commandMenuItem: (id: EditorCommandId) => ({ id, label: id, action: noop }),
   layerEntries: [
@@ -59,6 +66,15 @@ describe('buildCanvasMenu', () => {
       '—',
       'copyPasteAs>'
     ])
+  })
+
+  test('Copy/Paste as offers Markdown only for a selection of specs', () => {
+    const copyAs = (editor: Editor) =>
+      buildCanvasMenu({ ...state, target: 'layer' }, { ...sources, editor })
+        .flatMap((entry) => (!entry.separator && entry.sub ? outline(entry.sub) : []))
+        .filter((label) => label.startsWith('copyAs'))
+    expect(copyAs(editorOf('RECTANGLE'))).not.toContain('copyAsMarkdown')
+    expect(copyAs(editorOf('SPEC'))).toContain('copyAsMarkdown')
   })
 
   test('without a selection the clipboard needs one and Copy/Paste as is left out', () => {
