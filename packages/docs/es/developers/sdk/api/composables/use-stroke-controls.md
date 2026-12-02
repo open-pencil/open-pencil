@@ -11,7 +11,8 @@ description: Gestionar contornos de la selección actual.
 - lados predefinidos: todos, arriba, abajo, izquierda, derecha o personalizado;
 - contorno predeterminado;
 - grosor común o por lado;
-- extremos, uniones y patrón de guiones, con su estado mixto en la selección.
+- extremos y uniones, con su estado mixto en la selección;
+- patrón de guiones.
 
 ## Véase también
 

@@ -11,7 +11,8 @@ description: Gérer les contours de la sélection actuelle.
 - les côtés prédéfinis : tous, haut, bas, gauche, droite ou personnalisé ;
 - un contour par défaut ;
 - une épaisseur commune ou par côté ;
-- extrémités, jointures et motif de tirets, avec leur état mixte dans la sélection.
+- extrémités et jointures, avec leur état mixte dans la sélection ;
+- motif de tirets.
 
 ## Voir aussi
 
