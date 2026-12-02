@@ -169,7 +169,10 @@ test('a patched save keeps a kept main component that a page not loaded yet uses
   if (!here) throw new Error('Missing instance')
   expect([...graph.getAllNodes()].some((node) => node.name === 'Use')).toBe(false)
   deleteWithEditor(graph, [here.id])
-  const { labels, buttonParent } = reopen(await exportFigFile(graph))
+  const saved = await exportFigFile(graph)
+  // The save asks the archive which pages use the component rather than loading them.
+  expect([...graph.getAllNodes()].some((node) => node.name === 'Use')).toBe(false)
+  const { labels, buttonParent } = reopen(saved)
   expect(labels).toEqual(['Go'])
   expect(buttonParent?.internalOnly).toBe(true)
 })
