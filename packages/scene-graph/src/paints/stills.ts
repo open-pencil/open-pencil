@@ -75,16 +75,18 @@ export function withStillPaints<T extends StillPaint>(
  */
 export function createStillPaint(): { paint: Fill; image: string } {
   const image = randomHex(20)
+  return { paint: stillFramePaint(image), image }
+}
+
+/** An image paint filling the layer's box with the still frame stored as `image`. */
+export function stillFramePaint(image: string): Fill {
   return {
-    paint: {
-      type: 'IMAGE',
-      color: TRANSPARENT,
-      opacity: 1,
-      visible: true,
-      imageHash: image,
-      imageScaleMode: 'FILL'
-    },
-    image
+    type: 'IMAGE',
+    color: TRANSPARENT,
+    opacity: 1,
+    visible: true,
+    imageHash: image,
+    imageScaleMode: 'FILL'
   }
 }
 

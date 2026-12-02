@@ -66,13 +66,19 @@ function shownShaders(node: SceneNode): ShownShader[] {
   return [...paints, ...effects]
 }
 
-/** Whether a layer other than `id` shows the shader of `image`, as a copy of the layer does. */
-function showsElsewhere(graph: SceneGraph, id: string, image: string): boolean {
-  for (const node of graph.getAllNodes()) {
-    if (node.id !== id && readShaderPaints(node).some((shader) => shader.image === image))
-      return true
-  }
-  return false
+/** The shaders of `image` that layers other than `id` show, as a copy of a layer shows its original's. */
+function shownElsewhere(
+  graph: SceneGraph,
+  id: string,
+  image: string
+): { node: SceneNode; shown: ShownShader }[] {
+  return [...graph.getAllNodes()].flatMap((node) =>
+    node.id === id
+      ? []
+      : shownShaders(node)
+          .filter((shown) => shown.shader.image === image)
+          .map((shown) => ({ node, shown }))
+  )
 }
 
 /** `node`'s paints and Shader effects, those showing the shader of `image` showing `next`. */
@@ -145,16 +151,13 @@ export function createShaderFrames(
    * original's old content.
    */
   function copiesStaleFrame(node: SceneNode): boolean {
-    const images = new Set(
-      shownShaders(node).flatMap(({ shader, input }) => (input ? [shader.image] : []))
+    return shownShaders(node).some(
+      ({ shader, input }) =>
+        input &&
+        shownElsewhere(ctx.graph, node.id, shader.image).some(
+          (other) => other.shown.input && !isCurrent(other.shown, other.node)
+        )
     )
-    if (images.size === 0) return false
-    for (const other of ctx.graph.getAllNodes()) {
-      if (other.id === node.id) continue
-      for (const shown of shownShaders(other))
-        if (shown.input && images.has(shown.shader.image) && !isCurrent(shown, other)) return true
-    }
-    return false
   }
 
   /**
@@ -220,7 +223,7 @@ export function createShaderFrames(
     const current = now && shownShaders(now).find((item) => item.shader.image === shader.image)
     if (!bytes || !now || !current || frameKey(current, now) !== key) return
     // A copy of a layer shows its shaders' images until one of them draws a frame of its own.
-    const image = showsElsewhere(graph, id, shader.image) ? randomHex(20) : shader.image
+    const image = shownElsewhere(graph, id, shader.image).length > 0 ? randomHex(20) : shader.image
     const renamed = image === shader.image ? null : withShaderImage(now, shader.image, image)
     const shows = renamed ?? now
     graph.images.set(image, bytes)

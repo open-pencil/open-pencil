@@ -18,7 +18,12 @@ import {
   type ShaderPropControl
 } from '#core/shaders'
 
-import type { FigmaShaderPropertyDefinition, FigmaShaderPropertyType } from './properties'
+import {
+  invalidShaderId,
+  scriptShaderProperties,
+  type FigmaShaderPropertyDefinition,
+  type FigmaShaderPropertyType
+} from './properties'
 import type { FigmaShader, FigmaShaderEffect, ShaderSite, ShaderWrites } from './types'
 
 /**
@@ -83,8 +88,6 @@ export async function importLibraryShader(id: string): Promise<FigmaShader | nul
   return definition ? figmaShader(definition) : null
 }
 
-const propertiesSchema = v.record(v.string(), v.unknown())
-
 /**
  * The preset a script's shader `id` and `properties` describe. Throws Figma's messages for an id
  * that names no shader and for a library not loaded yet, which `figma.importShaderById` loads.
@@ -104,10 +107,7 @@ function shaderPreset(id: string, properties: Record<string, unknown>, site: Sha
       `in ${site.method}: Shader not imported. Call figma.importShaderById(id) first.`
     )
   const definition = catalog.find((item) => item.name === id.slice(SHADER_ID_PREFIX.length))
-  if (!definition)
-    throw new Error(
-      `in ${site.method}: Invalid shader id "${id}". Expected an id from figma.listAvailableShaders().`
-    )
+  if (!definition) throw invalidShaderId(site.method, id)
   if ((site.kind === 'effect') !== definition.filter) {
     throw new Error(
       `in ${site.method}: Shader "${id}" is ${definition.filter ? 'an effect' : 'a fill'}, applied in ${definition.filter ? 'effects' : 'fills or strokes'} at [${site.index}].id`
@@ -137,7 +137,7 @@ export function libraryShaderPaint(
   previous: { node: SceneNode; paints: readonly Fill[] },
   writes: ShaderWrites
 ): Fill {
-  const preset = shaderPreset(paint.id, v.parse(propertiesSchema, paint.properties ?? {}), site)
+  const preset = shaderPreset(paint.id, scriptShaderProperties(paint.properties), site)
   const replaced = previous.paints.at(site.index)
   const existing = replaced ? shaderOfPaint(previous.node, replaced) : null
   const { paint: created, shader } =
@@ -155,7 +155,7 @@ export function libraryShaderEffect(
   previous: SceneNode,
   writes: ShaderWrites
 ): Effect {
-  const preset = shaderPreset(effect.id, v.parse(propertiesSchema, effect.properties ?? {}), site)
+  const preset = shaderPreset(effect.id, scriptShaderProperties(effect.properties), site)
   const replaced = previous.effects.at(site.index)
   const existing = replaced ? shaderOfEffect(previous, replaced) : null
   const { effect: created, shader } =

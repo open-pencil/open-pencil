@@ -16,6 +16,7 @@ import {
   parseShaderPreset,
   removeShaderEffect,
   setShaderEffectProp,
+  setShaderEffectType,
   shaderPresetJSON
 } from '@open-pencil/vue/controls/shader'
 import { useMessages } from '@open-pencil/vue/i18n'
@@ -103,10 +104,7 @@ function remove(index: number) {
 /** Changing an effect's type starts it from the new effect's own defaults. */
 function setType(index: number, type: string) {
   if (preset.components[index]?.type === type) return
-  emit('update', {
-    ...preset,
-    components: preset.components.map((component, at) => (at === index ? { type } : component))
-  })
+  emit('update', setShaderEffectType(preset, index, type))
 }
 
 const reorder = useFlatReorderDrag({

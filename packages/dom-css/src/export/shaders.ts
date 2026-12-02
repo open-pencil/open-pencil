@@ -2,7 +2,11 @@ import { pick } from 'es-toolkit'
 
 import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
-import { shaderEffectFrame, shaderOfPaint } from '@open-pencil/scene-graph/shaders'
+import {
+  AROUND_SHADER_FRAME,
+  shaderEffectFrame,
+  shaderOfPaint
+} from '@open-pencil/scene-graph/shaders'
 
 import type { DesignElement, DesignNode } from '../types'
 import { boxPlacement } from './position'
@@ -29,14 +33,6 @@ export function shaderEffectFrameBytes(graph: SceneGraph, node: SceneNode): Uint
   return frame?.imageHash ? graph.images.get(frame.imageHash) : undefined
 }
 
-/** Effects the canvas draws around a Shader effect's frame rather than into it. */
-const AROUND_FRAME = new Set<Effect['type']>([
-  'DROP_SHADOW',
-  'LAYER_BLUR',
-  'FOREGROUND_BLUR',
-  'BACKGROUND_BLUR'
-])
-
 /**
  * `node`'s effects as a layer drawn as its Shader effect's frame shows them: those the canvas
  * draws around the frame, at their own indices so their variables still match; the frame holds
@@ -44,7 +40,7 @@ const AROUND_FRAME = new Set<Effect['type']>([
  */
 export function effectsAroundShaderFrame(node: SceneNode): Effect[] {
   return node.effects.map((effect) =>
-    AROUND_FRAME.has(effect.type) ? effect : { ...effect, visible: false }
+    AROUND_SHADER_FRAME.has(effect.type) ? effect : { ...effect, visible: false }
   )
 }
 

@@ -130,6 +130,15 @@ test('a sticky drawn through a Shader effect is written transparent under its fr
   expect(frame.opacity).toBe(1)
 })
 
+test('the frame keeps the glass the canvas draws behind it', async () => {
+  const graph = card()
+  const node = expectDefined([...graph.getAllNodes()].find((found) => found.name === 'Card'))
+  graph.updateNode(node.id, { effects: [...node.effects, { ...SHADOW, type: 'GLASS' }] })
+  const { nodeChanges } = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
+  const frame = expectDefined(nodeChanges.find((record) => record.name === 'Card' && record.locked))
+  expect(frame.effects?.map((effect) => effect.type)).toEqual(['DROP_SHADOW', 'GLASS'])
+})
+
 /** The card, its opacity and its inner shadow's radius bound to variables. */
 function boundCard() {
   const graph = card()

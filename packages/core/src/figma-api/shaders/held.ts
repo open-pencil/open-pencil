@@ -1,5 +1,4 @@
 import { sortBy } from 'es-toolkit/array'
-import * as v from 'valibot'
 
 import type {
   Effect,
@@ -19,10 +18,12 @@ import {
 } from '#core/shaders/figma'
 
 import {
+  invalidShaderId,
   propertyDefinition,
   readShaderProperties,
   shaderAssignment,
   parseShaderPropertyValue,
+  scriptShaderProperties,
   shaderProperties,
   wrongKind,
   type FigmaShaderPropertyDefinition
@@ -98,8 +99,6 @@ const HELD_EFFECT_FIELDS = {
   showShadowBehindNode: false
 } as const satisfies Partial<Effect>
 
-const propertiesSchema = v.record(v.string(), v.unknown())
-
 /**
  * The assignments a script's `properties` make for the held shader `id`, checked as Figma checks
  * them: every value against the shapes a property can take, the shader against what `site` takes,
@@ -111,7 +110,7 @@ function heldAssignments(
   properties: unknown,
   site: ShaderFieldSite
 ) {
-  const values = Object.entries(v.parse(propertiesSchema, properties ?? {})).map(
+  const values = Object.entries(scriptShaderProperties(properties)).map(
     ([key, value]) =>
       [
         key,
@@ -120,9 +119,7 @@ function heldAssignments(
   )
   const definition = figmaShaderDefinitions(graph).held.find((item) => heldShaderId(item) === id)
   if (!definition || shaderType(definition.node) !== site.kind)
-    throw new Error(
-      `in ${site.method}: Invalid shader id "${id}". Expected an id from figma.listAvailableShaders().`
-    )
+    throw invalidShaderId(site.method, id)
   const declared = shaderProperties(definition.node)
   const assignments = values.map(([key, value]) => {
     const property = declared.find((item) => item.id === key)

@@ -10,5 +10,7 @@ export {
   parseShaderPreset,
   removeShaderEffect,
   setShaderEffectProp,
-  shaderPresetJSON
+  setShaderEffectType,
+  shaderPresetJSON,
+  withShaderComponent
 } from './preset'

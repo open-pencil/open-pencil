@@ -1,6 +1,10 @@
 import * as v from 'valibot'
 
-import { shaderPresetSchema, type ShaderPreset } from '@open-pencil/scene-graph/shaders'
+import {
+  shaderPresetSchema,
+  type ShaderComponent,
+  type ShaderPreset
+} from '@open-pencil/scene-graph/shaders'
 
 /**
  * Edits of a shader preset's stack of effects. The effects at the top level draw first to last,
@@ -42,6 +46,18 @@ export function moveShaderEffect(preset: ShaderPreset, from: number, to: number)
   return { ...preset, components }
 }
 
+/** `preset` with its effect at `index` as `component`. */
+export function withShaderComponent(
+  preset: ShaderPreset,
+  index: number,
+  component: ShaderComponent
+): ShaderPreset {
+  return {
+    ...preset,
+    components: preset.components.map((item, at) => (at === index ? component : item))
+  }
+}
+
 /** `preset` with prop `key` of its effect at `index` set to `value`. */
 export function setShaderEffectProp(
   preset: ShaderPreset,
@@ -49,12 +65,21 @@ export function setShaderEffectProp(
   key: string,
   value: unknown
 ): ShaderPreset {
-  return {
-    ...preset,
-    components: preset.components.map((component, at) =>
-      at === index ? { ...component, props: { ...component.props, [key]: value } } : component
-    )
-  }
+  const component = preset.components.at(index)
+  if (!component) return preset
+  return withShaderComponent(preset, index, {
+    ...component,
+    props: { ...component.props, [key]: value }
+  })
+}
+
+/** `preset` with its effect at `index` changed to `type`, starting from that effect's defaults. */
+export function setShaderEffectType(
+  preset: ShaderPreset,
+  index: number,
+  type: string
+): ShaderPreset {
+  return withShaderComponent(preset, index, { type })
 }
 
 /** A preset written out as JSON, as shaders.com exports it. */

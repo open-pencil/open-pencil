@@ -1,20 +1,16 @@
-import type { Effect, SceneGraph } from '@open-pencil/scene-graph'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { Size } from '@open-pencil/scene-graph/primitives'
+import { SHADER_EFFECT_INPUT } from '@open-pencil/scene-graph/shaders'
 
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { renderToBytes } from '#core/io/formats/raster/surface'
 import { extractExportGraph } from '#core/io/subgraph'
 
 /**
- * Effects a Shader effect takes in with the layer: those drawn over its content. Shadows and
- * background blur behind it, a layer blur over it, and the canvas's opacity and blending stay
- * outside, drawn around the frame as around the layer.
- */
-const INPUT_EFFECTS = new Set<Effect['type']>(['INNER_SHADOW', 'NOISE', 'TEXTURE'])
-
-/**
  * What a Shader effect on `nodeId` draws through its shader: the layer and its children in its own
- * box at `pixels`, upright and opaque, encoded as PNG. Null when there is nothing to draw.
+ * box at `pixels`, upright and opaque, with only the effects it takes in, encoded as PNG. The
+ * canvas's opacity and blending stay outside, as the effects around the frame do. Null when there
+ * is nothing to draw.
  */
 export function renderShaderEffectInput(
   renderer: SkiaRenderer,
@@ -38,7 +34,7 @@ export function renderShaderEffectInput(
     flipY: false,
     opacity: 1,
     blendMode: 'PASS_THROUGH',
-    effects: node.effects.filter((effect) => INPUT_EFFECTS.has(effect.type))
+    effects: node.effects.filter((effect) => SHADER_EFFECT_INPUT.has(effect.type))
   })
   extracted.graph.clearAbsPosCache()
   const width = Math.max(1, Math.round(pixels.width))

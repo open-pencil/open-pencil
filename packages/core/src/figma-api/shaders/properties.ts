@@ -79,6 +79,18 @@ export function parseShaderPropertyValue(
 }
 type Alias = v.InferOutput<typeof aliasSchema>
 
+/** A script's shader `properties`, keyed by property id; none when it leaves them out. */
+export function scriptShaderProperties(properties: unknown): Record<string, unknown> {
+  return v.parse(v.record(v.string(), v.unknown()), properties ?? {})
+}
+
+/** Figma's error for a shader id that names no shader `method` can apply. */
+export function invalidShaderId(method: string, id: string): Error {
+  return new Error(
+    `in ${method}: Invalid shader id "${id}". Expected an id from figma.listAvailableShaders().`
+  )
+}
+
 const vectorSchema = v.object({ x: v.number(), y: v.number() })
 const colorSchema = v.object({
   r: v.number(),

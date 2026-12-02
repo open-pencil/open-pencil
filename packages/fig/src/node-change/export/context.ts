@@ -386,7 +386,7 @@ export function createEffects(context: SceneNodeToKiwiContext, node: SceneNode):
 }
 
 /** The `.fig` name of each effect type. */
-const KIWI_EFFECT_TYPE: Record<Effect['type'], KiwiEffect['type']> = {
+export const KIWI_EFFECT_TYPE: Record<Effect['type'], KiwiEffect['type']> = {
   DROP_SHADOW: 'DROP_SHADOW',
   INNER_SHADOW: 'INNER_SHADOW',
   LAYER_BLUR: 'FOREGROUND_BLUR',

@@ -9,7 +9,10 @@ export interface ShaderReference {
   version?: string
 }
 
-/** One key for a shader's library key and version. */
+/**
+ * One key for a shader's library key and version, for matching definitions inside OpenPencil. Not
+ * the id scripts see, which `heldShaderId` writes.
+ */
 export const shaderAssetKey = (key: string, version = ''): string => `${key}\n${version}`
 
 /** A string field of a Figma record that OpenPencil keeps as it came. */

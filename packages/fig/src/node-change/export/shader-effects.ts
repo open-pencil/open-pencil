@@ -3,19 +3,20 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { orderKeyBetween } from '@open-pencil/scene-graph/order-keys'
 import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-graph/plugin-data'
 import {
+  AROUND_SHADER_FRAME,
   readShaderPaints,
   shaderEffectFrame,
   withShaderPaints
 } from '@open-pencil/scene-graph/shaders'
 
 import { mergePluginData } from '../plugin-data'
-import type { SceneNodeToKiwiContext } from './context'
+import { KIWI_EFFECT_TYPE, type SceneNodeToKiwiContext } from './context'
 
 /**
  * Effects a frame standing in for its layer keeps, under the archive's names: those drawn around
- * the layer rather than taken in by its Shader effect.
+ * the frame rather than taken in by its Shader effect.
  */
-const AROUND_FRAME = new Set(['DROP_SHADOW', 'BACKGROUND_BLUR', 'FOREGROUND_BLUR'])
+const AROUND_FRAME = new Set([...AROUND_SHADER_FRAME].map((type) => KIWI_EFFECT_TYPE[type]))
 
 /**
  * `node` with each of its Shader effects' entries noting where the effect stands among its effects

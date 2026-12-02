@@ -16,6 +16,7 @@ import {
   type ShaderPaint
 } from '@open-pencil/scene-graph/shaders'
 
+import { withShaderComponent } from '#vue/controls/shader/preset'
 import type { DragShaderHandle, DragState } from '#vue/shared/input/types'
 
 /** `node`'s plugin data with component `index` of `shader`'s preset as `component`. */
@@ -25,10 +26,7 @@ function withComponent(
   index: number,
   component: ShaderComponent
 ): SceneNode['pluginData'] {
-  const preset = {
-    ...shader.preset,
-    components: shader.preset.components.map((item, at) => (at === index ? component : item))
-  }
+  const preset = withShaderComponent(shader.preset, index, component)
   return withShaderPaints(
     node,
     [...node.fills, ...node.strokes],
