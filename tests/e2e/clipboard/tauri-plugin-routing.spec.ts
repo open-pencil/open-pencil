@@ -263,7 +263,17 @@ test('Tauri paste builds layers copied in Sketch, with the symbols they use', as
     )
   )
 
-  await dispatchClipboardEvent(page, 'paste')
+  // Sketch puts a picture of the layers beside them, which is all the webview's event holds.
+  await page.evaluate(
+    (png) => {
+      const data = new DataTransfer()
+      data.items.add(new File([new Uint8Array(png)], 'image.png', { type: 'image/png' }))
+      window.dispatchEvent(
+        new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+      )
+    },
+    [...ONE_PIXEL_PNG]
+  )
 
   // The symbol comes along as its component, as a paste from another document brings one.
   await expect

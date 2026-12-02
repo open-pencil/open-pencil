@@ -49,7 +49,7 @@ async function copySelection(store: EditorStore, options?: CopyOptions): Promise
  * Pastes the layers copied in Sketch, which it puts on the clipboard in its own type with images
  * of them; false when it holds none or they cannot be read, so the images or text paste instead.
  */
-async function pasteSketchLayers(store: EditorStore, cursorPos?: Vector): Promise<boolean> {
+export async function pasteSketchLayers(store: EditorStore, cursorPos?: Vector): Promise<boolean> {
   try {
     const copied = await readTauriSketchClipboard()
     const snapshot = copied ? await store.prepareSketchClipboard(copied) : null
