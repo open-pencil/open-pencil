@@ -1,3 +1,5 @@
+import { readSpecBundle } from '@open-pencil/comark'
+
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { specDriver } from '#tests/helpers/canvas/spec-driver'
 
@@ -88,4 +90,33 @@ test('/ inserts a token or a table of a collection, and a table follows its vari
   ])
   await spec.setColorVariable(primary, { r: 0, g: 0, b: 0 })
   await expect.poll(async () => (await table())[1]?.[1]).toBe('#000000')
+})
+
+test('the Export section saves a spec as a bundle of its Markdown, token values, and instances', async () => {
+  await spec.addColorVariable('Bundle', 'color/bundle', { r: 0, g: 0.5, b: 0 })
+  await spec.addComponent('Badge', 60, 24)
+  await spec.add(
+    '# Brand\n\nPrimary is :token{name="color/bundle"}.\n\n::instance{component="Badge"}\n::\n',
+    0,
+    0
+  )
+  const placed = await lastSpec()
+  await editor.page.evaluate((id) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    window.showSaveFilePicker = undefined
+    store.graph.updateNode(id, { exportSettings: [{ scale: 1, format: 'spec' }] })
+    store.select([id])
+  }, placed.id)
+  const [download] = await Promise.all([
+    editor.page.waitForEvent('download'),
+    editor.page.getByTestId('export-button').click()
+  ])
+  expect(download.suggestedFilename()).toMatch(/\.spec\.json$/)
+  const text = await (await download.createReadStream()).toArray()
+  const bundle = readSpecBundle(Buffer.concat(text).toString('utf8'))
+  if (!bundle.ok) throw new Error(bundle.error)
+  expect(bundle.bundle.tokens['color/bundle']).toEqual({ text: '#008000', color: '#008000' })
+  const [image] = Object.values(bundle.bundle.instances)
+  expect(image).toMatch(/^data:image\/png;base64,/)
 })
