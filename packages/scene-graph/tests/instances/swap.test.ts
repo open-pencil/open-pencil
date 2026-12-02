@@ -342,6 +342,36 @@ describe('a nested copy swapped inside an outer instance', () => {
     expect(copyLabel(copy).text).toBe('Password')
   })
 
+  test('keeps an override its outer component gave a nested instance that matches its copy', () => {
+    const { graph, on, copyOf } = tabsWithTemplate((g, id) => {
+      let caption = [...g.getAllNodes()].find((node) => node.name === 'Caption')
+      if (!caption) {
+        caption = g.createNode('COMPONENT', g.getPages()[0].id, { name: 'Caption', x: 900 })
+        g.createNode('TEXT', caption.id, { name: 'Text', text: 'Hint' })
+      }
+      must(g.createInstance(caption.id, id))
+    })
+    const caption = (rootId: string) =>
+      must(
+        graph
+          .flattenTree(rootId)
+          .find(({ node }) => node.type === 'INSTANCE' && node.name === 'Caption')?.node
+      )
+    // The Tabs component hides its tab's caption, which the caption instance records itself.
+    const trigger = must(
+      [...graph.getAllNodes()].find(
+        (node) => node.type === 'INSTANCE' && graph.getNode(node.parentId ?? '')?.name === 'Tabs'
+      )
+    )
+    graph.updateNode(caption(trigger.id).id, { opacity: 0 })
+    recordInstanceOverride(graph, caption(trigger.id).id, ['opacity'])
+    const copy = copyOf()
+
+    graph.swapInstanceComponent(copy.id, on.id, { keepName: true })
+
+    expect(caption(copy.id).opacity).toBe(0)
+  })
+
   test('keeps an override an instance inside the template holds, such as a caption’s', () => {
     const { graph, on, label, copyOf, copyLabel } = tabsWithTemplate((g, id) => {
       let caption = [...g.getAllNodes()].find((node) => node.name === 'Caption')

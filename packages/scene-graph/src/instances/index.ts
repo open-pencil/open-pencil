@@ -218,24 +218,40 @@ function templateOverrides(
   return fields
 }
 
+/** Whether adoption keeps a field: one an edit records, or a binding's own marker. */
+function isAdoptedField(field: string): boolean {
+  return (
+    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) ||
+    overriddenBindingField(field) !== null
+  )
+}
+
 /**
  * A copy nested in an outer instance shows what the component it sits in set on its layers, such
  * as a tab's label, through the layers it copies: overrides the template holds, or an instance
- * inside it, such as a caption's. Records those fields, bindings included, as the copy's own
- * overrides before a swap relinks it to another component, so they stay, as Figma keeps a
- * template's overrides across a nested swap.
+ * inside it, such as a caption's. Records those fields, bindings included, as overrides the copy
+ * holds for its layers before a swap relinks it to another component. The swap keeps what the
+ * instance it swaps records, even a value equal to the layer it copies, so they stay, as Figma
+ * keeps a template's overrides across a nested swap.
  */
 function adoptTemplateOverrides(graph: SceneGraph, copy: SceneNode): void {
   const template = copy.componentId ? graph.getNode(copy.componentId) : undefined
   if (template?.type !== 'INSTANCE') return
-  const adopted: [string, ReadonlyMap<string, unknown>][] = []
+  let overrides: InstanceOverrideState | undefined
   for (const { node } of graph.flattenTree(copy.id)) {
     const layer = node.id === copy.id ? undefined : graph.getNode(node.componentId ?? '')
     if (!layer) continue
-    const fields = templateOverrides(graph, template, layer)
-    if (fields.size > 0) adopted.push([node.id, fields])
+    for (const [field, value] of templateOverrides(graph, template, layer)) {
+      const current = overrides ?? copy.instanceOverrides
+      if (!isAdoptedField(field) || hasNodeInstanceOverride(current, copy.id, node.id, field))
+        continue
+      // A new state rather than an edit of the old one, so a preview that captured the old
+      // state puts it back on cancel.
+      overrides ??= cloneInstanceOverrideState(copy.instanceOverrides)
+      setInstanceOverride(overrides, copy.id, node.id, field, value)
+    }
   }
-  recordInstanceOverrides(graph, adopted, { bindings: true })
+  if (overrides) graph.updateNode(copy.id, { instanceOverrides: overrides })
 }
 
 export interface SwapInstanceOptions {
@@ -472,42 +488,21 @@ export function recordInstanceOverride(
   nodeId: string,
   fields: Iterable<string>
 ): void {
-  recordInstanceOverrides(graph, [[nodeId, fields]])
-}
+  const instance = findInstanceAncestor(graph, nodeId)
+  if (!instance) return
 
-/**
- * Records the fields each layer overrides, as `recordInstanceOverride` does for one, with one
- * new override state per instance that owns any of them. Fields given as a map keep their values,
- * such as the variable a binding marker names. With `bindings`, a field's binding marker
- * (`bindingOverrideField`) is recorded too, as a template's carries it.
- */
-export function recordInstanceOverrides(
-  graph: SceneGraph,
-  entries: Iterable<
-    readonly [nodeId: string, fields: Iterable<string> | ReadonlyMap<string, unknown>]
-  >,
-  { bindings = false }: { bindings?: boolean } = {}
-): void {
-  const changed = new Map<SceneNode, InstanceOverrideState>()
-  for (const [nodeId, fields] of entries) {
-    const instance = findInstanceAncestor(graph, nodeId)
-    if (!instance) continue
-    const current = changed.get(instance) ?? instance.instanceOverrides
-    const values = fields instanceof Map ? fields : undefined
-    const added = [...(values?.keys() ?? fields)].filter(
-      (field: string) =>
-        ((INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field) ||
-          (bindings && overriddenBindingField(field) !== null)) &&
-        !hasNodeInstanceOverride(current, instance.id, nodeId, field)
-    )
-    if (added.length === 0) continue
-    // A new state rather than an edit of the old one, so a preview that captured the old state
-    // puts it back on cancel.
-    const overrides = changed.get(instance) ?? cloneInstanceOverrideState(current)
-    for (const field of added)
-      setInstanceOverride(overrides, instance.id, nodeId, field, values?.get(field) ?? true)
-    changed.set(instance, overrides)
-  }
-  for (const [instance, overrides] of changed)
-    graph.updateNode(instance.id, { instanceOverrides: overrides })
+  const relevant = [...fields].filter((field) =>
+    (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field)
+  )
+
+  const added = relevant.filter(
+    (field) => !hasNodeInstanceOverride(instance.instanceOverrides, instance.id, nodeId, field)
+  )
+  if (added.length === 0) return
+
+  // A new state rather than an edit of the old one, so a preview that captured the old state
+  // puts it back on cancel.
+  const overrides = cloneInstanceOverrideState(instance.instanceOverrides)
+  for (const field of added) setInstanceOverride(overrides, instance.id, nodeId, field)
+  graph.updateNode(instance.id, { instanceOverrides: overrides })
 }
