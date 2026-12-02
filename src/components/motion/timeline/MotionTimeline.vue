@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, useTemplateRef } from 'vue'
+import { onBeforeUnmount, useTemplateRef, watch } from 'vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { remToPx } from '@/app/shell/root-font-size'
@@ -29,10 +29,17 @@ useTimelineWheel(
 const styles = motionTimelineStyles()
 
 // Opening the timeline shows its frame at the playhead, at the start the first time.
-onMounted(() => {
-  if (frameId.value && store.state.motionPlayhead?.frameId !== frameId.value)
-    store.setMotionPlayhead(frameId.value, 0)
-})
+// The playhead stands on the frame the timeline shows, at its start when that frame changes, so
+// the canvas draws it, clicks and keys follow it, and the ruler reads its time.
+watch(
+  frameId,
+  (id) => {
+    if (id && store.state.motionPlayhead?.frameId !== id) store.setMotionPlayhead(id, 0)
+  },
+  { immediate: true }
+)
+// Closing the timeline leaves Motion: layers draw as they rest, and edits change them again.
+onBeforeUnmount(() => store.clearMotionPlayhead())
 </script>
 
 <template>

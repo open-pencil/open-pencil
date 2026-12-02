@@ -51,7 +51,8 @@ const sections = computed<{ key: string; label: string; rows: Row[] }[]>(() => {
         {
           key: 'rotation',
           label: text.rotation,
-          fields: [{ field: 'rotation', label: text.rotation, suffix: '°', min: -360, max: 360 }]
+          // Keyframes may turn a layer more than once, as a spin does: no bound of one turn.
+          fields: [{ field: 'rotation', label: text.rotation, suffix: '°' }]
         }
       ]
     },
@@ -92,9 +93,11 @@ const sections = computed<{ key: string; label: string; rows: Row[] }[]>(() => {
 <template>
   <PanelSection v-for="section in sections" :key="section.key" :label="section.label">
     <div :class="styles.fieldRows()">
+      <!-- Keyed by the layer too: a field still being edited when the selection changes is
+           replaced, and its edit keys the layer it was editing, not the one selected next. -->
       <MotionPanelFieldRow
         v-for="row in section.rows"
-        :key="row.key"
+        :key="`${node.id}:${row.key}`"
         :node="node"
         :label="row.label"
         :fields="row.fields"

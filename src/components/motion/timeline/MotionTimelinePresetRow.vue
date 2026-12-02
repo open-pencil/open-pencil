@@ -18,7 +18,7 @@ import { motionTimelineStyles } from './ui'
  */
 const { layer, preset } = defineProps<{ layer: MotionOutlineLayer; preset: MotionOutlinePreset }>()
 
-const { scale, labels, pick, isPicked, drag } = useMotionTimeline()
+const { store, duration, scale, labels, pick, isPicked, drag } = useMotionTimeline()
 const styles = motionTimelineStyles()
 const picked = computed(() => isPicked('preset', layer.node.id, preset.index))
 const label = computed(() => labels.presetLabel(preset.preset))
@@ -27,19 +27,24 @@ const label = computed(() => labels.presetLabel(preset.preset))
 type PresetGrip = 'move' | 'start' | 'end'
 
 function dragPreset(event: PointerEvent, grip: PresetGrip) {
-  const presets = layer.node.motionPresets
   const { preset: original, index, start, end } = preset
+  // Within the timeline: playback stops at its end, so no preset is moved or trimmed past it.
+  const limit = duration.value
   const changed = (delta: number, snap: (seconds: number) => number) => {
-    if (grip === 'move') return movePreset(original, snap(start + delta))
-    if (grip === 'start') return trimPreset(original, snap(start + delta), end, 1 / TIMELINE_FPS)
-    return trimPreset(original, start, snap(end + delta), 1 / TIMELINE_FPS)
+    if (grip === 'move') return movePreset(original, snap(start + delta), limit)
+    if (grip === 'start')
+      return trimPreset(original, snap(start + delta), end, 1 / TIMELINE_FPS, limit)
+    return trimPreset(original, start, snap(end + delta), 1 / TIMELINE_FPS, limit)
   }
   const text = labels.messages.value
   drag.start(event, {
     label: grip === 'move' ? text.movePreset : text.trimPreset,
     nodeId: layer.node.id,
+    // The layer's presets as they stand at each move, so another one changed meanwhile is kept.
     apply: (delta, snap) => ({
-      motionPresets: presets.map((each, at) => (at === index ? changed(delta, snap) : each))
+      motionPresets: (store.graph.getNode(layer.node.id)?.motionPresets ?? []).map((each, at) =>
+        at === index ? changed(delta, snap) : each
+      )
     }),
     click: () => pick({ kind: 'preset', nodeId: layer.node.id, index })
   })

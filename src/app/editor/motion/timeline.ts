@@ -38,12 +38,10 @@ export function timelineUI(store: EditorStore): TimelineUI {
 /** The frame whose timeline the selection is on: the top-level frame holding its first layer. */
 export function timelineFrameOf(graph: SceneGraph, ids: Iterable<string>): string | null {
   for (const id of ids) {
-    let node = graph.getNode(id)
-    while (node?.parentId) {
-      const parent = graph.getNode(node.parentId)
-      if (!parent || parent.type === 'CANVAS') return node.type === 'FRAME' ? node.id : null
-      node = parent
-    }
+    if (!graph.getNode(id)?.parentId) continue
+    // Bounded by the graph's own walk, which stops on a parent cycle in bad data.
+    const top = graph.closest(id, (node) => graph.getNode(node.parentId ?? '')?.type === 'CANVAS')
+    return top?.type === 'FRAME' ? top.id : null
   }
   return null
 }

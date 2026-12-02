@@ -24,7 +24,7 @@ export default {
     body: 'relative flex min-h-0 flex-1 overflow-x-hidden overflow-y-auto',
     tree: 'relative min-w-0 flex-1',
     row: ['group/row grid grid-cols-[var(--timeline-heads)_minmax(0,1fr)]', focusStyles.ringInset],
-    head: 'flex h-7 min-w-0 items-center gap-1 border-e border-border pe-1.5 ps-7 text-muted group-data-current/row:bg-white/5 group-data-current/row:text-surface',
+    head: 'flex h-7 min-w-0 items-center gap-1 border-e border-border pe-1.5 ps-7 text-muted group-data-current/row:bg-hover group-data-current/row:text-surface',
     layerHead: 'ps-1.5 text-surface',
     disclosure: 'flex size-4 shrink-0 items-center justify-center text-muted',
     disclosureIcon:
@@ -34,10 +34,10 @@ export default {
     keyMark:
       'mx-0.5 size-2 shrink-0 rotate-45 border border-muted data-on:border-surface data-on:bg-surface',
     value: 'w-10 shrink-0 text-end text-muted tabular-nums',
-    lane: 'relative h-7 overflow-hidden group-data-current/row:bg-white/5',
-    layerBar: 'absolute top-1.5 h-4 rounded bg-white/10 group-data-current/row:bg-accent',
+    lane: 'relative h-7 overflow-hidden group-data-current/row:bg-hover',
+    layerBar: 'absolute top-1.5 h-4 rounded bg-panel-field group-data-current/row:bg-accent',
     presetBar: [
-      'absolute top-1 flex h-5 cursor-grab items-center justify-center rounded border border-white/15 bg-white/5 text-2xs text-surface active:cursor-grabbing',
+      'absolute top-1 flex h-5 cursor-grab items-center justify-center rounded border border-border bg-hover text-2xs text-surface active:cursor-grabbing',
       'data-picked:border-accent data-picked:bg-accent data-picked:text-on-accent',
       focusStyles.ring
     ],

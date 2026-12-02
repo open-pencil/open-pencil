@@ -2,9 +2,10 @@ import { clamp } from 'es-toolkit'
 import { computed, type Ref } from 'vue'
 
 /** Ruler steps between labels, in seconds: 1, 2, and 5 of each power of ten. */
-const RULER_STEPS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60]
+const RULER_STEPS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600]
 /** The least room between two ruler labels, in CSS pixels. */
 const LABEL_ROOM = 90
+/** How far zooming out and in go, beyond which only fitting a very long or short timeline goes. */
 const MIN_PIXELS_PER_SECOND = 20
 const MAX_PIXELS_PER_SECOND = 4000
 
@@ -29,9 +30,8 @@ export function useTimelineScale(options: {
 }) {
   const { duration, width, inset, zoom, scrolled } = options
   const room = computed(() => Math.max(0, width.value - inset.value * 2))
-  const fitted = computed(() =>
-    Math.max(MIN_PIXELS_PER_SECOND, room.value / Math.max(duration.value, 0.001))
-  )
+  // The whole timeline, however long: a long one fits below the zoom range, a short one above it.
+  const fitted = computed(() => Math.max(room.value, 1) / Math.max(duration.value, 0.001))
   const pixelsPerSecond = computed(() => zoom.value ?? fitted.value)
 
   /** The moment at the lanes' leading edge: scrolled, but never past either end of the timeline. */
@@ -62,7 +62,11 @@ export function useTimelineScale(options: {
    */
   function zoomBy(factor: number, px = inset.value + room.value / 2) {
     const anchor = secondsAt(px)
-    const next = clamp(pixelsPerSecond.value * factor, MIN_PIXELS_PER_SECOND, MAX_PIXELS_PER_SECOND)
+    const next = clamp(
+      pixelsPerSecond.value * factor,
+      Math.min(MIN_PIXELS_PER_SECOND, fitted.value),
+      Math.max(MAX_PIXELS_PER_SECOND, fitted.value)
+    )
     zoom.value = next <= fitted.value ? null : next
     scrolled.value = anchor - (px - inset.value) / pixelsPerSecond.value
   }

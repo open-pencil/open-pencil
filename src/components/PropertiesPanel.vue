@@ -45,6 +45,8 @@ const animates = computed(() => resolveEditorProfile(store.state).filmstrip)
 watchEffect(() => {
   if (!lints.value && activeTab.value === 'lint') activeTab.value = 'design'
   if (!animates.value && activeTab.value === 'animate') activeTab.value = 'design'
+  // A deck animates on its Animate tab, which takes Motion's place.
+  if (animates.value && activeTab.value === 'motion') activeTab.value = 'design'
 })
 
 /** Errors and warnings on the current page; suggestions do not earn an indicator. */

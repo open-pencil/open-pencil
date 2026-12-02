@@ -75,6 +75,8 @@ export function useTimelineDrag(context: {
       }),
       useEventListener(target, 'pointerup', () => finish?.(false)),
       useEventListener(target, 'pointercancel', () => finish?.(true)),
+      // A row redrawn under the pointer loses its capture and would never see the release.
+      useEventListener(target, 'lostpointercapture', () => finish?.(true)),
       useEventListener(
         window,
         'keydown',

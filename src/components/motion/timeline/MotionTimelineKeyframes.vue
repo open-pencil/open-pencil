@@ -17,7 +17,7 @@ import { motionTimelineStyles } from './ui'
  */
 const { layer, track } = defineProps<{ layer: MotionOutlineLayer; track: MotionOutlineTrack }>()
 
-const { scale, labels, pick, isPicked, drag } = useMotionTimeline()
+const { store, scale, labels, pick, isPicked, drag } = useMotionTimeline()
 const styles = motionTimelineStyles()
 const text = labels.messages
 
@@ -31,14 +31,17 @@ const points = computed(() =>
 /** Drags keyframe `index` along the lane, between its neighbours; a press that stays put picks it. */
 function dragKeyframe(event: PointerEvent, index: number) {
   const { address, track: original } = track
-  const tracks = layer.node.keyframeTracks
   const time = original.keyframes[index]?.time ?? 0
   const picked = { kind: 'keyframe' as const, nodeId: nodeId.value, address, index }
   drag.start(event, {
     label: text.value.moveKeyframe,
     nodeId: nodeId.value,
+    // The layer's tracks as they stand at each move, so another track changed meanwhile is kept.
     apply: (delta, snap) => ({
-      keyframeTracks: { ...tracks, [address]: retimeKeyframe(original, index, snap(time + delta)) }
+      keyframeTracks: {
+        ...store.graph.getNode(nodeId.value)?.keyframeTracks,
+        [address]: retimeKeyframe(original, index, snap(time + delta))
+      }
     }),
     click: () => pick(picked)
   })
