@@ -1,8 +1,12 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { booleanStrokeAlignmentDriver } from '#tests/helpers/canvas/boolean/driver'
+import {
+  booleanImageOperandDriver,
+  booleanStrokeAlignmentDriver
+} from '#tests/helpers/canvas/boolean/driver'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 const strokeAlignment = booleanStrokeAlignmentDriver(() => editor.page)
+const imageOperand = booleanImageOperandDriver(() => editor.page)
 
 async function expectCanvas(name: string) {
   editor.canvas.assertNoErrors()
@@ -65,6 +69,12 @@ test('boolean operations', async () => {
   })
   await editor.canvas.waitForRender()
   await expectCanvas('boolean-operations')
+})
+
+test('an operand with an image fill still shapes the boolean', async () => {
+  await imageOperand.show()
+  await editor.canvas.waitForRender()
+  await expectCanvas('boolean-image-operand')
 })
 
 test('boolean operation strokes keep their alignment and corner radius', async () => {
