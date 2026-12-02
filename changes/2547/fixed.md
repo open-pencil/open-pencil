@@ -1,0 +1,1 @@
+- Manage libraries lists only the libraries published in this browser under Local, not those it keeps from Storage or a Cloud workspace to open offline (#2547).
