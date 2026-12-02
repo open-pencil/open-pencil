@@ -47,7 +47,7 @@ Below these, **Text case** shows text in capitals or lowercase without retyping 
 
 ## Make a List
 
-Under **Lists and paragraphs**, choose a bulleted or numbered list for the selected lines. The fields below set the space between list items, the space between paragraphs, and the indent of a paragraph's first line. **Hanging lists** puts bullets and numbers outside the text's edge, so the lines of text stay aligned.
+Under **Lists and paragraphs**, choose a bulleted list, a numbered list, or a checklist for the selected lines. Click a checklist item's box to tick it, and click it again to clear it. On a board, type `- `, `1. `, or `[ ] ` at the start of a line to start a bulleted list, a numbered list, or a checklist (`[x] ` starts a ticked item); the toolbar above a board's text has buttons for bullets and checklists too. The fields below set the space between list items, the space between paragraphs, and the indent of a paragraph's first line. **Hanging lists** puts bullets and numbers outside the text's edge, so the lines of text stay aligned.
 
 ## Size the Text Box
 

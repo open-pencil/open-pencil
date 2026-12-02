@@ -195,14 +195,16 @@ export type StyleReference = { guid: GUID; assetRef?: never } | { guid?: never; 
 
 export type CodeComponentId = StyleReference
 
-/** One paragraph of a text: whether it is a list item, and how deeply it nests. */
+/** One paragraph of a text: whether it is a list item, how deeply it nests, and its tick. */
 export interface TextLineData {
-  lineType?: 'PLAIN' | 'ORDERED_LIST' | 'UNORDERED_LIST' | 'BLOCKQUOTE' | 'HEADER'
+  lineType?: 'PLAIN' | 'ORDERED_LIST' | 'UNORDERED_LIST' | 'BLOCKQUOTE' | 'HEADER' | 'CHECKLIST'
   styleId?: number
   indentationLevel?: number
   sourceDirectionality?: string
   listStartOffset?: number
   isFirstLineOfList?: boolean
+  /** Whether a `CHECKLIST` line's box is ticked. */
+  isLineChecked?: boolean
 }
 
 export interface NodeChange {

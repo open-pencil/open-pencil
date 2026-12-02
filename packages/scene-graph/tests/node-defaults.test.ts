@@ -4,29 +4,29 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 
 describe('createDefaultNode', () => {
-  test('new layers own their collections and metadata', () => {
+  test('new layers own their metadata and share frozen empty collections', () => {
     const first = createDefaultNode(() => 'first', 'RECTANGLE')
     const second = createDefaultNode(() => 'second', 'RECTANGLE')
-    for (const key of Object.keys(first) as Array<keyof SceneNode>) {
-      const value = first[key]
-      // Letter spacing is the existing shared constant; other non-null objects are mutable.
-      if (key !== 'letterSpacing' && value !== null && typeof value === 'object') {
-        expect(second[key], key).not.toBe(value)
-      }
+    expect(second.source).not.toBe(first.source)
+    expect(second.source.fig).not.toBe(first.source.fig)
+    expect(second.instanceOverrides).not.toBe(first.instanceOverrides)
+    for (const empty of [first.childIds, first.boundVariables, first.source.editedFields]) {
+      expect(Object.isFrozen(empty)).toBe(true)
     }
+    expect(second.childIds).toBe(first.childIds)
+    expect(() => first.childIds.push('child')).toThrow(TypeError)
+    expect(Reflect.set(first.boundVariables, 'width', 'variable')).toBe(false)
 
-    first.childIds.push('child')
-    first.source.editedFields.push('width')
-    first.source.fig.rawNodeFields['test'] = true
+    // A layer's lists and records are replaced, never edited in place.
+    first.childIds = ['child']
+    first.source.editedFields = ['width']
+    first.source.fig.rawNodeFields = { test: true }
     first.instanceOverrides.self.set('width', 200)
     first.instanceOverrides.descendants.set('child', new Map([['height', 300]]))
-    first.boundVariables['width'] = 'variable'
-    first.pluginRelaunchData.push({
-      pluginId: 'plugin',
-      command: 'command',
-      message: 'message',
-      isDeleted: false
-    })
+    first.boundVariables = { width: 'variable' }
+    first.pluginRelaunchData = [
+      { pluginId: 'plugin', command: 'command', message: 'message', isDeleted: false }
+    ]
 
     const later = createDefaultNode(() => 'later', 'RECTANGLE')
     for (const node of [second, later]) {
@@ -79,9 +79,9 @@ describe('createDefaultNode', () => {
 
   test('imported fields keep their values and ownership without mutating the input', () => {
     const imported = createDefaultNode(() => 'imported', 'TEXT')
-    imported.source.editedFields.push('width')
+    imported.source.editedFields = ['width']
     imported.instanceOverrides.self.set('width', 240)
-    imported.variableBindingScales['width'] = 2
+    imported.variableBindingScales = { width: 2 }
     const before = structuredClone(imported)
     Object.freeze(imported)
 

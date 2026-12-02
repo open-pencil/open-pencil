@@ -2,6 +2,7 @@ import type { Canvas } from '@open-pencil/canvaskit'
 import { type SceneNode, type SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { intersectVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { asMaskShape, isVisibleMask } from '@open-pencil/scene-graph/masks'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { clipsChildren, isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
@@ -239,7 +240,7 @@ function renderChildIds(
   r: SkiaRenderer,
   canvas: Canvas,
   graph: SceneGraph,
-  childIds: string[],
+  childIds: readonly string[],
   overlays: RenderOverlays,
   absX: number,
   absY: number,
@@ -294,10 +295,10 @@ function renderChildren(
   if (clipsChildren(node) && node.childIds.length > 0) {
     canvas.save()
     r.clipNodeShape(canvas, node)
-    renderChildIds(r, canvas, graph, node.childIds, overlays, absX, absY, frame)
+    renderChildIds(r, canvas, graph, paintOrder(node), overlays, absX, absY, frame)
     canvas.restore()
   } else {
-    renderChildIds(r, canvas, graph, node.childIds, overlays, absX, absY, frame)
+    renderChildIds(r, canvas, graph, paintOrder(node), overlays, absX, absY, frame)
   }
 }
 export function renderNodeSelf(

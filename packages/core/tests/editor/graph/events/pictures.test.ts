@@ -123,3 +123,16 @@ describe('graph event picture invalidation integration', () => {
     expect(renderer.invalidated).toContain(child.id)
   })
 })
+
+describe('graph event chunk invalidation', () => {
+  test('changing how a frame stacks its layers rebuilds its chunks in the new order', () => {
+    const { graph, renderer } = setup()
+    const page = graph.getPages()[0]
+    const frame = graph.createNode('FRAME', page.id, { layoutMode: 'HORIZONTAL' })
+    for (const changes of [{ itemReverseZIndex: true }, { layoutMode: 'NONE' as const }]) {
+      renderer.tiledScene.invalidateStructure = mock()
+      graph.updateNode(frame.id, changes)
+      expect(renderer.tiledScene.invalidateStructure).toHaveBeenCalledWith(frame.id, page.id)
+    }
+  })
+})

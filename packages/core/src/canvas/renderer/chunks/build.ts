@@ -2,6 +2,7 @@ import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import { nodeHasRadius, nodeHasSmoothCorners } from '@open-pencil/scene-graph/corners'
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { isVisibleMask } from '@open-pencil/scene-graph/masks'
 import type { Mat3 } from '@open-pencil/scene-graph/matrix'
 import Matrix from '@open-pencil/scene-graph/matrix'
@@ -272,8 +273,9 @@ export function buildChunks(
       })
     }
     if (!split) continue
-    for (let childIndex = node.childIds.length - 1; childIndex >= 0; childIndex--) {
-      const childId = node.childIds[childIndex]
+    const order = paintOrder(node)
+    for (let childIndex = order.length - 1; childIndex >= 0; childIndex--) {
+      const childId = order[childIndex]
       if (childId) stack.push(childId)
     }
   }

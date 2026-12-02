@@ -1,0 +1,1 @@
+- Opening a page of a `.fig` file is a little faster: each layer's variable bindings are read once, and saved derived data is shared instead of copied.
