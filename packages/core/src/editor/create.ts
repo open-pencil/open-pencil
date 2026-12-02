@@ -261,7 +261,7 @@ export function createEditor(options?: EditorOptions) {
   const shaders = createShaderActions(ctx, nodes)
   const meshes = createMeshActions(ctx, nodes)
   const alignment = createAlignmentActions(ctx)
-  const canvasViews = createCanvasViewActions(ctx)
+  const canvasViews = createCanvasViewActions(ctx, nodes.updateNodeWithUndo)
   const presenting = createPresentActions(ctx)
   const clipboardBridge = createClipboardBridge(clipboard, selection, slides, () => ctx.graph)
   const componentBridge = createComponentBridge(components, selection, structure, pages)
