@@ -9,6 +9,7 @@ import type {
 } from '@open-pencil/scene-graph'
 import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
 import type { InstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { graphOf } from '#core/figma-api/graph'
 
@@ -168,18 +169,22 @@ function differs(node: SceneNode, source: SceneNode | undefined, field: string):
 
 /**
  * The fields recorded as edited on a node that still differ from its component layer: an edit
- * kept in the nearest instance above it, and one kept on the node itself if it is an instance.
- * Figma lists a field as overridden only while it differs.
+ * kept in an instance above it up to the root, nearest first, as a swap keeps a template's
+ * override on the copy, and one kept on the node itself if it is an instance. Figma lists a
+ * field as overridden only while it differs.
  */
 function editedFields(graph: SceneGraph, node: SceneNode, root: SceneNode): string[] {
   const owner =
     node.id === root.id || !node.parentId ? undefined : findInstanceAncestor(graph, node.parentId)
   const source =
     node.id === root.id ? graph.getNode(root.componentId ?? '') : componentLayer(graph, node, owner)
-  const fields = [
-    ...(node.type === 'INSTANCE' ? node.instanceOverrides.self.keys() : []),
-    ...(owner?.instanceOverrides.descendants.get(node.id)?.keys() ?? [])
-  ]
+  const fields = [...(node.type === 'INSTANCE' ? node.instanceOverrides.self.keys() : [])]
+  if (owner)
+    graph.closest(owner.id, (above) => {
+      if (above.type === 'INSTANCE')
+        appendAll(fields, above.instanceOverrides.descendants.get(node.id)?.keys() ?? [])
+      return above.id === root.id
+    })
   // The instance's own size counts once it differs, as a layer that grows it makes it.
   if (node.id === root.id) fields.push('width', 'height')
   return uniq(fields).filter((field) => differs(node, source, field))
