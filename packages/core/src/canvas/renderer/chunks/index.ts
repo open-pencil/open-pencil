@@ -16,7 +16,7 @@ import {
   type RenderChunk,
   type RenderChunkBuildStats
 } from './build'
-import { type ChunkSearch, RememberedChunkSearches } from './searches'
+import { type ChunkSearch, createChunkSearchCache } from './searches'
 
 export { changeStaysWithinLayer, nodeRequiresAtomicChunk, subtreeBounds } from './build'
 export type {
@@ -43,7 +43,7 @@ export class RenderChunkIndex {
   private cachedBounds: Pick<RenderChunk, 'minX' | 'minY' | 'maxX' | 'maxY'> | null | undefined
   /** At least the largest backdrop reach of any chunk: it only grows until the index is reset. */
   private maxBackdropReach = 0
-  private readonly searchResults = new RememberedChunkSearches()
+  private readonly searchResults = createChunkSearchCache()
 
   static build(
     graph: SceneGraph,
@@ -424,7 +424,7 @@ export class RenderChunkIndex {
       0
     )
     const found = { chunks, backdropReach }
-    this.searchResults.remember(id, found)
+    this.searchResults.set(id, found)
     return found
   }
 

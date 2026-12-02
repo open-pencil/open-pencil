@@ -4,7 +4,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { RenderChunkIndex } from '#core/canvas/renderer/chunks'
-import { RememberedChunkSearches } from '#core/canvas/renderer/chunks/searches'
+import { createChunkSearchCache } from '#core/canvas/renderer/chunks/searches'
 
 function found(count: number) {
   const graph = new SceneGraph()
@@ -20,37 +20,37 @@ function found(count: number) {
 }
 
 describe('remembered chunk searches', () => {
-  test('clears once the chunk references held would pass the limit', () => {
-    const searches = new RememberedChunkSearches({ searches: 100, chunkReferences: 10 })
-    searches.remember('a', found(4))
-    searches.remember('b', found(6))
+  test('drops the least recently read search once the chunk references would pass the limit', () => {
+    const searches = createChunkSearchCache({ searches: 100, chunkReferences: 10 })
+    searches.set('a', found(4))
+    searches.set('b', found(6))
     expect(searches.get('a')?.chunks).toHaveLength(4)
 
-    searches.remember('c', found(1))
+    searches.set('c', found(1))
 
-    expect(searches.get('a')).toBeUndefined()
+    expect(searches.get('a')?.chunks).toHaveLength(4)
     expect(searches.get('b')).toBeUndefined()
     expect(searches.get('c')?.chunks).toHaveLength(1)
   })
 
-  test('clears once the searches held reach the limit', () => {
-    const searches = new RememberedChunkSearches({ searches: 2, chunkReferences: 100 })
-    searches.remember('a', found(0))
-    searches.remember('b', found(0))
+  test('drops the least recently read search once the searches held reach the limit', () => {
+    const searches = createChunkSearchCache({ searches: 2, chunkReferences: 100 })
+    searches.set('a', found(0))
+    searches.set('b', found(0))
     expect(searches.get('a')).toBeDefined()
 
-    searches.remember('c', found(0))
+    searches.set('c', found(0))
 
-    expect(searches.get('a')).toBeUndefined()
+    expect(searches.get('a')).toBeDefined()
     expect(searches.get('b')).toBeUndefined()
     expect(searches.get('c')).toBeDefined()
   })
 
   test('never holds a search with more chunk references than the limit', () => {
-    const searches = new RememberedChunkSearches({ searches: 10, chunkReferences: 2 })
-    searches.remember('small', found(1))
+    const searches = createChunkSearchCache({ searches: 10, chunkReferences: 2 })
+    searches.set('small', found(1))
 
-    searches.remember('large', found(3))
+    expect(searches.set('large', found(3))).toBe(false)
 
     expect(searches.get('large')).toBeUndefined()
     expect(searches.get('small')?.chunks).toHaveLength(1)
