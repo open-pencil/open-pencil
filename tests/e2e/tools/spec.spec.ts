@@ -325,3 +325,15 @@ test('Tab nests a spec list item and Shift+Tab takes it back out', async () => {
     .poll(async () => (await lastSpec()).markdown)
     .toBe('# List\n\n- one\n  - two\n- three\n')
 })
+
+test('Enter in a to-do list starts another to-do', async () => {
+  await spec.add('# Tasks\n\n- [ ] Pay\n', 0, 0)
+  await typeAtEnd(1)
+  const keyboard = editor.page.keyboard
+  await keyboard.press('Enter')
+  await keyboard.type('Ship')
+  await keyboard.press('Escape')
+  await expect
+    .poll(async () => (await lastSpec()).markdown)
+    .toBe('# Tasks\n\n- [ ] Pay\n- [ ] Ship\n')
+})

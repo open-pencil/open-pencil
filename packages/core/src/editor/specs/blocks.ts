@@ -21,6 +21,7 @@ import {
   type SpecBlockEdit,
   type SpecInsertion
 } from '#core/specs/edit'
+import { taskBoxAfterBreak } from '#core/specs/text'
 import type { TextEditor } from '#core/text/editor'
 
 /** The text editing a block edit ends and starts again in another block. */
@@ -166,6 +167,16 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
       if (caret !== value.length || !isEmptyLine(lastLine, prose.block.kind)) return null
     }
     return apply('Split block', edited, splitSpecBlock(prose, caret))
+  }
+
+  /**
+   * The line break Enter types when no block edit takes it: in a to-do list the new item starts
+   * with an open box, as in a document.
+   */
+  function specLineBreak(): string {
+    const edited = editedBlock()
+    if (edited?.prose.block.kind !== 'list') return '\n'
+    return `\n${taskBoxAfterBreak(edited.prose.text.text, edited.caret)}`
   }
 
   /**
@@ -332,6 +343,7 @@ export function createSpecBlockActions(ctx: EditorContext, text: SpecBlockTextEd
     highlightSpecInsertOption,
     insertSpecBlockAtSlash,
     splitSpecBlockAtCaret,
+    specLineBreak,
     joinSpecBlockAtCaret,
     applySpecShorthand,
     applySpecInlineMark,

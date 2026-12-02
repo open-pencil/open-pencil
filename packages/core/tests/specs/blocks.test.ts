@@ -23,6 +23,7 @@ import {
   typedMark,
   type SpecBlockEdit
 } from '#core/specs/edit'
+import { taskBoxAfterBreak } from '#core/specs/text'
 import { TASK_OPEN } from '#core/text/markdown/read'
 
 async function spec(markdown: string) {
@@ -366,4 +367,11 @@ describe('a pick from the / menu', () => {
     expect(instance.kinds).toEqual(['instance', 'paragraph'])
     expect(instance.markdown).toContain('::instance{component="Badge"}')
   })
+})
+
+test('a line broken in a to-do item starts with an open box, unless it is broken before the box', () => {
+  expect(taskBoxAfterBreak(`${TASK_OPEN} Pay`, `${TASK_OPEN} Pay`.length)).toBe(`${TASK_OPEN} `)
+  expect(taskBoxAfterBreak(`a\n✅ done`, 'a\n✅ do'.length)).toBe(`${TASK_OPEN} `)
+  expect(taskBoxAfterBreak(`${TASK_OPEN} Pay`, 0)).toBe('')
+  expect(taskBoxAfterBreak('- plain', 7)).toBe('')
 })

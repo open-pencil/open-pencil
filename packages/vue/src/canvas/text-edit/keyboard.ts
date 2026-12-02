@@ -117,7 +117,8 @@ export function createTextKeyDownHandler(options: TextKeyboardOptions) {
     }
 
     if (e.code === 'Enter') {
-      options.insertText('\n', node)
+      // A new item of a spec's to-do list starts with its box.
+      options.insertText(options.store.specLineBreak(), node)
       textChanged = true
     } else if (e.code === 'Tab' && !isMeta) {
       // Tab nests a list item and Shift+Tab unnests it; outside a list Tab keeps its default.
