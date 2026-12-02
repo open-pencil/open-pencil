@@ -1,7 +1,7 @@
 import { useEventListener } from '@vueuse/core'
 import { onScopeDispose, ref, watch, type Ref } from 'vue'
 
-import { getNodeEditCapability, resolveEditorProfile, type Editor } from '@open-pencil/core'
+import { resolveEditorProfile, type Editor } from '@open-pencil/core'
 import type { SceneNode } from '@open-pencil/scene-graph'
 
 import { createAutoLayoutValueEdit } from '#vue/canvas/auto-layout/value-edit'
@@ -27,7 +27,6 @@ import { handleNodeEditPointerUp, updateNodeEditHover } from '#vue/canvas/vector
 import { resolveAutoLayoutHover } from '#vue/shared/input/auto-layout/hover'
 import { createClickCounter } from '#vue/shared/input/click-count'
 import { refreshConnectorDrag } from '#vue/shared/input/connector/draw'
-import { canvasToLocalPoint } from '#vue/shared/input/geometry'
 import { handleMoveUp } from '#vue/shared/input/move/drag'
 import { setupPanZoom } from '#vue/shared/input/pan/zoom'
 import { commitResizePreview } from '#vue/shared/input/resize/apply'
@@ -161,7 +160,7 @@ export function useCanvasInput(
     }
   })
 
-  const { handleTextEditClick, pressDeeper } = createTextEditInput({
+  const { handleTextEditClick, pressDeeper, tickChecklistBoxAt } = createTextEditInput({
     editor,
     getCoords,
     hitTestLayer,
@@ -286,20 +285,14 @@ export function useCanvasInput(
   }
 
   /**
-   * Whether a plain press with the Select tool lands on a text's checklist box, which ticks it
-   * as a checkbox would, the selection staying as it was.
+   * Whether a plain press with the Select tool lands on a checklist box, which ticks it. Typing
+   * reads its own presses, and vector editing keeps its presses for its points.
    */
   function pressesChecklistBox(e: MouseEvent, cx: number, cy: number): boolean {
     if (e.button !== 0 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return false
-    if (editor.state.activeTool !== 'SELECT' || !editsLayers() || editor.state.editingTextId)
-      return false
-    const hit = hitTestLayer(cx, cy, true)
-    // Text a library defines, or a locked one, keeps its ticks.
-    if (hit?.type !== 'TEXT' || hit.locked) return false
-    if (!getNodeEditCapability(editor.graph, hit.id).editable) return false
-    const { lx, ly } = canvasToLocalPoint(cx, cy, hit.id, editor)
-    const box = editor.checklistBoxAt(hit.id, lx, ly)
-    return box !== null && editor.toggleChecklistItem(hit.id, box)
+    const { activeTool, editingTextId, nodeEditState } = editor.state
+    if (activeTool !== 'SELECT' || !editsLayers() || editingTextId || nodeEditState) return false
+    return tickChecklistBoxAt(cx, cy)
   }
 
   function onMouseMove(e: MouseEvent) {

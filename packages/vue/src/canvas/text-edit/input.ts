@@ -54,19 +54,7 @@ export function createTextEditInput(options: TextEditInputOptions) {
     // The click in the text's own space, which its layout and a rotated text's lines use.
     const { lx: localX, ly: localY } = canvasToLocalPoint(cx, cy, editNode.id, editor)
     if (localX < 0 || localY < 0 || localX > editNode.width || localY > editNode.height) {
-      editor.commitTextEdit()
-      const hit = hitTestLayer(cx, cy, true)
-      // Another block of a spec is typed into where the click landed, the spec staying selected.
-      const owner = hit && generatedFrameOwner(editor.graph, hit)
-      if (hit && owner && generatedFrameKind(owner)?.textSelection === 'caret') {
-        startGeneratedTextEditing(owner, hit, cx, cy)
-        return editor.state.editingTextId !== null
-      }
-      if (hit?.type === 'TEXT' && hit.id !== editNode.id) {
-        startTextEditingAt(hit, cx, cy, 'caret')
-        return true
-      }
-      return false
+      return clickOutsideEditedText(editNode, cx, cy, shiftKey)
     }
     if (!shiftKey && ticksChecklistBox(editNode, localX, localY)) return true
     if (getClickCount() >= 3) {
@@ -98,6 +86,32 @@ export function createTextEditInput(options: TextEditInputOptions) {
    * Edits a generated frame's text: a sticky note's body or a connector's label with all of it
    * selected, as FigJam does, or the spec block `sublayer` sits in with the caret at the click.
    */
+  /**
+   * A click outside the text being typed into: typing ends, and the click ticks a box it lands
+   * on, as when nothing is typed into, or types into the spec block or text it lands in.
+   */
+  function clickOutsideEditedText(
+    editNode: SceneNode,
+    cx: number,
+    cy: number,
+    shiftKey: boolean
+  ): boolean {
+    editor.commitTextEdit()
+    if (!shiftKey && tickChecklistBoxAt(cx, cy)) return true
+    const hit = hitTestLayer(cx, cy, true)
+    // Another block of a spec is typed into where the click landed, the spec staying selected.
+    const owner = hit && generatedFrameOwner(editor.graph, hit)
+    if (hit && owner && generatedFrameKind(owner)?.textSelection === 'caret') {
+      startGeneratedTextEditing(owner, hit, cx, cy)
+      return editor.state.editingTextId !== null
+    }
+    if (hit?.type === 'TEXT' && hit.id !== editNode.id) {
+      startTextEditingAt(hit, cx, cy, 'caret')
+      return true
+    }
+    return false
+  }
+
   /**
    * Whether a click lands on a checklist item's box in `text` at its own `x, y`, which ticks it,
    * the caret staying where it was; each click of a quick run ticks it again.
@@ -138,9 +152,6 @@ export function createTextEditInput(options: TextEditInputOptions) {
     if (selection === 'caret') {
       const { lx, ly } = canvasToLocalPoint(cx, cy, text.id, editor)
       textEd.setCursorAt(lx, ly, false)
-      // A click into a spec's to-do list on a box ticks it as it starts typing there.
-      const box = textEd.checklistBoxAt(lx, ly)
-      if (box !== null) editor.toggleChecklistItem(text.id, box)
     } else {
       textEd.selectAll()
     }
@@ -248,5 +259,19 @@ export function createTextEditInput(options: TextEditInputOptions) {
     editor.select([hit.id])
   }
 
-  return { handleTextEditClick, pressDeeper }
+  /**
+   * Whether a press at canvas `cx, cy` lands on the checklist box of a text that can change,
+   * which ticks it as a checkbox would, the selection staying as it was. Text a library defines,
+   * or a locked one, keeps its ticks.
+   */
+  function tickChecklistBoxAt(cx: number, cy: number): boolean {
+    const hit = hitTestLayer(cx, cy, true)
+    if (hit?.type !== 'TEXT' || hit.locked) return false
+    if (!getNodeEditCapability(editor.graph, hit.id).editable) return false
+    const { lx, ly } = canvasToLocalPoint(cx, cy, hit.id, editor)
+    const box = editor.checklistBoxAt(hit.id, lx, ly)
+    return box !== null && editor.toggleChecklistItem(hit.id, box)
+  }
+
+  return { handleTextEditClick, pressDeeper, tickChecklistBoxAt }
 }
