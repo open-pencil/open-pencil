@@ -20,8 +20,9 @@ export function createStructureStateActions(ctx: EditorContext) {
     if (owner && bindsVisibility(node) && applyBoundVisibilityEdit(ctx, id, visible)) return
     if (node.visible === visible) return
     recordEdit(ctx, { label: visible ? 'Show layer' : 'Hide layer', selection: 'keep' }, () => {
-      recordInstanceOverride(ctx.graph, id, ['visible'])
       ctx.graph.updateNode(id, { visible })
+      // An override records the value the layer shows after the change.
+      recordInstanceOverride(ctx.graph, id, ['visible'])
       const parentId = ctx.graph.getNode(id)?.parentId
       if (!parentId) return
       ctx.runLayoutForParents([parentId])
