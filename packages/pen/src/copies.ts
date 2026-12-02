@@ -1,3 +1,5 @@
+import { mapValues } from 'es-toolkit/object'
+
 import type { PenNode, PenOverride } from './schema'
 
 type Overrides = Record<string, PenOverride>
@@ -45,6 +47,21 @@ function newLayer(layer: PenNode, useId: string): PenNode {
   }
 }
 
+/**
+ * Overrides a copy passes on to the instance it is, with the layers they put in named under the
+ * use's ID, so two uses never put in layers with one ID.
+ */
+function scopedOverrides(overrides: Overrides | undefined, useId: string): Overrides | undefined {
+  return (
+    overrides &&
+    mapValues(overrides, (override) => ({
+      ...override,
+      id: override.type && override.id ? `${useId}/${override.id}` : override.id,
+      children: override.children?.map((child) => newLayer(child, useId))
+    }))
+  )
+}
+
 function copyLayer(layer: PenNode, useId: string, overrides: Overrides): PenNode {
   const override = Object.hasOwn(overrides, layer.id) ? overrides[layer.id] : undefined
   if (override?.type) {
@@ -56,9 +73,12 @@ function copyLayer(layer: PenNode, useId: string, overrides: Overrides): PenNode
     ...fields,
     theme: mergedTheme(layer.theme, fields.theme),
     id: `${useId}/${layer.id}`,
-    descendants: mergeOverrides(
-      mergeOverrides(layer.descendants, descendants),
-      overridesUnder(overrides, layer.id)
+    descendants: scopedOverrides(
+      mergeOverrides(
+        mergeOverrides(layer.descendants, descendants),
+        overridesUnder(overrides, layer.id)
+      ),
+      useId
     ),
     children: children
       ? children.map((child) => newLayer(child, useId))

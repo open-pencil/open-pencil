@@ -97,4 +97,24 @@ describe('parsePenFile — uses of components that are not frames', () => {
     ])
     expect(getNodeOrThrow(graph, 'use/title')).toMatchObject({ text: 'Use', opacity: 0.5 })
   })
+
+  test('names layers an inherited override puts in a nested instance under each use', () => {
+    const graph = parseDocument([
+      tab,
+      group,
+      {
+        id: 'middle',
+        type: 'ref',
+        ref: 'group',
+        reusable: true,
+        descendants: { 'inner/label': { id: 'round', type: 'ellipse', width: 5, height: 5 } }
+      },
+      { id: 'one', type: 'ref', ref: 'middle' },
+      { id: 'two', type: 'ref', ref: 'middle', x: 200 }
+    ])
+    for (const id of ['one', 'two']) {
+      const [round] = graph.getChildren(`${id}/inner`)
+      expect(round).toMatchObject({ type: 'ELLIPSE', parentId: `${id}/inner` })
+    }
+  })
 })
