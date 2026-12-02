@@ -142,6 +142,19 @@ describe('queryByXPath', () => {
     const { graph } = setup()
     expect(queryByXPath(graph, '///invalid[[[[')).rejects.toThrow()
   })
+
+  test('rejects an invalid selector even with a zero limit', async () => {
+    const { graph } = setup()
+    await expect(queryByXPath(graph, '///invalid[[[[', { limit: 0 })).rejects.toThrow()
+  })
+
+  test('rejects a selector that does not return layers', async () => {
+    const { graph, figma } = setup()
+    figma.createRectangle()
+    await expect(queryByXPath(graph, 'count(//RECTANGLE)')).rejects.toThrow(
+      'to resolve to a sequence of Nodes'
+    )
+  })
 })
 
 describe('nodeToXPath', () => {

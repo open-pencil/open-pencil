@@ -182,6 +182,10 @@ function getChildren(graph: SceneGraph, wrapped: XPathNode): XPathNode[] {
   return children
 }
 
+function isXPathNode(value: unknown): value is XPathNode {
+  return typeof value === 'object' && value !== null && '_sceneNode' in value
+}
+
 function isDocument(node: unknown): node is XPathDocument {
   return (node as XPathDocument).nodeType === NODE_TYPES.DOCUMENT_NODE
 }
@@ -277,24 +281,27 @@ export async function queryByXPath(
   if (options.pageId) targetPages = pages.filter((p) => p.id === options.pageId)
   else if (options.page) targetPages = pages.filter((p) => p.name === options.page)
 
-  if (targetPages.length === 0 || limit <= 0) return []
+  if (targetPages.length === 0) return []
 
   const { evaluateXPathToAsyncIterator } = await loadFontoxpath()
   const domFacade = createDomFacade(graph) as FontoxpathModule.IDomFacade
   const results: SceneNode[] = []
 
   for (const page of targetPages) {
-    // The iterator evaluates lazily, so a query stops once it has enough layers.
+    // The selector is parsed here, so an invalid one throws even when the
+    // limit is already reached; evaluation is lazy and stops at the limit.
     const nodes = evaluateXPathToAsyncIterator(selector, createDocument(page), domFacade)
+    if (results.length >= limit) break
     for await (const node of nodes) {
-      const sceneNode = (node as XPathNode)._sceneNode
+      if (!isXPathNode(node)) {
+        throw new Error(`Expected XPath ${selector} to resolve to a sequence of Nodes.`)
+      }
+      const sceneNode = node._sceneNode
       if (sceneNode.type === 'CANVAS') continue
       results.push(sceneNode)
       // Asking for one more would evaluate the rest of the page to find none.
       if (results.length >= limit) break
     }
-
-    if (results.length >= limit) break
   }
 
   return results
