@@ -14,7 +14,7 @@ import { motionTimelineStyles } from './ui'
  * The rows of the timeline as a tree: arrows move between them, and Left and Right fold and
  * unfold a layer. Each row is its header beside its lane, so the two scroll together.
  */
-const { outline, ui, scale, playhead, labels } = useMotionTimeline()
+const { store, outline, ui, scale, playhead, labels, pick } = useMotionTimeline()
 const styles = motionTimelineStyles()
 
 const items = computed(() => timelineItems(outline.value))
@@ -30,6 +30,17 @@ const expanded = computed({
 })
 
 const childrenOf = (item: MotionTimelineItem) => (item.kind === 'layer' ? item.children : undefined)
+
+/**
+ * A row taken by a click, Enter, or Space selects what it shows: its layer, or a preset's row its
+ * preset, which the Motion tab then shows. The tree keeps no selection of its own.
+ */
+function choose(event: CustomEvent, item: MotionTimelineItem) {
+  event.preventDefault()
+  if (item.kind === 'preset')
+    pick({ kind: 'preset', nodeId: item.layer.node.id, index: item.preset.index })
+  else if (!store.state.selectedIds.has(item.layer.node.id)) store.select([item.layer.node.id])
+}
 
 /** A click toggles nothing: the chevron folds a layer, and the rest of a row picks what it shows. */
 function keepClickFromToggling(event: CustomEvent<{ originalEvent?: Event }>) {
@@ -55,7 +66,7 @@ function keepClickFromToggling(event: CustomEvent<{ originalEvent?: Event }>) {
         v-slot="{ isExpanded, handleToggle }"
         v-bind="row.bind"
         as-child
-        @select="(event: CustomEvent) => event.preventDefault()"
+        @select="(event: CustomEvent) => choose(event, row.value)"
         @toggle="keepClickFromToggling"
       >
         <MotionTimelineLayerRow

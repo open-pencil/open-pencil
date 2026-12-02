@@ -37,7 +37,6 @@ export const motionPanelMessageDefaults = {
   removeAnimation: 'Remove animation',
   noAnimations: 'No animations on this layer',
   pickLayer: 'Select a layer to see its animations',
-  back: 'Back',
   fieldEasing: params('{field} easing'),
   positionX: 'Position X',
   positionY: 'Position Y',

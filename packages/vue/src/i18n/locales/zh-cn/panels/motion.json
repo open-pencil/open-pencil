@@ -31,7 +31,6 @@
   "removeAnimation": "移除动画",
   "noAnimations": "此图层没有动画",
   "pickLayer": "选择一个图层以查看其动画",
-  "back": "返回",
   "fieldEasing": "{field}的缓动",
   "positionX": "位置 X",
   "positionY": "位置 Y",

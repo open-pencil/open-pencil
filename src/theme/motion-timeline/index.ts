@@ -62,11 +62,8 @@ export default {
     // Over the lanes only, left to right like them, so the playhead lines up in either direction.
     lanesOverlay:
       'pointer-events-none absolute inset-y-0 inset-e-0 inset-s-(--timeline-heads) overflow-hidden',
-    playheadLine: 'absolute inset-y-0 w-px bg-accent',
-    settings: 'flex flex-col gap-2 text-2xs',
-    settingsTitle: 'font-semibold text-surface',
-    settingsRow: 'flex items-center justify-between gap-3',
-    settingsLabel: 'text-muted',
-    settingsValue: 'text-surface tabular-nums'
+    // Edged in the panel's colour so it stays visible across a selected bar, which is accent too.
+    playheadLine: 'absolute inset-y-0 w-px bg-accent ring-1 ring-panel',
+    settingsTitle: 'truncate text-xs font-semibold text-surface'
   }
 } as const

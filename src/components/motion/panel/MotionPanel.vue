@@ -1,34 +1,31 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
 import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { timelineUI } from '@/app/editor/motion/timeline'
-import { useHeldContent } from '@/components/ui/overlay/held'
-import PanelDrillIn from '@/components/ui/panel/PanelDrillIn.vue'
 
-import { useMotionLabels } from '../labels'
 import MotionPanelAnimations from './MotionPanelAnimations.vue'
 import MotionPanelEasing from './MotionPanelEasing.vue'
 import MotionPanelFields from './MotionPanelFields.vue'
 import MotionPanelPreset from './MotionPanelPreset.vue'
+import { motionPanelStyles } from './ui'
 
 /**
- * The Motion tab: the selected layer's animations and keyed fields, and, for what the timeline
- * picked, a page over them: a segment's easing, or a preset's timing.
+ * The Motion tab: what the timeline picked, the easing of the stretch into a keyframe or a
+ * preset's timing, each a section as the deck's Animate tab shows a step's; then the selected
+ * layer's animations and its fields at the playhead.
  */
 const store = useEditorStore()
 const ui = timelineUI(store)
-const { messages, fieldLabel, presetLabel } = useMotionLabels()
+const styles = motionPanelStyles()
 
 const node = useSceneComputed(() => {
   const [id] = store.state.selectedIds
   return id ? (store.graph.getNode(id) ?? null) : null
 })
 
-/** What the timeline picked that has a page of its own, as it stands in the document now. */
-const detail = useSceneComputed(() => {
+/** What the timeline picked that has settings of its own, as it stands in the document now. */
+const picked = useSceneComputed(() => {
   const pick = ui.pick.value
   const target = pick ? store.graph.getNode(pick.nodeId) : undefined
   if (!pick || !target) return null
@@ -42,39 +39,24 @@ const detail = useSceneComputed(() => {
   }
   return null
 })
-
-/** The page keeps what it showed while it slides away after the pick is cleared. */
-const open = computed(() => detail.value !== null)
-const shown = useHeldContent(detail, open)
-
-const parent = computed(() => {
-  if (shown.value?.kind === 'segment')
-    return messages.value.fieldEasing({ field: fieldLabel(shown.value.pick.address) })
-  if (shown.value?.kind === 'preset') return presetLabel(shown.value.preset)
-  return ''
-})
 </script>
 
 <template>
-  <PanelDrillIn
-    :open="open"
-    :back="messages.back"
-    :parent="parent"
-    data-test-id="motion-panel"
-    @back="ui.pick.value = null"
-  >
+  <div data-test-id="motion-panel" :class="styles.root()">
+    <MotionPanelEasing
+      v-if="picked?.kind === 'segment'"
+      :node-id="picked.pick.nodeId"
+      :address="picked.pick.address"
+      :index="picked.pick.index"
+      :keyframe="picked.keyframe"
+    />
+    <MotionPanelPreset
+      v-else-if="picked?.kind === 'preset'"
+      :node-id="picked.pick.nodeId"
+      :index="picked.pick.index"
+      :preset="picked.preset"
+    />
     <MotionPanelAnimations :node="node" />
     <MotionPanelFields v-if="node" :node="node" />
-    <template #detail>
-      <MotionPanelEasing
-        v-if="shown?.kind === 'segment'"
-        :node-id="shown.pick.nodeId"
-        :address="shown.pick.address"
-        :index="shown.pick.index"
-        :keyframe="shown.keyframe"
-        @close="ui.pick.value = null"
-      />
-      <MotionPanelPreset v-else-if="shown?.kind === 'preset'" :preset="shown.preset" />
-    </template>
-  </PanelDrillIn>
+  </div>
 </template>

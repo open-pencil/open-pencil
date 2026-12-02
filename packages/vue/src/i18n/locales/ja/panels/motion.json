@@ -31,7 +31,6 @@
   "removeAnimation": "アニメーションを削除",
   "noAnimations": "このレイヤーにアニメーションはありません",
   "pickLayer": "レイヤーを選択するとアニメーションが表示されます",
-  "back": "戻る",
   "fieldEasing": "{field} のイージング",
   "positionX": "位置 X",
   "positionY": "位置 Y",

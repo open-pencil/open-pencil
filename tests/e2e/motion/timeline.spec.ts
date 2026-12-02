@@ -53,14 +53,12 @@ test('a layer folds and unfolds from the keyboard', async () => {
 test('the stretch between two keyframes opens its easing in the Motion tab', async () => {
   // The card's Position X row: the dot and its preset come first, then the card.
   await rows().nth(3).locator('[data-slot=segment]').first().click()
-  await expect(editor.page.getByTestId('motion-panel').locator('[data-slot=easing]')).toBeVisible()
+  await expect(editor.page.getByTestId('motion-keyframe-easing')).toBeVisible()
 })
 
 test("a preset's bar opens its timing in the Motion tab and selects its layer", async () => {
   await rows().nth(1).locator('[data-slot=preset]').click()
-  await expect(
-    editor.page.getByTestId('motion-panel').locator('[data-slot=preset-timing]')
-  ).toBeVisible()
+  await expect(editor.page.getByTestId('motion-preset-delay')).toBeVisible()
   expect(await motion.selection()).toEqual([animated?.dot])
 })
 
@@ -250,4 +248,23 @@ test('a pinch zooms the lanes about the pointer, and a sideways swipe scrolls th
   expect(Math.abs(zoomed.second - before.second)).toBeLessThan(2)
   await editor.page.mouse.wheel(60, 0)
   expect(await at(1)).toBeLessThan(zoomed.second - 50)
+})
+
+test('a row of the timeline selects its layer when clicked', async () => {
+  const dot = animated?.dot ?? ''
+  await motion.select([])
+  // The Dot's own row, the first: its name selects it, as the layers list's would.
+  await rows().nth(0).getByText('Dot').click()
+  expect(await motion.selection()).toEqual([dot])
+})
+
+test("a preset's delay is set from the Motion tab", async () => {
+  const dot = animated?.dot ?? ''
+  await rows().nth(1).locator('[data-slot=preset]').click()
+  const delay = editor.page.getByTestId('motion-preset-delay')
+  await delay.click()
+  await editor.page.keyboard.press('ControlOrMeta+a')
+  await editor.page.keyboard.type('600')
+  await editor.page.keyboard.press('Enter')
+  expect((await motion.presets(dot))?.[0]?.offset).toBe(0.6)
 })
