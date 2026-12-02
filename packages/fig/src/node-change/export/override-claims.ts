@@ -3,10 +3,16 @@ import {
   type OverrideField,
   SCENE_OVERRIDE_FIELDS
 } from '#fig/instance-overrides/fields'
-import { compact } from 'es-toolkit'
+import { compact, isEqual } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
+  instanceScope,
+  overrideValueChanges,
+  parseInstanceLayerId
+} from '@open-pencil/scene-graph/instances'
+import {
+  instanceOverridesAt,
   overriddenAssignmentId,
   overriddenBindingField
 } from '@open-pencil/scene-graph/instances/overrides'
@@ -264,6 +270,26 @@ function overrideClaim(
 }
 
 /**
+ * A layer as its claims write it: with the values its owner records for it, as a sync shows
+ * them, so a claim says what the instance overrides rather than what the copy holds now. The
+ * instance itself is its own record.
+ */
+function claimedLayer(graph: SceneGraph, instance: SceneNode, target: SceneNode): SceneNode {
+  const path = parseInstanceLayerId(target.id)?.path
+  const owner = graph.getNode(instanceScope(instance).owner)
+  if (target === instance || !path || !owner) return target
+  const recorded = overrideValueChanges(
+    instanceOverridesAt(owner.instanceOverrides, path),
+    target.componentScale,
+    target.boundVariables
+  )
+  const differs = Object.entries(recorded).some(
+    ([field, value]) => !isEqual(value, target[field as keyof SceneNode])
+  )
+  return differs ? { ...target, ...recorded } : target
+}
+
+/**
  * Every override this instance records, as full-path claims, and the property values it gives
  * the nested instances it holds.
  */
@@ -284,13 +310,22 @@ export function serializeRuntimePropertyOverrides(
     return address && [...address]
   }
   const records = new Map<string, KiwiNodeChange>()
+  const claimed = new Map<string, SceneNode>()
+  const claimedOf = (target: SceneNode): SceneNode => {
+    let layer = claimed.get(target.id)
+    if (!layer) {
+      layer = claimedLayer(context.graph, instance, target)
+      claimed.set(target.id, layer)
+    }
+    return layer
+  }
   forEachExportedOverride(context.graph, instance, (target, field, value) => {
     // The record names the component an instance shows; only its layers' swaps are claims.
     if (target === instance && field === 'componentId') return
     const address = addressOf(target)
     if (!address) return
     const claim = overrideClaim(
-      { context, instance, target, value, records, writeNodeFields },
+      { context, instance, target: claimedOf(target), value, records, writeNodeFields },
       field,
       address,
       localIdCounter
