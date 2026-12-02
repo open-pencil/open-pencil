@@ -1,4 +1,4 @@
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { DrawnPoint, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
@@ -6,98 +6,37 @@ import type { Vector } from '@open-pencil/scene-graph/primitives'
 import type { MotionView } from '#core/geometry/motion'
 import { createSceneGeometry } from '#core/geometry/scene'
 
-/** What a click at a canvas point selects among layers as they rest, the usual hit test. */
-export type RestingHit = (point: Vector) => SceneNode | null
-
-/** The layers a timeline moves under `frameId`, topmost first, as a click meets them. */
-function drawingOrder(graph: SceneGraph, frameId: string, view: MotionView): string[] {
-  const order: string[] = []
-  const visit = (id: string) => {
-    const node = graph.getNode(id)
-    if (!node) return
-    for (const child of node.childIds.toReversed()) visit(child)
-    if (view.has(id)) order.push(id)
-  }
-  visit(frameId)
-  return order
-}
-
-/** Whether one layer holds the other, or they are the same. */
-const related = (graph: SceneGraph, a: string, b: string) =>
-  graph.isDescendant(a, b) || graph.isDescendant(b, a)
-
-/** A layer and its ancestors, the page's top first. */
-function lineage(graph: SceneGraph, id: string): string[] {
-  const chain: string[] = []
-  graph.closest(id, (node) => {
-    chain.unshift(node.id)
-    return false
-  })
-  return chain
-}
-
-/** Whether `a` is drawn over `b`: later among the siblings where their lines part, or inside it. */
-function drawnOver(graph: SceneGraph, a: string, b: string): boolean {
-  const [lineA, lineB] = [lineage(graph, a), lineage(graph, b)]
-  let at = 0
-  while (at < lineA.length && at < lineB.length && lineA[at] === lineB[at]) at++
-  // One holds the other: the one inside is drawn over it.
-  if (at === lineA.length || at === lineB.length) return lineA.length > lineB.length
-  const siblings = graph.getNode(lineA[at - 1] ?? '')?.childIds ?? []
-  return siblings.indexOf(lineA[at]) > siblings.indexOf(lineB[at])
-}
+/** A point no layer holds: where a click falls on a layer that cannot be drawn. */
+const NOWHERE: Vector = { x: Number.NaN, y: Number.NaN }
 
 /**
- * The layer a click selects while a Motion timeline draws `view`: layers are hit where they are
- * drawn, not where they rest. A click on an animated layer is taken back to the same spot of it
- * at rest, its size included, and the usual hit test decides what it selects there; what rests
- * under the click counts only where it is drawn; and of the two, the one drawn on top wins.
+ * How a Motion timeline's `view` places layers for the hit test: a click on a layer, or on a
+ * layer inside one, that the timeline draws elsewhere is taken back to the same spot of it at
+ * rest, its size included, so edges map to edges. The hit test then meets every layer where it is
+ * drawn, in the order they are drawn: one moved away leaves what it covered to be clicked, one
+ * moved over another is hit above it, and one shrunk takes its old area with it.
  */
-export function drawnHitAt(
-  graph: SceneGraph,
-  frameId: string,
-  view: MotionView,
-  point: Vector,
-  pad: number,
-  restingHit: RestingHit
-): SceneNode | null {
+export function drawnPoints(graph: SceneGraph, view: MotionView): DrawnPoint {
   const drawn = createSceneGeometry(graph, null, view)
-  /** Where the click falls on a layer as drawn, or null when it misses the layer there. */
-  const onDrawn = (node: SceneNode) => {
+  const moved = new Map<string, boolean>()
+  /** Whether the timeline draws the layer, or a layer holding it, away from where it rests. */
+  const movedByView = (node: SceneNode): boolean => {
+    let known = moved.get(node.id)
+    if (known === undefined) {
+      known = graph.closest(node.id, (each) => view.has(each.id)) !== undefined
+      moved.set(node.id, known)
+    }
+    return known
+  }
+  return (node, point) => {
+    if (!movedByView(node)) return point
     const local = drawn.toLocal(node, point)
+    if (!local) return NOWHERE
     const box = drawn.node(node)
-    const inside =
-      local &&
-      local.x >= -pad &&
-      local.y >= -pad &&
-      local.x <= box.width + pad &&
-      local.y <= box.height + pad
-    return inside ? { local, box } : null
-  }
-
-  let animated: SceneNode | null = null
-  for (const id of drawingOrder(graph, frameId, view)) {
-    const node = graph.getNode(id)
-    const on = node && onDrawn(node)
-    if (!node || !on) continue
-    // The same spot of the layer at its own size: edges map to edges.
-    const local = {
-      x: on.box.width ? (on.local.x * node.width) / on.box.width : on.local.x,
-      y: on.box.height ? (on.local.y * node.height) / on.box.height : on.local.y
+    const resting = {
+      x: box.width ? (local.x * node.width) / box.width : local.x,
+      y: box.height ? (local.y * node.height) / box.height : local.y
     }
-    const hit = restingHit(Matrix.mapPoint(getWorldMatrix(node, graph), local))
-    if (hit && related(graph, hit.id, id)) {
-      animated = hit
-      break
-    }
+    return Matrix.mapPoint(getWorldMatrix(node, graph), resting)
   }
-
-  // What rests here, unless the timeline draws it, or a layer holding it, elsewhere.
-  const resting = restingHit(point)
-  const shown =
-    resting && !graph.closest(resting.id, (node) => view.has(node.id) && onDrawn(node) === null)
-      ? resting
-      : null
-  if (!animated || !shown) return animated ?? shown
-  return drawnOver(graph, shown.id, animated.id) ? shown : animated
 }
