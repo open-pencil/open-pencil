@@ -154,9 +154,10 @@ export function frame(
   parentId: string,
   build: Build
 ): SceneNode {
-  const background =
+  // Read as a fill reads, since format 182 keeps the background among the fills.
+  const background: Fill[] =
     'hasBackgroundColor' in layer && layer.hasBackgroundColor
-      ? [solidPaint(layer.backgroundColor)]
+      ? [{ ...solidPaint(layer.backgroundColor), blendMode: 'NORMAL' }]
       : []
   const isSymbol = layer._class === 'symbolMaster'
   if (isSymbol) build.masters.set(layer.symbolID, layer)

@@ -52,11 +52,32 @@ interface TextAdditions {
   textBehaviour?: FileFormat.TextBehaviour
 }
 
+/** An override's value: Sketch's published types predate colour overrides such as `color:fill-0`. */
+export type SketchOverrideValue = FileFormat.OverrideValue['value'] | FileFormat.Color
+
+export type SketchOverride = Omit<FileFormat.OverrideValue, 'value'> & {
+  value: SketchOverrideValue
+}
+
 type WithAdditions<T> = T extends { _class: 'text' }
   ? Omit<T, 'style' | 'textBehaviour'> & LayerAdditions & TextAdditions
-  : T extends unknown
-    ? Omit<T, 'style'> & LayerAdditions
-    : never
+  : T extends { _class: 'symbolInstance' }
+    ? Omit<T, 'style' | 'overrideValues'> & LayerAdditions & { overrideValues: SketchOverride[] }
+    : T extends { layers: unknown }
+      ? Omit<T, 'style' | 'layers'> & LayerAdditions & { layers: SketchLayer[] }
+      : T extends unknown
+        ? Omit<T, 'style'> & LayerAdditions
+        : never
+
+/**
+ * A text run's attributes as Sketch writes them: its published types leave out the decoration and
+ * case attributes, which runs carry as a text style's encoded attributes do.
+ */
+export type SketchTextAttributes = FileFormat.StringAttribute['attributes'] &
+  Pick<
+    FileFormat.TextStyle['encodedAttributes'],
+    'underlineStyle' | 'strikethroughStyle' | 'MSAttributedStringTextTransformAttribute'
+  >
 
 /** A layer as any supported format writes it. */
 export type SketchLayer = WithAdditions<FileFormat.AnyLayer>

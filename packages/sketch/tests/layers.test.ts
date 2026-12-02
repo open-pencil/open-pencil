@@ -3,13 +3,16 @@ import { describe, expect, test } from 'bun:test'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import {
+  artboard,
+  bitmap,
   color,
   fill,
   frame,
   group,
-  layer,
+  point,
   readLayers,
   rectangle,
+  shapeGroup,
   shapePath,
   sharedStyle,
   style,
@@ -47,16 +50,18 @@ describe('resizing constraints', () => {
 describe('frames', () => {
   test('reads an artboard as a frame that clips, its background under its fills', () => {
     const [node] = readLayers([
-      layer('artboard', {
-        layers: [],
-        hasBackgroundColor: true,
-        backgroundColor: color(0, 0, 1, 0.5)
-      })
+      artboard([], { hasBackgroundColor: true, backgroundColor: color(0, 0, 1, 0.5) })
     ]).children
     expect(node.type).toBe('FRAME')
     expect(node.clipsContent).toBe(true)
     expect(node.fills).toEqual([
-      { type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 0.5, visible: true }
+      {
+        type: 'SOLID',
+        color: { r: 0, g: 0, b: 1, a: 1 },
+        opacity: 0.5,
+        visible: true,
+        blendMode: 'NORMAL'
+      }
     ])
   })
 
@@ -65,8 +70,7 @@ describe('frames', () => {
     const fills = style({ fills: [fill({ color: { ...brand, swatchID: 'brand' } })] })
     const { graph, children } = readLayers(
       [
-        layer('artboard', {
-          layers: [],
+        artboard([], {
           hasBackgroundColor: true,
           backgroundColor: color(1, 1, 1),
           sharedStyleID: 'card',
@@ -122,14 +126,12 @@ describe('shapes', () => {
   test('reads a rectangle’s corner radii from its points, top left first', () => {
     const [node] = readLayers([
       rectangle({
-        points: [0, 20, 40, 60].map((cornerRadius, index) => ({
-          _class: 'curvePoint',
-          cornerRadius,
-          curveMode: 1,
-          hasCurveFrom: false,
-          hasCurveTo: false,
-          point: ['{0, 0}', '{1, 0}', '{1, 1}', '{0, 1}'][index]
-        }))
+        points: [
+          point(0, 0, { cornerRadius: 0 }),
+          point(1, 0, { cornerRadius: 20 }),
+          point(1, 1, { cornerRadius: 40 }),
+          point(0, 1, { cornerRadius: 60 })
+        ]
       })
     ]).children
     expect(node).toMatchObject({
@@ -147,26 +149,8 @@ describe('shapes', () => {
         frame: frame(0, 0, 200, 100),
         isClosed: false,
         points: [
-          {
-            _class: 'curvePoint',
-            cornerRadius: 0,
-            curveMode: 2,
-            hasCurveFrom: true,
-            hasCurveTo: false,
-            point: '{0, 1}',
-            curveFrom: '{0.25, 0}',
-            curveTo: '{0, 1}'
-          },
-          {
-            _class: 'curvePoint',
-            cornerRadius: 0,
-            curveMode: 2,
-            hasCurveFrom: false,
-            hasCurveTo: true,
-            point: '{1, 1}',
-            curveFrom: '{1, 1}',
-            curveTo: '{0.75, 0}'
-          }
+          point(0, 1, { curveMode: 2, hasCurveFrom: true, curveFrom: '{0.25, 0}' }),
+          point(1, 1, { curveMode: 2, hasCurveTo: true, curveTo: '{0.75, 0}' })
         ]
       })
     ]).children
@@ -183,14 +167,10 @@ describe('shapes', () => {
 
   test('joins a shape group’s shapes that combine with no operation into one path', () => {
     const [node] = readLayers([
-      layer('shapeGroup', {
-        frame: frame(10, 10, 100, 100),
-        style: style({ fills: [fill()], windingRule: 1 }),
-        layers: [
-          shapePath({ frame: frame(0, 0, 100, 100) }),
-          shapePath({ frame: frame(25, 25, 50, 50) })
-        ]
-      })
+      shapeGroup(
+        [shapePath({ frame: frame(0, 0, 100, 100) }), shapePath({ frame: frame(25, 25, 50, 50) })],
+        { frame: frame(10, 10, 100, 100), style: style({ fills: [fill()], windingRule: 1 }) }
+      )
     ]).children
     const network = expectDefined(node.vectorNetwork)
     expect(node.type).toBe('VECTOR')
@@ -208,15 +188,15 @@ describe('shapes', () => {
 
   test('combines a shape group’s layers in order, wrapping what came before a new operation', () => {
     const { graph, children } = readLayers([
-      layer('shapeGroup', {
-        style: red,
-        layers: [
+      shapeGroup(
+        [
           shapePath({ name: 'a' }),
           shapePath({ name: 'b', booleanOperation: 1 }),
           shapePath({ name: 'c', booleanOperation: 1 }),
           shapePath({ name: 'd', booleanOperation: 2 })
-        ]
-      })
+        ],
+        { style: red }
+      )
     ])
     const [root] = children
     expect(root).toMatchObject({ type: 'BOOLEAN_OPERATION', booleanOperation: 'INTERSECT' })
@@ -261,15 +241,9 @@ describe('masks', () => {
 describe('bitmaps', () => {
   test('draws a bitmap’s image stretched to its frame, with its corner radii', () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
-    const { graph, children } = readLayers(
-      [
-        layer('bitmap', {
-          image: { _class: 'MSJSONFileReference', _ref_class: 'MSImageData', _ref: 'images/a.png' },
-          topLeftCornerRadius: 8
-        })
-      ],
-      { files: { 'images/a.png': png } }
-    )
+    const { graph, children } = readLayers([bitmap({ topLeftCornerRadius: 8 })], {
+      files: { 'images/a.png': png }
+    })
     const [image] = children[0].fills
     expect(image).toMatchObject({ type: 'IMAGE', imageScaleMode: 'CROP' })
     expect(graph.images.get(expectDefined(image.imageHash))).toEqual(png)

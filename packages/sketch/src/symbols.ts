@@ -11,27 +11,24 @@ import {
 
 import { styleLinks } from './assets'
 import { addSource, count, mask, placement, styled, type Build } from './fields'
-import type { FileFormat, SketchLayerOf } from './model'
+import type { FileFormat, SketchLayerOf, SketchOverride, SketchOverrideValue } from './model'
 import { solidPaint } from './style'
 import { textColor, textStyleFields } from './text'
 
 type Instance = SketchLayerOf<'symbolInstance'>
 
-/** An override's value as Sketch writes it; its published types predate colour overrides. */
-type OverrideValue = FileFormat.OverrideValue['value'] | FileFormat.Color
-
 interface Override {
   /** Sketch layer IDs from the instance down, each inside the symbol the one before it shows. */
   path: string[]
   property: string
-  value: OverrideValue
+  value: SketchOverrideValue
 }
 
 /** `overrideName` is the layer path joined by `/`, an underscore, then the property. */
-function parseOverride(override: FileFormat.OverrideValue): Override | null {
+function parseOverride(override: SketchOverride): Override | null {
   const split = override.overrideName.indexOf('_')
   if (split <= 0) return null
-  const value: OverrideValue = override.value
+  const value = override.value
   return {
     path: override.overrideName.slice(0, split).split('/'),
     property: override.overrideName.slice(split + 1),
@@ -39,11 +36,11 @@ function parseOverride(override: FileFormat.OverrideValue): Override | null {
   }
 }
 
-function isColor(value: OverrideValue): value is FileFormat.Color {
+function isColor(value: SketchOverrideValue): value is FileFormat.Color {
   return typeof value === 'object' && value._class === 'color'
 }
 
-function isImage(value: OverrideValue): value is FileFormat.FileRef | FileFormat.DataRef {
+function isImage(value: SketchOverrideValue): value is FileFormat.FileRef | FileFormat.DataRef {
   return typeof value === 'object' && value._class !== 'color'
 }
 
@@ -88,7 +85,7 @@ function fillColor(build: Build, target: SceneNode, index: number, value: FileFo
   })
 }
 
-type Apply = (build: Build, target: SceneNode, value: OverrideValue) => boolean
+type Apply = (build: Build, target: SceneNode, value: SketchOverrideValue) => boolean
 
 /** The text an override sets, in the style the text starts with, as Sketch sets it. */
 const applyText: Apply = (build, target, value) => {
@@ -178,11 +175,7 @@ function swapSymbol(build: Build, target: SceneNode, symbolID: string) {
  * Applies an instance's overrides: swaps first, outermost first, so the layers the others name are
  * the ones the swaps put there.
  */
-function applyOverrides(
-  build: Build,
-  instance: SceneNode,
-  values: readonly FileFormat.OverrideValue[]
-) {
+function applyOverrides(build: Build, instance: SceneNode, values: readonly SketchOverride[]) {
   const overrides = values.flatMap((value) => parseOverride(value) ?? [])
   const ordered = sortBy(overrides, [
     (override) => (override.property === 'symbolID' ? 0 : 1),

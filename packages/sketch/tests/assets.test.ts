@@ -8,30 +8,20 @@ import {
   font,
   frame,
   gradient,
-  layer,
   readLayers,
   rectangle,
+  shadow,
   sharedStyle,
   style,
   swatch,
-  text
+  text,
+  textStyle
 } from './helpers/archive'
 
 const red = style({ fills: [fill({ color: color(1, 0, 0) })] })
-const shadow = {
-  _class: 'shadow',
-  isEnabled: true,
-  blurRadius: 4,
-  color: color(0, 0, 0, 0.5),
-  contextSettings: { _class: 'graphicsContextSettings', blendMode: 0, opacity: 1 },
-  offsetX: 0,
-  offsetY: 2,
-  spread: 0
-}
-
 describe('shared styles', () => {
   test('makes a paint style and an effect style of a layer style and links the layers using it', () => {
-    const value = style({ fills: [fill({ color: color(1, 0, 0) })], shadows: [shadow] })
+    const value = style({ fills: [fill({ color: color(1, 0, 0) })], shadows: [shadow()] })
     const { graph, children } = readLayers([rectangle({ sharedStyleID: 'card', style: value })], {
       layerStyles: [sharedStyle('card', 'Surfaces/Card', value)]
     })
@@ -76,16 +66,10 @@ describe('shared styles', () => {
   test('makes a text style of a shared text style and links the text using it', () => {
     const attributes = font('SFPro-Regular', 17)
     const { graph, children } = readLayers([text('Body', attributes, { sharedStyleID: 'body' })], {
-      textStyles: [
-        sharedStyle(
-          'body',
-          'Body',
-          style({ textStyle: { _class: 'textStyle', encodedAttributes: attributes } })
-        )
-      ]
+      textStyles: [sharedStyle('body', 'Body', style({ textStyle: textStyle(attributes) }))]
     })
-    const textStyle = graph.getSharedStyleNode(expectDefined(children[0].textStyleId), 'TEXT')
-    expect(textStyle).toMatchObject({ name: 'Body', fontSize: 17 })
+    const shared = graph.getSharedStyleNode(expectDefined(children[0].textStyleId), 'TEXT')
+    expect(shared).toMatchObject({ name: 'Body', fontSize: 17 })
   })
 })
 
@@ -110,14 +94,7 @@ describe('colour variables', () => {
 describe('masks', () => {
   test('clips an outline mask to its shape whatever it paints', () => {
     const { graph, children } = readLayers([
-      layer('rectangle', {
-        isClosed: true,
-        edited: false,
-        fixedRadius: 0,
-        points: [],
-        hasClippingMask: true,
-        clippingMaskMode: 0
-      }),
+      rectangle({ points: [], hasClippingMask: true, clippingMaskMode: 0 }),
       rectangle({ name: 'clipped' })
     ])
     expect(children[0].isMask).toBe(true)

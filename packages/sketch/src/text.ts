@@ -14,18 +14,8 @@ import { pixelLength } from '@open-pencil/scene-graph/text'
 
 import type { SketchFontReference } from './archive'
 import { lookup } from './enums'
-import type { FileFormat, SketchLayerOf } from './model'
+import type { FileFormat, SketchLayerOf, SketchTextAttributes } from './model'
 import { solidPaint } from './style'
-
-/**
- * A run's attributes as Sketch writes them: its published types leave out the decoration and case
- * attributes, which runs carry as the text style's encoded attributes do.
- */
-type RunAttributes = FileFormat.StringAttribute['attributes'] & {
-  underlineStyle?: FileFormat.UnderlineStyle
-  strikethroughStyle?: FileFormat.StrikethroughStyle
-  MSAttributedStringTextTransformAttribute?: FileFormat.TextTransform
-}
 
 /** A face's family, and its weight and slant, by the PostScript name Sketch's text names it by. */
 export interface SketchFonts {
@@ -111,7 +101,7 @@ const CASE = { 0: 'ORIGINAL', 1: 'UPPER', 2: 'LOWER' } as const satisfies Record
   TextCase
 >
 
-function decoration(attributes: RunAttributes): TextDecoration {
+function decoration(attributes: SketchTextAttributes): TextDecoration {
   if (attributes.underlineStyle) return 'UNDERLINE'
   if (attributes.strikethroughStyle) return 'STRIKETHROUGH'
   return 'NONE'
@@ -122,7 +112,7 @@ function decoration(attributes: RunAttributes): TextDecoration {
  * variable its swatch became, unless the layer fills the text.
  */
 function runStyle(
-  attributes: RunAttributes,
+  attributes: SketchTextAttributes,
   fonts: SketchFonts,
   layerFilled: boolean,
   variables: ReadonlyMap<string, string> = new Map()
@@ -146,7 +136,7 @@ function runStyle(
 
 /** A text colour as the text's fill, bound to the colour variable its swatch became. */
 export function textColor(
-  attributes: RunAttributes,
+  attributes: SketchTextAttributes,
   variables: ReadonlyMap<string, string>
 ): Pick<CharacterStyleOverride, 'fills' | 'boundVariables'> {
   const swatch = attributes.MSAttributedStringColorAttribute?.swatchID
@@ -158,7 +148,10 @@ export function textColor(
 }
 
 /** The fields a shared text style gives the text that uses it; its colour stays the text's. */
-export function textStyleFields(attributes: RunAttributes, fonts: SketchFonts): Partial<SceneNode> {
+export function textStyleFields(
+  attributes: SketchTextAttributes,
+  fonts: SketchFonts
+): Partial<SceneNode> {
   const style = runStyle(attributes, fonts, true)
   return {
     fontFamily: style.fontFamily,
@@ -208,7 +201,7 @@ function difference(
 /** How a text's paragraphs sit in its box, and how its box follows its text. */
 function paragraphFields(
   layer: SketchLayerOf<'text'>,
-  attributes: RunAttributes
+  attributes: SketchTextAttributes
 ): Partial<SceneNode> {
   const paragraph = attributes.paragraphStyle
   return {
@@ -241,7 +234,7 @@ export function applyText(
   const runs = layer.attributedString.attributes
   const layerFilled = (layer.style?.fills ?? []).some((fill) => fill.isEnabled)
   const encoded = layer.style?.textStyle?.encodedAttributes
-  const baseAttributes: RunAttributes | undefined = runs.at(0)?.attributes ?? encoded
+  const baseAttributes: SketchTextAttributes | undefined = runs.at(0)?.attributes ?? encoded
   if (!baseAttributes) return
   const base = runStyle(baseAttributes, fonts, layerFilled, variables)
 

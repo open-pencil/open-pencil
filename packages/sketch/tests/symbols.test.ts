@@ -15,7 +15,8 @@ import {
   swatch,
   symbolInstance,
   symbolMaster,
-  text
+  text,
+  textStyle
 } from './helpers/archive'
 
 function named(graph: SceneGraph, root: SceneNode, name: string): SceneNode {
@@ -180,13 +181,7 @@ describe('overrides', () => {
       ],
       {
         swatches: [swatch('brand', 'Brand', brand)],
-        textStyles: [
-          sharedStyle(
-            'title',
-            'Title',
-            style({ textStyle: { _class: 'textStyle', encodedAttributes: attributes } })
-          )
-        ]
+        textStyles: [sharedStyle('title', 'Title', style({ textStyle: textStyle(attributes) }))]
       }
     )
     const node = named(graph, children[1], 'Label')

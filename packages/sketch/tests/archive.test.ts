@@ -9,7 +9,7 @@ import {
   SketchFileError
 } from '@open-pencil/sketch'
 
-import { group, readLayers, rectangle, sketchArchive } from './helpers/archive'
+import { group, rawSketchArchive, readLayers, rectangle, sketchArchive } from './helpers/archive'
 
 const TOO_LARGE = 'This .sketch file unpacks to more than 1 GB and cannot be opened.'
 
@@ -73,7 +73,7 @@ describe('readSketchArchive', () => {
   })
 
   test('refuses a layer without the fields every layer has', () => {
-    const archive = sketchArchive([{ _class: 'rectangle', name: 'No ID' }])
+    const archive = rawSketchArchive([{ _class: 'rectangle', name: 'No ID' }])
     expect(() => readSketchArchive(archive)).toThrow(SketchFileError)
   })
 
@@ -103,7 +103,9 @@ describe('parseSketchFile', () => {
   })
 
   test('counts the layers it does not read yet by kind', () => {
-    const { skipped } = parseSketchFile(sketchArchive([{ ...rectangle(), _class: 'futureLayer' }]))
+    const { skipped } = parseSketchFile(
+      rawSketchArchive([{ ...rectangle(), _class: 'futureLayer' }])
+    )
     expect(Object.fromEntries(skipped)).toEqual({ futureLayer: 1 })
   })
 })

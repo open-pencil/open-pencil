@@ -11,6 +11,7 @@ import {
   gradient,
   readLayers,
   rectangle,
+  shadow,
   style
 } from './helpers/archive'
 
@@ -113,20 +114,18 @@ describe('borders and effects', () => {
   })
 
   test('reads shadows, and a Gaussian blur at twice its radius, as it spreads in Sketch', () => {
-    const shadow = {
-      isEnabled: true,
+    const drop = shadow({
       blurRadius: 10,
       color: color(0, 0, 0, 0.6),
-      contextSettings: context(),
       offsetX: 5,
       offsetY: 8,
       spread: 3
-    }
+    })
     const [node] = readLayers([
       rectangle({
         style: style({
-          shadows: [{ _class: 'shadow', ...shadow }],
-          innerShadows: [{ _class: 'innerShadow', ...shadow }],
+          shadows: [drop],
+          innerShadows: [{ ...drop, _class: 'innerShadow' }],
           blur: {
             _class: 'blur',
             isEnabled: true,
@@ -147,21 +146,12 @@ describe('borders and effects', () => {
   })
 
   test('reads a 2025 style’s inner shadows from its shadows and its blurs from its list', () => {
-    const shadow = (isInnerShadow: boolean) => ({
-      _class: 'shadow',
-      isEnabled: true,
-      isInnerShadow,
-      blurRadius: 4,
-      color: color(0, 0, 0),
-      contextSettings: context(),
-      offsetX: 0,
-      offsetY: 0,
-      spread: 0
-    })
+    const listed = (isInnerShadow: boolean) =>
+      shadow({ isInnerShadow, blurRadius: 4, color: color(0, 0, 0), offsetY: 0 })
     const [node] = readLayers([
       rectangle({
         style: style({
-          shadows: [shadow(false), shadow(true)],
+          shadows: [listed(false), listed(true)],
           innerShadows: undefined,
           blurs: [
             {

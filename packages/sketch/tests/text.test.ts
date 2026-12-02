@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import type { SketchLayerOf } from '@open-pencil/sketch'
+
 import { color, fill, font, readLayers, style, swatch, text } from './helpers/archive'
 
 const references = [
@@ -12,7 +14,7 @@ const references = [
 ]
 
 function readText(
-  layer: Record<string, unknown>,
+  layer: SketchLayerOf<'text'>,
   fonts = new Map<string, { family: string; style: string }>()
 ) {
   const [node] = readLayers([layer], { fontReferences: references }, { fonts }).children

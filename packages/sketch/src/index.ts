@@ -4,9 +4,22 @@ export {
   readSketchArchive,
   SketchFileError,
   type SketchArchive,
-  type SketchFontReference
+  type SketchFontReference,
+  type SketchSharedStyle,
+  type SketchSwatch
 } from './archive'
-export type { FileFormat, SketchLayer, SketchPage, SketchStyle, StyleCorners } from './model'
+export type {
+  FileFormat,
+  SketchLayer,
+  SketchLayerOf,
+  SketchOverride,
+  SketchOverrideValue,
+  SketchPage,
+  SketchShadow,
+  SketchStyle,
+  SketchTextAttributes,
+  StyleCorners
+} from './model'
 export {
   buildSketchGraph,
   parseSketchFile,
