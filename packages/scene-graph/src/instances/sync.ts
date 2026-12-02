@@ -2,10 +2,11 @@
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph } from '../graph'
-import { ownsSlotContent, slotPropertyId } from '../slots/frames'
+import { isOwnedSlotContent, ownsSlotContent, slotPropertyId } from '../slots/frames'
 import type { SceneNode } from '../types'
-import { applyBoundPaintColorsIn } from '../variables/paints'
+import { applyBoundPaintColors, applyBoundPaintColorsIn } from '../variables/paints'
 import { overriddenFields } from './addressing'
+import { adoptLayers } from './adopt'
 import { applyEnclosingAssignments, assignedFieldValues, propertyDrivenFields } from './assignments'
 import {
   contentsOf,
@@ -160,8 +161,13 @@ function placeCopy(
     if (existing.parentId === instParent.id) return { copy: existing, created: false }
     if (existing.id === instParent.id || graph.isDescendant(instParent.id, existing.id))
       return undefined
-    graph.insertChildAt(id, instParent.id, instParent.childIds.length)
-    return { copy: existing, created: false }
+    if (!isOwnedSlotContent(graph, existing)) {
+      graph.insertChildAt(id, instParent.id, instParent.childIds.length)
+      return { copy: existing, created: false }
+    }
+    // Content of a slot the instance owns stays in it, as a layer of the instance's own, and
+    // the layer gets a new copy here.
+    adoptLayers(graph, context.owner, [existing])
   }
   const restored = restoreRemovedCopy(graph, context, id, instParent.id)
   if (restored) return { copy: restored, created: false }
@@ -204,7 +210,8 @@ export function syncChildren(
     // component's frame is the authority on which slot this is, and owned content is not synced.
     const follows =
       !isSwappedIn(context, copy) && !ownsSlotContent(graph, copy, slotPropertyId(compChild))
-    if (follows && (compChild.childIds.length > 0 || copy.childIds.length > 0)) {
+    const recursed = follows && (compChild.childIds.length > 0 || copy.childIds.length > 0)
+    if (recursed) {
       if (syncChildren(graph, context, compChild, copy)) constrained = true
     } else if (created) {
       const contents = contentsOf(graph, context, copy, compChild)
@@ -212,9 +219,11 @@ export function syncChildren(
     }
     if (created) {
       // A new copy takes the values the instances around it assign, and shows its bound paints
-      // where it sits.
+      // where it sits. Below one the recursion filled, new copies showed theirs as they were
+      // made, and copies it moved in keep theirs, edits included.
       applyEnclosingAssignments(graph, copy)
-      applyBoundPaintColorsIn(graph, copy.id)
+      if (recursed) applyBoundPaintColors(graph, copy)
+      else applyBoundPaintColorsIn(graph, copy.id)
     }
   }
   for (const childId of instParent.childIds)

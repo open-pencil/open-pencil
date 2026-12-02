@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { applyComponentPropertyValue } from '@open-pencil/scene-graph/components'
 import {
   hasLayerOverride,
   instanceLayerId,
@@ -13,11 +14,13 @@ import { hasInstanceOverride } from '@open-pencil/scene-graph/instances/override
 import {
   claimSlotContent,
   clearSlotContent,
+  isOwnedSlotContent,
   ownsSlotContent,
   resetSlotContent,
   slotPropertyId,
   slotScope
 } from '@open-pencil/scene-graph/slots'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { observeWrites } from '../helpers/observe'
 
@@ -216,5 +219,98 @@ describe('claiming slot content reports the instance', () => {
 
     expect(hasLayerOverride(graph, inner, 'opacity')).toBe(true)
     expect(inner.opacity).toBe(0.5)
+  })
+})
+
+describe('content an instance claimed', () => {
+  function claimed(graph: SceneGraph, page: SceneNode, component: SceneNode) {
+    const instance = graph.createInstance(component.id, page.id)
+    if (!instance) throw new Error('No instance')
+    const slot = expectDefined(
+      graph.getChildren(instance.id).find((child) => slotPropertyId(child))
+    )
+    const scope = slotScope(graph, slot.id)
+    if (scope.kind !== 'slot') throw new Error(`Expected a slot, got ${scope.kind}`)
+    claimSlotContent(graph, scope)
+    return { instance, slot, scope }
+  }
+
+  test('keeps its text when the property the component layer serves changes', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { small } = panel(graph, page)
+    const label = { id: 'label', name: 'Label', type: 'TEXT' as const, defaultValue: 'Default' }
+    graph.updateNode(small.id, {
+      componentPropertyDefinitions: [...small.componentPropertyDefinitions, label]
+    })
+    const defaultText = graph.getChildren(graph.getChildren(small.id)[0].id)[0]
+    graph.updateNode(defaultText.id, {
+      componentPropertyReferences: [{ propertyId: label.id, field: 'TEXT' }]
+    })
+    graph.syncInstances(small.id)
+    const { instance, slot } = claimed(graph, page, small)
+
+    applyComponentPropertyValue(graph, instance.id, label, 'Changed')
+
+    expect(graph.getChildren(slot.id).map((child) => child.text)).toEqual(['Default'])
+  })
+
+  test('stays in the slot when its component layer moves out, which gets a new copy', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { small } = panel(graph, page)
+    const side = graph.createNode('FRAME', small.id, { name: 'Side' })
+    const defaultText = graph.getChildren(graph.getChildren(small.id)[0].id)[0]
+    const { instance, slot } = claimed(graph, page, small)
+    const [content] = graph.getChildren(slot.id)
+
+    graph.reparentNode(defaultText.id, side.id)
+    graph.syncInstances(small.id)
+
+    expect(graph.getChildren(slot.id)).toHaveLength(1)
+    expect(graph.getChildren(slot.id)[0]).toBe(content)
+    expect(isInstanceLayerId(content.id)).toBe(false)
+    const sideCopy = expectDefined(graph.getNode(instanceLayerId(instance.id, [side.id])))
+    expect(graph.getChildren(sideCopy.id).map((child) => child.id)).toEqual([
+      instanceLayerId(instance.id, [defaultText.id])
+    ])
+  })
+
+  test('reset drops what the instance overrode inside a nested instance in the slot', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { small } = panel(graph, page)
+    const card = graph.createNode('COMPONENT', page.id, { name: 'Card' })
+    const innerLayer = graph.createNode('RECTANGLE', card.id, { name: 'Inner' })
+    graph.createInstance(card.id, graph.getChildren(small.id)[0].id)
+    const { slot, scope } = claimed(graph, page, small)
+    const nested = expectDefined(
+      graph.getChildren(slot.id).find((child) => child.type === 'INSTANCE')
+    )
+    const inner = graph.getChildren(nested.id)[0]
+    graph.updateNode(inner.id, { opacity: 0.5 })
+    recordInstanceOverride(graph, inner.id, ['opacity'])
+
+    resetSlotContent(graph, scope)
+    graph.updateNode(innerLayer.id, { opacity: 0.25 })
+    graph.syncInstances(card.id)
+
+    const rebuilt = expectDefined(graph.getNode(inner.id))
+    expect(hasLayerOverride(graph, rebuilt, 'opacity')).toBe(false)
+    expect(rebuilt.opacity).toBe(0.25)
+  })
+
+  test('is found without hanging on a parent cycle in bad data', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const outer = graph.createNode('FRAME', page.id)
+    const inner = graph.createNode('FRAME', outer.id, {
+      componentPropertyReferences: [{ propertyId: 'slot', field: 'SLOT_CONTENT' }]
+    })
+    const child = graph.createNode('RECTANGLE', inner.id)
+    outer.parentId = inner.id
+
+    expect(ownsSlotContent(graph, inner)).toBe(false)
+    expect(isOwnedSlotContent(graph, child)).toBe(false)
   })
 })

@@ -2,7 +2,12 @@ import { isGeneratedFrame } from '../generated'
 import type { SceneGraph } from '../graph'
 import { overrideTarget } from '../instances/addressing'
 import { groupCopyRemovals } from '../instances/copies'
-import { overridePathKey, parseInstanceLayerId } from '../instances/layer-ids'
+import {
+  overridePathKey,
+  parseInstanceLayerId,
+  parseOverridePathKey,
+  pathStartsWith
+} from '../instances/layer-ids'
 import { syncCopyFromSource } from '../instances/sync'
 import type { SceneNode } from '../types'
 import { ownsSlotContent, slotPropertyId } from './frames'
@@ -82,6 +87,25 @@ export function resetSlotContent(
   scope: Extract<SlotScope, { kind: 'slot' }>
 ): void {
   const { frame, instance, propertyId } = scope
+  // What the owner overrides on the layers in the slot goes with them, inside nested instances
+  // too: the copies the component's content builds again are named as they were.
+  const owner = overrideTarget(graph, frame)?.owner
+  const paths = graph.flattenTree(frame.id).flatMap(({ node }) => {
+    const address = parseInstanceLayerId(node.id)
+    return address && address.owner === owner?.id ? [address.path] : []
+  })
+  const layers = owner?.instanceOverrides.layers
+  const dropped = layers
+    ? [...layers.keys()].filter((key) => {
+        const path = parseOverridePathKey(key)
+        return paths.some((inside) => pathStartsWith(path, inside))
+      })
+    : []
+  if (owner && layers && dropped.length > 0) {
+    graph.willChangeNode(owner)
+    for (const key of dropped) layers.delete(key)
+    graph.updateNode(owner.id, { instanceOverrides: owner.instanceOverrides })
+  }
   for (const childId of Array.from(frame.childIds)) graph.deleteNode(childId)
   const assignments = { ...instance.componentPropertyAssignments }
   Reflect.deleteProperty(assignments, propertyId)

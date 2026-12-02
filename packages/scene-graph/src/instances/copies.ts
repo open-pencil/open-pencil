@@ -3,7 +3,12 @@ import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { DEFAULT_HISTORY_LIMIT } from '../undo'
 import type { CopyScope } from './build'
-import { overridePathKey, parseInstanceLayerId, parseOverridePathKey } from './layer-ids'
+import {
+  overridePathKey,
+  parseInstanceLayerId,
+  parseOverridePathKey,
+  pathStartsWith
+} from './layer-ids'
 import type { InstanceOverrideField } from './overrides'
 
 /**
@@ -94,10 +99,6 @@ export function groupCopyRemovals<T>(graph: SceneGraph, fn: (removals: CopyRemov
   }
 }
 
-function startsWith(path: readonly string[], prefix: readonly string[]): boolean {
-  return path.length >= prefix.length && prefix.every((segment, index) => path[index] === segment)
-}
-
 /**
  * Brings back the copy `copyId` the sync removed from its owner, with the same layers and
  * overrides, as Figma restores an instance's override when the layer's deletion is undone.
@@ -115,14 +116,27 @@ export function restoreRemovedCopy(
   removed.delete(copyId)
   if (removed.size === 0) store.byOwner.delete(context.owner.id)
   const root = entry.nodes.at(0)
-  if (!root || entry.nodes.some((node) => graph.nodes.has(node.id))) return undefined
+  if (!root || graph.nodes.has(root.id)) return undefined
+  // A layer inside that came back on its own since, such as a child moved back into the
+  // component first, stays as it is now, with its overrides; the sync moves it in.
+  const live = new Set<string>()
+  for (const node of entry.nodes)
+    if (graph.nodes.has(node.id) || (node.parentId && live.has(node.parentId))) live.add(node.id)
   for (const node of entry.nodes) {
+    if (live.has(node.id)) continue
     const { id, type, parentId: nodeParent, childIds: _childIds, ...props } = structuredClone(node)
     graph.createNodeWithId(id, type, id === root.id ? parentId : nodeParent, props)
   }
-  if (entry.overrides.size > 0) {
+  const livePaths = [...live].flatMap((id) => {
+    const address = parseInstanceLayerId(id)
+    return address ? [address.path] : []
+  })
+  const restored = [...entry.overrides].filter(
+    ([key]) => !livePaths.some((path) => pathStartsWith(parseOverridePathKey(key), path))
+  )
+  if (restored.length > 0) {
     graph.willChangeNode(context.owner)
-    for (const [key, fields] of entry.overrides)
+    for (const [key, fields] of restored)
       context.owner.instanceOverrides.layers.set(key, new Map(fields))
   }
   return graph.nodes.get(root.id)
@@ -138,7 +152,7 @@ function overridesOf(owner: SceneNode, nodes: readonly SceneNode[]): Map<string,
   const overrides = new Map<string, OverrideFields>()
   for (const [key, fields] of owner.instanceOverrides.layers) {
     const path = parseOverridePathKey(key)
-    if (keys.has(key) || (paths.length > 0 && startsWith(path, paths[0])))
+    if (keys.has(key) || (paths.length > 0 && pathStartsWith(path, paths[0])))
       overrides.set(key, new Map(fields))
   }
   return overrides

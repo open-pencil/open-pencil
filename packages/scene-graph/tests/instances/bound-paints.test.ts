@@ -80,3 +80,18 @@ test('a component paint rebound to another variable gives its copies that variab
   graph.syncInstances(component.id)
   expect(read(copyOf(instance))).toEqual({ r: 0, g: 1, b: 0, a: 1 })
 })
+
+test('an edited copy the component wraps in a new frame keeps its edit', () => {
+  const { graph, page, component, shape, read, edit } = setup()
+  const instance = must(graph.createInstance(component.id, page), 'instance')
+  const copy = must(graph.getNode(must(instance.childIds[0], 'copy')), 'copy')
+  edit(copy, 0.3)
+  recordInstanceOverride(graph, copy.id, ['fills'])
+  const wrapper = graph.createNode('FRAME', component.id, { name: 'Wrapper' })
+  graph.reparentNode(shape.id, wrapper.id)
+
+  graph.syncInstances(component.id)
+
+  expect(graph.getNode(copy.id)?.parentId).not.toBe(instance.id)
+  expect(read(copy)).toEqual({ ...RED, a: 0.3 })
+})

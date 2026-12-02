@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { SceneGraph } from '@open-pencil/scene-graph'
+import { instanceLayerId, isSwappedAt, sourceLayerId } from '@open-pencil/scene-graph/instances'
 import {
   bindingOverrideField,
   clearInstanceOverrides,
@@ -15,6 +17,7 @@ import {
   serializeInstanceOverrideState,
   setInstanceOverride
 } from '@open-pencil/scene-graph/instances/overrides'
+import { expectDefined } from '@open-pencil/test-support/assert'
 
 describe('instance override state', () => {
   test('stores the instance’s own fields and those of layers by path', () => {
@@ -115,5 +118,23 @@ describe('binding override fields', () => {
   test('are not overrides of the layer’s fields, nor of all its bindings', () => {
     for (const field of ['fills', 'opacity', 'boundVariables'])
       expect(overriddenBindingField(field)).toBeNull()
+  })
+})
+
+describe('swaps an owner records', () => {
+  test('only a component id at a path swaps the nested instance there', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const component = graph.createNode('COMPONENT', page.id)
+    const owner = expectDefined(graph.createInstance(component.id, page.id), 'owner')
+    setInstanceOverride(owner.instanceOverrides, ['outer'], 'componentId', 'swapped')
+    setInstanceOverride(owner.instanceOverrides, ['outer', 'inner'], 'componentId', true)
+
+    expect(isSwappedAt(owner, ['outer'])).toBe(true)
+    expect(isSwappedAt(owner, ['outer', 'inner'])).toBe(false)
+    // The layer below comes from the component swapped in at the shallower path.
+    expect(sourceLayerId(owner, ['outer', 'inner', 'leaf'])).toBe(
+      instanceLayerId('inner', ['leaf'])
+    )
   })
 })

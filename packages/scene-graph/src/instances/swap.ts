@@ -23,15 +23,11 @@ import {
   instanceLayerId,
   overridePathKey,
   parseInstanceLayerId,
-  parseOverridePathKey
+  parseOverridePathKey,
+  pathStartsWith
 } from './layer-ids'
 import { ownsFillField } from './main-component'
-import {
-  instanceOverridesAt,
-  overriddenAssignmentId,
-  overriddenBindingField,
-  type OverridePath
-} from './overrides'
+import { instanceOverridesAt, overriddenAssignmentId, overriddenBindingField } from './overrides'
 import { bindingProtection, NOTHING_PROTECTED } from './protection'
 import { syncCopy, type MatchedCopy } from './sync'
 
@@ -50,11 +46,16 @@ interface Swap {
   changed: boolean
   parked: ReadonlySet<string>
   namesakeOrdinals: Map<string, number>
+  /**
+   * The layers copies inside a renamed copy copied before the rename, which named them after
+   * layers the new variant may not have. They pair by those layers until they are matched.
+   */
+  previousSources: Map<SceneNode, SceneNode>
 }
 
 /** The layer a copy copies now, before the switch gives it another. */
 function sourceLayer(swap: Swap, copy: SceneNode): SceneNode | undefined {
-  return instanceLayerSource(swap.graph, copy)
+  return swap.previousSources.get(copy) ?? instanceLayerSource(swap.graph, copy)
 }
 
 function ownerFields(swap: Swap, copy: SceneNode): ReadonlyMap<string, unknown> {
@@ -152,17 +153,13 @@ function changeOwner(swap: Swap): void {
   }
 }
 
-function startsWith(path: OverridePath, prefix: OverridePath): boolean {
-  return path.length >= prefix.length && prefix.every((segment, index) => path[index] === segment)
-}
-
 /** Drops what the owner overrides on a copy and the layers inside it. */
 function forgetOverrides(swap: Swap, node: SceneNode): void {
   const { layers } = swap.context.owner.instanceOverrides
   const path = copyPath(node)
   if (path.length > 0 && layers.size > 0) {
     for (const key of layers.keys()) {
-      if (!startsWith(parseOverridePathKey(key), path)) continue
+      if (!pathStartsWith(parseOverridePathKey(key), path)) continue
       changeOwner(swap)
       layers.delete(key)
     }
@@ -188,11 +185,15 @@ function renameCopy(swap: Swap, copy: SceneNode, layer: SceneNode): void {
   const renames = new Map<string, string>()
   const rename = (node: SceneNode) => {
     const address = parseInstanceLayerId(node.id)
-    if (address?.owner === owner.id && startsWith(address.path, from.path))
+    if (address?.owner === owner.id && pathStartsWith(address.path, from.path)) {
       renames.set(
         node.id,
         instanceLayerId(owner.id, [...to.path, ...address.path.slice(from.path.length)])
       )
+      // Read while the id still names it: the new one may name a layer the new variant lacks.
+      const source = node === copy ? undefined : sourceLayer(swap, node)
+      if (source) swap.previousSources.set(node, source)
+    }
     for (const child of swap.graph.getChildren(node.id)) rename(child)
   }
   rename(copy)
@@ -200,7 +201,7 @@ function renameCopy(swap: Swap, copy: SceneNode, layer: SceneNode): void {
   // Keys are moved while the map is read, so it is read from a copy.
   for (const [key, fields] of Array.from(layers)) {
     const path = parseOverridePathKey(key)
-    if (!startsWith(path, from.path)) continue
+    if (!pathStartsWith(path, from.path)) continue
     changeOwner(swap)
     layers.delete(key)
     layers.set(overridePathKey([...to.path, ...path.slice(from.path.length)]), fields)
@@ -417,6 +418,8 @@ function followCopy(swap: Swap, match: MatchedCopy): void {
   const { compChild: layer, instChild: copy } = match
   const previous = sourceLayer(swap, copy)
   renameCopy(swap, copy, layer)
+  // Matched now, it copies `layer` under the id it was just given.
+  swap.previousSources.delete(copy)
   const swapped = isSwappedCopy(swap, copy)
   const protection = copyProtection(swap, copy, previous)
   syncCopy(swap.graph, swap.context, match, protection)
@@ -453,7 +456,8 @@ export function followComponentLayers(
     context,
     changed: false,
     parked,
-    namesakeOrdinals: new Map()
+    namesakeOrdinals: new Map(),
+    previousSources: new Map()
   }
   followLayers(swap, component, instance)
   if (swap.changed) {

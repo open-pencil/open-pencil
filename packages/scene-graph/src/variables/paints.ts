@@ -280,8 +280,12 @@ export function applyBoundPaintColor(graph: SceneGraph, node: SceneNode, field: 
  * than whatever its component's paints hold.
  */
 export function applyBoundPaintColorsIn(graph: SceneGraph, rootId: string): void {
-  for (const node of subtreeNodes(graph, [rootId]))
-    if (hasBoundPaints(node)) refresh(graph, node, ALL_FORCED)
+  for (const node of subtreeNodes(graph, [rootId])) applyBoundPaintColors(graph, node)
+}
+
+/** Gives every bound paint of one new layer its variable's color where it sits. */
+export function applyBoundPaintColors(graph: SceneGraph, node: SceneNode): void {
+  if (hasBoundPaints(node)) refresh(graph, node, ALL_FORCED)
 }
 
 /** Refreshes the bound paints in this subtree whose variables now give their layers another color. */
