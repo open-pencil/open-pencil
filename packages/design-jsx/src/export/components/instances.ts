@@ -15,6 +15,7 @@ import {
   instanceLayerId,
   instanceLayerSource,
   instanceMainComponent,
+  isSwappedCopy,
   overrideTarget
 } from '@open-pencil/scene-graph/instances'
 import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
@@ -122,8 +123,13 @@ function followsSwap(
   field: string
 ): boolean {
   if (layer.type !== 'INSTANCE') return false
+  // Only a swap names the copy after its component; a name that only happens to match is the
+  // user's, which rendering the component layer would not give back.
   if (field === 'name')
-    return layer.name === (layer.componentId && graph.getNode(layer.componentId)?.name)
+    return (
+      isSwappedCopy(graph, layer) &&
+      layer.name === (layer.componentId && graph.getNode(layer.componentId)?.name)
+    )
   return !!source && isEqual(Reflect.get(layer, field), Reflect.get(source, field))
 }
 
