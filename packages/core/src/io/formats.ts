@@ -171,6 +171,8 @@ export const sketchFormat: IOFormatAdapter<'sketch'> = {
   support: {
     readDocument: true
   },
+  // Text an instance overrides has no saved size, so reading measures it and lays out around it.
+  laysOutOnRead: true,
   matchesFile(fileName) {
     return lowerExt(fileName) === 'sketch'
   },

@@ -91,6 +91,7 @@ type Apply = (build: Build, target: SceneNode, value: SketchOverrideValue) => bo
 const applyText: Apply = (build, target, value) => {
   if (typeof value !== 'string') return false
   update(build, target, { text: value, styleRuns: [] })
+  build.overriddenTexts.add(target.id)
   return true
 }
 
@@ -136,6 +137,7 @@ const applyTextStyle: Apply = (build, target, value) => {
     boundVariables: { ...bindings, ...color.boundVariables },
     textStyleId: build.assets.styles.get(value)?.text?.id ?? null
   })
+  build.overriddenTexts.add(target.id)
   return true
 }
 
@@ -235,7 +237,13 @@ function populate(build: Build, standInId: string) {
   }
   completeComponent(build, component.id)
   const index = build.graph.getNode(parentId)?.childIds.indexOf(standInId) ?? -1
-  const instance = createInstance(build.graph, component.id, parentId, instanceFields(build, layer))
+  const instance = createInstance(build.graph, component.id, parentId, {
+    ...instanceFields(build, layer),
+    // How the auto layout holding it, from Smart Layout or a stack, places it.
+    layoutPositioning: standIn.layoutPositioning,
+    layoutAlignSelf: standIn.layoutAlignSelf,
+    layoutGrow: standIn.layoutGrow
+  })
   build.graph.deleteNode(standInId)
   if (!instance) {
     count(build, 'symbolInstance inside its own symbol')

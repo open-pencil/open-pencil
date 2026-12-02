@@ -15,6 +15,8 @@ export type {
   SketchOverrideValue,
   SketchPage,
   SketchShadow,
+  SketchStackItem,
+  SketchStackLayout,
   SketchSharedStyle,
   SketchStyle,
   SketchSwatch,
