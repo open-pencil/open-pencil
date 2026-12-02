@@ -4,6 +4,7 @@
 //! them, so the editor asks here for the image files the clipboard lists and reads each one while
 //! the clipboard still lists it.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use tauri::{Runtime, Webview};
@@ -11,9 +12,9 @@ use tauri::{Runtime, Webview};
 use super::grants::from_editor;
 use super::is_image_extension;
 
-/// The largest copied image Paste reads; a bigger file is refused rather than held in memory and
-/// sent to the page whole.
-const MAX_IMAGE_BYTES: u64 = 256 * 1024 * 1024;
+/// The largest copied image Paste reads, 256 MiB; a bigger file is refused rather than held in
+/// memory and sent to the page whole.
+const MAX_IMAGE_BYTES: u64 = 268_435_456;
 
 fn is_image(path: &Path) -> bool {
     path.extension()
@@ -44,18 +45,20 @@ fn images(listed: Vec<PathBuf>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The bytes of `path` when it is an image file the clipboard lists, no larger than `limit`.
+/// The bytes of `path` when it is an image file the clipboard lists, no larger than `limit`. The
+/// read itself stops past the limit, so a file that grows after it was listed is refused too.
 fn read_listed(path: &Path, listed: &[PathBuf], limit: u64) -> Result<Vec<u8>, String> {
     if !is_image(path) || !listed.iter().any(|copied| copied == path) {
         return Err("The clipboard lists no such image file.".to_owned());
     }
-    let size = std::fs::metadata(path)
-        .map_err(|error| error.to_string())?
-        .len();
-    if size > limit {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| file.take(limit.saturating_add(1)).read_to_end(&mut bytes))
+        .map_err(|error| error.to_string())?;
+    if bytes.len() as u64 > limit {
         return Err(format!("The copied image is larger than {limit} bytes."));
     }
-    std::fs::read(path).map_err(|error| error.to_string())
+    Ok(bytes)
 }
 
 /// The image files the person copied, for Paste to read with `read_clipboard_image_file`.
