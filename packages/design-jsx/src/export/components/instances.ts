@@ -10,7 +10,14 @@ import type {
   SceneNode
 } from '@open-pencil/scene-graph'
 import { componentPropertyDefinitions } from '@open-pencil/scene-graph/components'
-import { INSTANCE_OVERRIDE_FIELDS, instanceMainComponent } from '@open-pencil/scene-graph/instances'
+import {
+  INSTANCE_OVERRIDE_FIELDS,
+  instanceLayerId,
+  instanceLayerSource,
+  instanceMainComponent,
+  overrideTarget
+} from '@open-pencil/scene-graph/instances'
+import { forEachInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 
 import { collectProps, positionProps } from '../props'
 import { evaluatedValue, plainValue, type JSXProp, type JSXValue } from '../value'
@@ -44,18 +51,6 @@ function descendants(graph: SceneGraph, node: SceneNode): SceneNode[] {
   return graph.getChildren(node.id).flatMap((child) => [child, ...descendants(graph, child)])
 }
 
-/** The override fields a nested instance's swap records, written together as `Layer:component`. */
-const SWAP_FIELDS: ReadonlySet<string> = new Set(['componentId', 'sourceComponentId'])
-
-/**
- * The layer of the component a layer of the instance stands for, whose name it has in a new
- * instance: a nested instance swapped to another component keeps it as `sourceComponentId`.
- */
-function sourceLayer(graph: SceneGraph, instance: SceneNode, layer: SceneNode) {
-  const swapped = instance.instanceOverrides.descendants.get(layer.id)?.get('sourceComponentId')
-  return graph.getNode(typeof swapped === 'string' ? swapped : (layer.componentId ?? ''))
-}
-
 /**
  * What the instance's layers override, as `overrides` sets it: `{ 'Label:fills': [...] }`,
  * keyed by the name each layer has in a new instance. An override equal to the component's value
@@ -71,28 +66,41 @@ function layerOverrides(
   reference: ComponentReference
 ): Record<string, JSXValue> | null {
   const layers = descendants(graph, instance)
-  const sources = new Map(layers.map((layer) => [layer.id, sourceLayer(graph, instance, layer)]))
+  const sources = new Map(layers.map((layer) => [layer.id, instanceLayerSource(graph, layer)]))
   const names = countBy(layers, (layer) => sources.get(layer.id)?.name ?? '')
+  // The instance's layers are overridden where its outermost instance records them.
+  const target = overrideTarget(graph, instance)
+  const overridden = new Map<string, Set<string>>()
+  if (target)
+    forEachInstanceOverride(target.owner.instanceOverrides, (path, field) => {
+      if (path.length <= target.path.length) return
+      if (!target.path.every((segment, index) => path[index] === segment)) return
+      const id = instanceLayerId(target.owner.id, path)
+      overridden.set(id, (overridden.get(id) ?? new Set()).add(field))
+    })
   const swaps: Array<[string, JSXValue]> = []
   const fields: Array<[string, JSXValue]> = []
   const renames: Array<[string, JSXValue]> = []
-  for (const [layerId, overridden] of instance.instanceOverrides.descendants) {
+  for (const [layerId, layerFields] of overridden) {
     const layer = graph.getNode(layerId)
     const source = sources.get(layerId)
     if (!layer || !sources.has(layerId)) continue
     const assigned = new Set(
       layer.componentPropertyReferences.flatMap((reference) => ASSIGNED_FIELDS[reference.field])
     )
-    for (const field of overridden.keys()) {
+    for (const field of layerFields) {
       if (assigned.has(field)) continue
-      if (!source || names[source.name] !== 1) return null
-      if (layer.type === 'INSTANCE' && SWAP_FIELDS.has(field)) {
-        const component = graph.getNode(layer.componentId ?? '')
-        if (field === 'componentId' && component)
-          swaps.push([`${source.name}:component`, reference.of(component)])
+      // A swap is written as the component the nested instance shows, before the keys that name
+      // the layers it brings.
+      if (layer.type === 'INSTANCE' && field === 'componentId') {
+        const component = layer.componentId ? graph.getNode(layer.componentId) : undefined
+        if (!source || !component || names[source.name] !== 1) return null
+        swaps.push([`${source.name}:component`, reference.of(component)])
         continue
       }
-      if (layer.type === 'INSTANCE' || !WRITTEN_OVERRIDE_FIELDS.has(field)) return null
+      if (followsSwap(graph, layer, source, field)) continue
+      if (layer.type === 'INSTANCE' || !source || !WRITTEN_OVERRIDE_FIELDS.has(field)) return null
+      if (names[source.name] !== 1) return null
       const value: unknown = layer[field as keyof SceneNode]
       const entry: [string, JSXValue] = [`${source.name}:${field}`, plainValue(value)]
       if (field === 'name') renames.push(entry)
@@ -100,6 +108,23 @@ function layerOverrides(
     }
   }
   return Object.fromEntries([...swaps, ...fields, ...renames])
+}
+
+/**
+ * Whether a nested instance's recorded field is one rendering its swap gives it again: the name
+ * of the component it shows, or a value the layer it copies has too. The instance's outermost
+ * instance records these with the swap.
+ */
+function followsSwap(
+  graph: SceneGraph,
+  layer: SceneNode,
+  source: SceneNode | undefined,
+  field: string
+): boolean {
+  if (layer.type !== 'INSTANCE') return false
+  if (field === 'name')
+    return layer.name === (layer.componentId && graph.getNode(layer.componentId)?.name)
+  return !!source && isEqual(Reflect.get(layer, field), Reflect.get(source, field))
 }
 
 function assignedValue(

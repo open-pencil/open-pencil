@@ -11,6 +11,7 @@ import {
   renameBehaviourProperties,
   withBehaviour
 } from '@open-pencil/scene-graph/behaviours'
+import { instanceLayerId, parseInstanceLayerId } from '@open-pencil/scene-graph/instances'
 import { remapCopiedReferences } from '@open-pencil/scene-graph/transfer'
 import {
   effectBindingField,
@@ -230,6 +231,27 @@ function renameProperties(
   })
 }
 
+/**
+ * Renames the copies inside rendered instances after the layers their paths name, which kept the
+ * ids of the layers they were paired with. Returns the new id of each renamed copy.
+ */
+function renameRenderedCopies(
+  graph: SceneGraph,
+  rootIds: readonly string[],
+  ids: ReadonlyMap<string, string>
+): Map<string, string> {
+  const kept = (id: string) => ids.get(id) ?? id
+  const renames = new Map<string, string>()
+  for (const id of rootIds.flatMap((rootId) => [rootId, ...descendantIds(graph, rootId)])) {
+    const address = parseInstanceLayerId(id)
+    if (!address) continue
+    const renamed = instanceLayerId(kept(address.owner), address.path.map(kept))
+    if (renamed !== id) renames.set(id, renamed)
+  }
+  if (renames.size > 0) graph.renameNodes(renames)
+  return renames
+}
+
 class Reconciler {
   /** Rendered layer id → the id it has once reconciled: the existing layer's, or its own. */
   readonly ids = new Map<string, string>()
@@ -337,6 +359,9 @@ export function reconcileRenderedLayers(
   })
   for (const id of existingRootIds.slice(renderedRootIds.length)) graph.deleteNode(id)
   settleProperties(graph, reconciler.owners, rootIds)
+  const renamed = renameRenderedCopies(graph, rootIds, reconciler.ids)
+  for (const [renderedId, id] of reconciler.ids)
+    reconciler.ids.set(renderedId, renamed.get(id) ?? id)
   // Layers kept from the document may refer to one the render rebuilt, such as a connector to a
   // vector; they take its new id, as the rendered layers take their kept ones.
   const keptLayers = reconciler.kept.flatMap((id) => descendantIds(graph, id))
