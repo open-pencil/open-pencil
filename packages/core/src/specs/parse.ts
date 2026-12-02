@@ -1,0 +1,236 @@
+import type { ComarkPlugin, ElementNode, MarkdownExitPlugin } from 'comark/core'
+import { createMarkdownParser } from 'comark/core'
+import attributes from 'comark/plugins/attributes'
+import components from 'comark/plugins/components'
+import taskList from 'comark/plugins/task-list'
+import { renderMarkdown } from 'comark/render'
+
+import type { SpecBlock, SpecBlockKind } from '@open-pencil/scene-graph/specs'
+
+import { isMarkdownElement, markdownChildren } from '#core/text/markdown/tree'
+
+import { emptyTaskList } from './text'
+
+/** The component name an `::instance` block is written with. */
+export const SPEC_INSTANCE_COMPONENT = 'instance'
+
+/** A block of a spec's Markdown: its kind, the lines it was written on, and Comark's tree of it. */
+export interface ParsedSpecBlock extends SpecBlock {
+  node: ElementNode | null
+}
+
+/** Where a top-level Markdown token starts; the next one's start ends it. */
+interface BlockToken {
+  level: number
+  nesting: number
+  tag: string
+  map: [number, number] | null
+}
+
+const BLOCK_KINDS: Readonly<Record<string, SpecBlockKind>> = {
+  h1: 'heading',
+  h2: 'heading',
+  h3: 'heading',
+  h4: 'heading',
+  h5: 'heading',
+  h6: 'heading',
+  p: 'paragraph',
+  ul: 'list',
+  ol: 'list',
+  blockquote: 'quote',
+  pre: 'code',
+  hr: 'rule',
+  [SPEC_INSTANCE_COMPONENT]: 'instance'
+}
+
+export function specBlockKind(node: ElementNode | null): SpecBlockKind {
+  if (!node) return 'raw'
+  const kind = BLOCK_KINDS[node[0]] ?? 'raw'
+  // A paragraph with an image keeps it only as Markdown, so it is kept as written.
+  const image = markdownChildren(node).some(
+    (child) => isMarkdownElement(child) && child[0] === 'img'
+  )
+  return kind === 'paragraph' && image ? 'raw' : kind
+}
+
+/** What a parse hands back besides Comark's tree. */
+interface ParseHooks {
+  /** The block tokens it read. */
+  tokens?: (tokens: BlockToken[]) => void
+  /**
+   * The lines of each top-level link reference definition, such as `[d]: /docs`, which the
+   * parser reads into its references and leaves no token for in the tree.
+   */
+  definitions?: (lines: [number, number][]) => void
+}
+
+/** Hands `found` the line ranges of the top-level reference definitions, before they are dropped. */
+function definitionLines(found: (lines: [number, number][]) => void): MarkdownExitPlugin {
+  return (md) => {
+    md.core.ruler.before('strip_references', 'open-pencil-spec-definitions', (state) => {
+      found(
+        state.tokens.flatMap((token) =>
+          token.type === 'reference_definition' && token.level === 0 && token.map ? [token.map] : []
+        )
+      )
+    })
+  }
+}
+
+/** A parser of the Markdown a spec is written in. */
+function parser(hooks: ParseHooks = {}) {
+  const plugins: ComarkPlugin[] = [components(), attributes(), taskList()]
+  const { tokens, definitions } = hooks
+  if (tokens)
+    plugins.push({ name: 'open-pencil-spec-blocks', post: (state) => tokens(state.tokens) })
+  if (definitions)
+    plugins.push({
+      name: 'open-pencil-spec-definitions',
+      markdownItPlugins: [definitionLines(definitions)]
+    })
+  return createMarkdownParser({ plugins })
+}
+
+/**
+ * Comark's tree of one block's Markdown: its one top-level element. A block Comark keeps no
+ * element for, as it keeps none for an empty heading such as `##`, is the empty element its
+ * opening token names.
+ */
+async function parseBlock(source: string): Promise<ElementNode | null> {
+  let tokens: BlockToken[] = []
+  const parsed = await parser({
+    tokens: (captured) => {
+      tokens = captured
+    }
+  })(source)
+  const element = parsed.nodes.find(isMarkdownElement)
+  if (element) return element
+  const opening = tokens.find((token) => token.level === 0 && token.nesting === 1 && token.tag)
+  return opening ? [opening.tag, {}] : null
+}
+
+/** A block's lines without the blank lines around it; its first line's indent and its code stay. */
+export function blockLines(lines: readonly string[]): string {
+  return lines
+    .join('\n')
+    .replace(/^(?:[ \t]*\n)+/, '')
+    .replace(/(?:\n[ \t]*)+$/, '')
+}
+
+/**
+ * The blocks of a spec's Markdown, each with the lines it was written on and its tree in the
+ * document's. Comark reads where each top-level block starts; a block runs to the line before the
+ * next, so a component's closing `::` and a link definition stay with it. Read as one document, a
+ * block keeps what others give it, such as a reference link's definition.
+ */
+export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock[]> {
+  let tokens: BlockToken[] = []
+  const parsed = await parser({
+    tokens: (captured) => {
+      tokens = captured
+    }
+  })(markdown)
+  const lines = markdown.split('\n')
+  const starts = tokens.flatMap((token) =>
+    token.level === 0 && token.nesting !== -1 && token.map ? [token.map[0]] : []
+  )
+  // What comes before the first block, such as a link definition, which leaves no token of its
+  // own, stays with it; Markdown of no block at all stays as one block of its own.
+  if (starts.length > 0) starts[0] = 0
+  else if (markdown.trim()) starts.push(0)
+  const nodes = parsed.nodes.filter(isMarkdownElement)
+  const sources = starts.map((from, order) =>
+    blockLines(lines.slice(from, starts[order + 1] ?? lines.length))
+  )
+  // Each top-level block is one element of the tree; should they ever differ, each is read alone.
+  if (nodes.length !== sources.length)
+    return Promise.all(
+      sources.filter((source) => source.trim()).map((source) => parseSpecBlock(source))
+    )
+  const blocks = await Promise.all(
+    sources.map(async (source, index) => {
+      const node = await readBack(source, nodes[index] ?? null)
+      return { kind: specBlockKind(node), source, node }
+    })
+  )
+  return blocks.filter(({ source }) => source.trim())
+}
+
+/**
+ * The link reference definitions a block's recorded Markdown holds, as written: those before it,
+ * as the first block holds what precedes it, and those after it. Comark writes a block from its
+ * tree, which has none of them, so an edited block keeps them through these.
+ */
+export async function blockDefinitions(source: string): Promise<{ before: string; after: string }> {
+  let ranges: [number, number][] = []
+  let tokens: BlockToken[] = []
+  await parser({
+    tokens: (captured) => {
+      tokens = captured
+    },
+    definitions: (found) => {
+      ranges = found
+    }
+  })(source)
+  const lines = source.split('\n')
+  const start = tokens.find((token) => token.level === 0 && token.map)?.map?.[0] ?? lines.length
+  const written = (from: [number, number][]) =>
+    from.map(([first, end]) => blockLines(lines.slice(first, end))).join('\n')
+  return {
+    before: written(ranges.filter(([first]) => first < start)),
+    after: written(ranges.filter(([first]) => first >= start))
+  }
+}
+
+/** The link reference definitions Markdown holds, as written, a line each. */
+export async function markdownDefinitions(markdown: string): Promise<string> {
+  let ranges: [number, number][] = []
+  await parser({
+    definitions: (found) => {
+      ranges = found
+    }
+  })(markdown)
+  const lines = markdown.split('\n')
+  return ranges.map(([first, end]) => blockLines(lines.slice(first, end))).join('\n')
+}
+
+/** Blocks whose words can be links naming a definition written elsewhere in the spec. */
+const LINKED_KINDS: ReadonlySet<SpecBlockKind> = new Set(['paragraph', 'heading', 'list', 'quote'])
+
+/**
+ * The tree of a block a spec recorded: Comark's of its Markdown, read with the spec's link
+ * `definitions` so a reference link keeps its URL, or an empty paragraph for a paragraph with no
+ * words yet, whose Markdown is empty or only link definitions.
+ */
+export async function recordedBlockTree(
+  block: SpecBlock,
+  definitions = ''
+): Promise<ElementNode | null> {
+  const linked = definitions && LINKED_KINDS.has(block.kind)
+  const { node } = await parseSpecBlock(linked ? `${block.source}\n\n${definitions}` : block.source)
+  // A paragraph with no words yet reads as no element, even with link definitions it carries.
+  return node ?? (block.kind === 'paragraph' ? ['p', {}] : null)
+}
+
+/** One block's kind and Comark tree, read from the Markdown it is written as. */
+export async function parseSpecBlock(source: string): Promise<ParsedSpecBlock> {
+  const node = await readBack(source, await parseBlock(source))
+  return { kind: specBlockKind(node), source, node }
+}
+
+/** The Markdown Comark writes for an empty to-do, read once. */
+let emptyTask: Promise<string> | undefined
+
+/**
+ * The tree a block's Markdown stands for: Comark's, but for an empty to-do, which Comark writes as
+ * `- [ ]` and reads back as a list holding an empty span, as a task needs words to be one.
+ */
+async function readBack(source: string, node: ElementNode | null): Promise<ElementNode | null> {
+  emptyTask ??= blockMarkdown(emptyTaskList())
+  return source.trim() === (await emptyTask) ? emptyTaskList() : node
+}
+
+/** A block's Markdown, written by Comark from its tree. */
+export async function blockMarkdown(node: ElementNode): Promise<string> {
+  return (await renderMarkdown({ nodes: [node] })).trim()
+}

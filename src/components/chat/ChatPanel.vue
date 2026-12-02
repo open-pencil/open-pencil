@@ -4,7 +4,7 @@ import type { UIMessage } from 'ai'
 import { computed, provide, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { providerKind } from '@open-pencil/core/constants'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { isAttachableImageFile, revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
 import { useChatContext } from '@/app/ai/chat/compaction/limits'
@@ -46,7 +46,6 @@ import ChatCreditBalance from '@/components/chat/ChatCreditBalance.vue'
 import ChatFollowAgentsToggle from '@/components/chat/ChatFollowAgentsToggle.vue'
 import ChatHistory from '@/components/chat/ChatHistory.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
-import ChatPermissionDialog from '@/components/chat/ChatPermissionDialog.vue'
 import ChatProviderSetup from '@/components/chat/ChatProviderSetup.vue'
 import ChatRunLocation from '@/components/chat/ChatRunLocation.vue'
 import ChatTranscript from '@/components/chat/ChatTranscript.vue'
@@ -68,7 +67,7 @@ const {
   clearChatFailure,
   providerID
 } = useAIChat()
-const { ai } = useI18n()
+const ai = useMessages('ai')
 const dates = useDateFormat()
 const runLocation = useChatRunLocation()
 
@@ -613,8 +612,6 @@ function handleStop() {
         @interrupt="handleStop"
         @error="toast.error"
       />
-
-      <ChatPermissionDialog />
     </template>
   </div>
 </template>

@@ -30,6 +30,8 @@ import type { ExportHost } from './export/render'
 import { installGeometryAccessors } from './geometry/accessors'
 import { bindGraph } from './graph'
 import { FigmaNodeMembers } from './members'
+import { installMotionStyleProxyAccessors } from './motion/styles'
+import { installMotionNodeProxyAccessors } from './motion/tracks'
 import type { FigmaFrameNode, FigmaInstanceNode } from './node-types'
 import { installInstanceOverrideAccessors } from './overrides'
 import { getPageBackgrounds, setPageBackgrounds } from './page-backgrounds'
@@ -38,6 +40,7 @@ import { flushPendingComponentSync } from './pending-sync'
 import { installPluginDataMethods } from './plugin-data'
 import { nodeProxyToJSON } from './serialization'
 import { installShapeWithTextAccessors } from './shape-with-text'
+import { installSlideNodeProxyAccessors } from './slides'
 import { installSlotAccessors, prepareSlotMove, prepareSlotRemoval } from './slots'
 import * as TextProxy from './text'
 import { containerTransform, setContainerTransform } from './transform'
@@ -125,6 +128,11 @@ export class FigmaNodeProxy extends FigmaNodeMembers {
     if (type && id !== graph.rootId) installExportAccessors(this, internals)
     installCSSAccessors(this, internals)
     if (type) installGeometryAccessors(this, internals, type)
+    // Layers take Figma Motion's members; the document and its pages do not, as in Figma.
+    if (type && type !== 'CANVAS' && id !== graph.rootId) {
+      installMotionNodeProxyAccessors(this, internals)
+      installMotionStyleProxyAccessors(this, internals)
+    }
     // Figma loads a page's layers on demand in dynamic-page mode and has `loadAsync` on pages
     // alone, as the editor loads a page's layers when it is first visited.
     if (type === 'CANVAS')
@@ -397,6 +405,7 @@ const proxyInternals = {
 
 installStrokeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installStickyNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
+installSlideNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installConnectorNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
 installTextNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals, MIXED)
 installTextRangeMethods(FigmaNodeProxy.prototype, proxyInternals, MIXED)

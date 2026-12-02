@@ -1,4 +1,9 @@
-import type { Image, PageNode, UtilAPI } from '@figma/plugin-typings/plugin-api-standalone'
+import type {
+  Image,
+  MotionAPI,
+  PageNode,
+  UtilAPI
+} from '@figma/plugin-typings/plugin-api-standalone'
 import { fromUint8Array, isValid, toUint8Array } from 'js-base64'
 
 import type { SceneGraph, SceneNode as CoreSceneNode } from '@open-pencil/scene-graph'
@@ -21,6 +26,7 @@ import type { FigmaFontNameInput } from './fonts/names'
 import { variationAxisTags } from './fonts/variations'
 import { bindGraph } from './graph'
 import * as images from './images'
+import { figmaMotion } from './motion/styles'
 import { startPendingLayout } from './pending-layout'
 import { flushPendingComponentSync, startPendingComponentSync } from './pending-sync'
 import {
@@ -88,7 +94,7 @@ export { FigmaNodeProxy } from './proxy'
 export { graphOf } from './graph'
 export { getPageBackgrounds, setPageBackgrounds } from './page-backgrounds'
 export { flushPendingLayout } from './pending-layout'
-export { flushPendingComponentSync } from './pending-sync'
+export { flushPendingComponentSync, startPendingComponentSync } from './pending-sync'
 export type { FigmaEffect } from './effects'
 export type { ExportImageOptions } from './types'
 export { MAX_IMAGE_FETCH_BYTES, type ImageFetch } from './images'
@@ -145,6 +151,8 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
   readonly util: UtilAPI = figmaUtil
   /** The document's variables and collections, as Figma's `figma.variables`. */
   readonly variables: FigmaVariablesAPI
+  /** Figma's motion presets and spring conversion, as `figma.motion`. */
+  readonly motion: MotionAPI = figmaMotion
 
   /** How `createImageAsync` fetches HTTP(S) URLs; a host passes one that gets past CORS. */
   readonly #fetch: images.ImageFetch

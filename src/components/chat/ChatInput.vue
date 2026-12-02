@@ -3,7 +3,7 @@ import { computed, useTemplateRef } from 'vue'
 
 import { providerKind } from '@open-pencil/core/constants'
 import { useSelectionState } from '@open-pencil/vue/editor/selection-state'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { agentModeCategories } from '@/app/ai/agents/acp/options'
 import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
@@ -27,7 +27,7 @@ import ChatComposer from './ChatComposer.vue'
 
 const { providerID, providerDef, modelID, customModelID } = useAIChat()
 const { editor, selectedIds } = useSelectionState()
-const { ai } = useI18n()
+const ai = useMessages('ai')
 
 const {
   status,
@@ -202,8 +202,10 @@ const selectedProfileName = computed(
         <template v-if="isACPProvider">
           <ChatAgentModeSelect v-if="agentCategories.mode" :category="agentCategories.mode" />
           <ChatAgentAccess v-if="agentCategories.access" :category="agentCategories.access" />
-          <span class="flex-1" />
-          <ChatAgentModelMenu :access="agentCategories.access" />
+          <!-- The model control folds by the room left to it, not by the row's. -->
+          <div class="@container/model flex min-w-0 flex-1 justify-end">
+            <ChatAgentModelMenu :access="agentCategories.access" />
+          </div>
         </template>
         <template v-else>
           <ChatProfileSelect>

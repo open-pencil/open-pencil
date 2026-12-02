@@ -1,44 +1,51 @@
-import { pick } from 'es-toolkit'
+import { pick, uniq } from 'es-toolkit'
 
-import type { CanvasKit, Canvas } from '@open-pencil/canvaskit'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import type { RenderColorSpace } from '@open-pencil/scene-graph/color'
-import { getAxisAlignedWorldBounds, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import type { CanvasKit } from '@open-pencil/canvaskit'
+import type { SceneGraph, SceneNode, ColorProfile } from '@open-pencil/scene-graph'
+import { toExtendedSRGB } from '@open-pencil/scene-graph/color'
+import {
+  getAxisAlignedWorldBounds,
+  getNodeLocalMatrix,
+  getWorldMatrix
+} from '@open-pencil/scene-graph/coordinate'
 import { CORNER_FIELDS } from '@open-pencil/scene-graph/fields'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
+import {
+  animatedLayersAt,
+  type AnimatedLayer,
+  type MotionTransform
+} from '@open-pencil/scene-graph/motion'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
+import {
+  createPatternSourceLookup,
+  resolvedPatternSourceIds
+} from '@open-pencil/scene-graph/paints'
 
 import type { SkiaRenderer } from '#core/canvas'
-import type { SupersampledOutput } from '#core/canvas/images/state'
-import { computeContentBounds } from '#core/canvas/renderer/visual-bounds'
-import { getPageColor } from '#core/figma-api/page-backgrounds'
 import { absoluteRenderBounds } from '#core/geometry/render-bounds'
 import { extractExportGraph, findPageId } from '#core/io/subgraph'
+import { layoutContext, withMotionLayout } from '#core/layout/motion'
 
-import { ckImageFormat } from './pixels'
+import { renderToBytes, renderToPixels, type RasterPixels, type RasterTarget } from './surface'
 
 export type RasterExportFormat = 'PNG' | 'JPG' | 'WEBP'
 export type ExportFormat = RasterExportFormat | 'SVG'
 
-interface RenderOptions {
+interface NodeRasterOptions {
   scale: number
-  format: ExportFormat
-  quality?: number
-  colorSpace?: RenderColorSpace
-  trimTransparent?: boolean
+  colorSpace?: ColorProfile
   /** Crop to the layers' boxes rather than to everything they draw, as Figma can for text. */
   useAbsoluteBounds?: boolean
+  /** Seconds into the layers' timelines: they are drawn as their keyframes have them then. */
+  time?: number
 }
 
-/**
- * The most pixels a raster export holds: 8192 by 8192, 256 MB of RGBA. Larger images would
- * exhaust the renderer's memory, so they are refused rather than attempted.
- */
-export const MAX_RASTER_PIXELS = 8192 * 8192
-
-/** Exports up to this size are drawn at twice their size and scaled down, for smoother edges. */
-const SUPERSAMPLE = 2
+interface RenderOptions extends NodeRasterOptions {
+  format: ExportFormat
+  quality?: number
+  trimTransparent?: boolean
+}
 
 /** The pixel size of `bounds` exported at `scale`. */
 export function rasterSize(bounds: VisualBounds, scale: number): { width: number; height: number } {
@@ -46,12 +53,6 @@ export function rasterSize(bounds: VisualBounds, scale: number): { width: number
     width: Math.ceil((bounds.maxX - bounds.minX) * scale),
     height: Math.ceil((bounds.maxY - bounds.minY) * scale)
   }
-}
-
-/** Why an image of `width` by `height` pixels is too big to export, or null when it is not. */
-export function oversizedRaster(width: number, height: number): string | null {
-  if (width * height <= MAX_RASTER_PIXELS) return null
-  return `An image can hold at most ${MAX_RASTER_PIXELS} pixels; this one would be ${width} by ${height}`
 }
 
 function ensureSinglePageSelection(graph: SceneGraph, pageId: string, nodeIds: string[]): boolean {
@@ -72,17 +73,24 @@ export function exportBounds(
   if (!useAbsoluteBounds) {
     for (const id of nodeIds) {
       const node = graph.getNode(id)
-      if (node) bounds = unionVisualBounds(bounds, absoluteRenderBounds(graph, node))
+      // Null for a layer that draws nothing, hidden or transparent itself or in what holds it.
+      const drawn = node ? absoluteRenderBounds(graph, node) : null
+      if (!node || !drawn) continue
+      // A slide is its own page: the shadows that set it apart in the grid fall outside it.
+      bounds = unionVisualBounds(bounds, node.type === 'SLIDE' ? boxBounds(graph, node) : drawn)
     }
     return bounds
   }
   for (const id of nodeIds) {
     const node = graph.getNode(id)
-    if (!node?.visible) continue
-    const { x, y, width, height } = getAxisAlignedWorldBounds(node, graph)
-    bounds = unionVisualBounds(bounds, { minX: x, minY: y, maxX: x + width, maxY: y + height })
+    if (node?.visible) bounds = unionVisualBounds(bounds, boxBounds(graph, node))
   }
   return bounds
+}
+
+function boxBounds(graph: SceneGraph, node: SceneNode): VisualBounds {
+  const { x, y, width, height } = getAxisAlignedWorldBounds(node, graph)
+  return { minX: x, minY: y, maxX: x + width, maxY: y + height }
 }
 
 /** The scale at which these layers' export bounds fit a square of `size` pixels. */
@@ -109,168 +117,6 @@ export function fittedLayerRenderer(
   return async (graph, pageId, nodeId) => {
     const scale = scaleToFit(graph, [nodeId], size)
     return scale ? render(graph, pageId, [nodeId], { scale }) : null
-  }
-}
-
-function findAlphaBounds(ck: CanvasKit, canvas: Canvas, width: number, height: number) {
-  const pixels = canvas.readPixels(0, 0, {
-    alphaType: ck.AlphaType.Unpremul,
-    colorType: ck.ColorType.RGBA_8888,
-    colorSpace: ck.ColorSpace.SRGB,
-    width,
-    height
-  })
-  if (!pixels) return null
-
-  let minX = width
-  let minY = height
-  let maxX = -1
-  let maxY = -1
-
-  for (let y = 0; y < height; y++) {
-    const row = y * width * 4
-    for (let x = 0; x < width; x++) {
-      if (pixels[row + x * 4 + 3] === 0) continue
-      minX = Math.min(minX, x)
-      minY = Math.min(minY, y)
-      maxX = Math.max(maxX, x + 1)
-      maxY = Math.max(maxY, y + 1)
-    }
-  }
-
-  if (maxX < minX || maxY < minY) return null
-  return { minX, minY, maxX, maxY }
-}
-
-const MIN_TRANSPARENT_TRIM_INSET = 2
-
-function shouldTrimAlphaBounds(
-  alphaBounds: NonNullable<ReturnType<typeof findAlphaBounds>>,
-  width: number,
-  height: number
-): boolean {
-  return (
-    Math.max(
-      alphaBounds.minX,
-      alphaBounds.minY,
-      width - alphaBounds.maxX,
-      height - alphaBounds.maxY
-    ) >= MIN_TRANSPARENT_TRIM_INSET
-  )
-}
-
-interface SurfaceTarget {
-  graph: SceneGraph
-  pageId: string
-  width: number
-  height: number
-  format: ExportFormat
-  quality: number
-  setup: (canvas: Canvas) => void
-  trimTransparent?: boolean
-}
-
-function supersampledOutput(canvas: Canvas, renderScale: number): SupersampledOutput {
-  const outputFromRender = Matrix.scaled(1 / renderScale, 1 / renderScale)
-  return { outputFromWorld: Matrix.multiply(outputFromRender, canvas.getTotalMatrix()) }
-}
-
-function renderToSurface(
-  ck: CanvasKit,
-  renderer: SkiaRenderer,
-  target: SurfaceTarget
-): Uint8Array<ArrayBuffer> | null {
-  const { graph, pageId, width, height, format, quality, setup, trimTransparent = false } = target
-  const oversized = oversizedRaster(width, height)
-  if (oversized) throw new RangeError(oversized)
-  const renderScale =
-    width * height * SUPERSAMPLE * SUPERSAMPLE <= MAX_RASTER_PIXELS ? SUPERSAMPLE : 1
-  const renderWidth = width * renderScale
-  const renderHeight = height * renderScale
-  const pixels = ck.Malloc(Uint8Array, renderWidth * renderHeight * 4)
-  const surface = ck.MakeRasterDirectSurface(
-    {
-      alphaType: ck.AlphaType.Premul,
-      colorType: ck.ColorType.RGBA_8888,
-      colorSpace: ck.ColorSpace.SRGB,
-      width: renderWidth,
-      height: renderHeight
-    },
-    pixels,
-    renderWidth * 4
-  )
-  if (!surface) {
-    ck.Free(pixels)
-    return null
-  }
-
-  const drawnFor = renderer.images.supersampledOutput
-  try {
-    const canvas = surface.getCanvas()
-    canvas.scale(renderScale, renderScale)
-    setup(canvas)
-    renderer.images.supersampledOutput =
-      renderScale > 1 ? supersampledOutput(canvas, renderScale) : null
-    renderer.renderSceneToCanvas(canvas, graph, pageId)
-    surface.flush()
-
-    const highResImage = surface.makeImageSnapshot()
-    const downsamplePixels = ck.Malloc(Uint8Array, width * height * 4)
-    const downsampleSurface = ck.MakeRasterDirectSurface(
-      {
-        alphaType: ck.AlphaType.Premul,
-        colorType: ck.ColorType.RGBA_8888,
-        colorSpace: ck.ColorSpace.SRGB,
-        width,
-        height
-      },
-      downsamplePixels,
-      width * 4
-    )
-    if (!downsampleSurface) {
-      ck.Free(downsamplePixels)
-      highResImage.delete()
-      return null
-    }
-    const downsampleCanvas = downsampleSurface.getCanvas()
-    downsampleCanvas.clear(ck.TRANSPARENT)
-    downsampleCanvas.drawImageRectOptions(
-      highResImage,
-      ck.LTRBRect(0, 0, renderWidth, renderHeight),
-      ck.LTRBRect(0, 0, width, height),
-      ck.FilterMode.Linear,
-      ck.MipmapMode.None,
-      null
-    )
-    downsampleSurface.flush()
-    highResImage.delete()
-
-    const foundAlphaBounds = trimTransparent
-      ? findAlphaBounds(ck, downsampleCanvas, width, height)
-      : null
-    const alphaBounds =
-      foundAlphaBounds && shouldTrimAlphaBounds(foundAlphaBounds, width, height)
-        ? foundAlphaBounds
-        : null
-    const image = alphaBounds
-      ? downsampleSurface.makeImageSnapshot([
-          alphaBounds.minX,
-          alphaBounds.minY,
-          alphaBounds.maxX,
-          alphaBounds.maxY
-        ])
-      : downsampleSurface.makeImageSnapshot()
-    const encoded = image.encodeToBytes(ckImageFormat(ck, format), quality)
-    const resultBytes = encoded ? new Uint8Array(encoded) : null
-
-    image.delete()
-    downsampleSurface.dispose()
-    ck.Free(downsamplePixels)
-    return resultBytes
-  } finally {
-    renderer.images.supersampledOutput = drawnFor
-    surface.dispose()
-    ck.Free(pixels)
   }
 }
 
@@ -304,6 +150,7 @@ export function prepareSelectionRenderGraph(
   page.childIds = inPaintOrder(source, pageId, nodeIds).filter(
     (nodeId) => renderGraph.getNode(nodeId) !== undefined
   )
+  const tiled = tiledSourceIds(renderGraph)
   for (const [index, nodeId] of page.childIds.entries()) {
     const node = renderGraph.getNode(nodeId)
     const sourceNode = source.getNode(nodeId)
@@ -330,11 +177,47 @@ export function prepareSelectionRenderGraph(
       parent = clip
       parentWorld = world
     }
+    const layerParent = sourceNode.parentId ? source.getNode(sourceNode.parentId) : undefined
+    if (layerParent && source.closest(sourceNode.id, (ancestor) => tiled.has(ancestor.id))) {
+      const transform = relativeTo(parentWorld, getWorldMatrix(layerParent, source))
+      const standIn = emptyStandInForParent(renderGraph, parent, transform, layerParent, node)
+      parent.childIds =
+        parent === page ? withNodeAt(page.childIds, index, standIn.id) : [standIn.id]
+      continue
+    }
     node.parentId = parent.id
     if (parent !== page) parent.childIds = [node.id]
     applyWorldTransform(node, relativeTo(parentWorld, getWorldMatrix(sourceNode, source)))
   }
   renderGraph.clearAbsPosCache()
+}
+
+function tiledSourceIds(graph: SceneGraph): Set<string> {
+  const findSource = createPatternSourceLookup(graph)
+  return new Set(
+    Array.from(graph.getAllNodes()).flatMap((node) => resolvedPatternSourceIds(node, findSource))
+  )
+}
+
+function emptyStandInForParent(
+  renderGraph: SceneGraph,
+  parent: SceneNode,
+  transform: Mat3,
+  layerParent: SceneNode,
+  node: SceneNode
+): SceneNode {
+  const standIn = renderGraph.createNode('FRAME', parent.id, {
+    name: layerParent.name,
+    width: layerParent.width,
+    height: layerParent.height,
+    clipsContent: false,
+    fills: [],
+    strokes: [],
+    effects: []
+  })
+  applyWorldTransform(standIn, transform)
+  standIn.childIds = [node.id]
+  return standIn
 }
 
 /** The frames that clip `node`, outermost first. */
@@ -388,11 +271,46 @@ export function renderNodesToImage(
   nodeIds: string[],
   options: RenderOptions
 ): Uint8Array<ArrayBuffer> | null {
+  return renderer.withoutTextEdit(() => {
+    const target = nodesRasterTarget(ck, graph, pageId, nodeIds, options)
+    if (!target) return null
+    const quality = options.quality ?? (options.format === 'PNG' ? 100 : 90)
+    return renderToBytes(ck, renderer, target, {
+      format: options.format,
+      quality,
+      trimTransparent: options.trimTransparent
+    })
+  })
+}
+
+/** The pixels `renderNodesToImage` would encode, for showing layers without an image file. */
+export function renderNodesToPixels(
+  ck: CanvasKit,
+  renderer: SkiaRenderer,
+  graph: SceneGraph,
+  pageId: string,
+  nodeIds: string[],
+  options: NodeRasterOptions
+): RasterPixels | null {
+  return renderer.withoutTextEdit(() => {
+    const target = nodesRasterTarget(ck, graph, pageId, nodeIds, options)
+    return target ? renderToPixels(ck, renderer, target) : null
+  })
+}
+
+function nodesRasterTarget(
+  ck: CanvasKit,
+  graph: SceneGraph,
+  pageId: string,
+  nodeIds: string[],
+  options: NodeRasterOptions
+): RasterTarget | null {
   if (!ensureSinglePageSelection(graph, pageId, nodeIds)) {
     throw new Error('Raster export selection must stay on a single page')
   }
 
-  const bounds = exportBounds(graph, nodeIds, options.useAbsoluteBounds)
+  const measured = options.time === undefined ? graph : sampledAt(graph, nodeIds, options.time)
+  const bounds = exportBounds(measured, nodeIds, options.useAbsoluteBounds)
   if (!bounds) return null
 
   const contentW = bounds.maxX - bounds.minX
@@ -402,118 +320,132 @@ export function renderNodesToImage(
   const { width: pixelW, height: pixelH } = rasterSize(bounds, options.scale)
   if (pixelW <= 0 || pixelH <= 0) return null
 
-  // Figma exports a layer by itself, without the page behind it, even when it blends.
-  const extracted = extractExportGraph(graph, { scope: 'selection', nodeIds })
+  // Figma exports a layer by itself, without the page behind it, even when it blends. The graph
+  // is drawn and dropped, so it shares the layers it keeps as they are.
+  const extracted = extractExportGraph(graph, { scope: 'selection', nodeIds }, { shareNodes: true })
   if (!extracted.pageId) return null
   prepareSelectionRenderGraph(graph, extracted.graph, extracted.pageId, nodeIds)
 
-  const quality = options.quality ?? (options.format === 'PNG' ? 100 : 90)
-  return renderToSurface(ck, renderer, {
+  return {
     graph: extracted.graph,
     pageId: extracted.pageId,
     width: pixelW,
     height: pixelH,
-    format: options.format,
-    quality,
     setup: (canvas) => {
       canvas.clear(ck.TRANSPARENT)
       canvas.scale(options.scale, options.scale)
       canvas.translate(-bounds.minX, -bounds.minY)
     },
-    trimTransparent: options.trimTransparent
-  })
-}
-
-export interface ThumbnailFrame {
-  /** The page content the thumbnail shows. */
-  bounds: VisualBounds
-  scale: number
-  /** The thumbnail's size in pixels. */
-  width: number
-  height: number
+    colorSpace: options.colorSpace,
+    ...(options.time !== undefined && {
+      overlays: {
+        motion: inExportAxes(
+          graph,
+          extracted.graph,
+          nodeIds,
+          motionOf(graph, nodeIds, options.time)
+        )
+      }
+    })
+  }
 }
 
 /**
- * How a thumbnail frames its page's content, always whole: `contain` is as large as the content
- * fits in `width` by `height`, and `letterbox` is exactly that size with the content centred on
- * the page colour, as Figma's file browser shows a file in its card.
+ * A copy of the selection with its layers' fields as their timelines have them `time` seconds
+ * in, moved and scaled about their centres as their motion transforms do, for measuring what an
+ * export of that moment covers: a layer fading in from no opacity, or moving out of its box.
+ * A motion turn is left out of the measure.
  */
-export type ThumbnailFit = 'contain' | 'letterbox'
-
-/** The page region a thumbnail of `width` by `height` pixels shows, and its size. */
-export function thumbnailFrame(
-  graph: SceneGraph,
-  pageId: string,
-  width: number,
-  height: number,
-  fit: ThumbnailFit = 'contain'
-): ThumbnailFrame | null {
-  const page = graph.getNode(pageId)
-  if (!page || page.childIds.length === 0) return null
-
-  const bounds = computeContentBounds(graph, page.childIds)
-  if (!bounds) return null
-
-  const contentW = bounds.maxX - bounds.minX
-  const contentH = bounds.maxY - bounds.minY
-  if (contentW <= 0 || contentH <= 0) return null
-
-  const scale = Math.min(width / contentW, height / contentH)
-  if (fit === 'letterbox') {
-    const centerX = (bounds.minX + bounds.maxX) / 2
-    const centerY = (bounds.minY + bounds.maxY) / 2
-    const halfW = width / scale / 2
-    const halfH = height / scale / 2
-    return {
-      bounds: {
-        minX: centerX - halfW,
-        minY: centerY - halfH,
-        maxX: centerX + halfW,
-        maxY: centerY + halfH
-      },
-      scale,
+function sampledAt(graph: SceneGraph, nodeIds: string[], time: number): SceneGraph {
+  const { graph: copy } = extractExportGraph(graph, { scope: 'selection', nodeIds })
+  for (const [id, layer] of inExportAxes(graph, copy, nodeIds, motionOf(graph, nodeIds, time))) {
+    const node = copy.getNode(id)
+    // The copy keeps the layers above the selection where they are: each selected layer's own
+    // entry already carries how they move it.
+    const selected = nodeIds.some((root) => root === id || graph.isDescendant(id, root))
+    if (!node || !selected) continue
+    const { x, y, scaleX, scaleY } = layer.transform
+    const width = (layer.fields.width ?? node.width) * Math.abs(scaleX)
+    const height = (layer.fields.height ?? node.height) * Math.abs(scaleY)
+    copy.updateNode(id, {
+      ...layer.fields,
+      x: (layer.fields.x ?? node.x) + x - (width - (layer.fields.width ?? node.width)) / 2,
+      y: (layer.fields.y ?? node.y) + y - (height - (layer.fields.height ?? node.height)) / 2,
       width,
       height
-    }
+    })
   }
-
-  return {
-    bounds,
-    scale,
-    width: Math.max(1, Math.round(contentW * scale)),
-    height: Math.max(1, Math.round(contentH * scale))
-  }
+  return copy
 }
 
-export function renderThumbnail(
-  ck: CanvasKit,
-  renderer: SkiaRenderer,
-  graph: SceneGraph,
-  pageId: string,
-  width: number,
-  height: number,
-  fit: ThumbnailFit = 'contain'
-): Uint8Array<ArrayBuffer> | null {
-  const frame = thumbnailFrame(graph, pageId, width, height, fit)
-  if (!frame) return null
-  const { bounds, scale, width: pixelW, height: pixelH } = frame
-  // The page's own background, which the editor's page colour matches only while it is open.
-  const background = getPageColor(graph.getNode(pageId))
-
-  return renderToSurface(ck, renderer, {
-    graph,
-    pageId,
-    width: pixelW,
-    height: pixelH,
-    format: 'PNG',
-    quality: 100,
-    setup: (canvas) => {
-      canvas.clear(ck.Color4f(background.r, background.g, background.b, 1))
-      canvas.translate(-bounds.minX * scale, -bounds.minY * scale)
-      canvas.scale(scale, scale)
-    }
-  })
+/**
+ * The layers under `nodeIds` that animate, as the document draws them `time` seconds in: laid out
+ * among all their siblings, before the export leaves any out. A selected layer inside another
+ * takes its motion from that one's, which lays it out with its ancestors, and selected layers
+ * that share an auto layout are laid out together, with the layers around them that animate.
+ */
+function motionOf(graph: SceneGraph, nodeIds: readonly string[], time: number) {
+  const roots = nodeIds.filter(
+    (id) => !nodeIds.some((other) => other !== id && graph.isDescendant(id, other))
+  )
+  // Layers around a root that animate, such as a sibling sharing its row, lay it out too.
+  const contexts = uniq(roots.map((id) => layoutContext(graph, id)))
+  const layers = new Map(contexts.flatMap((id) => [...animatedLayersAt(graph, id, time)]))
+  return withMotionLayout(graph, roots, layers)
 }
+
+/**
+ * The motion of selected layers the export places under another parent, moving along their own
+ * parents' axes as they do in the document: a layer under a turned frame moves the way it turns.
+ * The export folds that turn into the layer, which turns about its own centre, so a layer whose
+ * timeline resizes it is also moved for its corner to stay where its parent's axes keep it.
+ */
+function inExportAxes(
+  source: SceneGraph,
+  render: SceneGraph,
+  nodeIds: readonly string[],
+  layers: Map<string, AnimatedLayer>
+): Map<string, AnimatedLayer> {
+  for (const id of nodeIds) {
+    // A layer that does not animate still follows a parent that layout moves.
+    const layer = layers.get(id) ?? { fields: {}, transform: STILL }
+    const node = source.getNode(id)
+    const placed = render.getNode(id)
+    const from = source.getNode(node?.parentId ?? '')
+    const to = render.getNode(placed?.parentId ?? '')
+    if (!node || !placed || !from || !to) continue
+    // The parent as drawn at the moment, moved by any auto layout around it.
+    const asDrawn = {
+      getNode: (nodeId: string) => {
+        const found = source.getNode(nodeId)
+        const fields = layers.get(nodeId)?.fields
+        return found && fields ? { ...found, ...fields } : found
+      }
+    }
+    const axes = relativeTo(
+      getWorldMatrix(to, render),
+      getWorldMatrix(asDrawn.getNode(from.id) ?? from, asDrawn)
+    )
+    const origin = Matrix.mapPoint(axes, { x: 0, y: 0 })
+    const moved = Matrix.mapPoint(axes, layer.transform)
+    const corner = Matrix.mapPoint(
+      Matrix.multiply(axes, getNodeLocalMatrix({ ...node, ...layer.fields })),
+      { x: 0, y: 0 }
+    )
+    const drawn = Matrix.mapPoint(getNodeLocalMatrix({ ...placed, ...layer.fields }), {
+      x: 0,
+      y: 0
+    })
+    const x = moved.x - origin.x + corner.x - drawn.x
+    const y = moved.y - origin.y + corner.y - drawn.y
+    if (!layers.has(id) && Math.abs(x) < 1e-9 && Math.abs(y) < 1e-9) continue
+    layers.set(id, { ...layer, transform: { ...layer.transform, x, y } })
+  }
+  return layers
+}
+
+/** No move, turn or scale. */
+const STILL: MotionTransform = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }
 
 /** Draws a page region with `renderer`; `region.ts` gives it a renderer of its own. */
 export function drawRegionToImage(
@@ -527,17 +459,17 @@ export function drawRegionToImage(
   const pixelW = Math.max(1, Math.round((bounds.maxX - bounds.minX) * scale))
   const pixelH = Math.max(1, Math.round((bounds.maxY - bounds.minY) * scale))
   if (!graph.getNode(pageId) || !Number.isFinite(pixelW * pixelH)) return null
-  return renderToSurface(ck, renderer, {
+  const target: RasterTarget = {
     graph,
     pageId,
     width: pixelW,
     height: pixelH,
-    format: 'PNG',
-    quality: 100,
     setup: (canvas) => {
-      canvas.clear(ck.Color4f(renderer.pageColor.r, renderer.pageColor.g, renderer.pageColor.b, 1))
+      const background = toExtendedSRGB(renderer.pageColor, graph.documentColorSpace)
+      canvas.clear(ck.Color4f(background.r, background.g, background.b, 1))
       canvas.scale(scale, scale)
       canvas.translate(-bounds.minX, -bounds.minY)
     }
-  })
+  }
+  return renderToBytes(ck, renderer, target, { format: 'PNG', quality: 100 })
 }

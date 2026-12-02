@@ -3,20 +3,18 @@ import { basename, extname, resolve } from 'node:path'
 
 import { defineCommand } from 'citty'
 
-import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import { layoutAuthoredNodes } from '@open-pencil/core/layout'
 
 import { requireFile } from '#cli/app/client'
 import { FONT_POLICIES, reportFontStatus } from '#cli/commands/export/font-policy'
 import { ok, printError } from '#cli/format'
 import {
+  cliIO as io,
   loadDocument,
   measureDocumentText,
   populateWholeDocument,
   writeFigDocument
 } from '#cli/headless'
-
-const io = new IORegistry(BUILTIN_IO_FORMATS)
 
 function writableFormatIds(): string[] {
   return io.listWritableFormats().map((format) => format.id)

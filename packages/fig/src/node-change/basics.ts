@@ -2,51 +2,35 @@ import type { SceneNode } from '@open-pencil/scene-graph'
 import { getNodeLocalMatrix } from '@open-pencil/scene-graph/coordinate'
 import type { Matrix } from '@open-pencil/scene-graph/primitives'
 
+/** The record types Figma names otherwise than the Scene Graph, or keeps as a plain frame. */
+const FIGMA_TYPES: Readonly<Partial<Record<SceneNode['type'], string>>> = {
+  POLYGON: 'REGULAR_POLYGON',
+  GROUP: 'FRAME',
+  COMPONENT: 'SYMBOL',
+  COMPONENT_SET: 'FRAME',
+  SPEC: 'FRAME',
+  CANVAS: 'RECTANGLE'
+}
+
 export function mapToFigmaType(type: SceneNode['type']): string {
-  switch (type) {
-    case 'FRAME':
-      return 'FRAME'
-    case 'RECTANGLE':
-      return 'RECTANGLE'
-    case 'ROUNDED_RECTANGLE':
-      return 'ROUNDED_RECTANGLE'
-    case 'ELLIPSE':
-      return 'ELLIPSE'
-    case 'TEXT':
-      return 'TEXT'
-    case 'LINE':
-      return 'LINE'
-    case 'STAR':
-      return 'STAR'
-    case 'POLYGON':
-      return 'REGULAR_POLYGON'
-    case 'VECTOR':
-      return 'VECTOR'
-    case 'BOOLEAN_OPERATION':
-      return 'BOOLEAN_OPERATION'
-    case 'GROUP':
-      return 'FRAME'
-    case 'SECTION':
-      return 'SECTION'
-    case 'COMPONENT':
-      return 'SYMBOL'
-    case 'COMPONENT_SET':
-      return 'FRAME'
-    case 'INSTANCE':
-      return 'INSTANCE'
-    case 'CONNECTOR':
-      return 'CONNECTOR'
-    case 'SHAPE_WITH_TEXT':
-      return 'SHAPE_WITH_TEXT'
-    case 'STICKY':
-      return 'STICKY'
-    default:
-      return 'RECTANGLE'
-  }
+  return FIGMA_TYPES[type] ?? type
 }
 
 /** Figma's matrix for a layer is the Scene Graph's own placement, pivot and reflections included. */
 export function computeExportTransform(node: SceneNode): Matrix {
   const [m00, m01, m02, m10, m11, m12] = getNodeLocalMatrix(node)
   return { m00, m01, m02, m10, m11, m12 }
+}
+
+/**
+ * A number a record stored as float32, as the shortest decimal that stores the same: 0.17 rather
+ * than 0.17000000178813934, as Figma's panels show it.
+ */
+export function float32Decimal(value: number): number {
+  const stored = Math.fround(value)
+  for (let digits = 1; digits < 10; digits++) {
+    const decimal = Number(stored.toPrecision(digits))
+    if (Math.fround(decimal) === stored) return decimal
+  }
+  return value
 }

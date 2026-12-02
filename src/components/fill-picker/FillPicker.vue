@@ -3,12 +3,18 @@ import { omit } from 'es-toolkit'
 import { PopoverContent, PopoverPortal, PopoverTrigger } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
+import IconGrid from '~icons/lucide/grid-3x3'
 
 import type { Fill } from '@open-pencil/scene-graph'
+import {
+  defaultMeshGradient,
+  type MeshGradient,
+  type MeshPaint
+} from '@open-pencil/scene-graph/mesh'
 import type { ShaderPaint, ShaderPreset } from '@open-pencil/scene-graph/shaders'
 import { applySolidFillColor, type OkHCLControls } from '@open-pencil/vue/controls/color-model'
 import { DEFAULT_SHADER_PRESET } from '@open-pencil/vue/controls/shader'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { useRetainedPopup } from '@open-pencil/vue/lifecycle/retention'
 import {
   pickerOutsideHandlers,
@@ -21,6 +27,7 @@ import ColorPickerPanel from '@/components/color-picker-panel/ColorPickerPanel.v
 import { useEyedropperKeepOpen } from '@/components/color-picker-panel/eyedropper'
 import GradientEditor from '@/components/fill-picker/GradientEditor.vue'
 import ImageFillPicker from '@/components/fill-picker/ImageFillPicker.vue'
+import MeshFillPicker from '@/components/fill-picker/mesh/MeshFillPicker.vue'
 import ShaderFillPicker from '@/components/fill-picker/shader/ShaderFillPicker.vue'
 import { useInlineSide } from '@/components/ui/direction/inline-side'
 import AppPopoverRoot from '@/components/ui/overlay/AppPopoverRoot.vue'
@@ -44,11 +51,14 @@ const {
   swatchBackground,
   keepOpen,
   shader = null,
+  mesh = null,
   layerSize = null
 } = defineProps<{
   fill: Fill
   /** The shader the paint draws, when it is a shader's frame; the picker then edits the shader. */
   shader?: ShaderPaint | null
+  /** The mesh the paint draws, when it is a mesh's frame; the picker then edits the mesh. */
+  mesh?: MeshPaint | null
   okhcl?: OkHCLControls | null
   swatchBackground?: string
   /** Names the trigger for a paint that is not a fill, such as a stroke. */
@@ -64,9 +74,14 @@ const imageBackground = computed(() =>
   image.url.value ? `center / cover no-repeat url("${image.url.value}")` : undefined
 )
 const activeStop = defineModel<number>('activeStop')
+/** The mesh point selected here and on the canvas. */
+const meshPoint = defineModel<number | null>('meshPoint', { default: null })
+/** Whether dragging a mesh handle on the canvas turns the one across its point with it. */
+const meshMirror = defineModel<boolean>('meshMirror', { default: true })
 const emit = defineEmits<{
   update: [fill: Fill]
   updateShader: [preset: ShaderPreset]
+  updateMesh: [mesh: MeshGradient]
   openChange: [open: boolean]
   /** Ends the edit made so far as one undo step: a press's release, or a change with none held. */
   commit: []
@@ -90,18 +105,21 @@ function onOpenChange(open: boolean) {
   emit('openChange', open)
 }
 
+/** A shader or mesh paint is an image paint of its still frame, which the picker edits as such. */
+const drawn = computed(() => shader !== null || mesh !== null)
+
 /**
- * A shader paint is an image paint of the shader's frame. Leaving it for another paint type drops
- * the frame, or the paint would still name it, and a later Image tab would find the shader again.
+ * Leaving a shader or mesh for another paint type drops its frame, or the paint would still name
+ * it, and a later Image tab would find the shader or mesh again.
  */
 function update(next: Fill) {
-  const left = shader ? omit(next, ['imageHash']) : next
+  const left = drawn.value ? omit(next, ['imageHash']) : next
   gesture.change(() => emit('update', left))
 }
 
-/** From a shader, which is already an image paint, the Image tab starts an empty image fill. */
+/** From a shader or mesh, which is already an image paint, the Image tab starts an empty one. */
 function toImage(toImageFill: () => void) {
-  if (shader) update(fill)
+  if (drawn.value) update(fill)
   else toImageFill()
 }
 
@@ -112,6 +130,10 @@ function updateImage(withImage: () => Fill) {
 
 function updateShader(preset: ShaderPreset) {
   gesture.change(() => emit('updateShader', preset))
+}
+
+function updateMesh(next: MeshGradient) {
+  gesture.change(() => emit('updateMesh', next))
 }
 
 /** OkHCL changes skip `update`, so they are routed through the press too. */
@@ -126,7 +148,7 @@ const pickerOkhcl = computed<OkHCLControls | null>(() =>
 const cls = usePopoverUI({
   content: 'max-h-(--reka-popover-content-available-height) w-60 overflow-y-auto p-0'
 })
-const { panels } = useI18n()
+const panels = useMessages('panels')
 
 /** Dragging a gradient handle or sampling a color on the canvas leaves the picker open. */
 const keepPickerOpen = useEyedropperKeepOpen(() => keepOpen)
@@ -183,8 +205,8 @@ const outside = pickerOutsideHandlers(() => keepPickerOpen)
             </Tip>
             <Tip :label="panels.image">
               <button
-                :data-active="(root.category === 'IMAGE' && !shader) || undefined"
-                :class="tabClass(root.category === 'IMAGE' && !shader)"
+                :data-active="(root.category === 'IMAGE' && !drawn) || undefined"
+                :class="tabClass(root.category === 'IMAGE' && !drawn)"
                 :aria-label="panels.image"
                 data-test-id="fill-picker-tab-image"
                 @click="toImage(root.actions.toImage)"
@@ -201,6 +223,17 @@ const outside = pickerOutsideHandlers(() => keepPickerOpen)
                 @click="shader || updateShader(DEFAULT_SHADER_PRESET)"
               >
                 <icon-lucide-sparkles class="size-3.5" />
+              </button>
+            </Tip>
+            <Tip :label="panels.mesh">
+              <button
+                :data-active="mesh !== null || undefined"
+                :class="tabClass(mesh !== null)"
+                :aria-label="panels.mesh"
+                data-test-id="fill-picker-tab-mesh"
+                @click="mesh || updateMesh(defaultMeshGradient())"
+              >
+                <IconGrid class="size-3.5" />
               </button>
             </Tip>
           </div>
@@ -221,8 +254,16 @@ const outside = pickerOutsideHandlers(() => keepPickerOpen)
               @update="update"
             />
 
+            <MeshFillPicker
+              v-if="mesh"
+              v-model:point="meshPoint"
+              v-model:mirror="meshMirror"
+              :mesh="mesh.mesh"
+              @update="updateMesh"
+            />
+
             <ShaderFillPicker
-              v-if="shader"
+              v-else-if="shader"
               :preset="shader.preset"
               :preview="image.url.value"
               @update="updateShader"

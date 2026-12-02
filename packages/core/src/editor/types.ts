@@ -1,6 +1,6 @@
 import type { CanvasKit } from '@open-pencil/canvaskit'
 import type {
-  DocumentColorSpace,
+  ColorProfile,
   DocumentKind,
   SceneGraph,
   SceneGraphEvents,
@@ -12,6 +12,7 @@ import type {
 import type { CanvasGuide } from '@open-pencil/scene-graph/guides'
 import type { Color, Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import type { ShapeWithTextType } from '@open-pencil/scene-graph/shape-with-text'
+import type { LayerFrame } from '@open-pencil/scene-graph/slides'
 import type { SnapGuide } from '@open-pencil/scene-graph/snap'
 import type { HistoryChange, UndoEntry, UndoManager } from '@open-pencil/scene-graph/undo'
 
@@ -45,6 +46,7 @@ export type Tool =
   | 'STAR'
   | 'TEXT'
   | 'STICKY'
+  | 'SPEC'
   | 'SHAPE_WITH_TEXT'
   | 'CONNECTOR'
   | 'PEN'
@@ -61,6 +63,20 @@ export interface GradientEdit {
   index: number
   /** The selected stop, shared by the canvas handles and the picker. */
   stop: number
+}
+
+/**
+ * The mesh gradient whose points the canvas shows while its paint picker is open. Like a
+ * selected stop, the selected point is shared by the canvas and the picker.
+ */
+export interface MeshEdit {
+  nodeId: string
+  paint: 'fills' | 'strokes'
+  index: number
+  /** The selected point, whose handles the canvas shows and whose colour the picker edits. */
+  point: number | null
+  /** Whether dragging a handle turns the handle across the point with it. */
+  mirror: boolean
 }
 
 /** The progressive blur whose start and end handles the canvas shows while its settings are open. */
@@ -83,6 +99,31 @@ export interface ShapeHandleHover {
   pointer: Vector
 }
 
+/** A slide's build playing on the canvas: the slide, and where its animating layers are now. */
+export interface BuildPreview {
+  slideId: string
+  layers: ReadonlyMap<string, LayerFrame>
+  /** The layer whose animation is under way, as the Animate tab marks its step. */
+  animatingId: string | null
+}
+
+/** Where a presentation is, for what shows around it: the presenter's view, the slide count. */
+export interface PresentationStatus {
+  /** Names this presentation, as a presenter's window looks for it. */
+  id: string
+  /** The slides presented, in order, skipped ones left out. */
+  slideIds: readonly string[]
+  /** The slide on show, by its place among them. */
+  index: number
+  /** How many steps of its build have played, of how many. */
+  played: number
+  steps: number
+  /** Whether a transition or a step is moving, as live islands wait for it to end. */
+  moving: boolean
+  /** When it started, in milliseconds since the epoch, for the presenter's timer. */
+  startedAt: number
+}
+
 export interface EditorSharedState {
   activeTool: Tool
   /** The kind the shape-with-text tool places: the one picked last, as in FigJam. */
@@ -103,12 +144,21 @@ export interface EditorSharedState {
   gradientEdit?: GradientEdit | null
   /** The progressive blur being edited, whose start and end the canvas draws and drags. */
   blurRampEdit?: BlurRampEdit | null
+  /** The mesh gradient being edited, whose points and handles the canvas draws and drags. */
+  meshEdit?: MeshEdit | null
   presenceCursors: PresenceCursor[]
   documentName: string
   /** Design check markers and highlight, shared by every canvas pane. */
   designIssues: DesignIssueOverlay | null
   /** The layer of the code element around the cursor in a code editor, shown in every pane. */
   codeFocusNodeId: string | null
+  /** The deck being presented, or null when none is. */
+  presentation: PresentationStatus | null
+  /**
+   * A slide's build playing on the canvas, as the Animate tab's Play shows it: where each of its
+   * animating layers is drawn at this moment. Null when none plays.
+   */
+  buildPreview: BuildPreview | null
   rulerTheme?: RulerTheme
   /** Selection chrome on the canvas, following the interface accent; the default blue when unset. */
   selectionTheme?: SelectionTheme
@@ -176,6 +226,11 @@ export interface EditorViewState {
   editingTextId: string | null
   /** The layer whose name a field over the canvas renames; the canvas leaves its title to the field. */
   renamingLabelId: string | null
+  /**
+   * The `/` menu of the spec block being typed into: its text, where the `/` that opened it is,
+   * and the option highlighted.
+   */
+  specInsertMenu: { textId: string; slash: number; highlighted: number } | null
   penState: {
     vertices: VectorVertex[]
     segments: VectorSegment[]
@@ -188,6 +243,8 @@ export interface EditorViewState {
      */
     closeTangent?: Vector | null
     closingToFirst: boolean
+    /** The frame or page a new path goes into: the one under its first point. */
+    parentId?: string
     resumingNodeId?: string
     resumedPath?: ResumedPath
     resumedFills?: SceneNode['fills']
@@ -219,6 +276,8 @@ export interface EditorViewState {
   nodeEditState: NodeEditState | null
   cursorCanvasX?: number | null
   cursorCanvasY?: number | null
+  /** The slide on the stage in a deck's Slide view, or null while the whole deck shows. */
+  focusedSlideId: string | null
   /** What this canvas shows: the design being edited, or running as a preview. */
   canvasView: CanvasView
 }
@@ -268,7 +327,7 @@ export interface EditorEvents extends SceneGraphEvents {
    */
   'render:progressed': (versions: RenderVersions) => void
   'graph:replaced': (graph: SceneGraph) => void
-  'document:color-space-changed': (colorSpace: DocumentColorSpace) => void
+  'document:color-space-changed': (colorSpace: ColorProfile) => void
   'document:libraries-changed': () => void
   'document:read-only-changed': (readOnly: boolean) => void
   /** The host's restrictions changed (`setHostRestrictions`); read them from the profile. */
@@ -296,6 +355,8 @@ export interface EditorEvents extends SceneGraphEvents {
   'rotation:preview-changed': (preview: RotationPreview | null) => void
   'tool:changed': (tool: Tool, previousTool: Tool) => void
   'page:changed': (pageId: string, previousPageId: string) => void
+  /** A page switch finished, its layers loaded, including one to the page already current. */
+  'page:shown': (pageId: string) => void
   'guides:changed': (ownerId: string, guides: readonly CanvasGuide[]) => void
   'clipboard:images-missing': (resolution: ClipboardImageResolution) => void
   'font:resolution-changed': (event: FontResolutionEvent, snapshot: FontResolutionSnapshot) => void

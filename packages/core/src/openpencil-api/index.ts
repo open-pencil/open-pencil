@@ -13,6 +13,7 @@ import { graphOf } from '#core/figma-api/graph'
 import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api/index'
 import { writeVariableValue } from '#core/figma-api/variables'
 import { documentFontStatus, type DocumentFontStatus } from '#core/text/font/status'
+import { readMarkdown } from '#core/text/markdown'
 
 import {
   getBehaviour,
@@ -41,10 +42,18 @@ import {
   writeTextDirection,
   writeTextMarkdown
 } from './nodes'
+import {
+  createSpec,
+  getSpecMarkdown,
+  replaceSpecMarkdown,
+  writeSpecMarkdown,
+  type NewSpec
+} from './specs'
 import { getStatus, listStatuses, setStatus, type StatusInfo } from './statuses'
 import { bindVariable, unbindVariable, type VariableRef } from './variables'
 
 export { BehaviourHandle, type NodeRef } from './behaviours'
+export type { NewSpec } from './specs'
 export type { StatusInfo } from './statuses'
 export type { VariableRef } from './variables'
 export {
@@ -82,15 +91,13 @@ export class OpenPencilAPI {
     modeName?: string
   ): VariableLiteral {
     const graph = this.#graph
-    const collections = [...graph.variableCollections.values()].filter(
-      (item) => item.name === collectionName
-    )
+    const collections = graph.getLiveCollections().filter((item) => item.name === collectionName)
     const collection = collections.at(0)
     if (!collection || collections.length !== 1)
       throw new Error(`Unknown or ambiguous collection: ${collectionName}`)
-    const variables = [...graph.variables.values()].filter(
-      (item) => item.collectionId === collection.id && item.name === variableName
-    )
+    const variables = graph
+      .getLiveVariables()
+      .filter((item) => item.collectionId === collection.id && item.name === variableName)
     const variable = variables.at(0)
     if (!variable || variables.length !== 1)
       throw new Error(`Unknown or ambiguous variable: ${variableName}`)
@@ -251,10 +258,42 @@ export class OpenPencilAPI {
   /**
    * Sets a text layer's text from Markdown, styled as FigJam styles Markdown typed into a text:
    * `#` and `##` headings bold at 2.5× and 1.5× the text's size, deeper ones bold at its size,
-   * `**bold**`, `*italic*`, `~strike~`, `` `code` `` in Roboto Mono, links, lists, and quotes.
-   * Load the fonts it uses first, as for `characters`.
+   * `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` in Roboto Mono, links, lists, task boxes,
+   * and quotes. Load the fonts it uses first, as for `characters`; await it, as Markdown is read
+   * asynchronously.
    */
-  setTextMarkdown(node: NodeRef, markdown: string): void {
-    writeTextMarkdown(this.#graph, node, markdown)
+  async setTextMarkdown(node: NodeRef, markdown: string): Promise<void> {
+    // Comark reads outside the script's open edit, so nothing done meanwhile joins its step.
+    const read = await this.#graph.waitOutsideEdit(readMarkdown([markdown]))
+    writeTextMarkdown(this.#graph, node, markdown, read)
+  }
+
+  /**
+   * Places a spec, a Markdown document on the canvas drawn as one layer per block, on the
+   * current page or in `parent`. Blocks are Comark Markdown: headings, paragraphs, lists, task
+   * lists, quotes, code, rules, and `::instance{component="Button" variant="Primary"}` for an
+   * instance with the props design JSX's `<Instance>` takes.
+   */
+  async createSpec(markdown: string, options: NewSpec = {}): Promise<FigmaNodeProxy> {
+    const spec = await createSpec(this.#graph, this.#figma.currentPageId, markdown, options)
+    return this.#figma.wrapNode(spec.id)
+  }
+
+  /** A spec's Markdown: each block's as written, or as Comark writes it from text typed into it. */
+  async getSpecMarkdown(node: NodeRef): Promise<string> {
+    return getSpecMarkdown(this.#graph, node)
+  }
+
+  /** Replaces a spec's Markdown; blocks that did not change keep their layers. */
+  async setSpecMarkdown(node: NodeRef, markdown: string): Promise<void> {
+    await writeSpecMarkdown(this.#graph, node, markdown)
+  }
+
+  /**
+   * Replaces `oldText`, which must occur exactly once in the spec's Markdown, with `newText`,
+   * and returns the new Markdown.
+   */
+  async editSpecMarkdown(node: NodeRef, oldText: string, newText: string): Promise<string> {
+    return replaceSpecMarkdown(this.#graph, node, oldText, newText)
   }
 }

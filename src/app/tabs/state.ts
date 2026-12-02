@@ -7,6 +7,7 @@ import { setOpenPencilStore } from '@/app/browser-bridge'
 import { confirmAllDocuments } from '@/app/document/close/all'
 import { confirmDocumentClose, holdsUnkeptEdits } from '@/app/document/close/controller'
 import { requestDocumentClose } from '@/app/document/close/prompt'
+import { fitPageToViewport } from '@/app/document/io/browser'
 import { setActiveEditorStore } from '@/app/editor/active-store'
 import { createEditorStore } from '@/app/editor/session'
 import type { EditorStore } from '@/app/editor/session'
@@ -88,24 +89,78 @@ export function createTab(store?: EditorStore, initialGraph?: SceneGraph): Tab {
   return tab
 }
 
+/** An empty document of this kind, its page in the interface's current theme. */
+export function emptyDocumentGraph(kind: DocumentKind): SceneGraph {
+  return createDocumentGraph(kind, resolvedAppTheme.value)
+}
+
 /**
- * Opens an empty document of this kind: a design or a board. Picked in a New file tab, it takes
- * that tab's place; otherwise it gets a tab of its own.
+ * Opens an empty document of this kind: a design, a board, or a deck. Picked in a New file tab, it
+ * takes that tab's place; otherwise it gets a tab of its own.
  */
 export function createDocumentTab(kind: DocumentKind): Tab {
-  const picker = activeTab.value?.kind === 'new-file' ? activeTab.value : undefined
-  const tab = createTab(undefined, createDocumentGraph(kind, resolvedAppTheme.value))
-  if (picker) {
-    const rest = tabsRef.value.filter((entry) => entry !== tab)
-    tabsRef.value = rest.map((entry) => (entry === picker ? tab : entry))
-    disposeTabStore(picker.store)
+  const picker = newFileTabInFront()
+  const tab = openEmptyDocumentTab(kind)
+  if (picker) takeNewFileTabPlace(picker, tab)
+  return tab
+}
+
+/**
+ * Opens an empty document as `createDocumentTab` does, and lets `prepare` finish it, as saving it
+ * to a file. The New file tab in front gives way only once `prepare` succeeds: when it fails, the
+ * new tab closes and, if it was in front, that tab is shown again. A new tab closed meanwhile
+ * fails the call and leaves the New file tab where it is.
+ */
+export async function createDocumentTabWith(
+  kind: DocumentKind,
+  prepare: (tab: Tab) => Promise<void>
+): Promise<Tab> {
+  const picker = newFileTabInFront()
+  const tab = openEmptyDocumentTab(kind)
+  try {
+    await prepare(tab)
+  } catch (error) {
+    const wasActive = activeTabId.value === tab.id
+    await closeTab(tab.id, 'discard')
+    if (picker && wasActive) switchTab(picker.id)
+    throw error
+  }
+  if (!tabsRef.value.includes(tab)) {
+    throw new Error(`"${tab.store.state.documentName}" was closed before it was ready`)
+  }
+  if (picker) takeNewFileTabPlace(picker, tab)
+  return tab
+}
+
+function newFileTabInFront(): Tab | undefined {
+  return activeTab.value?.kind === 'new-file' ? activeTab.value : undefined
+}
+
+function openEmptyDocumentTab(kind: DocumentKind): Tab {
+  const tab = createTab(undefined, emptyDocumentGraph(kind))
+  // A deck opens on its first slide, fitted as an opened file is once its canvas has a size.
+  if (tab.store.state.focusedSlideId !== null) {
+    void tab.store.canvasReady.then(() => fitPageToViewport(tab.store))
   }
   return tab
 }
 
+/** Puts a document where the New file tab it was picked in stood, unless that tab has closed. */
+function takeNewFileTabPlace(picker: Tab, tab: Tab): void {
+  if (!tabsRef.value.includes(picker)) return
+  if (activeTabId.value === picker.id) activateTab(tab)
+  const rest = tabsRef.value.filter((entry) => entry !== tab)
+  tabsRef.value = rest.map((entry) => (entry === picker ? tab : entry))
+  disposeTabStore(picker.store)
+}
+
 /** Opens a New file tab, as Figma's + and ⌘T do. */
 export function openNewFileTab(): Tab {
-  const tab: Tab = { id: generateTabId(), store: createEditorStore(), kind: 'new-file' }
+  const tab: Tab = {
+    id: generateTabId(),
+    store: createEditorStore(),
+    kind: 'new-file'
+  }
   tabsRef.value = [...tabsRef.value, tab]
   activateTab(tab)
   return tab
@@ -121,7 +176,11 @@ export function createHomeTab(): Tab {
     activateTab(existing)
     return existing
   }
-  const tab: Tab = { id: generateTabId(), store: createEditorStore(), kind: 'home' }
+  const tab: Tab = {
+    id: generateTabId(),
+    store: createEditorStore(),
+    kind: 'home'
+  }
   tabsRef.value = [tab, ...tabsRef.value]
   activateTab(tab)
   return tab

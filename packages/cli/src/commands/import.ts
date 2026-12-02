@@ -3,10 +3,15 @@ import { basename, dirname, extname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { defineCommand } from 'citty'
+import * as v from 'valibot'
 
 import { createHeadlessIconMatcher } from '@open-pencil/core/icons/match'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
-import { readHTMLDocument, type ReadHTMLResult } from '@open-pencil/core/io/formats/html/import'
+import {
+  readHTMLDocument,
+  type ReadHTMLMode,
+  type ReadHTMLResult
+} from '@open-pencil/core/io/formats/html/import'
 import { fetchRemoteFile, type RemoteFileKind } from '@open-pencil/core/io/remote'
 import { errorMessage } from '@open-pencil/std/errors'
 
@@ -24,9 +29,12 @@ interface ImportArgs {
   cssText?: string
   tailwind?: string
   tailwindFile?: string
-  pageName: string
+  pageName?: string
   json?: boolean
   'icon-names': boolean
+  variables?: boolean
+  modes?: string
+  components?: boolean
 }
 
 /** The HTML to import, where it came from, the address it resolves against, and its title. */
@@ -37,6 +45,11 @@ interface ImportInput {
   baseURL: string
   /** What the imported document is called, which names the output by default. */
   title: string
+  /**
+   * Whether the HTML is a web page, which imports in a frame the size of the window it was laid
+   * out in, as the app opens one; a file stays loose layers, as a snippet would.
+   */
+  webPage: boolean
 }
 
 async function readTextFile(path: string): Promise<string> {
@@ -82,7 +95,8 @@ async function fetchPage(url: URL): Promise<ImportInput> {
     html: new TextDecoder().decode(file.bytes),
     source: url.href,
     baseURL: file.url,
-    title: file.title
+    title: file.title,
+    webPage: true
   }
 }
 
@@ -95,20 +109,41 @@ async function readInput(args: ImportArgs): Promise<ImportInput> {
     source: file,
     // Relative stylesheets, fonts, and images resolve beside the file, as a browser opening it.
     baseURL: pathToFileURL(resolve(file)).href,
-    title: basename(file, extname(file))
+    title: basename(file, extname(file)),
+    webPage: false
   }
+}
+
+/** The attributes a mode's selector gives the root element: `.dark` or `[data-theme=dark]`. */
+const modesSchema = v.array(
+  v.object({
+    name: v.pipe(v.string(), v.nonEmpty()),
+    rootAttributes: v.optional(v.record(v.string(), v.string()))
+  })
+)
+
+/** The modes `--modes` gives as JSON, each a name and the root element's attributes in it. */
+function parseModes(modes: string | undefined): ReadHTMLMode[] {
+  if (modes === undefined) return []
+  const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), modesSchema), modes)
+  if (!parsed.success) throw new Error(`Invalid --modes: ${v.summarize(parsed.issues)}`)
+  return parsed.output
 }
 
 async function importHTML(
   args: ImportArgs,
-  { html, baseURL }: ImportInput
+  { html, baseURL, webPage, title }: ImportInput
 ): Promise<ReadHTMLResult> {
   return readHTMLDocument(html, {
     baseURL,
     cssText: await cssTextForArgs(args),
     tailwind: await tailwindCandidatesForArgs(args),
-    pageName: args.pageName,
-    matchIcon: args['icon-names'] ? createHeadlessIconMatcher() : undefined
+    // Named after the document, as the app names it, unless --pageName names it.
+    pageName: args.pageName ?? title,
+    matchIcon: args['icon-names'] ? createHeadlessIconMatcher() : undefined,
+    framed: webPage,
+    variables: args.variables || args.modes ? { modes: parseModes(args.modes) } : undefined,
+    components: args.components
   })
 }
 
@@ -172,8 +207,24 @@ export default defineCommand({
     },
     pageName: {
       type: 'string',
-      description: 'Scene graph page name (default: DOM/CSS)',
-      default: 'DOM/CSS'
+      description:
+        "Scene graph page name (default: the file's name without its extension, or the web page's title)",
+      required: false
+    },
+    variables: {
+      type: 'boolean',
+      description:
+        "Import the page's CSS custom properties as variables and bind the layers that use them"
+    },
+    modes: {
+      type: 'string',
+      description:
+        'Variable modes as JSON, each a name and the root element\'s attributes in it, such as \'[{"name":"Light"},{"name":"Dark","rootAttributes":{"class":"dark"}}]\'; implies --variables'
+    },
+    components: {
+      type: 'boolean',
+      description:
+        'Make components of elements marked with data-op-component and data-op-component-set'
     },
     json: {
       type: 'boolean',
@@ -200,7 +251,13 @@ export default defineCommand({
       printError(errorMessage(error))
       process.exit(1)
     }
-    const imported = await importHTML(args, input)
+    let imported: ReadHTMLResult
+    try {
+      imported = await importHTML(args, input)
+    } catch (error) {
+      printError(errorMessage(error))
+      process.exit(1)
+    }
     const output = await writeOutput(args, input.title, imported)
     const pages = imported.graph.getPages()
     const summary = {

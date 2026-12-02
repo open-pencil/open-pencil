@@ -1,18 +1,16 @@
+import { parseMarkdown } from 'comark'
+import { renderMarkdown } from 'comark/render'
+import { visit } from 'comark/utils'
 import { uniq } from 'es-toolkit'
-import type { Link, Root } from 'mdast'
-import { fromMarkdown } from 'mdast-util-from-markdown'
-import { gfmFromMarkdown } from 'mdast-util-gfm'
-import { toMarkdown } from 'mdast-util-to-markdown'
-import { gfm } from 'micromark-extension-gfm'
-import { visit } from 'unist-util-visit'
 
 import type { CommentPerson } from '@open-pencil/cloud/contract'
+import { isMarkdownElement, markdownAttribute } from '@open-pencil/core/text'
 
 /**
  * Mentions in comment text, written as Markdown links to the person's account, as chat writes
  * its references (`@/app/ai/chat/references/link.ts`): `[@Ana](openpencil://person/<account>)`.
  * The composer shows `@Ana` while it is written, keeps where each one picked stands as the text
- * changes, and turns exactly those into links on send; links are read and written with mdast.
+ * changes, and turns exactly those into links on send; links are read and written with Comark.
  */
 
 /** Someone a comment may name: a person the document's server lists for it. */
@@ -30,28 +28,25 @@ export function mentionedAccount(url: string): string | null {
 }
 
 /** The Markdown link naming `person`, escaped as Markdown writes a link. */
-export function mentionLink(person: MentionPerson): string {
-  const link: Link = {
-    type: 'link',
-    url: `${PERSON}${person.id}`,
-    children: [{ type: 'text', value: `@${person.name}` }]
-  }
-  return toMarkdown(link).trimEnd()
+export async function mentionLink(person: MentionPerson): Promise<string> {
+  const link = ['a', { href: `${PERSON}${person.id}` }, `@${person.name}`] as const
+  return (await renderMarkdown({ frontmatter: {}, meta: {}, nodes: [[...link]] })).trim()
 }
 
 /** The accounts the text names, each once, in order. */
-export function mentionedAccounts(text: string): string[] {
+export async function mentionedAccounts(text: string): Promise<string[]> {
   const ids: string[] = []
-  visit(parse(text), 'link', (link: Link) => {
-    const id = mentionedAccount(link.url)
-    if (id) ids.push(id)
-  })
+  visit(
+    await parseMarkdown(text),
+    (node) => isMarkdownElement(node) && node[0] === 'a',
+    (node) => {
+      const href = isMarkdownElement(node) ? markdownAttribute(node, 'href') : undefined
+      const id = href ? mentionedAccount(href) : null
+      if (id) ids.push(id)
+      return undefined
+    }
+  )
   return uniq(ids)
-}
-
-/** Comment text as the renderer reads it: GFM, with bare URLs as links. */
-function parse(text: string): Root {
-  return fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })
 }
 
 /** A mention picked while writing: where its `@Name` is in the text, and whom it names. */
@@ -88,11 +83,14 @@ export function shiftMentions(
 }
 
 /** The text as it is sent: each picked `@Name` replaced by the link to the person picked. */
-export function linkMentions(text: string, picked: readonly PickedMention[]): string {
+export async function linkMentions(
+  text: string,
+  picked: readonly PickedMention[]
+): Promise<string> {
   let result = text
   for (const { start, end, person } of picked.toSorted((a, b) => b.start - a.start)) {
     if (text.slice(start, end) !== `@${person.name}`) continue
-    result = result.slice(0, start) + mentionLink(person) + result.slice(end)
+    result = result.slice(0, start) + (await mentionLink(person)) + result.slice(end)
   }
   return result
 }

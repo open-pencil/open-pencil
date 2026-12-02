@@ -141,8 +141,6 @@
   "changePreviewMedium": "Média (480 px)",
   "changePreviewLarge": "Grande (960 px)",
   "unknownTool": "Ferramenta desconhecida",
-  "permissionRequestTitle": "Solicitação de permissão",
-  "permissionRequest": "{tool} está pedindo permissão.",
   "baseURLPlaceholder": "URL base (ex.: http://localhost:11434/v1)",
   "modelIDPlaceholder": "ID do modelo (ex.: llama-3.3-70b)",
   "provider": "Provedor de IA",

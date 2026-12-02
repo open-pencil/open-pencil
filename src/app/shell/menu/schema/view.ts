@@ -67,10 +67,17 @@ export const VIEW_MENU: AppMenuGroupSchema = {
     { type: 'separator' },
     {
       id: 'view-rulers',
-      feature: 'document',
+      feature: 'rulers',
       label: 'Rulers',
       checkbox: true,
       shortcut: 'Shift+R'
+    },
+    {
+      id: 'view-minimap',
+      feature: 'minimap',
+      label: 'Minimap',
+      checkbox: true,
+      handler: 'shell'
     },
     // Figma's View › Pixel grid, shown once zoomed in far enough.
     {

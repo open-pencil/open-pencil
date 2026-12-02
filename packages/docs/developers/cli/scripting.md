@@ -119,7 +119,7 @@ Use `--quiet` / `-q` to suppress output when only writing a file.
 
 Next to `figma`, scripts get `openpencil`: what OpenPencil adds to the Figma Plugin API, in the same style. The same global is available to the `eval` tool and the running app's automation.
 
-A main component or component set can [behave as a Reka UI control](/user-guide/components#behaviours-and-preview). Bind it by its own property and slot names:
+A main component or component set can [behave as a Reka UI control](/user-guide/components#make-a-component-work-like-a-control). Bind it by its own property and slot names:
 
 ```sh
 openpencil eval design.fig -w -c '
@@ -140,15 +140,30 @@ openpencil eval design.fig -w -c '
 
 Names the component does not have fail with an error that lists the ones it has.
 
-`openpencil.setTextMarkdown(text, markdown)` sets a text layer's text from Markdown, styled over the layer's own style as FigJam styles Markdown typed into a text: `#` and `##` headings bold at 2.5× and 1.5× its size, deeper ones bold at its size, `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` in Roboto Mono, links, lists, and quotes. Load the fonts it uses first, as for `characters`; an unloaded one fails with the font to load. Over MCP, `set_text` takes `markdown: true` for the same.
+`await openpencil.setTextMarkdown(text, markdown)` sets a text layer's text from Markdown, styled over the layer's own style as FigJam styles Markdown typed into a text: `#` and `##` headings bold at 2.5× and 1.5× its size, deeper ones bold at its size, `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` in Roboto Mono, links, lists, task boxes, and quotes. Load the fonts it uses first, as for `characters`; an unloaded one fails with the font to load. Over MCP, `set_text` takes `markdown: true` for the same.
 
 ```sh
 openpencil eval design.fig -w -c '
   const text = figma.currentPage.findOne((n) => n.type === "TEXT" && n.name === "Notes")
   await figma.loadFontAsync({ family: "Inter", style: "Bold" })
-  openpencil.setTextMarkdown(text, "## Next\n- **Ship** the beta\n- Write the post")
+  await openpencil.setTextMarkdown(text, "## Next\n- **Ship** the beta\n- Write the post")
 '
 ```
+
+Specs are Markdown documents on the canvas, drawn as one layer per block. Their Markdown is Comark: headings, paragraphs, lists, task lists, quotes, code, rules, and `::instance{…}` blocks, whose attributes are the props design JSX's `<Instance>` takes:
+
+```sh
+openpencil eval design.fig -w -c '
+  const spec = await openpencil.createSpec("# Checkout\n\nThe primary action:\n\n::instance{component=\"Button\" variant=\"Primary\"}\n::\n", { x: 0, y: -800 })
+  await openpencil.editSpecMarkdown(spec, "The primary action:", "Pay with one tap:")
+  await openpencil.getSpecMarkdown(spec)
+'
+```
+
+- `openpencil.createSpec(markdown, { parent, x, y, width })` places a spec on the current page or in `parent` and returns it.
+- `await openpencil.getSpecMarkdown(spec)` reads its Markdown: each block as it was written, or as Comark writes it from the text once someone typed into it.
+- `openpencil.setSpecMarkdown(spec, markdown)` replaces it; blocks that stay the same keep their layers.
+- `openpencil.editSpecMarkdown(spec, oldText, newText)` replaces `oldText`, which must occur exactly once, and returns the new Markdown.
 
 Comments people leave with the Comment tool are part of the document, so scripts and agents can read the feedback on a file, act on it, and answer:
 
@@ -242,6 +257,7 @@ The API is intentionally close to Figma's Plugin API, but it maps to OpenPencil'
 ### Variables
 
 - `figma.variables.getLocalVariables(type?)`, `getVariableById(id)`, `getLocalVariableCollections()`, `getVariableCollectionById(id)`, and their `…Async` forms
+- Library variables and collections the file uses report `remote: true`. As in Figma, `getLocalVariables` and `getLocalVariableCollections` leave them out; `getVariableById`, `getVariableCollectionById`, and `node.boundVariables` still reach them. A library variable reports `hiddenFromPublishing: false`. As in Figma, every edit to a library variable or collection throws: setting `name`, `description`, `scopes`, or `hiddenFromPublishing`, `setValueForMode`, the code syntax methods, `addMode`, `renameMode`, `removeMode`, `remove()`, and `createVariable` in a library collection
 - `figma.variables.createVariableCollection(name)` and `createVariable(name, collection, resolvedType)`, which starts every mode at Figma's default
 - `figma.variables.createVariableAlias(variable)`, `setBoundVariableForPaint(paint, 'color', variable)`, and `setBoundVariableForEffect(effect, field, variable)`, which binds a shadow's `color`, `radius`, `spread`, `offsetX`, or `offsetY`, or a blur's `radius`
 - `variable.setValueForMode(modeId, value)`, `valuesByMode`, `resolveForConsumer(node)`, `name`, `description`, `scopes`, `codeSyntax`, and `remove()`
@@ -257,7 +273,7 @@ The API is intentionally close to Figma's Plugin API, but it maps to OpenPencil'
 
 ### Export
 
-- `node.exportAsync(settings?)` on layers and pages writes `PNG` and `JPG` (sized by a `SCALE`, `WIDTH`, or `HEIGHT` constraint, cropped to the layer's box with `useAbsoluteBounds`), `SVG` as bytes, `SVG_STRING` as a string (with layer names as element ids when `svgIdAttribute` is set), and `PDF`. PNG and JPG need a renderer: the desktop app, the browser app, and `open-pencil eval` have one. SVG text stays `<text>` whatever `svgOutlineText` says, colour profiles are not applied, and `contentsOnly: false` exports the layer alone. A hidden or empty layer is refused with `The layer draws nothing to export`, where Figma exports a 1×1 image. OpenPencil also refuses an image at less than 0.01 or more than 1024 times the layer's size, or larger than 8192 by 8192 pixels. `JSON_REST_V1` and video formats are refused
+- `node.exportAsync(settings?)` on layers and pages writes `PNG` and `JPG` (sized by a `SCALE`, `WIDTH`, or `HEIGHT` constraint, cropped to the layer's box with `useAbsoluteBounds`), `SVG` as bytes, `SVG_STRING` as a string (with layer names as element ids when `svgIdAttribute` is set), and `PDF`. PNG and JPG need a renderer: the desktop app, the browser app, and `open-pencil eval` have one. PNG and JPG are in the document's colour profile, as with Figma's default `DOCUMENT` setting, whatever `colorProfile` says; SVG text stays `<text>` whatever `svgOutlineText` says, and `contentsOnly: false` exports the layer alone. A hidden or empty layer is refused with `The layer draws nothing to export`, where Figma exports a 1×1 image. OpenPencil also refuses an image at less than 0.01 or more than 1024 times the layer's size, or larger than 8192 by 8192 pixels. `JSON_REST_V1` and video formats are refused
 - `node.exportSettings` reads and sets the exports a layer keeps, with Figma's options and defaults; exports in formats Figma has no setting for, such as WebP or PowerPoint, are left out
 
 ### Geometry

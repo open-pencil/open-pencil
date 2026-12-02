@@ -162,6 +162,23 @@ describe('Reka UI elements in design JSX', () => {
 })
 
 describe('Reka UI elements in JSX export', () => {
+  test('a collapsible’s header is a part of it, kept through export', async () => {
+    const jsx = `<Collapsible.Root name="Question" w={360} flex="col">
+      <Collapsible.Header flex="row">
+        <Collapsible.Trigger flex="row" grow={1}><Text>Can I cancel?</Text></Collapsible.Trigger>
+      </Collapsible.Header>
+      <Collapsible.Content><Text>Yes, any time.</Text></Collapsible.Content>
+    </Collapsible.Root>`
+    const { graph, root, behaviour, missing } = await render(jsx)
+    expect(Object.keys(behaviour.parts).sort()).toEqual(['content', 'header', 'trigger'])
+    expect(missing).toEqual([])
+
+    const code = sceneNodeToJSX(root.id, graph)
+    expect(code).toContain('<Collapsible.Header')
+    const again = await render(code)
+    expect(Object.keys(again.behaviour.parts).sort()).toEqual(['content', 'header', 'trigger'])
+  })
+
   test('a switch set exports as Switch.Root with its thumb and renders back the same', async () => {
     const graph = new SceneGraph()
     const [first] = await renderJSX(
@@ -182,6 +199,26 @@ describe('Reka UI elements in JSX export', () => {
     expect(again?.kind).toBe('switch')
     expect(again?.booleans.value).toMatchObject({ on: 'On', off: 'Off' })
     expect(Object.keys(again?.parts ?? {})).toEqual(Object.keys(before?.parts ?? {}))
+  })
+
+  test('a transition exports as its prop, its variable by name, and renders back the same', async () => {
+    const graph = new SceneGraph()
+    const motion = graph.createCollection('Motion')
+    graph.createVariable('Duration/Fast', 'TIMING', motion.id, 0.15)
+    const [first] = await renderJSX(
+      graph,
+      `<Switch.Root name="Switch" modelValue="State" transition={{ duration: { variable: "Duration/Fast" }, easing: "cubic-bezier(0.2, 0, 0, 1)" }}>
+        <Component name="State=Off" w={44} h={24}><Switch.Thumb x={2} y={2} w={20} h={20} /></Component>
+        <Component name="State=On" w={44} h={24}><Switch.Thumb x={22} y={2} w={20} h={20} /></Component>
+      </Switch.Root>`
+    )
+    const code = sceneNodeToJSX(first.id, graph)
+    expect(code).toContain('duration: { variable: "Duration/Fast" }')
+    expect(code).toContain('easing: "cubic-bezier(0.2, 0, 0, 1)"')
+    const [second] = await renderJSX(graph, code)
+    expect(readBehaviour(getNodeOrThrow(graph, second.id))?.transition).toEqual(
+      readBehaviour(getNodeOrThrow(graph, first.id))?.transition
+    )
   })
 
   test('a checkbox keeps its invalid value and invalid state through export', async () => {

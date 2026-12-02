@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import type { Fill, SceneNode, ArcData, NodeType } from '@open-pencil/scene-graph'
+import type { ColorProfile, SceneNode, ArcData, NodeType } from '@open-pencil/scene-graph'
 import { colorToFill } from '@open-pencil/scene-graph/color'
 import { parseCSSGridTracks, parseCSSNumber } from '@open-pencil/scene-graph/css'
 import {
@@ -16,8 +16,7 @@ import {
   parseCounterAxisAlign,
   parsePrimaryAxisAlign
 } from '@open-pencil/scene-graph/layout'
-import type { Color, Size } from '@open-pencil/scene-graph/primitives'
-import { withShaderPaints, type ShaderPaint } from '@open-pencil/scene-graph/shaders'
+import type { Size } from '@open-pencil/scene-graph/primitives'
 import type { JSONObject } from '@open-pencil/std/json'
 
 import { DESIGN_JSX_STYLE_KEYS, designJSXProp } from '../definitions'
@@ -30,7 +29,6 @@ import {
   TEXT_DECORATION,
   TEXT_DIRECTION
 } from '../enums'
-import { isShaderFill } from '../helpers/paints'
 import {
   gridLineValueSchema,
   gridSpanValueSchema,
@@ -39,7 +37,7 @@ import {
   type LayerProps
 } from '../schema'
 import { applyEffectOverrides } from './effects'
-import { fillFromValue, isColor, isFillValue } from './fills'
+import { isColor, isFillValue, setFills } from './fills'
 import { applyStateOverrides } from './state'
 import { applyStrokeOverrides } from './strokes'
 import { applyTextDetailOverrides, AUTO, textLengthProp } from './text'
@@ -169,38 +167,23 @@ export function applySizeOverrides(
   return { w: typeof w === 'number' ? width : w, h: typeof h === 'number' ? height : h }
 }
 
-/**
- * Sets the layer's fills, moving each shader paint's preset into the layer's plugin data,
- * where a shader paint keeps it.
- */
-function setFills(values: (string | Color | Fill)[], o: Partial<SceneNode>): void {
-  const shaders: ShaderPaint[] = []
-  const fills = values.map((value) => {
-    const fill = fillFromValue(value)
-    if (!isShaderFill(fill)) return fill
-    const { shader, ...paint } = fill
-    if (paint.imageHash) shaders.push({ image: paint.imageHash, preset: shader })
-    return paint
-  })
-  if (fills.length === 0) return
-  o.fills = fills
-  if (shaders.length > 0)
-    o.pluginData = withShaderPaints({ pluginData: o.pluginData ?? [] }, fills, shaders)
-}
-
-function applyFillOverride(props: Record<string, unknown>, o: Partial<SceneNode>): void {
+function applyFillOverride(
+  props: Record<string, unknown>,
+  o: Partial<SceneNode>,
+  profile: ColorProfile
+): void {
   // `fills={[]}` paints nothing, which a text, painted black by default, has to say.
   if (Array.isArray(props.fills) && props.fills.length === 0) {
     o.fills = []
     return
   }
   if (Array.isArray(props.fills)) {
-    setFills(props.fills.filter(isFillValue), o)
+    setFills(props.fills.filter(isFillValue), o, profile)
     return
   }
 
   const bg = designJSXProp(props, 'bg')
-  if (isFillValue(bg)) setFills([bg], o)
+  if (isFillValue(bg)) setFills([bg], o, profile)
 }
 
 function applyCornerOverrides(props: LayerProps, o: Partial<SceneNode>): void {
@@ -223,9 +206,13 @@ function applyCornerOverrides(props: LayerProps, o: Partial<SceneNode>): void {
   if (props.cornerSmoothing !== undefined) o.cornerSmoothing = props.cornerSmoothing
 }
 
-function applyVisualOverrides(props: LayerProps, o: Partial<SceneNode>): void {
-  applyFillOverride(props, o)
-  applyStrokeOverrides(props, o)
+function applyVisualOverrides(
+  props: LayerProps,
+  o: Partial<SceneNode>,
+  profile: ColorProfile
+): void {
+  applyFillOverride(props, o, profile)
+  applyStrokeOverrides(props, o, profile)
   applyCornerOverrides(props, o)
 
   if (props.opacity !== undefined) o.opacity = props.opacity
@@ -427,7 +414,11 @@ function applyLayoutOverrides(
   if (grow !== undefined) o.layoutGrow = grow
 }
 
-function applyTextStyleOverrides(props: LayerProps, o: Partial<SceneNode>): void {
+function applyTextStyleOverrides(
+  props: LayerProps,
+  o: Partial<SceneNode>,
+  profile: ColorProfile
+): void {
   const fontSize = fontSizeProp(designJSXProp(props, 'size'))
   if (fontSize !== undefined) o.fontSize = fontSize
 
@@ -444,7 +435,7 @@ function applyTextStyleOverrides(props: LayerProps, o: Partial<SceneNode>): void
   }
 
   if (typeof props.color === 'string' || isColor(props.color)) {
-    o.fills = [colorToFill(props.color)]
+    o.fills = [colorToFill(props.color, profile)]
   }
 
   // A value it cannot read is left out, so the text keeps its own.
@@ -454,7 +445,7 @@ function applyTextStyleOverrides(props: LayerProps, o: Partial<SceneNode>): void
   if (letterSpacing) o.letterSpacing = letterSpacing
   const textDecoration = TEXT_DECORATION.parse(props.textDecoration)
   if (textDecoration) o.textDecoration = textDecoration
-  applyTextDetailOverrides(props, o)
+  applyTextDetailOverrides(props, o, profile)
   const textCase = TEXT_CASE.parse(props.textCase)
   if (textCase) o.textCase = textCase
   if (props.maxLines !== undefined) {
@@ -508,9 +499,10 @@ function applyTextOverrides(
   props: LayerProps,
   o: Partial<SceneNode>,
   w: unknown,
-  parentLayout: SceneNode['layoutMode']
+  parentLayout: SceneNode['layoutMode'],
+  profile: ColorProfile
 ): void {
-  applyTextStyleOverrides(props, o)
+  applyTextStyleOverrides(props, o, profile)
   o.textDirection = parseDirection(props.dir) ?? o.textDirection
   applyTextAutoResize(props, o, w, parentLayout)
 }
@@ -557,22 +549,25 @@ export function shapeOverrides(
   return o
 }
 
+/** A layer's fields from its props, CSS colors read into `profile`, the document's. */
 export function propsToOverrides(
   props: Record<string, unknown>,
   isText: boolean,
-  parentLayout: SceneNode['layoutMode']
+  parentLayout: SceneNode['layoutMode'],
+  profile: ColorProfile
 ): Partial<SceneNode> {
   // Layer props are read once, after `style` gives the ones the props leave unset.
   const layer = readLayerProps(normalizeStyleProps(props))
   const o: Partial<SceneNode> = {}
 
-  if (layer.name) o.name = layer.name
+  // A named text keeps its name rather than following its text, as a renamed one does.
+  if (layer.name) Object.assign(o, { name: layer.name }, isText ? { autoRename: false } : {})
 
   const { w, h } = applySizeOverrides(layer, o, parentLayout)
-  applyVisualOverrides(layer, o)
+  applyVisualOverrides(layer, o, profile)
   applyLayoutOverrides(layer, o, w, h, isText, parentLayout)
-  if (isText) applyTextOverrides(layer, o, w, parentLayout)
-  applyEffectOverrides(layer, o)
+  if (isText) applyTextOverrides(layer, o, w, parentLayout, profile)
+  applyEffectOverrides(layer, o, profile)
   applyStateOverrides(layer, o)
 
   return o

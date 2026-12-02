@@ -289,6 +289,17 @@ test('a host read that outlives its loader never registers the replaced loader d
   expect(drawn.every((data) => data === replacement)).toBe(true)
 })
 
+test('draws a weight from the document’s own variable font before an installed one', async () => {
+  const manager = offlineManager()
+  const variable = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const installed = new ArrayBuffer(16)
+  manager.setHostFontLoader(async () => installed)
+  // A page's own font under a name an installed font also has, which may be another design.
+  await manager.markLoaded('Fonts Test Own Variable', 'Regular', variable)
+
+  expect(await manager.loadFont('Fonts Test Own Variable', 'SemiBold')).toBe(variable)
+})
+
 test('draws every weight its variable font covers from the one file, in the same slant', async () => {
   const manager = offlineManager()
   const variable = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
@@ -299,7 +310,7 @@ test('draws every weight its variable font covers from the one file, in the same
   expect(await manager.loadFont('Fonts Test Variable', 'Bold Italic')).toBeNull()
 })
 
-test('an installed face of the style comes before a variable file loaded for another style', async () => {
+test('an installed face of the style comes before a web font loaded for another style', async () => {
   const manager = offlineManager()
   const family = 'Fonts Test Installed First'
   const variable = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
@@ -307,7 +318,8 @@ test('an installed face of the style comes before a variable file loaded for ano
   manager.setHostFontLoader(async (name, style) =>
     name === family && style === 'Regular' ? installed : null
   )
-  await manager.markLoaded(family, 'Light', variable)
+  // Fetched from a web font provider, not brought by the document.
+  await manager.markLoaded(family, 'Light', variable, 'google')
   expect(await manager.loadFont(family, 'Regular')).toBe(installed)
   // A weight nothing installs draws from the variable file.
   expect(await manager.loadFont(family, 'Bold')).toBe(variable)
@@ -338,6 +350,74 @@ test('a variable font shared with another weight still fetches the characters it
   expect(google.stylesheets.at(-1)?.searchParams.get('text')).toContain('xyz')
 })
 
+test('keeps a document’s own file for a face once fetched for other characters', async () => {
+  const manager = new FontManager()
+  const family = 'Fonts Test Own Coverage'
+  const variable = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const own = await Bun.file(join(FIXTURES, 'fonts', 'InterRegular-Faces.ttf')).arrayBuffer()
+  const google = fakeGoogleFonts([
+    {
+      family,
+      weights: [400],
+      files: [{ url: 'https://fonts.gstatic.com/s/test/own.ttf', data: variable, weight: '400' }]
+    }
+  ])
+  await withGoogleFonts(
+    google,
+    async () => {
+      await manager.loadFont(family, 'Regular', 'abc')
+      // The page brings its own file for the face the provider served.
+      await manager.markLoaded(family, 'Regular', own)
+      expect(await manager.loadFont(family, 'Regular', 'xyz')).toBe(own)
+    },
+    manager
+  )
+})
+
+test('draws the weights an installed font loaded earlier from a document’s variable font', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Taken Over'
+  const variable = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const installed = await Bun.file(join(FIXTURES, 'fonts', 'InterRegular-Faces.ttf')).arrayBuffer()
+  manager.setHostFontLoader(async (name) => (name === family ? installed : null))
+  expect(await manager.loadFont(family, 'SemiBold')).toBe(installed)
+
+  await manager.markLoaded(family, 'Regular', variable)
+
+  expect(await manager.loadFont(family, 'SemiBold')).toBe(variable)
+})
+
+test('a later document’s variable font replaces the weights an earlier one drew, not its own', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Later Document'
+  const first = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const second = first.slice(0, first.byteLength)
+  new Uint8Array(second)[second.byteLength - 1] ^= 1
+  const bold = await Bun.file(join(FIXTURES, 'fonts', 'InterRegular-Faces.ttf')).arrayBuffer()
+  await manager.markLoaded(family, 'Regular', first)
+  await manager.markLoaded(family, 'Bold', bold)
+  expect(await manager.loadFont(family, 'SemiBold')).toBe(first)
+
+  await manager.markLoaded(family, 'Regular', second)
+
+  // SemiBold was drawn from the first file; Bold is a file the document registered itself.
+  expect(await manager.loadFont(family, 'SemiBold')).toBe(second)
+  expect(await manager.loadFont(family, 'Bold')).toBe(bold)
+})
+
+test('a weight drawn from a face’s variable file draws from the face’s subsets too', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Inferred Shards'
+  const variable = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const greek = await Bun.file(join(FIXTURES, 'fonts', 'InterRegular-Faces.ttf')).arrayBuffer()
+  await manager.markLoaded(family, 'Regular', variable)
+  expect(await manager.loadFont(family, 'SemiBold')).toBe(variable)
+
+  await manager.addFaceShard(family, 'Regular', greek)
+
+  expect(manager.shardData(family, 'SemiBold')).toEqual([greek])
+})
+
 test('keeps the file it has when the same font is read or downloaded again', async () => {
   const manager = offlineManager()
   const family = 'Fonts Test Same File'
@@ -348,4 +428,103 @@ test('keeps the file it has when the same font is read or downloaded again', asy
   // Nothing replaced the file, so it draws under the family's own name with nothing else.
   expect(manager.renderFamily(family, 'Regular')).toBe(family)
   expect(manager.renderShardFamilies(family, 'Regular')).toEqual([])
+})
+
+test('a split face’s file pushed behind its first rule’s stays a subset of the weights drawn from it', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Split Ahead'
+  const installed = await Bun.file(join(FIXTURES, 'fonts', 'InterRegular-Faces.ttf')).arrayBuffer()
+  const later = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const first = later.slice(0)
+  new Uint8Array(first)[first.byteLength - 1] ^= 1
+  // An installed SemiBold, which the page's variable files draw from as they load.
+  await manager.markLoaded(family, 'SemiBold', installed, 'local')
+  // The file of the page's later rule loads first, and its first rule's after it.
+  await manager.markLoaded(family, 'Regular', later)
+  await manager.markLoadedAhead(family, 'Regular', first, 1)
+
+  expect(manager.loadedData(family, 'Regular')).toBe(first)
+  expect(await manager.loadFont(family, 'Medium')).toBe(first)
+  // A weight drawn after it draws the later file's characters too, whichever face it came from.
+  expect(manager.shardData(family, 'Medium')).toContain(later)
+})
+
+test('keeps a split face’s subsets in its rules’ order, whichever loads first', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Shard Order'
+  const own = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const second = await Bun.file(join(FIXTURES, 'fonts', 'InterRegular-Faces.ttf')).arrayBuffer()
+  const third = await Bun.file(join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')).arrayBuffer()
+  await manager.markLoaded(family, 'Regular', own)
+  await manager.addFaceShard(family, 'Regular', third, 2)
+  await manager.addFaceShard(family, 'Regular', second, 1)
+  expect(manager.shardData(family, 'Regular')).toEqual([second, third])
+})
+
+test('keeps the subsets a later page loads again in that page’s order', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Shard Order Again'
+  const own = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const b = await Bun.file(join(FIXTURES, 'fonts', 'InterRegular-Faces.ttf')).arrayBuffer()
+  const c = await Bun.file(join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')).arrayBuffer()
+  await manager.markLoaded(family, 'Regular', own)
+  await manager.addFaceShard(family, 'Regular', b, 1)
+  await manager.addFaceShard(family, 'Regular', c, 2)
+  // Another page loads the same files, as copies, with the rules the other way round.
+  await manager.addFaceShard(family, 'Regular', b.slice(0), 2)
+  await manager.addFaceShard(family, 'Regular', c.slice(0), 1)
+  expect(manager.shardData(family, 'Regular')).toEqual([c, b])
+})
+
+test('keeps a file an earlier page replaced as a subset once a later page pushes it behind', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Pushed Again'
+  const latin = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const arabic = await Bun.file(
+    join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')
+  ).arrayBuffer()
+  // One page loads the Arabic file, and another the Latin one in its place.
+  await manager.markLoaded(family, 'Regular', arabic)
+  await manager.markLoaded(family, 'Regular', latin)
+  // A third splits the face into both, its Arabic file loading first, though its rule is second.
+  await manager.markLoaded(family, 'Regular', arabic.slice(0))
+  await manager.markLoadedAhead(family, 'Regular', latin.slice(0), 1)
+  expect(manager.loadedData(family, 'Regular')?.byteLength).toBe(latin.byteLength)
+  expect((await manager.loadFont(family, 'Medium'))?.byteLength).toBe(latin.byteLength)
+  expect(manager.shardData(family, 'Medium').map((file) => file.byteLength)).toContain(
+    arabic.byteLength
+  )
+})
+
+test('keeps a file an earlier page replaced as a subset once a later page declares it one', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Declared Again'
+  const latin = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const arabic = await Bun.file(
+    join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')
+  ).arrayBuffer()
+  await manager.markLoaded(family, 'Regular', arabic)
+  await manager.markLoaded(family, 'Regular', latin)
+  // A later page splits the face into both, its Latin file first.
+  await manager.markLoaded(family, 'Regular', latin.slice(0))
+  await manager.addFaceShard(family, 'Regular', arabic.slice(0), 1)
+  await manager.loadFont(family, 'Medium')
+  expect(manager.shardData(family, 'Medium').map((file) => file.byteLength)).toContain(
+    arabic.byteLength
+  )
+})
+
+test('gives a pushed-behind file to a weight drawn from an equal copy of the new one', async () => {
+  const manager = offlineManager()
+  const family = 'Fonts Test Equal Copy'
+  const variable = await Bun.file(join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf')).arrayBuffer()
+  const fixed = await Bun.file(join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')).arrayBuffer()
+  await manager.markLoaded(family, 'Regular', variable)
+  expect(await manager.loadFont(family, 'Medium')).toBe(variable)
+  await manager.markLoaded(family, 'Regular', fixed)
+  // A page whose first rule is the variable file, loaded after the other.
+  await manager.markLoadedAhead(family, 'Regular', variable.slice(0), 1)
+  expect(manager.shardData(family, 'Medium').map((file) => file.byteLength)).toContain(
+    fixed.byteLength
+  )
 })

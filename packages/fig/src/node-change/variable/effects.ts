@@ -11,6 +11,7 @@ import {
 } from '@open-pencil/scene-graph/variables'
 
 import { modeledEffectIndexes, modeledEffectType } from '../paint'
+import { staticVariableData } from './expression'
 
 /** The field of a `.fig` effect that holds each property's variable alias. */
 export const EFFECT_VARIABLE_FIELDS = {
@@ -24,7 +25,7 @@ export const EFFECT_VARIABLE_FIELDS = {
 /** The aliases a `.fig` effect binds its properties to, library references included. */
 export function effectVariableAliases(effect: KiwiEffect): VariableAliasValue[] {
   return EFFECT_BINDING_PROPERTIES.flatMap((property) => {
-    const alias = effect[EFFECT_VARIABLE_FIELDS[property]]?.value?.alias
+    const alias = staticVariableData(effect[EFFECT_VARIABLE_FIELDS[property]])?.value?.alias
     return alias ? [alias] : []
   })
 }
@@ -42,7 +43,7 @@ export function effectBindingsFromKiwi(effects: readonly KiwiEffect[]): Record<s
     const type = modeledEffectType(effect.type)
     if (index === null || !type) return
     for (const property of effectBindableProperties(type)) {
-      const guid = effect[EFFECT_VARIABLE_FIELDS[property]]?.value?.alias?.guid
+      const guid = staticVariableData(effect[EFFECT_VARIABLE_FIELDS[property]])?.value?.alias?.guid
       if (guid) bindings[effectBindingField(index, property)] = guidToString(guid)
     }
   })

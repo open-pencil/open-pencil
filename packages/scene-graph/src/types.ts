@@ -3,8 +3,11 @@
 import type { ExportFormatId } from './export-format'
 import type { CanvasGuide } from './guides'
 import type { InstanceOverrideState } from './instances/overrides'
+import type { MotionPreset } from './motion/presets'
+import type { KeyframeTrack, MotionTimeline } from './motion/types'
 import type { Color, Matrix, Rect, Vector } from './primitives'
 import type { ShapeWithTextType } from './shape-with-text/kinds'
+import type { LayerAnimation, SlideSettings } from './slides/types'
 
 export interface SceneGraphEvents {
   'node:created': (node: SceneNode) => void
@@ -58,10 +61,15 @@ export interface NodeChangeObserver {
   resume?: () => void
 }
 
-export type DocumentColorSpace = 'srgb' | 'display-p3'
+/**
+ * A color profile: the one a document's colors are stored in, or the one they are shown or
+ * exported in. Figma files are sRGB or Display P3.
+ */
+export type ColorProfile = 'srgb' | 'display-p3'
 
-/** What a document is for, as Figma keeps design files and FigJam boards apart. */
-export type DocumentKind = 'design' | 'board'
+/** What a document is for, as Figma keeps design files, FigJam boards and Slides decks apart. */
+export const DOCUMENT_KINDS = ['design', 'board', 'slides'] as const
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number]
 
 export interface FigmaSourcePayload {
   rawSize: Vector | null
@@ -70,6 +78,11 @@ export interface FigmaSourcePayload {
   layout: FigmaLayoutMetadata | null
   symbolOverrides: unknown[]
   componentPropAssignments: unknown[]
+  /**
+   * An instance's saved assignments of slot content that no layer shows, as when its variant
+   * has no frame for the slot. Figma keeps them, and the content, for a variant that does.
+   */
+  hiddenSlotAssignments: unknown[]
   derivedSymbolData: unknown[]
   derivedSymbolDataLayoutVersion: number | null
   uniformScaleFactor: number | null
@@ -142,6 +155,19 @@ export type NodeType =
   | 'CONNECTOR'
   | 'SHAPE_WITH_TEXT'
   | 'STICKY'
+  | 'SLIDE'
+  | 'SLIDE_ROW'
+  | 'SLIDE_GRID'
+  /**
+   * A Markdown document on the canvas, drawn as generated sublayers, one per block, each keeping
+   * the Markdown it was written as in its `specBlock` plugin data (`generated/spec.ts`).
+   */
+  | 'SPEC'
+  /**
+   * A Figma shader's definition on the internal page, which a shader paint names: its library key,
+   * version and property definitions. OpenPencil keeps it for Figma and never draws it.
+   */
+  | 'CODE_COMPONENT'
 
 export type FillType =
   | 'SOLID'
@@ -186,6 +212,11 @@ export interface GradientStop {
 
 export type GradientTransform = Matrix
 
+export interface LibraryAssetRef {
+  key: string
+  version?: string
+}
+
 /** Figma's adjustments of an image paint, each from -1 to 1; 0 leaves the image as it is. */
 export interface ImageFilters {
   exposure?: number
@@ -214,7 +245,7 @@ export interface Fill {
   imageTransform?: GradientTransform
   /** Clockwise turn of a Fill, Fit or Tile image, in multiples of 90°; a crop holds its own. */
   imageRotation?: number
-  /** An image's adjustments, kept and saved; the canvas does not draw them. */
+  /** An image's adjustments, in Figma's plugin API units. */
   filters?: ImageFilters
   sourceNodeId?: string
   scale?: number
@@ -227,6 +258,8 @@ export interface Fill {
   density?: number
   noiseSize?: Vector
   customEffectId?: string
+  customEffectAssetRef?: LibraryAssetRef
+  componentPropAssignments?: unknown[]
 }
 
 export type StrokeCap =
@@ -403,7 +436,11 @@ export interface ConnectorLabelPosition {
   offAxis: 'NONE' | 'ABOVE' | 'BELOW'
 }
 export type TextAlignVertical = 'TOP' | 'CENTER' | 'BOTTOM'
-export type TextCase = 'ORIGINAL' | 'UPPER' | 'LOWER' | 'TITLE'
+/**
+ * How a text's letters are cased: as typed, re-cased, or drawn as small caps, which take the
+ * font's own small capitals for lower-case letters and, forced, for capitals too.
+ */
+export type TextCase = 'ORIGINAL' | 'UPPER' | 'LOWER' | 'TITLE' | 'SMALL_CAPS' | 'SMALL_CAPS_FORCED'
 export type TextDecoration = 'NONE' | 'UNDERLINE' | 'STRIKETHROUGH'
 export type TextDecorationStyle = 'SOLID' | 'DOTTED' | 'WAVY'
 export type LeadingTrim = 'NONE' | 'CAP_HEIGHT'
@@ -456,8 +493,11 @@ export const TEXT_BINDABLE_FIELDS = [
 
 export type TextBindableField = (typeof TEXT_BINDABLE_FIELDS)[number]
 
-/** Variable IDs bound to text fields, by field. */
-export type TextBoundVariables = Partial<Record<TextBindableField, string>>
+/**
+ * Variable IDs a range binds, by field: a `TextBindableField`, or the colour of one of the range's
+ * own fills, as `fills/0/color`, the way a layer names its paints' bindings.
+ */
+export type TextBoundVariables = Record<string, string>
 
 /**
  * A line height or letter spacing as Figma keeps it: pixels, or a percent of the font size that
@@ -934,6 +974,19 @@ export interface SceneNode {
   starInnerRadius: number
   /** The FigJam kind a SHAPE_WITH_TEXT draws; its label is the node's own text. */
   shapeWithTextType: ShapeWithTextType
+  /** What a slide keeps besides its layers; null on other layers. */
+  slide: SlideSettings | null
+  /** How the layer comes onto or leaves the slide it is on while presenting; null for none. */
+  animation: LayerAnimation | null
+  /**
+   * The layer's keyframe tracks by the address of what each animates, such as `opacity`,
+   * `motion/translationX` or `fills/0/color` (`@open-pencil/scene-graph/motion`).
+   */
+  keyframeTracks: Record<string, KeyframeTrack>
+  /** How the frame's timeline plays when it set its own; null plays the defaults. */
+  timeline: MotionTimeline | null
+  /** Figma motion presets the layer applies, played after its own tracks. */
+  motionPresets: MotionPreset[]
   /** The height a shape with text was given; it grows past it to fit its label. 0 is unset. */
   shapeUserHeight: number
   /**
@@ -1045,7 +1098,62 @@ export interface ComponentPropertyDefinition {
   slotSettings?: SlotSettings
 }
 
-export type VariableType = 'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN'
+/** A TIMING variable holds a duration in seconds; an EASING one, an `Easing`. */
+export const VARIABLE_TYPES = ['COLOR', 'FLOAT', 'STRING', 'BOOLEAN', 'EASING', 'TIMING'] as const
+export type VariableType = (typeof VARIABLE_TYPES)[number]
+
+/**
+ * The curves and springs an easing can be, by the names `.fig` files give them. `CUSTOM_CUBIC`
+ * and `CUSTOM_SPRING` hold the curve or spring they were given; the rest are presets, and
+ * `HOLD` jumps to the end without easing.
+ */
+export const EASING_CURVES = [
+  'IN_CUBIC',
+  'OUT_CUBIC',
+  'INOUT_CUBIC',
+  'LINEAR',
+  'IN_BACK_CUBIC',
+  'OUT_BACK_CUBIC',
+  'INOUT_BACK_CUBIC',
+  'CUSTOM_CUBIC',
+  'SPRING',
+  'GENTLE_SPRING',
+  'CUSTOM_SPRING',
+  'SPRING_PRESET_ONE',
+  'SPRING_PRESET_TWO',
+  'SPRING_PRESET_THREE',
+  'HOLD',
+  'EASE_IN'
+] as const
+export type EasingCurve = (typeof EASING_CURVES)[number]
+
+/** A CSS `cubic-bezier()`: the two control points between (0, 0) and (1, 1). */
+export interface CubicBezier {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+/**
+ * A spring as its physics. `type` says how it is edited: by its bounce (`NORMALIZED`, the
+ * default) or by these three numbers (`PHYSICAL`), whose meaning `platform` sets.
+ */
+export interface Spring {
+  stiffness: number
+  damping: number
+  mass: number
+  type?: 'NORMALIZED' | 'PHYSICAL'
+  platform?: 'IOS_WEB' | 'ANDROID'
+}
+
+/** An EASING variable's value: a curve or spring, and the numbers it holds as a file saves them. */
+export interface Easing {
+  easing: EasingCurve
+  bezier?: CubicBezier
+  spring?: Spring
+}
+
 export interface VariableAlias {
   aliasId: string
 }
@@ -1057,7 +1165,10 @@ export interface VariableColorExpression {
   opacity: number | VariableAlias
 }
 
-export type VariableLiteral = Color | number | string | boolean
+export type VariableLiteral = Color | number | string | boolean | Easing
+/** The types a formula computes with and gives; easings and timings are not among them. */
+export type VariableFormulaType = 'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN'
+export type VariableFormulaLiteral = Color | number | string | boolean
 /** The arithmetic, comparison, logic and conversions a formula combines values with. */
 export const VARIABLE_FORMULA_OPERATORS = [
   'add',
@@ -1083,10 +1194,10 @@ export interface VariableFormulaOperation {
   operator: VariableFormulaOperator
   operands: VariableFormulaNode[]
 }
-export type VariableFormulaNode = VariableLiteral | VariableAlias | VariableFormulaOperation
+export type VariableFormulaNode = VariableFormulaLiteral | VariableAlias | VariableFormulaOperation
 export interface VariableFormula {
   expression: 'FORMULA'
-  type: VariableType
+  type: VariableFormulaType
   value: VariableFormulaNode
 }
 /**
@@ -1183,6 +1294,11 @@ export interface Variable {
   key?: string
   /** Published library version (from NodeChange.version). Used for assetRef resolution in colorVar. */
   version?: string
+  /**
+   * Deleted as Figma deletes a variable: gone from its collection's `variableIds` and from every
+   * list of variables, while layers bound to it still resolve it and the file keeps it.
+   */
+  deleted?: true
 }
 
 /** Scalar numeric node fields accepted by numeric property controls; some may also be null. */
@@ -1232,11 +1348,27 @@ export interface VariableCollection {
   key?: string
   /** Published library version, which references by key carry with it. */
   version?: string
+  /**
+   * Deleted as Figma deletes a collection: gone from every list of collections, with its variables
+   * deleted too, while layers bound to them still resolve them and the file keeps them.
+   */
+  deleted?: true
 }
 
 /** Whether a collection is a library's copy, which takes no variables or modes of the file's. */
 export function isLibraryCollection(collection: Pick<VariableCollection, 'key'>): boolean {
   return !!collection.key
+}
+
+export function isLibraryVariable(variable: Pick<Variable, 'key'>): boolean {
+  return !!variable.key
+}
+
+/** Figma saves library copies as unpublishable, so only a file's own variables can be hidden. */
+export function isHiddenFromPublishing(
+  variable: Pick<Variable, 'key' | 'hiddenFromPublishing'>
+): boolean {
+  return !isLibraryVariable(variable) && variable.hiddenFromPublishing
 }
 
 /** An HTML attribute name a stylesheet can select on unescaped: `data-theme`, `theme`. */

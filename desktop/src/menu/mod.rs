@@ -34,7 +34,7 @@ struct MenuEntry {
     /// A feature the frontend turns on before the item shows (`set_native_menu_features`).
     feature: Option<String>,
     #[serde(default)]
-    sub: Vec<MenuEntry>,
+    sub: Vec<Self>,
 }
 
 /// What the schema menu is built from besides the schema: recent files, enabled features, the
@@ -364,17 +364,35 @@ fn editor_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Menu<R>> 
     return tauri::Manager::get_webview_window(app, "main").and_then(|window| window.menu());
 }
 
+/// Why the native menu could not be read or changed.
+#[derive(Debug, thiserror::Error, serde_with::SerializeDisplay)]
+pub enum MenuError {
+    #[error("Application menu is unavailable")]
+    NoMenu,
+    #[error("Menu state is unavailable")]
+    NoState,
+    #[error("Menu item not found: {0}")]
+    NotFound(String),
+    #[error("Menu item is not checkable: {0}")]
+    NotCheckable(String),
+    #[error("Menu item is not a check item: {0}")]
+    NotACheckItem(String),
+    #[error(transparent)]
+    Tauri(#[from] tauri::Error),
+    #[error(transparent)]
+    Schema(#[from] serde_json::Error),
+}
+
 #[tauri::command]
 pub fn native_menu_checked<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     id: String,
-) -> Result<bool, String> {
-    let menu = editor_menu(&app).ok_or_else(|| "Application menu is unavailable".to_string())?;
-    let item = find_menu_item(menu.items().map_err(|error| error.to_string())?, &id)
-        .ok_or_else(|| format!("Menu item not found: {id}"))?;
-    match item {
-        MenuItemKind::Check(item) => item.is_checked().map_err(|error| error.to_string()),
-        _ => Err(format!("Menu item is not checkable: {id}")),
+) -> Result<bool, MenuError> {
+    let menu = editor_menu(&app).ok_or(MenuError::NoMenu)?;
+    match find_menu_item(menu.items()?, &id) {
+        Some(MenuItemKind::Check(item)) => Ok(item.is_checked()?),
+        Some(_) => Err(MenuError::NotCheckable(id)),
+        None => Err(MenuError::NotFound(id)),
     }
 }
 
@@ -383,26 +401,21 @@ pub fn set_native_menu_checked<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     id: String,
     checked: bool,
-) -> Result<(), String> {
-    let groups = schema_groups().map_err(|error| error.to_string())?;
+) -> Result<(), MenuError> {
+    let groups = schema_groups()?;
     if !groups
         .iter()
         .any(|group| is_schema_check_item(&group.items, &id))
     {
-        return Err(format!("Menu item is not a check item: {id}"));
+        return Err(MenuError::NotACheckItem(id));
     }
     let state = tauri::Manager::state::<NativeMenuState>(&app);
-    let mut inputs = state
-        .0
-        .lock()
-        .map_err(|_| "Menu state is unavailable".to_string())?;
+    let mut inputs = state.0.lock().map_err(|_| MenuError::NoState)?;
     inputs.checked.insert(id.clone(), checked);
-    let menu = editor_menu(&app).ok_or_else(|| "Application menu is unavailable".to_string())?;
-    match find_menu_item(menu.items().map_err(|error| error.to_string())?, &id) {
-        Some(MenuItemKind::Check(item)) => {
-            item.set_checked(checked).map_err(|error| error.to_string())
-        }
-        Some(_) => Err(format!("Menu item is not checkable: {id}")),
+    let menu = editor_menu(&app).ok_or(MenuError::NoMenu)?;
+    match find_menu_item(menu.items()?, &id) {
+        Some(MenuItemKind::Check(item)) => Ok(item.set_checked(checked)?),
+        Some(_) => Err(MenuError::NotCheckable(id)),
         // A check item the menu hides now takes the state when it shows again.
         None => Ok(()),
     }
@@ -505,24 +518,21 @@ pub fn install_app_menu<R: tauri::Runtime>(
 pub fn update_app_menu<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     change: impl FnOnce(&mut NativeMenuInputs),
-) -> Result<(), String> {
+) -> Result<(), MenuError> {
     let state = tauri::Manager::state::<NativeMenuState>(app);
-    let mut inputs = state
-        .0
-        .lock()
-        .map_err(|_| "Menu state is unavailable".to_string())?;
+    let mut inputs = state.0.lock().map_err(|_| MenuError::NoState)?;
     // Keep the states the menu has now for the items this rebuild may hide.
     let current = current_checked(app);
     inputs.checked = rebuilt_checks(&inputs.checked, current);
     change(&mut inputs);
-    install_app_menu(app, &inputs).map_err(|error| error.to_string())
+    Ok(install_app_menu(app, &inputs)?)
 }
 
 #[tauri::command]
 pub fn set_native_menu_features<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     features: Vec<String>,
-) -> Result<(), String> {
+) -> Result<(), MenuError> {
     update_app_menu(&app, |inputs| inputs.features = features)
 }
 
@@ -562,12 +572,9 @@ fn apply_disabled_changes<R: tauri::Runtime>(
 pub fn set_native_menu_disabled<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     ids: Vec<String>,
-) -> Result<(), String> {
+) -> Result<(), MenuError> {
     let state = tauri::Manager::state::<NativeMenuState>(&app);
-    let mut inputs = state
-        .0
-        .lock()
-        .map_err(|_| "Menu state is unavailable".to_string())?;
+    let mut inputs = state.0.lock().map_err(|_| MenuError::NoState)?;
     let previous = std::mem::replace(&mut inputs.disabled, ids.into_iter().collect());
     let changed: HashSet<String> = previous
         .symmetric_difference(&inputs.disabled)

@@ -1,0 +1,3 @@
+- Presenting plays Figma's path and text stagger motion presets: strokes draw, erase, and travel, and text moves, turns, scales, fades, and blurs in by character, word, line, or paragraph.
+- Motion presets added or changed in OpenPencil play in Figma after copying or saving, with their settings shown in Figma's Motion panel.
+- The Figma plugin API applies and reads Figma's motion presets with `animationStyles`, `applyAnimationStyle`, `removeAnimationStyle`, and `figma.motion.figmaAnimationStyles`.

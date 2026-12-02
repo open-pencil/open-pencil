@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { getNodeEditCapability } from '@open-pencil/core'
-import { isGeneratedFrame, layerResizes } from '@open-pencil/scene-graph/generated'
+import { getNodeEditCapability, resolveEditorProfile } from '@open-pencil/core'
+import { isGeneratedFrame, layerMoves, layerResizes } from '@open-pencil/scene-graph/generated'
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import { useEditorCommands } from '@open-pencil/vue/editor/commands'
 import { useSelectionState } from '@open-pencil/vue/editor/selection-state'
-import { useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 import { useSceneComputed } from '@open-pencil/vue/internal/scene-computed'
 
 import { useEditorStore } from '@/app/editor/active-store'
@@ -16,6 +16,7 @@ import ConnectorSection from '@/components/figjam/connector/ConnectorSection.vue
 import ShapeWithTextSection from '@/components/figjam/shape-with-text/ShapeWithTextSection.vue'
 import StickySection from '@/components/figjam/sticky/StickySection.vue'
 import { COMPONENT_TYPES, sceneNodeIcon } from '@/components/icons'
+import SpecSection from '@/components/spec/SpecSection.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelHeader from '@/components/ui/panel/PanelHeader.vue'
@@ -56,6 +57,7 @@ import TextContentControl from './properties/text-content/TextContentControl.vue
 import TextContentSection from './properties/text-content/TextContentSection.vue'
 import TypographySection from './properties/TypographySection.vue'
 import VariablesSection from './properties/VariablesSection.vue'
+import SlideSizeSection from './slides/SlideSizeSection.vue'
 
 const store = useEditorStore()
 const libraryService = useLibraryService()
@@ -100,7 +102,9 @@ const supportsLayoutGuides = useSceneComputed(() => {
 const freeStyle = useSceneComputed(() =>
   store.getSelectedNodes().every((selected) => !isGeneratedFrame(selected))
 )
-const { panels } = useI18n()
+const filmstrip = computed(() => resolveEditorProfile(store.state).filmstrip)
+const selectionMoves = useSceneComputed(() => store.getSelectedNodes().every(layerMoves))
+const panels = useMessages('panels')
 </script>
 
 <template>
@@ -128,9 +132,12 @@ const { panels } = useI18n()
     </PanelHeader>
     <StatusSection />
     <ComponentPropertiesSection />
-    <PositionSection />
-    <ConstraintsSection />
-    <SelectionLayoutSection />
+    <!-- A deck places and sizes its slides. -->
+    <template v-if="selectionMoves">
+      <PositionSection />
+      <ConstraintsSection />
+      <SelectionLayoutSection />
+    </template>
     <ScaleSection v-if="activeTool === 'SCALE'" />
     <template v-if="freeStyle">
       <AppearanceSection />
@@ -229,10 +236,11 @@ const { panels } = useI18n()
 
       <IconSection />
       <StickySection />
+      <SpecSection v-if="node.type === 'SPEC'" :node-id="node.id" />
       <ShapeWithTextSection />
       <ConnectorSection />
-      <!-- A connector is placed and shaped by its ends, and styled by its line. -->
-      <template v-if="node.type !== 'CONNECTOR'">
+      <!-- A connector is placed and shaped by its ends, and styled by its line; a deck places its slides. -->
+      <template v-if="node.type !== 'CONNECTOR' && layerMoves(node)">
         <PositionSection />
         <ConstraintsSection />
         <!-- A sticky note's size follows its text and its scale; Figma leaves W and H read-only. -->
@@ -260,6 +268,7 @@ const { panels } = useI18n()
     class="flex-1 overflow-x-hidden overflow-y-auto pb-4"
   >
     <PageSection />
+    <SlideSizeSection v-if="filmstrip" />
     <VariablesSection @open-dialog="openVariablesDialog(store)" />
     <StatusesSection />
     <DocumentSection />

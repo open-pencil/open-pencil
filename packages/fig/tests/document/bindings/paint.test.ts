@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test'
 
 import { applyDocumentPaintBindings } from '#fig/document/bindings/paint'
+import { materializeDocument } from '#fig/document/materialize'
 
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph, type Fill } from '@open-pencil/scene-graph'
 import { setInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
+import type { Color } from '@open-pencil/scene-graph/primitives'
 import { reconcileVariableBindings } from '@open-pencil/scene-graph/variables'
+import { guid } from '@open-pencil/test-support/fig/guid'
 
 const BLACK_FILL: Fill = {
   type: 'SOLID',
@@ -68,4 +72,90 @@ test('a copy whose fills the instance overrides keeps them as saved', () => {
   applyDocumentPaintBindings(graph, [copy])
   expect(copy.fills[0].color).toEqual(BLACK_FILL.color)
   expect(copy.fills[0].opacity).toBe(0.5)
+})
+
+/** A fill bound to the Accent variable, saved with its Light color. */
+const boundFill = (color: Color, opacity: number) => ({
+  type: 'SOLID',
+  color,
+  opacity,
+  visible: true,
+  colorVar: { dataType: 'ALIAS', value: { alias: { guid: guid(4) } } }
+})
+
+test('a read gives an instance copy its variable color in the instance mode, other bound paints keep theirs', () => {
+  const instance = (id: number, position: string, fields: Partial<NodeChange> = {}): NodeChange =>
+    ({
+      guid: guid(id),
+      type: 'INSTANCE',
+      size: { x: 20, y: 20 },
+      parentIndex: { guid: guid(2), position },
+      symbolData: { symbolID: guid(5), symbolOverrides: [] },
+      variableModeBySetMap: {
+        entries: [{ variableSetID: { guid: guid(3) }, variableModeID: guid(11) }]
+      },
+      ...fields
+    }) as NodeChange
+  const { graph, sources } = materializeDocument([
+    { guid: guid(1), type: 'DOCUMENT' },
+    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
+    {
+      guid: guid(3),
+      type: 'VARIABLE_SET',
+      variableSetModes: [
+        { id: guid(10), name: 'Light' },
+        { id: guid(11), name: 'Dark' }
+      ]
+    },
+    {
+      guid: guid(4),
+      type: 'VARIABLE',
+      variableResolvedType: 'COLOR',
+      variableSetID: { guid: guid(3) },
+      variableDataValues: {
+        entries: [
+          {
+            modeID: guid(10),
+            variableData: { dataType: 'COLOR', value: { colorValue: { r: 1, g: 0, b: 0, a: 1 } } }
+          },
+          {
+            modeID: guid(11),
+            variableData: { dataType: 'COLOR', value: { colorValue: { r: 0, g: 0, b: 1, a: 0.5 } } }
+          }
+        ]
+      }
+    },
+    {
+      guid: guid(5),
+      type: 'SYMBOL',
+      size: { x: 20, y: 20 },
+      parentIndex: { guid: guid(2), position: 'a' }
+    },
+    {
+      guid: guid(6),
+      type: 'RECTANGLE',
+      size: { x: 20, y: 20 },
+      parentIndex: { guid: guid(5), position: 'a' },
+      // Saved with an edit Figma keeps until the variable's color for the layer changes.
+      fillPaints: [boundFill({ r: 0, g: 1, b: 0, a: 1 }, 1)]
+    } as NodeChange,
+    instance(7, 'b'),
+    instance(8, 'c', {
+      symbolData: {
+        symbolID: guid(5),
+        symbolOverrides: [
+          {
+            guidPath: { guids: [guid(6)] },
+            fillPaints: [boundFill({ r: 1, g: 1, b: 0, a: 1 }, 1)]
+          }
+        ]
+      }
+    } as Partial<NodeChange>)
+  ] as NodeChange[])
+  const fill = (id: string | undefined) => (id ? graph.getNode(id)?.fills[0] : undefined)
+  const copyIn = (instanceId: number) =>
+    graph.getChildren(sources.get(`1:${instanceId}`) ?? '')[0]?.id
+  expect(fill('1:6')).toMatchObject({ color: { r: 0, g: 1, b: 0, a: 1 }, opacity: 1 })
+  expect(fill(copyIn(7))).toMatchObject({ color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 0.5 })
+  expect(fill(copyIn(8))).toMatchObject({ color: { r: 1, g: 1, b: 0, a: 1 }, opacity: 1 })
 })

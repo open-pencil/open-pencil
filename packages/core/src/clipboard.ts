@@ -5,6 +5,7 @@ import {
 } from '@open-pencil/fig/clipboard'
 import {
   figmaLineHeight,
+  placeKeyframeTracks,
   placeSlotContent,
   relinkConnectorEnds,
   type FigNodeChangeExportRuntime,
@@ -37,6 +38,7 @@ import {
 } from '#core/io/formats/fig/export/variables'
 
 import { prepareClipboardImport } from './clipboard/fig-import'
+import { shaderDefinitionFinder } from './clipboard/shader-definitions'
 import { withFigExportRuntime } from './io/formats/fig/export/runtime'
 import { buildFontDigestMap } from './kiwi/fig/node-change/serialize'
 import { cloneSceneGraphForFigExport } from './kiwi/fig/parse/transfer'
@@ -190,6 +192,7 @@ async function writeFigmaClipboardHTML(
     assignedGuidValues
   )
   const slotContentRecords: KiwiNodeChange[] = []
+  const keyframeRecords: KiwiNodeChange[] = []
   for (let i = 0; i < nodes.length; i++) {
     collectTextNodes(nodes[i])
     appendAll(
@@ -201,6 +204,7 @@ async function writeFigmaClipboardHTML(
         assignedGuidValues,
         modeIdToGuid: modeIds,
         slotContentRecords,
+        keyframeRecords,
         propertyCopyGuids,
         runtime
       })
@@ -220,7 +224,11 @@ async function writeFigmaClipboardHTML(
     const parent = component.parentId ? graph.getNode(component.parentId) : undefined
     return component.type === 'COMPONENT' && parent?.type === 'COMPONENT_SET' ? parent : component
   }
+  const shaderDefinitions = shaderDefinitionFinder(graph)
   const visitDependencies = (node: SceneNode): void => {
+    // Figma runs a shader paint from the shader's definition, which the copy brings beside it.
+    for (const definition of shaderDefinitions(node))
+      if (!selected.has(definition.id)) dependencies.set(definition.id, definition)
     if (node.type === 'INSTANCE' && node.componentId) {
       const component = graph.getNode(node.componentId)
       if (!component) throw new Error(`Missing clipboard component ${node.componentId}`)
@@ -240,7 +248,12 @@ async function writeFigmaClipboardHTML(
     const node = graph.getNode(id)
     return !!node && ownsSlotContent(graph, node)
   })
-  if (dependencies.size || graph.variableCollections.size || hasSlotContent)
+  if (
+    dependencies.size ||
+    graph.variableCollections.size ||
+    hasSlotContent ||
+    keyframeRecords.length > 0
+  )
     nodeChanges.push({
       ...makeCanvasNodeChange(dependencyCanvas, docGuid, '"', 'Clipboard dependencies'),
       internalOnly: true
@@ -259,6 +272,7 @@ async function writeFigmaClipboardHTML(
         assignedGuidValues,
         modeIdToGuid: modeIds,
         slotContentRecords,
+        keyframeRecords,
         propertyCopyGuids,
         runtime
       })
@@ -274,6 +288,14 @@ async function writeFigmaClipboardHTML(
   ).length
   placeSlotContent(slotContentRecords, dependencyCanvas, written, fractionalPosition)
   appendAll(nodeChanges, slotContentRecords)
+  // Tracks are collected as their layers serialize and follow the canvas's other records.
+  placeKeyframeTracks(
+    keyframeRecords,
+    dependencyCanvas,
+    written + slotContentRecords.filter((record) => record.isSlotContent === true).length,
+    fractionalPosition
+  )
+  appendAll(nodeChanges, keyframeRecords)
   // A connector copied before a layer its end joins is joined to it now that both have GUIDs.
   relinkConnectorEnds(nodeChanges, graph, nodeIdToGuid)
   // A connector in a dependency joins the copies written beside it there, not the page's.

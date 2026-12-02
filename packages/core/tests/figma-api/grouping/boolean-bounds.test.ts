@@ -85,6 +85,25 @@ describe('boolean operation bounds', () => {
     ])
   })
 
+  test('switching the operation of a boolean without operands keeps its saved geometry', () => {
+    const graph = new SceneGraph()
+    const figma = new FigmaAPI(graph)
+    figma.setRenderer(renderer)
+    const fillGeometry = [{ windingRule: 'NONZERO' as const, commandsBlob: new Uint8Array([0]) }]
+    const saved = graph.createNode('BOOLEAN_OPERATION', graph.getPages()[0].id, {
+      x: 200,
+      y: 100,
+      width: 40,
+      height: 40,
+      fillGeometry
+    })
+    const boolean = figma.getNodeById(saved.id)
+    if (boolean?.type !== 'BOOLEAN_OPERATION') throw new Error('Expected the boolean')
+    boolean.booleanOperation = 'SUBTRACT'
+    const node = graph.getNode(saved.id)
+    expect(node && [box(node), node.fillGeometry.length]).toEqual([[200, 100, 40, 40], 1])
+  })
+
   test('from the canvas, a boolean takes the box of its result too', () => {
     const editor = createEditor()
     // Attaching CanvasKit installs a global text measurer that later tests must not inherit.

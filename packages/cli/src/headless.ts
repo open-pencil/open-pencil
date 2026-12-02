@@ -2,7 +2,7 @@ import { readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
 import type { SkiaRenderer } from '@open-pencil/core/canvas'
-import { flushPendingComponentSync } from '@open-pencil/core/figma-api'
+import { flushPendingComponentSync, startPendingComponentSync } from '@open-pencil/core/figma-api'
 import { BUILTIN_IO_FORMATS, IORegistry } from '@open-pencil/core/io'
 import {
   figThumbnailPageId,
@@ -15,6 +15,7 @@ import { headlessRenderer } from '@open-pencil/core/io/formats/raster'
 import {
   computeAllLayouts,
   installTextMeasurer,
+  layOutPreparedText,
   sizeAutoResizingText
 } from '@open-pencil/core/layout'
 import { writeFileAtomic } from '@open-pencil/core/node/fs'
@@ -27,12 +28,15 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { collectSceneMutation } from '@open-pencil/scene-graph/mutation-impact'
 
 import type { RequestedPage } from '#cli/app/target'
+import { installSystemFonts } from '#cli/fonts/system'
 import { printError } from '#cli/format'
 
 /** The document formats the CLI reads and writes, with HTML read by the HTML engine. */
 export const CLI_IO_FORMATS = [...BUILTIN_IO_FORMATS, headlessHTMLReader]
 
-const io = new IORegistry(CLI_IO_FORMATS)
+/** The one registry every CLI command reads, writes, and exports documents through. */
+export const cliIO = new IORegistry(CLI_IO_FORMATS)
+const io = cliIO
 
 /**
  * Reads a file a document names relative to itself, only from the document's folder: a path that
@@ -74,6 +78,7 @@ function documentImportReader(filePath: string) {
 }
 
 export async function loadDocument(filePath: string): Promise<SceneGraph> {
+  installSystemFonts()
   const bytes = new Uint8Array(await readFile(filePath))
   // A format laid out as it is read places its layers by their text's size, which is measured
   // as an export draws it rather than estimated.
@@ -91,15 +96,31 @@ export async function loadDocument(filePath: string): Promise<SceneGraph> {
 let textMeasurer: Promise<SkiaRenderer> | null = null
 
 /**
- * Measure text a script or tool lays out with CanvasKit and the fonts it loads, as the app
- * does, instead of the estimate that knows neither line breaks nor wrapping. The document as
- * loaded keeps the layout its file gives it; only edits made afterwards are measured. Resolves
- * to the renderer that measures, which also measures geometry for the Figma API.
+ * Text the measurer met before its fonts were prepared, which keeps its size until they are, by
+ * layer id as the editor's pending text layout keeps it: layout measures some text as a copy.
+ */
+const unmeasuredText = new Set<string>()
+
+/**
+ * Measure text with CanvasKit and the fonts it loads, as the app does, instead of the estimate
+ * that knows neither line breaks nor wrapping. Text whose fonts are not prepared yet keeps the
+ * size it has, and `measureDocumentText` lays it out again once they are, as the editor does.
+ * Resolves to the renderer that measures, which also measures geometry for the Figma API.
  */
 export function measureTextHeadlessly(): Promise<SkiaRenderer> {
   textMeasurer ??= (async () => {
     const renderer = await headlessRenderer()
-    installTextMeasurer((node, maxWidth) => renderer.measureTextNode(node, maxWidth))
+    installTextMeasurer((node, maxWidth) => {
+      const size = renderer.measureTextNode(node, maxWidth)
+      // Text measured in a stand-in for a face not loaded yet is measured again in it too.
+      if (
+        size
+          ? renderer.nodeFontReadiness(node) === 'substituted'
+          : node.type === 'TEXT' && node.text
+      )
+        unmeasuredText.add(node.id)
+      return size
+    })
     // Bounds take a text by its ink, as the app's do, for exports and absoluteRenderBounds.
     installTextInkMeasurer((node) => renderer.measureTextInk(node))
     return renderer
@@ -117,11 +138,27 @@ export function measureTextHeadlessly(): Promise<SkiaRenderer> {
  * of those fonts could not be loaded.
  */
 export async function measureDocumentText(graph: SceneGraph): Promise<DocumentFontStatus> {
-  await measureTextHeadlessly()
-  return prepareGraphFonts(
+  return layOutInDocumentFonts(
     graph,
     graph.getPages(true).map((page) => page.id)
   )
+}
+
+/**
+ * Loads the fonts of the text on `pageIds`, then lays out again the text of `graph` that was laid
+ * out before its fonts, which kept the size it had, as the editor does once fonts arrive.
+ */
+async function layOutInDocumentFonts(
+  graph: SceneGraph,
+  pageIds: readonly string[]
+): Promise<DocumentFontStatus> {
+  const renderer = await measureTextHeadlessly()
+  const status = await prepareGraphFonts(graph, pageIds)
+  renderer.syncFontGeneration()
+  const texts = [...unmeasuredText].filter((id) => graph.getNode(id))
+  for (const id of texts) unmeasuredText.delete(id)
+  graph.applyDerivedLayoutDuring(() => layOutPreparedText(graph, texts))
+  return status
 }
 
 /** `--write` and `--output` for commands that change a headless document. */
@@ -141,7 +178,7 @@ export async function writeFigDocument(graph: SceneGraph, filePath: string): Pro
 
 /** Loads a page not loaded yet with the fonts its text uses, as the editor prepares a page. */
 export async function loadDocumentPage(graph: SceneGraph, pageId: string): Promise<void> {
-  if (populateDocumentPage(graph, pageId)) await prepareGraphFonts(graph, [pageId])
+  if (populateDocumentPage(graph, pageId)) await layOutInDocumentFonts(graph, [pageId])
 }
 
 export function populateDocumentPage(graph: SceneGraph, pageId: string): boolean {
@@ -166,19 +203,11 @@ export async function populateNodePage(graph: SceneGraph, nodeId: string): Promi
   else if (!graph.getNode(nodeId)) populateWholeDocument(graph)
 }
 
-/** A string argument of an RPC command, such as its `page` or `format`. */
+/** A string argument of an RPC command, such as its `format`. */
 function stringArg(args: unknown, key: string): string | undefined {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return undefined
   const value: unknown = Reflect.get(args, key)
   return typeof value === 'string' ? value : undefined
-}
-
-/** The page an RPC command's `page_id` or `page` names, as the command picks it. */
-function rpcPage(args: unknown): RequestedPage | undefined {
-  const id = stringArg(args, 'page_id')
-  if (id) return { id }
-  const name = stringArg(args, 'page')
-  return name ? { name } : undefined
 }
 
 function findPage(graph: SceneGraph, page: RequestedPage) {
@@ -187,25 +216,10 @@ function findPage(graph: SceneGraph, page: RequestedPage) {
     .find((candidate) => ('id' in page ? candidate.id === page.id : candidate.name === page.name))
 }
 
-function populateRequestedPage(graph: SceneGraph, requested?: RequestedPage): void {
-  const page = requested ? findPage(graph, requested) : graph.getPages()[0]
-  if (page) populateDocumentPage(graph, page.id)
-}
-
 export function prepareDocumentForRPC(graph: SceneGraph, command: string, args?: unknown): void {
-  if (command === 'pages' || command === 'variables') return
+  if (command === 'variables') return
   // A stylesheet holds only variables, which load with the document; pages can take minutes.
   if (command === 'tokens' && stringArg(args, 'format') !== 'dtcg') return
-  if (command === 'tree' || command === 'analyze_overlaps') {
-    populateRequestedPage(graph, rpcPage(args))
-    return
-  }
-  if (command === 'find' || command === 'query') {
-    const page = rpcPage(args)
-    if (page) populateRequestedPage(graph, page)
-    else populateWholeDocument(graph)
-    return
-  }
   populateWholeDocument(graph)
 }
 
@@ -235,7 +249,9 @@ export function requirePage(graph: SceneGraph, requested?: RequestedPage) {
  * stand-in.
  */
 export async function editDocument<T>(graph: SceneGraph, edit: () => T | Promise<T>): Promise<T> {
-  // Instances follow the components the edit changed, as the editor syncs them after an edit.
+  // Instances follow the components the edit changed, as the editor syncs them after an edit,
+  // whether the edit goes through the Figma API, which records edits already, or the graph.
+  startPendingComponentSync(graph)
   const { result, impact } = await collectSceneMutation(graph, async () => {
     const value = await edit()
     flushPendingComponentSync(graph)

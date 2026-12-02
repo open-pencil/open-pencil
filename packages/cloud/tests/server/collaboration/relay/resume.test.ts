@@ -10,7 +10,7 @@ import {
   until,
   user
 } from '#cloud-tests/helpers/relay'
-import { COLLAB_ACTIONS, RELAY_CLOSE, RELAY_SERVER_PEER } from '#cloud/contract'
+import { RELAY_CLOSE } from '#cloud/contract'
 import {
   createCollaborationRelay,
   type CollaborationRelay,
@@ -19,6 +19,8 @@ import {
 import { readRelayPeerState, type RelayPeerState } from '#cloud/server/collaboration/relay/resume'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import * as Y from 'yjs'
+
+import { COLLAB_ACTIONS, RELAY_SERVER_PEER } from '@open-pencil/collab'
 
 const documentId = crypto.randomUUID()
 
@@ -187,7 +189,8 @@ describe('resuming collaboration peers', () => {
         principal: user('alice'),
         expiresAt: Date.now() - 1
       },
-      presenceClients: []
+      presenceClients: [],
+      toolHost: false
     }
     const resumed = connectTestClient((socket) => hub.resume(socket, state))
     await until(() => resumed.closed !== null)
@@ -220,7 +223,8 @@ describe('resuming collaboration peers', () => {
         principal: user('alice'),
         expiresAt: Date.now() + 500
       },
-      presenceClients: []
+      presenceClients: [],
+      toolHost: false
     }
     const resumed = connectTestClient((socket) => hub.resume(socket, state))
     resumed.send({

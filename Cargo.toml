@@ -1,17 +1,71 @@
-# Every Rust crate in the repository: the desktop app, and the crates npm packages build to
-# WebAssembly, each in its package's `crate/`. One lockfile, one toolchain (`rust-toolchain.toml`),
-# and one `target/`.
+# Every Rust crate in the repository: the desktop app, the crates npm packages build to
+# WebAssembly, each in its package's `crate/`, `crates/open-pencil`, which gathers the crates
+# published to crates.io, and `packages/fig/model-gen`, which writes the fig crate's model.
+# One lockfile, one toolchain (`rust-toolchain.toml`), and one `target/`.
 [workspace]
 resolver = "3"
-members = ["desktop", "packages/html-engine/crate"]
+members = [
+  "crates/open-pencil",
+  "desktop",
+  "packages/fig/crate",
+  "packages/fig/model-gen",
+  "packages/html-engine/crate",
+  "packages/scene-graph/crate",
+]
 
+# Crates publish only where their manifest says so.
 [workspace.package]
 edition = "2024"
 license = "MIT"
+repository = "https://github.com/open-pencil/open-pencil"
+homepage = "https://openpencil.dev"
 publish = false
 
-# WebAssembly modules build for size with `--profile wasm`; the desktop app keeps the release
-# profile's defaults, built for speed.
+# The workspace's published crates, for the crates that depend on them; `cargo package` keeps the
+# version and drops the path.
+[workspace.dependencies]
+open-pencil-fig = { version = "0.3.0", path = "packages/fig/crate" }
+open-pencil-scene-graph = { version = "0.2.0", path = "packages/scene-graph/crate" }
+
+# Pedantic lints for crates that read untrusted input (casts that truncate, wrap, or lose a sign)
+# and a few that keep the code uniform. A crate opts in with `[lints] workspace = true`.
+[workspace.lints.clippy]
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+use_self = "warn"
+semicolon_if_nothing_returned = "warn"
+needless_pass_by_value = "warn"
+redundant_closure_for_method_calls = "warn"
+nonminimal_bool = "warn"
+borrow_as_ptr = "warn"
+doc_markdown = "warn"
+# Restriction lints for code that hides a failure or a shortcut: an exception names its reason
+# (`#[expect(..., reason = "...")]`), production code does not panic on `None` or `Err`, drop an
+# error with `.ok()`, leave a placeholder or debug output behind, or run `unsafe` without the
+# invariant it relies on. `clippy.toml` allows `unwrap` and `expect` in tests.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+unused_result_ok = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+undocumented_unsafe_blocks = "warn"
+tests_outside_test_module = "warn"
+
+# Cargo reads profiles only here, never from a member's manifest. The desktop app builds with the
+# release profile: one codegen unit, LTO, and no symbols take its binary down by a third, at the
+# default speed-first optimization level. A panic must unwind: `access_state` in
+# `desktop/src/credentials.rs` recovers the lock a panic poisons, so no `panic = "abort"`.
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
+
+# WebAssembly modules build for size with `--profile wasm`.
 [profile.wasm]
 inherits = "release"
 opt-level = "z"
@@ -24,4 +78,4 @@ panic = "abort"
 # fixes that wait on upstream (its OPENPENCIL.md), so HTML import and auto layout, which runs on
 # that branch's release in packages/taffy, share one Taffy. Move `rev` with packages/taffy's pin.
 [patch."https://github.com/DioxusLabs/taffy"]
-taffy = { git = "https://github.com/open-pencil/taffy", rev = "eeb0e4e7e94a825ed5f4e88d4238c3d31ede21c7" }
+taffy = { git = "https://github.com/open-pencil/taffy", rev = "e20c1cf14fe0df3172f295784e623702084be030" }

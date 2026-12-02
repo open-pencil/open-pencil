@@ -6,18 +6,20 @@ import type {
   InputRequiredResult,
   McpServer,
   ToolCallback,
-  ToolAnnotations,
   ServerContext
 } from '@modelcontextprotocol/server'
 import * as v from 'valibot'
 
 import { CODEGEN_PROMPT, toolInputFor } from '@open-pencil/core/tools'
+import { DOCUMENT_KINDS, type DocumentKind } from '@open-pencil/scene-graph'
 
+import { askPath, type PathConsent } from '#mcp/consent'
 import type { RPCJSONObject } from '#mcp/json'
 import { MAX_RESULT_BYTES, fail, ok, resultTooLargeMessage } from '#mcp/result'
+import { createDocumentKindTools } from '#mcp/tool/document-kinds'
 import { readFileInput, withFileInput } from '#mcp/tool/input'
 import { createToolDescriptors, getMCPToolDefinitions } from '#mcp/tool/manifest'
-import type { ToolDescriptor, ToolEffect, ToolPolicy } from '#mcp/tool/metadata'
+import { toolAnnotations, type ToolDescriptor, type ToolPolicy } from '#mcp/tool/metadata'
 import {
   resolveSafePath,
   withFileOutputHint,
@@ -26,52 +28,22 @@ import {
   writesFileOutput
 } from '#mcp/tool/output'
 import { isToolEnabled } from '#mcp/tool/policy'
+import {
+  automationTargetSchema,
+  sendCommand,
+  splitAutomationTarget,
+  withTarget,
+  type RPCSender
+} from '#mcp/tool/rpc'
 import { toolInputSchema } from '#mcp/tool/schema'
 import { SELECTION_SCOPE_FILE_OUTPUT_ERROR } from '#mcp/tool/scope'
 
-export type RPCSender = (body: Record<string, unknown>) => Promise<unknown>
 export type MCPToolSettled = (context: ServerContext) => Promise<void>
-
-/**
- * The document and page a call targets when not the active ones. Every document tool takes them,
- * so they carry no description: their names say it, and list_documents gives the IDs.
- */
-const automationTargetSchema = {
-  document_id: v.optional(v.string()),
-  page_id: v.optional(v.string())
-}
-
-function splitAutomationTarget(args: Record<string, unknown>): {
-  target: { document_id?: string; page_id?: string }
-  args: Record<string, unknown>
-} {
-  const { document_id, page_id, ...rest } = args
-  const target: { document_id?: string; page_id?: string } = {}
-  if (typeof document_id === 'string') target.document_id = document_id
-  if (typeof page_id === 'string') target.page_id = page_id
-  return { target, args: rest }
-}
-
-type RPCResponse = { ok?: boolean; result?: unknown; target?: unknown; error?: string }
 
 /** The app's recent files; the server keeps only those `open_document` could reach. */
 const recentFilesResultSchema = v.object({
   files: v.array(v.object({ path: v.string(), name: v.string(), updated_at: v.string() }))
 })
-
-async function sendCommand(
-  sendRPC: RPCSender,
-  command: string,
-  args: Record<string, unknown>
-): Promise<RPCResponse> {
-  const res = (await sendRPC({ command, args })) as RPCResponse
-  if (res.ok === false) throw new Error(res.error)
-  return res
-}
-
-function withTarget<T extends object>(body: T, res: RPCResponse): T & { target?: unknown } {
-  return res.target ? { ...body, target: res.target } : body
-}
 
 /** Who sends a session's tool calls: any MCP client, or an ACP or Pi harness chat in the app. */
 export const MCP_AGENT_KINDS = ['mcp', 'acp', 'harness'] as const
@@ -98,13 +70,8 @@ export interface RegisterToolsOptions {
   agentSession?: MCPAgentSession
   /** Transport lifecycle cleanup after tool execution, including cancellation. */
   onToolSettled?: MCPToolSettled
-}
-
-function toolAnnotations(effect: ToolEffect): ToolAnnotations {
-  return {
-    readOnlyHint: effect === 'read',
-    destructiveHint: effect === 'write'
-  }
+  /** Asked before a tool reads or writes a file its caller named. */
+  pathConsent?: PathConsent
 }
 
 function descriptorByName(descriptors: readonly ToolDescriptor[]): Map<string, ToolDescriptor> {
@@ -135,6 +102,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     return { ...session, chat: agentSession.chat, call: agentCallId(meta) }
   }
   const resolvedRoot = options.mcpRoot ? resolve(options.mcpRoot) : null
+  const consent = askPath(options.pathConsent, () => mcpServer.server.getClientVersion()?.name)
   const descriptors = descriptorByName(createToolDescriptors(resolvedRoot !== null))
   const callable = new Map<string, CallableTool>()
   const register = <InputArgs extends v.GenericSchema>(
@@ -144,12 +112,12 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
   ) => {
     const descriptor = descriptors.get(name)
     if (!descriptor) throw new Error(`Missing MCP tool descriptor for "${name}"`)
-    if (!isToolEnabled(descriptor, policy)) return
+    if (!isToolEnabled(descriptor, policy)) return undefined
     callable.set(name, {
       input: toolOptions.inputSchema,
       run: async (args, context) => handler(args, context)
     })
-    mcpServer.registerTool(
+    return mcpServer.registerTool(
       name,
       {
         description: toolOptions.description ?? descriptor.description,
@@ -168,10 +136,11 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
   }
 
   const canWriteFiles = resolvedRoot !== null
+  const kindTools = createDocumentKindTools(sendRPC)
   for (const def of getMCPToolDefinitions()) {
     const input = toolInputFor(def, 'mcp')
     const entries = resolvedRoot ? withFileInput(def.name, input.entries) : input.entries
-    register(
+    const registered = register(
       def.name,
       {
         description: def.description,
@@ -188,7 +157,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
             return fail(new Error(SELECTION_SCOPE_FILE_OUTPUT_ERROR))
           }
           const appArgs = resolvedRoot
-            ? await readFileInput(def.name, toolArgs, resolvedRoot)
+            ? await readFileInput(def.name, toolArgs, resolvedRoot, consent(def.name, 'read'))
             : withoutOutputPath(def.name, toolArgs)
           const result = await sendRPC({
             command: 'tool',
@@ -205,7 +174,13 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           if (res.ok === false) return fail(new Error(res.error))
           const r = res.result as RPCJSONObject | undefined
           if (r && filePath && resolvedRoot) {
-            const written = await writeToolOutput(def.name, r, filePath, resolvedRoot)
+            const written = await writeToolOutput(
+              def.name,
+              r,
+              filePath,
+              resolvedRoot,
+              consent(def.name, 'write')
+            )
             if (written) return written
           }
           // Only an image goes back as one; a PDF stays base64 in the JSON result, as described.
@@ -244,13 +219,15 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
         }
       }
     )
+    if (registered && def.documentKinds) kindTools.add(registered, def.documentKinds)
   }
 
   register(
     'list_documents',
     {
       description:
-        'List open OpenPencil documents/tabs with their IDs, file paths, current pages, and pages.',
+        'List open documents with their IDs, kinds (design, board, slides), paths, and pages; ' +
+        'tools for a kind, such as the slide tools for decks, are listed while one is open.',
       inputSchema: v.strictObject({})
     },
     async () => {
@@ -258,6 +235,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
         const result = await sendRPC({ command: 'list_documents', args: {} })
         const res = result as { ok?: boolean; result?: unknown; error?: string }
         if (res.ok === false) return fail(new Error(res.error))
+        kindTools.follow(res.result)
         return ok(res.result ?? {})
       } catch (e) {
         return fail(e)
@@ -269,8 +247,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     'save_document',
     {
       description: resolvedRoot
-        ? 'Save the current document to a .fig file, or a .jam file for a board. If path is provided, it must be inside the configured MCP root.'
-        : 'Save the current document to a .fig file, or a .jam file for a board. Saves to the file the document is open from, and fails when it has none.',
+        ? 'Save the current document to a .fig file, a .jam file for a board, or a .deck file for slides. If path is provided, it must be inside the configured MCP root.'
+        : 'Save the current document to a .fig file, a .jam file for a board, or a .deck file for slides. Saves to the file the document is open from, and fails when it has none.',
       inputSchema: resolvedRoot
         ? v.strictObject({
             path: v.optional(
@@ -278,7 +256,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
                 v.string(),
                 v.minLength(1),
                 v.description(
-                  'Path for the .fig file, or .jam for a board, absolute or relative to the MCP root'
+                  'Path for the .fig file, .jam for a board, or .deck for slides, absolute or relative to the MCP root'
                 )
               )
             ),
@@ -292,6 +270,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           args.path !== undefined && resolvedRoot
             ? await resolveSafePath(args.path, resolvedRoot)
             : undefined
+        if (safePath) await consent('save_document', 'write')(safePath.realPath)
         const { target } = splitAutomationTarget(args)
         const result = await sendRPC({
           command: 'save_document',
@@ -313,7 +292,6 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     register(
       'open_document',
       {
-        description: 'Open a .fig or .pen file from inside the configured MCP root.',
         inputSchema: v.strictObject({
           path: v.pipe(
             v.string(),
@@ -326,6 +304,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
       async (args: { path: string; document_id?: string; page_id?: string }, context) => {
         try {
           const safe = await resolveSafePath(args.path, resolvedRoot)
+          // The app reads the file, and saves to it later, so opening asks to write it too.
+          await consent('open_document', 'write')(safe.realPath)
           const { target } = splitAutomationTarget(args)
           const result = await sendRPC({
             command: 'open_document',
@@ -333,6 +313,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           })
           const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
           if (res.ok === false) return fail(new Error(res.error))
+          void kindTools.refresh()
           const response: { opened: true; target?: unknown } = { opened: true }
           if (res.target) response.target = res.target
           return ok(response)
@@ -363,30 +344,48 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     register(
       'create_document',
       {
-        description:
-          'Create a new empty document with an optional save path inside the configured MCP root.',
         inputSchema: v.strictObject({
           path: v.optional(
             v.pipe(
               v.string(),
               v.minLength(1),
-              v.description('Path for the new file, absolute or relative to the MCP root')
+              v.description(
+                'Path for the new .fig file, .jam for a board, or .deck for slides, absolute or relative to the MCP root'
+              )
+            )
+          ),
+          kind: v.optional(
+            v.pipe(
+              v.picklist(DOCUMENT_KINDS),
+              v.description(
+                'A design, a board, or a slide deck; by default the kind path saves as, or else a design'
+              )
             )
           ),
           ...automationTargetSchema
         })
       },
-      async (args: { path?: string; document_id?: string; page_id?: string }, context) => {
+      async (
+        args: { path?: string; kind?: DocumentKind; document_id?: string; page_id?: string },
+        context
+      ) => {
         try {
           const safePath =
             args.path !== undefined ? await resolveSafePath(args.path, resolvedRoot) : undefined
+          if (safePath) await consent('create_document', 'write')(safePath.realPath)
           const { target } = splitAutomationTarget(args)
           const result = await sendRPC({
             command: 'create_document',
-            args: { ...target, path: safePath?.realPath, agent: agent(context.mcpReq._meta) }
+            args: {
+              ...target,
+              path: safePath?.realPath,
+              kind: args.kind,
+              agent: agent(context.mcpReq._meta)
+            }
           })
           const res = result as { ok?: boolean; result?: unknown; target?: unknown; error?: string }
           if (res.ok === false) return fail(new Error(res.error))
+          void kindTools.refresh()
           const response: { created: true; target?: unknown } = { created: true }
           if (res.target) response.target = res.target
           return ok(response)
@@ -441,6 +440,7 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
           args.path !== undefined && resolvedRoot
             ? await resolveSafePath(args.path, resolvedRoot)
             : undefined
+        if (safePath) await consent('close_document', 'write')(safePath.realPath)
         const { target } = splitAutomationTarget(args)
         // An app chat's agent closes the chat's document unless it names another.
         const rpcArgs: Record<string, unknown> = { ...target, agent: agent(context.mcpReq._meta) }
@@ -539,6 +539,8 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
   )
 
   if (agentSession?.defersTools) registerCallTool(mcpServer, callable, options.onToolSettled)
+  // A session starts with the tools for the kinds of document the app has open.
+  void kindTools.refresh()
 }
 
 /** A registered tool as `call_mcp_tool` runs it: its input, and its handler. */

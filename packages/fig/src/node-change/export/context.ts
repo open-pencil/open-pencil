@@ -20,7 +20,11 @@ import type {
 import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
 import type { Color, GUID, Matrix } from '@open-pencil/scene-graph/primitives'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
-import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
+import {
+  EFFECT_BINDING_PROPERTIES,
+  effectBindingField,
+  type TextStyleLookup
+} from '@open-pencil/scene-graph/variables'
 
 import { modeledEffectIndexes } from '../paint'
 import { variableAlias } from '../variable/bindings'
@@ -125,10 +129,16 @@ export interface SceneNodeToKiwiContext {
    * so the caller re-parents the `isSlotContent` roots there after serializing its nodes.
    */
   slotContentRecords?: KiwiNodeChange[]
+  /**
+   * Receives layers' keyframe tracks and their keyframes. Figma stores them on the internal
+   * canvas, so the caller places the `KEYFRAME_TRACK` records there (`placeKeyframeTracks`).
+   */
+  keyframeRecords?: KiwiNodeChange[]
   /** Plugin data a node is written with instead of its own, by node ID. */
   pluginDataOverrides?: ReadonlyMap<string, PluginDataEntry[]>
   /** Nodes with their bindings resolved, kept for the length of one export. */
   resolvedNodes?: WeakMap<SceneNode, SceneNode>
+  textStyles?: TextStyleLookup
   fractionalPosition: (index: number) => string
   mapToFigmaType: (type: SceneNode['type']) => string
   fillToKiwiPaint: (fill: SceneNode['fills'][number]) => Paint
@@ -269,7 +279,15 @@ export function applyColorVariableBinding(
   paint: Paint,
   field: string
 ): Paint {
-  const variableId = node.boundVariables[field]
+  return withColorVariable(context, paint, node.boundVariables[field])
+}
+
+/** A paint carrying `variableId` as its colour's variable, or none when it has none. */
+export function withColorVariable(
+  context: Pick<SceneNodeToKiwiContext, 'graph' | 'varIdToGuid'>,
+  paint: Paint,
+  variableId: string | undefined
+): Paint {
   // An imported paint carries the binding it arrived with. Unbinding the field has to clear
   // it, or the export hands Figma back a variable the document no longer references.
   if (!variableId) {

@@ -2,7 +2,7 @@
 import { compact } from 'es-toolkit/array'
 import { computed, ref } from 'vue'
 
-import { useAutomationMessages, useI18n } from '@open-pencil/vue/i18n'
+import { useMessages } from '@open-pencil/vue/i18n'
 
 import { mcpServerSetupView, type MCPServerSetupState } from '@/app/ai/agents/setup/view'
 import {
@@ -50,8 +50,9 @@ const {
 const emit = defineEmits<{ install: []; restart: []; check: [] }>()
 const restartFixes = computed(() => restartFixesMCPFailure(failure))
 
-const automation = useAutomationMessages()
-const { ai, common } = useI18n()
+const automation = useMessages('automation')
+const ai = useMessages('ai')
+const common = useMessages('common')
 const setupProblemMessage = useSetupProblemMessage()
 const detailsOpen = ref(false)
 
@@ -94,6 +95,10 @@ const copy$ = computed(() => {
       description: messages.mcpFailurePermissionHint
     },
     exited: { heading: messages.mcpFailureExited, description: messages.mcpFailureExitedHint },
+    'port-in-use': {
+      heading: messages.mcpFailurePortInUse({ port: failure.detail ?? '' }),
+      description: messages.mcpFailurePortInUseHint
+    },
     timeout: { heading: messages.mcpFailureTimeout, description: messages.mcpFailureTimeoutHint },
     rejected: {
       heading: messages.mcpFailureRejected,
@@ -120,6 +125,7 @@ const copy$ = computed(() => {
  */
 const EXPLAINED_REASONS: ReadonlySet<MCPFailureCode> = new Set([
   'outdated',
+  'port-in-use',
   'rejected',
   'unreachable'
 ])

@@ -7,7 +7,8 @@ import type { FigmaFontName, FigmaFontNameInput } from '#core/figma-api/fonts/na
 import type { FigmaVariationSettings } from '#core/figma-api/fonts/variations'
 import { graphOf } from '#core/figma-api/graph'
 import { OpenPencilAPI } from '#core/openpencil-api'
-import { textMarkdownChanges } from '#core/openpencil-api/nodes'
+import { textMarkdownChanges, writeTextMarkdown } from '#core/openpencil-api/nodes'
+import { readMarkdown, type MarkdownReader } from '#core/text/markdown'
 import { collectNodeFontFaces } from '#core/text/requirements/collect'
 import {
   layoutFontSize,
@@ -24,6 +25,15 @@ export function textFonts(figma: FigmaAPI, id: string): FigmaFontNameInput[] {
   return node ? collectNodeFontFaces(node) : []
 }
 
+/** The Markdown `set_text` read for its next call in each document, before the call ran. */
+const markdownRead = new WeakMap<FigmaAPI, MarkdownReader>()
+
+function readFor(figma: FigmaAPI): MarkdownReader {
+  const read = markdownRead.get(figma)
+  if (!read) throw new Error('set_text reads its Markdown before it runs; run it as a tool')
+  return read
+}
+
 export const setText = defineTool({
   name: 'set_text',
 
@@ -35,16 +45,20 @@ export const setText = defineTool({
     text: v.pipe(v.string(), v.description('Text content')),
     markdown: v.optional(v.pipe(v.boolean(), v.description('Read the text as Markdown')))
   }),
+  // Comark reads the Markdown before the call runs, so the edit itself stays synchronous.
+  prepare: async (figma, { text, markdown }) => {
+    if (markdown) markdownRead.set(figma, await readMarkdown([text]))
+  },
   fonts: (figma, { id, text, markdown }) => {
     const node = graphOf(figma).getNode(id)
     if (!markdown || node?.type !== 'TEXT') return textFonts(figma, id)
-    return collectNodeFontFaces({ ...node, ...textMarkdownChanges(node, text) })
+    return collectNodeFontFaces({ ...node, ...textMarkdownChanges(node, text, readFor(figma)) })
   },
   execute: (figma, { id, text, markdown }) => {
     const node = figma.getNodeById(id)
     if (!node) return { error: `Node "${id}" not found` }
     try {
-      if (markdown) new OpenPencilAPI(figma).setTextMarkdown(node, text)
+      if (markdown) writeTextMarkdown(graphOf(figma), node.id, text, readFor(figma))
       else node.characters = text
     } catch (error) {
       return toolFailure(error)
@@ -188,7 +202,9 @@ export const setFontRange = defineTool({
         node.setRangeFontName(start, end, rangeFont(node, args))
       }
       if (args.color) {
-        node.setRangeFills(start, end, [{ type: 'SOLID', color: parseColor(args.color) }])
+        node.setRangeFills(start, end, [
+          { type: 'SOLID', color: parseColor(args.color, graphOf(figma).documentColorSpace) }
+        ])
       }
     } catch (error) {
       return toolFailure(error)

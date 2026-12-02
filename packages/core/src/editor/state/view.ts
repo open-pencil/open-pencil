@@ -19,6 +19,7 @@ export function createDefaultEditorViewState(pageId: string): EditorViewState {
     measurementMode: 'off',
     editingTextId: null,
     renamingLabelId: null,
+    specInsertMenu: null,
     penState: null,
     penCursorX: null,
     penCursorY: null,
@@ -37,6 +38,7 @@ export function createDefaultEditorViewState(pageId: string): EditorViewState {
     nodeEditState: null,
     cursorCanvasX: null,
     cursorCanvasY: null,
+    focusedSlideId: null,
     canvasView: { id: 'edit' }
   }
 }
@@ -56,6 +58,7 @@ export function copyEditorViewState(source: EditorViewState): EditorViewState {
     autoLayoutHover: structuredClone(source.autoLayoutHover),
     shapeHandleHover: structuredClone(source.shapeHandleHover),
     connectorTarget: structuredClone(source.connectorTarget),
+    specInsertMenu: structuredClone(source.specInsertMenu),
     pageColor: { ...source.pageColor },
     scaleAnchor: { ...source.scaleAnchor },
     navigation: { ...source.navigation },

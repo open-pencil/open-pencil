@@ -13,6 +13,7 @@ import type {
   InstanceOccurrence,
   InterpretInstanceOptions
 } from '../instance-overrides/occurrence/types'
+import { slotContentLayers } from '../instance-overrides/slot-records'
 import {
   reconcileOccurrenceStructure,
   linkInstanceSourceChildren,
@@ -22,11 +23,20 @@ import {
 } from '../instance-overrides/source-children'
 import { nodeChangeToProps } from '../node-change'
 import { generatedFrameCodec } from '../node-change/generated/codecs'
+import {
+  keyframeTracksOf,
+  MOTION_RECORD_TYPES,
+  motionPresetsOf,
+  type KeyframeTrackLookup,
+  type MotionPresetLookup
+} from '../node-change/motion'
 import { readNodeChangePluginData } from '../node-change/plugin-data'
+import { linkSlideAnimations } from '../node-change/slides'
 import { applyDocumentEffectBindings } from './bindings/effects'
 import { applyDocumentLayoutBindings } from './bindings/layout'
 import { applyDocumentPaintBindings } from './bindings/paint'
 import type { BindingReferenceDiagnostic } from './bindings/references'
+import { applyDocumentTextStyleBindings } from './bindings/style'
 import { applyDocumentValueBindings } from './bindings/values'
 import { foldVariantPropertyCopies, type PropertyCopies } from './component/links'
 import { linkComponentPropertyValues, resolveVariantPropertyValues } from './component/values'
@@ -47,6 +57,11 @@ export interface DocumentAssemblyOptions extends InterpretInstanceOptions {
   onUnsupportedResource?: (resource: NodeChange) => void
   /** Explicitly preserve expression-valued variables without evaluating them. */
   onUnsupportedVariableExpression?: (diagnostic: UnsupportedVariableExpressionDiagnostic) => void
+  /**
+   * A variable of a type OpenPencil does not model, such as PAINT: left out, and kept in the file
+   * by a save that has the archive. Without it, such a variable refuses the file.
+   */
+  onUnsupportedVariableType?: (resource: NodeChange) => void
   onUnresolvedBinding?: (diagnostic: BindingReferenceDiagnostic) => void
 }
 
@@ -92,6 +107,10 @@ export interface AssemblyState {
   definitionTypes?: Map<string, string>
   /** A variant's copies of its set's properties, read from its record by GUID. */
   propertyCopies: (sourceId: string) => PropertyCopies
+  /** A keyframe track's records by the track's GUID, which animated layers name. */
+  keyframeTrack: KeyframeTrackLookup
+  /** A motion preset instance's records by its GUID, which layers applying it name. */
+  motionPreset: MotionPresetLookup
 }
 
 /** Definition types already in the graph; only needed once, or after a resume. */
@@ -167,7 +186,9 @@ function createAssemblyState(
     components: new Map(),
     componentIds: new Map(),
     savedSizeNodes: new Set(),
-    propertyCopies: (sourceId) => reader.propertyCopies(sourceId)
+    propertyCopies: (sourceId) => reader.propertyCopies(sourceId),
+    keyframeTrack: (trackId) => reader.keyframeTrack(trackId),
+    motionPreset: (instanceId) => reader.motionPreset(instanceId)
   }
   applyDocumentMetadata(graph, document)
   for (const [hash, bytes] of options.images ?? []) graph.images.set(hash, bytes.slice())
@@ -176,12 +197,11 @@ function createAssemblyState(
   }
   graph.applyImportedStateDuring(
     () =>
-      materializeVariableResources(
-        graph,
-        reader.resources,
-        options.onUnsupportedResource,
-        options.onUnsupportedVariableExpression
-      ),
+      materializeVariableResources(graph, reader.resources, {
+        onUnsupported: options.onUnsupportedResource,
+        onUnsupportedExpression: options.onUnsupportedVariableExpression,
+        onUnsupportedType: options.onUnsupportedVariableType
+      }),
     () => mintImportedId(state)
   )
   for (const page of graph.getPages()) graph.deleteNode(page.id)
@@ -286,14 +306,31 @@ function materializeReaderInto(
     graph.isEntityIdTaken(sourceId) ? undefined : sourceId
   /** Generated frames whose records name other layers, linked once the pass has made them. */
   const linked: Array<{ node: SceneNode; record: NodeChange }> = []
+  /** Slides, whose records name the layers they animate. */
+  const slides: NodeChange[] = []
+  /**
+   * The keyframe tracks and presets a layer's record names, read from the records apart from it
+   * that hold them.
+   */
+  const motion = (record: NodeChange): Partial<SceneNode> => {
+    const keyframeTracks = keyframeTracksOf(record, state.keyframeTrack)
+    const motionPresets = motionPresetsOf(record, state.motionPreset)
+    return {
+      ...(Object.keys(keyframeTracks).length > 0 && { keyframeTracks }),
+      ...(motionPresets.length > 0 && { motionPresets })
+    }
+  }
   const createShells = (occurrence: InstanceOccurrence, parentId: string): void => {
     if (occurrence.mainComponentId !== null) return
+    // Keyframes and presets are read into the layers they animate, never as layers.
+    if (MOTION_RECORD_TYPES.has(occurrence.properties.type ?? '')) return
     const existingId = sources.get(occurrence.sourceId)
     if (existingId) {
       for (const child of occurrence.children) createShells(child, existingId)
       return
     }
     const { nodeType, ...props } = nodeChangeToProps(occurrence.properties, blobs)
+    Object.assign(props, motion(occurrence.properties))
     if (nodeType === 'DOCUMENT' || nodeType === 'VARIABLE')
       throw new Error(`Unsupported scene type ${nodeType}`)
     const id = recordId(occurrence)
@@ -305,6 +342,7 @@ function materializeReaderInto(
     const codec = generatedFrameCodec(node.type)
     codec?.read(graph, node, occurrence.properties, blobs)
     if (codec?.link) linked.push({ node, record: occurrence.properties })
+    if (node.type === 'SLIDE') slides.push(occurrence.properties)
     for (const child of occurrence.children) createShells(child, node.id)
   }
   for (const page of pages) createShells(page, graph.rootId)
@@ -314,6 +352,21 @@ function materializeReaderInto(
    * component would copy its sizes over the sizes Figma derived for instances placed earlier.
    */
   const resync = new Set<string>()
+  /**
+   * Slot content keeps the records it came from: the first layer built for one keeps it, and
+   * copies get their own. An instance keeps the slot assignments none of its layers shows.
+   */
+  const keepSlotContentRecords = (
+    occurrence: InstanceOccurrence,
+    nodes: ReadonlyMap<InstanceOccurrence, SceneNode>
+  ): void => {
+    const { records, hidden } = slotContentLayers(occurrence, nodes)
+    for (const [record, layer] of records) if (!sources.has(record)) sources.set(record, layer)
+    for (const [layer, assignments] of hidden) {
+      const node = graph.getNode(layer)
+      if (node) node.source.fig.hiddenSlotAssignments = structuredClone(assignments)
+    }
+  }
   const buildComponent = (item: ComponentConstruction): void => {
     if (edited) reconcileOccurrenceStructure(item.occurrence, graph, components)
     const parentId = sources.get(item.parentSourceId)
@@ -334,6 +387,7 @@ function materializeReaderInto(
     collectExisting(item.occurrence)
     const built = materializeInstance(graph, parentId, item.occurrence, componentIds, {
       blobs,
+      motion,
       sourceChildren: mapInstanceSourceChildren(item.occurrence, components),
       existingNodes,
       recordId
@@ -351,6 +405,7 @@ function materializeReaderInto(
       }
     }
     const materialized = { root: built.root, nodes }
+    keepSlotContentRecords(item.occurrence, built.nodes)
     linkInstanceSourceChildren(item.occurrence, materialized, components)
     components.set(item.sourceId, { occurrence: item.occurrence, materialized })
     componentIds.set(item.sourceId, materialized.root.id)
@@ -366,15 +421,18 @@ function materializeReaderInto(
     if (!parentId) throw new Error(`Missing source container ${occurrence.sourceId}`)
     const ordered: string[] = []
     for (const child of occurrence.children) {
+      if (MOTION_RECORD_TYPES.has(child.properties.type ?? '')) continue
       if (edited) reconcileOccurrenceStructure(child, graph, components)
       if (child.mainComponentId !== null && !sources.has(child.sourceId)) {
         onProgress?.()
         const materialized = materializeInstance(graph, parentId, child, componentIds, {
           blobs,
+          motion,
           sourceChildren: mapInstanceSourceChildren(child, components),
           recordId
         })
         rememberDerivedSizes(materialized.nodes)
+        keepSlotContentRecords(child, materialized.nodes)
         linkInstanceSourceChildren(child, materialized, components)
         if (edited) {
           reconcileLiveComponentEdits(graph, materialized)
@@ -408,6 +466,7 @@ function materializeReaderInto(
   for (const { node, record } of linked) {
     generatedFrameCodec(node.type)?.link?.(graph, node, record, layerOf)
   }
+  for (const record of slides) linkSlideAnimations(graph, record, layerOf)
   // Layers and ranges name their styles by the styles' own IDs, which the records' GUIDs are,
   // so only links to other layers are renamed to the layers this page added.
   for (const node of graph.getAllNodes()) {
@@ -425,6 +484,7 @@ function materializeReaderInto(
   graph.preserveSourceMetadataDuring(() => {
     resolveVariantPropertyValues(graph, materialized)
     applyDocumentLayoutBindings(graph, savedSizeNodes, materialized, layoutScales)
+    applyDocumentTextStyleBindings(graph, materialized)
     applyDocumentPaintBindings(graph, materialized)
     applyDocumentEffectBindings(graph, materialized)
     applyDocumentValueBindings(graph, materialized)

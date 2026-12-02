@@ -1,11 +1,11 @@
-import { sha1 } from '@noble/hashes/legacy.js'
-import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
-
-import { randomHex } from '@open-pencil/std/random'
-
-import { TRANSPARENT } from '../constants'
-import { imagePaintHashes } from '../images'
-import { readAllPluginData, withAllPluginData } from '../plugin-data/field'
+import {
+  createStillPaint,
+  isStillFrameCurrent,
+  readStillPaints,
+  stillContentKey,
+  stillPaintOf,
+  withStillPaints
+} from '../paints/stills'
 import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import type { Fill, SceneNode } from '../types'
 import type { ShaderPaint, ShaderPreset } from './schema'
@@ -15,7 +15,7 @@ type ShaderNode = Pick<SceneNode, 'fills' | 'strokes' | 'pluginData'>
 
 /** Every shader a node's fills and strokes draw, whether or not a paint still shows it. */
 export function readShaderPaints(node: Pick<SceneNode, 'pluginData'>): ShaderPaint[] {
-  return readAllPluginData(node.pluginData, OPEN_PENCIL_PLUGIN_DATA.shader)
+  return readStillPaints(node, OPEN_PENCIL_PLUGIN_DATA.shader)
 }
 
 /**
@@ -27,8 +27,7 @@ export function shaderOfPaint(
   node: Pick<SceneNode, 'pluginData'>,
   paint: Fill
 ): ShaderPaint | null {
-  if (paint.type !== 'IMAGE' || !paint.imageHash) return null
-  return readShaderPaints(node).find((shader) => shader.image === paint.imageHash) ?? null
+  return stillPaintOf(node, paint, OPEN_PENCIL_PLUGIN_DATA.shader)
 }
 
 /** Whether any paint of `node` draws a shader. */
@@ -45,56 +44,27 @@ export function withShaderPaints(
   paints: readonly Fill[],
   shaders: readonly ShaderPaint[] = []
 ): SceneNode['pluginData'] {
-  const shown = new Set(imagePaintHashes(paints))
-  const byImage = new Map(readShaderPaints(node).map((shader) => [shader.image, shader]))
-  for (const shader of shaders) byImage.set(shader.image, shader)
-  return withAllPluginData(
-    node.pluginData,
-    OPEN_PENCIL_PLUGIN_DATA.shader,
-    [...byImage.values()].filter((shader) => shown.has(shader.image))
-  )
+  return withStillPaints(node, paints, OPEN_PENCIL_PLUGIN_DATA.shader, shaders)
 }
 
-/**
- * A new paint that draws `preset`, and the shader entry it shows. Its image names a frame not yet
- * rendered, unique to this paint, so no other paint's entry claims it until the frame is drawn.
- */
+/** A new paint that draws `preset`, and the shader entry it shows (`createStillPaint`). */
 export function createShaderPaint(preset: ShaderPreset): {
   paint: Fill
   shader: ShaderPaint
 } {
-  const image = randomHex(20)
-  return {
-    paint: {
-      type: 'IMAGE',
-      color: TRANSPARENT,
-      opacity: 1,
-      visible: true,
-      imageHash: image,
-      imageScaleMode: 'FILL'
-    },
-    shader: { image, preset: structuredClone(preset) }
-  }
+  const { paint, image } = createStillPaint()
+  return { paint, shader: { image, preset: structuredClone(preset) } }
 }
 
-/** A short key that tells one preset from another, which a rendered frame records. */
-export function shaderPresetKey(preset: ShaderPreset): string {
-  return bytesToHex(sha1(utf8ToBytes(JSON.stringify(preset))))
-}
-
-/**
- * Whether a shader's frame was rendered for its preset at the size `node` has now, so undoing a
- * preset change after reopening the document does not keep a frame of the newer preset.
- */
+/** Whether a shader's frame was rendered for its preset at the size `node` has now. */
 export function isShaderFrameCurrent(
   shader: ShaderPaint,
   size: { width: number; height: number }
 ): boolean {
   const { frame } = shader
-  return (
-    frame !== undefined &&
-    frame.preset === shaderPresetKey(shader.preset) &&
-    Math.round(frame.width) === Math.round(size.width) &&
-    Math.round(frame.height) === Math.round(size.height)
+  return isStillFrameCurrent(
+    frame && { ...frame, key: frame.preset },
+    stillContentKey(shader.preset),
+    size
   )
 }

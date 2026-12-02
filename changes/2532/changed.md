@@ -1,0 +1,1 @@
+- Markdown in `<Text markdown>`, Mermaid labels, and `set_text` with `markdown: true` is read with Comark, as specs and chat are: a task list shows its boxes, inline HTML such as `<b>` styles its words, and only `~~double~~` tildes strike through, as in GitHub Markdown.

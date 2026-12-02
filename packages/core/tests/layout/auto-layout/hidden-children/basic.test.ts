@@ -123,4 +123,21 @@ describe('hidden children', () => {
     expect(getNodeOrThrow(graph, bottom.id).y).toBe(40)
     expect(getNodeOrThrow(graph, content.id).height).toBe(74)
   })
+
+  test('a boolean with no operands takes no slot and no gap, as in Figma', () => {
+    const graph = new SceneGraph()
+    const frame = autoFrame(graph, pageId(graph), {
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'HUG',
+      itemSpacing: 10
+    })
+    rect(graph, frame.id, 20, 20)
+    graph.createNode('BOOLEAN_OPERATION', frame.id, { width: 0, height: 0 })
+    const last = rect(graph, frame.id, 20, 20)
+
+    computeLayout(graph, frame.id)
+
+    expect(getNodeOrThrow(graph, last.id).x).toBe(30)
+    expect(getNodeOrThrow(graph, frame.id).width).toBe(50)
+  })
 })

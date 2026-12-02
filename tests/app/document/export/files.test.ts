@@ -23,11 +23,14 @@ describe('Tauri file actions', () => {
               extensions: [
                 'fig',
                 'jam',
+                'deck',
                 'pen',
                 'drawio',
                 'dio',
                 'mmd',
                 'mermaid',
+                'md',
+                'markdown',
                 'html',
                 'htm',
                 'xhtml'

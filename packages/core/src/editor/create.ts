@@ -1,4 +1,4 @@
-import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
+import { SceneGraph, type HyperlinkTarget, type SceneNode } from '@open-pencil/scene-graph'
 import { UndoManager } from '@open-pencil/scene-graph/undo'
 
 import { prefetchFigmaSchema } from '#core/clipboard'
@@ -42,9 +42,12 @@ import { createGuideActions } from './guides'
 import { createIconActions } from './icons'
 import { createDesignIssueActions } from './issues'
 import { createLineEndActions } from './line-ends'
+import { createMeshActions } from './mesh/actions'
+import { createMeshFrames } from './mesh/frames'
 import { createMovePolicy } from './move-policy'
 import { createNodeActions } from './nodes/actions'
 import { createPageActions } from './pages'
+import { createPresentActions } from './present'
 import { createReadOnlyActions, guardEdits, guardUndo } from './read-only'
 import { createCanvasRenderers } from './renderers'
 import { createSelectionActions } from './selection'
@@ -54,6 +57,10 @@ import { createShapeActions } from './shapes'
 import { createPenResumeActions } from './shapes/pen/resume'
 import { createShapeWithTextActions } from './shapes/with-text'
 import { createEditorSignals } from './signals'
+import { createSlideActions } from './slides'
+import { createSpecActions, createSpecMarkdownRecorder } from './specs'
+import { createSpecBlockActions } from './specs/blocks'
+import { createSpecFormattingActions } from './specs/format'
 import { createDefaultEditorState } from './state'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
@@ -62,6 +69,7 @@ import { createTextActions } from './text'
 import { createPendingTextLayout } from './text/pending-layout'
 import { createTextSelectionStyle } from './text/selection-style'
 import { createFigJamTextActions } from './text/typeface'
+import { createThumbnailActions } from './thumbnails/document'
 import type { EditorContext, EditorOptions, EditorState, Tool } from './types'
 import { createUndoActions } from './undo'
 import { createVariableActions } from './variables/actions'
@@ -135,7 +143,7 @@ export function createEditor(options?: EditorOptions) {
     requestRender,
     onEditorEvent
   })
-  const { scheduleComponentSync, flushComponentSync, isSyncingComponents } =
+  const { scheduleComponentSync, flushComponentSync, isSyncingComponents, withoutComponentSync } =
     createComponentSyncScheduler(() => _graph, requestRender)
 
   const { subscribeToGraph, unsubscribeFromGraph } = createGraphEventSubscription({
@@ -198,13 +206,18 @@ export function createEditor(options?: EditorOptions) {
   const viewport = createViewportActions(ctx)
   const selection = createSelectionActions(ctx)
   const shaderFrames = createShaderFrames(ctx, options)
+  const meshFrames = createMeshFrames(ctx)
   const pages = createPageActions(ctx, shaderFrames)
   const guides = createGuideActions(ctx)
   const designIssues = createDesignIssueActions(ctx)
   const structure = createStructureActions(ctx)
   const components = createComponentActions(ctx)
   const clipboard = createClipboardActions(ctx)
-  const colorSpace = createColorSpaceActions(ctx)
+  const colorSpace = createColorSpaceActions(ctx, {
+    loadPageNodes: pages.loadPageNodes,
+    withoutComponentSync,
+    refusal: (profile, mode) => readOnly.refusal('setDocumentColorSpace', [profile, mode])
+  })
   const documentSettings = createDocumentSettingsActions(ctx)
   const undoActions = createUndoActions(ctx)
   const text = createTextActions(ctx)
@@ -220,10 +233,20 @@ export function createEditor(options?: EditorOptions) {
   const vectorize = createVectorizeActions(ctx)
   const icons = createIconActions(ctx)
   const stickies = createStickyActions(ctx, nodes)
+  const specs = createSpecActions(ctx)
+  const specBlocks = createSpecBlockActions(ctx, {
+    startTextEditing: text.startTextEditing,
+    commitTextEdit: text.commitTextEdit,
+    textSelectionChanged: signals.textSelectionChanged,
+    runTextEditStep: text.runTextEditStep
+  })
+  createSpecMarkdownRecorder(ctx)
   const shapesWithText = createShapeWithTextActions(ctx, nodes)
   const figJamText = createFigJamTextActions(ctx, nodes, { ...stickies, ...shapesWithText })
   const figJamColors = createFigJamColorActions(ctx, nodes)
   const statuses = createStatusActions(ctx)
+  const thumbnail = createThumbnailActions(ctx)
+  const slides = createSlideActions(ctx, viewport.zoomToFit)
   const figCompression = createFigCompressionActions(ctx)
   createConnectorRouting(ctx)
   const connectorDrawing = createConnectorDrawActions(ctx)
@@ -236,15 +259,24 @@ export function createEditor(options?: EditorOptions) {
   const connectorStyles = createConnectorStyleActions(ctx, nodes)
   const lineEnds = createLineEndActions(ctx, nodes.beginNodePreview)
   const shaders = createShaderActions(ctx, nodes)
+  const meshes = createMeshActions(ctx, nodes)
   const alignment = createAlignmentActions(ctx)
   const canvasViews = createCanvasViewActions(ctx)
-  const clipboardBridge = createClipboardBridge(clipboard, selection)
+  const presenting = createPresentActions(ctx)
+  const clipboardBridge = createClipboardBridge(clipboard, selection, slides, () => ctx.graph)
   const componentBridge = createComponentBridge(components, selection, structure, pages)
   const structureBridge = createStructureBridge(structure, selection)
   const frameNavigation = createFrameNavigationBridge(ctx, selection, viewport)
   const undoBridge = createUndoBridge(undoActions, selection, nodes.flushNudge)
   const lintFixBridge = createLintFixBridge(ctx, nodes, structure, clipboard)
   const textSelectionStyle = createTextSelectionStyle(ctx, text.runTextEditStep)
+  const specFormatting = createSpecFormattingActions(ctx, {
+    getTextSelectionStyle: textSelectionStyle.selectionStyle,
+    updateNodeWithUndo: (id, changes, label = 'Update') =>
+      textSelectionStyle.updateNodeWithUndo(id, changes, (target, next) =>
+        nodes.updateNodeWithUndo(target, next, label)
+      )
+  })
   const vectorEdit = createVectorEditActions(ctx, {
     updateNodeWithUndo: nodes.updateNodeWithUndo,
     select: selection.select,
@@ -282,6 +314,7 @@ export function createEditor(options?: EditorOptions) {
       shapes.pencilCancel()
       state.gradientEdit = null
       state.blurRampEdit = null
+      state.meshEdit = null
     },
     endPathContinuation: () => {
       if (state.penState?.resumingNodeId) shapes.penCommit(false)
@@ -337,7 +370,11 @@ export function createEditor(options?: EditorOptions) {
     stopFontResolutionEvents()
     stopFontLoadEvents()
     stopUnblockEvents()
+    meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
+    // A presentation's frames and timer, and a build preview's frames, would go on asking to draw.
+    presenting.stopPresenting()
+    presenting.stopBuildPreview()
   }
 
   /** Releases what a document opened from a `.fig` holds: the editor's own, or one it replaced. */
@@ -432,17 +469,57 @@ export function createEditor(options?: EditorOptions) {
       ),
     getTextSelectionStyle: textSelectionStyle.selectionStyle,
     layerChanges: textSelectionStyle.layerChanges,
+    // A variable bound while text is edited binds its selected characters, as a style does.
+    bindVariable: (id: string, path: string, variableId: string) => {
+      const update = (target: string, next: Partial<SceneNode>) =>
+        nodes.updateNodeWithUndo(target, next, 'Bind variable')
+      if (!textSelectionStyle.bindSelection(id, path, variableId, update)) {
+        nodes.bindVariable(id, path, variableId)
+      }
+    },
+    unbindVariable: (id: string, path: string) => {
+      const update = (target: string, next: Partial<SceneNode>) =>
+        nodes.updateNodeWithUndo(target, next, 'Unbind variable')
+      if (!textSelectionStyle.bindSelection(id, path, null, update)) {
+        nodes.unbindVariable(id, path)
+      }
+    },
+    /** Each variable a field is bound to as the panel shows it, so differing characters are mixed. */
+    getBoundVariableIds: (id: string, path: string): (string | undefined)[] => {
+      const node = ctx.graph.getNode(id)
+      return node ? textSelectionStyle.boundVariableIds(node, path) : [undefined]
+    },
+    /** The variable a field is bound to, as the panel shows it: a text selection's, if any. */
+    getBoundVariable: (id: string, path: string): string | undefined => {
+      const node = ctx.graph.getNode(id)
+      return node && textSelectionStyle.boundVariable(node, path)
+    },
+    /** Links the selected characters of a text, or all of it, or removes their link with `null`. */
+    setTextLink: (id: string, link: HyperlinkTarget | null) =>
+      textSelectionStyle.linkSelection(id, link, (target, next) =>
+        nodes.updateNodeWithUndo(target, next, link ? 'Add link' : 'Remove link')
+      ),
+    /** The link of a text's selected characters, or of its first character. */
+    getTextLink: (id: string): HyperlinkTarget | null => {
+      const node = ctx.graph.getNode(id)
+      return node ? textSelectionStyle.selectionLink(node) : null
+    },
 
     // Alignment (align, flip, rotate)
     ...alignment,
 
     // Canvas views: editing, or a preview where instances with a behaviour respond to the pointer
     ...canvasViews,
+    ...presenting,
 
     // Bitmap-to-vector replacement
     ...vectorize,
     ...icons,
+    ...slides,
     ...stickies,
+    ...specs,
+    ...specBlocks,
+    ...specFormatting,
     ...shapesWithText,
     ...figJamText,
     ...figJamColors,
@@ -450,13 +527,17 @@ export function createEditor(options?: EditorOptions) {
     getShownStatus: statuses.getShownStatus,
     setStatus: statuses.setStatus,
     setStatusWorkflow: statuses.setStatusWorkflow,
+    getDocumentThumbnail: thumbnail.getDocumentThumbnail,
+    setDocumentThumbnailNode: thumbnail.setDocumentThumbnailNode,
     ...connectorDrawing,
     ...connectorEndpoints,
     ...connectorLines,
     ...lineEnds,
     ...connectorStyles,
     ...shaders,
+    ...meshes,
     ...shaderFrames,
+    settleMeshFrames: meshFrames.settleMeshFrames,
 
     // Variables
     ...variables,

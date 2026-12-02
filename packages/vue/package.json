@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/vue",
-  "version": "0.17.0-beta.6",
+  "version": "0.18.0-beta.1",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -58,6 +58,11 @@
       "types": "./dist/controls/appearance/index.d.ts",
       "import": "./dist/controls/appearance/index.js",
       "default": "./dist/controls/appearance/index.js"
+    },
+    "./controls/motion": {
+      "types": "./dist/controls/motion/index.d.ts",
+      "import": "./dist/controls/motion/index.js",
+      "default": "./dist/controls/motion/index.js"
     },
     "./controls/behaviour": {
       "types": "./dist/controls/behaviour/index.d.ts",
@@ -118,6 +123,11 @@
       "types": "./dist/controls/layout/index.d.ts",
       "import": "./dist/controls/layout/index.js",
       "default": "./dist/controls/layout/index.js"
+    },
+    "./controls/library-assets": {
+      "types": "./dist/controls/library-assets/index.d.ts",
+      "import": "./dist/controls/library-assets/index.js",
+      "default": "./dist/controls/library-assets/index.js"
     },
     "./controls/mask": {
       "types": "./dist/controls/mask/index.d.ts",
@@ -489,7 +499,7 @@
     "es-toolkit": "^1.52.0",
     "fuse.js": "^7.5.0",
     "nanostores": "^1.5.4",
-    "reka-ui": "^2.10.5",
+    "reka-ui": "^2.12.0",
     "shaders": "4.0.4",
     "valibot": "^1.5.0"
   },
