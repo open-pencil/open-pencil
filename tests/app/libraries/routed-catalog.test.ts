@@ -79,6 +79,17 @@ describe('routed library catalog', () => {
     ])
   })
 
+  test('keeps a library published here under Local once Storage has it too', async () => {
+    const local = isolatedLibraryCache()
+    const routed = new RoutedLibraryCatalog(local)
+    await routed.publishRevision({ libraryId: 'shared', name: 'Shared', graph: graph() })
+    routed.useRemote('storage', new StorageLibraryCatalog(new MemoryObjects()))
+    await routed.publishRevision({ libraryId: 'shared', name: 'Shared', graph: graph() })
+    routed.useLocal()
+
+    expect((await routed.listLibraries()).map((library) => library.libraryId)).toEqual(['shared'])
+  })
+
   test('does not replace corrupted remote revisions with cached data', async () => {
     const objects = new MemoryObjects()
     const remote = new StorageLibraryCatalog(objects)

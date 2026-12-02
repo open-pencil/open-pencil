@@ -119,9 +119,14 @@ export class LocalLibraryCatalog implements LibraryCatalog {
       revision: serializeLibraryRevision(revision)
     })
     if (updateLatest) {
-      await transaction
-        .objectStore('latest')
-        .put({ ...librarySummary(manifest), cachedFrom }, manifest.libraryId)
+      const latest = transaction.objectStore('latest')
+      const kept: StoredLibrarySummary | undefined = await latest.get(manifest.libraryId)
+      // A library published here stays this browser's own when another source has it too.
+      const own = kept !== undefined && kept.cachedFrom === undefined
+      await latest.put(
+        own ? librarySummary(manifest) : { ...librarySummary(manifest), cachedFrom },
+        manifest.libraryId
+      )
     }
     await transaction.done
   }
