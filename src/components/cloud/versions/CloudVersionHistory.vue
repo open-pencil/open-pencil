@@ -206,6 +206,9 @@ function setScope(value: unknown) {
         :label="titleOf(version)"
         :description="descriptionOf(version)"
         :author="version.createdBy.name"
+        :library="
+          version.library ? t.versionPublishedAsLibrary({ name: version.library.name }) : null
+        "
         :at="version.createdAt"
         :named="list.isNamed(version)"
         :selected="selectedId === version.id"

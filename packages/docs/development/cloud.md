@@ -120,6 +120,43 @@ keeps on its own, and versions someone named (`document_version`, one per revisi
   freed file's row stays until the object store deletes it, so a failed delete is retried. With
   the `revision_history` entitlement off, a workspace keeps 30 days of versions, as on a free plan.
 
+### Libraries
+
+A workspace's libraries are its documents published as libraries; no table holds them apart. The
+editor builds a library revision's file, as it does for local and S3 libraries, and publishing on
+Cloud names a version of the document and records that file on it (`document_version.library_*`).
+
+- Publishing saves the document, names the version (Save to version history), uploads the file as
+  an upload of kind `library`, and commits it with `POST
+  /api/documents/:id/versions/:versionId/library`. The file counts in the workspace's storage like
+  a revision's. Only the document's editors publish.
+- A library's ID belongs to the first document of the workspace published under it until that
+  document is deleted forever, so restoring it from Trash never finds its ID taken; another is
+  refused with `library_taken`, and publishes of one ID take turns under an advisory lock. A
+  revision names the one it follows, and the server refuses it with `revision_conflict` unless
+  that is still the library's newest, or when the version already holds a revision. Since one
+  document holds an ID, a newer revision of the document's library on the workspace is its own,
+  from a publish whose answer was lost or from before a restored version: the editor adopts it
+  before the next publish. A copy of
+  a library's document holds the original's ID, so the editor publishes it under a new one.
+- `GET /api/workspaces/:id/libraries` lists each library at its newest published version; one
+  whose document is in Trash or taken down is listed `available: false`, since its ID is still
+  the document's, and the editor offers only available ones. `GET /api/workspaces/:id/libraries/:libraryId` downloads
+  its newest revision or the one `revisionId` names, for anyone in the workspace.
+- Pruning a workspace's history to 30 days keeps every version a library was published at, since
+  files that use the library still name them. Deleting the document frees their files with the
+  rest of its own, and storage reconciliation counts them.
+- In the editor, **Workspace** in Manage libraries follows the open document's workspace; a
+  document not on Cloud reads this browser's libraries while the choice stays for the next one.
+- The community gallery's documents publish libraries anyone may use read-only: `GET
+  /api/community/libraries` lists them at their newest revisions, without an account, and `GET
+  /api/community/libraries/:libraryId` downloads one, its newest or the one `revisionId` names.
+  Their files are read through the gallery's objects route, which answers any origin, with the
+  version that holds them. The editor lists the official server's gallery libraries under
+  **Community** in Manage libraries, beside whichever source is chosen
+  (`src/app/libraries/catalog/community.ts`); a chosen source's library keeps an ID both use, and
+  a gallery that can't be reached leaves documents reading the revisions they use from the cache.
+
 ### Comments
 
 A Cloud document's comments live on the server (`comment_thread`, `comment`), not in its file: a
@@ -264,9 +301,15 @@ collected; the relay adds whatever it holds that the copy lacks, deletions inclu
 result when it is smaller. Each ask costs a few passes over the whole room, about a second of CPU
 for a 30 MB room, so a room that only grows, as an import does, is never asked.
 A save logs what changed since the last one in PostgreSQL as a single update, a few bytes for a
-typical edit, rather than rewriting the room. Once the log reaches 500 updates, or both 4 MiB and a
-quarter of the snapshot, or a compaction shrank the room, a fresh snapshot replaces it; a closing
-room writes one only when at least a quarter of its snapshot changed. Rooms are saved as V1
+typical edit, rather than rewriting the room. Once the log reaches 500 updates, or its bytes with
+the save at hand reach both 4 MiB and a quarter of the snapshot, or a compaction shrank the room, a fresh
+snapshot replaces it, so an editor's whole document arriving in one save becomes the snapshot rather
+than a log row every load reads again; a closing room writes one only when at least a quarter of
+its snapshot changed. On Cloudflare, the relay marks each room load in its object's storage
+before reading the room and clears the mark once it handled a message or a save on the loaded
+room. An object reset mid-load, as one out of memory is, keeps the mark, and a room whose last two
+loads left theirs is refused with a final close, so a room the relay cannot open is not read again
+for every reconnect. A read that fails while the relay goes on takes its own mark back. Marks lapse an hour after the room's latest load began, so one a failing store left behind refuses a healthy room for an hour at most. Rooms are saved as V1
 updates, as they always were. Snapshots are files in the object store beside the
 documents' revisions, which a room's row names, so the database holds only the updates since the
 last one. A compaction records its file before writing it and points the room at it last, so a
@@ -490,14 +533,30 @@ token of that account.
 The tool builds each example in its manifest (`src/examples.ts`; the tour is the editor's demo
 document) and saves it as the editor does, through `saveCloudDocument` in
 `@open-pencil/cloud/client`: the document is created the first time, gets a new revision only when
-its file changed, takes the manifest's description when it differs, and, given a version, has its
-current state named after the release once. A run with the same files, descriptions, and version
-changes nothing.
+its file changed, takes the manifest's description, license, and credits when they differ, and,
+given a version, has its current state named after the release once. A run with the same files,
+descriptions, credits, and version changes nothing.
+
+An example the manifest gives a `library` ID is also a library: once its release is named, the tool
+publishes its components on that version as the editor publishes a Cloud library, with keys from
+their names and thumbnails drawn headlessly, following the library's newest revision
+(`src/library.ts`). The shadcn/ui kit (`tools/generate/kits`) is one, published as `shadcn-ui`; its
+components keep keys made from their names, so each keeps its identity from one release's build to
+the next. A version that already holds a library is left as it is, and one named at an earlier
+build than the run's is skipped with a warning, so a library always describes the version it is
+published on.
 
 A document's description says what the file is, and editors set it with `PATCH
 /api/documents/:id`; it is not a change to the file, so the document's last change stays. The
 gallery's pages show it and give it to search engines and link previews, falling back to the newest
 named version's notes, which say what changed in that release.
+
+The same request sets the license a document is shared under, as an SPDX identifier or
+expression, and its credits: the works it is made from, each with its name, author, HTTPS address,
+and license. A request changes only the fields it sends, and an empty list or null clears them.
+The gallery's pages list them under the description, its library listing gives each library its document's license for Manage libraries to show, linking each work and a single SPDX
+identifier's text on spdx.org. An example built from others' work, such as the shadcn/ui kit, takes
+both from its kit definition, whose cover credits the same works. The kit's cover page also holds a 2:1 frame of its own components chosen as the file's thumbnail (`marks.thumbnail`), which the pipeline draws as the gallery's cover and link preview.
 
 `[community] tour` names the gallery document editors open as their tour: discovery advertises it as
 `community.tourDocumentId`, and the editor and the docs landing download it with `fetchCommunityTour`

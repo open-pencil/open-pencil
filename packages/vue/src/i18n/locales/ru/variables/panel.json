@@ -106,7 +106,7 @@
   "exportDesignTokens": "Экспортировать как дизайн-токены",
   "importDesignTokens": "Импортировать дизайн-токены",
   "libraryCollection": "Библиотека",
-  "libraryCollectionHint": "Скопирована из библиотеки. Изменения сохраняются в этом файле и видны в Figma.",
+  "libraryCollectionHint": "Из библиотеки. Измените это в файле библиотеки и опубликуйте её снова.",
   "addedToLibraryCollection": "Добавлена здесь. Figma не показывает переменные, добавленные в коллекцию библиотеки.",
   "importTokensDescription": "Выберите, куда попадёт каждая коллекция и каждый режим. Переменные с тем же именем обновятся; ничего не удаляется.",
   "importNewCollection": "Новая коллекция",
@@ -133,5 +133,7 @@
   "formulaIf": "условие, тогда, иначе",
   "formulaText": "число как текст",
   "formulaTruthy": "значение как истина или ложь",
-  "unsupportedExpression": "OpenPencil пока не умеет вычислять {name}. При сохранении оно остаётся как есть."
+  "unsupportedExpression": "OpenPencil пока не умеет вычислять {name}. При сохранении оно остаётся как есть.",
+  "numberedCollection": "{name} ({number})",
+  "appliedMode": "{collection}: {mode}"
 }

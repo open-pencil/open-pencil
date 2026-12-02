@@ -37,6 +37,8 @@ export function createSaveActions({
   setDownloadName,
   getStorageBinding,
   setStorageBinding,
+  getDocumentKeeper,
+  setDocumentKeeper,
   hasWritableSource,
   setSourceIdentity,
   setSavedVersion,
@@ -51,6 +53,8 @@ export function createSaveActions({
     getFilePath,
     getFileHandle,
     getStorageBinding,
+    getDocumentKeeper,
+    getDownloadName,
     setSavedVersion,
     setLastWriteTime,
     buildCover,
@@ -102,6 +106,7 @@ export function createSaveActions({
       const path = await chooseTauriFigSavePath(state.documentKind)
       if (!path) return false
       setStorageBinding(null)
+      setDocumentKeeper(null)
       setFilePath(path)
       setFileHandle(null)
       state.documentName = documentNameFromFigPath(path)
@@ -122,6 +127,7 @@ export function createSaveActions({
     const handle = await chooseBrowserFigSaveHandle(state.documentKind)
     if (handle) {
       setStorageBinding(null)
+      setDocumentKeeper(null)
       setFileHandle(handle)
       setFilePath(null)
       state.documentName = documentNameFromFigPath(handle.name)
@@ -159,6 +165,7 @@ export function createSaveActions({
   /** A download builds its stream only once the person has chosen the name. */
   async function downloadBuilt(filename: string): Promise<boolean> {
     setStorageBinding(null)
+    setDocumentKeeper(null)
     setDownloadName(filename)
     // Named first, as the other targets are, so the archive's meta.json records the new name.
     state.documentName = documentNameFromFigPath(filename)

@@ -18,7 +18,9 @@ const CONTAINER_TYPES = new Set<NodeType>([
   'INSTANCE',
   'SLIDE',
   'SLIDE_ROW',
-  'SLIDE_GRID'
+  'SLIDE_GRID',
+  // A spec's blocks are hit through it, so a double-click reaches the block it lands on.
+  'SPEC'
 ])
 /** What holds a deck's slides: never selected from the canvas, and no target of a drop. */
 const SLIDE_HOLDER_TYPES = new Set<NodeType>(['SLIDE_ROW', 'SLIDE_GRID'])

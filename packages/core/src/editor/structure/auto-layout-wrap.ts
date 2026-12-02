@@ -1,7 +1,7 @@
 import type { LayoutMode, SceneNode } from '@open-pencil/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@open-pencil/scene-graph/coordinate'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
-import { maxOf } from '@open-pencil/std/arrays'
+import { maxOf, minOf } from '@open-pencil/std/arrays'
 
 import { wrapParentId } from '#core/editor/structure/container-wrap'
 import type { EditorContext } from '#core/editor/types'
@@ -16,6 +16,43 @@ function captureGeometry(ctx: EditorContext, nodes: SceneNode[]): Map<string, Re
   }
   for (const node of nodes) visit(node)
   return geometry
+}
+
+type Axis = { start: 'x' | 'y'; size: 'width' | 'height' }
+const ROW: Axis = { start: 'x', size: 'width' }
+const COLUMN: Axis = { start: 'y', size: 'height' }
+
+const centre = (box: Rect, axis: Axis) => box[axis.start] + box[axis.size] / 2
+
+/**
+ * Layers in Figma's order along the axis: by their centres on it, then on the other axis, so the
+ * order of the selection never matters.
+ */
+function alongAxis<T>(items: T[], axis: Axis, box: (item: T) => Rect): T[] {
+  const cross = axis === ROW ? COLUMN : ROW
+  return items.toSorted(
+    (a, b) =>
+      centre(box(a), axis) - centre(box(b), axis) || centre(box(a), cross) - centre(box(b), cross)
+  )
+}
+
+/** The smallest gap between neighbours along the axis; negative when they overlap on it. */
+function smallestGap(boxes: Rect[], axis: Axis): number {
+  const sorted = alongAxis(boxes, axis, (box) => box)
+  return minOf(
+    sorted
+      .slice(1)
+      .map((box, i) => box[axis.start] - (sorted[i][axis.start] + sorted[i][axis.size]))
+  )
+}
+
+/**
+ * Figma lays the layers out in a row when they are further apart across than down, comparing the
+ * smallest gap between neighbours on each axis, and in a column otherwise.
+ */
+function inferDirection(boxes: Rect[]): LayoutMode {
+  if (boxes.length < 2) return 'VERTICAL'
+  return smallestGap(boxes, ROW) > smallestGap(boxes, COLUMN) ? 'HORIZONTAL' : 'VERTICAL'
 }
 
 /**
@@ -33,8 +70,11 @@ export function wrapInAutoLayout(ctx: EditorContext, selectedNodes: SceneNode[])
   const order = [...parent.childIds]
   const geometry = captureGeometry(ctx, selectedNodes)
   const bounds = getAxisAlignedBoundsInParent(selectedNodes, parentId, ctx.graph)
-  const direction: LayoutMode =
-    selectedNodes.length <= 1 || bounds.height > bounds.width ? 'VERTICAL' : 'HORIZONTAL'
+  const boxes = selectedNodes.map((node) => ({
+    id: node.id,
+    box: getAxisAlignedBoundsInParent([node], parentId, ctx.graph)
+  }))
+  const direction = inferDirection(boxes.map((entry) => entry.box))
   const frameFields: Partial<SceneNode> = {
     name: 'Frame',
     x: bounds.x,
@@ -48,11 +88,9 @@ export function wrapInAutoLayout(ctx: EditorContext, selectedNodes: SceneNode[])
     counterAxisAlign: 'MIN',
     fills: []
   }
-  // In reading order inside the new frame.
-  const sortedIds = selectedNodes
-    .map((n) => ({ id: n.id, pos: ctx.graph.getAbsolutePosition(n.id) }))
-    .sort((a, b) => a.pos.y - b.pos.y || a.pos.x - b.pos.x)
-    .map((n) => n.id)
+  const sortedIds = alongAxis(boxes, direction === 'HORIZONTAL' ? ROW : COLUMN, (e) => e.box).map(
+    (entry) => entry.id
+  )
   // Just above the topmost selected layer, before the selected layers move into the frame.
   const slot = maxOf(selectedNodes.map((n) => order.indexOf(n.id))) + 1
 

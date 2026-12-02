@@ -1,5 +1,8 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 
+import { addOutlineSource, BLACK, patternOf, solid, TILE } from '#core-tests/helpers/patterns'
+import { noop } from 'es-toolkit'
+
 import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { fontManager } from '@open-pencil/core/text'
 import type { SceneNode } from '@open-pencil/scene-graph'
@@ -207,6 +210,201 @@ describe('layer thumbnails', () => {
     scheduler.advance()
 
     expect(drawn.at(-1)).toBeNull()
+  })
+
+  test('draw a layer again after an edit inside the pattern source it repeats', () => {
+    const { scheduler, frame, inner, other } = setUp()
+    const source = addOutlineSource(editor.graph, editor.state.currentPageId)
+    const outline = expectDefined(editor.graph.getChildren(source.id)[0], 'outline')
+    editor.graph.updateNode(inner.id, { fills: [patternOf(source.id)] })
+    const container = heard(frame)
+    const filled = heard(inner)
+    const unrelated = heard(other)
+    scheduler.advance()
+
+    editor.graph.updateNode(outline.id, { x: 1 })
+    scheduler.advance()
+
+    expect([container.drawn.length, filled.drawn.length, unrelated.drawn.length]).toEqual([2, 2, 1])
+  })
+
+  test('wait for edits to a pattern source to pause before drawing the layer again', () => {
+    const { scheduler, inner } = setUp()
+    const source = addOutlineSource(editor.graph, editor.state.currentPageId)
+    const outline = expectDefined(editor.graph.getChildren(source.id)[0], 'outline')
+    editor.graph.updateNode(inner.id, { fills: [patternOf(source.id)] })
+    const { drawn } = heard(inner)
+    scheduler.advance()
+
+    editor.graph.updateNode(outline.id, { x: 1 })
+    scheduler.advance(100)
+    editor.graph.updateNode(outline.id, { x: 2 })
+    scheduler.advance(60)
+    expect(drawn).toHaveLength(1)
+
+    scheduler.advance(100)
+    expect(drawn).toHaveLength(2)
+  })
+
+  test('draw a layer again after an edit inside the pattern source its text decoration repeats', () => {
+    const { scheduler } = setUp()
+    const pageId = editor.state.currentPageId
+    const source = addOutlineSource(editor.graph, pageId)
+    const outline = expectDefined(editor.graph.getChildren(source.id)[0], 'outline')
+    const text = editor.graph.createNode('TEXT', pageId, {
+      y: 200,
+      width: 80,
+      height: 20,
+      text: 'Link',
+      textDecoration: 'UNDERLINE',
+      textDecorationFills: [patternOf(source.id)]
+    })
+    const { drawn } = heard(text)
+    scheduler.advance()
+
+    editor.graph.updateNode(outline.id, { x: 1 })
+    scheduler.advance()
+
+    expect(drawn).toHaveLength(2)
+  })
+
+  test('draw each layer once when drawing is immediate and two layers share a pattern source', () => {
+    editor = createEditor()
+    const pageId = editor.state.currentPageId
+    const host = {
+      get graph() {
+        return editor.graph
+      },
+      renderer: renderer as SkiaRenderer | null,
+      isInteractiveEditing: () => editor.isInteractiveEditing(),
+      onEditorEvent: editor.onEditorEvent
+    }
+    const runNow = (run: () => void) => {
+      run()
+      return noop
+    }
+    thumbnails = new LayerThumbnails(host, {
+      budgetMs: Infinity,
+      settleMs: 0,
+      delay: runNow,
+      frame: runNow
+    })
+    const source = addOutlineSource(editor.graph, pageId)
+    const outline = expectDefined(editor.graph.getChildren(source.id)[0], 'outline')
+    const layers = [0, 100].map((x) =>
+      editor.graph.createNode('RECTANGLE', pageId, {
+        x,
+        width: 20,
+        height: 20,
+        fills: [patternOf(source.id)]
+      })
+    )
+    const draws = layers.map(() => 0)
+    const tooManyDraws = 10
+    layers.forEach((layer, index) => {
+      thumbnails.watch({ nodeId: layer.id, size: 64 }, () => {
+        draws[index] = (draws[index] ?? 0) + 1
+        if ((draws[index] ?? 0) > tooManyDraws) {
+          throw new Error('thumbnail drawn again and again')
+        }
+      })
+    })
+
+    editor.graph.updateNode(outline.id, { x: 1 })
+
+    expect(draws).toEqual([2, 2])
+  })
+
+  test('draw a layer again after an edit inside a source its pattern source repeats', () => {
+    const { scheduler, inner } = setUp()
+    const pageId = editor.state.currentPageId
+    const nested = addOutlineSource(editor.graph, pageId, { x: 500 })
+    const outline = expectDefined(editor.graph.getChildren(nested.id)[0], 'outline')
+    const source = addOutlineSource(editor.graph, pageId, { fills: [patternOf(nested.id)] })
+    editor.graph.updateNode(inner.id, { fills: [patternOf(source.id)] })
+    const { drawn } = heard(inner)
+    scheduler.advance()
+
+    editor.graph.updateNode(outline.id, { x: 1 })
+    scheduler.advance()
+
+    expect(drawn).toHaveLength(2)
+  })
+
+  test('draw a kept thumbnail again after an edit inside its pattern source', () => {
+    const { scheduler, inner } = setUp()
+    const source = addOutlineSource(editor.graph, editor.state.currentPageId)
+    const outline = expectDefined(editor.graph.getChildren(source.id)[0], 'outline')
+    editor.graph.updateNode(inner.id, { fills: [patternOf(source.id)] })
+    const first = heard(inner)
+    scheduler.advance()
+    first.stop()
+
+    const again = heard(inner)
+    editor.graph.updateNode(outline.id, { x: 1 })
+    scheduler.advance()
+
+    expect(again.drawn).toHaveLength(2)
+  })
+
+  test('draw a layer again when the pattern source it repeats comes back', () => {
+    const { scheduler, inner } = setUp()
+    const source = addOutlineSource(editor.graph, editor.state.currentPageId)
+    editor.graph.updateNode(inner.id, { fills: [patternOf(source.id)] })
+    const { drawn } = heard(inner)
+    scheduler.advance()
+
+    editor.select([source.id])
+    editor.deleteSelected()
+    scheduler.advance()
+    editor.undoAction()
+    scheduler.advance()
+
+    expect(drawn).toHaveLength(3)
+    const [withSource, withoutSource, restored] = drawn.map((thumbnail) => thumbnail?.pixels.data)
+    expect(withoutSource).not.toEqual(withSource)
+    expect(restored).toEqual(withSource)
+  })
+
+  test('draw a layer again when the pattern source named by its Figma id comes back', () => {
+    const { scheduler, inner } = setUp()
+    const figmaId = '12:34'
+    const source = addOutlineSource(editor.graph, editor.state.currentPageId)
+    editor.graph.updateNode(source.id, { source: { ...source.source, id: figmaId } })
+    editor.graph.updateNode(inner.id, { fills: [patternOf(figmaId)] })
+    const { drawn } = heard(inner)
+    scheduler.advance()
+
+    editor.select([source.id])
+    editor.deleteSelected()
+    scheduler.advance()
+    editor.undoAction()
+    scheduler.advance()
+
+    expect(drawn).toHaveLength(3)
+    const [withSource, withoutSource, restored] = drawn.map((thumbnail) => thumbnail?.pixels.data)
+    expect(withoutSource).not.toEqual(withSource)
+    expect(restored).toEqual(withSource)
+  })
+
+  test('draw a layer again when the leaf pattern source it names is created', () => {
+    const { scheduler, inner } = setUp()
+    const sourceId = 'remote-source'
+    editor.graph.updateNode(inner.id, { fills: [patternOf(sourceId)] })
+    const { drawn } = heard(inner)
+    scheduler.advance()
+
+    editor.graph.createNodeWithId(sourceId, 'ELLIPSE', editor.state.currentPageId, {
+      x: 300,
+      width: TILE,
+      height: TILE,
+      fills: [solid(BLACK)]
+    })
+    scheduler.advance()
+
+    expect(drawn).toHaveLength(2)
+    const [withoutSource, withSource] = drawn.map((thumbnail) => thumbnail?.pixels.data)
+    expect(withSource).not.toEqual(withoutSource)
   })
 
   test('draw every layer again when a font loads', async () => {

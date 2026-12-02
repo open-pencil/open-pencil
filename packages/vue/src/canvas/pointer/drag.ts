@@ -23,6 +23,7 @@ type DragType = DragState['type']
 export const ESCAPABLE_DRAGS: ReadonlySet<DragType> = new Set<DragType>([
   'draw',
   'gradient',
+  'mesh',
   'blur-ramp',
   'slides',
   'rotate',
@@ -91,7 +92,7 @@ export function moveCanvasDrag(
     return
   }
 
-  if (d.type === 'blur-ramp') {
+  if (d.type === 'blur-ramp' || d.type === 'mesh') {
     d.update(sx, sy)
     return
   }

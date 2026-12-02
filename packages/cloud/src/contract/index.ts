@@ -158,6 +158,12 @@ export {
   objectUploadSchema,
   documentKindSchema,
   documentSummarySchema,
+  CLOUD_DOCUMENT_CREDITS_MAX,
+  documentCreditSchema,
+  documentCreditsSchema,
+  documentLicenseSchema,
+  spdxLicenseURL,
+  publishedLibraryNameSchema,
   sharedDocumentSchema,
   type SharedDocument,
   trashSchema,
@@ -190,6 +196,8 @@ export {
   type DocumentImageLink,
   type DocumentPermission,
   type DocumentSummary,
+  type DocumentCredit,
+  type PublishedLibraryName,
   type RequestImageLinksInput,
   type ImageUploadOffer,
   type ObjectUploadTarget,
@@ -289,6 +297,7 @@ export {
 } from './links'
 export { CLOUD_PORTAL_COMMUNITY_PAGES, CLOUD_PORTAL_PAGE_ROOTS, isCloudPortalPage } from './portal'
 export * from './versions'
+export * from './libraries'
 export * from './comments'
 export * from './community'
 export {

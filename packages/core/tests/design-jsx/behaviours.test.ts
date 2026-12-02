@@ -162,6 +162,23 @@ describe('Reka UI elements in design JSX', () => {
 })
 
 describe('Reka UI elements in JSX export', () => {
+  test('a collapsible’s header is a part of it, kept through export', async () => {
+    const jsx = `<Collapsible.Root name="Question" w={360} flex="col">
+      <Collapsible.Header flex="row">
+        <Collapsible.Trigger flex="row" grow={1}><Text>Can I cancel?</Text></Collapsible.Trigger>
+      </Collapsible.Header>
+      <Collapsible.Content><Text>Yes, any time.</Text></Collapsible.Content>
+    </Collapsible.Root>`
+    const { graph, root, behaviour, missing } = await render(jsx)
+    expect(Object.keys(behaviour.parts).sort()).toEqual(['content', 'header', 'trigger'])
+    expect(missing).toEqual([])
+
+    const code = sceneNodeToJSX(root.id, graph)
+    expect(code).toContain('<Collapsible.Header')
+    const again = await render(code)
+    expect(Object.keys(again.behaviour.parts).sort()).toEqual(['content', 'header', 'trigger'])
+  })
+
   test('a switch set exports as Switch.Root with its thumb and renders back the same', async () => {
     const graph = new SceneGraph()
     const [first] = await renderJSX(

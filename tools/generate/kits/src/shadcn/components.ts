@@ -10,19 +10,36 @@ export const SHADCN_COMPONENTS = [
   'alert',
   'avatar',
   'badge',
+  'breadcrumb',
   'button',
+  'button-group',
   'card',
   'checkbox',
   'collapsible',
+  'dialog',
+  'dropdown-menu',
+  'empty',
+  'field',
+  'hover-card',
   'input',
+  'input-group',
+  'item',
   'kbd',
   'label',
+  'pagination',
+  'popover',
   'progress',
   'radio-group',
+  'select',
   'separator',
+  'sheet',
   'skeleton',
   'slider',
+  // Toasts, which some examples show when clicked.
+  'sonner',
+  'spinner',
   'switch',
+  'table',
   'tabs',
   'textarea',
   'toggle',
@@ -30,3 +47,13 @@ export const SHADCN_COMPONENTS = [
   // Its provider wraps the page, as an app wraps itself, for the examples that show tooltips.
   'tooltip'
 ]
+
+/**
+ * The shadcn/ui blocks the kit draws, whole screens built from its components, chosen so no two
+ * install a file of the same name, with the components each installs that its page composes.
+ */
+export const SHADCN_BLOCKS: Record<string, string[]> = {
+  'login-03': ['login-form'],
+  'signup-01': ['signup-form'],
+  'sidebar-07': ['app-sidebar']
+}

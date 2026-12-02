@@ -67,6 +67,12 @@ test('boolean operations', async () => {
   await expectCanvas('boolean-operations')
 })
 
+test('an operand with an image fill still shapes the boolean', async () => {
+  await scenes.showImageOperand()
+  await editor.canvas.waitForRender()
+  await expectCanvas('boolean-image-operand')
+})
+
 test('boolean operation strokes keep their alignment and corner radius', async () => {
   await scenes.showStrokeAlignment()
   await editor.canvas.waitForRender()

@@ -5,6 +5,14 @@ export type DocumentSourceIdentity = Readonly<{
   path: string | null
 }>
 
+/**
+ * A place outside the app that keeps the document's file, such as the page the app is framed in:
+ * a save hands it the file and counts once it answers.
+ */
+export type DocumentKeeper = {
+  keep: (file: File) => Promise<void>
+}
+
 export type DocumentSourceAccess = {
   getFileHandle: () => FileSystemFileHandle | null
   setFileHandle: (handle: FileSystemFileHandle | null) => void
@@ -14,6 +22,8 @@ export type DocumentSourceAccess = {
   setDownloadName: (name: string | null) => void
   getStorageBinding: () => StorageDocumentBinding | null
   setStorageBinding: (binding: StorageDocumentBinding | null) => void
+  getDocumentKeeper: () => DocumentKeeper | null
+  setDocumentKeeper: (keeper: DocumentKeeper | null) => void
   /** Whether saving writes in place rather than asking for a location. */
   hasWritableSource: () => boolean
   setSourceIdentity: (identity: DocumentSourceIdentity) => void

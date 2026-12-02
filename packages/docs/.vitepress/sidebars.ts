@@ -83,6 +83,8 @@ export const docsSidebar = (
       { text: labels.pen, link: `${prefix}/user-guide/pen-tool` },
       { text: labels.vectorEditing, link: `${prefix}/user-guide/vector-edit` },
       { text: labels.text, link: `${prefix}/user-guide/text-editing` },
+      // Not translated yet: every locale links the English page.
+      { text: labels.specs, link: '/user-guide/specs' },
       { text: labels.icons, link: `${prefix}/user-guide/icons` },
       { text: labels.photos, link: `${prefix}/user-guide/photos` }
     ]
@@ -117,7 +119,22 @@ export const docsSidebar = (
     text: labels.about,
     items: [
       { text: labels.features, link: `${prefix}/overview/features` },
-      { text: labels.comparison, link: `${prefix}/overview/comparison` },
+      {
+        text: labels.comparison,
+        link: `${prefix}/overview/comparison/`,
+        collapsed: true,
+        // Product names read the same in every locale.
+        items: [
+          ['Figma', 'figma'],
+          ['Penpot', 'penpot'],
+          ['pen.dev', 'pen-dev'],
+          ['Lunacy', 'lunacy'],
+          ['Paper', 'paper']
+        ].map(([product, page]) => ({
+          text: product,
+          link: `${prefix}/overview/comparison/${page}`
+        }))
+      },
       { text: labels.privacy, link: `${prefix}/overview/privacy` }
     ]
   },
@@ -207,6 +224,7 @@ export const cloudSidebar = (): DefaultTheme.SidebarItem[] => [
     text: 'Self-hosting',
     items: [
       { text: 'Install and Configure', link: '/cloud/self-hosting/' },
+      { text: 'Access and Features', link: '/cloud/self-hosting/features' },
       { text: 'Cloudflare Workers', link: '/cloud/self-hosting/cloudflare' },
       { text: 'Storage and Email', link: '/cloud/self-hosting/storage-and-email' },
       { text: 'AI Services', link: '/cloud/self-hosting/ai-services' },

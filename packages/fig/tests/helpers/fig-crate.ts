@@ -146,39 +146,14 @@ function flatten(page: InstanceOccurrence): Array<{ layer: InstanceOccurrence; d
   return layers
 }
 
-/** A difference between the readers, and the layers it is on with their ancestors. */
-export interface LayerDifference {
-  text: string
-  layers: string[]
-}
-
-/** The ids of the occurrences `tree` places above a depth-first position at `depth`. */
-function ancestorsAt(tree: Tree, at: number, depth: number): string[] {
-  const ancestors: string[] = []
-  for (let before = at - 1, above = depth; before >= 0 && above > 0; before--) {
-    if (tree[before].depth >= above) continue
-    above = tree[before].depth
-    ancestors.push(tree[before].sourceId)
-  }
-  return ancestors
-}
-
-/**
- * Where two trees first differ, as both sides' occurrence there, on both occurrences and the
- * ancestors either side places them under; `null` when they agree.
- */
-function firstDifference(crate: Tree, reader: Tree): LayerDifference | null {
+/** Where two trees first differ, as both sides' occurrence there; `null` when they agree. */
+function firstDifference(crate: Tree, reader: Tree): string | null {
   const line = (tree: Tree, at: number) =>
     at < tree.length ? `${tree[at].sourceId} at depth ${tree[at].depth}` : 'nothing'
   for (let at = 0; at < Math.max(crate.length, reader.length); at++) {
     const [ours, theirs] = [crate[at], reader[at]]
     if (ours?.sourceId === theirs?.sourceId && ours?.depth === theirs?.depth) continue
-    // Both trees agree before `at`, so the deeper side's ancestors hold the shallower side's.
-    const depth = Math.max(ours?.depth ?? 0, theirs?.depth ?? 0)
-    return {
-      text: `occurrence ${at}: crate ${line(crate, at)}, reader ${line(reader, at)}`,
-      layers: [...compact([ours?.sourceId, theirs?.sourceId]), ...ancestorsAt(reader, at, depth)]
-    }
+    return `occurrence ${at}: crate ${line(crate, at)}, reader ${line(reader, at)}`
   }
   return null
 }
@@ -223,14 +198,10 @@ export async function expandWithBoth(file: Uint8Array): Promise<{
     const expansion = crate.expand(page)
     return {
       id,
-      difference:
-        firstDifference(
-          expansion.occurrences,
-          flatten(read).map(({ layer, depth }) => ({
-            sourceId: layer.sourceId,
-            depth
-          }))
-        )?.text ?? null,
+      difference: firstDifference(
+        expansion.occurrences,
+        flatten(read).map(({ layer, depth }) => ({ sourceId: layer.sourceId, depth }))
+      ),
       missingComponents: {
         crate: expansion.missingComponents,
         reader: missingComponents
@@ -304,20 +275,16 @@ export function compareLayers(
   crate: CrateDocument,
   root: CrateRoot,
   limit = 5
-): { values: number; differences: LayerDifference[] } {
+): { values: number; differences: string[] } {
   const layers = flatten(read)
   const { occurrences } = crate.expand(root)
   const tree = layers.map(({ layer, depth }) => ({ sourceId: layer.sourceId, depth }))
   const first = firstDifference(occurrences, tree)
-  if (first)
-    return { values: 0, differences: [{ ...first, text: `layers differ at ${first.text}` }] }
+  if (first) return { values: 0, differences: [`layers differ at ${first}`] }
   const values = crate.properties(root, 0, occurrences.length)
-  const differences: LayerDifference[] = []
+  const differences: string[] = []
   if (values.length !== occurrences.length)
-    differences.push({
-      text: `crate gave values for ${values.length} of ${occurrences.length} layers`,
-      layers: []
-    })
+    differences.push(`crate gave values for ${values.length} of ${occurrences.length} layers`)
   let compared = 0
   for (const [at, { layer }] of layers.entries()) {
     const expected = asCrateWrites(layer.properties)
@@ -326,10 +293,9 @@ export function compareLayers(
     for (const field of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
       compared++
       if (isEqual(expected[field], actual[field]) || differences.length >= limit) continue
-      differences.push({
-        text: `${layer.sourceId} ${field}: reader ${brief(expected[field])}, crate ${brief(actual[field])}`,
-        layers: [layer.sourceId, ...ancestorsAt(tree, at, tree[at].depth)]
-      })
+      differences.push(
+        `${layer.sourceId} ${field}: reader ${brief(expected[field])}, crate ${brief(actual[field])}`
+      )
     }
   }
   return { values: compared, differences }
@@ -345,6 +311,6 @@ export async function readFieldsWithBoth(file: Uint8Array, limit = 5): Promise<F
   return crate.pageIds.map((id, page): FieldComparison => {
     const read = reader.selectPages(new Set([id])).readPage(id, LENIENT)
     const { values, differences } = compareLayers(read, crate, page, limit)
-    return { id, values, differences: differences.map(({ text }) => text) }
+    return { id, values, differences }
   })
 }

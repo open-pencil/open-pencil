@@ -11,6 +11,7 @@ import { startShapeDraw, startTextDraw } from '#vue/shared/input/draw'
 import { startPanDrag } from '#vue/shared/input/pan/drag'
 import { handleScaleDown, handleSelectDown } from '#vue/shared/input/select/press'
 import type { HitTestFns } from '#vue/shared/input/select/press'
+import { placeSpec } from '#vue/shared/input/spec/place'
 import { startStickyDraw } from '#vue/shared/input/sticky/draw'
 import type { DragState } from '#vue/shared/input/types'
 
@@ -90,8 +91,8 @@ export const CANVAS_TOOLS: Readonly<Record<Tool, CanvasTool>> = {
   PEN: {
     press: ({ event, cx, cy }, { editor, setDrag, cursorOverride }) =>
       startPenInput(event, cx, cy, editor, setDrag, cursorOverride),
-    hover: ({ cx, cy }, { editor }) => {
-      updatePenHover(cx, cy, editor)
+    hover: ({ event, cx, cy }, { editor }) => {
+      updatePenHover(cx, cy, editor, event.shiftKey)
     }
   },
   PENCIL: { press: ({ cx, cy }, { editor, setDrag }) => startPencilInput(cx, cy, editor, setDrag) },
@@ -102,6 +103,7 @@ export const CANVAS_TOOLS: Readonly<Record<Tool, CanvasTool>> = {
     hover: ({ event, cx, cy }, { editor }) => editor.connectorHover(cx, cy, attachModifiers(event))
   },
   STICKY: { press: ({ cx, cy }, { editor, setDrag }) => startStickyDraw(cx, cy, editor, setDrag) },
+  SPEC: { press: ({ cx, cy }, { editor }) => placeSpec(cx, cy, editor) },
   FRAME: shape,
   SECTION: shape,
   RECTANGLE: shape,

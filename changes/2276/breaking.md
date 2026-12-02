@@ -1,0 +1,1 @@
+- `LayerNode.modeIds` in `@open-pencil/vue` is replaced by `LayerNode.variableModes`, which maps each collection id to the mode the layer sets in it, since library copies of one collection share mode ids (#2276).

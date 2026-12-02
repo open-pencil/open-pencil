@@ -50,6 +50,7 @@ Klicke unter **Füllung** auf das Farbquadrat. Die Buttons oben in der Auswahl l
 - **Verlauf**: linear, radial, Winkel oder Raute. Solange die Auswahl offen ist, zeigt die Arbeitsfläche die Griffe des Verlaufs. Zieh ein Ende, um es zu verschieben, mit <Keys mac="⇧" other="Shift" /> drehst du es in 15°-Schritten, und zieh das Quadrat eines Farbstopps, um den Stopp zu verschieben.
 - **Bild**: ein Bild von deinem Computer oder ein [Stockfoto](./photos). Es kann die Form ausfüllen (**Fill**), einpassen (**Fit**), zuschneiden (**Crop**) oder kacheln (**Tile**), und die Regler passen Belichtung, Kontrast und mehr an.
 - **Shader**: ein bewegter Effekt, etwa **Aurora**. Die Arbeitsfläche zeigt ein Standbild, abgespielt wird er in der Vorschau: Klicke oben rechts im Fenster auf **▷** oder drücke <Keys mac="⌘ ⌥ Enter" other="Ctrl Alt Enter" />. Klicke auf **{ }**, um eine von shaders.com kopierte Voreinstellung einzufügen.
+- **Mesh**: Farben an den Punkten eines Rasters, die weich ineinander übergehen. Wähle die Anzahl der Spalten und Zeilen und klicke auf das Farbfeld eines Punkts, um seine Farbe zu ändern. Solange die Auswahl offen ist, zeigt die Arbeitsfläche die Punkte: Ziehe einen, um seine Farbe zu verschieben, und ziehe einen Griff, um das Raster um ihn zu biegen. Punkte am Rand gleiten an ihm entlang.
 
 </GuideLegend>
 

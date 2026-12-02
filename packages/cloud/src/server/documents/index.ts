@@ -13,6 +13,7 @@ export {
 export {
   DocumentConflictError,
   DocumentForbiddenError,
+  DocumentInTrashError,
   DocumentNotFoundError,
   UploadInvalidError
 } from './errors'

@@ -2,6 +2,7 @@ import { renderNodesToSVG } from '@open-pencil/core/io/formats/svg'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { getPageTexts } from '#tests/helpers/store'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
 
@@ -55,6 +56,30 @@ test('pasted SVG text measures and draws as Figma lays it out', async () => {
   await editor.canvas.waitForRender()
   editor.canvas.assertNoErrors()
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('svg-text-layers.png')
+})
+
+// Figma imports SVG text as Regular below weight 600 and as Bold from 600.
+const WEIGHTED_TEXT_SVG = `<svg viewBox="0 0 220 110" width="220" height="110">
+  <text x="10" y="45" font-family="Inter" font-size="36" font-weight="500">Medium</text>
+  <text x="10" y="95" font-family="Inter" font-size="36" font-weight="600">Semi</text>
+</svg>`
+
+test('pasted SVG text draws Regular below weight 600 and Bold from 600', async () => {
+  await editor.canvas.pasteSVG(WEIGHTED_TEXT_SVG, 220, 160)
+  const texts = await getPageTexts(editor.page)
+  expect(texts.map(({ text, fontWeight }) => [text, fontWeight])).toEqual([
+    ['Medium', 400],
+    ['Semi', 700]
+  ])
+  await editor.canvas.waitForRender()
+  editor.canvas.assertNoErrors()
+  // Medium and SemiBold differ from Regular and Bold in under the 1% of pixels the config allows.
+  expect(await editor.canvas.screenshotCanvasRegion(340, 220)).toMatchSnapshot(
+    'svg-text-weights.png',
+    {
+      maxDiffPixelRatio: 0.001
+    }
+  )
 })
 
 function exportedStyledText(): string {

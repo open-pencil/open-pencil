@@ -51,7 +51,7 @@ const tabBarTheme = {
         close: 'opacity-0'
       }
     },
-    // The macOS title bar (`src/app/shell/title-bar.ts`) is as tall as Figma desktop's.
+    // The desktop title bar (`src/app/shell/title-bar`) is as tall as Figma desktop's.
     titleBar: {
       true: { root: 'h-9.5' }
     }

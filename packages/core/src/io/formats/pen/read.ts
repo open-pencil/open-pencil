@@ -17,6 +17,7 @@ import {
 } from '@open-pencil/pen'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 
+import { drawMeshFrames } from '#core/canvas/mesh/frame'
 import { defaultIcons, drawIcon, type IconData, type IconProvider } from '#core/icons'
 import type { IOContext, ReadDocumentInput } from '#core/io/types'
 import { layoutAuthoredNodes } from '#core/layout'
@@ -175,7 +176,7 @@ export async function readPenDocument(
     unlaid.getPages(true).map((page) => page.id)
   )
   // A .pen file stores its layout intent, not the sizes and positions it implies.
-  return buildPenGraph(doc, {
+  const graph = buildPenGraph(doc, {
     images,
     icons,
     fonts,
@@ -187,4 +188,7 @@ export async function readPenDocument(
         target.getPages(true).map((page) => page.id)
       )
   })
+  // Its mesh gradients keep a still for formats that only read images, as the editor draws one.
+  await drawMeshFrames(graph)
+  return graph
 }

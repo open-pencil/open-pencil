@@ -10,6 +10,8 @@ import type {
   BindingState,
   BindingTarget
 } from '#vue/controls/binding-provider/types'
+import { useLibraryAssetSource } from '#vue/controls/library-assets/context'
+import type { LibraryAssetSource } from '#vue/controls/library-assets/types'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
@@ -30,7 +32,9 @@ export interface OpenPencilBindingProviderOptions<V> {
 export function createOpenPencilBindingProvider<V>(
   editor: Editor,
   options: OpenPencilBindingProviderOptions<V>,
-  revision?: BindingProvider<V>['revision']
+  revision?: BindingProvider<V>['revision'],
+  /** The file's libraries, whose variables the picker offers too. */
+  library?: LibraryAssetSource
 ): BindingProvider<V> {
   const { contains } = useFilter({ sensitivity: 'base' })
   const variables = () =>
@@ -104,6 +108,13 @@ export function createOpenPencilBindingProvider<V>(
     listVariables: variables,
     collectionName: (variable) => editor.getCollection(variable.collectionId)?.name,
     filterVariables,
+    filterLibraryVariables: library
+      ? (term) => {
+          const offered = library.variables(options.types)
+          return term ? offered.filter((option) => contains(option.name, term)) : offered
+        }
+      : undefined,
+    importLibraryVariable: library ? (optionId) => library.importVariable(optionId) : undefined,
     getBindingId: (target) => editor.getBoundVariable(target.nodeId, target.path),
     getBound,
     getState,
@@ -128,5 +139,5 @@ export function useOpenPencilBindingProvider<V>(
 ): BindingProvider<V> {
   const editor = useEditor()
   const revision = useSceneComputed(() => editor.state.sceneVersion)
-  return createOpenPencilBindingProvider(editor, options, revision)
+  return createOpenPencilBindingProvider(editor, options, revision, useLibraryAssetSource())
 }

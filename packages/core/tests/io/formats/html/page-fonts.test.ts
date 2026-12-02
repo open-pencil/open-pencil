@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { DesignDocument, DesignResourceFetch } from '@open-pencil/dom-css'
 import { FIXTURES } from '@open-pencil/test-support/paths'
 
+import { readHTMLDocument } from '#core/io/formats/html/import'
 import { loadPageFontFaces } from '#core/io/formats/html/page-fonts'
 import { fontManager } from '#core/text/font/manager'
 
@@ -215,6 +216,74 @@ describe('a page’s own fonts', () => {
     )
     expect((await fontManager.loadFont('Page Named Bold Sans', 'SemiBold'))?.byteLength).toBe(
       variable.byteLength
+    )
+  })
+})
+
+describe('a page’s font split into subsets, read with the HTML engine', () => {
+  const fonts = {
+    'fonts/latin.ttf': join(FIXTURES, 'fonts', 'InterVariable-Latin.ttf'),
+    'fonts/arabic.ttf': join(FIXTURES, 'fonts', 'NotoNaskhArabic-Regular.ttf')
+  }
+  const readAsset = async (path: string) =>
+    path in fonts ? Bun.file(fonts[path as keyof typeof fonts]).bytes() : null
+
+  /**
+   * The width of a word set in `family`, which the page's rules load from `files`, in that order,
+   * the file `late` arriving after the others.
+   */
+  async function wordWidth(family: string, files: (keyof typeof fonts)[], late?: string) {
+    const ranges: Record<keyof typeof fonts, string> = {
+      'fonts/latin.ttf': 'U+0000-00FF',
+      'fonts/arabic.ttf': 'U+0600-06FF'
+    }
+    const rules = files.map(
+      (file) =>
+        `@font-face { font-family: '${family}'; src: url(${file}); unicode-range: ${ranges[file]} }`
+    )
+    const { graph, styled } = await readHTMLDocument(
+      `<style>${rules.join('\n')}</style>
+      <p style="font: 14px '${family}'; width: fit-content; margin: 0">Colors</p>`,
+      {
+        readAsset: async (path) => {
+          if (path === late) await Bun.sleep(50)
+          return readAsset(path)
+        }
+      }
+    )
+    const text = graph.flattenTree(graph.getPages()[0].id).find(({ node }) => node.type === 'TEXT')
+    const paragraph = styled.children.find((child) => child.type === 'element')
+    const engine = paragraph?.type === 'element' ? paragraph.layout?.box.width : undefined
+    return { layer: text?.node.width, engine }
+  }
+
+  test('sets its text in the subset that holds it, whichever subset loads first', async () => {
+    const whole = await wordWidth('OpenPencil Whole', ['fonts/latin.ttf'])
+    expect(whole.layer).toBeGreaterThan(0)
+    expect(
+      await wordWidth('OpenPencil Latin First', ['fonts/latin.ttf', 'fonts/arabic.ttf'])
+    ).toEqual(whole)
+    expect(
+      await wordWidth('OpenPencil Arabic First', ['fonts/arabic.ttf', 'fonts/latin.ttf'])
+    ).toEqual(whole)
+  })
+
+  test('lays out with a subset a later page loads for a face an earlier page loaded', async () => {
+    const family = 'OpenPencil Later Subset'
+    const whole = await wordWidth('OpenPencil Latin Alone', ['fonts/latin.ttf'])
+    await wordWidth(family, ['fonts/arabic.ttf'])
+    expect(await wordWidth(family, ['fonts/arabic.ttf', 'fonts/latin.ttf'])).toEqual(whole)
+  })
+
+  test('takes its first rule’s file as its own, though another of its files loads first', async () => {
+    const family = 'OpenPencil Arabic Late'
+    const whole = await wordWidth('OpenPencil Latin Only', ['fonts/latin.ttf'])
+    const split: (keyof typeof fonts)[] = ['fonts/arabic.ttf', 'fonts/latin.ttf']
+    expect(await wordWidth(family, split, 'fonts/arabic.ttf')).toEqual(whole)
+    const size = async (file: keyof typeof fonts) => (await Bun.file(fonts[file]).bytes()).length
+    expect(fontManager.loadedData(family, 'Regular')?.byteLength).toBe(await size(split[0]))
+    expect(fontManager.shardData(family, 'Regular').map((data) => data.byteLength)).toContain(
+      await size(split[1])
     )
   })
 })

@@ -7,6 +7,7 @@ export function booleanScenesDriver(page: () => Page) {
   const scenes = pageScene<typeof BooleanScenes>(page, '/tests/helpers/canvas/boolean/scene.ts')
   return {
     showStrokeAlignment: () => scenes.build('createBooleanStrokeAlignmentScene'),
-    showFillBlends: () => scenes.build('createBooleanFillBlendScene')
+    showFillBlends: () => scenes.build('createBooleanFillBlendScene'),
+    showImageOperand: () => scenes.build('createBooleanImageOperandScene')
   }
 }

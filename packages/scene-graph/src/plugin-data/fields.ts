@@ -8,8 +8,10 @@ import { isExportFormatId, type ExportFormatId } from '../export-format'
 import { clampExportScale } from '../export-scale'
 import { FIG_COMPRESSIONS } from '../fig-compression'
 import { iconSchema, iconTintSchema } from '../icons/schema'
+import { meshPaintSchema } from '../mesh/schema'
 import type { Rect } from '../primitives'
 import { shaderPaintSchema } from '../shaders/schema'
+import { specBlockSchema } from '../specs/schema'
 import { nodeStatusSchema, statusWorkflowSchema } from '../statuses/schema'
 import {
   MODE_ATTRIBUTE_PATTERN,
@@ -163,8 +165,8 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   textDirection: textPluginDataField('textDirection', 'format', DIRECTIONS),
   /** An auto-layout frame's direction. */
   layoutDirection: textPluginDataField('layoutDirection', 'format', DIRECTIONS),
-  /** Marks a component set Figma would read as a plain frame. */
-  nodeType: textPluginDataField('nodeType', 'format', ['COMPONENT_SET']),
+  /** Marks a component set or a spec, which Figma would read as a plain frame. */
+  nodeType: textPluginDataField('nodeType', 'format', ['COMPONENT_SET', 'SPEC']),
   /** Variable bindings by field path, including those Figma cannot store natively. */
   boundVariables: jsonPluginDataField('boundVariables', 'format', boundVariablesSchema),
   exportSettings: jsonPluginDataField('exportSettings', 'format', exportSettingsSchema),
@@ -237,7 +239,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   /** Which of an icon path's paints its icon's color sets, on each path the source drew in it. */
   iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema),
   /** One entry per paint that draws a shader, matched to its image paint by the frame's hash. */
-  shader: jsonPluginDataField('shader', 'content', shaderPaintSchema)
+  shader: jsonPluginDataField('shader', 'content', shaderPaintSchema),
+  /** One entry per paint that draws a mesh gradient, matched to its image paint by the frame's hash. */
+  mesh: jsonPluginDataField('mesh', 'content', meshPaintSchema),
+  /** The block a spec's sublayer draws, on each sublayer of a spec. */
+  specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema)
 } satisfies Record<string, PluginDataKey>
 
 const NOT_CONTENT = Object.values(OPEN_PENCIL_PLUGIN_DATA).filter(

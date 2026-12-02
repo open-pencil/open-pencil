@@ -33,8 +33,8 @@ pub fn bindings(node: &NodeChange) -> Vec<Binding> {
     let mut unkeyed = Vec::new();
     let mut keyed: Vec<(&VariableField, Binding)> = Vec::new();
     let maps = [
-        (false, node.variable_consumption_map.as_deref()),
-        (true, node.parameter_consumption_map.as_deref()),
+        (false, node.variable_consumption_map()),
+        (true, node.parameter_consumption_map()),
     ];
     for (parameters, map) in maps {
         for (entry, value) in entries(map).iter().enumerate() {
@@ -58,11 +58,11 @@ pub fn consumption(node: &NodeChange) -> Vec<&VariableDataMapEntry> {
         .into_iter()
         .map(|Binding { parameters, entry }| {
             let map = if parameters {
-                &node.parameter_consumption_map
+                node.parameter_consumption_map()
             } else {
-                &node.variable_consumption_map
+                node.variable_consumption_map()
             };
-            &entries(map.as_deref())[entry]
+            &entries(map)[entry]
         })
         .collect()
 }
@@ -95,13 +95,13 @@ pub fn merge_consumption(base: &NodeChange, patch: &NodeChange) -> Option<Variab
 /// claim without a mode clearing its collection, and entries naming no local collection kept
 /// after the rest (`mergeVariableModeMaps`).
 pub fn merge_modes(base: &NodeChange, patch: &NodeChange) -> Option<VariableModeBySetMap> {
-    let incoming = patch.variable_mode_by_set_map.as_deref()?;
+    let incoming = patch.variable_mode_by_set_map()?;
     let listed = |map: Option<&VariableModeBySetMap>| {
         map.and_then(|map| map.entries.clone()).unwrap_or_default()
     };
     let mut unresolved: Vec<VariableModeBySetMapEntry> = Vec::new();
     let mut by_collection: Vec<(GUID, VariableModeBySetMapEntry)> = Vec::new();
-    let all = listed(base.variable_mode_by_set_map.as_deref())
+    let all = listed(base.variable_mode_by_set_map())
         .into_iter()
         .chain(listed(Some(incoming)));
     for entry in all {

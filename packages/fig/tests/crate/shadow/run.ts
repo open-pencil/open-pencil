@@ -1,7 +1,6 @@
 // Runs the fig tests in shadow mode (`preload.ts`) and reports how the crate's reads compare with
-// the TypeScript reader's: the same, different, different only where the reader repairs a component
-// loop, or skipped because the reader refuses the records or they do not encode as a file. Exits
-// nonzero when a read differs anywhere else.
+// the TypeScript reader's: the same, different, or skipped because the reader refuses the records
+// or they do not encode as a file. Exits nonzero when a read differs.
 // usage: bun tests/crate/shadow/run.ts [test paths...]
 import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -16,10 +15,10 @@ import type { ShadowResult } from './preload'
 
 const resultSchema = v.array(
   v.object({
-    kind: v.picklist(['page', 'component', 'instance']),
+    kind: v.picklist(['page', 'component', 'instance', 'variables', 'bindings']),
     id: v.string(),
     at: v.string(),
-    outcome: v.picklist(['same', 'different', 'loops', 'skipped']),
+    outcome: v.picklist(['same', 'different', 'skipped']),
     detail: v.optional(v.string()),
     values: v.optional(v.number())
   })
@@ -32,6 +31,10 @@ const tests = Bun.spawn(
   [
     'bun',
     'test',
+    // The comparisons run in each test's afterEach, which Bun counts towards the test's time, so
+    // a test near its timeout would fail only because it is shadowed.
+    '--timeout',
+    '60000',
     '--preload',
     './tests/crate/shadow/preload.ts',
     ...(paths.length ? paths : ['tests'])
@@ -56,13 +59,12 @@ const groups: Partial<Record<ShadowResult['outcome'], ShadowResult[]>> = groupBy
   results,
   (result) => result.outcome
 )
-const { same = [], different = [], loops = [], skipped = [] } = groups
+const { same = [], different = [], skipped = [] } = groups
 const values = same.reduce((sum, result) => sum + (result.values ?? 0), 0)
 
 process.stdout.write(
   `Shadowed ${results.length} reads: ${same.length} the same (${values} field values), ` +
-    `${different.length} different, ${loops.length} different where the reader repairs a ` +
-    `component loop, which the crate does not port yet, ${skipped.length} skipped.\n`
+    `${different.length} different, ${skipped.length} skipped.\n`
 )
 for (const [reason, reads] of Object.entries(
   groupBy(skipped, (result) => (result.detail ?? '').split(':')[0])

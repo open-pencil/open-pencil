@@ -86,3 +86,41 @@ export function createBooleanFillBlendScene(graph: SceneGraph, pageId: string): 
     })
   }
 }
+
+const RING_RED = solid(0.9, 0.2, 0.2)
+
+export function createBooleanImageOperandScene(graph: SceneGraph, pageId: string): void {
+  const ring = graph.createNode('BOOLEAN_OPERATION', pageId, {
+    name: 'Image operand ring',
+    x: 120,
+    y: 80,
+    width: 160,
+    height: 160,
+    booleanOperation: 'SUBTRACT',
+    fills: [RING_RED]
+  })
+  graph.createNode('ELLIPSE', ring.id, {
+    name: 'Image outer',
+    width: 160,
+    height: 160,
+    fills: [
+      RING_RED,
+      {
+        type: 'IMAGE',
+        imageHash: 'missing',
+        imageScaleMode: 'FILL',
+        color: { r: 0, g: 0, b: 0, a: 0 },
+        visible: true,
+        opacity: 1
+      }
+    ]
+  })
+  graph.createNode('ELLIPSE', ring.id, {
+    name: 'Inner',
+    x: 20,
+    y: 20,
+    width: 120,
+    height: 120,
+    fills: [RING_RED]
+  })
+}

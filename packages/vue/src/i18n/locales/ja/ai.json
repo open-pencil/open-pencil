@@ -141,8 +141,6 @@
   "changePreviewMedium": "中（480ピクセル）",
   "changePreviewLarge": "大（960ピクセル）",
   "unknownTool": "不明なツール",
-  "permissionRequestTitle": "権限リクエスト",
-  "permissionRequest": "{tool}が権限を要求しています。",
   "baseURLPlaceholder": "ベースURL (例: http://localhost:11434/v1)",
   "modelIDPlaceholder": "モデルID (例: llama-3.3-70b)",
   "provider": "AIプロバイダー",

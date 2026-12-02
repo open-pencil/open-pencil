@@ -41,6 +41,8 @@ export type StorageDocument = StorageDocumentMetadata & {
    * local copy based on the same revision is current.
    */
   revision?: string | null
+  /** The library the document was published as, when the provider keeps libraries. */
+  library?: { name: string } | null
 }
 
 /** Stored bytes and the revision they are, when the provider tracks revisions. */

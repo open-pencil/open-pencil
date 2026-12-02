@@ -170,6 +170,46 @@ describe('library revisions publish styles and variables', () => {
     expect(Math.max(view.getUint32(16), view.getUint32(20))).toBe(LIBRARY_THUMBNAIL_SIZE)
   })
 
+  test('draw a set as its default variant, not its grid of every variant', async () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const set = graph.createNode('COMPONENT_SET', page.id, {
+      name: 'Badge',
+      componentKey: 'badge',
+      width: 120,
+      height: 400
+    })
+    // The default variant is wide; the set, with a tall one below it, is tall.
+    graph.createNode('COMPONENT', set.id, {
+      name: 'Size=Wide',
+      x: 0,
+      y: 0,
+      width: 120,
+      height: 30,
+      fills: [solid()]
+    })
+    graph.createNode('COMPONENT', set.id, {
+      name: 'Size=Tall',
+      x: 0,
+      y: 40,
+      width: 30,
+      height: 360,
+      fills: [solid()]
+    })
+
+    const revision = await createLibraryRevision({
+      libraryId: 'badges',
+      name: 'Badges',
+      graph,
+      renderThumbnail: fittedLayerRenderer(headlessRenderNodes, LIBRARY_THUMBNAIL_SIZE)
+    })
+
+    const png = revision.manifest.assets.find((asset) => asset.type === 'COMPONENT_SET')?.thumbnail
+    if (!png) throw new Error('The set has no thumbnail')
+    const view = new DataView(png.buffer, png.byteOffset, png.byteLength)
+    expect(view.getUint32(16)).toBeGreaterThan(view.getUint32(20))
+  })
+
   test('survive storing and validate as they were published', async () => {
     const { graph } = designSystem()
     const revision = await createLibraryRevision({ libraryId: 'ds', name: 'DS', graph })
@@ -182,5 +222,28 @@ describe('library revisions publish styles and variables', () => {
 
     expect(assetsByType(restored)).toEqual(assetsByType(revision))
     await expect(validateLibraryRevision(restored)).resolves.toBeUndefined()
+  })
+
+  test('validate once stored when drawing the thumbnails lays the components out again', async () => {
+    const { graph } = designSystem()
+    // A headless renderer lays out what a parsed file only estimated, moving layers it draws.
+    const revision = await createLibraryRevision({
+      libraryId: 'ds',
+      name: 'DS',
+      graph,
+      renderThumbnail: async (drawn, _pageId, nodeId) => {
+        const node = drawn.getNode(nodeId)
+        if (node) drawn.updateNode(node.id, { width: node.width + 7 })
+        return null
+      }
+    })
+
+    const stored = v.parse(
+      v.pipe(v.string(), v.parseJson(), storedLibraryRevisionSchema),
+      JSON.stringify(encodeStoredLibraryRevision(revision))
+    )
+    await expect(
+      validateLibraryRevision(deserializeLibraryRevision(stored))
+    ).resolves.toBeUndefined()
   })
 })

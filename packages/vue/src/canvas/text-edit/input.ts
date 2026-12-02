@@ -1,9 +1,16 @@
 import { getNodeEditCapability, resolveEditorProfile, type Editor } from '@open-pencil/core'
 import { LAYER_HIT_PAD } from '@open-pencil/core/constants'
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { generatedFrameOwner, generatedFrameText } from '@open-pencil/scene-graph/generated'
+import {
+  embedsLayer,
+  generatedFrameKind,
+  generatedFrameOwner,
+  generatedFrameText,
+  isGeneratedFrame
+} from '@open-pencil/scene-graph/generated'
 
 import type { CanvasLabelKind } from '#vue/canvas/labels/edit'
+import { canvasToLocalPoint } from '#vue/shared/input/geometry'
 import type { DragState } from '#vue/shared/input/types'
 
 type GetCoords = (e: MouseEvent) => { cx: number; cy: number }
@@ -44,12 +51,17 @@ export function createTextEditInput(options: TextEditInputOptions) {
       editor.commitTextEdit()
       return false
     }
-    const abs = editor.graph.getAbsolutePosition(editNode.id)
-    const localX = cx - abs.x
-    const localY = cy - abs.y
+    // The click in the text's own space, which its layout and a rotated text's lines use.
+    const { lx: localX, ly: localY } = canvasToLocalPoint(cx, cy, editNode.id, editor)
     if (localX < 0 || localY < 0 || localX > editNode.width || localY > editNode.height) {
       editor.commitTextEdit()
       const hit = hitTestLayer(cx, cy, true)
+      // Another block of a spec is typed into where the click landed, the spec staying selected.
+      const owner = hit && generatedFrameOwner(editor.graph, hit)
+      if (hit && owner && generatedFrameKind(owner)?.textSelection === 'caret') {
+        startGeneratedTextEditing(owner, hit, cx, cy)
+        return editor.state.editingTextId !== null
+      }
       if (hit?.type === 'TEXT' && hit.id !== editNode.id) {
         startTextEditingAt(hit, cx, cy, 'caret')
         return true
@@ -78,27 +90,47 @@ export function createTextEditInput(options: TextEditInputOptions) {
     cy: number,
     selection: 'all' | 'caret' = 'all'
   ) {
-    editor.select([hit.id])
-    editor.startTextEditing(hit.id)
-    // Text the editor refuses, such as path text without its font, stays selected only.
-    if (editor.state.editingTextId !== hit.id) return
-    const textEd = editor.textEditor
-    if (textEd) {
-      const abs = editor.graph.getAbsolutePosition(hit.id)
-      if (selection === 'caret') textEd.setCursorAt(cx - abs.x, cy - abs.y, false)
-      else textEd.selectAll()
-      editor.textSelectionChanged()
-    }
+    editTextOf(hit.id, hit, cx, cy, selection)
   }
 
-  /** Edits a sticky note's body or a connector's label with all of it selected, as FigJam does. */
-  function startGeneratedTextEditing(frame: SceneNode) {
-    const body = generatedFrameText(editor.graph, frame)
+  /**
+   * Edits a generated frame's text: a sticky note's body or a connector's label with all of it
+   * selected, as FigJam does, or the spec block `sublayer` sits in with the caret at the click.
+   */
+  function startGeneratedTextEditing(
+    frame: SceneNode,
+    sublayer: SceneNode,
+    cx: number,
+    cy: number
+  ) {
+    const body = generatedFrameText(editor.graph, frame, sublayer)
     if (!body) return
-    editor.select([frame.id])
-    editor.startTextEditing(body.id)
-    if (editor.state.editingTextId !== body.id) return
-    editor.textEditor?.selectAll()
+    editTextOf(frame.id, body, cx, cy, generatedFrameKind(frame)?.textSelection ?? 'all')
+  }
+
+  /**
+   * Selects `selectedId` and edits `text`, all of it selected or the caret where the click
+   * landed: the text itself, or a generated frame's that stays selected while its text is edited.
+   */
+  function editTextOf(
+    selectedId: string,
+    text: SceneNode,
+    cx: number,
+    cy: number,
+    selection: 'all' | 'caret'
+  ) {
+    editor.select([selectedId])
+    editor.startTextEditing(text.id)
+    // Text the editor refuses, such as path text without its font, stays selected only.
+    if (editor.state.editingTextId !== text.id) return
+    const textEd = editor.textEditor
+    if (!textEd) return
+    if (selection === 'caret') {
+      const { lx, ly } = canvasToLocalPoint(cx, cy, text.id, editor)
+      textEd.setCursorAt(lx, ly, false)
+    } else {
+      textEd.selectAll()
+    }
     editor.textSelectionChanged()
   }
 
@@ -143,15 +175,13 @@ export function createTextEditInput(options: TextEditInputOptions) {
     cy: number
   ): boolean {
     const selectedNode = selectedId ? editor.graph.getNode(selectedId) : undefined
-    if (
-      !selectedNode ||
-      !selectedId ||
-      !editor.graph.isContainer(selectedId) ||
-      selectedNode.locked
-    ) {
-      return false
-    }
+    if (!selectedNode || !selectedId || selectedNode.locked) return false
+    const generated = isGeneratedFrame(selectedNode)
+    if (!generated && !editor.graph.isContainer(selectedId)) return false
     const hit = getContainerDescendantHit(selectedId, cx, cy)
+    // A generated frame is gone into only at a layer it embeds, such as a spec's instance; the
+    // sublayers it draws are edited through it.
+    if (generated && !(hit?.parentId === selectedId && embedsLayer(selectedNode, hit))) return false
     editor.enterContainer(selectedId)
     // A text one level down is selected first; the next double-click edits it, as in Figma.
     if (hit) editor.select([hit.id])
@@ -197,8 +227,8 @@ export function createTextEditInput(options: TextEditInputOptions) {
       return
     }
 
-    if (generatedFrameText(editor.graph, hit)) {
-      startGeneratedTextEditing(hit)
+    if (generatedFrameText(editor.graph, hit, found)) {
+      startGeneratedTextEditing(hit, found, cx, cy)
       return
     }
 

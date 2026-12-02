@@ -7,13 +7,17 @@ import type {
 } from '#cloud/contract'
 import { workspaceRoleCan } from '#cloud/server/auth/access-control'
 import { createUploadCleanupService } from '#cloud/server/cleanup'
-import type { CloudDatabase } from '#cloud/server/db'
+import type { CloudDatabase, DocumentUpdate } from '#cloud/server/db'
 import {
   canDeleteDocument,
   canEditDocument,
   resolveDocumentAccess
 } from '#cloud/server/documents/access'
-import { DocumentForbiddenError, DocumentNotFoundError } from '#cloud/server/documents/errors'
+import {
+  DocumentForbiddenError,
+  DocumentInTrashError,
+  DocumentNotFoundError
+} from '#cloud/server/documents/errors'
 import {
   createDocumentImages,
   currentImageUsage,
@@ -21,6 +25,7 @@ import {
   documentImageLinks,
   revisionImageDownloads
 } from '#cloud/server/documents/images'
+import { createDocumentLibraries } from '#cloud/server/documents/libraries/service'
 import {
   findDocument,
   insertDocument,
@@ -44,6 +49,7 @@ import type { ObjectStore } from '#cloud/server/objects'
 import type { CloudPolicy } from '#cloud/server/policy/policy'
 import { storageLimitReached } from '#cloud/server/policy/storage'
 import { createStorageQuotaService, StorageQuotaExceededError } from '#cloud/server/quota'
+import { isEmptyObject } from 'es-toolkit'
 import type { Kysely } from 'kysely'
 
 export type DocumentServiceOptions = {
@@ -57,6 +63,40 @@ export type DocumentServiceOptions = {
   reportError?: CloudErrorReporter
 }
 
+/**
+ * Whether a document already holds the id a create asks for and lives in its workspace, so the
+ * create returns it. One in Trash there, disabled, or in another workspace refuses the create.
+ */
+async function holdsDocumentId(
+  database: Kysely<CloudDatabase>,
+  workspaceId: string,
+  documentId: string
+): Promise<boolean> {
+  const taken = await database
+    .selectFrom('document')
+    .select(['workspaceId', 'deletedAt', 'disabledAt'])
+    .where('id', '=', documentId)
+    .executeTakeFirst()
+  if (!taken) return false
+  if (taken.workspaceId !== workspaceId || taken.disabledAt) throw new DocumentForbiddenError()
+  if (taken.deletedAt) throw new DocumentInTrashError()
+  return true
+}
+
+/**
+ * The columns an update sets: only those the request sends, with an empty description or list
+ * stored as none. Credits are sent as JSON text, which the column parses.
+ */
+function documentChanges(input: UpdateDocumentInput): DocumentUpdate {
+  const changes: DocumentUpdate = {}
+  if (input.description !== undefined) changes.description = input.description || null
+  if (input.license !== undefined) changes.license = input.license
+  if (input.credits !== undefined) {
+    changes.credits = input.credits.length > 0 ? JSON.stringify(input.credits) : null
+  }
+  return changes
+}
+
 export function createDocumentService(
   database: Kysely<CloudDatabase>,
   objects: ObjectStore,
@@ -66,7 +106,16 @@ export function createDocumentService(
   const quota = createStorageQuotaService(database)
   const images = createDocumentImages(database, objects, quota)
   const trash = createDocumentTrash(database, objects, options.trash ?? DEFAULT_TRASH_OPTIONS)
-  const uploads = createDocumentUploads(database, objects, { quota, images, options })
+  const { objectUploads, ...uploads } = createDocumentUploads(database, objects, {
+    quota,
+    images,
+    options
+  })
+  const libraries = createDocumentLibraries(database, objects, {
+    uploads: objectUploads,
+    quota,
+    options
+  })
   /** Links for images a live room names, by checksum. */
   async function imageLinksOf(documentId: string, checksums: string[]) {
     const expiresAt = new Date(Date.now() + DOWNLOAD_LIFETIME_MS)
@@ -111,6 +160,7 @@ export function createDocumentService(
   }
 
   return {
+    libraries,
     async cleanupExpiredUploads(now = new Date()): Promise<number> {
       const result = await cleanup.cleanupExpiredUploads({
         batchSize: 100,
@@ -212,9 +262,11 @@ export function createDocumentService(
       const access = await resolveDocumentAccess(database, userId, documentId)
       if (!access) throw new DocumentNotFoundError()
       if (!canEditDocument(access)) throw new DocumentForbiddenError()
+      const changes = documentChanges(input)
+      if (isEmptyObject(changes)) return
       await database
         .updateTable('document')
-        .set({ description: input.description || null })
+        .set(changes)
         .where('id', '=', documentId)
         .where('deletedAt', 'is', null)
         .execute()
@@ -242,20 +294,33 @@ export function createDocumentService(
       const role = await workspaceRole(database, userId, workspaceId)
       if (!role) throw new DocumentNotFoundError()
       if (!workspaceRoleCan(role, { document: ['create'] })) throw new DocumentForbiddenError()
+      const created = async (documentId: string) => {
+        const document = await findDocument(database, userId, documentId)
+        if (!document) throw new DocumentNotFoundError()
+        return document
+      }
+      // An editor names the document it first saves, so a taken id is that editor asking again:
+      // the document is its own if it lives in this workspace, and in Trash it takes no saves.
+      // This comes before the allowance, which limits new documents only.
+      if (input.id && (await holdsDocumentId(database, workspaceId, input.id))) {
+        return created(input.id)
+      }
       if (await storageLimitReached(database, options.policy, { workspaceId })) {
         throw new StorageQuotaExceededError('The owner holds their whole storage allowance')
       }
       const documentId = input.id ?? crypto.randomUUID()
-      await insertDocument(database, {
+      const inserted = await insertDocument(database, {
         id: documentId,
         workspaceId,
         name: input.name,
         kind: input.kind,
         createdBy: userId
       })
-      const document = await findDocument(database, userId, documentId)
-      if (!document) throw new DocumentNotFoundError()
-      return document
+      // Another create for the same id can land between the check above and this one.
+      if (!inserted && !(await holdsDocumentId(database, workspaceId, documentId))) {
+        throw new DocumentNotFoundError()
+      }
+      return created(documentId)
     },
     /** Saving: uploads of revisions and their images, and committing them. */
     ...uploads

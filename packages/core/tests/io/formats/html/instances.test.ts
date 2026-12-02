@@ -39,6 +39,24 @@ describe('instances a page marks', () => {
     expect(main?.componentPropertyValues).toEqual({ Variant: 'Outline' })
   })
 
+  test('own the properties marked in them, which the component they are in does not', async () => {
+    const labelled = (marks: string, label: string) =>
+      `<button ${marks} style="${BUTTON};${LOOKS.Primary}"><span data-op-text="Label">${label}</span></button>`
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component-set="Button">${labelled('data-op-component="Variant=Primary"', 'Button')}</div>
+       <div data-op-component-set="Toolbar"><div data-op-component="Type=Default" style="display:flex">
+         ${labelled('data-op-instance="Button" data-op-variant="Variant=Primary"', 'Save')}
+       </div></div>`,
+      { components: true }
+    )
+    const properties = (set: string) =>
+      [...graph.getAllNodes()]
+        .filter((node) => node.type === 'COMPONENT_SET' && node.name === set)
+        .flatMap((node) => node.componentPropertyDefinitions.map(({ name }) => name))
+    expect(properties('Button')).toContain('Label')
+    expect(properties('Toolbar')).not.toContain('Label')
+  })
+
   test('take the text they show as an override', async () => {
     const graph = await page(
       `<div id="row">${button('Primary', 'data-op-instance="Button" data-op-variant="Variant=Primary"', 'Submit')}</div>

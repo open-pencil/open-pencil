@@ -16,6 +16,7 @@
     "source=open-pencil-theme-modules-${devcontainerId},target=/workspace/open-pencil/packages/theme/node_modules,type=volume",
     "source=open-pencil-pen-modules-${devcontainerId},target=/workspace/open-pencil/packages/pen/node_modules,type=volume",
     "source=open-pencil-collab-modules-${devcontainerId},target=/workspace/open-pencil/packages/collab/node_modules,type=volume",
+    "source=open-pencil-embed-modules-${devcontainerId},target=/workspace/open-pencil/packages/embed/node_modules,type=volume",
     "source=open-pencil-kiwi-modules-${devcontainerId},target=/workspace/open-pencil/packages/kiwi/node_modules,type=volume",
     "source=open-pencil-fig-modules-${devcontainerId},target=/workspace/open-pencil/packages/fig/node_modules,type=volume",
     "source=open-pencil-core-modules-${devcontainerId},target=/workspace/open-pencil/packages/core/node_modules,type=volume",

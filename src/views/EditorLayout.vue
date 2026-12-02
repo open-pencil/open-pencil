@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onScopeDispose, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 
+import { provideLibraryAssetSource } from '@open-pencil/vue/controls/library-assets'
 import { useMessages } from '@open-pencil/vue/i18n'
 
 import { watchCloudAISetup } from '@/app/ai/providers/openpencil/setup'
@@ -13,6 +14,9 @@ import { useAutosaveFeedback } from '@/app/document/autosave/feedback'
 import { useDocumentCloseProtection } from '@/app/document/close/use'
 import { endRecoverySession, startRecoverySession } from '@/app/document/recovery/session'
 import { provideEditorStore, useFollowingEditorStore } from '@/app/editor/active-store'
+import { useLibraryService } from '@/app/libraries'
+import { libraryManagerOpen, libraryManagerSection } from '@/app/libraries/manager'
+import { watchLibraryUpdatesOnOpen } from '@/app/libraries/notice'
 import { offerCrashReports } from '@/app/reports/crash'
 import { commitFocusedField } from '@/app/shell/menu/save-actions'
 import { useAppTheme } from '@/app/shell/theme'
@@ -27,6 +31,7 @@ import CampaignPromptHost from '@/components/campaigns/CampaignPromptHost.vue'
 import { CloudHosts } from '@/components/cloud/integration'
 import OpenURLDialog from '@/components/document/open-url/OpenURLDialog.vue'
 import UnsavedChangesDialog from '@/components/document/UnsavedChangesDialog.vue'
+import LibraryManagerDialog from '@/components/libraries/LibraryManagerDialog.vue'
 import PublishLibraryDialog from '@/components/libraries/PublishLibraryDialog.vue'
 import LibraryUpdateReviewDialog from '@/components/libraries/review/LibraryUpdateReviewDialog.vue'
 import ReportDialogHost from '@/components/reports/ReportDialogHost.vue'
@@ -46,6 +51,8 @@ const updates = useMessages('updates')
 const router = useRouter()
 
 provideEditorStore(useFollowingEditorStore())
+provideLibraryAssetSource(useLibraryService().assetSource)
+onScopeDispose(watchLibraryUpdatesOnOpen())
 useAppTheme()
 useDocumentCloseProtection()
 useAutosaveFeedback()
@@ -90,6 +97,7 @@ onMounted(() => {
   <CloudHosts />
   <UnsavedChangesDialog />
   <OpenURLDialog />
+  <LibraryManagerDialog v-model="libraryManagerOpen" :initial-section="libraryManagerSection" />
   <PublishLibraryDialog />
   <LibraryUpdateReviewDialog />
   <UsageStatsPrompt />

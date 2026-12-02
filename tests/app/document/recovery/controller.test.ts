@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, jest, test } from 'bun:test'
 
 import { reactive, ref } from 'vue'
 
@@ -8,6 +8,11 @@ import { createDocumentChanges } from '@/app/document/io/changes'
 import { createDocumentRecovery } from '@/app/document/recovery/controller'
 import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
 import type { RecoverySnapshotInput, RecoveryStore } from '@/app/document/recovery/types'
+
+/** Lets promises and Vue's watchers run, without any timer. */
+async function settle() {
+  for (let step = 0; step < 20; step++) await Promise.resolve()
+}
 
 function deferredWriteStore() {
   const memory = createMemoryRecoveryStore()
@@ -331,6 +336,72 @@ describe('document recovery controller', () => {
       recovery.disposeRecovery()
       changes.dispose()
       editor.dispose()
+    }
+  })
+
+  test('writes a copy of edits by itself, and waits as long as a copy costs before the next', async () => {
+    jest.useFakeTimers()
+    const version = ref(0)
+    const memory = createMemoryRecoveryStore()
+    const written: number[] = []
+    const store: RecoveryStore = {
+      ...memory,
+      async write(input) {
+        const meta = await memory.write(input)
+        written.push(input.figBytes[0])
+        return meta
+      }
+    }
+    // The clock the controller reads moves with the timers, and a copy takes 4 s of it.
+    let now = 0
+    const advance = async (ms: number) => {
+      now += ms
+      jest.advanceTimersByTime(ms)
+      await settle()
+    }
+    let building: () => void = () => undefined
+    let builds = 0
+    const recovery = createDocumentRecovery({
+      state: reactive({ documentName: 'Draft' }),
+      version: () => version.value,
+      store,
+      recoveryId: 'recovery-1',
+      autosaves: () => false,
+      timing: { quietMs: 3000, maxWaitMs: 10_000, costSpacing: 10 },
+      now: () => now,
+      async buildFigFile() {
+        builds++
+        const copied = version.value
+        await new Promise<void>((resolve) => {
+          building = resolve
+        })
+        now += 4000
+        return new Uint8Array([copied])
+      }
+    })
+    try {
+      version.value = 1
+      await settle()
+      await advance(3000)
+      // An edit while the copy is written: its pause ends after the copy, which took 4 s, so the
+      // next copy still waits 40 s from when that one started.
+      version.value = 2
+      await settle()
+      building()
+      await settle()
+      expect(written).toEqual([1])
+      await advance(3000)
+      expect(builds).toBe(1)
+      await advance(30_000)
+      expect(builds).toBe(1)
+      await advance(3000)
+      expect(builds).toBe(2)
+      building()
+      await settle()
+      expect(written).toEqual([1, 2])
+    } finally {
+      recovery.disposeRecovery()
+      jest.useRealTimers()
     }
   })
 })

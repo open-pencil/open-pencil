@@ -1,13 +1,5 @@
 import { constants } from 'node:fs'
-import {
-  lstat,
-  mkdir,
-  open,
-  readlink,
-  realpath,
-  writeFile,
-  type FileHandle
-} from 'node:fs/promises'
+import { lstat, mkdir, open, readlink, realpath, type FileHandle } from 'node:fs/promises'
 import { dirname, basename, isAbsolute, join, parse, resolve, sep as osSep } from 'node:path'
 
 import { compact } from 'es-toolkit/array'
@@ -271,26 +263,48 @@ export function writesFileOutput(toolName: string): boolean {
   return toolName in FILE_OUTPUTS
 }
 
-/** Write `content` to a path inside `root`, creating its folders, and return where it landed. */
+/**
+ * Write `content` to a path inside `root`, creating its folders, and return where it landed.
+ * `approved` marks a canonical path the person was asked about: the write then fails if its
+ * folder resolves anywhere else, such as a folder swapped for a link while they were asked.
+ */
 export async function writeInsideRoot(
   filePath: string,
   root: string,
-  content: string | Uint8Array
+  content: string | Uint8Array,
+  { approved = false }: { approved?: boolean } = {}
 ): Promise<{ written: string; byteLength: number }> {
-  const { resolved, realPath } = await resolveSafePath(filePath, root)
-  // Use the canonical realPath for filesystem operations to prevent TOCTOU:
-  // an attacker could swap a directory component with a symlink between
-  // resolveSafePath's validation and the writeFile call. Writing to the
-  // realpath-validated path ensures the write lands inside root.
-  const parentDir = dirname(realPath)
+  const { resolved } = await resolveSafePath(filePath, root)
+  // The folder is used by its canonical path, so a folder swapped for a link above the file
+  // cannot move the write out of the root; it is checked again once made.
+  const { realPath: parentDir } = await resolveSafePath(dirname(resolved), root)
+  const moved = async (folder: string) => {
+    if (approved && folder !== dirname(resolved)) {
+      throw new Error(`The folder of ${resolved} changed after it was approved.`)
+    }
+  }
+  await moved(parentDir)
   await mkdir(parentDir, { recursive: true })
-  // TOCTOU mitigation: re-verify the parent directory still resolves inside
-  // the root after mkdir. An attacker who replaces an ancestor directory
-  // with a symlink between resolveSafePath and the write would be detected
-  // here — realpath follows the ancestor symlink and resolves outside root.
-  await resolveSafePath(parentDir, root)
-  await writeFile(realPath, content)
-  await resolveSafePath(realPath, root)
+  await moved((await resolveSafePath(parentDir, root)).realPath)
+  // The file itself is written by name, never through a link in its place, such as one put
+  // there while the person was asked about the file. Windows has no O_NOFOLLOW (it is undefined
+  // there), so the file is emptied only once the one opened is the regular file of that name.
+  const target = join(parentDir, basename(resolved))
+  const handle = await open(target, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW)
+  try {
+    const [opened, named] = await Promise.all([
+      handle.stat({ bigint: true }),
+      lstat(target, { bigint: true })
+    ])
+    if (!named.isFile() || named.dev !== opened.dev || named.ino !== opened.ino) {
+      throw new Error(`${resolved} is not a regular file.`)
+    }
+    await handle.truncate(0)
+    await handle.writeFile(content)
+  } finally {
+    await handle.close()
+  }
+  await resolveSafePath(target, root)
   const byteLength =
     typeof content === 'string' ? Buffer.byteLength(content, 'utf8') : content.byteLength
   return { written: resolved, byteLength }
@@ -325,9 +339,17 @@ async function readBounded(handle: FileHandle, name: string): Promise<Uint8Array
 }
 
 /** Read a file inside `root`, refusing one larger than `MAX_REMOTE_FILE_BYTES`. */
+/** Which file a path named when it was checked: its device and inode. */
+export interface FileIdentity {
+  dev: number
+  ino: number
+}
+
 export async function readInsideRoot(
   filePath: string,
-  root: string
+  root: string,
+  /** The file approved earlier; a different one at the path now is refused. */
+  expected?: FileIdentity
 ): Promise<Uint8Array<ArrayBuffer>> {
   const { realPath } = await resolveSafePath(filePath, root)
   // One descriptor for the checks and the read, so the file cannot be swapped between them; a
@@ -337,6 +359,9 @@ export async function readInsideRoot(
   try {
     const stats = await handle.stat()
     if (!stats.isFile()) throw new Error(`"${basename(realPath)}" is not a file`)
+    if (expected && (stats.dev !== expected.dev || stats.ino !== expected.ino)) {
+      throw new Error(`"${basename(realPath)}" changed while it was asked about`)
+    }
     if (stats.size > MAX_REMOTE_FILE_BYTES) {
       throw new Error(`"${basename(realPath)}" is larger than ${MAX_REMOTE_FILE_BYTES} bytes`)
     }
@@ -351,9 +376,14 @@ export async function writeToolOutput(
   toolName: string,
   result: Record<string, unknown>,
   filePath: string,
-  root: string
+  root: string,
+  /** Asked before the file is written, with its canonical path. */
+  consent?: (path: string) => Promise<void>
 ): Promise<MCPResult | null> {
   const content = FILE_OUTPUTS[toolName]?.(result)
   if (content == null) return null
-  return ok(await writeInsideRoot(filePath, root, content))
+  // The file written is the one asked about, even if a link inside the root changes meanwhile.
+  const { realPath } = await resolveSafePath(filePath, root)
+  await consent?.(realPath)
+  return ok(await writeInsideRoot(realPath, root, content, { approved: consent !== undefined }))
 }

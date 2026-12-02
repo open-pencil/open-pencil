@@ -33,17 +33,14 @@ const BOOLEAN_PATH_OP: Record<
   EXCLUDE: 'XOR'
 }
 
-function hasVisibleImageFill(node: SceneNode): boolean {
-  return node.fills.some((fill) => fill.visible && fill.type === 'IMAGE')
-}
-
 function canMakeTextSourcePath(node: SceneNode): boolean {
   return getTextOutlineSupport(node).supported
 }
 
+/** Whether a layer gives a boolean or flatten a shape; its fills never decide it, as in Figma. */
 export function canMakeBooleanSourcePath(node: SceneNode): boolean {
-  if (node.type === 'TEXT') return canMakeTextSourcePath(node) && !hasVisibleImageFill(node)
-  return node.type !== 'SECTION' && node.type !== 'COMPONENT_SET' && !hasVisibleImageFill(node)
+  if (node.type === 'TEXT') return canMakeTextSourcePath(node)
+  return node.type !== 'SECTION' && node.type !== 'COMPONENT_SET'
 }
 
 export function canMakeBooleanSourceNode(node: SceneNode, graph: SceneGraph): boolean {
