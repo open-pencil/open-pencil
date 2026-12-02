@@ -4,6 +4,7 @@ import { randomHex } from '@open-pencil/std/random'
 
 import { BLACK } from './constants'
 import { copyEffects, copyFills, copyLayoutGrids } from './copy'
+import { STYLE_LINK_FIELDS, STYLE_REF_KEYS } from './fields/styles'
 import type { SceneGraph } from './graph'
 import { newStrokeGeometry } from './node-defaults'
 import { scaledTextStyleLengths } from './scaling/node'
@@ -18,16 +19,7 @@ import type {
   Stroke
 } from './types'
 
-const STYLE_REF_KEYS = {
-  fill: 'fillStyleId',
-  stroke: 'strokeStyleId',
-  text: 'textStyleId',
-  effect: 'effectStyleId',
-  grid: 'gridStyleId'
-} as const satisfies Record<SharedStyleKind, keyof SceneNode>
-
-/** The fields that link a layer to its shared styles. */
-export const STYLE_LINK_FIELDS = Object.values(STYLE_REF_KEYS)
+export { STYLE_LINK_FIELDS } from './fields/styles'
 
 /** The shared styles a layer uses: its own, its text ranges', and its vector regions'. */
 export function referencedStyleIds(node: SceneNode): string[] {

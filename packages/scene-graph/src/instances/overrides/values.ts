@@ -1,15 +1,16 @@
 // The values instance overrides hold: what a layer shows, in its component's own space.
-import type { SceneGraph } from '../graph'
-import { scaleFieldValue } from '../scaling/node'
-import type { SceneNode } from '../types'
-import { INSTANCE_OVERRIDE_FIELDS } from './fields'
-import { instanceLayerId, parseOverridePathKey } from './layer-ids'
+import type { SceneGraph } from '#scene-graph/graph'
+import { scaleFieldValue } from '#scene-graph/scaling/node'
+import type { SceneNode } from '#scene-graph/types'
+
+import { INSTANCE_OVERRIDE_FIELDS } from '../fields'
+import { instanceLayerId, parseOverridePathKey } from '../layer-ids'
 import {
   overriddenAssignmentId,
   overriddenBindingField,
   variableModeOverrideCollection,
   type InstanceOverrideField
-} from './overrides'
+} from './index'
 
 function isNodeField(node: SceneNode, field: InstanceOverrideField): field is keyof SceneNode {
   return Object.hasOwn(node, field)

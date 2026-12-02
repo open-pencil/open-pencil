@@ -31,8 +31,8 @@ import {
 } from './copies'
 import { copyLayerId, instanceLayerId, instanceScope, parseInstanceLayerId } from './layer-ids'
 import { ownsFillField, sourceWithEffectiveFill } from './main-component'
-import { overrideValueChanges } from './override-values'
 import { instanceOverridesAt } from './overrides'
+import { overrideValueChanges } from './overrides/values'
 import { fitCopiedGroup } from './placement'
 import {
   copyProtection,

@@ -1,9 +1,9 @@
+import { STYLE_LINK_FIELDS } from '#scene-graph/fields/styles'
+import { remapStyleRunReferences } from '#scene-graph/text/references'
+import type { StyleRun } from '#scene-graph/types'
 import { mapKeys, mapValues } from 'es-toolkit/object'
 
-import { STYLE_LINK_FIELDS } from '../shared-styles'
-import { remapStyleRunReferences } from '../text/references'
-import type { StyleRun } from '../types'
-import { overridePathKey, parseOverridePathKey } from './layer-ids'
+import { overridePathKey, parseOverridePathKey } from '../layer-ids'
 
 export type InstanceOverrideField = string
 
