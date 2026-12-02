@@ -6,7 +6,34 @@ import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
 import { copiedComponentLayerId } from '@open-pencil/scene-graph/instances/overrides'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 
+import { toKiwiWindingRule } from '../vector/geometry'
+
 type ResolveGuid = (id: string) => GUID | undefined
+
+type DerivedGeometry = Pick<
+  DerivedSymbolOverride,
+  'size' | 'transform' | 'fillGeometry' | 'strokeGeometry'
+>
+
+/**
+ * The occurrence's own outlines, as Figma saves them in derived data: a layer an instance
+ * reshapes or resizes draws these, not its component's. A reader that finds none falls back to
+ * the component's outlines.
+ */
+export function derivedOutlines(
+  node: SceneNode,
+  addBlob: (bytes: Uint8Array) => number
+): Pick<DerivedSymbolOverride, 'fillGeometry' | 'strokeGeometry'> {
+  const paths = (geometry: SceneNode['fillGeometry']) =>
+    geometry.map((path) => ({
+      windingRule: toKiwiWindingRule(path.windingRule),
+      commandsBlob: addBlob(path.commandsBlob)
+    }))
+  const derived: Pick<DerivedSymbolOverride, 'fillGeometry' | 'strokeGeometry'> = {}
+  if (node.fillGeometry.length > 0) derived.fillGeometry = paths(node.fillGeometry)
+  if (node.strokeGeometry.length > 0) derived.strokeGeometry = paths(node.strokeGeometry)
+  return derived
+}
 
 export function instanceExportAddress(
   graph: SceneGraph,
@@ -67,7 +94,7 @@ export function snapshotInstanceGeometry(
   owner: SceneNode,
   resolveGuid: ResolveGuid,
   retained: DerivedSymbolOverride[],
-  geometry: (node: SceneNode) => Pick<DerivedSymbolOverride, 'size' | 'transform'>
+  geometry: (node: SceneNode) => DerivedGeometry
 ): DerivedSymbolOverride[] {
   const key = (path: GUID[]) => path.map((guid) => `${guid.sessionID}:${guid.localID}`).join('/')
   const entries = new Map<string, DerivedSymbolOverride>()

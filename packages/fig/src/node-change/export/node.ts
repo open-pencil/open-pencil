@@ -33,7 +33,11 @@ import type { GUID, Matrix, Vector } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { exportCanvasGuides } from '../canvas-guides'
-import { instanceExportAddress, snapshotInstanceGeometry } from '../instance/geometry'
+import {
+  derivedOutlines,
+  instanceExportAddress,
+  snapshotInstanceGeometry
+} from '../instance/geometry'
 import { serializeMotionPresets } from '../motion/presets/write'
 import { serializeKeyframeTracks, serializeMotionTimeline } from '../motion/write'
 import { modeledEffectIndexes } from '../paint'
@@ -501,7 +505,15 @@ function applyInstancePayload(
     node,
     instanceGuidResolver(context, localIdCounter),
     retainedGeometry,
-    (target) => ({ size: exportNodeSize(target), transform: exportNodeTransform(context, target) })
+    (target) => ({
+      size: exportNodeSize(target),
+      transform: exportNodeTransform(context, target),
+      ...derivedOutlines(target, (bytes) =>
+        materializeFigmaBlob({ __openPencilFigmaBlob: bytes }, context.blobs, {
+          blobIndexByHex: context.blobIndexByHex
+        })
+      )
+    })
   )
   if (node.source.fig.derivedSymbolDataLayoutVersion != null) {
     nc.derivedSymbolDataLayoutVersion = node.source.fig.derivedSymbolDataLayoutVersion
