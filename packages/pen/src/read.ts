@@ -111,7 +111,8 @@ export function buildPenGraph(doc: PenDocument, options: PenReadOptions = {}): S
     iconComponents: new Map(),
     iconPageId: null,
     replaced: new Set(),
-    copying: new Set()
+    copying: new Set(),
+    copiedFrom: new Map()
   }
   const importedComponents = new Map<string, PenNode>()
   for (const imported of imports.values()) collectComponents(imported.children, importedComponents)
