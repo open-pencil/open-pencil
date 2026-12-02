@@ -54,10 +54,11 @@ function legacySource(migration: Migration, copy: SceneNode): string | undefined
 
 /**
  * What an override saved in the earlier shape records: most of those only flagged a field, and
- * the layer they flagged holds what it overrode.
+ * the layer they flagged holds what it overrode, null included, such as automatic line height.
  */
 function legacyValue(layer: SceneNode, field: string, value: unknown): unknown {
-  return layerOverrideValue(layer, field) ?? value
+  const shown = layerOverrideValue(layer, field)
+  return shown === undefined ? value : shown
 }
 
 function current(migration: Migration, id: string): string {
