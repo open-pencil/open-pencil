@@ -2,9 +2,14 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import {
-  hasInstanceOverride,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
+  hasLayerOverride,
+  instanceLayerId,
+  isInstanceLayerId,
+  parseInstanceLayerId,
+  recordInstanceOverride,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
+import { hasInstanceOverride } from '@open-pencil/scene-graph/instances/overrides'
 import {
   claimSlotContent,
   clearSlotContent,
@@ -131,13 +136,15 @@ describe('slot scope', () => {
   test('claiming keeps the content but stops it following the component', () => {
     const { graph, small, instance, slot } = setup()
     const [copied] = graph.getChildren(slot.id)
-    expect(copied.componentId).not.toBeNull()
+    const copiedId = copied.id
+    expect(isInstanceLayerId(copied.id)).toBe(true)
 
     claimSlotContent(graph, slotOf(graph, slot.id))
 
     expect(ownsSlotContent(graph, slot)).toBe(true)
     expect(graph.getChildren(slot.id).map((child) => child.name)).toEqual(['Default'])
-    expect(copied.componentId).toBeNull()
+    // The content keeps the id it had as a copy, as Figma's does.
+    expect(copied.id).toBe(copiedId)
     const defaultText = graph.getChildren(graph.getChildren(small.id)[0].id)[0]
     graph.updateNode(defaultText.id, { name: 'Edited default' })
     graph.syncInstances(small.id)
@@ -146,7 +153,7 @@ describe('slot scope', () => {
   })
 
   test('reset brings back the component content, and clear empties an owned slot', () => {
-    const { graph, instance, slot } = setup()
+    const { graph, small, instance, slot } = setup()
     clearSlotContent(graph, slotOf(graph, slot.id))
     expect(graph.getChildren(slot.id)).toEqual([])
     expect(ownsSlotContent(graph, slot)).toBe(true)
@@ -154,7 +161,8 @@ describe('slot scope', () => {
     resetSlotContent(graph, slotOf(graph, slot.id))
     expect(graph.getChildren(slot.id).map((child) => child.name)).toEqual(['Default'])
     expect(instance.componentPropertyAssignments).toEqual({})
-    expect(graph.getChildren(slot.id)[0].componentId).not.toBeNull()
+    const defaultText = graph.getChildren(graph.getChildren(small.id)[0].id)[0]
+    expect(graph.getChildren(slot.id)[0].id).toBe(instanceLayerId(instance.id, [defaultText.id]))
   })
 })
 
@@ -167,7 +175,7 @@ describe('claiming slot content reports the instance', () => {
     if (!instance) throw new Error('No instance')
     const slot = graph.getChildren(instance.id)[0]
     const [content] = graph.getChildren(slot.id)
-    setInstanceOverride(instance.instanceOverrides, instance.id, content.id, 'name')
+    setLayerOverride(graph, content, 'name')
     const scope = slotScope(graph, slot.id)
     if (scope.kind !== 'slot') throw new Error(`Expected a slot, got ${scope.kind}`)
 
@@ -176,14 +184,15 @@ describe('claiming slot content reports the instance', () => {
     seen.stop()
 
     const kept = seen.before.get(instance.id)
-    expect(kept && hasInstanceOverride(kept.overrides, instance.id, content.id, 'name')).toBe(true)
-    expect(hasInstanceOverride(instance.instanceOverrides, instance.id, content.id, 'name')).toBe(
-      false
-    )
+    const path = parseInstanceLayerId(content.id)?.path ?? []
+    expect(kept && hasInstanceOverride(kept.overrides, path, 'name')).toBe(true)
+    expect(hasLayerOverride(graph, content, 'name')).toBe(false)
     expect(seen.touched.has(instance.id)).toBe(true)
   })
 
-  test('a nested instance is reported before it takes over the overrides', () => {
+  // Overrides are recorded on the outermost instance by path, and claimed content keeps its ids,
+  // so what that instance overrides inside a nested instance in the slot still applies.
+  test('overrides inside a nested instance in the content stay with the instance', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
     const { small } = panel(graph, page)
@@ -197,17 +206,15 @@ describe('claiming slot content reports the instance', () => {
     const nested = graph.getChildren(slot.id).find((child) => child.type === 'INSTANCE')
     const inner = nested && graph.getChildren(nested.id)[0]
     if (!nested || !inner) throw new Error('No nested instance')
-    setInstanceOverride(instance.instanceOverrides, instance.id, inner.id, 'opacity', 0.5)
+    graph.updateNode(inner.id, { opacity: 0.5 })
+    recordInstanceOverride(graph, inner.id, ['opacity'])
     const scope = slotScope(graph, slot.id)
     if (scope.kind !== 'slot') throw new Error(`Expected a slot, got ${scope.kind}`)
 
-    const seen = observeWrites(graph)
     claimSlotContent(graph, scope)
-    seen.stop()
+    graph.syncInstances(card.id)
 
-    const kept = seen.before.get(nested.id)
-    expect(kept && hasInstanceOverride(kept.overrides, nested.id, inner.id, 'opacity')).toBe(false)
-    expect(hasInstanceOverride(nested.instanceOverrides, nested.id, inner.id, 'opacity')).toBe(true)
-    expect(seen.touched.has(nested.id)).toBe(true)
+    expect(hasLayerOverride(graph, inner, 'opacity')).toBe(true)
+    expect(inner.opacity).toBe(0.5)
   })
 })

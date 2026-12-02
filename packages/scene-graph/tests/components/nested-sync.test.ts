@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import {
-  assignmentOverrideField,
-  deleteInstanceOverride,
-  setInstanceOverride
-} from '@open-pencil/scene-graph/instances/overrides'
+  deleteLayerOverride,
+  recordInstanceOverride,
+  setLayerOverride
+} from '@open-pencil/scene-graph/instances'
+import { assignmentOverrideField } from '@open-pencil/scene-graph/instances/overrides'
 
 test('outer sync preserves a nested edit without blocking sibling or other-field inheritance', () => {
   const graph = new SceneGraph()
@@ -31,7 +31,7 @@ test('outer sync preserves a nested edit without blocking sibling or other-field
   expect(secondText.text).toBe('Component edit')
   expect(graph.getChildren(firstNested.id)).toHaveLength(1)
 
-  deleteInstanceOverride(firstNested.instanceOverrides, firstNested.id, firstText.id, 'text')
+  deleteLayerOverride(graph, firstText, 'text')
   graph.syncInstances(outer.id)
   expect(firstText.text).toBe('Component edit')
 })
@@ -61,12 +61,12 @@ function cardWithAssignedBadge() {
   const siblingLabel = graph.getChildren(graph.getChildren(sibling.id)[0].id)[0]
   // The card instance edits the label, as a Figma file records a text override on it.
   graph.updateNode(label.id, { text: 'Bonus amount' })
-  setInstanceOverride(instance.instanceOverrides, instance.id, label.id, 'text')
-  return { graph, badge, card, instance, nested, label, siblingLabel }
+  setLayerOverride(graph, label, 'text')
+  return { graph, badge, card, nested, label, siblingLabel }
 }
 
 test('a text edit in the outer instance outranks the assignment its component makes', () => {
-  const { graph, badge, card, instance, label, siblingLabel } = cardWithAssignedBadge()
+  const { graph, badge, card, label, siblingLabel } = cardWithAssignedBadge()
   graph.updateNode(graph.getChildren(badge.id)[0].id, { opacity: 0.5 })
 
   for (const component of [card, badge, card]) {
@@ -75,21 +75,15 @@ test('a text edit in the outer instance outranks the assignment its component ma
     expect(siblingLabel.text).toBe('Multiplier')
   }
   expect(label.opacity).toBe(0.5)
-  deleteInstanceOverride(instance.instanceOverrides, instance.id, label.id, 'text')
+  deleteLayerOverride(graph, label, 'text')
   graph.syncInstances(card.id)
   expect(label.text).toBe('Multiplier')
 })
 
 test('an assignment the same instance overrides outranks its text edit', () => {
-  const { graph, card, instance, nested, label } = cardWithAssignedBadge()
+  const { graph, card, nested, label } = cardWithAssignedBadge()
   graph.updateNode(nested.id, { componentPropertyAssignments: { 'badge-label': 'Assigned' } })
-  setInstanceOverride(
-    instance.instanceOverrides,
-    instance.id,
-    nested.id,
-    assignmentOverrideField('badge-label'),
-    'Assigned'
-  )
+  setLayerOverride(graph, nested, assignmentOverrideField('badge-label'), 'Assigned')
 
   graph.syncInstances(card.id)
 
