@@ -247,4 +247,38 @@ describe('exporting an instance’s claims on its layers', () => {
       textCase: 'UPPER'
     })
   })
+
+  test('a field a component property drives claims what the property shows', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const component = graph.createNode('COMPONENT', page.id, {
+      componentPropertyDefinitions: [
+        { id: 'prop:shown', name: 'Shown', type: 'BOOLEAN', defaultValue: 'true' }
+      ]
+    })
+    graph.createNode('TEXT', component.id, {
+      overrideKey: '2:20',
+      text: 'Label',
+      componentPropertyReferences: [{ propertyId: 'prop:shown', field: 'VISIBLE' }]
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page.id), 'instance')
+    const layer = expectDefined(graph.getChildren(instance.id)[0], 'copy')
+    // Hidden before the instance set the property, which shows the layer now.
+    setLayerOverride(graph, layer, 'visible', false)
+    graph.updateNode(instance.id, { componentPropertyAssignments: { 'prop:shown': 'true' } })
+    graph.syncInstance(instance.id)
+    expect(graph.getNode(layer.id)?.visible).toBe(true)
+
+    const [change] = sceneNodeToKiwi(
+      expectDefined(graph.getNode(instance.id), 'instance'),
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      []
+    )
+
+    const claims = symbolDataOf(change)?.symbolOverrides ?? []
+    expect(claims.find((claim) => 'visible' in claim)?.visible).toBe(true)
+  })
 })
