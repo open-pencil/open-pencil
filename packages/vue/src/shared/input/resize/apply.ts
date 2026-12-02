@@ -18,7 +18,7 @@ import {
   copyGeometryPaths,
   copyStrokes
 } from '@open-pencil/scene-graph/copy'
-import { findInstanceAncestor, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { overrideTarget, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import {
   cloneInstanceOverrideState,
   type InstanceOverrideState
@@ -493,7 +493,9 @@ function keepingOnlyOwnOverrides(
 ) {
   const owners = new Map<string, InstanceOverrideState>()
   for (const id of [nodeId, ...placedIds]) {
-    const owner = findInstanceAncestor(editor.graph, id)
+    // Overrides are recorded on the outermost instance a layer sits in.
+    const node = editor.graph.getNode(id)
+    const owner = node && overrideTarget(editor.graph, node)?.owner
     if (owner && !owners.has(owner.id))
       owners.set(owner.id, cloneInstanceOverrideState(owner.instanceOverrides))
   }
