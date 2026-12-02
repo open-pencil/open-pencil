@@ -12,7 +12,13 @@ import {
 } from '@open-pencil/scene-graph/instances'
 import { isNumericVariableBindingField } from '@open-pencil/scene-graph/variables'
 
-import { applyPenProperties, createSceneNode, fieldsSetBy, type Build } from './nodes'
+import {
+  applyPenProperties,
+  createSceneNode,
+  fieldsSetBy,
+  resolveComponent,
+  type Build
+} from './nodes'
 import type { PenNode, PenOverride } from './schema'
 import type { Theme } from './variables'
 
@@ -113,10 +119,12 @@ function swapLayer(
   populate: Populate
 ): boolean {
   const { graph, effective, instances } = build
-  const component =
+  const referenced =
     typeof replacement.ref === 'string' ? build.components.get(replacement.ref) : undefined
+  const component = referenced && resolveComponent(referenced, build)
   if (target.type !== 'INSTANCE' || replacement.type !== 'ref' || component?.type !== 'frame')
     return false
+  populate(component.id)
   for (const nested of instances.keys()) {
     if (graph.isDescendant(nested, component.id)) populate(nested)
   }
@@ -321,6 +329,15 @@ function inheritCopyFields(
 }
 
 /**
+ * Makes a component of a filled instance that pen.dev marks reusable, a component that is itself
+ * a `ref`, so its uses are instances of it, as Figma makes a component from an instance.
+ */
+function makeComponent(graph: SceneGraph, id: string): void {
+  detachInstance(graph, id)
+  graph.updateNode(id, { type: 'COMPONENT' })
+}
+
+/**
  * Fills each instance with copies of its component's layers, then applies its overrides. An
  * instance inside a component is filled first, so the copies made of it carry its layers and
  * overrides; a copy keeps its source's pen.dev fields and placement.
@@ -337,6 +354,8 @@ export function populateInstances(build: Build): void {
     if (!instance?.componentId || !ref) return
     const component = graph.getNode(instance.componentId)
     if (!component) return
+    // A component that is itself a `ref` is read as an instance and filled before its uses.
+    populate(component.id)
     for (const nested of instances.keys()) {
       if (graph.isDescendant(nested, component.id)) populate(nested)
     }
@@ -349,6 +368,7 @@ export function populateInstances(build: Build): void {
     if (ref.children) overrideLayer(build, instance, { children: ref.children })
     // Before anything copies this instance, so the copies are of what it became.
     detachReplacingInstances(build)
+    if (ref.reusable) makeComponent(graph, instance.id)
   }
 
   // A replacement may hold instances of its own, which join the map as they are read.
