@@ -207,3 +207,16 @@ test('Escape puts back a keyframe being dragged', async () => {
   await editor.page.mouse.up()
   expect(await motion.keyframeTimes(card, 'motion/translationX')).toEqual([0, 0.6, 1.4])
 })
+
+test('a keyframe follows the pointer while it is dragged, before it is dropped', async () => {
+  const keyframe = rows().nth(3).locator('[data-slot=keyframe]').nth(1)
+  const box = await keyframe.boundingBox()
+  if (!box) throw new Error('no keyframe')
+  const y = box.y + box.height / 2
+  await editor.page.mouse.move(box.x + box.width / 2, y)
+  await editor.page.mouse.down()
+  await editor.page.mouse.move(box.x + box.width / 2 + 60, y, { steps: 6 })
+  const moved = await keyframe.boundingBox()
+  await editor.page.mouse.up()
+  expect((moved?.x ?? 0) - box.x).toBeGreaterThan(50)
+})

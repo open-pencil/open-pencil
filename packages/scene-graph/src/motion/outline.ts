@@ -34,7 +34,8 @@ export function presetSpan(preset: MotionPreset): MotionSpan {
   return { start: preset.offset, end: preset.offset + numberOf(preset, 'duration') }
 }
 
-function layerOutline(node: SceneNode): MotionOutlineLayer {
+/** A layer's motion as a timeline shows it: its presets, keyed fields, and when it moves at all. */
+export function motionLayerOutline(node: SceneNode): MotionOutlineLayer {
   const presets = node.motionPresets.map((preset, index) => ({
     preset,
     index,
@@ -63,7 +64,7 @@ export function motionOutline(graph: SceneGraph, rootId: string): MotionOutlineL
   const visit = (id: string) => {
     const node = graph.getNode(id)
     if (!node) return
-    if (hasMotion(node)) layers.push(layerOutline(node))
+    if (hasMotion(node)) layers.push(motionLayerOutline(node))
     for (const child of node.childIds.toReversed()) visit(child)
   }
   for (const child of graph.getNode(rootId)?.childIds.toReversed() ?? []) visit(child)

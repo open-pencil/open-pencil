@@ -2,6 +2,7 @@ import { useElementSize } from '@vueuse/core'
 import { computed, inject, provide, type InjectionKey, type Ref } from 'vue'
 
 import {
+  motionLayerOutline,
   motionOutline,
   motionTimeline,
   type MotionOutlineLayer
@@ -36,7 +37,7 @@ function createMotionTimelineContext(store: EditorStore, lanes: Ref<HTMLElement 
     frameId.value ? (store.graph.getNode(frameId.value) ?? null) : null
   )
   const duration = computed(() => (frame.value ? motionTimeline(frame.value).duration : 0))
-  const outline = useSceneComputed<MotionOutlineLayer[]>(() =>
+  const stored = useSceneComputed<MotionOutlineLayer[]>(() =>
     frameId.value ? motionOutline(store.graph, frameId.value) : []
   )
 
@@ -48,6 +49,17 @@ function createMotionTimelineContext(store: EditorStore, lanes: Ref<HTMLElement 
     zoom: ui.pixelsPerSecond
   })
   const playhead = useTimelinePlayhead(store, frameId)
+  const drag = useTimelineDrag({ store, scale, playhead })
+  /** The frame's motion, with the layer a drag is changing drawn as the drag has it so far. */
+  const outline = computed<MotionOutlineLayer[]>(() => {
+    const changing = drag.live.value
+    if (!changing) return stored.value
+    return stored.value.map((layer) =>
+      layer.node.id === changing.nodeId
+        ? motionLayerOutline({ ...layer.node, ...changing.changes })
+        : layer
+    )
+  })
 
   function pick(next: TimelinePick) {
     ui.pick.value = next
@@ -74,7 +86,7 @@ function createMotionTimelineContext(store: EditorStore, lanes: Ref<HTMLElement 
 
   return {
     store,
-    drag: useTimelineDrag({ store, scale, playhead }),
+    drag,
     ui,
     frameId,
     frame,

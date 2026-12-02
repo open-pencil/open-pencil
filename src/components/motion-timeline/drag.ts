@@ -1,4 +1,5 @@
 import { tryOnScopeDispose, useEventListener } from '@vueuse/core'
+import { shallowRef } from 'vue'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { TIMELINE_FPS } from '@open-pencil/scene-graph/motion'
@@ -43,6 +44,12 @@ export function useTimelineDrag(context: {
     return Math.round(seconds * TIMELINE_FPS) / TIMELINE_FPS
   }
 
+  /**
+   * The layer a drag is changing and its changes so far. A preview leaves the document's version
+   * alone, so the timeline draws the dragged layer from these until the drag is dropped.
+   */
+  const live = shallowRef<{ nodeId: string; changes: Partial<SceneNode> } | null>(null)
+
   /** Ends the drag under way: dropped where it is, or put back. */
   let finish: ((cancelled: boolean) => void) | null = null
   // A timeline closed mid-drag puts the drag back rather than leave its preview open.
@@ -62,7 +69,9 @@ export function useTimelineDrag(context: {
         const dx = moved.clientX - from
         if (!preview && Math.abs(dx) < DRAG_THRESHOLD) return
         preview ??= store.beginNodePreview(drag.label)
-        preview.update(drag.nodeId, drag.apply(dx / scale.pixelsPerSecond.value, snap))
+        const changes = drag.apply(dx / scale.pixelsPerSecond.value, snap)
+        preview.update(drag.nodeId, changes)
+        live.value = { nodeId: drag.nodeId, changes }
       }),
       useEventListener(target, 'pointerup', () => finish?.(false)),
       useEventListener(target, 'pointercancel', () => finish?.(true)),
@@ -79,6 +88,7 @@ export function useTimelineDrag(context: {
     ]
     finish = (cancelled) => {
       finish = null
+      live.value = null
       for (const stop of stops) stop()
       if (!preview) {
         if (!cancelled) drag.click()
@@ -89,5 +99,5 @@ export function useTimelineDrag(context: {
     }
   }
 
-  return { start, snap }
+  return { start, snap, live }
 }
