@@ -6,7 +6,7 @@ import {
   wholePixelShift
 } from '#core/canvas/text/layout/lines'
 import { lineOffset } from '#core/canvas/text/layout/placement'
-import type { TextLayoutBlock, TextLayoutMarker } from '#core/canvas/text/layout/types'
+import type { CheckboxMarker, TextLayoutBlock } from '#core/canvas/text/layout/types'
 import { appendOutlineCommand } from '#core/canvas/text/outlines/commands'
 import { checkboxOutline } from '#core/text/checkbox'
 
@@ -38,9 +38,11 @@ export function blockDrawing(
 
 function markerShift(block: TextLayoutBlock, fraction: number): number {
   const marker = block.marker
-  const line = marker?.paragraph.getLineMetrics().at(0)
-  const drawn = marker ? shapedLinesByLine(marker.paragraph).at(0) : undefined
-  if (!marker || !line || !drawn) return 0
+  // A box moves with its item's first line rather than by a paragraph of its own.
+  if (marker?.kind !== 'bullet' && marker?.kind !== 'number') return 0
+  const line = marker.paragraph.getLineMetrics().at(0)
+  const drawn = shapedLinesByLine(marker.paragraph).at(0)
+  if (!line || !drawn) return 0
   return wholePixelShift(fraction + marker.y, line.baseline, drawn.baseline)
 }
 
@@ -80,7 +82,7 @@ export function drawBlock(
 function drawCheckbox(
   ck: CanvasKit,
   canvas: Canvas,
-  marker: TextLayoutMarker,
+  marker: CheckboxMarker,
   x: number,
   y: number
 ): void {

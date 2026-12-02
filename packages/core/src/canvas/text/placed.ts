@@ -10,7 +10,7 @@ import {
 } from '@open-pencil/scene-graph/text/direction'
 import { appendAll, maxOf, minOf } from '@open-pencil/std/arrays'
 
-import type { TextLayout, TextLayoutMarker } from '#core/canvas/text/layout'
+import type { CheckboxMarker, TextLayout, TextLayoutMarker } from '#core/canvas/text/layout'
 import type { ParagraphNode } from '#core/canvas/text/paragraph/inputs'
 import { shownSourceIndices } from '#core/text/case'
 import { candidateSources, fontAt, type StyleRun } from '#core/text/character/face'
@@ -436,7 +436,7 @@ function runGlyphs(
  * character of the text.
  */
 /** A checklist item's box as the one glyph it draws, of no font, on its item's baseline. */
-function checkboxGlyph(marker: TextLayoutMarker, offsetY: number): LaidOutGlyph {
+function checkboxGlyph(marker: CheckboxMarker, offsetY: number): LaidOutGlyph {
   return {
     id: marker.checked ? CHECKBOX_GLYPH.checked : CHECKBOX_GLYPH.open,
     x: marker.x,

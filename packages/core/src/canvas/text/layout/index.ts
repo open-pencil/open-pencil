@@ -20,19 +20,22 @@ import {
 } from '#core/canvas/text/layout/lines'
 import { lineOffset, offsetAt, paragraphY } from '#core/canvas/text/layout/placement'
 import { blockShapedLines } from '#core/canvas/text/layout/shaped'
-import type {
-  LineCapHeight,
-  TextCaretBox,
-  TextLayoutBlock,
-  TextLayoutMarker
+import {
+  deleteMarker,
+  type LineCapHeight,
+  type TextCaretBox,
+  type TextLayoutBlock,
+  type TextLayoutMarker
 } from '#core/canvas/text/layout/types'
 import { CHECKBOX_SIZE } from '#core/text/checkbox'
 
 export type {
+  CheckboxMarker,
   LineCapHeight,
   TextCaretBox,
   TextLayoutBlock,
-  TextLayoutMarker
+  TextLayoutMarker,
+  TextMarker
 } from '#core/canvas/text/layout/types'
 
 /** Fractions of a pixel a text is drawn below its top at that keep their drawing. */
@@ -273,7 +276,6 @@ export class TextLayout {
     const marker = block.marker
     const first = block.metrics.at(0)
     if (!marker || !first) return
-    const markerLine = marker.paragraph.getLineMetrics().at(0)
     const box = marker.kind === 'checkbox'
     const width = box ? CHECKBOX_SIZE * marker.em : marker.paragraph.getLongestLine()
     // A bullet or box centres on the middle of the indent; a number ends a third of an em before
@@ -287,7 +289,8 @@ export class TextLayout {
       marker.x = centred ? start - marker.em * 0.75 - width / 2 : start - marker.em / 3 - width
     }
     // A box stands on the item's baseline; a number or bullet's own baseline meets it.
-    marker.y = block.y + first.baseline - (box ? 0 : (markerLine?.baseline ?? 0))
+    const markerBaseline = box ? 0 : (marker.paragraph.getLineMetrics().at(0)?.baseline ?? 0)
+    marker.y = block.y + first.baseline - markerBaseline
   }
 
   private toTextIndex(block: TextLayoutBlock, index: number): number {
@@ -505,7 +508,7 @@ export class TextLayout {
     this.clearPlacements()
     for (const block of this.blocks) {
       block.paragraph.delete()
-      block.marker?.paragraph.delete()
+      deleteMarker(block.marker)
     }
   }
 }
