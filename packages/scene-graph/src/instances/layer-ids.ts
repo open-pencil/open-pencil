@@ -44,6 +44,11 @@ export function parseOverridePathKey(key: string): string[] {
   return key.split(SEPARATOR)
 }
 
+/** Whether `path` is `prefix` or a layer below it, such as one inside the nested instance it names. */
+export function pathStartsWith(path: readonly string[], prefix: readonly string[]): boolean {
+  return path.length >= prefix.length && prefix.every((segment, index) => path[index] === segment)
+}
+
 /**
  * The path segments that address `source`, a layer of a component, from an instance of that
  * component: its own id when it is the component's own layer, or the nested instance it was
