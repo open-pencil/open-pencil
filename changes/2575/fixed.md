@@ -1,0 +1,1 @@
+- Deleting a variable mode returns layers and pages set to it to their inherited mode, and instances to their component's mode, instead of leaving them on a mode that no longer exists (#2575).
