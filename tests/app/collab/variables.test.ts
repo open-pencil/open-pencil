@@ -139,6 +139,22 @@ describe('variables in a room', () => {
     })
   })
 
+  test('a variable deleted while a peer adds to its collection leaves the list on both peers', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      host.removeVariable(ids.brand)
+      const other = guest.graph.createVariable('Other', 'COLOR', ids.collection, RED)
+      guest.graph.removeVariable(other.id)
+      guest.addVariable(other)
+      await settle()
+      for (const store of [host, guest]) {
+        expect(store.graph.variableCollections.get(ids.collection)?.variableIds).toEqual([other.id])
+        expect(store.getVariablesForCollection(ids.collection).map((v) => v.name)).toEqual([
+          'Other'
+        ])
+      }
+    })
+  })
+
   test('an edit not yet in the history still reaches the room when a peer’s edit lands first', async () => {
     await withRoom(async ({ host, guest, settle, ids }) => {
       // A plugin script changes the graph at once and records its undo step when it ends.

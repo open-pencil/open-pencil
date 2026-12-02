@@ -69,25 +69,24 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
     send()
   }
 
-  /**
-   * A peer's delete lists the collection without the variable, and this peer may apply that list
-   * before the variable's own record in the same change.
-   */
   function deletedInRoom(id: string): boolean {
     return yvariables.get(id)?.get('deleted') === true
   }
 
   /**
-   * A collection lists its variables in order. Two peers adding variables at once each write
-   * their own list, and the room keeps one, so a variable missing from its collection's list is
-   * added at the end, in the same order on every peer.
+   * A collection lists its live variables in order. Two peers editing the list at once each write
+   * their own, and the room keeps one, so a deleted variable still listed is dropped and a live
+   * one missing is added at the end, in the same order on every peer.
    */
-  function keepCollectionsComplete(collectionIds: Iterable<string>) {
+  function keepCollectionListsLive(collectionIds: Iterable<string>) {
     const { variables, variableCollections } = graph()
     for (const id of collectionIds) {
       const collection = variableCollections.get(id)
-      if (!collection) continue
-      const listed = new Set(collection.variableIds)
+      if (!collection) {
+        continue
+      }
+      const kept = collection.variableIds.filter((variableId) => !deletedInRoom(variableId))
+      const listed = new Set(kept)
       const missing = [...variables.values()]
         .filter(
           (variable) =>
@@ -98,9 +97,11 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
         )
         .map((variable) => variable.id)
         .toSorted()
-      if (missing.length === 0) continue
+      if (missing.length === 0 && kept.length === collection.variableIds.length) {
+        continue
+      }
       graph().willChangeCollection(id)
-      collection.variableIds = [...collection.variableIds, ...missing]
+      collection.variableIds = [...kept, ...missing]
     }
   }
 
@@ -144,8 +145,8 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
       const collectionId = variables.get(id)?.collectionId
       if (collectionId) collections.add(collectionId)
     }
-    // A list completed here differs from the room's, and goes out with the next change.
-    keepCollectionsComplete(collections)
+    // A list kept live here differs from the room's, and goes out with the next change.
+    keepCollectionListsLive(collections)
     const scope = new Set(variableIds)
     for (const id of collections) {
       for (const variableId of variableCollections.get(id)?.variableIds ?? []) scope.add(variableId)

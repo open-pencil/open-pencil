@@ -106,10 +106,6 @@ export function removeVariable(graph: SceneGraph, id: string): void {
   }
 }
 
-/**
- * Deletes a variable as Figma does: it leaves every list and its collection, while the layers bound
- * to it keep their bindings and still resolve it, and the file keeps its record.
- */
 export function deleteVariable(graph: SceneGraph, id: string): void {
   const variable = graph.variables.get(id)
   if (!variable || variable.deleted) {
@@ -118,7 +114,6 @@ export function deleteVariable(graph: SceneGraph, id: string): void {
   addVariable(graph, { ...variable, deleted: true })
 }
 
-/** Deletes a collection as Figma does, its variables with it, keeping every binding to them. */
 export function deleteCollection(graph: SceneGraph, id: string): void {
   const collection = graph.variableCollections.get(id)
   if (!collection || collection.deleted) {

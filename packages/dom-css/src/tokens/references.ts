@@ -151,7 +151,9 @@ export class DesignTokens {
     const name = variable && this.names.get(variable.id)
     if (!variable || !name) return undefined
     const chain = this.#chain(node, variable, modes)
-    if (!chain || !this.#drawsResolved(node, field, chain)) return undefined
+    if (!chain || !this.#declaresAll(chain) || !this.#drawsResolved(node, field, chain)) {
+      return undefined
+    }
     for (const id of chain.ids) this.used.add(id)
     return `var(--${name})`
   }
@@ -181,6 +183,10 @@ export class DesignTokens {
       return { ids, value, end: variable, expression: false }
     }
     return undefined
+  }
+
+  #declaresAll(chain: TokenChain): boolean {
+    return chain.ids.every((id) => this.names.has(id))
   }
 
   /** Whether a bound effect field draws the value its token chain ends at, in a length CSS reads. */

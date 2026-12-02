@@ -435,3 +435,20 @@ test('a shadow bound to variables exports its bindings and renders them back', a
     'effects/0/radius': blur.id
   })
 })
+
+test('a layer bound to a deleted variable exports its value, which renders in another file', async () => {
+  const graph = new SceneGraph()
+  const collection = graph.createCollection('Ink')
+  const brand = graph.createVariable('Brand', 'COLOR', collection.id, { r: 1, g: 0, b: 0, a: 1 })
+  const [frame] = await renderJSX(graph, '<Frame bg="#FF0000" />')
+  graph.bindVariable(frame.id, 'fills/0/color', brand.id)
+  graph.deleteVariable(brand.id)
+  for (const declarations of [true, false]) {
+    const code = selectionToJSXWithLayers([frame.id], graph, { declarations }).code
+    expect(code).not.toContain(brand.id)
+    expect(code).toContain('bg="#FF0000"')
+    const target = new SceneGraph()
+    const [copy] = await renderJSX(target, code)
+    expect(target.getNode(copy.id)?.fills[0]?.color).toEqual({ r: 1, g: 0, b: 0, a: 1 })
+  }
+})
