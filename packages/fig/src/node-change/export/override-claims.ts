@@ -7,9 +7,11 @@ import { compact, isEqual } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
+  instanceLayerSource,
   instanceScope,
   overrideValueChanges,
-  parseInstanceLayerId
+  parseInstanceLayerId,
+  propertyDrivenFields
 } from '@open-pencil/scene-graph/instances'
 import {
   instanceOverridesAt,
@@ -271,17 +273,21 @@ function overrideClaim(
 
 /**
  * A layer as its claims write it: with the values its owner records for it, as a sync shows
- * them, so a claim says what the instance overrides rather than what the copy holds now. The
+ * them, so a claim says what the instance overrides rather than what the copy holds now. A field
+ * a component property drives claims what the property shows, as the sync leaves it. The
  * instance itself is its own record.
  */
 function claimedLayer(graph: SceneGraph, instance: SceneNode, target: SceneNode): SceneNode {
   const path = parseInstanceLayerId(target.id)?.path
   const owner = graph.getNode(instanceScope(instance).owner)
   if (target === instance || !path || !owner) return target
+  const source = instanceLayerSource(graph, target)
+  const driven = source ? propertyDrivenFields(graph, target, source) : new Set<string>()
   const recorded = overrideValueChanges(
     instanceOverridesAt(owner.instanceOverrides, path),
     target.componentScale,
-    target.boundVariables
+    target.boundVariables,
+    (field) => driven.has(field)
   )
   const differs = Object.entries(recorded).some(
     ([field, value]) => !isEqual(value, target[field as keyof SceneNode])
