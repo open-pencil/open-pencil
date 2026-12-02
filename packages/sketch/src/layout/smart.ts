@@ -1,8 +1,8 @@
 import type { SceneNode } from '@open-pencil/scene-graph'
 
-import { lookup } from './enums'
-import { count, type Build } from './fields'
-import type { FileFormat } from './model'
+import { lookup } from '../enums'
+import { count, type Build } from '../fields'
+import type { FileFormat } from '../model'
 
 type AxisMode = 'HORIZONTAL' | 'VERTICAL'
 

@@ -18,7 +18,8 @@ import {
   type Build
 } from './fields'
 import { joinNetworks, pointsNetwork, transformNetwork, windingRule } from './geometry'
-import { applySmartLayout } from './layout'
+import { applySmartLayout } from './layout/smart'
+import { applyStackLayout } from './layout/stack'
 import type { FileFormat, SketchLayer, SketchLayerOf } from './model'
 import { color, solidPaint } from './style'
 import { applyText } from './text'
@@ -174,6 +175,8 @@ export function frame(
   createChildren(layer.layers, node.id, build)
   const smart = smartLayoutOf(layer)
   if (smart) applySmartLayout(build, node, smart)
+  const layout = layer.groupLayout
+  if (layout?._class === 'MSImmutableFlexGroupLayout') applyStackLayout(build, node, layer, layout)
   return node
 }
 
@@ -181,7 +184,7 @@ export function frame(
 function smartLayoutOf(
   layer: SketchLayerOf<'artboard' | 'symbolMaster' | 'group'>
 ): FileFormat.InferredGroupLayout | undefined {
-  const layout = 'groupLayout' in layer ? layer.groupLayout : undefined
+  const layout = layer.groupLayout
   return layout?._class === 'MSImmutableInferredGroupLayout' ? layout : undefined
 }
 
