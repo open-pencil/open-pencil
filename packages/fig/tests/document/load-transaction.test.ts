@@ -20,7 +20,9 @@ test('failed page mutation restores changed existing instance indexes and object
     components: new Map(),
     componentIds: new Map(),
     savedSizeNodes: new Set(),
-    propertyCopies: () => new Map()
+    propertyCopies: () => new Map(),
+    keyframeTrack: () => undefined,
+    motionPreset: () => undefined
   }
   let events = 0
   graph.onNodeEvents({

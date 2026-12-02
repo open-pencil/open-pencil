@@ -13,7 +13,7 @@ describe('browser clipboard paste', () => {
       read: async () => ({ available: true, html: null, text: SVG })
     })
 
-    expect(await clipboard.paste(store, { x: 50, y: 50 })).toBe(true)
+    expect(await clipboard.paste(store, { x: 50, y: 50 })).toBe('pasted')
 
     const [frame] = store.graph.getChildren(store.state.currentPageId)
     expect(frame).toMatchObject({ type: 'FRAME', x: 45, y: 45 })
@@ -33,7 +33,7 @@ describe('browser clipboard paste', () => {
       })
     })
 
-    expect(await clipboard.paste(store)).toBe(true)
+    expect(await clipboard.paste(store)).toBe('pasted')
     expect(paste).toHaveBeenCalledTimes(1)
     expect(store.graph.getChildren(store.state.currentPageId)).toHaveLength(0)
   })

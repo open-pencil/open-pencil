@@ -7,6 +7,7 @@ import { drawingExport } from '#core/canvas/images/exporting'
 import type { SupersampledOutput } from '#core/canvas/images/state'
 import { withExportPatternTiles } from '#core/canvas/patterns/tiles'
 import { documentImageInfo, skColorSpace } from '#core/canvas/renderer/colors'
+import type { RenderOverlays } from '#core/canvas/renderer/types'
 
 import { ckImageFormat, type RGBAImage } from './pixels'
 import type { ExportFormat } from './render'
@@ -35,6 +36,8 @@ export interface RasterTarget {
   setup: (canvas: Canvas) => void
   /** The profile the image is in; the document's own unless given. */
   colorSpace?: ColorProfile
+  /** What the canvas draws over the document, such as the layers a timeline animates. */
+  overlays?: RenderOverlays
 }
 
 export interface RasterEncoding {
@@ -96,7 +99,7 @@ function drawRaster<T>(
   target: RasterTarget,
   read: (surface: Surface) => T | null
 ): T | null {
-  const { graph, pageId, width, height, setup } = target
+  const { graph, pageId, width, height, setup, overlays } = target
   const oversized = oversizedRaster(width, height)
   if (oversized) throw new RangeError(oversized)
   const renderScale =
@@ -126,7 +129,7 @@ function drawRaster<T>(
       renderScale > 1 ? supersampledOutput(canvas, renderScale) : null
     withExportPatternTiles(renderer, graph, () =>
       drawingExport(renderer.images, { canvas, rasterPixelsPerDeviceUnit: 1 }, () =>
-        renderer.renderSceneToCanvas(canvas, graph, pageId)
+        renderer.renderSceneToCanvas(canvas, graph, pageId, overlays)
       )
     )
     surface.flush()

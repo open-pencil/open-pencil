@@ -8,6 +8,7 @@ import {
 } from '@open-pencil/fig'
 import {
   nameImagesForFigma,
+  placeKeyframeTracks,
   placeSlotContent,
   type FigNodeChangeExportRuntime,
   sceneNodeToKiwi
@@ -34,8 +35,8 @@ import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 import { compressFigCanvas } from './compress'
 import { archiveImagesNamedForFigma, writePatchedFigFile } from './patch'
 import { withFigExportRuntime } from './runtime'
+import { exportSchema } from './schema'
 import {
-  exportSchema,
   figExportRecordOptions,
   type FigExportSetup,
   figFileExtras,
@@ -200,7 +201,8 @@ async function writeFigFile(
     ...canvasEntries.filter((entry) => !entry.page.internalOnly)
   ]
   const slotContentRecords: KiwiNodeChange[] = []
-  const recordOptions = { ...figExportRecordOptions(setup), slotContentRecords }
+  const keyframeRecords: KiwiNodeChange[] = []
+  const recordOptions = { ...figExportRecordOptions(setup), slotContentRecords, keyframeRecords }
   for (const { page, canvasGuid } of orderedCanvasEntries) {
     const children = graph
       .getChildren(page.id)
@@ -234,6 +236,13 @@ async function writeFigFile(
       blobs
     )
     appendAll(nodeChanges, saved)
+    placeKeyframeTracks(
+      keyframeRecords,
+      internalCanvasGuid,
+      countCanvasChildren(nodeChanges, internalCanvasGuid),
+      fractionalPosition
+    )
+    appendAll(nodeChanges, keyframeRecords)
   }
 
   const msg: Record<string, unknown> = {

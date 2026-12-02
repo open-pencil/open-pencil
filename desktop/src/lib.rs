@@ -156,6 +156,8 @@ pub fn run() {
             host::mcp_tokens,
             host::permission::permission_questions,
             host::permission::permission_answer,
+            files::clipboard::clipboard_image_files,
+            files::clipboard::read_clipboard_image_file,
             files::fig::compress_fig_canvas,
             files::grants::allow_save_partial,
             files::grants::read_document_asset,

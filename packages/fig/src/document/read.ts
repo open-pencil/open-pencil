@@ -27,6 +27,11 @@ import {
 import { symbolOverridesOf } from '../instance-overrides/types'
 import { isComponentSetRecord } from '../node-change/convert'
 import {
+  presetBackedBy,
+  type KeyframeTrackRecords,
+  type MotionPresetRecords
+} from '../node-change/motion'
+import {
   assetIdsByKey,
   createTextStyleLookup,
   referencedStyle,
@@ -76,6 +81,8 @@ export const RECORD_HEADER_FIELDS = [
   'styleType',
   'isSoftDeleted',
   'overrideKey',
+  // Tells a motion preset's definition from a shader's, so a save keeps the presets layers apply.
+  'codeObjectType',
   // A variant's copies of its set's properties are read for every variant a page links, which
   // would otherwise keep each variant's whole record decoded for the session.
   'componentPropDefs',
@@ -444,6 +451,7 @@ function createScopedReader(
     })
   const knownPageIds = new Set(pages.map((page) => page.id))
   let recordIds: ReadonlySet<string> | undefined
+  let presetDefinitions: NodeChange[] | undefined
   return {
     selectPages(ids: ReadonlySet<string>) {
       return createScopedReader(shared, ids)
@@ -488,6 +496,24 @@ function createScopedReader(
       return structuredClone(savedSlotContent(changes, whole))
     },
     bindingDiagnostics,
+    /** A preset instance's record and the definition backing it, whole, by the instance's GUID. */
+    motionPreset(id: string): MotionPresetRecords | undefined {
+      const header = index.sources.get(id)
+      if (header?.type !== 'ANIMATION_PRESET_INSTANCE') return undefined
+      const instance = whole(header)
+      presetDefinitions ??= changes.filter(
+        (change) => change.type === 'CODE_COMPONENT' && change.codeObjectType === 'ANIMATION_PRESET'
+      )
+      const definition = presetDefinitions.find((record) => presetBackedBy(instance, whole(record)))
+      return definition ? { instance, definition: whole(definition) } : undefined
+    },
+    /** A keyframe track's record and its keyframes', whole, by the track's GUID. */
+    keyframeTrack(id: string): KeyframeTrackRecords | undefined {
+      const header = index.sources.get(id)
+      if (header?.type !== 'KEYFRAME_TRACK') return undefined
+      const keyframes = (index.children.get(id) ?? []).filter((child) => child.type === 'KEYFRAME')
+      return { track: whole(header), keyframes: keyframes.map(whole) }
+    },
     /** A record's copies of its set's properties, each by its own id to the set property's. */
     propertyCopies(id: string): Map<string, string> {
       // Headers carry the saved definitions, links included, so no whole record is decoded.

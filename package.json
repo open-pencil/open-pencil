@@ -278,7 +278,7 @@
     "@commitlint/types": "^21.2.3",
     "@electric-sql/pglite": "0.4.1",
     "@feature-sliced/steiger-plugin": "^0.5.8",
-    "@figma/plugin-typings": "^1.140.0",
+    "@figma/plugin-typings": "^1.143.0",
     "@hono/node-server": "^1.19.17",
     "@iconify-json/lucide": "^1.2.156",
     "@lobehub/icons-static-svg": "^1.95.1",

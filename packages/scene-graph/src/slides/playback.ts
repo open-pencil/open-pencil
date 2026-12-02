@@ -1,4 +1,7 @@
+import { trackValueAt } from '../motion/evaluate'
+import type { KeyframeTrack, KeyframeValue } from '../motion/types'
 import type { Vector } from '../primitives'
+import type { Easing } from '../types'
 import type { LayerAnimation, SlideTransitionStyle } from './types'
 
 /**
@@ -105,18 +108,57 @@ const LAYER_DIRECTIONS: Record<Exclude<LayerAnimation['style'], 'FADE'>, Directi
 }
 
 /**
- * Where an animating layer is when its easing is at `position`. A layer coming in fades in as it
- * slides the last stretch to its place; one going out keeps moving the same way as it fades.
+ * A layer's animation as keyframe tracks over the `seconds` its step plays, eased by `easing`: a
+ * layer coming in fades in as it slides the last stretch to its place; one going out keeps
+ * moving the same way as it fades. A spring's step lasts as long as the spring takes to settle,
+ * so fitted into it the spring keeps its own pace.
  */
-export function layerFrame(
+export function layerAnimationTracks(
   animation: Pick<LayerAnimation, 'style' | 'phase'>,
-  position: number
+  easing: Easing,
+  seconds: number
+): Record<string, KeyframeTrack> {
+  const coming = animation.phase === 'IN'
+  const track = (from: KeyframeValue, to: KeyframeValue): KeyframeTrack => ({
+    operation: 'SET',
+    keyframes: [
+      { time: 0, value: from, easing },
+      { time: seconds, value: to, easing }
+    ]
+  })
+  const shown = (value: number): KeyframeValue => ({ type: 'FLOAT', value })
+  const tracks: Record<string, KeyframeTrack> = {
+    opacity: coming ? track(shown(0), shown(1)) : track(shown(1), shown(0))
+  }
+  if (animation.style === 'FADE') return tracks
+  const direction = LAYER_DIRECTIONS[animation.style]
+  const at = (offset: number): KeyframeValue => ({
+    type: 'VECTOR',
+    value: along(direction, offset)
+  })
+  tracks['motion/translation'] = coming
+    ? track(at(-LAYER_SLIDE_DISTANCE), at(0))
+    : track(at(0), at(LAYER_SLIDE_DISTANCE))
+  return tracks
+}
+
+/** Where an animating layer is `elapsed` seconds into the `seconds` its step plays. */
+export function layerFrameAt(
+  animation: Pick<LayerAnimation, 'style' | 'phase'>,
+  easing: Easing,
+  elapsed: number,
+  seconds: number
 ): LayerFrame {
-  const shown = animation.phase === 'IN' ? position : 1 - position
-  const opacity = clamp01(shown)
-  if (animation.style === 'FADE') return { x: 0, y: 0, opacity }
-  const offset = LAYER_SLIDE_DISTANCE * (animation.phase === 'IN' ? position - 1 : position)
-  return { ...along(LAYER_DIRECTIONS[animation.style], offset), opacity }
+  const tracks = layerAnimationTracks(animation, easing, seconds)
+  const opacity = trackValueAt(tracks.opacity, elapsed)
+  const move =
+    animation.style === 'FADE' ? null : trackValueAt(tracks['motion/translation'], elapsed)
+  const offset = move?.type === 'VECTOR' ? move.value : { x: 0, y: 0 }
+  return {
+    x: offset.x,
+    y: offset.y,
+    opacity: clamp01(opacity?.type === 'FLOAT' ? opacity.value : 1)
+  }
 }
 
 /** Where a layer is drawn before its step has played, or after. */

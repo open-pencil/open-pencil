@@ -11,10 +11,12 @@ import {
   setInMemoryClipboardPayload
 } from '@/app/editor/clipboard/memory'
 import { pasteClipboardHTML, pasteLayerText } from '@/app/editor/clipboard/paste/content'
+import { pasteWebClipboard } from '@/app/editor/clipboard/paste/web'
 import type {
   BrowserClipboardIO,
   BrowserClipboardReadResult,
   ClipboardPayload,
+  PasteResult,
   SystemClipboard
 } from '@/app/editor/clipboard/system/types'
 
@@ -102,23 +104,30 @@ async function pasteSelection(
   store: EditorStore,
   cursorPos: Vector | undefined,
   io: BrowserClipboardIO
-): Promise<boolean> {
+): Promise<PasteResult> {
   const result = await io.read()
   if (result.available) {
-    if (result.html && isDesignClipboardHTML(result.html)) {
-      await pasteClipboardHTML(store, result.html, cursorPos)
-      return true
+    const html = result.html ?? ''
+    const text = result.text ?? ''
+    if (isDesignClipboardHTML(html)) {
+      await pasteClipboardHTML(store, html, cursorPos)
+      return 'pasted'
     }
-    return result.text !== null && (await pasteLayerText(store, result.text, cursorPos))
+    if (text && (await pasteLayerText(store, text, cursorPos))) return 'pasted'
+    // Text and web pages from elsewhere paste as text, as ⌘V pastes them.
+    if (html || text) {
+      return (await pasteWebClipboard(store, { html, text }, cursorPos)) ? 'pasted' : 'empty'
+    }
+    return 'empty'
   }
 
   const memoryHTML = getInMemoryClipboardHTML()
   if (memoryHTML && isDesignClipboardHTML(memoryHTML)) {
     await pasteClipboardHTML(store, memoryHTML, cursorPos)
-    return true
+    return 'pasted'
   }
 
-  return false
+  return 'unavailable'
 }
 
 export function createBrowserSystemClipboard(

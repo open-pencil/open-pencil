@@ -21,6 +21,7 @@ import { effectBindingScalesFromKiwi } from './effects'
 import {
   linearVariableExpression,
   multipliedVariableData,
+  staticVariableData,
   visitVariableReferences
 } from './expression'
 import { mergeVariableModeMaps } from './maps'
@@ -484,8 +485,9 @@ export function resolveVariableConsumptionEntry(
     ? VARIABLE_BINDING_FIELDS_INVERSE[entry.variableField]
     : undefined
   if (!field) return undefined
-  const expression = linearVariableExpression(entry.variableData)
-  if (entry.variableData?.value?.expressionValue && !expression?.reference)
+  const data = staticVariableData(entry.variableData)
+  const expression = linearVariableExpression(data)
+  if (data?.value?.expressionValue && !expression?.reference)
     throw new Error('Variable expression must contain one alias')
   const guid = expression?.reference?.guid
   return guid

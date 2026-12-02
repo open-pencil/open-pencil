@@ -5,6 +5,7 @@ import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
 import { parseFigBuffer } from '#fig/archive/index'
 import { deflateSync, unzipSync } from 'fflate'
 
+import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import {
   buildFigKiwi,
   decompressFigKiwiData,
@@ -101,6 +102,35 @@ describe('the Rust reader', () => {
     style.isSoftDeleted = true
     const crate = await openWithCrate(new Uint8Array(await figArchiveOf(records)))
     expect(() => crate.expand(guidToString(id))).toThrow('No page or record')
+  })
+
+  test('expands keyframes, tracks, and applied presets as the TypeScript reader does', async () => {
+    // Both expansions keep them; building the scene graph leaves them out (`MOTION_RECORD_TYPES`).
+    const guid = (localID: number) => ({ sessionID: 0, localID })
+    const under = (parent: number, position = '!') => ({ guid: guid(parent), position })
+    const records: NodeChange[] = [
+      { guid: guid(0), type: 'DOCUMENT', phase: 'CREATED', name: 'Document' },
+      { guid: guid(1), type: 'CANVAS', phase: 'CREATED', name: 'Page', parentIndex: under(0) },
+      {
+        guid: guid(2),
+        type: 'ROUNDED_RECTANGLE',
+        phase: 'CREATED',
+        name: 'Box',
+        parentIndex: under(1)
+      },
+      // Figma keeps motion records on its internal canvas; these sit on the page as well.
+      { guid: guid(3), type: 'KEYFRAME_TRACK', phase: 'CREATED', parentIndex: under(1, '"') },
+      { guid: guid(4), type: 'KEYFRAME', phase: 'CREATED', parentIndex: under(3) },
+      {
+        guid: guid(5),
+        type: 'ANIMATION_PRESET_INSTANCE',
+        phase: 'CREATED',
+        parentIndex: under(1, '#')
+      }
+    ]
+    const { pages } = await expandWithBoth(new Uint8Array(await figArchiveOf(records)))
+    for (const { id, difference } of pages)
+      expect({ id, difference }).toEqual({ id, difference: null })
   })
 
   test('rejects a file that is not a .fig file', async () => {
