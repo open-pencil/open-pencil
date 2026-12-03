@@ -59,6 +59,7 @@ The **Animations** section of the Motion tab lists the presets of the selected l
 
 ## Play Motion Elsewhere
 
+- **Preview.** Press <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> or click ▶ next to **Share**, and every frame on the page plays its timeline as it would on a page, looping where it loops. The pause button beside **Previewing** holds them all where they are and plays them on; **Reset** plays them from the start, and also starts the timelines set not to play by themselves.
 - **Figma.** Saving or copying keeps the keyframes, the presets, and how each timeline plays. Presets you add or change in OpenPencil play in Figma, with their settings in its Motion panel.
 - **Slide decks.** Presenting a slide plays its timeline. To animate a deck's slides step by step, use the [Animate tab](./slides#animate-a-slide).
 - **Code.** In the **Code** tab, HTML and Tailwind play the timeline as CSS animations, and React and Vue components play it with the Motion library: `motion/react` in React and `motion-v` in Vue. The fill and stroke animations of vector layers, Text and Path presets, and 3D fields are not exported yet. See [Motion in exported code](/developers/cli/exporting#motion-in-exported-code).
