@@ -1,0 +1,1 @@
+- Saving an opened `.fig` document keeps a path edit that leaves the layer's size unchanged, and no longer adds geometry nothing uses, so the file stops growing on each save and an edit and its undo save the original bytes (#2608).

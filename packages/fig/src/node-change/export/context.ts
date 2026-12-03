@@ -28,6 +28,7 @@ import {
   type TextStyleLookup
 } from '@open-pencil/scene-graph/variables'
 
+import type { FigBlobTable } from '../blobs'
 import { kiwiFigmaShaderFields, modeledEffectIndexes } from '../paint'
 import { variableAlias } from '../variable/bindings'
 import {
@@ -101,14 +102,12 @@ export interface SceneNodeToKiwiContext {
   /** Local styles' node IDs by the style IDs layers name them with, built on first use. */
   styleNodeIds?: ReadonlyMap<string, string>
   graph: SceneGraph
-  blobs: Uint8Array[]
-  blobIndexByHex?: Map<string, number>
+  blobs: FigBlobTable
   nodeIdToGuid?: Map<string, GUID>
   /** Reverse index of assigned GUID values ("sessionID:localID") for O(1)
    *  collision detection. Populated alongside every nodeIdToGuid.set() call. */
   assignedGuidValues?: Set<string>
   fontDigestMap?: Map<string, Uint8Array>
-  glyphBlobMap?: Map<string, number>
   varIdToGuid?: Map<string, GUID>
   modeIdToGuid?: Map<string, GUID>
   /** GUIDs minted for component property IDs (e.g. "prop:abc123") that aren't
@@ -156,14 +155,13 @@ export interface SceneNodeToKiwiContext {
     nc: KiwiNodeChange,
     graph: SceneGraph,
     fontDigestMap: Map<string, Uint8Array> | undefined,
-    blobs: Uint8Array[],
-    glyphBlobMap: Map<string, number> | undefined
+    blobs: FigBlobTable
   ) => void
   serializeLayoutProps: (node: SceneNode, nc: KiwiNodeChange) => void
   serializeGeometry: (
     node: SceneNode,
     nc: KiwiNodeChange,
-    blobs: Uint8Array[],
+    blobs: FigBlobTable,
     styleReference: (id: string) => StyleReference
   ) => void
   serializeVariableBindings: (

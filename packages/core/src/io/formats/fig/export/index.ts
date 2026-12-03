@@ -93,8 +93,6 @@ function appendInternalResources(context: InternalResourceContext): void {
           nodeIdToGuid: context.nodeIdToGuid,
           fontDigestMap: context.fontDigestMap,
           varIdToGuid: context.varIdToGuid,
-          glyphBlobMap: context.glyphBlobMap,
-          blobIndexByHex: context.blobIndexByHex,
           assignedGuidValues: context.assignedGuidValues,
           componentPropertyDefinitionsById: context.componentPropertyDefinitionsById,
           modeIdToGuid: context.modeIdToGuid,
@@ -267,8 +265,8 @@ async function writeFigFile(
     nodeChanges
   }
 
-  if (blobs.length > 0) {
-    msg.blobs = blobs.map((bytes) => ({ bytes }))
+  if (blobs.blobs.length > 0) {
+    msg.blobs = blobs.blobs.map((bytes) => ({ bytes }))
   }
 
   const imageNames = nameImagesForFigma(nodeChanges, graph.images)

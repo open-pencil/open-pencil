@@ -9,13 +9,6 @@ export function serializeText(
   node: SceneNode,
   nc: KiwiNodeChange
 ): void {
-  context.serializeTextProps(
-    node,
-    nc,
-    context.graph,
-    context.fontDigestMap,
-    context.blobs,
-    context.glyphBlobMap
-  )
+  context.serializeTextProps(node, nc, context.graph, context.fontDigestMap, context.blobs)
   if (nc.textData) applyTextRunReferences(context, node, nc.textData)
 }

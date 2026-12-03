@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -134,7 +134,7 @@ function nestedAssignments(graph: SceneGraph, copy: SceneNode): Assignment[][] {
     0,
     { value: 2 },
     graph,
-    [],
+    new FigBlobTable(),
     { slotContentRecords: [] }
   ) as InstanceRecord[]
   const record = expectDefined(records.find((item) => item.name === 'Copy'))
