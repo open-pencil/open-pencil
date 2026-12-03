@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { decode, parseFilename } from 'ufo'
 import { onUnmounted, shallowRef, watch } from 'vue'
 
-import { anySignal, DEADLINE_MS } from '@open-pencil/std/timing'
+import { anySignal } from '@open-pencil/std/timing'
 
 import CanvasRoot from '#vue/canvas/CanvasRoot.vue'
 import CanvasSurface from '#vue/canvas/CanvasSurface.vue'
 import { provideEditor } from '#vue/editor/context'
 
+import { downloadDocument } from './download'
 import { createViewerEditor } from './editor'
 import { showDocument } from './show'
 
@@ -39,50 +39,35 @@ const editor = createViewerEditor()
 provideEditor(editor)
 
 const status = shallowRef<'opening' | 'shown' | 'failed'>('opening')
-let opening: AbortController | null = null
-/** The canvas could not start, as without WebGL: nothing will show, whatever opens. */
-let canvasFailed = false
-
-/** The download of a document, its body included, may take as long as a large transfer. */
-const DOWNLOAD_DEADLINE_MS = DEADLINE_MS.transfer
-
-async function fileOf(source: string | File, cancelled: AbortSignal): Promise<File> {
-  if (typeof source !== 'string') return source
-  const signal = anySignal([cancelled, AbortSignal.timeout(DOWNLOAD_DEADLINE_MS)])
-  const response = await fetch(source, { signal })
-  if (!response.ok) throw new Error(`${source} answered ${response.status}`)
-  const name = decode(parseFilename(source, { strict: false }) ?? '') || 'Document'
-  return new File([await response.blob()], name)
-}
+/** Stops every opening for good: once unmounted, or once the canvas cannot start (no WebGL). */
+const stopped = new AbortController()
 
 function fail(error: unknown) {
   status.value = 'failed'
   emit('failed', error)
 }
 
-async function show() {
-  if (canvasFailed) return
-  opening?.abort()
-  const controller = new AbortController()
-  opening = controller
-  status.value = 'opening'
-  try {
-    const file = await fileOf(src, controller.signal)
-    const found = await showDocument(editor, file, { node, signal: controller.signal })
-    if (controller.signal.aborted) return
-    status.value = 'shown'
-    emit('shown', found)
-  } catch (error) {
-    if (controller.signal.aborted) return
-    fail(error)
-  }
-}
-
-function onCanvasFailed(error: unknown) {
-  canvasFailed = true
-  opening?.abort()
-  fail(error)
-}
+// Each change of document or layer cancels the opening before it.
+watch(
+  () => [src, node] as const,
+  async ([source, layer], _, onCleanup) => {
+    if (stopped.signal.aborted) return
+    const replaced = new AbortController()
+    onCleanup(() => replaced.abort())
+    const signal = anySignal([stopped.signal, replaced.signal])
+    status.value = 'opening'
+    try {
+      const file = typeof source === 'string' ? await downloadDocument(source, signal) : source
+      const found = await showDocument(editor, file, { node: layer, signal })
+      if (signal.aborted) return
+      status.value = 'shown'
+      emit('shown', found)
+    } catch (error) {
+      if (!signal.aborted) fail(error)
+    }
+  },
+  { immediate: true }
+)
 
 watch(
   () => theme,
@@ -92,10 +77,14 @@ watch(
   },
   { immediate: true }
 )
-watch(() => [src, node], show, { immediate: true })
+
+function onCanvasFailed(error: unknown) {
+  stopped.abort()
+  fail(error)
+}
 
 onUnmounted(() => {
-  opening?.abort()
+  stopped.abort()
   // The document's reader holds a worker and the archive until it is released.
   editor.releaseGraphResources(editor.graph)
   editor.dispose()
