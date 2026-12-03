@@ -30,8 +30,11 @@ export type StateCondition =
 export interface StateRule {
   conditions: StateCondition[]
   /**
-   * The layer the conditions test when it is not the control's root, such as a tab trigger
-   * that Reka and Radix mark active itself: the layer the rule styles, or one around it.
+   * The layer the state conditions test when it is not the control's root, such as a tab trigger
+   * that Reka and Radix mark active itself: the layer the rule styles, one around it, or one
+   * inside it, such as an overlay trigger's button, which the layer is tested to hold (`:has`).
+   * Variant props are still tested on the root, which carries them, unless the layer is in a
+   * portal.
    */
   on?: StateElement
   /** The part of the layer the rule styles: an input's placeholder, or a number input's spinner. */
@@ -65,4 +68,9 @@ export interface StateStyles {
   /** The variant drawing the rest state, which the merged tree starts from. */
   restId: string
   root: StateElement
+  /**
+   * A layer rendered outside the root, as an overlay's content is in a portal: it and its layers
+   * are selected from it rather than from the root, whose descendants they no longer are.
+   */
+  portal?: StateElement
 }

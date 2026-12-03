@@ -16,6 +16,7 @@ import {
   type ComponentNode,
   type GeneratedKind
 } from '../model'
+import { holdsItemText } from '../overlays'
 import type { ComponentReference } from '../references'
 import {
   drawnEffects,
@@ -38,6 +39,7 @@ import {
   radixPlacement,
   STEPPERS
 } from './fields'
+import { contentPlacement, inOverlayParts, itemText, overlayDepth, selectValue } from './overlays'
 import { PRIMITIVE, RADIX, radixImport, ROOT_ATTRIBUTES, SINGLE_PROPS } from './radix'
 import { classValue, drawing, elementLayers, moduleClass, numeric, type MarkupUses } from './shared'
 import { defaultOf, parameters, propsType, reactImport, valueArg } from './signature'
@@ -56,6 +58,7 @@ const CLASS_NAMES = es.parseExpression("$classes.filter(Boolean).join(' ')")
 /** Whether a layer renders as a native button: a button's root, or a number field's stepper. */
 const isNativeButton = (node: ComponentElement, kind: GeneratedKind) =>
   (kind === 'button' && node.part === 'root') ||
+  !!node.focusable ||
   (kind === 'numberField' && node.part !== null && Object.hasOwn(STEPPERS, node.part))
 
 /** A Radix primitive's part, a native button, or the design's tag. */
@@ -66,10 +69,15 @@ function tagOf(node: ComponentElement, kind: GeneratedKind): string {
   return isNativeButton(node, kind) ? 'button' : node.tag
 }
 
-/** `disabled || undefined`, so a native root sets `data-disabled` only while disabled. */
+/**
+ * `disabled || undefined`, so a native root sets `data-disabled` only while disabled: the prop
+ * a number field or a select reads itself, or else the one passed on to the root.
+ */
 const disabledFlag = (kind: GeneratedKind) =>
   es.parseExpression(
-    kind === 'numberField' ? 'disabled || undefined' : 'props.disabled || undefined'
+    kind === 'numberField' || kind === 'select'
+      ? 'disabled || undefined'
+      : 'props.disabled || undefined'
   )
 
 /** The Iconify component, named apart from any component the design calls `Icon`. */
@@ -84,7 +92,9 @@ function referenceValue(value: string | boolean): es.SyntaxNode | null {
 
 function reference(node: ComponentReference, uses: MarkupUses, depth: number): es.SyntaxNode {
   uses.components.add(node.component)
-  return drawing(
+  // An overlay's trigger may go on it, which then sits deeper.
+  const at = depth + overlayDepth(node, uses.component)
+  const drawn = drawing(
     jsx.element(
       node.component,
       [
@@ -93,19 +103,23 @@ function reference(node: ComponentReference, uses: MarkupUses, depth: number): e
         ...(node.model ? [jsx.attribute(defaultOf(node.model), null)] : [])
       ],
       [],
-      depth
+      at
     ),
     node.layerId,
     uses
   )
+  return inOverlayParts(node, uses.component, drawn, depth)
 }
 
 function element(node: ComponentNode, uses: MarkupUses, depth: number): es.SyntaxNode {
   if (node.type === 'text') return jsx.text(node.value)
   if (node.type === 'textProp') return jsx.container(es.identifier(node.name))
   if (node.type === 'reference') return reference(node, uses, depth)
-  if (node.type === 'input')
-    return drawing(inputElement(node.className, uses, depth), node.layerId, uses)
+  if (node.type === 'input') {
+    // A select's label shows its value, where a field's input takes it.
+    const input = uses.component.overlay ? selectValue : inputElement
+    return drawing(input(node.className, uses, depth), node.layerId, uses)
+  }
   if (node.type === 'icon') {
     uses.icons = true
     return drawing(
@@ -245,13 +259,17 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
       jsx.attribute(name, jsx.stringValue(value))
     ),
     ...partAttributes(node, uses),
+    ...contentPlacement(node, uses.component),
     // The heading around the trigger keeps its level but not its own margins.
     ...(isAccordionHeader(node, kind) ? [jsx.attribute('style', HEADING_STYLE)] : []),
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
     ...bindingAttributes(node, kind, native)
   ]
   const inline = wordsOnly(node)
-  const childDepth = depth + 1
+  // An overlay's Radix parts that render no element go around the design's.
+  const at = depth + overlayDepth(node, uses.component)
+  const wrapsText = holdsItemText(node, uses.component)
+  const childDepth = at + (wrapsText ? 2 : 1)
   // Radix puts an accordion item's trigger in a header, which carries the heading level: the
   // header the design draws, or one put around it where the design draws none.
   const content = node.children.map((child) =>
@@ -264,19 +282,17 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
         )
       : element(child, uses, childDepth)
   )
-  const shader = node.shader ? [shaderCanvas(node.shader, uses, childDepth)] : []
+  const shader = node.shader ? [shaderCanvas(node.shader, uses, at + 1)] : []
+  // A select item's content goes in Radix's item text, a level deeper.
+  const items = wrapsText ? [itemText(content, at + 1)] : content
+  const body = node.slot ? [slotContent(node.slot, content, childDepth)] : items
   const drawn = drawing(
-    jsx.element(
-      tagOf(node, kind),
-      attributes,
-      [...shader, ...(node.slot ? [slotContent(node.slot, content, childDepth)] : content)],
-      depth,
-      inline
-    ),
+    jsx.element(tagOf(node, kind), attributes, [...shader, ...body], at, inline),
     node.layerId,
     uses
   )
-  return node.shownBy ? whenShown(node.shownBy, drawn) : drawn
+  const wrapped = inOverlayParts(node, uses.component, drawn, depth)
+  return node.shownBy ? whenShown(node.shownBy, wrapped) : wrapped
 }
 
 const LOGICAL = (operator: '&&' | '??', left: es.SyntaxNode, right: es.SyntaxNode) => ({

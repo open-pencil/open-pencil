@@ -31,4 +31,13 @@ describe('applying CSS transforms', () => {
     expect(grid.layoutMode).toBe('GRID')
     expect(turned.rotation).toBeCloseTo(45)
   })
+
+  test('a turn reads in whole degrees, not as the float its matrix rounds to', () => {
+    const graph = new SceneGraph()
+    const turned = graph.createNode('FRAME', graph.getPages()[0].id, { width: 10, height: 10 })
+
+    applyCSSTransforms(graph, new Map([[turned.id, { rotate: '45deg' }]]))
+
+    expect(turned.rotation).toBe(45)
+  })
 })

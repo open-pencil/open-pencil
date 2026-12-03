@@ -5,6 +5,7 @@ import { es, jsx } from '@open-pencil/emit'
 
 import { freeStyles, progressWidth } from '../fields'
 import type { ComponentElement, ComponentModel, ComponentNode, GeneratedKind } from '../model'
+import { overlayParameters } from './overlays'
 import { classValue, numeric, type MarkupUses } from './shared'
 
 /** Kinds whose native input takes the caller's props, rather than their root. */
@@ -108,8 +109,12 @@ export interface Parameter {
   default?: es.SyntaxNode
 }
 
-/** Props a kind reads itself: a progress bar's value, a number field's start and changes. */
+/**
+ * Props a kind reads itself: a progress bar's value, a number field's start and changes, and an
+ * overlay's state, which its Radix root takes.
+ */
 export function kindParameters(component: ComponentModel): Parameter[] {
+  if (component.overlay) return overlayParameters(component)
   const { range } = component
   if (component.kind === 'progress' && range)
     return [{ name: 'value', default: es.number(range.default) }]

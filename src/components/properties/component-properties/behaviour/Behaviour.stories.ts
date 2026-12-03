@@ -47,8 +47,20 @@ export const MapState: Story = {
 export const CreateMissing: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('status')).toHaveTextContent('Still needed: Text.')
+    // The textarea and the slider each have something left to bind.
+    const [textarea] = canvas.getAllByRole('status')
+    await expect(textarea).toHaveTextContent('Still needed: Text.')
     await userEvent.click(canvas.getByRole('button', { name: 'Add text layer' }))
     await waitFor(() => expect(canvas.getByText('create text Text for value')).toBeVisible())
+  }
+}
+
+export const RecommendTitle: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const note = canvasElement.querySelector('[data-property="behaviour-recommended"]')
+    await expect(note).toHaveTextContent('Recommended: Title.')
+    // A recommendation never keeps the dialog from being ready.
+    await expect(canvas.getAllByText('Ready')).toHaveLength(2)
   }
 }

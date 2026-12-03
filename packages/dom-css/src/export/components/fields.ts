@@ -5,10 +5,12 @@ import { omit, pick } from 'es-toolkit/object'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import { es } from '@open-pencil/emit'
-import type { ComponentPropertyDefinition } from '@open-pencil/scene-graph'
+import type { ComponentPropertyDefinition, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
+  behaviourProperties,
   DEFAULT_NUMBER_SETTINGS,
   numberSettings,
+  textBinding,
   type Behaviour
 } from '@open-pencil/scene-graph/behaviours'
 
@@ -17,11 +19,15 @@ import type { GeneratedKind, RangeModel, TextModel } from './model'
 /** Kinds that hold a number in a range. */
 const RANGED: ReadonlySet<GeneratedKind> = new Set(['slider', 'progress', 'numberField'])
 
-/** Kinds whose text layer is an input, and the text value that layer shows. */
+/**
+ * Kinds whose text layer is an input, and the text value that layer shows; a select's is the
+ * label its trigger shows its value in.
+ */
 const INPUT_VALUES: Partial<Record<GeneratedKind, string>> = {
   textField: 'value',
   textarea: 'value',
-  numberField: 'text'
+  numberField: 'text',
+  select: 'value'
 }
 
 /** The text value whose bound layer a kind draws as its input, if it has one. */
@@ -102,6 +108,25 @@ const PLACED: Partial<Record<GeneratedKind, Record<string, readonly string[]>>> 
 }
 
 /**
+ * A select's value label, the text layer bound to its value, which shows the chosen value or
+ * the placeholder; other variants' text layers for it are the same label. It shows in every
+ * state, so states that drew the value in another layer no longer hide it.
+ */
+export function valueLabel(bound: readonly StateElement[]): InputLayers | null {
+  const element = bound.find((layer) => layer.base.display !== 'none') ?? bound.at(0)
+  if (!element) return null
+  if (element.base.display === 'none') element.base = omit(element.base, ['display'])
+  element.rules = element.rules
+    .map((rule) => ({ ...rule, style: omit(rule.style, ['display']) }))
+    .filter((rule) => !isEmptyObject(rule.style))
+  return { element, replaced: bound.filter((layer) => layer !== element) }
+}
+
+/** The layer a kind draws its text value with: a select's label, or else a field's input. */
+export const inputOf = (kind: GeneratedKind, bound: readonly StateElement[]) =>
+  kind === 'select' ? valueLabel(bound) : inputLayers(bound)
+
+/**
  * Gives a number field's input, which the design draws as words that hug their value, room
  * for its longest value rather than an input's default width, and no spinner of the browser's
  * own, since the design draws its steppers.
@@ -179,4 +204,23 @@ export function progressWidth(range: RangeModel, value: es.SyntaxNode): es.Synta
           $span: es.number(span)
         })
   return es.fill(PERCENT, { $share: share })
+}
+
+/** The number or text the component holds, and the text property a field's input shows. */
+export function valueModels(
+  graph: SceneGraph,
+  set: SceneNode,
+  kind: GeneratedKind,
+  behaviour: Behaviour | null,
+  args: BehaviourArgs
+): { range: RangeModel | null; text: TextModel | null; inputProperty: string | undefined } {
+  if (!behaviour) return { range: null, text: null, inputProperty: undefined }
+  const valueText = inputValue(kind)
+  const inputProperty = valueText && textBinding(behaviour, valueText)
+  const definition = behaviourProperties(graph, set).find((item) => item.id === inputProperty)
+  return {
+    range: rangeModel(kind, behaviour),
+    text: textModel(kind, definition, args),
+    inputProperty
+  }
 }

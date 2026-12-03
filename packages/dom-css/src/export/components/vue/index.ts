@@ -1,5 +1,6 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
+import { claimName } from '#dom-css/export/storybook/names'
 import dedent from 'dedent'
 import { compact } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
@@ -8,9 +9,8 @@ import { camelCase, kebabCase, upperFirst } from 'es-toolkit/string'
 import { es, vue } from '@open-pencil/emit'
 import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
 
-import { claimName } from '../storybook/names'
-import { progressWidth } from './fields'
-import { isAccordionHeader, needsOwnHeader } from './groups'
+import { progressWidth } from '../fields'
+import { isAccordionHeader, needsOwnHeader } from '../groups'
 import {
   drawsInput,
   FIELD_KINDS,
@@ -20,8 +20,8 @@ import {
   type ComponentModel,
   type ComponentNode,
   type GeneratedKind
-} from './model'
-import type { ComponentReference } from './references'
+} from '../model'
+import type { ComponentReference } from '../references'
 import {
   drawnEffects,
   SHADER_CANVAS,
@@ -29,68 +29,10 @@ import {
   shaderEffectName,
   shaderImport,
   type ShaderLayer
-} from './shaders'
-import { componentClasses } from './styling'
-
-/** The Reka UI components a kind renders, by part, and the prop its model binds. */
-const REKA: Record<
-  GeneratedKind,
-  { parts: Record<string, string>; model?: 'modelValue' | 'open' }
-> = {
-  button: { parts: {} },
-  switch: { parts: { root: 'SwitchRoot', thumb: 'SwitchThumb' }, model: 'modelValue' },
-  checkbox: {
-    parts: { root: 'CheckboxRoot', indicator: 'CheckboxIndicator' },
-    model: 'modelValue'
-  },
-  toggle: { parts: { root: 'Toggle' }, model: 'modelValue' },
-  collapsible: {
-    parts: {
-      root: 'CollapsibleRoot',
-      trigger: 'CollapsibleTrigger',
-      content: 'CollapsibleContent'
-    },
-    model: 'open'
-  },
-  tabs: {
-    parts: { root: 'TabsRoot', list: 'TabsList', trigger: 'TabsTrigger', content: 'TabsContent' },
-    model: 'modelValue'
-  },
-  radioGroup: { parts: { root: 'RadioGroupRoot' }, model: 'modelValue' },
-  toggleGroup: { parts: { root: 'ToggleGroupRoot' }, model: 'modelValue' },
-  accordion: { parts: { root: 'AccordionRoot' }, model: 'modelValue' },
-  radioGroupItem: { parts: { root: 'RadioGroupItem', indicator: 'RadioGroupIndicator' } },
-  toggleGroupItem: { parts: { root: 'ToggleGroupItem' } },
-  accordionItem: {
-    parts: {
-      root: 'AccordionItem',
-      header: 'AccordionHeader',
-      trigger: 'AccordionTrigger',
-      content: 'AccordionContent'
-    }
-  },
-  slider: {
-    parts: { root: 'SliderRoot', track: 'SliderTrack', range: 'SliderRange', thumb: 'SliderThumb' },
-    model: 'modelValue'
-  },
-  progress: {
-    parts: { root: 'ProgressRoot', indicator: 'ProgressIndicator' },
-    model: 'modelValue'
-  },
-  numberField: {
-    parts: {
-      root: 'NumberFieldRoot',
-      increment: 'NumberFieldIncrement',
-      decrement: 'NumberFieldDecrement'
-    },
-    model: 'modelValue'
-  },
-  // Reka has no text field; the root is the design's own element around a native input.
-  textField: { parts: {} },
-  textarea: { parts: {} },
-  // A component without a behaviour is the design's own elements.
-  plain: { parts: {} }
-}
+} from '../shaders'
+import { componentClasses } from '../styling'
+import { contentPlacement, inOverlayParts, itemText, overlayModels, selectValue } from './overlays'
+import { REKA } from './reka'
 
 /**
  * Kinds whose two-way value is their input's, which binds it rather than the root. Their input
@@ -102,6 +44,15 @@ const INPUT_MODEL: ReadonlySet<GeneratedKind> = new Set(['textField', 'textarea'
 /** Whether the caller's attributes go to the field's input: it is a field, and draws one. */
 const attrsToInput = (component: ComponentModel) =>
   INPUT_MODEL.has(component.kind) && drawsInput(component.tree)
+
+/**
+ * Whether the caller's attributes go to the design's root by hand: to a field's input instead,
+ * or to an overlay's root element, inside Reka's root, which renders none they would reach.
+ */
+const ownAttrs = (component: ComponentModel) => attrsToInput(component) || !!component.overlay
+
+/** The caller's attributes, which an overlay's root element takes. */
+const ALL_ATTRS = es.parseExpression('$attrs')
 
 /** The caller's attributes but `class`, which the root takes, for a field's input. */
 const INPUT_ATTRS = es.parseExpression('{ ...$attrs, class: undefined }')
@@ -147,7 +98,8 @@ function bindingAttributes(
 ): vue.VueAttribute[] {
   const { kind } = uses
   if (binding.type === 'model') {
-    if (INPUT_MODEL.has(kind)) return []
+    // An overlay's Reka root binds it, around the root element (`overlays.ts`).
+    if (INPUT_MODEL.has(kind) || uses.component.overlay) return []
     // Reka's slider takes a list of values, which the model's single one stands in.
     const bound = uses.sliderValues ?? binding.name
     return [vue.model(identifier(bound), REKA[kind].model === 'open' ? 'open' : undefined)]
@@ -277,6 +229,8 @@ function elementAttributes(
     ),
     vue.attribute('class', compact([node.attrs.class, uses.classOf(node.className)]).join(' ')),
     ...(root && attrsToInput(uses.component) ? [vue.bound('class', ROOT_CLASS)] : []),
+    ...(root && uses.component.overlay ? [vue.spread(ALL_ATTRS)] : []),
+    ...contentPlacement(node, uses.component),
     ...(node.value === undefined ? [] : [vue.attribute('value', node.value)]),
     ...(node.disabled ? [vue.bound('disabled', es.parseExpression('true'))] : []),
     ...node.bindings.flatMap((binding) => bindingAttributes(binding, uses, native))
@@ -317,15 +271,19 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
   const reka = node.part ? REKA[uses.kind].parts[node.part] : undefined
   if (reka) uses.reka.add(reka)
   const native = node.part === 'root' && !reka
-  const button = native && uses.kind === 'button'
+  // A trigger frame that holds no button is one, so Enter and Space open its overlay.
+  const button = (native && uses.kind === 'button') || !!node.focusable
   // Where the design draws no header around the trigger, one of Reka's goes around it.
   const content = node.children.map((child) =>
     needsOwnHeader(child, uses.kind, uses.component.tree)
       ? accordionHeader([templateNode(child, uses)], uses)
       : templateNode(child, uses)
   )
-  const children = node.shader ? [shaderCanvas(node.shader, uses), ...content] : content
-  return drawing(
+  const children = [
+    ...(node.shader ? [shaderCanvas(node.shader, uses)] : []),
+    ...itemText(node, uses.component, content, uses.reka)
+  ]
+  const drawn = drawing(
     vue.element(
       reka ?? (button ? 'button' : node.tag),
       elementAttributes(node, uses, { native, button }),
@@ -340,13 +298,26 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
     node.layerId,
     uses
   )
+  return inOverlayParts(node, uses.component, drawn, uses.reka)
 }
 
 function templateNode(node: ComponentNode, uses: TemplateUses): vue.VueNode {
   if (node.type === 'text') return vue.text(node.value)
   if (node.type === 'textProp') return vue.interpolation(identifier(node.name))
-  if (node.type === 'reference') return drawing(reference(node, uses), node.layerId, uses)
-  if (node.type === 'input') return drawing(inputNode(node.className, uses), node.layerId, uses)
+  if (node.type === 'reference')
+    return inOverlayParts(
+      node,
+      uses.component,
+      drawing(reference(node, uses), node.layerId, uses),
+      uses.reka
+    )
+  if (node.type === 'input') {
+    // A select's label shows its value, where a field's input takes it.
+    const input = uses.component.overlay
+      ? selectValue(uses.component, uses.classOf(node.className), uses.reka)
+      : inputNode(node.className, uses)
+    return drawing(input, node.layerId, uses)
+  }
   if (node.type === 'icon') {
     uses.icons = true
     const icon = vue.element(ICONIFY, [
@@ -484,7 +455,7 @@ function script(component: ComponentModel, uses: TemplateUses): es.SyntaxNode {
   const refs = uses.models.flatMap(
     (item) => es.fill(MODEL_REF, { $name: identifier(item.name) }).body
   )
-  const options = attrsToInput(component) ? NO_ATTRS_FALLTHROUGH.body : []
+  const options = ownAttrs(component) ? NO_ATTRS_FALLTHROUGH.body : []
   return {
     type: 'Program',
     sourceType: 'module',
@@ -493,6 +464,7 @@ function script(component: ComponentModel, uses: TemplateUses): es.SyntaxNode {
       ...options,
       ...props,
       ...modelDeclaration(component, uses),
+      ...overlayModels(component),
       ...refs
     ]
   }

@@ -4,21 +4,24 @@ import type { Plugin } from 'vite'
 
 import { REKA_ELEMENTS, type RekaRole } from '@open-pencil/design-jsx'
 import { COMPONENT_ATTRIBUTES } from '@open-pencil/dom-css/scene-graph'
+import { isOverlayKind } from '@open-pencil/scene-graph/behaviours'
 
 import { REVEALED } from '../kit'
 import type { MarkAttributes, PartMark } from './mark'
 
 /**
  * How a Reka element's Radix part is marked: a root, or a part its control shows and hides, as
- * preview reveals a collapsible's content and the chosen tab's panel.
+ * preview reveals a collapsible's content and the chosen tab's panel. An overlay's content is
+ * kept closed only in a component the kit marks: elsewhere, as in shadcn's examples, a closed
+ * overlay draws nothing, as on a page.
  */
-function partMark(role: RekaRole): PartMark {
-  return {
-    isRoot: role.role === 'root',
-    reveals:
-      (role.role === 'part' && role.part === 'content') ||
-      (role.role === 'repeat' && role.container === 'panels')
-  }
+function partMark(role: RekaRole, roles: Readonly<Record<string, RekaRole>>): PartMark {
+  const root = roles.Root
+  const overlay = root?.role === 'root' && isOverlayKind(root.kind)
+  const reveals =
+    (role.role === 'part' && role.part === 'content') ||
+    (role.role === 'repeat' && role.container === 'panels')
+  return { isRoot: role.role === 'root', reveals: reveals && overlay ? 'marked' : reveals }
 }
 
 /** Whether a Radix export is a namespace of parts that has `part`, as an overlay's has `Portal`. */
@@ -40,7 +43,7 @@ export function markedRadixPlugin(): Plugin {
   const parts = Object.fromEntries(
     Object.entries(REKA_ELEMENTS).map(([name, roles]) => [
       name,
-      Object.fromEntries(Object.entries(roles).map(([part, role]) => [part, partMark(role)]))
+      Object.fromEntries(Object.entries(roles).map(([part, role]) => [part, partMark(role, roles)]))
     ])
   )
   const marks: MarkAttributes = {

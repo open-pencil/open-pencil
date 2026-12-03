@@ -37,6 +37,17 @@ export const RADIX: Record<
     parts: { root: 'Root', track: 'Track', range: 'Range', thumb: 'Thumb' }
   },
   progress: { namespace: 'Progress', parts: { root: 'Root', indicator: 'Indicator' } },
+  // An overlay's root and trigger are the design's own elements inside Radix's renderless
+  // root and trigger (`overlays.ts`); its content is Radix's, but a select's trigger is too.
+  popover: { namespace: 'Popover', parts: { content: 'Content' } },
+  tooltip: { namespace: 'Tooltip', parts: { content: 'Content' } },
+  hoverCard: { namespace: 'HoverCard', parts: { content: 'Content' } },
+  dropdownMenu: { namespace: 'DropdownMenu', parts: { content: 'Content', item: 'Item' } },
+  select: {
+    namespace: 'Select',
+    parts: { trigger: 'Trigger', content: 'Content', viewport: 'Viewport', item: 'Item' }
+  },
+  dialog: { namespace: 'Dialog', parts: { content: 'Content' } },
   // Radix has no number or text field; these are native inputs in the design's own elements.
   numberField: null,
   textField: null,

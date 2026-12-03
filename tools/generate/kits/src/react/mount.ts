@@ -2,6 +2,7 @@ import { Window } from 'happy-dom'
 import type { ReactElement } from 'react'
 import * as v from 'valibot'
 
+import { COMPONENT_ATTRIBUTES } from '@open-pencil/dom-css/scene-graph'
 import { rasterImageSize } from '@open-pencil/html-engine'
 
 import { REVEALED, VARIANT_FROM, variantName, type KitVariantValue } from '../kit'
@@ -183,7 +184,9 @@ function placeOpenOverlays(container: Element): void {
   }
   for (const modal of container.querySelectorAll('[role=dialog], [role=alertdialog]')) {
     if (!(modal instanceof HTMLElement)) continue
-    Object.assign(modal.style, { position: 'relative', inset: 'auto', translate: 'none' })
+    // A kit's own overlay set places its content beside the trigger, where it shows once open.
+    if (modal.closest(`[${COMPONENT_ATTRIBUTES.behaviour}]`)) modal.style.translate = 'none'
+    else Object.assign(modal.style, { position: 'relative', inset: 'auto', translate: 'none' })
   }
 }
 

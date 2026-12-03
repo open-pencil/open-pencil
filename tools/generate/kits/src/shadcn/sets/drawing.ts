@@ -12,7 +12,11 @@ export interface SetDrawing {
   /** The set's name, when it is not the component's own, as a group's item's set is. */
   name?: string
   rows?: string[]
+  /** The columns' labels, one cell each: the interaction states unless given. */
+  columns?: readonly string[]
   cell?: KitCell
+  /** Where a variant sits in its cell: in the middle, or at the top for an overlay's. */
+  align?: 'start' | 'center'
   variants: ReactElement[]
 }
 

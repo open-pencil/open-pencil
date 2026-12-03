@@ -38,6 +38,13 @@ const QUALIFIERS: ReadonlySet<string> = new Set([
 ])
 
 /**
+ * Whether a page marks the element as a part of a control, such as a dialog's title, which needs
+ * a box of its own: it is never text alone, nor a run of its parent's text.
+ */
+export const isRekaPart = (element: DesignElement) =>
+  Object.hasOwn(element.attrs, COMPONENT_ATTRIBUTES.reka)
+
+/**
  * Whether a page marks the element, which then keeps a layer of its own; a `variant` without an
  * `instance`, or a `behaviour` without a `reka` mark, marks nothing.
  */
