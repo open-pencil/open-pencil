@@ -316,6 +316,24 @@ describe("a menu's listing a page marks", () => {
     expect(control?.listing.map(({ part }) => part)).toEqual(['group'])
   })
 
+  test("keeps a select's label that is only text, with no box of its own", async () => {
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component="Fruit" data-op-reka="Select.Root" data-op-behaviour="{}" style="${COLUMN}">
+        <button data-op-reka="Select.Trigger" style="${TRIGGER}">Pick</button>
+        <div data-op-reka="Select.Content" style="${COLUMN}">
+          <span data-op-reka="Select.Label">Fruits</span>
+          <div data-op-reka="Select.Item" style="padding:4px">Pear</div>
+        </div>
+      </div>`,
+      { components: true }
+    )
+    const instance = graph.createInstance(named(graph, 'Fruit').id, graph.getPages()[0].id)
+    if (!instance) throw new Error('No instance')
+    const [control] = behaviourControls(graph, instance.id).values()
+    expect(control?.options.map(({ text }) => text)).toEqual(['Pear'])
+    expect(control?.listing.map(({ part }) => part)).toEqual(['label'])
+  })
+
   test('marks its label, separators, and group, and keeps the group’s items in the group', async () => {
     const item = (words: string) =>
       `<div data-op-reka="DropdownMenu.Item" style="padding:4px">${words}</div>`

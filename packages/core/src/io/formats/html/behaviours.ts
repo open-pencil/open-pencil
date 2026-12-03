@@ -340,8 +340,12 @@ function holdRepeatedParts(
     if (!listed || insideInstance(graph, sources, node)) continue
     const control = controlOf(graph, marks, node, type)
     if (!control) continue
-    if (node.type !== 'FRAME') throw new Error(`<${type}> needs an element with a box`)
-    graph.updateNode(node.id, { name: partName(type) })
+    // A repeated part is a box; a menu's label, separator, or group, which `bindMarkedPart`
+    // named and marked, may be the text it reads.
+    if (role.role === 'repeat') {
+      if (node.type !== 'FRAME') throw new Error(`<${type}> needs an element with a box`)
+      graph.updateNode(node.id, { name: partName(type) })
+    }
     // A layer in a menu's group stays in it; the group is among the slot's items.
     if (inListingGroup(graph, node)) continue
     const byPart = repeated.get(control) ?? new Map<string, SceneNode[]>()
