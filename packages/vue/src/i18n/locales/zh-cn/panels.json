@@ -475,8 +475,6 @@
   "specBlocks": "块",
   "specComponents": "组件",
   "specDivider": "分隔线",
-  "specDocumentReplaced": "打开期间文档已被替换，因此无法保存。请在关闭前复制你的文本。",
-  "specMarkdownDescription": "未变的块会保留其图层。使用 ::instance{component=\"Name\"} 插入组件实例。",
   "sticky": "便利贴",
   "stickyColor": "颜色",
   "stickyColorWhite": "白色",

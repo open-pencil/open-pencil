@@ -481,8 +481,6 @@
   "specBlocks": "Blöcke",
   "specComponents": "Komponenten",
   "specDivider": "Trennlinie",
-  "specDocumentReplaced": "Das Dokument wurde ersetzt, während dies geöffnet war, daher kann es nicht gespeichert werden. Kopiere deinen Text vor dem Schließen.",
-  "specMarkdownDescription": "Unveränderte Blöcke behalten ihre Ebenen. ::instance{component=\"Name\"} fügt eine Komponenteninstanz ein.",
   "sticky": "Haftnotiz",
   "stickyColor": "Farbe",
   "stickyColorWhite": "Weiß",

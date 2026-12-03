@@ -49,7 +49,7 @@ Type ```` ``` ````, optionally with a language such as ```` ```ts ````, and pres
 
 ## Edit the Markdown
 
-Select the spec and click **Edit Markdown** in the Spec section of the Design panel. Change the text and click **Save**. Blocks that stay the same keep their layers, so comments and selections on them stay put.
+Select the spec and open the **Code** tab, or click **Edit Markdown** in the Spec section of the Design panel. The Code tab shows the spec's Markdown, highlighted, with its lines numbered, and the spec follows as you type. Blocks that stay the same keep their layers, so comments and selections on them stay put, and one undo takes back everything typed since the spec was selected. Type `::` for a block such as `::instance`, inside `component=""` for the document's components, or after a code fence for its language. When the spec changes on the canvas, from an agent, or from a collaborator, its Markdown in the Code tab follows. Typing that is still being applied is made again on top of such a change, so a collaborator's edit of another block is kept. The block around the cursor is outlined on the canvas, as an element of Design JSX is.
 
 ## Show a Component
 

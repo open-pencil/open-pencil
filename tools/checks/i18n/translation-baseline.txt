@@ -893,3 +893,14 @@ it:panels/motion.timelineTitle
 de:panels/motion.layout
 it:panels/motion.layout
 pt-br:panels/motion.layout
+ar:code.sourceMarkdown
+de:code.sourceMarkdown
+es:code.sourceMarkdown
+fr:code.sourceMarkdown
+it:code.sourceMarkdown
+ja:code.sourceMarkdown
+ko:code.sourceMarkdown
+pl:code.sourceMarkdown
+pt-br:code.sourceMarkdown
+ru:code.sourceMarkdown
+zh-cn:code.sourceMarkdown
