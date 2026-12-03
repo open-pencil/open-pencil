@@ -12,9 +12,12 @@ import {
   instanceLayerId,
   instanceLayerSource,
   isInstanceLayerId,
+  isOverridableField,
+  overrideClaim,
   overriddenFields,
   overrideTarget,
-  pathStartsWith
+  pathStartsWith,
+  type OverridableField
 } from '@open-pencil/scene-graph/instances'
 import {
   createInstanceOverrideState,
@@ -23,6 +26,7 @@ import {
   type InstanceOverrideState,
   type OverridePath
 } from '@open-pencil/scene-graph/instances/overrides'
+import { STROKE_LINE_KEYS } from '@open-pencil/scene-graph/strokes'
 
 import { graphOf } from '#core/figma-api/graph'
 
@@ -37,14 +41,21 @@ export interface FigmaInstanceOverride {
 }
 
 /**
- * The fields Figma desktop 126 lists for an override of each of ours. Unlisted fields are ones
- * Figma does not report: a layer's own size, size limits, clipping, the layout mode, a swap.
- * Figma spells the top stroke weight `stokeTopWeight`.
+ * The fields Figma desktop 126 lists for an override of each registry field
+ * (`@open-pencil/scene-graph/instances`); an empty list is one Figma does not report, such as a
+ * layer's own size, size limits, clipping, the layout mode, a swap, or a field Figma refuses to
+ * override. Figma spells the top stroke weight `stokeTopWeight`.
  */
-const FIGMA_OVERRIDE_FIELDS: Readonly<Partial<Record<string, readonly string[]>>> = {
+const FIGMA_OVERRIDE_FIELDS = {
   // Figma keeps a size as one field, so a changed width or height lists both.
   width: ['height', 'width'],
   height: ['height', 'width'],
+  minWidth: [],
+  maxWidth: [],
+  minHeight: [],
+  maxHeight: [],
+  // Unlocking an instance's own aspect ratio; Figma ignores a lock on a layer inside one (live).
+  targetAspectRatio: ['targetAspectRatio'],
   name: ['name'],
   visible: ['visible'],
   locked: ['locked'],
@@ -57,6 +68,9 @@ const FIGMA_OVERRIDE_FIELDS: Readonly<Partial<Record<string, readonly string[]>>
   fontWeight: ['fontName'],
   italic: ['fontName'],
   fontStyle: ['fontName'],
+  fontFeatures: [],
+  fontVariations: [],
+  opticalSizeFromFontSize: [],
   letterSpacing: ['letterSpacing'],
   lineHeight: ['lineHeight'],
   textCase: ['textCase'],
@@ -70,6 +84,7 @@ const FIGMA_OVERRIDE_FIELDS: Readonly<Partial<Record<string, readonly string[]>>
   textAlignVertical: ['textAlignVertical'],
   textAutoResize: ['textAutoResize'],
   textTruncation: ['textTruncation'],
+  textDirection: [],
   maxLines: ['maxLines'],
   leadingTrim: ['leadingTrim'],
   paragraphSpacing: ['paragraphSpacing'],
@@ -91,6 +106,7 @@ const FIGMA_OVERRIDE_FIELDS: Readonly<Partial<Record<string, readonly string[]>>
   topRightRadius: ['topRightRadius'],
   bottomRightRadius: ['bottomRightRadius'],
   bottomLeftRadius: ['bottomLeftRadius'],
+  independentCorners: [],
   cornerSmoothing: ['cornerSmoothing'],
   strokeWeight: [
     'strokeBottomWeight',
@@ -103,11 +119,14 @@ const FIGMA_OVERRIDE_FIELDS: Readonly<Partial<Record<string, readonly string[]>>
   borderRightWeight: ['strokeRightWeight'],
   borderBottomWeight: ['strokeBottomWeight'],
   borderLeftWeight: ['strokeLeftWeight'],
+  independentStrokeWeights: [],
   strokeAlign: ['strokeAlign'],
   strokeCap: ['strokeCap'],
   strokeJoin: ['strokeJoin'],
   strokeMiterLimit: ['strokeMiterLimit'],
   dashPattern: ['dashPattern'],
+  layoutMode: [],
+  layoutDirection: [],
   layoutWrap: ['layoutWrap'],
   primaryAxisAlign: ['primaryAxisAlignItems'],
   counterAxisAlign: ['counterAxisAlignItems'],
@@ -119,10 +138,18 @@ const FIGMA_OVERRIDE_FIELDS: Readonly<Partial<Record<string, readonly string[]>>
   paddingRight: ['paddingRight'],
   paddingBottom: ['paddingBottom'],
   paddingLeft: ['paddingLeft'],
+  strokesIncludedInLayout: [],
+  gridTemplateColumns: [],
+  gridTemplateRows: [],
   gridColumnGap: ['gridColumnGap'],
   gridRowGap: ['gridRowGap'],
   itemReverseZIndex: ['itemReverseZIndex'],
+  gridPosition: [],
+  clipsContent: [],
   layoutGrids: ['layoutGrids'],
+  arcData: [],
+  pointCount: [],
+  starInnerRadius: [],
   layoutGrow: ['layoutGrow'],
   layoutAlignSelf: ['layoutAlign'],
   boundVariables: ['boundVariables'],
@@ -132,6 +159,17 @@ const FIGMA_OVERRIDE_FIELDS: Readonly<Partial<Record<string, readonly string[]>>
   textStyleId: ['textStyleId'],
   effectStyleId: ['effectStyleId'],
   gridStyleId: ['gridStyleId']
+} as const satisfies Record<OverridableField, readonly string[]>
+
+/** What Figma lists for a value a nested instance's owner gives one of its component properties. */
+const ASSIGNMENT_FIELD_NAMES = ['componentProperties'] as const
+
+/** The names Figma lists for one recorded override field of a layer. */
+function figmaNames(field: string, onInstanceItself: boolean): readonly string[] {
+  if (isOverridableField(field)) return FIGMA_OVERRIDE_FIELDS[field]
+  // An instance's own property values are its own, not overrides (live).
+  const claim = overrideClaim(field)
+  return claim?.kind === 'assignment' && !onInstanceItself ? ASSIGNMENT_FIELD_NAMES : []
 }
 
 /** Fields a component property sets on a layer, which Figma reports as the property's, not an override. */
@@ -152,23 +190,45 @@ function propertyFields(node: SceneNode): Set<string> {
  */
 const sortKey = (name: string) => (name === 'stokeTopWeight' ? 'strokeTopWeight' : name)
 
-function figmaFields(fields: Iterable<string>, skipped: Set<string>): string[] {
+function figmaFields(
+  fields: Iterable<string>,
+  skipped: Set<string>,
+  onInstanceItself: boolean
+): string[] {
   const names = new Set<string>()
   for (const field of fields) {
     if (skipped.has(field)) continue
-    for (const name of FIGMA_OVERRIDE_FIELDS[field] ?? []) names.add(name)
+    for (const name of figmaNames(field, onInstanceItself)) names.add(name)
   }
   return [...names].sort((a, b) => sortKey(a).localeCompare(sortKey(b), 'en'))
 }
 
-/** Figma keeps stroke weight and alignment on the layer, so a paint differs by its colour alone. */
+/** Figma keeps a stroke's weight, alignment, cap, join, and dash on the layer, so a paint differs by its paint alone. */
 const paints = (strokes: readonly Stroke[]) =>
-  strokes.map((stroke) => omit(stroke, ['weight', 'align']))
+  strokes.map((stroke) => omit(stroke, STROKE_LINE_KEYS))
+
+const SIDE_WEIGHTS: ReadonlySet<string> = new Set([
+  'borderTopWeight',
+  'borderRightWeight',
+  'borderBottomWeight',
+  'borderLeftWeight'
+])
+
+/**
+ * The value Figma reads for `field`: a side's weight is the stroke's weight until the sides are
+ * set apart, and a property value is the one the layer holds.
+ */
+function figmaValue(node: SceneNode, field: string): unknown {
+  if (SIDE_WEIGHTS.has(field) && !node.independentStrokeWeights) return node.strokeWeight
+  const claim = overrideClaim(field)
+  if (claim?.kind === 'assignment') return node.componentPropertyAssignments[claim.property]
+  return Reflect.get(node, field)
+}
 
 function differs(node: SceneNode, source: SceneNode | undefined, field: string): boolean {
   if (!source) return true
   if (field === 'strokes') return !isEqual(paints(node.strokes), paints(source.strokes))
-  return !isEqual(Reflect.get(node, field), Reflect.get(source, field))
+  return !isEqual(figmaValue(node, field), figmaValue(source, field))
 }
 
 /**
@@ -199,7 +259,11 @@ export function instanceOverrides(graph: SceneGraph, root: SceneNode): FigmaInst
   const visit = (node: SceneNode) => {
     const skipped = propertyFields(node)
     if (node.id !== root.id) skipped.add('width').add('height')
-    const overriddenFields = figmaFields(editedFields(graph, node, root), skipped)
+    const overriddenFields = figmaFields(
+      editedFields(graph, node, root),
+      skipped,
+      node.id === root.id
+    )
     if (overriddenFields.length > 0) result.push({ id: node.id, overriddenFields })
     for (const child of graph.getChildren(node.id)) visit(child)
   }
