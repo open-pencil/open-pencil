@@ -16,8 +16,11 @@ export interface SerializeHTMLOptions {
   indent?: boolean
 }
 
-/** The elements HTML writes without a closing tag, as the HTML standard lists them. */
-const VOID_ELEMENTS = new Set<string>(htmlVoidElements)
+/**
+ * The elements HTML writes without a closing tag, as the HTML standard lists them, but SVG's
+ * `<image>`, which the list has as HTML's old spelling of `<img>` and which closes in SVG.
+ */
+const VOID_ELEMENTS = new Set<string>(htmlVoidElements.filter((tag) => tag !== 'image'))
 
 export function splitWhitespace(value: string): string[] {
   const parts: string[] = []
