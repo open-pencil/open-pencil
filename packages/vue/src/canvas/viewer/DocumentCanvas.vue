@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { decode, parseFilename } from 'ufo'
 import { onUnmounted, shallowRef, watch } from 'vue'
 
 import { anySignal, DEADLINE_MS } from '@open-pencil/std/timing'
@@ -50,7 +51,7 @@ async function fileOf(source: string | File, cancelled: AbortSignal): Promise<Fi
   const signal = anySignal([cancelled, AbortSignal.timeout(DOWNLOAD_DEADLINE_MS)])
   const response = await fetch(source, { signal })
   if (!response.ok) throw new Error(`${source} answered ${response.status}`)
-  const name = new URL(source, globalThis.location.href).pathname.split('/').at(-1) ?? 'Document'
+  const name = decode(parseFilename(source, { strict: false }) ?? '') || 'Document'
   return new File([await response.blob()], name)
 }
 
