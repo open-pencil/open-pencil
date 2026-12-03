@@ -1,5 +1,7 @@
 import type { CloudServerConfig } from '#cloud/server/config'
+import type { CloudDatabase } from '#cloud/server/db'
 import type { BetterAuthOptions } from 'better-auth'
+import type { Kysely } from 'kysely'
 
 import type { AuthenticationEmailService } from './email'
 
@@ -9,9 +11,18 @@ import type { AuthenticationEmailService } from './email'
  */
 export function passwordOptions(
   config: CloudServerConfig,
-  authenticationEmail: AuthenticationEmailService | undefined,
-  hasPassword: (userId: string) => Promise<boolean>
+  database: Kysely<CloudDatabase>,
+  authenticationEmail: AuthenticationEmailService | undefined
 ): BetterAuthOptions['emailAndPassword'] {
+  const hasPassword = async (userId: string) =>
+    Boolean(
+      await database
+        .selectFrom('account')
+        .select('id')
+        .where('userId', '=', userId)
+        .where('providerId', '=', 'credential')
+        .executeTakeFirst()
+    )
   if (!config.emailPasswordEnabled) return undefined
   return {
     enabled: true,
