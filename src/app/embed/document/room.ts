@@ -12,6 +12,7 @@ import type { Editor } from '@open-pencil/core'
 import { nextShownFrame } from '@open-pencil/vue/shared/frame'
 
 import { embedRoomEditor } from '../editor'
+import { unlessUnavailable } from './requests'
 import { EmbedUnavailableError } from './source'
 
 /** How a document's room is reached: tickets for it, and where its images load from. */
@@ -140,8 +141,11 @@ export async function openFromRoom(
   options: { collaboration: boolean; signal: AbortSignal; onRestart: () => void }
 ): Promise<CollabRoom> {
   const { signal } = options
+  // A room the server refuses, as for a ticket it no longer honours, leaves the document unavailable.
   const room = options.collaboration
-    ? await openRoom(editor, access, { holdsDocument: false, onRestart: options.onRestart })
+    ? await unlessUnavailable(
+        openRoom(editor, access, { holdsDocument: false, onRestart: options.onRestart })
+      )
     : null
   if (!room) throw new EmbedUnavailableError()
   try {
