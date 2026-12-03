@@ -16,6 +16,8 @@ import { easingPreset } from '@open-pencil/scene-graph/variables'
 import { expect, test } from '../fixtures'
 
 const SECONDS = 1
+/** When the deck's clock starts, which the tests then hold still. */
+const START = new Date('2026-01-01T00:00:00Z')
 
 /**
  * A deck of three slides, each with a title that fades in as it appears and a box that slides in
@@ -54,8 +56,9 @@ async function presentDeck(page: Page) {
   const { html } = await renderNodesToHTML(graph, [grid.id], { html: 'standalone' })
   await page.setViewportSize({ width: 1280, height: 720 })
   // The deck's timers run when a test says: a transition ends only once the clock passes it.
-  await page.clock.install()
+  await page.clock.install({ time: START })
   await page.setContent(html)
+  await page.clock.pauseAt(new Date(START.getTime() + 1))
   return slides
 }
 
@@ -131,6 +134,16 @@ test('a slide in from below darkens the slide it covers as the presenter does', 
   expect(at.to?.y).toBeCloseTo(drawn.to.y * 1080, 0)
   expect(at.from?.y).toBeCloseTo(drawn.from.y * 1080, 0)
   expect(at.from?.dim).toBeCloseTo(drawn.from.dim, 2)
+})
+
+test('moving on mid-step ends the step where it goes, as the presenter draws it', async ({
+  page
+}) => {
+  const [first] = await presentDeck(page)
+  await page.keyboard.press('ArrowRight')
+  // The box is on its way in when the deck moves on: it is drawn arrived as the slide leaves.
+  await page.keyboard.press('ArrowRight')
+  expect(await layerOpacity(page, first.box.id)).toBe(1)
 })
 
 test('← cuts back to the slide before, every step of it played', async ({ page }) => {

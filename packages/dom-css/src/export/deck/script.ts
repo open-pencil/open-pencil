@@ -61,6 +61,10 @@ export const DECK_SCRIPT = `(() => {
     const from = slides[current]
     const to = slides[index]
     const seconds = still ? 0 : Number(from.dataset.seconds)
+    // Steps already started end where they go, as the presenter draws them while it moves on;
+    // those not started stay waiting.
+    for (const animation of animations(from))
+      if (waiting(animation) && animation.playState === 'running') animation.finish()
     to.setAttribute('data-shown', '')
     hold(to)
     if (!seconds) {
