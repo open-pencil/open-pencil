@@ -217,7 +217,7 @@ test('switching source formats commits the current live session', async () => {
   await codeEditor().fill('<Frame name="Committed on switch" />')
   await waitForNodeNamed(editor.page, 'Committed on switch')
   await selectSource('HTML')
-  await expect(codeEditor()).toContainText('<style>')
+  await expect(codeEditor()).toContainText('committed-on-switch')
   await expect.poll(() => getUndoLabel(editor.page)).toBe('Edit JSX')
   await editor.page.keyboard.press('Meta+z')
   await waitForNode(editor.page, originalId)
@@ -251,12 +251,14 @@ test('HTML/CSS shows the selection as markup with its stylesheet', async () => {
   await editor.canvas.drawRect(100, 100, 200, 150)
   await openCodePanel()
   await selectSource('HTML')
+  await selectStyling('CSS')
   // The layer's class names its rule, rather than the starter for writing new layers.
   await expect(codeEditor()).toContainText(
     /<style>\.(\S+) \{ width: 200px; height: 150px;.*<div class="\1">/
   )
   // It stays editable, to rewrite the selection as HTML.
   await expect(codeEditor()).toHaveAttribute('aria-readonly', 'false')
+  await selectStyling('Tailwind')
 })
 
 for (const [label, generated] of [
@@ -277,12 +279,11 @@ async function selectStyling(label: string) {
   await editor.page.getByTestId('code-panel-styling').getByRole('button', { name: label }).click()
 }
 
-test('Tailwind styles generated components and HTML with utilities, remembered', async () => {
+test('Tailwind styles generated components and HTML by default, and a stylesheet is remembered', async () => {
   await editor.canvas.drawRect(100, 100, 200, 150)
   await openCodePanel()
   await expect(editor.page.getByTestId('code-panel-styling')).toHaveCount(0)
   await selectSource('React')
-  await selectStyling('Tailwind')
   await expect(codeEditor()).toContainText(
     /\/\/ (\w+)\.tsx.*className=\{\[\s*"[^"]*w-50 h-\[150px\]/
   )
@@ -297,13 +298,16 @@ test('Tailwind styles generated components and HTML with utilities, remembered',
     .poll(() => getCodeNodeSummaries(editor.page))
     .toContainEqual(expect.objectContaining({ width: 240, height: 120 }))
 
+  await selectSource('Vue')
+  await selectStyling('CSS')
   await editor.page.reload()
   await editor.canvas.waitForInit()
   await editor.canvas.drawRect(100, 100, 200, 150)
   await openCodePanel()
   await selectSource('Vue')
-  await expect(codeEditor()).toContainText(/<template>.*class="[^"]*w-50/)
-  await selectStyling('CSS')
+  await expect(codeEditor()).toContainText('<style scoped>')
+  // Back to the default, which the other tests here read code in.
+  await selectStyling('Tailwind')
 })
 
 test('copy button works and shows confirmation', async () => {
