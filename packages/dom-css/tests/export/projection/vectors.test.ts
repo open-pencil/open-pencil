@@ -92,7 +92,7 @@ describe('vector layers', () => {
     const drawing: DesignElement = {
       type: 'element',
       tagName: 'svg',
-      attrs: { tabindex: '0', 'aria-label': 'Star', 'data-icon': 'star' },
+      attrs: { tabindex: '0', 'aria-label': 'Star', 'data-icon': 'star', CONSTRUCTOR: 'x' },
       children: [
         {
           type: 'element',
@@ -111,7 +111,8 @@ describe('vector layers', () => {
       'data-icon="star"',
       'white-space="pre"',
       'strokeDasharray="4 2"',
-      'xmlSpace="preserve"'
+      'xmlSpace="preserve"',
+      'CONSTRUCTOR="x"'
     ])
       expect(code).toContain(attribute)
   })
