@@ -112,6 +112,18 @@ describe('SVG XML parsing', () => {
     })
   })
 
+  test("keeps a prop named like an object's own as it is written", () => {
+    expect(() =>
+      extractSVGContentFromElements([
+        {
+          type: 'path',
+          props: { d: 'M0 0L1 1', constructor: 'x', ['__proto__']: 'y' },
+          children: []
+        }
+      ])
+    ).not.toThrow()
+  })
+
   test('scales transformed strokes with the conservative non-uniform axis', () => {
     const [uniform] = vectorized(
       '<line x1="0" y1="0" x2="4" y2="0" stroke="black" stroke-width="3" transform="scale(2)" />',

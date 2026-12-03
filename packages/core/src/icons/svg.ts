@@ -1,6 +1,6 @@
 import { DOMImplementation, type Document as XMLDocument, type Element } from '@xmldom/xmldom'
 import { compact } from 'es-toolkit'
-import { find, svg } from 'property-information'
+import { find, normalize, svg } from 'property-information'
 
 import {
   dimension,
@@ -292,7 +292,9 @@ function appendSVGElement(svgDocument: XMLDocument, parent: Element, input: SVGE
   for (const [propName, value] of Object.entries(input.props)) {
     if (typeof value !== 'string' && typeof value !== 'number') continue
     // The attribute behind a prop JSX spells in camelCase, such as `strokeWidth`, as SVG names it.
-    const attributeName = find(svg, propName).attribute
+    // A name an object has of its own, such as `constructor`, is not one the schema can look up.
+    const attributeName =
+      normalize(propName) in Object.prototype ? propName : find(svg, propName).attribute
     element.setAttribute(attributeName, String(value))
   }
   if (input.type === 'path' && !element.hasAttribute('d') && typeof input.props.body === 'string') {
