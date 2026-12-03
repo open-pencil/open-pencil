@@ -126,15 +126,28 @@ class PiBackendSession implements BackendSession {
   }
 
   async stop(): Promise<HarnessResumeState> {
-    const state = (await this.session.stop()) as HarnessResumeState
-    // The session's sandbox is this backend's to end, not the harness's.
-    await this.sandbox()?.destroy()
-    return state
+    return (await this.ending(() => this.session.stop())) as HarnessResumeState
   }
 
   async destroy(): Promise<void> {
-    await this.session.destroy()
+    await this.ending(() => this.session.destroy())
+  }
+
+  /**
+   * Ends the session with `end`, then destroys its sandbox, which is this backend's to end rather
+   * than the harness's, whether or not the session ended: the harness closes its handle either
+   * way, so no later call could. A failure to end the session is the error reported.
+   */
+  private async ending<T>(end: () => Promise<T>): Promise<T> {
+    let result: T
+    try {
+      result = await end()
+    } catch (error) {
+      await Promise.resolve(this.sandbox()?.destroy()).catch(() => undefined)
+      throw error
+    }
     await this.sandbox()?.destroy()
+    return result
   }
 }
 
