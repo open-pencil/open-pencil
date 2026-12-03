@@ -40,6 +40,8 @@ test('a tooltip shows while its trigger is hovered', async () => {
   const { trigger, apple } = await previewed('tooltip')
   await trigger.hover()
   await expect(apple).toBeVisible()
+  // The open tooltip describes its trigger.
+  await expect(trigger).toHaveAccessibleDescription(/Apple/)
   await editor.page.mouse.move(0, 0)
   await expect(apple).toBeHidden()
 })

@@ -62,6 +62,9 @@ const OVERLAY = '[data-island-overlay]'
 /** A menu's or select's items, which the arrow keys move focus among. */
 const OPTION = '[data-island-option]'
 
+/** What takes focus in a trigger frame that holds a control. */
+const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+
 /** An overlay's trigger, which focus goes back to when its content closes around it. */
 const TRIGGER = '[aria-haspopup]'
 
@@ -75,7 +78,12 @@ function focusedNear(layer: Element): Element | null {
 function refocusTrigger(overlay: Element | null | undefined): void {
   const active = overlay && focusedNear(overlay)
   if (!overlay || !active || !overlay.contains(active)) return
-  overlay.querySelector<HTMLElement>(TRIGGER)?.focus()
+  const trigger = overlay.querySelector<HTMLElement>(TRIGGER)
+  // A trigger frame that holds a control, such as a Button, leaves focus to it.
+  const focusable = trigger?.matches('[tabindex]')
+    ? trigger
+    : trigger?.querySelector<HTMLElement>(FOCUSABLE)
+  focusable?.focus()
 }
 
 /** Whether focus leaving `event`'s layer stays in the same overlay, as from trigger to content. */
@@ -195,6 +203,69 @@ export function overlayOption(
 }
 
 /**
+ * An overlay's trigger: it opens the content on a press, or while hovered or focused for a
+ * tooltip and a hover card.
+ */
+function overlayTrigger(
+  island: IslandRenderContext,
+  control: ControlModel,
+  base: RoleContext['base']
+): VNode {
+  const state = stateOf(island, control)
+  const open = state.booleans.open ?? false
+  const hover = HOVER_DELAYS[control.kind]
+  const off = disabled(island, control)
+  const toggle = () => {
+    if (!off) setOpen(state, control.kind === 'dialog' ? true : !open)
+  }
+  const events = hover
+    ? {
+        onPointerenter: () => !off && hold(state, 'pointer', true, hover),
+        onPointerleave: () => hold(state, 'pointer', false, hover),
+        onFocusin: () => !off && hold(state, 'focus', true, hover),
+        onFocusout: (event: FocusEvent) =>
+          !focusStaysIn(event) && hold(state, 'focus', false, hover)
+      }
+    : {
+        onClick: toggle,
+        onKeydown: (event: KeyboardEvent) => {
+          // A trigger drawn as a frame takes Enter and Space as a button does; a control it
+          // holds clicks for itself. A menu's or a select's arrows open it on its first item,
+          // as Reka's do, from the trigger or the control in it.
+          if (off) return
+          const arrow =
+            listsOptions(control) && (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+          const press =
+            event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')
+          if (!press && !arrow) return
+          event.preventDefault()
+          const overlay =
+            event.currentTarget instanceof Element ? event.currentTarget.closest(OVERLAY) : null
+          if (arrow) setOpen(state, true)
+          else toggle()
+          if (state.booleans.open) void nextTick(() => focusOption(overlay, 'first'))
+        }
+      }
+  // The trigger also shows the overlay's own hover, pressed, and focus states.
+  // A trigger drawn as a frame is a button, taking focus so keys reach its overlay; one that
+  // holds a control, such as a Button, leaves focus and the button's role to it.
+  const frame = holdsControl(island, control.parts.trigger)
+    ? {}
+    : { tabindex: off ? -1 : 0, role: 'button' }
+  return base({
+    props: mergeProps(interaction(state), events, {
+      ...frame,
+      'aria-expanded': open,
+      // An open tooltip describes its trigger.
+      'aria-describedby':
+        open && control.kind === 'tooltip' ? overlayPartId(control, 'content') : undefined,
+      'aria-haspopup': CONTENT_ROLES[control.kind] ?? 'dialog',
+      'data-state': open ? 'open' : 'closed'
+    })
+  })
+}
+
+/**
  * An overlay's trigger and content. The trigger opens the content on a press, or while hovered
  * or focused for a tooltip and a hover card.
  */
@@ -208,54 +279,7 @@ export function overlayPart(
   const state = stateOf(island, control)
   const open = state.booleans.open ?? false
   const hover = HOVER_DELAYS[control.kind]
-  if (role.part === 'trigger') {
-    const off = disabled(island, control)
-    const toggle = () => {
-      if (!off) setOpen(state, control.kind === 'dialog' ? true : !open)
-    }
-    const events = hover
-      ? {
-          onPointerenter: () => !off && hold(state, 'pointer', true, hover),
-          onPointerleave: () => hold(state, 'pointer', false, hover),
-          onFocusin: () => !off && hold(state, 'focus', true, hover),
-          onFocusout: (event: FocusEvent) =>
-            !focusStaysIn(event) && hold(state, 'focus', false, hover)
-        }
-      : {
-          onClick: toggle,
-          onKeydown: (event: KeyboardEvent) => {
-            // A trigger drawn as a frame takes Enter and Space as a button does; a control it
-            // holds clicks for itself. A menu's or a select's arrows open it on its first item,
-            // as Reka's do, from the trigger or the control in it.
-            if (off) return
-            const arrow =
-              listsOptions(control) && (event.key === 'ArrowDown' || event.key === 'ArrowUp')
-            const press =
-              event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')
-            if (!press && !arrow) return
-            event.preventDefault()
-            const overlay =
-              event.currentTarget instanceof Element ? event.currentTarget.closest(OVERLAY) : null
-            if (arrow) setOpen(state, true)
-            else toggle()
-            if (state.booleans.open) void nextTick(() => focusOption(overlay, 'first'))
-          }
-        }
-    // The trigger also shows the overlay's own hover, pressed, and focus states.
-    // A trigger drawn as a frame is a button, taking focus so keys reach its overlay; one that
-    // holds a control, such as a Button, leaves focus and the button's role to it.
-    const frame = holdsControl(island, control.parts.trigger)
-      ? {}
-      : { tabindex: off ? -1 : 0, role: 'button' }
-    return base({
-      props: mergeProps(interaction(state), events, {
-        ...frame,
-        'aria-expanded': open,
-        'aria-haspopup': CONTENT_ROLES[control.kind] ?? 'dialog',
-        'data-state': open ? 'open' : 'closed'
-      })
-    })
-  }
+  if (role.part === 'trigger') return overlayTrigger(island, control, base)
   if (role.part === 'title' || role.part === 'description')
     return base({ props: { id: overlayPartId(control, role.part) } })
   if (role.part !== 'content') return base()
@@ -321,11 +345,13 @@ export function overlayPartId(control: ControlModel, part: string): string {
 }
 
 /**
- * What open content tells assistive technology: its role, and a dialog's that it is modal and
- * named and described by its title and description, when it has them.
+ * What open content tells assistive technology: its role, a tooltip's id its trigger is
+ * described by, and a dialog's that it is modal and named and described by its title and
+ * description, when it has them.
  */
 function contentProps(control: ControlModel): Record<string, unknown> {
   const props: Record<string, unknown> = { role: CONTENT_ROLES[control.kind], 'data-state': 'open' }
+  if (control.kind === 'tooltip') props.id = overlayPartId(control, 'content')
   if (!isDialog(control)) return props
   props['aria-modal'] = true
   if (control.parts.title) props['aria-labelledby'] = overlayPartId(control, 'title')
