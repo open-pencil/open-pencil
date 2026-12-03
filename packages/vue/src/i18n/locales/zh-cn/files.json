@@ -55,6 +55,7 @@
   "recentFilesDescription": "继续编辑设计或新建设计。",
   "noRecentFiles": "暂无最近使用的文件",
   "noRecentFilesDescription": "在桌面应用中打开的文件会显示在这里。",
+  "noRecentFilesWorkspaceDescription": "从工作区打开的文件会显示在这里。",
   "noRecentDesigns": "没有最近的设计",
   "noRecentBoards": "没有最近的白板",
   "noRecentSlides": "没有最近的幻灯片",
