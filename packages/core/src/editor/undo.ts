@@ -29,12 +29,7 @@ import { restoreSubtree, snapshotSubtree } from './history/subtree'
 import type { EditorContext } from './types'
 
 /** A layer's place for a move: position, parent, and slot among the parent's children. */
-export type MovePlace = {
-  x: number
-  y: number
-  parentId: string
-  index?: number
-}
+export type MovePlace = { x: number; y: number; parentId: string; index?: number }
 
 type ResizeOriginal = Rect &
   Partial<
@@ -173,12 +168,7 @@ export function createUndoActions(ctx: EditorContext) {
     for (const childId of origChildren.keys()) assertNodeEditable(ctx.graph, childId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
-    const finalRect = {
-      x: node.x,
-      y: node.y,
-      width: node.width,
-      height: node.height
-    }
+    const finalRect = { x: node.x, y: node.y, width: node.width, height: node.height }
     const finalChildren = new Map<string, ResizeSnapshot>()
     for (const [childId] of origChildren) {
       const child = ctx.graph.getNode(childId)
@@ -212,10 +202,7 @@ export function createUndoActions(ctx: EditorContext) {
     assertNodeEditable(ctx.graph, nodeId)
     const node = ctx.graph.getNode(nodeId)
     if (!node) return
-    const restoredPrevious = {
-      ...previous,
-      ...textAutoResizeChanges(node, previous)
-    }
+    const restoredPrevious = { ...previous, ...textAutoResizeChanges(node, previous) }
     const current = pick(
       node,
       Object.keys(restoredPrevious) as (keyof SceneNode)[]

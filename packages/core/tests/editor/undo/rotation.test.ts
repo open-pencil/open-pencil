@@ -26,10 +26,7 @@ function barInHugColumn() {
     width: 271,
     height: 1
   })
-  const bar = editor.graph.createNode('RECTANGLE', column.id, {
-    width: 1,
-    height: 255
-  })
+  const bar = editor.graph.createNode('RECTANGLE', column.id, { width: 1, height: 255 })
   computeLayout(editor.graph, column.id)
   const columnHeight = () => getNodeOrThrow(editor.graph, column.id).height
   return { bar, columnHeight }
@@ -66,13 +63,7 @@ describe('rotation relays out the auto layout around the layer', () => {
 })
 
 function box(node: SceneNode) {
-  return {
-    x: node.x,
-    y: node.y,
-    width: node.width,
-    height: node.height,
-    rotation: node.rotation
-  }
+  return { x: node.x, y: node.y, width: node.width, height: node.height, rotation: node.rotation }
 }
 
 function stretchedBarsInColumn(parentId: string) {
@@ -107,10 +98,7 @@ function nestedStretchedBars() {
     height: 1
   })
   const inner = stretchedBarsInColumn(outer.id)
-  const sibling = editor.graph.createNode('RECTANGLE', outer.id, {
-    width: 40,
-    height: 40
-  })
+  const sibling = editor.graph.createNode('RECTANGLE', outer.id, { width: 40, height: 40 })
   computeLayout(editor.graph, outer.id)
   const ids = [outer.id, inner.column.id, inner.bar.id, inner.other.id, sibling.id]
   const boxes = () => ids.map((id) => box(getNodeOrThrow(editor.graph, id)))
@@ -174,10 +162,7 @@ describe('undoing a rotation restores the size a stretching layout gave the laye
       throw new Error('update_node is missing')
     }
     turnedAndUndone((id) =>
-      executeAtomicTool(editor, new FigmaAPI(editor.graph), updateNode, {
-        id,
-        rotation: 90
-      })
+      executeAtomicTool(editor, new FigmaAPI(editor.graph), updateNode, { id, rotation: 90 })
     )
   })
 })

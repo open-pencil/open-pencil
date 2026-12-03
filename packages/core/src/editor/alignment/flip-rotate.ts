@@ -63,9 +63,7 @@ export function createFlipRotateActions(ctx: EditorContext) {
     for (const id of nodeIds) {
       const node = ctx.graph.getNode(id)
       if (node) {
-        turns.set(id, {
-          rotation: (((node.rotation + degrees) % 360) + 360) % 360
-        })
+        turns.set(id, { rotation: (((node.rotation + degrees) % 360) + 360) % 360 })
       }
     }
     turnNodes(turns)
