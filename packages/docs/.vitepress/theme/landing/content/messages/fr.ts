@@ -133,7 +133,8 @@ export const fr: LandingMessages = {
         { title: 'Un canevas plus rapide' },
         { title: 'Commentaires et appels vocaux dans les salles partagées' },
         { title: 'Composants interactifs et aperçu' },
-        { title: 'Linting avec corrections en un clic' }
+        { title: 'Linting avec corrections en un clic' },
+        { title: 'Présentations avec fenêtre du présentateur' }
       ]
     },
     now: {
@@ -185,22 +186,19 @@ export const fr: LandingMessages = {
         },
         {
           title: 'Présentations',
-          detail:
-            'Des présentations à côté des designs et des tableaux, construites avec votre design system.',
+          detail: 'Modèles, présentation en direct dans un salon et présentations créées par IA.',
           features: [
             {
-              title: 'Vos composants',
-              detail:
-                'Les présentations utilisent les mêmes composants, variables et bibliothèques que vos designs.'
+              title: 'Modèles et thèmes',
+              detail: 'Commencez une présentation à partir d’un modèle et gardez-la dans un thème.'
             },
             {
-              title: 'Mode présentateur',
-              detail:
-                'Notes de l’orateur, présentation en plein écran et un public qui suit en direct.'
+              title: 'Présenter dans un salon',
+              detail: 'Présentez en direct dans un salon Cloud, avec un public qui suit.'
             },
             {
-              title: 'Fichiers Figma Slides',
-              detail: 'Ouvrez et enregistrez des fichiers .deck, et exportez en PDF et PowerPoint.'
+              title: 'Présenter depuis un lien',
+              detail: 'Ouvrez une présentation depuis un lien et présentez-la dans le navigateur.'
             },
             {
               title: 'Présentations par IA',

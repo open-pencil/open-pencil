@@ -12,6 +12,7 @@ import {
   strokeAlignShare,
   strokeWeightOf
 } from '@open-pencil/scene-graph/geometry'
+import { paintOrder } from '@open-pencil/scene-graph/layout'
 import { isVisibleMask } from '@open-pencil/scene-graph/masks'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import { clipsChildren, isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
@@ -131,7 +132,7 @@ function drawChildSilhouettes(
     renderMaskedChildIds(
       r,
       canvas,
-      node.childIds,
+      paintOrder(node),
       (childId) => {
         const child = graph.getNode(childId)
         return child && !child.internalOnly && isVisibleMask(child) ? child.maskType : null

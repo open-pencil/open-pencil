@@ -374,7 +374,11 @@ function cssNameDone(event: KeyboardEvent) {
       {{ variables.libraryCollectionHint }}
     </p>
     <!-- A library's variable or collection shows what it holds; none of it changes here. -->
-    <fieldset :disabled="readonly" class="contents">
+    <!-- Its fields keep their own looks when only the fieldset disables them, so they dim here. -->
+    <fieldset
+      :disabled="readonly"
+      :class="['contents', readonly && '[&_:disabled]:cursor-not-allowed [&>*]:opacity-60']"
+    >
       <section :class="ui.section()">
         <PanelFieldGroup :label="variables.name" :for="nameId">
           <AppInput

@@ -65,7 +65,6 @@ const SDK_COMPOSABLE_PAGES = [
 const SDK_ADVANCED_PAGES = [
   { text: 'useNodeProps', slug: 'use-node-props' },
   { text: 'useSceneComputed', slug: 'use-scene-computed' },
-  { text: 'useColorVariableBinding', slug: 'use-color-variable-binding' },
   { text: 'useColorBindingProvider', slug: 'use-color-binding-provider', canonical: true },
   { text: 'useGradientStops', slug: 'use-gradient-stops' },
   { text: 'useFontPicker', slug: 'use-font-picker' },

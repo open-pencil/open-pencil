@@ -12,4 +12,3 @@ La aplicación representa el campo mediante la ranura predeterminada. Los nombre
 ## Véase también
 
 - [ColorPickerRoot](./color-picker-root)
-- [useColorVariableBinding](../advanced/use-color-variable-binding)

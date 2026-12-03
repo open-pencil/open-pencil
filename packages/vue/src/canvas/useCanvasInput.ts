@@ -160,7 +160,7 @@ export function useCanvasInput(
     }
   })
 
-  const { handleTextEditClick, pressDeeper } = createTextEditInput({
+  const { handleTextEditClick, pressDeeper, tickChecklistBoxAt } = createTextEditInput({
     editor,
     getCoords,
     hitTestLayer,
@@ -275,11 +275,24 @@ export function useCanvasInput(
     if (!commenting) editor.setSelectedGuide(null)
 
     const clickCount = recordClick(sx, sy, e.detail)
+    // Each press on a checklist box ticks it, however quickly they follow, as a checkbox does.
+    if (pressesChecklistBox(e, cx, cy)) return
     if (clickCount >= 2 && takesMultiClick(e)) {
       onMultiClickDown(e, clickCount)
       return
     }
     pressCanvasTool({ event: e, cx, cy, sx, sy }, toolContext)
+  }
+
+  /**
+   * Whether a plain press with the Select tool lands on a checklist box, which ticks it. Typing
+   * reads its own presses, and vector editing keeps its presses for its points.
+   */
+  function pressesChecklistBox(e: MouseEvent, cx: number, cy: number): boolean {
+    if (e.button !== 0 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return false
+    const { activeTool, editingTextId, nodeEditState } = editor.state
+    if (activeTool !== 'SELECT' || !editsLayers() || editingTextId || nodeEditState) return false
+    return tickChecklistBoxAt(cx, cy)
   }
 
   function onMouseMove(e: MouseEvent) {
@@ -315,7 +328,9 @@ export function useCanvasInput(
     else if (d.type === 'text-select') {
       drag.value = null
       return
-    } else if (d.type === 'resize') commitResizePreview(d, editor)
+    } else if (d.type === 'resize')
+      // On an open Motion timeline the resize keys what the layer ends as, as one step.
+      editor.keyHeldMotion(d.nodeId, 'Resize', () => commitResizePreview(d, editor))
     else if (d.type === 'resize-selection') commitSelectionResize(d, editor)
     else if (d.type === 'pen-drag') {
       // Cleared first: a host that refuses the release cancels the gesture, which drops the drag.
@@ -323,7 +338,9 @@ export function useCanvasInput(
       editor.penRelease()
       return
     } else if (d.type === 'pencil-drag') finishPencilDrag(editor)
-    else if (d.type === 'rotate' || d.type === 'rotate-selection') commitRotationDrag(editor, d)
+    else if (d.type === 'rotate')
+      editor.keyHeldMotion(d.nodeId, 'Rotate', () => commitRotationDrag(editor, d))
+    else if (d.type === 'rotate-selection') commitRotationDrag(editor, d)
     else if ('commit' in d) d.commit()
     else if (d.type === 'marquee') finishMarquee(editor, d)
 

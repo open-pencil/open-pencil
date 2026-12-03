@@ -21,6 +21,7 @@ export const libraryPanelMessageDefaults = {
   libraryAssetCount: count({ one: '{count} asset', many: '{count} assets' }),
   libraryLicense: params('{license} License'),
   libraryInstanceCount: params('Instances: {count}'),
+  libraryChangeCount: params('Changes: {count}'),
   libraryUpdateAvailable: 'Update available',
   applyLibraryUpdate: 'Apply update',
   browseLibraries: 'Browse libraries',

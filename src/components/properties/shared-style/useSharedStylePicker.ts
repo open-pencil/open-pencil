@@ -34,11 +34,23 @@ export function useSharedStylePicker(kind: SharedStyleKind) {
       result.push({ value: style.id, label: style.name, group: style.libraryName })
     return result
   })
+  /** The options as `AppSelect` groups: the file's own, then each library's under its name. */
+  const groups = computed(() => {
+    // A Map keeps any library name as a key, where an object would not keep `__proto__`.
+    const byGroup = new Map<string, typeof options.value>()
+    for (const option of options.value) {
+      const key = option.group ?? ''
+      const group = byGroup.get(key)
+      if (group) group.push(option)
+      else byGroup.set(key, [option])
+    }
+    return [...byGroup].map(([label, entries]) => ({ label: label || undefined, options: entries }))
+  })
   function update(next: string) {
     if (next === 'MIXED') return
     if (next === 'NONE') binding.unbind()
     else if (libraryIds.value.has(next)) binding.bindLibrary(next)
     else binding.bind(next)
   }
-  return { visible, hasStyle, value, options, update }
+  return { visible, hasStyle, value, options, groups, update }
 }

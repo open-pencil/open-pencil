@@ -29,7 +29,7 @@ import type { PenPressEvent, PenReleaseEvent } from '#core/editor/shapes/pen/ges
 import type { NodeEditState } from '#core/editor/vector/types'
 import type { ViewportInsets } from '#core/editor/viewport/actions'
 import type { CanvasView, EditorRestrictions } from '#core/editor/views/types'
-import type { RotationPreview, ShapeHandleKind } from '#core/geometry'
+import type { HeldMotion, RotationPreview, ShapeHandleKind } from '#core/geometry'
 import type { IconProvider } from '#core/icons/provider'
 import type { MutationWithLayout } from '#core/layout/mutations'
 import type { TextEditor } from '#core/text/editor'
@@ -107,6 +107,16 @@ export interface BuildPreview {
   animatingId: string | null
 }
 
+/** Where the Motion timeline's playhead stands: the frame whose timeline it is, in seconds. */
+export interface MotionPlayhead {
+  frameId: string
+  time: number
+  /** Whether the timeline plays from `time` on, as its Play button runs it. */
+  playing: boolean
+  /** Layers being resized or turned, drawn by their motion when the edit began. */
+  held?: Readonly<Record<string, HeldMotion>>
+}
+
 /** Where a presentation is, for what shows around it: the presenter's view, the slide count. */
 export interface PresentationStatus {
   /** Names this presentation, as a presenter's window looks for it. */
@@ -159,6 +169,8 @@ export interface EditorSharedState {
    * animating layers is drawn at this moment. Null when none plays.
    */
   buildPreview: BuildPreview | null
+  /** The Motion timeline's playhead, whose moment the canvas draws; null outside Motion. */
+  motionPlayhead: MotionPlayhead | null
   rulerTheme?: RulerTheme
   /** Selection chrome on the canvas, following the interface accent; the default blue when unset. */
   selectionTheme?: SelectionTheme

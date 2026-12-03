@@ -1,11 +1,10 @@
 import { compact } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { blurReach, shadowReach, widestBlurRadius } from '@open-pencil/scene-graph/blur'
 import { getNodeLocalMatrix, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
 import {
-  blurReach,
   geometryBlobBounds,
-  shadowReach,
   shadowSpreadOf,
   intersectVisualBounds,
   strokeOverflow,
@@ -14,8 +13,7 @@ import {
   type SideWeights,
   textDecorationOverflow,
   unionVisualBounds,
-  type VisualBounds,
-  widestBlurRadius
+  type VisualBounds
 } from '@open-pencil/scene-graph/geometry'
 import { isVisibleMask, maskRuns } from '@open-pencil/scene-graph/masks'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'

@@ -1,3 +1,5 @@
+import { omit } from 'es-toolkit'
+
 import type {
   SceneNode,
   TextListType,
@@ -150,9 +152,12 @@ export function paragraphStylesAfterEdit(
   const last = paragraphIndexAt(text, end)
   const style = paragraphStyleAt(paragraphs, first)
   const added = paragraphCount(inserted) - 1
+  // A paragraph a newline starts is a new item: a checklist's starts with its box open.
+  const opened = omit(style, ['checked'])
   const next = [
     ...Array.from({ length: first }, (_, index) => paragraphStyleAt(paragraphs, index)),
-    ...Array.from({ length: added + 1 }, () => style),
+    style,
+    ...Array.from({ length: added }, () => opened),
     ...paragraphs.slice(last + 1)
   ]
   return trimParagraphStyles(next, paragraphCount(text) - (last - first) + added)
@@ -189,8 +194,10 @@ export function withListType(
   style: TextParagraphStyle,
   listType: TextListType
 ): TextParagraphStyle {
-  if (listType === 'NONE') return { ...style, listType, indentation: 0 }
-  return { ...style, listType, indentation: clampListIndentation(style.indentation) }
+  // Only a checklist item keeps its tick.
+  const kept = listType === 'CHECKLIST' ? style : omit(style, ['checked'])
+  if (listType === 'NONE') return { ...kept, listType, indentation: 0 }
+  return { ...kept, listType, indentation: clampListIndentation(style.indentation) }
 }
 
 /** A paragraph style with its nesting set, kept in the range a list item allows. */

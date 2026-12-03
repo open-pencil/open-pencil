@@ -131,9 +131,37 @@ export function referencesVariable(dataType: string | undefined): boolean {
   return dataType === 'ALIAS' || dataType === 'EXPRESSION'
 }
 
+/** Stands for a consumption map a record leaves out, as a cache key. */
+const NO_MAP = {}
+
+function cacheKey(map: unknown): object {
+  return typeof map === 'object' && map !== null ? map : NO_MAP
+}
+
+/**
+ * Each pair of consumption maps' entries, by the maps: a layer's reader asks for the same record's
+ * entries several times, and maps are replaced, never edited in place.
+ */
+const consumptionEntries = new WeakMap<
+  object,
+  WeakMap<object, readonly VariableConsumptionEntry[]>
+>()
+
 export function variableConsumptionEntries(
   node: VariableConsumptionSource
-): VariableConsumptionEntry[] {
+): readonly VariableConsumptionEntry[] {
+  const variables = cacheKey(node.variableConsumptionMap)
+  const parameters = cacheKey(node.parameterConsumptionMap)
+  let byParameters = consumptionEntries.get(variables)
+  const known = byParameters?.get(parameters)
+  if (known) return known
+  const entries = readConsumptionEntries(node)
+  if (!byParameters) consumptionEntries.set(variables, (byParameters = new WeakMap()))
+  byParameters.set(parameters, entries)
+  return entries
+}
+
+function readConsumptionEntries(node: VariableConsumptionSource): VariableConsumptionEntry[] {
   const parameters = node.parameterConsumptionMap as
     | { entries?: VariableConsumptionEntry[] }
     | undefined

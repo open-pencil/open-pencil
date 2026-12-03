@@ -133,7 +133,8 @@ export const de: LandingMessages = {
         { title: 'Eine schnellere Arbeitsfläche' },
         { title: 'Kommentare und Sprachanrufe in geteilten Räumen' },
         { title: 'Interaktive Komponenten und Vorschau' },
-        { title: 'Linting mit Korrekturen per Klick' }
+        { title: 'Linting mit Korrekturen per Klick' },
+        { title: 'Präsentationen mit Referentenfenster' }
       ]
     },
     now: {
@@ -182,20 +183,19 @@ export const de: LandingMessages = {
         },
         {
           title: 'Präsentationen',
-          detail: 'Foliensätze neben Designs und Boards, gebaut aus deinem Design-System.',
+          detail: 'Vorlagen, Live-Präsentieren in einem Raum und Präsentationen per KI.',
           features: [
             {
-              title: 'Deine Komponenten',
-              detail:
-                'Präsentationen nutzen dieselben Komponenten, Variablen und Bibliotheken wie deine Designs.'
+              title: 'Vorlagen und Themes',
+              detail: 'Eine Präsentation mit einer Vorlage beginnen und im Theme halten.'
             },
             {
-              title: 'Referentenansicht',
-              detail: 'Sprechernotizen, Präsentieren im Vollbild und ein Publikum, das live folgt.'
+              title: 'In einem Raum präsentieren',
+              detail: 'Live in einem Cloud-Raum präsentieren, mit einem Publikum, das folgt.'
             },
             {
-              title: 'Figma-Slides-Dateien',
-              detail: '.deck-Dateien öffnen und speichern, Export als PDF und PowerPoint.'
+              title: 'Per Link präsentieren',
+              detail: 'Eine Präsentation über einen Link öffnen und im Browser vorführen.'
             },
             {
               title: 'Präsentationen per KI',

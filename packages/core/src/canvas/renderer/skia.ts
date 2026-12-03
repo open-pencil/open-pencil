@@ -45,6 +45,7 @@ import {
   initializeSelectionPaintColors
 } from './paints'
 import * as RenderPipeline from './pipeline'
+import type { SamplingSlots } from './sampling-slots'
 import { createCompiledShaders } from './shaders'
 import { createFeedbackMarks, createWholeScenePicture, type NodePictureEntry } from './state'
 import * as RendererState from './state'
@@ -81,7 +82,12 @@ import { type EffectPass, renderEffects as renderShadowEffects } from '#core/can
 import * as Shapes from '#core/canvas/shapes'
 import * as Strokes from '#core/canvas/strokes/draw'
 import * as TextRender from '#core/canvas/text/draw/text'
-import { createSceneGeometry, type RotationPreview, type SceneGeometry } from '#core/geometry'
+import {
+  createSceneGeometry,
+  type MotionView,
+  type RotationPreview,
+  type SceneGeometry
+} from '#core/geometry'
 
 import { TiledSceneController } from './tiles'
 import type { TransientCanvasPreview } from './transient-previews'
@@ -179,6 +185,11 @@ export class SkiaRenderer {
   navigationPhase: EditorState['navigation']['phase'] = 'idle'
   navigationGeneration = 0
   tracksSceneSettlement = true
+  /**
+   * Where an open Motion timeline draws its layers this frame, which edit chrome follows so a
+   * selection box sits on the layer as drawn; unset outside Motion.
+   */
+  chromeMotion: MotionView | undefined = undefined
   /** Scene geometry shared by everything drawn in one frame; `pipeline` starts each frame afresh. */
   frameGeometry: {
     graph: SceneGraph
@@ -213,7 +224,7 @@ export class SkiaRenderer {
   viewportImageRendering = false
   nodePaths = new NodePathCaches()
   /** Each node's picture of itself with its effects, good for the font generation it was recorded at. */
-  readonly nodePictures = new Map<string, NodePictureEntry>()
+  readonly nodePictures = new Map<string, SamplingSlots<NodePictureEntry>>()
   /** What each node and its subtree put on screen, which the layers it opens are bounded by. */
   readonly renderedBounds = new RenderedBoundsCache()
   /** The one picture of the whole page a single-canvas consumer draws from. */
@@ -327,7 +338,7 @@ export class SkiaRenderer {
     if (current?.graph === graph && (preview === undefined || current.preview === preview)) {
       return current.geometry
     }
-    const geometry = createSceneGeometry(graph, preview)
+    const geometry = createSceneGeometry(graph, preview, this.chromeMotion)
     this.frameGeometry = { graph, preview: preview ?? null, geometry }
     return geometry
   }

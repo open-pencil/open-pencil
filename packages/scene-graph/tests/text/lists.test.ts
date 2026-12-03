@@ -118,3 +118,14 @@ describe('paragraph styles through edits', () => {
     expect(withListType(ol(3), 'NONE')).toEqual(plain)
   })
 })
+
+test('a checklist item draws a box rather than a marker of text, and carries its tick', () => {
+  const items = textListItems('Pay\nShip', [
+    { listType: 'CHECKLIST', indentation: 1 },
+    { listType: 'CHECKLIST', indentation: 1, checked: true }
+  ])
+  expect(items.map((item) => [item.listType, item.marker, item.checked])).toEqual([
+    ['CHECKLIST', '', false],
+    ['CHECKLIST', '', true]
+  ])
+})

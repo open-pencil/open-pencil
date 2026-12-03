@@ -10,10 +10,11 @@ import {
 } from '@open-pencil/scene-graph/text/direction'
 import { appendAll, maxOf, minOf } from '@open-pencil/std/arrays'
 
-import type { TextLayout, TextLayoutMarker } from '#core/canvas/text/layout'
+import type { CheckboxMarker, TextLayout, TextLayoutMarker } from '#core/canvas/text/layout'
 import type { ParagraphNode } from '#core/canvas/text/paragraph/inputs'
 import { shownSourceIndices } from '#core/text/case'
 import { candidateSources, fontAt, type StyleRun } from '#core/text/character/face'
+import { CHECKBOX_GLYPH, CHECKBOX_SIZE, CHECKBOX_SOURCE } from '#core/text/checkbox'
 import { ELLIPSIS } from '#core/text/ellipsis'
 import { type GlyphOutlineSource, type RunShaping, type ShapedGlyph } from '#core/text/font/glyphs'
 import type { ShapingFeature } from '#core/text/font/harfbuzz'
@@ -434,7 +435,22 @@ function runGlyphs(
  * A list marker's glyphs as Figma saves them: placed beside their item and drawing no
  * character of the text.
  */
+/** A checklist item's box as the one glyph it draws, of no font, on its item's baseline. */
+function checkboxGlyph(marker: CheckboxMarker, offsetY: number): LaidOutGlyph {
+  return {
+    id: marker.checked ? CHECKBOX_GLYPH.checked : CHECKBOX_GLYPH.open,
+    x: marker.x,
+    y: marker.y + offsetY,
+    markShift: 0,
+    fontSize: marker.em,
+    advance: CHECKBOX_SIZE * marker.em,
+    lineLeft: marker.x,
+    source: CHECKBOX_SOURCE
+  }
+}
+
 function markerGlyphs(marker: TextLayoutMarker, offsetY: number): LaidOutGlyph[] {
+  if (marker.kind === 'checkbox') return [checkboxGlyph(marker, offsetY)]
   const { node, paragraph } = marker
   const characterAt = utf16IndicesByUtf8(node.text)
   const baseline = paragraph.getLineMetrics().at(0)?.baseline ?? 0

@@ -18,6 +18,8 @@ import {
   type Build
 } from './fields'
 import { joinNetworks, pointsNetwork, transformNetwork, windingRule } from './geometry'
+import { applySmartLayout } from './layout/smart'
+import { applyStackLayout } from './layout/stack'
 import type { FileFormat, SketchLayer, SketchLayerOf } from './model'
 import { color, solidPaint } from './style'
 import { applyText } from './text'
@@ -171,7 +173,19 @@ export function frame(
   )
   if (isSymbol) build.components.set(layer.symbolID, node.id)
   createChildren(layer.layers, node.id, build)
+  const smart = smartLayoutOf(layer)
+  if (smart) applySmartLayout(build, node, smart)
+  const layout = layer.groupLayout
+  if (layout?._class === 'MSImmutableFlexGroupLayout') applyStackLayout(build, node, layer, layout)
   return node
+}
+
+/** The Smart Layout a group or symbol lays its layers out by, if any. */
+function smartLayoutOf(
+  layer: SketchLayerOf<'artboard' | 'symbolMaster' | 'group'>
+): FileFormat.InferredGroupLayout | undefined {
+  const layout = layer.groupLayout
+  return layout?._class === 'MSImmutableInferredGroupLayout' ? layout : undefined
 }
 
 type ShapeLayer = SketchLayerOf<
@@ -280,8 +294,11 @@ function shapeGroup(layer: SketchLayerOf<'shapeGroup'>, parentId: string, build:
 
 function group(layer: SketchLayerOf<'group'>, parentId: string, build: Build): SceneNode {
   if (layer.groupBehavior === 1) return frame(layer, parentId, build)
-  const node = create('GROUP', layer, parentId, build)
+  const smart = smartLayoutOf(layer)
+  // Only a frame lays its layers out here, so a Smart Layout group is one that does not clip.
+  const node = create(smart ? 'FRAME' : 'GROUP', layer, parentId, build, { clipsContent: false })
   createChildren(layer.layers, node.id, build)
+  if (smart) applySmartLayout(build, node, smart)
   return node
 }
 
