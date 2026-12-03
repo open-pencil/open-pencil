@@ -281,4 +281,40 @@ describe('exporting an instance’s claims on its layers', () => {
     const claims = symbolDataOf(change)?.symbolOverrides ?? []
     expect(claims.find((claim) => 'visible' in claim)?.visible).toBe(true)
   })
+
+  test('a text an assignment outranks claims the assigned characters', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const component = graph.createNode('COMPONENT', page.id, {
+      componentPropertyDefinitions: [
+        { id: 'prop:label', name: 'Label', type: 'TEXT', defaultValue: 'Default' }
+      ]
+    })
+    graph.createNode('TEXT', component.id, {
+      overrideKey: '2:20',
+      text: 'Default',
+      componentPropertyReferences: [{ propertyId: 'prop:label', field: 'TEXT' }]
+    })
+    const instance = expectDefined(graph.createInstance(component.id, page.id), 'instance')
+    const layer = expectDefined(graph.getChildren(instance.id)[0], 'copy')
+    // Edited before the instance assigned the property, which wins at the same level.
+    setLayerOverride(graph, layer, 'text', 'Edited')
+    graph.updateNode(instance.id, { componentPropertyAssignments: { 'prop:label': 'Assigned' } })
+    graph.syncInstance(instance.id)
+    expect(graph.getNode(layer.id)?.text).toBe('Assigned')
+
+    const [change] = sceneNodeToKiwi(
+      expectDefined(graph.getNode(instance.id), 'instance'),
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      []
+    )
+
+    const claims = symbolDataOf(change)?.symbolOverrides ?? []
+    expect(claims.find((claim) => claim.textData)?.textData).toMatchObject({
+      characters: 'Assigned'
+    })
+  })
 })
