@@ -1,8 +1,8 @@
+import { shaderEffectLabel } from '@open-pencil/core/shaders'
 import type { Fill, Variable } from '@open-pencil/scene-graph'
 import { colorToHexRaw } from '@open-pencil/scene-graph/color'
 import type { MeshPaint } from '@open-pencil/scene-graph/mesh'
 import type { ShaderPaint } from '@open-pencil/scene-graph/shaders'
-import { shaderEffectLabel } from '@open-pencil/vue/controls/shader'
 
 export function fillLabel(
   fill: Fill,

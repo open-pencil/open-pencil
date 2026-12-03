@@ -177,6 +177,7 @@ export function renderFromEditorState(
       gradientEdit: state.gradientEdit,
       blurRampEdit: state.blurRampEdit,
       meshEdit: state.meshEdit,
+      shaderEdit: state.shaderEdit,
       transforming: state.transforming,
       measurementMode: state.measurementMode,
       editingTextId: state.editingTextId,

@@ -25,6 +25,7 @@ import ActiveRoomOverlay from '@/components/collab-room/ActiveRoomOverlay.vue'
 import { useRoomActions } from '@/components/collab-room/useRoomActions'
 import CommentDeleteDialog from '@/components/comments/CommentDeleteDialog.vue'
 import EditorCanvas from '@/components/EditorCanvas.vue'
+import FontStatusBanner from '@/components/font-status/FontStatusBanner.vue'
 import LayersPanel from '@/components/LayersPanel.vue'
 import MobileDrawer from '@/components/MobileDrawer.vue'
 import MobileHud from '@/components/MobileHud/MobileHud.vue'
@@ -142,6 +143,8 @@ const { pending: roomPending } = useRoomActions()
 </script>
 
 <template>
+  <!-- The document's own fonts, so the notice follows its tab and goes with it. -->
+  <FontStatusBanner />
   <div v-if="roomPending" :key="'room-' + tab.id" class="relative flex flex-1 overflow-hidden">
     <ActiveRoomOverlay />
   </div>

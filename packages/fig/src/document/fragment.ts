@@ -8,7 +8,7 @@ import {
   type AssemblyState,
   type DocumentAssemblyOptions
 } from './materialize'
-import { withoutHeldShaderDefinitions } from './shaders'
+import { withoutHeldShaderDefinitions } from './shaders/definitions'
 
 export interface FragmentOptions {
   /** Only empty instances with no saved claims may lose an unavailable component. */

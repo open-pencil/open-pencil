@@ -350,9 +350,13 @@ function fallback(issue: v.BaseIssue<unknown>, root: Schema): string {
   return noneMatched(uniq(issue.issues.map((nested) => line(nested, root, []))))
 }
 
-function rereadProblems(schema: Schema, value: unknown): string[] {
+function rereadProblems(
+  schema: Schema,
+  value: unknown,
+  prefix: readonly PathItem[] = []
+): string[] {
   try {
-    return figmaProblems(schema, value)
+    return figmaProblems(schema, value, prefix)
   } catch {
     return []
   }
@@ -373,6 +377,31 @@ export function parseFigma<const S extends Schema>(
   // Wording a choice reads the value again; a value that reads differently the second time, or
   // throws, still reports what the first read found.
   const problems = rereadProblems(schema, value)
+  const lines =
+    problems.length > 0 ? problems : result.issues.map((issue) => fallback(issue, schema))
+  throw invalid(method, lines.join('\n'), property)
+}
+
+/**
+ * `value` as `schema` reads it, or Figma's refusal of it from `method` for `property`, worded from
+ * where it sits in what was set: `at`, the keys and indexes that lead to it.
+ */
+export function parseFigmaAt<const S extends Schema>(
+  schema: S,
+  value: unknown,
+  method: string,
+  property: string,
+  at: readonly (string | number)[]
+): v.InferOutput<S> {
+  const result = v.safeParse(schema, value)
+  if (result.success) return result.output
+  // Only the keys are read when the path is worded.
+  const prefix = at.map((key): PathItem =>
+    typeof key === 'number'
+      ? { type: 'array', origin: 'value', input: [], key, value: undefined }
+      : { type: 'object', origin: 'value', input: {}, key, value: undefined }
+  )
+  const problems = rereadProblems(schema, value, prefix)
   const lines =
     problems.length > 0 ? problems : result.issues.map((issue) => fallback(issue, schema))
   throw invalid(method, lines.join('\n'), property)

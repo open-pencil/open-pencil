@@ -2,6 +2,7 @@ import * as v from 'valibot'
 
 import type {
   Fill,
+  SceneGraph,
   TextCase,
   TextDecoration,
   TextDecorationStyle,
@@ -89,9 +90,12 @@ export function lengthOrAuto(
   return length.unit === 'AUTO' ? null : length
 }
 
-/** A range's fills, checked as `fills` checks them. */
-export function fillsFromPaints(method: string, value: unknown): Fill[] {
-  return parseFigmaPaints(value, method, 'value')
+/**
+ * A range's fills, checked as `fills` checks them. A range takes Figma's shaders the document
+ * holds, as Figma does; OpenPencil's own fill whole layers only.
+ */
+export function fillsFromPaints(method: string, value: unknown, graph: SceneGraph): Fill[] {
+  return parseFigmaPaints(value, method, 'value', { writes: { graph, shaders: [] } })
 }
 
 /** The fills a decoration colour gives: none for automatic, else its solid paint. */

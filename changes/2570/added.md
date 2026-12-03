@@ -1,0 +1,1 @@
+- Text in layers pasted from Sketch, and in Sketch files that do not embed their fonts, uses the installed, local, or bundled font its PostScript name names instead of a substitute (#2570).

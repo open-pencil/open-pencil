@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { Effect, Fill, GlassEffectParams } from '@open-pencil/scene-graph'
+import type { Effect, Fill, GlassEffectParams, SceneNode } from '@open-pencil/scene-graph'
 import { colorToHexRaw } from '@open-pencil/scene-graph/color'
 import { UNSET_GLASS } from '@open-pencil/scene-graph/constants'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { shaderOfEffect, type ShaderPreset } from '@open-pencil/scene-graph/shaders'
 import type { EffectBindingProperty } from '@open-pencil/scene-graph/variables'
 import {
   useColorBindingProvider,
@@ -15,13 +16,16 @@ import {
   type EffectChange,
   useEffectsControls
 } from '@open-pencil/vue/controls/effects'
+import { DEFAULT_SHADER_FILTER_PRESET } from '@open-pencil/vue/controls/shader'
 import { useMessages } from '@open-pencil/vue/i18n'
 import {
   BindableValueRoot,
   type BindableValueActions
 } from '@open-pencil/vue/primitives/BindableValue'
 
+import { useEditorStore } from '@/app/editor/active-store'
 import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
+import ShaderFillPicker from '@/components/fill-picker/shader/ShaderFillPicker.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
 import PaintField from '@/components/inputs/PaintField.vue'
 import VariableBindingPicker from '@/components/properties/binding/VariableBindingPicker.vue'
@@ -53,6 +57,7 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 
+const store = useEditorStore()
 const effectsCtx = useEffectsControls()
 const panels = useMessages('panels')
 const common = useMessages('common')
@@ -73,6 +78,31 @@ const {
   groups: styleGroups,
   update: updateStyle
 } = useSharedStylePicker('effect')
+
+/** The preset a Shader effect of `node` draws it through, null for any other effect. */
+function effectShaderPreset(node: SceneNode | null, effect: Effect): ShaderPreset | null {
+  return node ? (shaderOfEffect(node, effect)?.preset ?? null) : null
+}
+
+/**
+ * Switches effect `index` to `type`. A Shader effect starts from a filter that shows on any
+ * content, set with its preset in one step, where no other row holds the layer's one; the other
+ * types change only the effect.
+ */
+function setEffectType(
+  patch: (index: number, changes: Partial<Effect>) => void,
+  node: SceneNode | null,
+  nodeIds: string[],
+  index: number,
+  type: Effect['type']
+) {
+  if (type === 'SHADER') {
+    if (!effectsCtx.shaderSlotFree(node?.effects ?? [], index)) return
+    store.setShaderEffect(nodeIds, index, DEFAULT_SHADER_FILTER_PRESET)
+    return
+  }
+  effectsCtx.updateType(patch, node, index, type)
+}
 
 /** The binding field of one effect property on every selected layer, such as `effects/0/radius`. */
 function effectTargets(
@@ -229,6 +259,10 @@ function effectPreview(effect: Effect): Fill {
                     v-else-if="effect.type === 'TEXTURE'"
                     class="size-3 text-muted"
                   />
+                  <icon-lucide-sparkles
+                    v-else-if="effect.type === 'SHADER'"
+                    class="size-3 text-muted"
+                  />
                   <icon-lucide-layers-2
                     v-else-if="effect.type === 'BACKGROUND_BLUR'"
                     class="size-3 text-muted"
@@ -244,7 +278,13 @@ function effectPreview(effect: Effect): Fill {
                 :label="panels.effects"
                 data-property="effect-type"
                 @update:model-value="
-                  effectsCtx.updateType(actions.patch, activeNode, index, $event as Effect['type'])
+                  setEffectType(
+                    actions.patch,
+                    activeNode,
+                    selectedNodeIds,
+                    index,
+                    $event as Effect['type']
+                  )
                 "
               />
             </div>
@@ -532,6 +572,23 @@ function effectPreview(effect: Effect): Fill {
             @commit="effectsCtx.commitEffect(index, $event)"
             @patch="actions.patch(index, $event)"
           />
+
+          <ShaderFillPicker
+            v-else-if="effectShaderPreset(activeNode, effect)"
+            :preset="effectShaderPreset(activeNode, effect) ?? DEFAULT_SHADER_FILTER_PRESET"
+            filters
+            :target="{ list: 'effects', index }"
+            data-property="effect-shader"
+            @update="store.setShaderEffect(selectedNodeIds, index, $event)"
+          />
+
+          <p
+            v-else-if="effect.type === 'SHADER'"
+            class="px-3 text-xs text-muted"
+            data-property="effect-figma-shader"
+          >
+            {{ panels.figmaShaderEffect }}
+          </p>
 
           <TextureSettings
             v-else-if="effect.type === 'TEXTURE'"

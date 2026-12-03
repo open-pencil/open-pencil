@@ -60,7 +60,7 @@ import { createShapeWithTextActions } from './shapes/with-text'
 import { createEditorSignals } from './signals'
 import { createSlideActions } from './slides'
 import { createSpecEditing } from './specs/editing'
-import { createDefaultEditorState } from './state'
+import { createDefaultEditorState, endPaintEdits } from './state'
 import { createStatusActions } from './statuses'
 import { createStickyActions } from './stickies'
 import { createStructureActions } from './structure'
@@ -305,9 +305,7 @@ export function createEditor(options?: EditorOptions) {
       vectorEdit.exitNodeEditMode(true, { release: true })
       shapes.penCancel()
       shapes.pencilCancel()
-      state.gradientEdit = null
-      state.blurRampEdit = null
-      state.meshEdit = null
+      endPaintEdits(state)
     },
     endPathContinuation: () => {
       if (state.penState?.resumingNodeId) shapes.penCommit(false)

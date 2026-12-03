@@ -23,6 +23,7 @@ import {
 
 import type { FigmaEffect, FigmaEffectBindings } from '#core/figma-api/effects'
 import type { FigmaPaint } from '#core/figma-api/paints'
+import type { FigmaShaderEffect } from '#core/figma-api/shaders'
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
 import { variableAlias, type FigmaVariableAlias } from './values'
@@ -280,15 +281,16 @@ export function effectBindings(node: SceneNode): Map<number, FigmaEffectBindings
 /**
  * Binds each effect's properties to the variables its `boundVariables` names, as Figma does when
  * effects are set, and drops bindings the effects no longer carry. A reference to a missing
- * variable, one of the wrong type, or a property the effect lacks binds nothing. A reference is a
- * plain alias, yet a field keeps the constant of its `variable × number` binding in `replaced`
+ * variable, one of the wrong type, or a property the effect lacks binds nothing, and neither does
+ * null, which holds the place of an effect the layer keeps but a script does not read. A reference
+ * is a plain alias, yet a field keeps the constant of its `variable × number` binding in `replaced`
  * while its effect comes back, at any place, bound to the same variable with the same value there:
  * Figma reads a bound field from its variable, so only writing another number edits it.
  */
 export function setEffectBindings(
   graph: SceneGraph,
   node: SceneNode,
-  effects: readonly FigmaEffect[],
+  effects: readonly (FigmaEffect | FigmaShaderEffect | null)[],
   replaced: ReplacedEffects
 ): void {
   const current = new Map(
@@ -296,6 +298,8 @@ export function setEffectBindings(
   )
   const wanted = new Map<string, string>()
   effects.forEach((effect, index) => {
+    // A Shader effect binds nothing.
+    if (!effect || effect.type === 'SHADER') return
     const bound: FigmaEffectBindings = effect.boundVariables ?? {}
     for (const property of effectBindableProperties(effect.type)) {
       const id = bound[property]?.id

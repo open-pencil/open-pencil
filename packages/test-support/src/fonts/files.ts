@@ -7,7 +7,9 @@ export const FONT_FIXTURES = {
   interSemiBold: repoPath('packages/core/assets/Inter-SemiBold.ttf'),
   interVariable: repoPath('packages/core/assets/InterVariable.ttf'),
   naskh: repoPath('packages/core/assets/NotoNaskhArabic-Regular.ttf'),
-  cjk: repoPath('tests/fixtures/fonts/NotoSansCJK-Test.otf')
+  cjk: repoPath('tests/fixtures/fonts/NotoSansCJK-Test.otf'),
+  /** A variable font whose named instances give no PostScript names of their own. */
+  materialSymbols: repoPath('tests/fixtures/fonts/MaterialSymbolsRounded-home-dark_mode.ttf')
 }
 
 const OFFSET_TABLE_SIZE = 12

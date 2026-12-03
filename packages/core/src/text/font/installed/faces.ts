@@ -6,6 +6,7 @@
 import { sortBy, uniq } from 'es-toolkit'
 
 import {
+  type FontFaceStyle,
   type FontFamilyStyle,
   namesWeight,
   namesWidth,
@@ -20,6 +21,7 @@ import {
   fontAxes,
   fontFaceName,
   fontLegacyFaceName,
+  fontPostScriptName,
   fontTableView,
   namedInstances
 } from '#core/text/font/variation'
@@ -40,6 +42,8 @@ const MAC_STYLE_ITALIC = 1 << 1
 /** A named instance of a variable font: its name, and its `wght` value or the face's weight. */
 export interface InstalledInstance {
   name: string
+  /** The PostScript name the instance is known by, as `namedInstances` gives it. */
+  postscriptName: string
   weight: number
 }
 
@@ -47,6 +51,8 @@ export interface InstalledInstance {
 export interface InstalledFaceTraits {
   family: string
   style: string
+  /** The PostScript name the font gives the face, which design files name faces by. */
+  postscriptName: string | null
   /**
    * The family and style the face is listed under, where they name another family: Windows
    * lists a face beyond regular, bold, and italic as a family of its own, as "Segoe UI Semibold"
@@ -92,9 +98,11 @@ export function describeInstalledFace(data: ArrayBuffer): InstalledFaceTraits | 
   return {
     family: names.family,
     style: names.style,
+    postscriptName: fontPostScriptName(data),
     listed: legacy && legacy.family !== names.family ? legacy : null,
     instances: namedInstances(data).map((instance) => ({
       name: instance.name,
+      postscriptName: instance.postscriptName,
       weight: instance.variations.find(({ axis }) => axis === 'wght')?.value ?? weight
     })),
     weight,
@@ -105,6 +113,30 @@ export function describeInstalledFace(data: ArrayBuffer): InstalledFaceTraits | 
       uint16At(os2, OS2_WIDTH, NORMAL_WIDTH) === NORMAL_WIDTH && !namesWidth(names.style),
     weightAxis: weightAxis ? [weightAxis.min, weightAxis.max] : null
   }
+}
+
+/**
+ * The drawable installed face a PostScript name names, as `loadInstalledFace` loads it, with
+ * the weight and slant it draws at: a face's own, or a variable font's named instance, which is
+ * italic where its face is; `null` when none is it.
+ */
+export function installedPostScriptFace<Handle>(
+  installed: readonly InstalledFace<Handle>[],
+  postscriptName: string
+): FontFaceStyle | null {
+  // A face whose outlines cannot be drawn leaves the name to a bundled face that can.
+  const faces = installed.filter((face) => face.drawable)
+  for (const face of faces) {
+    const instance = face.instances.find((named) => named.postscriptName === postscriptName)
+    if (instance) {
+      const italic = face.italic || parseFontStyle(instance.name).italic
+      return { family: face.family, style: instance.name, weight: instance.weight, italic }
+    }
+  }
+  const face = faces.find((candidate) => candidate.postscriptName === postscriptName)
+  return face
+    ? { family: face.family, style: face.style, weight: face.weight, italic: face.italic }
+    : null
 }
 
 /** The standard weight nearest to `weight`; a tie goes to the lighter one. */

@@ -83,7 +83,9 @@ export function nodeRequiresAtomicChunk(graph: SceneGraph, node: SceneNode): boo
           // A texture roughens what the layer and its children draw together, and noise grains
           // only what they cover together.
           effect.type === 'TEXTURE' ||
-          effect.type === 'NOISE')
+          effect.type === 'NOISE' ||
+          // A shader's frame stands in for everything the layer and its children draw.
+          (effect.type === 'SHADER' && effect.shader !== undefined))
     )
   const hasMasks = node.childIds.some((childId) => {
     const child = graph.getNode(childId)

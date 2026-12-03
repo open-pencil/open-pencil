@@ -37,6 +37,21 @@ export function layerDriver(page: () => Page) {
     }, ids)
   }
 
+  /** The named layer on the current page, with the view it shows in. */
+  function layerOnPage(name: string) {
+    return page().evaluate((layerName) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      const layer = store.graph
+        .getChildren(store.state.currentPageId)
+        .find((node) => node.name === layerName)
+      if (!layer) throw new Error(`No layer named ${layerName}`)
+      const { zoom, panX, panY } = store.state
+      const { x, y, width, height } = layer
+      return { x, y, width, height, view: { zoom, panX, panY } }
+    }, name)
+  }
+
   const modeScenes = pageScene<typeof LayerModeScenes>(
     page,
     '/tests/helpers/canvas/layer-modes/scene.ts'
@@ -69,21 +84,19 @@ export function layerDriver(page: () => Page) {
       )
     },
 
+    /** Probe: where the named layer on the current page lies, in canvas coordinates. */
+    async position(name: string): Promise<Vector> {
+      const { x, y } = await layerOnPage(name)
+      return { x, y }
+    },
+
     /** Where the centre of the named layer shows on the canvas, in canvas-element pixels. */
-    screenCenter(name: string): Promise<Vector> {
-      return page().evaluate((layerName) => {
-        const store = window.openPencil?.getStore?.()
-        if (!store) throw new Error('OpenPencil store not initialized')
-        const layer = store.graph
-          .getChildren(store.state.currentPageId)
-          .find((node) => node.name === layerName)
-        if (!layer) throw new Error(`No layer named ${layerName}`)
-        const { zoom, panX, panY } = store.state
-        return {
-          x: (layer.x + layer.width / 2) * zoom + panX,
-          y: (layer.y + layer.height / 2) * zoom + panY
-        }
-      }, name)
+    async screenCenter(name: string): Promise<Vector> {
+      const { x, y, width, height, view } = await layerOnPage(name)
+      return {
+        x: (x + width / 2) * view.zoom + view.panX,
+        y: (y + height / 2) * view.zoom + view.panY
+      }
     },
 
     /**

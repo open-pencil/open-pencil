@@ -27,6 +27,19 @@ export {
   type BlurRampHandle,
   type BlurRampLayout
 } from './handles/blur-ramp'
+export {
+  editedShader,
+  hasShaderHandles,
+  SHADER_HANDLE,
+  shaderHandleAgain,
+  shaderHandleAt,
+  shaderHandleLayout,
+  shaderHandleProp,
+  shaderHandles,
+  withShaderHandleAt,
+  type PlacedShaderHandle,
+  type ShaderHandle
+} from './handles/shader'
 export type { SelectionSpacing } from './alignment'
 export type { MovePlace } from './undo'
 export type { AttachModifiers } from './connectors/attach'
@@ -140,5 +153,6 @@ export type {
   BlurRampEdit,
   GradientEdit,
   MeshEdit,
+  ShaderEdit,
   Tool
 } from './types'

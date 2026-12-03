@@ -49,14 +49,26 @@ export function isElement(node: Node): node is Element {
   return node.nodeType === node.ELEMENT_NODE
 }
 
-export function inlineStyles(element: Element): ReadonlyMap<string, string> {
+/** A declaration's `!important`, which wins over the property's later declarations. */
+const IMPORTANT = /\s*!\s*important\s*$/i
+
+/**
+ * The declarations an element's `style` attribute holds, by property, as the cascade picks them:
+ * the last of a property's declarations, or its last `!important` one, without the `!important`.
+ */
+export function inlineStyles(element: Pick<Element, 'getAttribute'>): ReadonlyMap<string, string> {
   const styles = new Map<string, string>()
+  const important = new Set<string>()
   for (const declaration of (element.getAttribute('style') ?? '').split(';')) {
     const separator = declaration.indexOf(':')
     if (separator <= 0) continue
     const name = declaration.slice(0, separator).trim()
-    const value = declaration.slice(separator + 1).trim()
-    if (name && value) styles.set(name, value)
+    const written = declaration.slice(separator + 1).trim()
+    const value = written.replace(IMPORTANT, '')
+    if (!name || !value) continue
+    if (value !== written) important.add(name)
+    else if (important.has(name)) continue
+    styles.set(name, value)
   }
   return styles
 }

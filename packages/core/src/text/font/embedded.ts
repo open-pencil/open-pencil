@@ -1,7 +1,7 @@
 import {
   faceStyleKey,
   parseFontStyle,
-  type FontFamilyStyle
+  type FontFaceStyle
 } from '@open-pencil/scene-graph/font-style'
 
 import { fontManager } from '#core/text/font/manager'
@@ -25,8 +25,8 @@ export interface EmbeddedFont {
 export async function registerEmbeddedFonts(
   fonts: readonly EmbeddedFont[],
   read: (url: string) => Promise<Uint8Array | null>
-): Promise<Map<string, FontFamilyStyle>> {
-  const faces = new Map<string, FontFamilyStyle>()
+): Promise<Map<string, FontFaceStyle>> {
+  const faces = new Map<string, FontFaceStyle>()
   await Promise.all(
     fonts.map(async ({ name, url }) => {
       const bytes = await read(url)
@@ -40,7 +40,7 @@ export async function registerEmbeddedFonts(
         const { weight, italic } = parseFontStyle(face.style)
         const key = faceStyleKey({ fontWeight: weight, italic, fontStyle: face.style })
         await fontManager.markLoaded(face.family, key, data)
-        faces.set(name, face)
+        faces.set(name, { ...face, weight, italic })
       } catch (error) {
         // Its text stays in the font it names, substituted as a missing font is.
         console.warn(`Embedded font "${name}" could not be read:`, error)

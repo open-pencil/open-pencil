@@ -17,6 +17,7 @@ import {
 } from '@open-pencil/scene-graph/constants'
 import { copyEffects } from '@open-pencil/scene-graph/copy'
 import type { Color } from '@open-pencil/scene-graph/primitives'
+import { isFigmaShaderEffect } from '@open-pencil/scene-graph/shaders'
 
 import { messageStores } from '#vue/i18n'
 
@@ -30,7 +31,8 @@ export const EFFECT_TYPES = [
   'FOREGROUND_BLUR',
   'NOISE',
   'TEXTURE',
-  'GLASS'
+  'GLASS',
+  'SHADER'
 ] as const satisfies readonly EffectType[]
 
 /** Read when asked, so the labels follow the language once its translations load. */
@@ -44,7 +46,8 @@ function effectLabels(): Record<(typeof EFFECT_TYPES)[number], string> {
     FOREGROUND_BLUR: panels.foregroundBlur,
     NOISE: panels.noise,
     TEXTURE: panels.texture,
-    GLASS: panels.glass
+    GLASS: panels.glass,
+    SHADER: panels.shader
   }
 }
 
@@ -53,8 +56,19 @@ export function effectOptions() {
   return EFFECT_TYPES.map((value) => ({ value, label: labels[value] }))
 }
 
-/** Effect types a layer holds one of at most, as in Figma. */
-const ONE_PER_LAYER: ReadonlySet<EffectType> = new Set<EffectType>(['GLASS', 'TEXTURE'])
+/**
+ * Effect types a layer holds one of at most: glass and texture, as in Figma, and a shader, whose
+ * frame stands in for the whole layer.
+ */
+const ONE_PER_LAYER: ReadonlySet<EffectType> = new Set<EffectType>(['GLASS', 'TEXTURE', 'SHADER'])
+
+/**
+ * Whether `effect` takes the one place its type has on a layer. Figma's shader effects never do:
+ * Figma lets a layer hold several, and they draw nothing here.
+ */
+function takesOnly(effect: Effect): boolean {
+  return ONE_PER_LAYER.has(effect.type) && !isFigmaShaderEffect(effect)
+}
 
 /**
  * The effect types the row at `index` can switch to: a layer holds one glass and one texture at
@@ -66,10 +80,18 @@ export function effectOptionsFor(effects: readonly Effect[], index: number) {
   const current = effects.at(index)?.type
   const taken = new Set(
     effects.flatMap((effect, i) =>
-      i !== index && ONE_PER_LAYER.has(effect.type) && effect.type !== current ? [effect.type] : []
+      i !== index && takesOnly(effect) && effect.type !== current ? [effect.type] : []
     )
   )
   return effectOptions().filter((option) => !taken.has(option.value))
+}
+
+/**
+ * Whether the row at `index` can become the layer's Shader effect: no other row holds it. A Figma
+ * shader row lists Shader as its own type, and still takes none while another row holds it.
+ */
+export function shaderSlotFree(effects: readonly Effect[], index: number): boolean {
+  return !effects.some((effect, i) => i !== index && effect.type === 'SHADER' && takesOnly(effect))
 }
 
 export function isShadow(type: string) {
@@ -226,6 +248,12 @@ export function createEffectControlActions(expandedIndex: Ref<number | null>) {
     } else if (was.type === 'NOISE') changes.noise = undefined
     if (type === 'TEXTURE') changes.texture = structuredClone(DEFAULT_TEXTURE)
     else if (was.type === 'TEXTURE') changes.texture = undefined
+    if (was.type === 'SHADER') {
+      changes.shader = undefined
+      changes.customEffectId = undefined
+      changes.customEffectAssetRef = undefined
+      changes.componentPropAssignments = undefined
+    }
     // Only a blur can be progressive; a blur changed to the other kind keeps its ramp.
     if (!isBlur(type) && was.progressive) changes.progressive = undefined
     if (!isShadow(type)) {

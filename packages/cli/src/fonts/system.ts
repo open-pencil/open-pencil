@@ -8,6 +8,7 @@ import {
   fontManager,
   type FontFileReader,
   type InstalledFace,
+  installedPostScriptFace,
   loadInstalledFace,
   readInstalledFaces as readFileFaces,
   type SfntFace
@@ -203,5 +204,8 @@ export function installSystemFonts(): void {
   systemFontsInstalled = true
   fontManager.setHostFontLoader(async (family, style) =>
     loadInstalledFont(await installedFaces(), family, style)
+  )
+  fontManager.setHostPostScriptLookup(async (postscriptName) =>
+    installedPostScriptFace(await installedFaces(), postscriptName)
   )
 }

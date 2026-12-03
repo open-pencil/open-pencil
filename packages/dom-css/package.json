@@ -91,7 +91,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "reka-ui": "^2.12.0",
-    "shaders": "4.0.4",
+    "shaders": "5.0.0",
     "storybook": "^10.6.2",
     "tsdown": "^0.22.14",
     "typescript": "npm:@typescript/typescript6@^6.0.2",

@@ -7,11 +7,12 @@ import {
   type HostFontFamily,
   type InstalledFace,
   installedFamilies,
+  installedPostScriptFace,
   loadInstalledFace,
   readInstalledFaces,
   type SfntFace
 } from '@open-pencil/core/text'
-import { normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
+import { type FontFaceStyle, normalizeFontFamily } from '@open-pencil/scene-graph/font-style'
 
 /** A font file the platform lists, as `desktop/src/fonts/catalog.rs` lists it. */
 interface FontFile {
@@ -122,6 +123,13 @@ export function forgetSystemFaces(): void {
 /** The installed families for the font picker, read from every file the platform lists. */
 export async function listSystemFonts(): Promise<HostFontFamily[]> {
   return installedFamilies(await allFaces())
+}
+
+/** The installed face a PostScript name names, among every listed file's, as the font picker reads them. */
+export async function findSystemPostScriptFace(
+  postscriptName: string
+): Promise<FontFaceStyle | null> {
+  return installedPostScriptFace(await allFaces(), postscriptName)
 }
 
 /**

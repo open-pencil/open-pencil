@@ -10,4 +10,6 @@ import { parseSketchFile } from '@open-pencil/sketch'
 const { graph, skipped } = parseSketchFile(bytes)
 ```
 
+`readSketchClipboard` reads the layers Sketch copies to the macOS clipboard, under its own pasteboard type `SKETCH_PASTEBOARD_TYPE`, into the same contents `buildSketchGraph` builds from; the desktop app reads that type, which browsers never show a page.
+
 `skipped` counts what the reader leaves out, such as overrides that name layers their symbol no longer has and stacks or Smart Layout that auto layout cannot match. `overriddenTexts` lists the text an override changed and every copy of it, which Sketch measures again: Core measures it and lays out the auto layout around it. Files saved before file format 121 throw a `SketchFileError` asking for the file to be saved again in a current Sketch.

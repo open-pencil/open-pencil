@@ -1,9 +1,9 @@
 import { SceneGraph } from '@open-pencil/scene-graph'
-import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
+import type { FontFaceStyle } from '@open-pencil/scene-graph/font-style'
 import { copySources } from '@open-pencil/scene-graph/instances'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
-import { readSketchArchive, type SketchArchive } from './archive'
+import { readSketchArchive, type SketchContents } from './archive'
 import { createAssets } from './assets'
 import type { Build } from './fields'
 import { createImageStore } from './images'
@@ -13,10 +13,10 @@ import { createFonts } from './text'
 
 export interface SketchReadOptions {
   /**
-   * The family and style of faces by the PostScript names the document's text uses, as the host
-   * knows them, such as from the fonts the file embeds. Others are named from the document.
+   * The faces the document's text names by PostScript name, as the host knows them, such as the
+   * fonts the file embeds or installed ones. Others are named from the document.
    */
-  fonts?: ReadonlyMap<string, FontFamilyStyle>
+  fonts?: ReadonlyMap<string, FontFaceStyle>
 }
 
 export interface SketchReadResult {
@@ -34,12 +34,12 @@ export interface SketchReadResult {
 }
 
 /**
- * Builds the scene graph of an archive `readSketchArchive` read. Shared styles and colour
- * variables come first, so layers link them as they are read; symbols copied from libraries go on
+ * Builds the scene graph of what a document's archive or the clipboard holds. Shared styles and
+ * colour variables come first, so layers link them as they are read; symbols off the pages go on
  * the internal page with the styles, and instances are filled once every symbol is read.
  */
 export function buildSketchGraph(
-  archive: SketchArchive,
+  archive: SketchContents,
   options: SketchReadOptions = {}
 ): SketchReadResult {
   const graph = new SceneGraph()

@@ -43,6 +43,7 @@ export {
   type EffectBindingProperty,
   TEXT_CONTENT_VARIABLE_TYPES,
   VISIBILITY_VARIABLE_TYPES,
+  withEffectBindingsShifted,
   type PaintBindingList
 } from './fields'
 

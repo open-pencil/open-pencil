@@ -49,15 +49,17 @@ export function stillPaintOf<T extends StillPaint>(
 
 /**
  * The node's plugin data with `field`'s entries set by their image, keeping only entries a fill
- * or stroke of `paints` still shows, so removing or replacing a paint leaves no entry behind.
+ * or stroke of `paints`, or another of the layer's `images`, such as a Shader effect's, still
+ * shows, so removing or replacing a paint leaves no entry behind.
  */
 export function withStillPaints<T extends StillPaint>(
   node: Pick<SceneNode, 'pluginData'>,
   paints: readonly Fill[],
   field: PluginDataField<T>,
-  entries: readonly T[] = []
+  entries: readonly T[] = [],
+  images: readonly string[] = []
 ): SceneNode['pluginData'] {
-  const shown = new Set(imagePaintHashes(paints))
+  const shown = new Set([...imagePaintHashes(paints), ...images])
   const byImage = new Map(readStillPaints(node, field).map((entry) => [entry.image, entry]))
   for (const entry of entries) byImage.set(entry.image, entry)
   return withAllPluginData(
@@ -73,16 +75,18 @@ export function withStillPaints<T extends StillPaint>(
  */
 export function createStillPaint(): { paint: Fill; image: string } {
   const image = randomHex(20)
+  return { paint: stillFramePaint(image), image }
+}
+
+/** An image paint filling the layer's box with the still frame stored as `image`. */
+export function stillFramePaint(image: string): Fill {
   return {
-    paint: {
-      type: 'IMAGE',
-      color: TRANSPARENT,
-      opacity: 1,
-      visible: true,
-      imageHash: image,
-      imageScaleMode: 'FILL'
-    },
-    image
+    type: 'IMAGE',
+    color: TRANSPARENT,
+    opacity: 1,
+    visible: true,
+    imageHash: image,
+    imageScaleMode: 'FILL'
   }
 }
 

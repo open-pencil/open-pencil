@@ -3,7 +3,12 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { Effect } from '@open-pencil/scene-graph'
 import { DEFAULT_GLASS } from '@open-pencil/scene-graph/constants'
 
-import { createDefaultEffect, effectOptions, effectOptionsFor } from '#vue/controls/effects/helpers'
+import {
+  createDefaultEffect,
+  effectOptions,
+  effectOptionsFor,
+  shaderSlotFree
+} from '#vue/controls/effects/helpers'
 import { messageDefaults, messageStores } from '#vue/i18n'
 import { setLocale } from '#vue/i18n/locale'
 
@@ -29,6 +34,28 @@ describe('effect type options', () => {
     expect(offers(effects, 1, 'NOISE')).toBe(true)
   })
 
+  test('a shader effect is offered once per layer, since its frame stands in for the layer', () => {
+    const shader: Effect = { ...createDefaultEffect(), type: 'SHADER', shader: { image: 'a' } }
+    const offers = (effects: Effect[], index: number) =>
+      effectOptionsFor(effects, index).some((option) => option.value === 'SHADER')
+    const effects = [shader, createDefaultEffect()]
+    expect(offers(effects, 0)).toBe(true)
+    expect(offers(effects, 1)).toBe(false)
+    expect(offers([createDefaultEffect()], 0)).toBe(true)
+  })
+
+  test('a Figma shader row becomes the layer’s Shader effect only while no other row holds it', () => {
+    const shader: Effect = { ...createDefaultEffect(), type: 'SHADER', shader: { image: 'a' } }
+    const figma: Effect = {
+      ...createDefaultEffect(),
+      type: 'SHADER',
+      customEffectAssetRef: { key: 'k', version: '1' }
+    }
+    expect(shaderSlotFree([shader, figma], 1)).toBe(false)
+    expect(shaderSlotFree([figma, createDefaultEffect()], 0)).toBe(true)
+    expect(shaderSlotFree([figma, shader], 1)).toBe(true)
+  })
+
   test('every glass row keeps glass when a script gave the layer several', () => {
     const effects = [glass, glass]
     expect(offersGlass(effects, 0)).toBe(true)
@@ -52,7 +79,8 @@ describe('effect type labels', () => {
         catalog.foregroundBlur,
         catalog.noise,
         catalog.texture,
-        catalog.glass
+        catalog.glass,
+        catalog.shader
       ]
     }
   }

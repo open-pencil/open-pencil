@@ -12,11 +12,11 @@ crate-type = ["cdylib", "rlib"]
 # Blitz from open-pencil/blitz's `openpencil/blitz`, which carries DioxusLabs/blitz#1370 (tables on
 # Taffy's table layout), #1279 (atomic inline baselines), #1563 (relative `@import` without a base
 # URL), #1396 (the table `border` attribute) and part of #799 (`:focus-visible`) until they merge
-# upstream.
+# upstream, with #1580 and #1593 (SVG presentation attributes) from upstream after its base.
 [dependencies]
-blitz-dom = { git = "https://github.com/open-pencil/blitz", rev = "84da6715832992a43cf2b44d4477b4ebf2cf3f78", default-features = false, features = ["svg", "woff", "floats"] }
-blitz-html = { git = "https://github.com/open-pencil/blitz", rev = "84da6715832992a43cf2b44d4477b4ebf2cf3f78" }
-blitz-traits = { git = "https://github.com/open-pencil/blitz", rev = "84da6715832992a43cf2b44d4477b4ebf2cf3f78" }
+blitz-dom = { git = "https://github.com/open-pencil/blitz", rev = "a8d5f008a76f8d73818aebaf1831ff9b8166fc51", default-features = false, features = ["svg", "woff", "floats"] }
+blitz-html = { git = "https://github.com/open-pencil/blitz", rev = "a8d5f008a76f8d73818aebaf1831ff9b8166fc51" }
+blitz-traits = { git = "https://github.com/open-pencil/blitz", rev = "a8d5f008a76f8d73818aebaf1831ff9b8166fc51" }
 # Stylo as Blitz builds it, for computed values Blitz resolves to used ones; keep it at Blitz's version.
 style = { version = "0.24.0", package = "stylo" }
 style_traits = { version = "0.24.0", package = "stylo_traits" }

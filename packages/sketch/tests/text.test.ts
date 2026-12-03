@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import type { FontFaceStyle } from '@open-pencil/scene-graph/font-style'
 import type { SketchLayerOf } from '@open-pencil/sketch'
 import {
   color,
@@ -18,19 +19,17 @@ const references = [
   fontReference('Avenir Next', ['AvenirNext-Bold'])
 ]
 
-function readText(
-  layer: SketchLayerOf<'text'>,
-  fonts = new Map<string, { family: string; style: string }>()
-) {
+function readText(layer: SketchLayerOf<'text'>, fonts = new Map<string, FontFaceStyle>()) {
   const [node] = readLayers([layer], { fontReferences: references }, { fonts }).children
   return node
 }
 
 describe('fonts', () => {
   test('takes a face the host knows by its PostScript name as the host names it', () => {
+    const face = { family: 'SF Pro', style: 'Semibold Italic', weight: 600, italic: true }
     const node = readText(
       text('A', font('SFPro-SemiboldItalic', 12)),
-      new Map([['SFPro-SemiboldItalic', { family: 'SF Pro', style: 'Semibold Italic' }]])
+      new Map([['SFPro-SemiboldItalic', face]])
     )
     expect(node).toMatchObject({
       fontFamily: 'SF Pro',

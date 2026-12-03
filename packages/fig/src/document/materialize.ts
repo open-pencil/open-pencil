@@ -45,6 +45,7 @@ import type { ComponentConstruction } from './components'
 import { applyDocumentMetadata } from './metadata'
 import { createArchiveDocumentReader, createDocumentReader } from './read'
 import { mergeSavedOrder } from './saved-order'
+import { restoreBakedShaderEffects } from './shaders/effects'
 import {
   materializeVariableResources,
   type UnsupportedVariableExpressionDiagnostic
@@ -523,6 +524,7 @@ function materializeReaderInto(
     applyDocumentPaintBindings(graph, materialized)
     applyDocumentEffectBindings(graph, materialized)
     applyDocumentValueBindings(graph, materialized)
+    restoreBakedShaderEffects(graph, materialized)
   })
   return state
 }

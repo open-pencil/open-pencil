@@ -145,13 +145,22 @@ export async function exportFigFileStream(
       : bytesStream(originalArchive)
     if (reused) return reused
   }
+  // A layer a Shader effect draws is written with its frame standing in for it, and a patch keeps
+  // the archive's records of the frames written last time, so such a document is written whole.
+  const patches = reuseArchive && !hasShaderEffects(sourceGraph)
   return withFigExportRuntime(
     sourceGraph,
     options.ck,
     async (runtime) =>
-      (reuseArchive ? await writePatchedFigFile(sourceGraph, runtime, options) : null) ??
+      (patches ? await writePatchedFigFile(sourceGraph, runtime, options) : null) ??
       writeFigFile(sourceGraph, runtime, options)
   )
+}
+
+function hasShaderEffects(graph: SceneGraph): boolean {
+  for (const node of graph.nodes.values())
+    if (node.effects.some((effect) => effect.type === 'SHADER' && effect.shader)) return true
+  return false
 }
 
 /** `exportFigFileStream` read into one buffer, for callers that need the whole file. */
