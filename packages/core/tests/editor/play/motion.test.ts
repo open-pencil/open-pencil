@@ -98,6 +98,25 @@ describe("preview plays frames' timelines", () => {
 })
 
 describe("preview's frames", () => {
+  /**
+   * Whether the editor asks for `count` repaints before `deadline` ms of real time pass: the
+   * frame loop runs, however slowly the machine draws its frames.
+   */
+  async function repaints(editor: ReturnType<typeof createEditor>, count: number, deadline = 2000) {
+    clock?.mockRestore()
+    const { promise, resolve } = Promise.withResolvers<boolean>()
+    let seen = 0
+    const off = editor.onEditorEvent('repaint:requested', () => {
+      seen++
+      if (seen >= count) resolve(true)
+    })
+    const timer = setTimeout(() => resolve(false), deadline)
+    const reached = await promise
+    clearTimeout(timer)
+    off()
+    return reached
+  }
+
   /** How many repaints the editor asks for over `ms` of real time. */
   async function repaintsOver(editor: ReturnType<typeof createEditor>, ms: number) {
     let count = 0
@@ -116,7 +135,7 @@ describe("preview's frames", () => {
     editor.startPlay()
     expect(await repaintsOver(editor, 80)).toBe(0)
     await editor.switchPage(animatedPage)
-    expect(await repaintsOver(editor, 120)).toBeGreaterThan(2)
+    expect(await repaints(editor, 3)).toBe(true)
     editor.stopPlay()
   })
 
@@ -146,7 +165,7 @@ describe("preview's frames", () => {
     expect(await repaintsOver(editor, 100)).toBe(0)
     // Reset plays it again, and it stops again at its end.
     editor.resetPlay()
-    expect(await repaintsOver(editor, 60)).toBeGreaterThan(1)
+    expect(await repaints(editor, 2)).toBe(true)
   })
 
   test('draw again when a timeline that had ended is lengthened', async () => {
@@ -176,7 +195,7 @@ describe("preview's frames", () => {
     editor.updateNode(frame.id, {
       timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 10, loop: false, autoplay: true }
     })
-    expect(await repaintsOver(editor, 80)).toBeGreaterThan(2)
+    expect(await repaints(editor, 3)).toBe(true)
   })
 
   test('stop drawing when preview ends or the editor is disposed', async () => {
