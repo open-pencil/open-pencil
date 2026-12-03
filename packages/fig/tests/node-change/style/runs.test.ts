@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 import { importStyleRuns } from '#fig/node-change/style/runs'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -115,7 +115,7 @@ describe('character ranges in .fig style overrides', () => {
       0,
       { value: 2 },
       graph,
-      [],
+      new FigBlobTable(),
       {
         varIdToGuid
       }
@@ -159,7 +159,14 @@ describe('character ranges in .fig style overrides', () => {
       text: 'Hello world',
       styleRuns: runs
     })
-    const [change] = sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])
+    const [change] = sceneNodeToKiwi(
+      node,
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
     const [override] = change.textData?.styleOverrideTable ?? []
     expect(override).toMatchObject({ styleID: 1, fillPaints: [] })
   })
@@ -196,7 +203,7 @@ describe('character ranges in .fig style overrides', () => {
       0,
       { value: 2 },
       graph,
-      [],
+      new FigBlobTable(),
       {
         varIdToGuid
       }

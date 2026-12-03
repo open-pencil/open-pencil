@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { ROOT_GUID, pageId } from '#core-tests/io/formats/fig/serialize-fixes/helpers'
 
-import { sceneNodeToKiwi } from '@open-pencil/fig/node-change'
+import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
@@ -31,7 +31,6 @@ describe('Fix 1: auto-layout child transforms', () => {
       height: 60
     })
 
-    const blobs: Uint8Array[] = []
     // Serialize the parent — children are serialized recursively
     const changes = sceneNodeToKiwi(
       getNodeOrThrow(graph, parent.id),
@@ -39,7 +38,7 @@ describe('Fix 1: auto-layout child transforms', () => {
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     // changes[0] = parent, changes[1] = child
@@ -74,14 +73,13 @@ describe('Fix 1: auto-layout child transforms', () => {
       layoutPositioning: 'ABSOLUTE'
     })
 
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       getNodeOrThrow(graph, parent.id),
       ROOT_GUID,
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     const absNc = expectDefined(
@@ -113,14 +111,13 @@ describe('Fix 1: auto-layout child transforms', () => {
       height: 80
     })
 
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       getNodeOrThrow(graph, parent.id),
       ROOT_GUID,
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     const childNc = expectDefined(
@@ -162,14 +159,13 @@ describe('Fix 1: auto-layout child transforms', () => {
       stackChildPrimaryGrow: 1
     }
 
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       getNodeOrThrow(graph, parent.id),
       ROOT_GUID,
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     const parentNc = expectDefined(
@@ -210,14 +206,13 @@ describe('Fix 1: auto-layout child transforms', () => {
       height: 80
     })
 
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       getNodeOrThrow(graph, parent.id),
       ROOT_GUID,
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     const itemNc = expectDefined(

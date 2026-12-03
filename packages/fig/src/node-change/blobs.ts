@@ -3,6 +3,45 @@ export function isBlobIndexField(key: string): boolean {
   return key === 'commandsBlob' || key === 'vectorNetworkBlob' || key === 'dataBlob'
 }
 
+/** FNV-1a over the bytes, to find blobs that may hold the same ones. */
+function bytesKey(bytes: Uint8Array): number {
+  let hash = 0x811c9dc5
+  for (const byte of bytes) hash = Math.imul(hash ^ byte, 0x01000193)
+  return hash >>> 0
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
+/**
+ * The blobs a message is written with, each set of bytes added once: adding bytes the table
+ * already holds gives back their index. Writes that share a table give equal geometry an equal
+ * index, whatever order they write it in. The blobs it starts with belong to someone else, such
+ * as the archive a patch is written into: it adds after them and never names them.
+ */
+export class FigBlobTable {
+  readonly blobs: Uint8Array[]
+  private readonly byKey = new Map<number, number[]>()
+
+  constructor(blobs: Uint8Array[] = []) {
+    this.blobs = blobs
+  }
+
+  add(bytes: Uint8Array): number {
+    const key = bytesKey(bytes)
+    const candidates = this.byKey.get(key)
+    const found = candidates?.find((index) => sameBytes(this.blobs[index], bytes))
+    if (found !== undefined) return found
+    const index = this.blobs.push(bytes) - 1
+    if (candidates) candidates.push(index)
+    else this.byKey.set(key, [index])
+    return index
+  }
+}
+
 type IndexMap = (index: number) => number
 
 /**

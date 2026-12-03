@@ -7,6 +7,7 @@ import {
   type FigUnreadVariable
 } from '@open-pencil/fig'
 import {
+  FigBlobTable,
   nameImagesForFigma,
   type FigNodeChangeExportRuntime,
   sceneNodeToKiwi
@@ -484,9 +485,11 @@ async function buildPatch(
   // Serializing reads the document and writes nothing to it, so the records come from it directly.
   const graph = source
   const plan = planRecords(graph, changes, archived)
+  // One table for this write and the archive copy's, so the same geometry has one index in both.
+  const blobs = new FigBlobTable(Array.from({ length: info.blobCount }, () => new Uint8Array(0)))
   const setup = await prepareFigExport(graph, runtime, {
     nextLocalId: info.nextLocalId,
-    blobs: Array.from({ length: info.blobCount }, () => new Uint8Array(0)),
+    blobs,
     recordOwners: archived.byGuid,
     archiveRecordIds: info.recordIds,
     archiveResourceIds: changes.resourceIds,
@@ -515,10 +518,11 @@ async function buildPatch(
     runtime,
     info,
     archived.byGuid,
-    { records, blobs: setup.blobs },
+    records,
+    blobs,
     baselineWriter(info)
   )
-  const content = keepCitedBlobs(narrowed, setup.blobs.slice(info.blobCount), info.blobCount)
+  const content = keepCitedBlobs(narrowed, blobs.blobs.slice(info.blobCount), info.blobCount)
   if (!content) return null
   const { removed, replaceVariables } = plan
   return { graph, patch: { ...content, removed, replaceVariables } }

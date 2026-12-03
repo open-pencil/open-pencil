@@ -12,7 +12,6 @@ import { SceneGraph, type VectorNetwork } from '@open-pencil/scene-graph'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
 import { keepCitedBlobs } from '#core/io/formats/fig/export/patch/blobs'
-import { sameValueOf } from '#core/io/formats/fig/export/patch/fields'
 
 setDefaultTimeout(60_000)
 
@@ -177,27 +176,6 @@ describe('blobs an instance cites for the geometry of its layers', () => {
     const reopened = await open(await exportFigFile(graph))
     expect(instanceLayer(reopened).fillGeometry[0]?.commandsBlob).toEqual(outlineBlob(DIAMOND))
     expect(await verticesOf(await exportFigFile(reopened), 'Added')).toEqual(ZIGZAG)
-  })
-})
-
-describe('sameValueOf', () => {
-  const geometry = (commandsBlob: number) => [{ windingRule: 'NONZERO', commandsBlob }]
-  // Both writes hold the archive's one blob at index 0, then the blobs each made.
-  const archived = new Uint8Array([1, 2])
-  const saved = [archived, new Uint8Array([1, 2]), new Uint8Array([3])]
-  const current = [archived, new Uint8Array([3]), new Uint8Array([1, 2])]
-  const same = sameValueOf(saved, current, 1)
-
-  test('compares indices past the archive blobs by the bytes they name', () => {
-    expect(same(geometry(1), geometry(2), 'fillGeometry')).toBe(true)
-    expect(same(geometry(1), geometry(1), 'fillGeometry')).toBe(false)
-    expect(same({ fillGeometry: geometry(2) }, { fillGeometry: geometry(1) })).toBe(true)
-  })
-
-  test('compares an archive index with a new one by index, whatever the bytes', () => {
-    expect(same(geometry(0), geometry(2), 'fillGeometry')).toBe(false)
-    expect(same(geometry(1), geometry(0), 'fillGeometry')).toBe(false)
-    expect(same(geometry(0), geometry(0), 'fillGeometry')).toBe(true)
   })
 })
 

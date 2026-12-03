@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '@open-pencil/fig/node-change'
+import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 function serializeCornerSmoothing(value: number, importedValue?: number) {
@@ -24,8 +24,14 @@ function serializeCornerSmoothing(value: number, importedValue?: number) {
   }
   const current = graph.getNode(node.id)
   if (!current) throw new Error('Expected rectangle node')
-  return sceneNodeToKiwi(current, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])[0]
-    .cornerSmoothing
+  return sceneNodeToKiwi(
+    current,
+    { sessionID: 1, localID: 1 },
+    0,
+    { value: 2 },
+    graph,
+    new FigBlobTable()
+  )[0].cornerSmoothing
 }
 
 describe('Figma corner smoothing export', () => {
