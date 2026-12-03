@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { PenNode } from '@open-pencil/pen'
+import { componentPropertyDefinitions } from '@open-pencil/scene-graph/components'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 import { parseDocument } from '../helpers/document'
@@ -72,7 +73,11 @@ describe('parsePenFile — variants', () => {
     })
     expect(getNodeOrThrow(graph, 'lg').componentPropertyValues).toEqual({ size: 'lg' })
     expect(getNodeOrThrow(graph, 'any').componentPropertyValues).toEqual({})
-    expect(getNodeOrThrow(graph, 'nested').type).toBe('COMPONENT')
+    // A set's variants are its own layers; one inside a plain frame of it is a component alone.
+    expect(getNodeOrThrow(graph, 'nested')).toMatchObject({
+      type: 'COMPONENT',
+      componentPropertyValues: {}
+    })
   })
 
   test('draws a ref as the first variant matching it, each axis it leaves out at its first value', () => {
@@ -93,7 +98,7 @@ describe('parsePenFile — variants', () => {
     expect(getNodeOrThrow(graph, 'size-lg')).toMatchObject({ type: 'INSTANCE', width: 160 })
   })
 
-  test('picks a variant inside a plain frame of the set', () => {
+  test('draws a variant inside a plain frame of the set, as a component of its own', () => {
     const nestedOnly: PenNode = {
       ...buttons,
       reusable: { k: ['a', 'b'] },
@@ -102,8 +107,13 @@ describe('parsePenFile — variants', () => {
         { id: 'holder', type: 'frame', children: [button('b', { k: 'b' }, 60)] }
       ]
     }
-    const graph = parseDocument([nestedOnly, use('pick-b', { k: 'b' })])
+    const graph = parseDocument([nestedOnly, use('pick-a', { k: 'a' }), use('pick-b', { k: 'b' })])
     expect(getNodeOrThrow(graph, 'pick-b').componentId).toBe('b')
+    // Only the set's own variant switches through the set's properties.
+    const axes = (id: string) =>
+      componentPropertyDefinitions(graph, getNodeOrThrow(graph, id)).map(({ name }) => name)
+    expect(axes('pick-a')).toEqual(['k'])
+    expect(axes('pick-b')).toEqual([])
   })
 
   test('applies overrides keyed by the picked variant’s layers', () => {

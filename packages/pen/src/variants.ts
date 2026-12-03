@@ -71,7 +71,9 @@ export function referencedComponent(
 /**
  * Gives each `variants` node read into the graph, a component set, its axes as variant
  * properties, and each of its variants its values on them. A variant that names no value on an
- * axis, which pen.dev matches with every value, has none there.
+ * axis, which pen.dev matches with every value, has none there. A set's variants are its own
+ * layers, as in Figma, so one pen.dev keeps inside a plain frame of the set stays a component of
+ * its own: refs still draw it, but it has no values and its instances no variant properties.
  */
 export function defineVariantProperties(graph: SceneGraph, sets: Iterable<PenNode>): void {
   for (const set of sets) {
@@ -86,7 +88,8 @@ export function defineVariantProperties(graph: SceneGraph, sets: Iterable<PenNod
       }))
     })
     for (const variant of variantsOf(set)) {
-      if (graph.getNode(variant.id)?.type !== 'COMPONENT') continue
+      const node = graph.getNode(variant.id)
+      if (node?.type !== 'COMPONENT' || node.parentId !== set.id) continue
       graph.updateNode(variant.id, { componentPropertyValues: valuesOf(variant) })
     }
   }
