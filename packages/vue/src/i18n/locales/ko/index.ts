@@ -29,6 +29,7 @@ import pages from './pages.json'
 import panels from './panels.json'
 import panelsBehaviours from './panels/behaviours.json'
 import panelsLibraries from './panels/libraries.json'
+import panelsMotion from './panels/motion.json'
 import panelsPickers from './panels/pickers.json'
 import panelsTypography from './panels/typography.json'
 import permission from './permission.json'
@@ -75,6 +76,7 @@ export default {
   panels,
   'panels/behaviours': panelsBehaviours,
   'panels/libraries': panelsLibraries,
+  'panels/motion': panelsMotion,
   'panels/pickers': panelsPickers,
   'panels/typography': panelsTypography,
   permission,
