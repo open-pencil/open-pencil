@@ -346,6 +346,11 @@ function styleTag(css: string): string {
   return css ? `<style>${css}</style>` : ''
 }
 
+/** The scripts the page runs, such as the one that plays slides' builds on clicks. */
+function scriptTags(document: DesignDocument): string {
+  return (document.scripts ?? []).map((script) => `<script>${script}</script>`).join('')
+}
+
 async function exportStandaloneHTML(
   document: DesignDocument,
   options: Required<ExportHTMLBundleOptions>
@@ -381,7 +386,7 @@ async function exportStandaloneHTML(
     ])
     body = extracted.html
     const cssPath = `${options.assetBasePath}/openpencil.css`
-    const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${stylesheetLink(cssPath)}</head><body><main data-open-pencil-html="standalone" class="op-stage">${body}</main></body></html>`
+    const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${stylesheetLink(cssPath)}</head><body><main data-open-pencil-html="standalone" class="op-stage">${body}</main>${scriptTags(document)}</body></html>`
     return {
       entrypoint: 'index.html',
       files: [
@@ -393,7 +398,7 @@ async function exportStandaloneHTML(
     }
   }
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${styleTag(css)}</head><body><main data-open-pencil-html="standalone" class="op-stage">${body}</main></body></html>`
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${styleTag(css)}</head><body><main data-open-pencil-html="standalone" class="op-stage">${body}</main>${scriptTags(document)}</body></html>`
   return { entrypoint: 'index.html', files: [{ path: 'index.html', content: html }] }
 }
 
@@ -414,8 +419,6 @@ export async function exportHTMLBundle(
   // A fragment has no stylesheet of its own, so its layers' keyframes come with it.
   const keyframes = styleTag(document.keyframes?.join('') ?? '')
   const html = serializeHTML(document, { style: resolvedOptions.style })
-  return {
-    entrypoint: 'index.html',
-    files: [{ path: 'index.html', content: `${keyframes}${html}` }]
-  }
+  const content = `${keyframes}${html}${scriptTags(document)}`
+  return { entrypoint: 'index.html', files: [{ path: 'index.html', content }] }
 }

@@ -1,0 +1,67 @@
+import { describe, expect, test } from 'bun:test'
+
+import {
+  sceneNodeToDesignDocument,
+  type DesignElement,
+  type DesignNode
+} from '@open-pencil/dom-css/export'
+import { SceneGraph } from '@open-pencil/scene-graph'
+import {
+  createSlide,
+  createSlideGrid,
+  createSlideRow,
+  defaultLayerAnimation
+} from '@open-pencil/scene-graph/slides'
+
+function element(node: DesignNode | undefined): DesignElement {
+  if (node?.type !== 'element') throw new Error('Expected an element')
+  return node
+}
+
+/** A slide whose title fades in as it appears, then a box that slides in on the first click. */
+function deck() {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const slide = createSlide(graph, createSlideRow(graph, createSlideGrid(graph, page.id).id).id)
+  graph.createNode('RECTANGLE', slide.id, {
+    name: 'Title',
+    width: 600,
+    height: 80,
+    animation: { ...defaultLayerAnimation(0), style: 'FADE', trigger: 'AFTER_PREVIOUS' }
+  })
+  graph.createNode('RECTANGLE', slide.id, {
+    name: 'Box',
+    width: 200,
+    height: 100,
+    animation: defaultLayerAnimation(1)
+  })
+  return { graph, slide }
+}
+
+describe('slide builds in HTML export', () => {
+  test('a step that plays as the slide appears runs; one that waits for a click is paused', () => {
+    const { graph, slide } = deck()
+    const document = sceneNodeToDesignDocument(graph, slide.id)
+    const root = element(document.children[0])
+    const [title, box] = root.children.map(element)
+    expect(root.attrs['data-build-slide']).toBe('')
+    expect(title.inlineStyle?.animation).toMatch(/ 0\.6s linear 1 both$/)
+    expect(title.attrs['data-build-step']).toBeUndefined()
+    expect(box.inlineStyle?.animation).toContain('both paused')
+    expect(box.attrs['data-build-step']).toBe('1')
+    // The box comes in from the left as it fades in, over the step's 0.6 s.
+    expect(document.keyframes?.join(' ')).toContain('translate: -300px 0px')
+    expect(document.scripts).toHaveLength(1)
+  })
+
+  test('a slide with no step waiting for a click carries no script', () => {
+    const { graph, slide } = deck()
+    for (const node of graph.getChildren(slide.id))
+      graph.updateNode(node.id, {
+        animation: node.animation && { ...node.animation, trigger: 'AFTER_PREVIOUS' }
+      })
+    const document = sceneNodeToDesignDocument(graph, slide.id)
+    expect(element(document.children[0]).attrs['data-build-slide']).toBeUndefined()
+    expect(document.scripts).toBeUndefined()
+  })
+})

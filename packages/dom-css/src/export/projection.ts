@@ -17,7 +17,7 @@ import {
 } from './css'
 import { alignToCSS, justifyContentToCSS } from './flex'
 import { addGridContainer, addGridPlacement } from './grid'
-import { animateElement, motionProjection, type MotionProjection } from './motion'
+import { animateElement, BUILD_SCRIPT, motionProjection, type MotionProjection } from './motion'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
 import { addPositioning, boxPlacement, cappedStretch, constraintSizes, placement } from './position'
 import { layerShader, withShaderEffectFrame } from './shaders'
@@ -523,13 +523,14 @@ function projectionContext(
 
 /** A projected document: its layers, and the `@keyframes` their motion names. */
 function projectedDocument(context: ProjectionContext, children: DesignNode[]): DesignDocument {
-  const { keyframes } = context.motion
+  const { keyframes, clicks } = context.motion
   return {
     type: 'document',
     sourceGraph: context.graph,
     tokens: context.tokens,
     children,
-    ...(keyframes.length > 0 && { keyframes })
+    ...(keyframes.length > 0 && { keyframes }),
+    ...(clicks && { scripts: [BUILD_SCRIPT] })
   }
 }
 
