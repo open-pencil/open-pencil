@@ -89,3 +89,38 @@ test('an assignment the same instance overrides outranks its text edit', () => {
 
   expect(label.text).toBe('Assigned')
 })
+
+test('a sync shows the text an outranking edit records, as a collaborator’s record brings it', () => {
+  const { graph, card, label } = cardWithAssignedBadge()
+  // The record changes without the copy, as a collaborator's or an undone edit arrives.
+  setLayerOverride(graph, label, 'text', 'Edited elsewhere')
+
+  graph.syncInstances(card.id)
+
+  expect(label.text).toBe('Edited elsewhere')
+})
+
+test('a new copy shows an assignment that outranks the text its owner records', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0]
+  const badge = graph.createNode('COMPONENT', page.id, {
+    componentPropertyDefinitions: [
+      { id: 'badge-label', name: 'Label', type: 'TEXT', defaultValue: 'Default' }
+    ]
+  })
+  const text = graph.createNode('TEXT', badge.id, {
+    text: 'Default',
+    componentPropertyReferences: [{ propertyId: 'badge-label', field: 'TEXT' }]
+  })
+  // At the same level the assignment wins over the text edit.
+  const instance = graph.createInstance(badge.id, page.id, {
+    componentPropertyAssignments: { 'badge-label': 'Assigned' },
+    instanceOverrides: {
+      self: new Map(),
+      layers: new Map([[text.id, new Map<string, unknown>([['text', 'Edited']])]])
+    }
+  })
+  if (!instance) throw new Error('Missing instance')
+
+  expect(graph.getChildren(instance.id)[0]?.text).toBe('Assigned')
+})
