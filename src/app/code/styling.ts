@@ -3,7 +3,11 @@ import { computed } from 'vue'
 
 import { COMPONENT_STYLINGS, type ComponentStyling } from '@open-pencil/dom-css/export'
 
-const stored = useLocalStorage<string>('open-pencil:code-styling', 'tailwind')
+// Kept under a new key, written only once a styling is chosen: the old one held the earlier
+// default for everyone who opened the tab, which no choice of theirs set.
+const stored = useLocalStorage<string>('open-pencil:code-styling-choice', 'tailwind', {
+  writeDefaults: false
+})
 
 function isStyling(value: string): value is ComponentStyling {
   return COMPONENT_STYLINGS.some((styling) => styling === value)
