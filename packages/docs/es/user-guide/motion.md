@@ -59,9 +59,10 @@ La sección **Animaciones** de la pestaña Movimiento muestra los preajustes de 
 
 ## Reproducir el movimiento en otros sitios
 
+- **Vista previa.** Pulsa <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> o haz clic en ▶ junto a **Compartir**, y cada marco de la página reproduce su línea de tiempo como lo haría en una página web, en bucle donde se repite. El botón de pausa junto a **Vista previa** las detiene donde están y las reanuda; **Restablecer** las reproduce desde el principio y también inicia las líneas de tiempo que no se reproducen solas.
 - **Figma.** Al guardar o copiar se conservan los fotogramas clave, los preajustes y cómo se reproduce cada línea de tiempo. Los preajustes que añades o cambias en OpenPencil se reproducen en Figma, con sus ajustes en su panel Motion.
 - **Presentaciones.** Presentar una diapositiva reproduce su línea de tiempo. Para animar las diapositivas de una presentación paso a paso, usa la [pestaña Animar](./slides#animar-una-diapositiva).
-- **Código.** En la pestaña **Código**, HTML y Tailwind reproducen la línea de tiempo como animaciones CSS, y los componentes de React y Vue la reproducen con la biblioteca Motion: `motion/react` en React y `motion-v` en Vue. Las animaciones de relleno y trazo de las capas vectoriales, los preajustes Texto y Trazado, y los campos 3D todavía no se exportan. Consulta [Motion in exported code](/developers/cli/exporting#motion-in-exported-code).
+- **Código.** En la pestaña **Código**, HTML y Tailwind reproducen la línea de tiempo como animaciones CSS, y los componentes de React y Vue la reproducen con la biblioteca Motion: `motion/react` en React y `motion-v` en Vue. También se exportan las animaciones de relleno y trazo de las capas vectoriales, los recortes de trazado y los preajustes Texto y Trazado; solo los campos 3D todavía no. Consulta [Motion in exported code](/developers/cli/exporting#motion-in-exported-code).
 
 ## Usar la IA con el movimiento
 
