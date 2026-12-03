@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import * as v from 'valibot'
 
+import { toolAnnotations } from './annotations'
 import { GUIDES } from './catalog'
 import { jsonResult } from './results'
 import { toolInput } from './schema'
@@ -16,7 +17,7 @@ export function registerGuides(server: McpServer) {
       {
         description: guide.description,
         inputSchema: toolInput(v.object({})),
-        annotations: { readOnlyHint: true, openWorldHint: false }
+        annotations: toolAnnotations(true, false)
       },
       () => jsonResult({ [guide.field]: guide.text })
     )

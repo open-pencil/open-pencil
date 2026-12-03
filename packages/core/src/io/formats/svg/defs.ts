@@ -46,6 +46,11 @@ export interface SVGExportContext {
   /** Combined shapes of boolean operations. Without them, saved fill geometry stands in. */
   booleanOutlines?: SVGBooleanOutlines
   /**
+   * Strokes vectors and lines on their paths, centred and without arrowheads, as the canvas
+   * draws a stroke a timeline trims, rather than from the outline saved for the whole stroke.
+   */
+  centredStrokes?: boolean
+  /**
    * When layers are written with their names as ids: how many have taken each name, and every id
    * given out so far, defs included, so no two elements share one.
    */

@@ -41,6 +41,15 @@ export async function copyAndDeleteSelection(
   }
 }
 
+/**
+ * Cancels a middle-button release outside text fields. WebKitGTK pastes the primary selection when
+ * the middle button is let go, which would drop it on the canvas as a text layer; the middle button
+ * pans here, so only fields keep that paste.
+ */
+export function cancelPrimarySelectionPaste(event: PointerEvent) {
+  if (event.button === 1 && !isEditing(event)) event.preventDefault()
+}
+
 function selectionMatches(store: EditorStore, selectedIds: Set<string>): boolean {
   return (
     selectedIds.size === store.state.selectedIds.size &&
@@ -49,6 +58,8 @@ function selectionMatches(store: EditorStore, selectedIds: Set<string>): boolean
 }
 
 export function bindEditorClipboard(store: EditorStore) {
+  useEventListener(window, 'pointerup', cancelPrimarySelectionPaste, { capture: true })
+
   useEventListener(window, 'copy', (e: ClipboardEvent) => {
     if (isEditing(e) || hasDocumentTextSelection()) return
     e.preventDefault()

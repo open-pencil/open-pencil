@@ -387,7 +387,7 @@ export function renderNodeSVGElement(
     colorSpace = graph.documentColorSpace,
     ...services
   }: Pick<SVGExportOptions, 'colorSpace'> &
-    Pick<SVGExportContext, 'idPrefix' | 'tint' | 'booleanOutlines'>
+    Pick<SVGExportContext, 'idPrefix' | 'tint' | 'booleanOutlines' | 'centredStrokes'>
 ): SVGNode | null {
   const colors = { from: graph.documentColorSpace, to: colorSpace }
   const ctx: SVGExportContext = { defs: [], defIdCounter: 0, graph, colors, ...services }

@@ -124,6 +124,7 @@ describe('loadInstalledFont', () => {
     const faces: InstalledFileFace[] = [
       {
         family: 'PingFang SC',
+        aliases: [],
         style: 'Regular',
         postscriptName: 'PingFangSC-Regular',
         listed: null,

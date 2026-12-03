@@ -4,6 +4,7 @@ import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-gra
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
 import { heldHugAxes, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
+import { trimsPath } from '@open-pencil/scene-graph/motion'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
 import { DesignTokens, type CSSModes } from '../tokens/references'
@@ -17,7 +18,13 @@ import {
 } from './css'
 import { alignToCSS, justifyContentToCSS } from './flex'
 import { addGridContainer, addGridPlacement } from './grid'
-import { animateElement, BUILD_SCRIPT, motionProjection, type MotionProjection } from './motion'
+import {
+  animatableDrawing,
+  animateElement,
+  BUILD_SCRIPT,
+  motionProjection,
+  type MotionProjection
+} from './motion'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
 import { addPositioning, boxPlacement, cappedStretch, constraintSizes, placement } from './position'
 import { layerShader, withShaderEffectFrame } from './shaders'
@@ -458,19 +465,23 @@ function layerDesignNode(
 
   const layerStyle = (layer: SceneNode, fieldCSS: FieldCSS) =>
     styleFromSceneNode(graph, layer, parent, fieldCSS, profile, metrics)
-  const animated = (element: DesignElement, ownPaints = true) =>
-    animateElement(
-      context.motion,
-      node,
-      element,
-      (layer) => layerStyle(layer, literalCSS),
-      ownPaints
-    )
+  const animated = (element: DesignElement) =>
+    animateElement(context.motion, node, element, (layer) => layerStyle(layer, literalCSS))
 
   // An icon is one drawing, however many paths it has.
-  if (VECTOR_SHAPES.has(node.type) || readIcon(node)) {
+  // A line its timeline trims is drawn too, for its stroke's dashes to trim.
+  if (VECTOR_SHAPES.has(node.type) || readIcon(node) || (node.type === 'LINE' && trimsPath(node))) {
     const vector = vectorDesignNode(context, node, attrs, layerStyle(node, css))
-    if (vector) return animated(vector, false)
+    if (vector) {
+      // The drawing paints the layer, not its box, as the still drawing's style says.
+      const ready = animatableDrawing(
+        node,
+        vector,
+        (layer) => boxPlacement(layerStyle(layer, literalCSS)),
+        profile
+      )
+      return animateElement(context.motion, node, ready.drawing, ready.styleOf, ready.shows)
+    }
   }
 
   const children = nodeChildren(graph, node)

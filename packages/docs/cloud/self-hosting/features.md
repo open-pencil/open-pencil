@@ -67,6 +67,8 @@ Apps register themselves, so anyone can register one, but each connection takes 
 
 The table also opens the MCP endpoint at `/mcp`, which apps such as ChatGPT, Claude, and Grok connect to, and lets apps name a client ID metadata document instead of registering: the server then fetches that document from the app's address, refusing private, loopback, and link-local addresses and redirects.
 
+To list your server's app in ChatGPT's app directory, OpenAI checks that you control its domain with a token from its platform. Put the token in the table as `openai_apps_challenge = "<token>"`, and the server answers it as plain text at `/.well-known/openai-apps-challenge`.
+
 ## Community Gallery
 
 Add a `[community]` table with a workspace's ID to make that workspace a public gallery:

@@ -1,6 +1,7 @@
 import type { ElementNode, Node } from 'comark/core'
 
 import {
+  elementProps,
   instanceKey,
   SPEC_BUNDLE_FORMAT,
   type SpecBundle,
@@ -15,7 +16,7 @@ import { lookupVariable, resolveVariableForNode } from '@open-pencil/scene-graph
 
 import { isMarkdownElement, markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
 
-import { blockLayerMarkdown, componentProps, readSpecMarkdown } from './layers'
+import { blockLayerMarkdown, readSpecMarkdown } from './layers'
 import { parseSpecBlock, parseSpecBlocks } from './parse'
 import { tokenValueOf, type TokenValue } from './tokens/inline'
 import { SPEC_TOKENS_COMPONENT, tokenTable } from './tokens/table'
@@ -79,7 +80,7 @@ export async function exportSpecBundle(
     if (block.kind !== 'instance' || layer.type !== 'INSTANCE') continue
     const { node } = await parseSpecBlock(await blockLayerMarkdown(graph, layer))
     const png = node ? await image(layer.id) : null
-    if (node && png) instances.push([instanceKey(componentProps(node)), imageDataURL(png)])
+    if (node && png) instances.push([instanceKey(elementProps(node)), imageDataURL(png)])
   }
 
   return {
