@@ -8,3 +8,4 @@ export function inlineScript(script: () => void): string {
 }
 
 export { playBuilds } from './builds'
+export { presentDeck } from './deck'

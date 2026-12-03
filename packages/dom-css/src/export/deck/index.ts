@@ -6,10 +6,9 @@ import { presentedSlides, slideGrid } from '@open-pencil/scene-graph/slides'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { sceneNodesToDesignDocument, type SceneGraphToDesignOptions } from '../projection'
-import { DECK_SCRIPT } from './script'
+import { inlineScript, presentDeck } from '../scripts'
 import { slideTransitionCSS } from './transitions'
 
-export { DECK_SCRIPT } from './script'
 export { slideTransitionCSS, type SlideTransitionCSS } from './transitions'
 
 /**
@@ -95,7 +94,7 @@ export function deckDocument(
     ...projected,
     children: [{ type: 'element', tagName: 'div', attrs: { class: 'op-deck' }, children: [stage] }],
     // The deck's script plays builds as it steps through them, in place of a slide's own.
-    scripts: [DECK_SCRIPT],
+    scripts: [inlineScript(presentDeck)],
     presentation: { css: deckCSS(size) + rules.join('') }
   }
 }
