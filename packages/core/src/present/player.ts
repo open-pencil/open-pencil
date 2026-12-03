@@ -12,8 +12,6 @@ import {
   resolveSlideTransition,
   slideBuild,
   timedBuild,
-  slideRows,
-  slideSettings,
   transitionFrames,
   type BuildStep,
   type LayerFrame,
@@ -57,14 +55,6 @@ interface RunningTransition {
 }
 
 const STILL: SlideFrame = { x: 0, y: 0, opacity: 1, dim: 0 }
-
-/** The slides a deck on `pageId` presents, in order: skipped ones are passed by. */
-export function presentedSlides(graph: SceneGraph, pageId: string): string[] {
-  return slideRows(graph, pageId)
-    .flat()
-    .filter((slide) => !slideSettings(slide)?.skipped)
-    .map((slide) => slide.id)
-}
 
 /** The layers that present as slides on a design's page: frames and components at its top. */
 const FRAME_TYPES = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'])

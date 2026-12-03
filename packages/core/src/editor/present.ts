@@ -1,4 +1,4 @@
-import { slideRows } from '@open-pencil/scene-graph/slides'
+import { presentedSlides, slideRows } from '@open-pencil/scene-graph/slides'
 import { randomHex } from '@open-pencil/std/random'
 
 import { nextFrame } from '#core/editor/next-frame'
@@ -6,7 +6,6 @@ import type { EditorContext } from '#core/editor/types'
 import {
   createSlidePlayer,
   presentedFrames,
-  presentedSlides,
   type PlayerScene,
   type SlidePlayer
 } from '#core/present/player'
