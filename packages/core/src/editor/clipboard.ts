@@ -15,7 +15,10 @@ import {
   parseInstanceLayerId,
   usedMainComponents
 } from '@open-pencil/scene-graph/instances'
-import { remapInstanceOverrideState } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  instanceSwapLookup,
+  remapInstanceOverrideState
+} from '@open-pencil/scene-graph/instances/overrides'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
 import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
@@ -61,6 +64,11 @@ type PasteOptions = {
  * A copy of the layer under the same parent, keeping its name as Figma does. A main component
  * outside a component set duplicates as an instance of itself.
  */
+/** A clipboard tree's layers, the root first. */
+function clipboardLayers(tree: ClipboardNodeTree): ClipboardNodeTree[] {
+  return [tree, ...(tree.children ?? []).flatMap(clipboardLayers)]
+}
+
 export function duplicateNode(
   ctx: Pick<EditorContext, 'graph'>,
   node: SceneNode,
@@ -236,10 +244,16 @@ export function createClipboardActions(ctx: EditorContext) {
     }
     for (const source of [...dependencies, ...nodes]) allocate(source)
     const remap = (id: string) => copiedIds.get(id) ?? id
+    // A pasted instance swap value names a pasted component or one the document holds.
+    const swapProperty = instanceSwapLookup(() => [
+      ...[...dependencies, ...nodes].flatMap(clipboardLayers),
+      ...ctx.graph.getAllNodes()
+    ])
     const references = (source: ClipboardNodeTree) => ({
       componentId: source.componentId && remap(source.componentId),
       instanceOverrides: remapInstanceOverrideState(source.instanceOverrides, {
         node: remap,
+        swapProperty,
         variable: (variableId) => variableId
       })
     })

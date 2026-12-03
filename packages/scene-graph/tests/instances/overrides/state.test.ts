@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { instanceLayerId, isSwappedAt, sourceLayerId } from '@open-pencil/scene-graph/instances'
+import {
+  copyLayerTrees,
+  instanceLayerId,
+  isSwappedAt,
+  sourceLayerId
+} from '@open-pencil/scene-graph/instances'
 import {
   bindingOverrideField,
   clearInstanceOverrides,
@@ -12,6 +17,7 @@ import {
   forEachInstanceOverride,
   getInstanceOverride,
   hasInstanceOverride,
+  instanceSwapLookup,
   overriddenBindingField,
   remapInstanceOverrideState,
   serializeInstanceOverrideState,
@@ -106,6 +112,65 @@ describe('instance override state', () => {
     expect(getInstanceOverride(remapped, ['new-1:2', 'new-1:5'], 'componentId')).toBe('new-1:9')
     expect(getInstanceOverride(remapped, ['new-1:2'], 'boundVariables/opacity')).toBe('new-var')
     expect(getInstanceOverride(remapped, ['new-1:2'], 'name')).toBe('1:2')
+  })
+
+  test('remaps a nested instance’s swap property value, by the property’s type, not its text', () => {
+    const state = createInstanceOverrideState()
+    setInstanceOverride(state, ['1:2'], 'componentPropertyAssignments/icon', '1:9')
+    setInstanceOverride(state, ['1:2'], 'componentPropertyAssignments/label', '1:9')
+    const swaps = instanceSwapLookup(() => [
+      {
+        componentPropertyDefinitions: [
+          { id: 'icon', name: 'Icon', type: 'INSTANCE_SWAP', defaultValue: '1:8' },
+          { id: 'label', name: 'Label', type: 'TEXT', defaultValue: 'Go' }
+        ]
+      }
+    ])
+    const remapped = remapInstanceOverrideState(state, {
+      node: (id) => `new-${id}`,
+      variable: (id) => id,
+      swapProperty: swaps
+    })
+    const at = (field: string) => getInstanceOverride(remapped, ['new-1:2'], field)
+    expect(at('componentPropertyAssignments/icon')).toBe('new-1:9')
+    expect(at('componentPropertyAssignments/label')).toBe('1:9')
+  })
+})
+
+describe('copying layer trees into another graph', () => {
+  test('points a swap property value a nested instance is given at the copied component', () => {
+    const source = new SceneGraph()
+    const page = source.getPages()[0]
+    const star = source.createNode('COMPONENT', page.id, { name: 'Star' })
+    const dot = source.createNode('COMPONENT', page.id, { name: 'Dot' })
+    const button = source.createNode('COMPONENT', page.id, {
+      name: 'Button',
+      componentPropertyDefinitions: [
+        { id: 'icon', name: 'Icon', type: 'INSTANCE_SWAP', defaultValue: dot.id },
+        { id: 'label', name: 'Label', type: 'TEXT', defaultValue: 'Go' }
+      ]
+    })
+    const card = source.createNode('COMPONENT', page.id, { name: 'Card' })
+    const nested = expectDefined(source.createInstance(button.id, card.id))
+    const outer = expectDefined(source.createInstance(card.id, page.id))
+    const overrides = cloneInstanceOverrideState(outer.instanceOverrides)
+    setInstanceOverride(overrides, [nested.id], 'componentPropertyAssignments/icon', star.id)
+    // A label that reads like a component id is text all the same.
+    setInstanceOverride(overrides, [nested.id], 'componentPropertyAssignments/label', star.id)
+    source.updateNode(outer.id, { instanceOverrides: overrides })
+
+    const target = new SceneGraph()
+    const ids = copyLayerTrees(
+      source,
+      target,
+      [star.id, dot.id, button.id, card.id, outer.id],
+      target.getPages()[0].id
+    )
+    const copied = expectDefined(target.getNode(expectDefined(ids.get(outer.id))))
+    const path = [expectDefined(ids.get(nested.id))]
+    const value = (field: string) => getInstanceOverride(copied.instanceOverrides, path, field)
+    expect(value('componentPropertyAssignments/icon')).toBe(expectDefined(ids.get(star.id)))
+    expect(value('componentPropertyAssignments/label')).toBe(star.id)
   })
 })
 
