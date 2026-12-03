@@ -49,6 +49,7 @@ Certaines pages affichent les raccourcis de votre clavier, que vous pouvez chang
 
 - [Vérifier les designs](./checking-designs) — repérer le texte difficile à lire, les commandes trop petites pour être touchées et les couleurs qui devraient utiliser une variable
 - [Exportation](./exporting) — images, PDF, diapositives et copie vers d’autres applications
+- [Diapositives](/user-guide/slides) — créer une présentation, l’animer et la présenter avec des notes
 - [Collaboration](./collaboration) — modifier un fichier à plusieurs
 - [OpenPencil Cloud](/cloud/) — des fichiers sur OpenPencil Cloud ou sur le serveur de votre équipe
 - [Stockage cloud](./cloud-storage) — des fichiers et des bibliothèques dans votre propre bucket compatible S3

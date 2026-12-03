@@ -70,6 +70,7 @@ const localeLoaders = {
   fr: () => import('./locales/fr.json'),
   it: () => import('./locales/it.json'),
   ja: () => import('./locales/ja.json'),
+  ko: () => import('./locales/ko.json'),
   pl: () => import('./locales/pl.json'),
   'pt-BR': () => import('./locales/pt-br.json'),
   ru: () => import('./locales/ru.json'),

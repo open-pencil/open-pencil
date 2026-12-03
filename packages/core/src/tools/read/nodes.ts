@@ -8,7 +8,8 @@ import {
   nodeIdInputSchema,
   defineTool,
   nodeSummary,
-  nodeToResult
+  nodeToResult,
+  nodeNotFound
 } from '#core/tools/schema'
 
 /** A layer in `get_page_tree`'s result: its id, type, name, size, text, and children. */
@@ -95,7 +96,7 @@ export const getPageTree = defineTool({
     if (root_id !== undefined) {
       // A layer on a page not yet visited loads that page, as in Figma's dynamic-page mode.
       const root = await figma.getNodeByIdAsync(root_id)
-      if (!root) return { error: `Node "${root_id}" not found` }
+      if (!root) return nodeNotFound(root_id)
       // A page not yet visited has no layers until it loads.
       if (graphOf(figma).getNode(root.id)?.type === 'CANVAS') await root.loadAsync()
       return { root: root.id, tree: nodeToTreeEntry(root, 1, depth, typeFilter) }
@@ -139,7 +140,7 @@ export const getNode = defineTool({
   execute: async (figma, { id, depth }) => {
     // A layer on a page not yet visited loads that page, as in Figma's dynamic-page mode.
     const node = await figma.getNodeByIdAsync(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return nodeNotFound(id)
     const parent = node.parent
     const result: GetNodeResult = {
       ...nodeToResult(node, depth),

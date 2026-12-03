@@ -256,4 +256,33 @@ describe('using a library style or variable on its own', () => {
     ])
     expect([...consumer.variableCollections.values()].every(isLibraryCollection)).toBe(true)
   })
+
+  test('takes an update to the styles and variables it brought on their own', async () => {
+    const { graph, primitives, red } = library()
+    const first = await publish(graph)
+    const consumer = new SceneGraph()
+    const { variables } = importLibraryAssets(consumer, first, {
+      styles: ['S:outline,'],
+      variables: [red.id]
+    })
+    const card = consumer.createNode('RECTANGLE', consumer.getPages()[0].id, {
+      fills: [solid()],
+      fillStyleId: 'S:outline,'
+    })
+    graph.variables.set(red.id, { ...red, valuesByMode: { [primitives.defaultModeId]: BLUE } })
+    const outline = [...graph.getAllNodes()].find((node) => node.name === 'Outline')
+    graph.updateNode(expectDefined(outline).id, { fills: [{ ...solid(), color: BLUE }] })
+    graph.bindVariable(expectDefined(outline).id, 'fills/0/color', red.id)
+    const next = await publish(graph, first.manifest.revisionId)
+
+    updateLibraryDefinitions(consumer, next)
+
+    expect(consumer.resolveColorVariable(expectDefined(variables.get(red.id)))).toEqual(BLUE)
+    const style = expectDefined(getSharedStyles(consumer, 'fill')[0])
+    expect(consumer.getNode(style.nodeId)?.fills[0]?.color).toEqual(BLUE)
+    expect(consumer.getNode(card.id)?.fills[0]?.color).toEqual(BLUE)
+    // The layer follows the document's copy of the variable the style now binds.
+    expect(bound(consumer, card.id)).toBe(variables.get(red.id))
+    expect(consumer.enabledLibraries.get('ds')?.revisionId).toBe(next.manifest.revisionId)
+  })
 })

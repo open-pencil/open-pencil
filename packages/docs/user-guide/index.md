@@ -49,6 +49,7 @@ Some pages show the shortcuts for your keyboard, which you can change at the end
 
 - [Checking Designs](./checking-designs) — find text that is hard to read, controls too small to tap, and colors that should use a variable
 - [Exporting](./exporting) — images, PDF, slides, and copying into other apps
+- [Slides](./slides) — make a deck, animate it, and present it with speaker notes
 - [Collaboration](./collaboration) — edit a file together with other people
 - [OpenPencil Cloud](/cloud/) — files on OpenPencil Cloud or your team's server
 - [Cloud Storage](./cloud-storage) — files and libraries in your own S3-compatible bucket

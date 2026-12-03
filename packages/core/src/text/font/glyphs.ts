@@ -159,6 +159,21 @@ export interface MeasuredTextLines {
   lineHeight: number
 }
 
+/**
+ * Lines a paragraph `singleLineWidth` wide takes when it wraps at `maxWidth`: as many as its
+ * width fills, each `maxWidth` wide; a paragraph that fits stays one line, rounded up to a pixel.
+ */
+export function wrappedLines(
+  singleLineWidth: number,
+  maxWidth: number | undefined,
+  lineHeight: number
+): MeasuredTextLines {
+  if (maxWidth && maxWidth > 0 && singleLineWidth > maxWidth) {
+    return { width: maxWidth, lines: Math.ceil(singleLineWidth / maxWidth), lineHeight }
+  }
+  return { width: Math.ceil(singleLineWidth), lines: 1, lineHeight }
+}
+
 export function measureTextWithFont(
   text: string,
   fontSize: number,
@@ -186,11 +201,7 @@ export function measureTextWithFont(
   }
   const singleLineWidth = units * scale + shardEms * fontSize
 
-  if (maxWidth && maxWidth > 0 && singleLineWidth > maxWidth) {
-    const lines = Math.ceil(singleLineWidth / maxWidth)
-    return { width: maxWidth, lines, lineHeight: lineH }
-  }
-  return { width: Math.ceil(singleLineWidth), lines: 1, lineHeight: lineH }
+  return wrappedLines(singleLineWidth, maxWidth, lineH)
 }
 
 /**

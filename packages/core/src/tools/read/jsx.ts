@@ -6,7 +6,12 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import { graphOf } from '#core/figma-api/graph'
 import { readSpecMarkdown } from '#core/specs'
 import { jsxPatch } from '#core/tools/analyze/diff/jsx'
-import { nodeIdInputSchema, nodeComparisonInputSchema, defineTool } from '#core/tools/schema'
+import {
+  nodeIdInputSchema,
+  nodeComparisonInputSchema,
+  defineTool,
+  nodeNotFound
+} from '#core/tools/schema'
 
 const MAX_INLINE_JSX_LENGTH = 12_000
 
@@ -79,7 +84,7 @@ export const getJSX = defineTool({
   inputExposure: { path: { ai: false, webmcp: false } },
   execute: async (figma, { id, path }) => {
     const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return nodeNotFound(id)
     const graph = graphOf(figma)
     const options = { specMarkdown: await specMarkdown(id, graph) }
     const jsx = sceneNodeToJSX(id, graph, options)
@@ -115,9 +120,9 @@ export const diffJSX = defineTool({
   input: nodeComparisonInputSchema,
   execute: (figma, { from, to }) => {
     const fromNode = figma.getNodeById(from)
-    if (!fromNode) return { error: `Node "${from}" not found` }
+    if (!fromNode) return nodeNotFound(from)
     const toNode = figma.getNodeById(to)
-    if (!toNode) return { error: `Node "${to}" not found` }
+    if (!toNode) return nodeNotFound(to)
 
     const patch = jsxPatch(
       fromNode.name,

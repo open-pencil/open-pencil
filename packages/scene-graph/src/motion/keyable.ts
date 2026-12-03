@@ -1,0 +1,141 @@
+import type { SceneGraph } from '../graph'
+import type { SceneNode } from '../types'
+import { layerMotionAt, trackValueAt } from './evaluate'
+import { presetTracks } from './presets'
+import type { KeyframeOperation, KeyframeTrack, KeyframeValue } from './types'
+
+/**
+ * The fields Motion shows a layer with at the playhead and keys when they change, as Figma's
+ * Motion panel lists them: where the layer is, how it turns and scales, its size, and opacity.
+ */
+export const KEYABLE_FIELDS = [
+  'x',
+  'y',
+  'rotation',
+  'scaleX',
+  'scaleY',
+  'width',
+  'height',
+  'opacity',
+  'cornerRadius'
+] as const
+export type KeyableField = (typeof KEYABLE_FIELDS)[number]
+
+interface KeyableSpec {
+  address: string
+  operation: KeyframeOperation
+  /** What the field shows with the track's value applied to the layer's own. */
+  shown: (node: SceneNode, track: number) => number
+  /** The track's value for a field shown as `shown`. */
+  stored: (node: SceneNode, shown: number) => number
+  /** The track's value while nothing animates the field. */
+  rest: (node: SceneNode) => number
+}
+
+const own = (field: 'width' | 'height' | 'opacity' | 'cornerRadius'): KeyableSpec => ({
+  address: field,
+  operation: 'SET',
+  shown: (_, track) => track,
+  stored: (_, shown) => shown,
+  rest: (node) => node[field]
+})
+
+// Position and rotation key offsets on top of the layer's own, as Figma's tracks do; a rotation
+// track turns counterclockwise, the other way from a layer's own rotation.
+const SPECS: Record<KeyableField, KeyableSpec> = {
+  x: {
+    address: 'motion/translationX',
+    operation: 'OFFSET',
+    shown: (node, track) => node.x + track,
+    stored: (node, shown) => shown - node.x,
+    rest: () => 0
+  },
+  y: {
+    address: 'motion/translationY',
+    operation: 'OFFSET',
+    shown: (node, track) => node.y + track,
+    stored: (node, shown) => shown - node.y,
+    rest: () => 0
+  },
+  rotation: {
+    address: 'motion/rotation',
+    operation: 'OFFSET',
+    shown: (node, track) => node.rotation - track,
+    stored: (node, shown) => node.rotation - shown,
+    rest: () => 0
+  },
+  scaleX: {
+    address: 'motion/scaleX',
+    operation: 'SCALE',
+    shown: (_, track) => track,
+    stored: (_, shown) => shown,
+    rest: () => 1
+  },
+  scaleY: {
+    address: 'motion/scaleY',
+    operation: 'SCALE',
+    shown: (_, track) => track,
+    stored: (_, shown) => shown,
+    rest: () => 1
+  },
+  width: own('width'),
+  height: own('height'),
+  opacity: own('opacity'),
+  cornerRadius: own('cornerRadius')
+}
+
+/** The keyable field a track address keys, or null for a field Motion does not show. */
+export function keyableFieldOf(address: string): KeyableField | null {
+  return KEYABLE_FIELDS.find((field) => SPECS[field].address === address) ?? null
+}
+
+/** The track address a keyable field keys. */
+export function keyableAddress(field: KeyableField): string {
+  return SPECS[field].address
+}
+
+const float = (value: KeyframeValue | undefined) => (value?.type === 'FLOAT' ? value.value : null)
+
+/** What a keyable field shows at `time`: the layer's own value with its track applied. */
+export function keyableValueAt(
+  node: SceneNode,
+  field: KeyableField,
+  time: number,
+  graph?: SceneGraph
+): number {
+  const spec = SPECS[field]
+  const track = float(layerMotionAt(node, time, graph).get(spec.address)) ?? spec.rest(node)
+  return spec.shown(node, track)
+}
+
+/**
+ * A track value for `address` with the layer's presets taken off as they stand at `time`: what
+ * the layer's own track must hold so that, with its presets applied after it, the field shows
+ * `value`. A preset that sets the field outright leaves nothing to take off.
+ */
+function beforePresets(node: SceneNode, address: string, value: number, time: number): number {
+  let own = value
+  for (const preset of node.motionPresets.toReversed()) {
+    const track = presetTracks(preset)[address] as KeyframeTrack | undefined
+    const at = track ? float(trackValueAt(track, time) ?? undefined) : null
+    if (!track || at === null) continue
+    if (track.operation === 'OFFSET') own -= at
+    else if (track.operation === 'SCALE' && at !== 0) own /= at
+  }
+  return own
+}
+
+/**
+ * What keying a field to `shown` at `time` stores: the track, how it applies, and the field at
+ * rest. A preset playing then keeps applying to what is stored, so the layer shows `shown`.
+ */
+export function keyableTrackValue(node: SceneNode, field: KeyableField, shown: number, time = 0) {
+  const spec = SPECS[field]
+  const stored = beforePresets(node, spec.address, spec.stored(node, shown), time)
+  return {
+    address: spec.address,
+    operation: spec.operation,
+    value: { type: 'FLOAT' as const, value: stored },
+    rest: { type: 'FLOAT' as const, value: spec.rest(node) }
+  }
+}

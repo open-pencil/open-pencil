@@ -38,6 +38,7 @@ export {
   effectBindingTarget,
   effectBindingVariableType,
   isNumericVariableBindingField,
+  LENGTH_FIELDS,
   paintBindingTarget,
   type EffectBindingProperty,
   TEXT_CONTENT_VARIABLE_TYPES,

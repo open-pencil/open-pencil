@@ -21,7 +21,6 @@ Estas funciones respaldan los componentes y composables públicos. Úselas cuand
 - [useNodeProps](./use-node-props)
 - [usePropScrub](./use-prop-scrub)
 - [usePropertyList](./use-property-list)
-- [useColorVariableBinding](./use-color-variable-binding)
 - [useGradientStops](./use-gradient-stops)
 - [useOkHCL](./use-okhcl)
 

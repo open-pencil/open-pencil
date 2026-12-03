@@ -1,0 +1,20 @@
+{
+  "wideGamutUnavailable": "이 디스플레이 또는 브라우저는 Display-P3 색상을 표시할 수 없어 캔버스에서 sRGB로 미리 봅니다. 문서의 색상 공간은 그대로 유지됩니다.",
+  "toolOptions": "{tool} 옵션",
+  "removeGradientStop": "그라데이션 정지점 제거",
+  "cornerRadius": "모서리 반경",
+  "pointCount": "개수",
+  "starRatio": "비율",
+  "arcStart": "시작",
+  "arcSweep": "스윕",
+  "arcRatio": "비율",
+  "stickyPlaceholder": "내용을 입력하거나 @로 멘션하세요",
+  "connectorLabelPlaceholder": "텍스트 추가",
+  "showUI": "UI 표시 ({shortcut})",
+  "openChat": "AI 채팅 열기",
+  "closeChat": "AI 채팅 닫기",
+  "previewing": "미리보기 중",
+  "startPreview": "미리보기 ({shortcut})",
+  "resetPreview": "초기화",
+  "leavePreview": "미리보기 종료 ({shortcut})"
+}

@@ -45,6 +45,12 @@
       "import": "./dist/behaviours/index.js",
       "default": "./dist/behaviours/index.js"
     },
+    "./blur": {
+      "types": "./dist/blur.d.ts",
+      "bun": "./src/blur.ts",
+      "import": "./dist/blur.js",
+      "default": "./dist/blur.js"
+    },
     "./checkpoint": {
       "types": "./dist/checkpoint.d.ts",
       "bun": "./src/checkpoint.ts",

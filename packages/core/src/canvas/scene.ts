@@ -17,6 +17,7 @@ import { beginLayerBlur, blurredContent, endLayerBlur, layerBlurFilter } from '.
 import { renderBooleanOperation } from './boolean'
 import { renderLeafWithEffects } from './effects'
 import { drawVectorMultiStyleFills, paintFills } from './fills/paint'
+import { drawLayerAt } from './images/sampling'
 import {
   animatedNode,
   applyLayerMotion,
@@ -463,25 +464,19 @@ export function renderNode(
         // both itself.
         const container = isLayerContainer(node)
         const texture = container ? visibleTexture(node) : undefined
+        const drawnFrame = animatedChildFrame(frame, node, parentAbsX, parentAbsY, overlays)
         const drawContent = () => {
           const textureSaves = texture ? beginTexture(r, canvas, node, texture) : 0
           try {
-            withStrokeTrim(r, node, overlays, () =>
-              withTextStagger(r, canvas, node, overlays, () =>
-                renderNodeContent(r, canvas, graph, node, overlays)
+            drawLayerAt(r, node, drawnFrame, () =>
+              withStrokeTrim(r, node, overlays, () =>
+                withTextStagger(r, canvas, node, overlays, () =>
+                  renderNodeContent(r, canvas, graph, node, overlays)
+                )
               )
             )
             drawLayoutGrids(r, canvas, node)
-            renderChildren(
-              r,
-              canvas,
-              graph,
-              node,
-              overlays,
-              absX,
-              absY,
-              animatedChildFrame(frame, node, parentAbsX, parentAbsY, overlays)
-            )
+            renderChildren(r, canvas, graph, node, overlays, absX, absY, drawnFrame)
           } finally {
             endTexture(canvas, textureSaves)
           }
