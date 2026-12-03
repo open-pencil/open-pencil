@@ -207,29 +207,30 @@ describe('shader effects', () => {
 
   test('settling waits for a frame whose drawing has started', async () => {
     const { editor, id, read } = setup()
-    let finish = () => {}
-    let started = () => {}
-    const rendering = new Promise<void>((resolve) => {
-      started = resolve
-    })
-    editor.setShaderRasterizer({
-      render: (_preset, size) => {
-        started()
-        return new Promise((resolve) => {
-          finish = () => resolve(solidPNG(size, [0, 0, 255]))
-        })
-      }
+    // The render starts, and finishes only when `finish` is called.
+    let finish: (() => void) | undefined
+    const rendering = new Promise<void>((started) => {
+      editor.setShaderRasterizer({
+        render: (_preset, size) =>
+          new Promise((resolve) => {
+            finish = () => resolve(solidPNG(size, [0, 0, 255]))
+            started()
+          })
+      })
     })
     editor.setShaderEffect([id], 0, WAVE)
     await rendering
 
     let done = false
-    const settled = editor.settleShaderFrames().then(() => {
+    const settled = (async () => {
+      await editor.settleShaderFrames()
       done = true
+    })()
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20)
     })
-    await new Promise((resolve) => setTimeout(resolve, 20))
     expect(done).toBe(false)
-    finish()
+    finish?.()
     await settled
 
     const shader = expectDefined(shaderOfEffect(read(), read().effects[0]), 'shader')

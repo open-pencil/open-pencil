@@ -104,7 +104,7 @@ const json = ref('')
 const invalid = ref(false)
 // A draft is the selected layers' preset: another selection closes it unapplied.
 watch(
-  () => nodeIds.join(),
+  () => nodeIds.join(','),
   () => {
     editingJSON.value = false
   }
