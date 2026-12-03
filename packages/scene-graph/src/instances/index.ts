@@ -78,6 +78,7 @@ export {
   isInstanceLayerId,
   layerSegments,
   overridePathKey,
+  ownLayerId,
   parseInstanceLayerId,
   parseOverridePathKey,
   pathStartsWith,
