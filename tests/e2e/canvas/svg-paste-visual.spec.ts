@@ -25,6 +25,22 @@ test('pasted SVG clip paths draw through their mask groups', async () => {
   expect(await editor.canvas.screenshotCanvasRegion()).toMatchSnapshot('svg-clip-mask-groups.png')
 })
 
+// As Illustrator exports SVG: paints in a stylesheet, named by class.
+const STYLESHEET_SVG = `<svg viewBox="0 0 200 120" width="200" height="120">
+  <style>.st0{fill:#4F46E5}.st1{fill:none;stroke:#F59E0B;stroke-width:12}</style>
+  <rect class="st0" width="200" height="60"/>
+  <circle class="st1" cx="100" cy="90" r="20"/>
+</svg>`
+
+test('pasted SVG draws the paints its stylesheet gives its shapes', async () => {
+  expect(await editor.canvas.pasteSVG(STYLESHEET_SVG, 220, 160)).toBe(true)
+  await editor.canvas.waitForRender()
+  editor.canvas.assertNoErrors()
+  expect(await editor.canvas.screenshotCanvasRegion(440, 300)).toMatchSnapshot(
+    'svg-stylesheet-paints.png'
+  )
+})
+
 // Figma 126 makes these layers 48×24, 44×24, and 35×24, the last centred on x = 100.
 const TEXT_SVG = `<svg viewBox="0 0 200 130" width="200" height="130">
   <text x="10" y="30" font-family="Inter" font-size="20">Hello</text>

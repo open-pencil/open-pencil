@@ -24,6 +24,12 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./styles": {
+      "types": "./dist/styles.d.ts",
+      "bun": "./src/styles/index.ts",
+      "import": "./dist/styles.js",
+      "default": "./dist/styles.js"
+    },
     "./wasm/*": "./wasm/*"
   },
   "publishConfig": {

@@ -19,6 +19,7 @@ import {
 
 import { parseSVGDocument } from './document'
 import { parseSVGSize, svgRootId } from './metadata'
+import { withLoadedStylesheets } from './styles/engine'
 import { createSVGText, importedTextWeights } from './text/import'
 
 export type SVGImportData = SVGVectorizeResult &
@@ -51,10 +52,12 @@ export function prepareSVGImport(
   options: Pick<SVGImportOptions, 'defaultColor' | 'keepTextWeights'> = {}
 ): SVGImportData | null {
   if (!parseSVGDocument(source)) return null
-  const sized = parseSVGSize(source, { width: 0, height: 0 }).width > 0
-  const { width, height } = parseSVGSize(source)
+  // Stylesheets apply once their engine is loaded (`loadSVGStyles`); until then they are skipped.
+  const markup = withLoadedStylesheets(source)
+  const sized = parseSVGSize(markup, { width: 0, height: 0 }).width > 0
+  const { width, height } = parseSVGSize(markup)
   const vectorized = svgToVectorPaths(
-    source,
+    markup,
     { width, height },
     {
       defaultColor: options.defaultColor,
@@ -62,7 +65,7 @@ export function prepareSVGImport(
     }
   ) ?? { paths: [], texts: [], contentBounds: { x: 0, y: 0, width: 0, height: 0 } }
   const texts = options.keepTextWeights ? vectorized.texts : importedTextWeights(vectorized.texts)
-  return { width, height, name: svgRootId(source), sized, ...vectorized, texts }
+  return { width, height, name: svgRootId(markup), sized, ...vectorized, texts }
 }
 
 function createGroup(graph: SceneGraph, parentId: string, props: Partial<SceneNode>): string {
