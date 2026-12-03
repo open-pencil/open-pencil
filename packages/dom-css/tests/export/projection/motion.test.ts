@@ -192,7 +192,8 @@ describe('motion in CSS export', () => {
       }
     })
     const [rule] = sceneNodeToDesignDocument(graph, card.id).keyframes ?? []
-    expect(rule).toContain('5% { translate: 10px 0px }')
+    // Eased straight, its samples reduce to the line, a quarter of the way at a quarter.
+    expect(rule).toContain('25% { translate: 50px 0px }')
   })
 
   test('one side animating out of padding written as one value is that side alone', () => {
@@ -262,6 +263,19 @@ describe('motion in CSS export', () => {
     const drawn: DesignElement = { type: 'element', tagName: 'svg', attrs: {}, children: [] }
     const document = sceneNodeToDesignDocument(graph, shape.id, { vectorElement: () => drawn })
     expect(document.keyframes).toBeUndefined()
+  })
+
+  test('samples a line between their neighbours already draws are left out', () => {
+    const { document } = exported({
+      keyframeTracks: {
+        'motion/translationY': track('OFFSET', at(0, 0), at(1, 100, easingPreset('GENTLE_SPRING'))),
+        'motion/translationX': track('OFFSET', at(0, 0), at(0.5, 0), at(1, 0))
+      }
+    })
+    const stops = (document.keyframes?.[0] ?? '').match(/\d+(\.\d+)?% \{/g) ?? []
+    // Thirty samples over the second and the timeline's end, fewer where the spring runs straight.
+    expect(stops.length).toBeGreaterThan(4)
+    expect(stops.length).toBeLessThan(31)
   })
 
   test('a layer without motion exports as before', () => {
