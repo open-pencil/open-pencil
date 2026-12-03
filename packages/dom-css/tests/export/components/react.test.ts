@@ -541,4 +541,11 @@ describe('generated React stories', () => {
     expect(stories.Checked?.args).toEqual({ defaultChecked: true })
     expect(typeof stories.Default?.play).toBe('function')
   })
+
+  test('open and close a menu and a select, which list items', async () => {
+    for (const fixture of [menuSet(), selectSet()]) {
+      const { stories } = await generate(fixture)
+      expect(typeof stories.Default?.play).toBe('function')
+    }
+  })
 })

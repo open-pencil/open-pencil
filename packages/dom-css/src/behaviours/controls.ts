@@ -276,6 +276,47 @@ export function behaviourControls(graph: SceneGraph, rootId: string): Map<string
   return controls
 }
 
+/**
+ * A control as its instance draws it at rest, with what only its open overlay draws. An overlay
+ * may draw its content, and the items and controls in it, only in its Open variant, so its
+ * listing comes from `opened`, the same control found where its overlays show open, and so do
+ * the parts and texts the rest state does not draw. Its values and states stay as `designed`
+ * draws them, which is how it starts.
+ */
+function withOpenContent(designed: ControlModel, opened: ControlModel): ControlModel {
+  const either = <T>(rest: T[], open: T[]) => (rest.length > 0 ? rest : open)
+  return {
+    ...designed,
+    parts: { ...opened.parts, ...designed.parts },
+    texts: { ...opened.texts, ...designed.texts },
+    items: either(designed.items, opened.items),
+    reveal: either(designed.reveal, opened.reveal),
+    panels: either(designed.panels, opened.panels),
+    triggers: either(designed.triggers, opened.triggers),
+    options: opened.options,
+    listing: opened.listing
+  }
+}
+
+/**
+ * The controls of a root whose overlays may draw content only while open: `designed`, each
+ * control as it is drawn where it is first found, and `opened`, as they are found with every
+ * overlay shown open. A control only open content holds, such as a switch in a popover, starts
+ * as that content draws it. Both are keyed by layer path, which an overlay's variant switch keeps.
+ */
+export function openedControls(
+  designed: ReadonlyMap<string, ControlModel>,
+  opened: ReadonlyMap<string, ControlModel>
+): Map<string, ControlModel> {
+  const controls = new Map<string, ControlModel>()
+  for (const [path, control] of designed) {
+    const open = opened.get(path)
+    controls.set(path, open ? withOpenContent(control, open) : control)
+  }
+  for (const [path, control] of opened) if (!controls.has(path)) controls.set(path, control)
+  return controls
+}
+
 /** A control's boolean value, if the behaviour binds it. */
 export function booleanOf(control: ControlModel, valueId: string): BooleanModel | undefined {
   return Object.hasOwn(control.booleans, valueId) ? control.booleans[valueId] : undefined
