@@ -540,13 +540,17 @@ export function sceneGraphToDesignDocument(
   options: SceneGraphToDesignOptions = {}
 ): DesignDocument {
   const root = graph.getNode(options.rootId ?? graph.rootId)
-  const context = projectionContext(graph, options, root ? [root.id] : [])
+  const layers = root ? nodeChildren(graph, root) : []
+  // The root's children are what the page holds; the root itself is not on it.
+  const context = projectionContext(
+    graph,
+    options,
+    layers.map((layer) => layer.id)
+  )
   const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
-  const children = root
-    ? nodeChildren(graph, root)
-        .map((child) => sceneNodeToDesignNode(context, child, modes, true))
-        .filter((child): child is DesignNode => child !== null)
-    : []
+  const children = layers
+    .map((child) => sceneNodeToDesignNode(context, child, modes, true))
+    .filter((child): child is DesignNode => child !== null)
 
   return projectedDocument(context, children)
 }

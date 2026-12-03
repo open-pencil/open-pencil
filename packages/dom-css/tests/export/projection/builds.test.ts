@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  sceneGraphToDesignDocument,
   sceneNodeToDesignDocument,
   type DesignElement,
   type DesignNode
@@ -100,6 +101,14 @@ describe('slide builds in HTML export', () => {
     const exported = element(sceneNodeToDesignDocument(graph, box.id).children[0])
     expect(exported.attrs['data-build-step']).toBeUndefined()
     expect(exported.inlineStyle?.animation).not.toContain('paused')
+  })
+
+  test("a slide's layers exported without the slide play their steps", () => {
+    const { graph, slide } = deck()
+    const document = sceneGraphToDesignDocument(graph, { rootId: slide.id })
+    const box = element(document.children[1])
+    expect(box.attrs['data-build-step']).toBeUndefined()
+    expect(box.inlineStyle?.animation).not.toContain('paused')
   })
 
   test('a slide with no step waiting for a click carries no script', () => {
