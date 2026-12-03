@@ -17,7 +17,7 @@ import {
 } from './css'
 import { alignToCSS, justifyContentToCSS } from './flex'
 import { addGridContainer, addGridPlacement } from './grid'
-import { animateElement, motionProjection, type MotionProjection } from './motion'
+import { animateElement, BUILD_SCRIPT, motionProjection, type MotionProjection } from './motion'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
 import { addPositioning, boxPlacement, cappedStretch, constraintSizes, placement } from './position'
 import { layerShader, withShaderEffectFrame } from './shaders'
@@ -505,7 +505,8 @@ function layerDesignNode(
 
 function projectionContext(
   graph: SceneGraph,
-  { includeSourceIds = true, tokens = true, placeRoots = true, ...rest }: SceneGraphToDesignOptions
+  { includeSourceIds = true, tokens = true, placeRoots = true, ...rest }: SceneGraphToDesignOptions,
+  roots: readonly string[]
 ): ProjectionContext {
   const { vectorElement, canvasMetrics, shown } = rest
   const designTokens = tokens ? new DesignTokens(graph) : undefined
@@ -517,19 +518,20 @@ function projectionContext(
     canvasMetrics,
     shown,
     placeRoots,
-    motion: motionProjection(graph)
+    motion: motionProjection(graph, roots)
   }
 }
 
 /** A projected document: its layers, and the `@keyframes` their motion names. */
 function projectedDocument(context: ProjectionContext, children: DesignNode[]): DesignDocument {
-  const { keyframes } = context.motion
+  const { keyframes, clicks } = context.motion
   return {
     type: 'document',
     sourceGraph: context.graph,
     tokens: context.tokens,
     children,
-    ...(keyframes.length > 0 && { keyframes })
+    ...(keyframes.length > 0 && { keyframes }),
+    ...(clicks && { scripts: [BUILD_SCRIPT] })
   }
 }
 
@@ -538,13 +540,17 @@ export function sceneGraphToDesignDocument(
   options: SceneGraphToDesignOptions = {}
 ): DesignDocument {
   const root = graph.getNode(options.rootId ?? graph.rootId)
-  const context = projectionContext(graph, options)
+  const layers = root ? nodeChildren(graph, root) : []
+  // The root's children are what the page holds; the root itself is not on it.
+  const context = projectionContext(
+    graph,
+    options,
+    layers.map((layer) => layer.id)
+  )
   const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
-  const children = root
-    ? nodeChildren(graph, root)
-        .map((child) => sceneNodeToDesignNode(context, child, modes, true))
-        .filter((child): child is DesignNode => child !== null)
-    : []
+  const children = layers
+    .map((child) => sceneNodeToDesignNode(context, child, modes, true))
+    .filter((child): child is DesignNode => child !== null)
 
   return projectedDocument(context, children)
 }
@@ -567,7 +573,7 @@ export function sceneNodesToDesignDocument(
   nodeIds: readonly string[],
   options: Omit<SceneGraphToDesignOptions, 'rootId'> = {}
 ): DesignDocument {
-  const context = projectionContext(graph, options)
+  const context = projectionContext(graph, options, nodeIds)
   const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
   const children = nodeIds.flatMap((id) => {
     const node = graph.getNode(id)

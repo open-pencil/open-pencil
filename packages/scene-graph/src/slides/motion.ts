@@ -2,7 +2,7 @@ import { compact } from 'es-toolkit/array'
 
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
-import { easingPreset } from '../variables/easing'
+import { easingPreset, easingSeconds } from '../variables/easing'
 import {
   mapMotionVariables,
   motionVariableIds,
@@ -166,4 +166,38 @@ export function animationTarget(graph: SceneGraph, layerId: string): string | un
     id = parent.parentId
   }
   return undefined
+}
+
+/** A layer's step in a slide's build, timed: when it starts within its step, and how long it plays. */
+export interface TimedLayer {
+  id: string
+  step: AnimatedLayer
+  /** Seconds after its step starts. */
+  start: number
+  seconds: number
+}
+
+/** A step of a slide's build with its layers timed one after another, and how long it plays. */
+export interface TimedStep {
+  onClick: boolean
+  layers: TimedLayer[]
+  seconds: number
+}
+
+/**
+ * A slide's build with each step's layers timed as presenting plays them: one after another, each
+ * for its duration, or, eased by a spring, for as long as the spring takes to settle.
+ */
+export function timedBuild(graph: SceneGraph, slideId: string): TimedStep[] {
+  return slideBuild(graph, slideId).map((step) => {
+    let start = 0
+    const layers = step.layers.map((layer) => {
+      const motion = resolveMotion(graph, layer.animation, layer.id)
+      const seconds = easingSeconds(motion.easing, motion.duration)
+      const timed = { id: layer.id, step: layer, start, seconds }
+      start += seconds
+      return timed
+    })
+    return { onClick: step.onClick, layers, seconds: start }
+  })
 }

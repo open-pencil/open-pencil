@@ -11,13 +11,15 @@ import {
   layerFrameAt,
   resolveSlideTransition,
   slideBuild,
+  timedBuild,
   slideRows,
   slideSettings,
   transitionFrames,
   type BuildStep,
   type LayerFrame,
   type ResolvedSlideTransition,
-  type SlideFrame
+  type SlideFrame,
+  type TimedStep
 } from '@open-pencil/scene-graph/slides'
 import { easingPosition, easingSeconds, resolveMotion } from '@open-pencil/scene-graph/variables'
 
@@ -44,12 +46,6 @@ export function timelinePosition(timeline: MotionTimeline, elapsed: number): num
 }
 
 /** A step's layers with when each starts and how long it plays, in seconds from the step's start. */
-interface TimedStep {
-  onClick: boolean
-  layers: { id: string; step: BuildStep['layers'][number]; start: number; seconds: number }[]
-  seconds: number
-}
-
 interface RunningTransition {
   from: string
   to: string
@@ -127,18 +123,7 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
   }
 
   function timedSteps(slideId: string | undefined): TimedStep[] {
-    if (!slideId) return []
-    return slideBuild(graph, slideId).map((step) => {
-      let start = 0
-      const layers = step.layers.map((layer) => {
-        const motion = resolveMotion(graph, layer.animation, layer.id)
-        const seconds = easingSeconds(motion.easing, motion.duration)
-        const timed = { id: layer.id, step: layer, start, seconds }
-        start += seconds
-        return timed
-      })
-      return { onClick: step.onClick, layers, seconds: start }
-    })
+    return slideId ? timedBuild(graph, slideId) : []
   }
 
   function stepsOf(slideId: string | undefined): BuildStep[] {

@@ -1,0 +1,1 @@
+- HTML export plays slide builds: layers fade or slide in and out as on the presenter, the first step as the slide appears and each later one on a click on the slide or →, Space, or Enter. Slide transitions are not exported yet (#2594).

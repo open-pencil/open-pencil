@@ -51,6 +51,8 @@ export interface DesignDocument {
   tokens?: DesignTokens
   /** The `@keyframes` rules its layers' `animation` names, as a timeline plays their motion. */
   keyframes?: string[]
+  /** Scripts the page runs, such as the one that plays slides' builds on clicks. */
+  scripts?: string[]
 }
 
 /** How a Motion value eases from one keyframe to the next: straight, or a cubic Bézier. */
