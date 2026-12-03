@@ -71,7 +71,7 @@ Connexions, déclencheurs, actions, animations, superpositions, défilement, par
 | Enregistrer / Enregistrer sous | ✅ | Dialogues natifs, File System Access API et téléchargement de repli dans Safari |
 | Coller depuis Figma | ✅ | Décode le binaire Kiwi du presse-papiers |
 | Copier vers Figma | ✅ | Produit un binaire Kiwi lisible par Figma |
-| Importer Sketch | 🔲 | Pas d’analyseur `.sketch` |
+| Importer Sketch | ✅ | Fichiers `.sketch` à partir du format de fichier 121 : symboles et remplacements, symboles de bibliothèque, styles partagés, variables de couleur, Smart Layout et piles en disposition automatique là où elle place les calques comme Sketch ; calques collés depuis Sketch dans l’app macOS |
 | Export image/SVG/PDF | ✅ | PNG, JPG, WEBP, SVG, PDF avec polices intégrées lorsque leurs fichiers peuvent l’être, PPTX et draw.io |
 | Historique des versions | 🟡 | Documents OpenPencil Cloud (en préversion) : versions nommées, consultation, aperçu, restauration et duplication ; pas pour les fichiers locaux |
 | Ressources entre outils | ✅ | Presse-papiers Figma et copie en texte/SVG/PNG/JSX |
