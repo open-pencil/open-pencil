@@ -20,6 +20,7 @@ import {
   propsToOverrides,
   shapeOverrides
 } from '../overrides'
+import { motionOverrides } from '../overrides/motion'
 import { placeVectorPaths } from '../overrides/vector'
 import type { LayerRefs } from '../refs'
 import { readElementProps, readLayerProps, specPropsSchema, type LayerProps } from '../schema'
@@ -286,6 +287,7 @@ export function elementOverrides(
   const overrides = {
     ...propsToOverrides(props, isText, parentLayout, graph.documentColorSpace),
     ...shapeOverrides(nodeType, props),
+    ...motionOverrides(graph, props),
     ...layerMetadata(modes, bound.references)
   }
 

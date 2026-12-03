@@ -76,6 +76,23 @@ This reference describes scene creation, not React DOM output. Use the `render` 
 </Switch.Root>
 ```
 
+## Motion
+
+- A frame's timeline animates the layers in it, as Figma's Motion does. `timeline={{ duration: 2, loop: true, autoplay: true }}` on the top-level frame sets how long it runs and how it plays; left out, it runs 2 s and loops.
+- `keyframes` on any layer animates its fields, keyed by what they animate: a layer field (`opacity`, `width`, `cornerRadius`, padding and gaps), a motion field (`translationX`, `translationY`, `rotation` in counterclockwise degrees, `scale` as `{ x, y }`, `scaleX`, `scaleY`), or a paint's or effect's field by its address (`fills/0/color`, `effects/0/radius`). Each is a list of `{ time, value, easing }` in seconds; `easing` shapes the stretch arriving at the keyframe and is written as a transition's is. Moves and turns add to the layer's own place and scales multiply it; `{ operation: "set", keyframes }` replaces the field instead.
+- `presets={[{ kind: "opacity", offset: 0.2, settings: { duration: 0.6 } }]}` applies Figma's motion presets (`position`, `scale`, `rotation`, `size`, `opacity`, `path`) from `offset` seconds, each setting left out taking the preset's default.
+- HTML and Tailwind export play the motion as CSS keyframes over the timeline.
+
+```tsx
+<Frame name="Hero" w={480} h={320} bg="#FFFFFF" timeline={{ duration: 1.5, loop: false }}>
+  <Frame name="Card" x={40} y={40} w={200} h={120} rounded={16} bg="#3B6CF6" keyframes={{
+    opacity: [{ time: 0, value: 0 }, { time: 0.6, value: 1, easing: "ease-out" }],
+    translationY: [{ time: 0, value: 24 }, { time: 0.6, value: 0, easing: "GENTLE_SPRING" }]
+  }} />
+  <Ellipse name="Dot" x={300} y={200} w={60} h={60} bg="#FF6633" presets={[{ kind: "scale", offset: 0.4 }]} />
+</Frame>
+```
+
 ## Verification
 
 Inspect structure and actual rendered output. Node counts and `describe` diagnostics do not establish visual fidelity. Check wrapping with longer content, narrower containers, component edits, and relevant modes. Resolve overflow and contrast problems at their source. Reuse IDs returned by creation tools rather than repeatedly searching for the same nodes.
