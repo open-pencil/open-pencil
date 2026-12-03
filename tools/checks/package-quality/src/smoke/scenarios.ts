@@ -59,7 +59,7 @@ export const runtimeScenarios: RuntimeScenario[] = [
   },
   {
     name: 'Comark package',
-    code: "const { instanceKey, readSpecBundle } = await import('@open-pencil/comark'); const { specElements } = await import('@open-pencil/comark/vue'); const read = readSpecBundle(JSON.stringify({ format: 'openpencil.spec/1', markdown: '# A', tokens: {}, tables: {}, instances: {} })); if (!read.ok || instanceKey({ b: 1, a: 2 }) !== '[[\"a\",2],[\"b\",1]]' || !specElements(read.bundle).token) throw new Error('Comark package smoke failed')"
+    code: "const { instanceKey, readSpecBundle, specBundle } = await import('@open-pencil/comark'); const { defineSpecComponent } = await import('@open-pencil/comark/vue'); const { parseMarkdown } = await import('comark'); const read = readSpecBundle(JSON.stringify({ format: 'openpencil.spec/1', markdown: 'Ink :token{name=\"ink\"}', tokens: { ink: { text: '#000000' } }, tables: {}, instances: {} })); if (!read.ok) throw new Error(read.error); const tree = await parseMarkdown(read.bundle.markdown, { plugins: specBundle(read.bundle) }); if (instanceKey({ b: 1, a: 2 }) !== '[[\"a\",2],[\"b\",1]]' || !JSON.stringify(tree.nodes).includes('op-spec-token') || typeof defineSpecComponent !== 'function') throw new Error('Comark package smoke failed')"
   },
   {
     name: 'Design JSX package',
