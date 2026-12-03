@@ -819,3 +819,11 @@ ja:panels.specMarkdownDescription
 zh-cn:panels.specEditMarkdown
 zh-cn:panels.specCopyMarkdown
 zh-cn:panels.specMarkdownDescription
+ja:panels/motion.positionX
+ja:panels/motion.positionY
+ja:panels/motion.scaleX
+ja:panels/motion.scaleY
+zh-cn:panels/motion.positionX
+zh-cn:panels/motion.positionY
+zh-cn:panels/motion.scaleX
+zh-cn:panels/motion.scaleY

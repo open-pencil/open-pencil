@@ -165,7 +165,6 @@ export function createEditor(options?: EditorOptions) {
     }
   }
 
-  // Build the shared context
   const movePolicy = createMovePolicy(undo)
   const ctx: EditorContext = {
     get graph() {
@@ -253,7 +252,7 @@ export function createEditor(options?: EditorOptions) {
   const shaders = createShaderActions(ctx, nodes)
   const meshes = createMeshActions(ctx, nodes)
   const alignment = createAlignmentActions(ctx)
-  const canvasViews = createCanvasViewActions(ctx)
+  const canvasViews = createCanvasViewActions(ctx, nodes.updateNodeWithUndo)
   const presenting = createPresentActions(ctx)
   const clipboardBridge = createClipboardBridge(clipboard, selection, slides, () => ctx.graph)
   const componentBridge = createComponentBridge(components, selection, structure, pages)
@@ -364,9 +363,10 @@ export function createEditor(options?: EditorOptions) {
     stopUnblockEvents()
     meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
-    // A presentation's frames and timer, and a build preview's frames, would go on asking to draw.
+    // A presentation's, a build preview's, and a playing timeline's frames would go on drawing.
     presenting.stopPresenting()
     presenting.stopBuildPreview()
+    canvasViews.clearMotionPlayhead()
   }
 
   /** Releases what a document opened from a `.fig` holds: the editor's own, or one it replaced. */

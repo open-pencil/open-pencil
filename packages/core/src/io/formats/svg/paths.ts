@@ -1,4 +1,5 @@
 import { compact } from 'es-toolkit/array'
+import { round as roundTo } from 'es-toolkit/math'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { nodeCornerRadii } from '@open-pencil/scene-graph/corners'
@@ -20,9 +21,9 @@ import { polygonOutline } from '@open-pencil/scene-graph/polygon'
 import { shapeWithTextGeometry } from '@open-pencil/scene-graph/shape-with-text'
 import { vectorNetworkToSVGPaths } from '@open-pencil/scene-graph/vector-network'
 
+/** `n` to `decimals` places, the hundredth unless a caller needs finer. */
 export function round(n: number, decimals = 2): number {
-  const factor = 10 ** decimals
-  return Math.round(n * factor) / factor
+  return roundTo(n, decimals)
 }
 
 function coordinate(value: number, decimals: number | null): number {

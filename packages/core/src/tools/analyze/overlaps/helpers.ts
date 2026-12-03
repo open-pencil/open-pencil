@@ -5,7 +5,10 @@ import {
   effectOverflow,
   geometryBlobBounds,
   intersectVisualBounds,
+  pointBounds,
   strokeOverflow,
+  textDecorationOverflow,
+  transformedRectBounds,
   unionVisualBounds,
   visualBoundsToRect,
   type VisualBounds
@@ -241,20 +244,6 @@ function nodeWorldCorners(node: SceneNode, graph: SceneGraph): Vector[] {
   ]
 }
 
-function aabbFromCorners(corners: Vector[]): VisualBounds {
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const c of corners) {
-    if (c.x < minX) minX = c.x
-    if (c.y < minY) minY = c.y
-    if (c.x > maxX) maxX = c.x
-    if (c.y > maxY) maxY = c.y
-  }
-  return { minX, minY, maxX, maxY }
-}
-
 /**
  * Compute a node's visual bounds in canvas space through its world matrix,
  * so rotated and flipped ancestors count.
@@ -270,22 +259,12 @@ function computeNodeVisualBounds(node: SceneNode, graph: SceneGraph): VisualBoun
   // underestimates the stroked bounds for rotated nodes (the true stroked AABB
   // grows by `stroke * (|cos θ| + |sin θ|)`, not `stroke`).
   const stroke = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork, node)
-  const baseCorners = Matrix.mapPoints(matrix, [
-    -stroke,
-    -stroke,
-    node.width + stroke,
-    -stroke,
-    node.width + stroke,
-    node.height + stroke,
-    -stroke,
-    node.height + stroke
-  ])
-  let bounds = aabbFromCorners([
-    { x: baseCorners[0], y: baseCorners[1] },
-    { x: baseCorners[2], y: baseCorners[3] },
-    { x: baseCorners[4], y: baseCorners[5] },
-    { x: baseCorners[6], y: baseCorners[7] }
-  ])
+  const bounds = transformedRectBounds(matrix, {
+    x: -stroke,
+    y: -stroke,
+    width: node.width + stroke * 2,
+    height: node.height + stroke * 2
+  })
 
   // Effects (drop shadow, blur) radiate in screen space, so expanding the
   // canvas-space AABB by the directional overflow is correct regardless of rotation.
@@ -302,34 +281,10 @@ function computeNodeVisualBounds(node: SceneNode, graph: SceneGraph): VisualBoun
     ...node.fillGeometry,
     ...(hasNonInsideStroke ? node.strokeGeometry : [])
   ])
-  if (localGeometry) {
-    const geomCorners = Matrix.mapPoints(matrix, [
-      localGeometry.x,
-      localGeometry.y,
-      localGeometry.x + localGeometry.width,
-      localGeometry.y,
-      localGeometry.x + localGeometry.width,
-      localGeometry.y + localGeometry.height,
-      localGeometry.x,
-      localGeometry.y + localGeometry.height
-    ])
-    const geomBounds = aabbFromCorners([
-      { x: geomCorners[0], y: geomCorners[1] },
-      { x: geomCorners[2], y: geomCorners[3] },
-      { x: geomCorners[4], y: geomCorners[5] },
-      { x: geomCorners[6], y: geomCorners[7] }
-    ])
-    bounds = unionVisualBounds(bounds, geomBounds) ?? bounds
-  }
-
-  if (node.type === 'TEXT' && node.textDecoration !== 'NONE') {
-    const fontSize = node.fontSize
-    const underlineOffset = node.textUnderlineOffset ?? fontSize * 0.18
-    const thickness = node.textDecorationThickness ?? Math.max(1, fontSize / 16)
-    bounds.maxY += underlineOffset + thickness + fontSize * 0.35
-  }
-
-  return bounds
+  const geometryBounds = localGeometry ? transformedRectBounds(matrix, localGeometry) : null
+  const visual = unionVisualBounds(bounds, geometryBounds) ?? bounds
+  visual.maxY += textDecorationOverflow(node)
+  return visual
 }
 
 /**
@@ -370,7 +325,7 @@ export function computeNodeBounds(
       return { bounds: EMPTY_BOUNDS, area: 0 }
     }
   }
-  const bounds = aabbFromCorners(polygon)
+  const bounds = pointBounds(polygon) ?? EMPTY_BOUNDS
   return { bounds, area: visualBoundsArea(bounds) }
 }
 

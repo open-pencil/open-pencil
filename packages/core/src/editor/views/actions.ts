@@ -1,9 +1,18 @@
+import type { SceneNode } from '@open-pencil/scene-graph'
+
 import type { EditorContext } from '#core/editor/types'
 
+import { createMotionActions } from './motion'
 import { EDIT_VIEW, resolveEditorProfile } from './profile'
 import type { CanvasView } from './types'
 
-export function createCanvasViewActions(ctx: EditorContext) {
+/** Records a change to a layer as one undo step, as the editor's own edits do. */
+type UpdateNodeWithUndo = (id: string, changes: Partial<SceneNode>, label?: string) => void
+
+export function createCanvasViewActions(
+  ctx: EditorContext,
+  updateNodeWithUndo: UpdateNodeWithUndo
+) {
   function setCanvasView(view: CanvasView): void {
     ctx.state.canvasView = view
     ctx.requestRepaint()
@@ -43,5 +52,13 @@ export function createCanvasViewActions(ctx: EditorContext) {
   // Another document's layers start from their designed state, not from the old islands'.
   ctx.onEditorEvent('graph:replaced', resetPlay)
 
-  return { leaveCanvasView, startPlay, stopPlay, togglePlay, resetPlay }
+  return {
+    leaveCanvasView,
+    startPlay,
+    stopPlay,
+    togglePlay,
+    resetPlay,
+    // The Motion timeline's playhead, whose moment the edit view draws.
+    ...createMotionActions(ctx, updateNodeWithUndo)
+  }
 }

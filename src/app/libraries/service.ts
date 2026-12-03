@@ -35,7 +35,11 @@ import type { LibraryAssetSource } from '@open-pencil/vue/controls/library-asset
 
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/session'
-import { DocumentLibraryAssets, type EnabledLibraryRevision } from '@/app/libraries/assets'
+import {
+  DocumentLibraryAssets,
+  libraryHeadings,
+  type EnabledLibraryRevision
+} from '@/app/libraries/assets'
 import { LocalLibraryCatalog } from '@/app/libraries/catalog/local'
 import { RoutedLibraryCatalog, type LibraryCatalogSource } from '@/app/libraries/catalog/routed'
 import {
@@ -256,7 +260,11 @@ export class LibraryService implements ComponentCatalog {
       )
     }
     if (read !== this.#reads) return false
-    this.#enabledAssets.value = assets
+    const headings = libraryHeadings(revisions)
+    this.#enabledAssets.value = assets.map((asset) => ({
+      ...asset,
+      libraryName: headings.get(asset.libraryId) ?? asset.libraryName
+    }))
     this.#documentAssets.remember(editor, revisions)
     return this.refreshUpdates(editor)
   }
@@ -350,17 +358,23 @@ export class LibraryService implements ComponentCatalog {
     await this.#updateInPlace(editor, new Map(libraries), 'Update all library assets')
   }
 
+  /**
+   * Updates the assets of `groups`, and every asset of `libraries`, such as a library whose
+   * update changes only the styles and variables the document holds, as one undoable step.
+   */
   async applyUpdateGroups(
     editor: EditorStore,
     groups: LibraryAssetUpdateGroup[],
-    label = 'Update library assets'
+    label = 'Update library assets',
+    libraries: readonly string[] = []
   ): Promise<void> {
     // A group holds every instance of its asset, so its definitions are redrawn in place.
-    const assetKeys = new Map<string, Set<string>>()
+    const assetKeys = new Map<string, Set<string> | undefined>()
     for (const group of groups) {
       const keys = assetKeys.get(group.libraryId) ?? new Set<string>()
       assetKeys.set(group.libraryId, keys.add(group.assetKey))
     }
+    for (const libraryId of libraries) assetKeys.set(libraryId, undefined)
     await this.#updateInPlace(editor, assetKeys, label)
   }
 

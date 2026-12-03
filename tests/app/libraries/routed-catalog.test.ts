@@ -59,6 +59,37 @@ describe('routed library catalog', () => {
     ])
   })
 
+  test('lists a remote library under its own source, not as one of this browser’s', async () => {
+    const objects = new MemoryObjects()
+    const local = isolatedLibraryCache()
+    const routed = new RoutedLibraryCatalog(local)
+    routed.useRemote('storage', new StorageLibraryCatalog(objects))
+    await routed.publishRevision({ libraryId: 'remote', name: 'Remote', graph: graph() })
+    routed.useLocal()
+    await routed.publishRevision({ libraryId: 'own', name: 'Own', graph: graph() })
+
+    expect((await routed.listLibraries()).map((library) => library.libraryId)).toEqual(['own'])
+
+    // Offline, the source's libraries still come from what this browser cached of them.
+    routed.useRemote('storage', new StorageLibraryCatalog(objects))
+    objects.fail = true
+    expect((await routed.listLibraries()).map((library) => library.libraryId).sort()).toEqual([
+      'own',
+      'remote'
+    ])
+  })
+
+  test('keeps a library published here under Local once Storage has it too', async () => {
+    const local = isolatedLibraryCache()
+    const routed = new RoutedLibraryCatalog(local)
+    await routed.publishRevision({ libraryId: 'shared', name: 'Shared', graph: graph() })
+    routed.useRemote('storage', new StorageLibraryCatalog(new MemoryObjects()))
+    await routed.publishRevision({ libraryId: 'shared', name: 'Shared', graph: graph() })
+    routed.useLocal()
+
+    expect((await routed.listLibraries()).map((library) => library.libraryId)).toEqual(['shared'])
+  })
+
   test('does not replace corrupted remote revisions with cached data', async () => {
     const objects = new MemoryObjects()
     const remote = new StorageLibraryCatalog(objects)

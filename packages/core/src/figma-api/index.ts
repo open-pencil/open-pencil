@@ -4,6 +4,7 @@ import type {
   PageNode,
   UtilAPI
 } from '@figma/plugin-typings/plugin-api-standalone'
+import { noop } from 'es-toolkit'
 import { fromUint8Array, isValid, toUint8Array } from 'js-base64'
 
 import type { SceneGraph, SceneNode as CoreSceneNode } from '@open-pencil/scene-graph'
@@ -46,8 +47,6 @@ import { figmaUtil } from './util'
 import { FigmaVariablesAPI } from './variables'
 import { detachedViewport, Viewport, type FigmaViewport, type FigmaViewportHost } from './viewport'
 import { cancelScriptWaits, waitOutsideScript } from './waits'
-
-const noop = () => undefined
 
 /** What a host passes to `FigmaAPI` beyond the document. */
 /** A page's proxy, which also carries the page's selection, as a Figma page does. */

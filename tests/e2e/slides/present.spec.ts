@@ -100,6 +100,35 @@ test("the presenter's window shows the notes and moves the deck", async () => {
   await presenter.close()
 })
 
+test("the presenter's window shows each slide's text", async () => {
+  const [first] = await deck.open([2])
+  await deck.addText(first, 'Hello')
+  await deck.select([first])
+  await editor.page.getByTestId('slides-present').click()
+  const [presenter] = await Promise.all([
+    editor.page.context().waitForEvent('page'),
+    editor.page.getByTestId('slides-present-notes').click()
+  ])
+  const picture = presenter.getByTestId('presenter-current')
+  await expect(picture).toBeVisible()
+  // The slide is white but for its text: without the text, no pixel of its picture is dark.
+  const darkPixels = await picture.evaluate(async (image: HTMLImageElement) => {
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('No 2D context')
+    context.drawImage(image, 0, 0)
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+    let dark = 0
+    for (let at = 0; at < data.length; at += 4) if (data[at] < 64) dark++
+    return dark
+  })
+  expect(darkPixels).toBeGreaterThan(0)
+  await presenter.close()
+})
+
 test('the Animate tab sets the transition of the slide on the stage', async () => {
   const [first] = await deck.open([2])
   await deck.show(first)

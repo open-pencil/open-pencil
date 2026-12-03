@@ -38,7 +38,13 @@ describe('browser locale matching', () => {
     expect(resolveBrowserLocale(['en-US', 'ar'])).toBe('en')
   })
 
+  test('matches Korean to ko', () => {
+    expect(resolveBrowserLocale(['ko-KR', 'en-US'])).toBe('ko')
+    expect(resolveBrowserLocale(['ko'])).toBe('ko')
+    expect(resolveBrowserLocale(['en-US', 'ko-KR'])).toBe('en')
+  })
+
   test('falls back to English when no locale matches', () => {
-    expect(resolveBrowserLocale(['ko-KR'])).toBe('en')
+    expect(resolveBrowserLocale(['nl-NL'])).toBe('en')
   })
 })

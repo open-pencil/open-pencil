@@ -94,6 +94,19 @@ test('pasting a library style and variable again binds the copies the document h
   ).toBe('Dark')
 })
 
+test('pasting a style reuses the first copy of the same library version', () => {
+  const target = new SceneGraph()
+  const key = 'style-key'
+  addLibraryFillStyle(target, { key, version: '1:2', color: BLUE })
+  const matching = addLibraryFillStyle(target, { key, version: '1:3', color: RED })
+  addLibraryFillStyle(target, { key, version: '1:3', color: RED })
+
+  const { layer } = paste(target)
+
+  expect(layer.fillStyleId).toBe(expectDefined(matching.source.id))
+  expect(libraryStyles(target)).toHaveLength(3)
+})
+
 test('a library collection remembers its library modes, which a later paste pairs exactly', () => {
   const target = new SceneGraph()
   paste(target)

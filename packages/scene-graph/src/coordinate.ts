@@ -1,3 +1,9 @@
+import {
+  transformedRectBounds,
+  unionVisualBounds,
+  visualBoundsToRect,
+  type VisualBounds
+} from './geometry'
 import type { SceneGraph } from './graph'
 import Matrix, { type Mat3 } from './matrix'
 import { FITTED_CONTAINER_TYPES } from './node-defaults'
@@ -24,28 +30,12 @@ export function getWorldMatrix(node: SceneNode, graph: Pick<SceneGraph, 'getNode
   return matrix
 }
 
-/** Axis-aligned box around interleaved `x, y` points; empty input gives an empty box at the origin. */
-function boundsOfPoints(points: readonly number[]): Rect {
-  if (points.length === 0) return { x: 0, y: 0, width: 0, height: 0 }
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (let i = 0; i < points.length; i += 2) {
-    minX = Math.min(minX, points[i])
-    minY = Math.min(minY, points[i + 1])
-    maxX = Math.max(maxX, points[i])
-    maxY = Math.max(maxY, points[i + 1])
-  }
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
-}
-
-function cornersOf(node: Pick<SceneNode, 'width' | 'height'>): number[] {
-  return [0, 0, node.width, 0, node.width, node.height, 0, node.height]
+function localBox(node: Pick<SceneNode, 'width' | 'height'>): Rect {
+  return { x: 0, y: 0, width: node.width, height: node.height }
 }
 
 export function getAxisAlignedWorldBounds(node: SceneNode, graph: Pick<SceneGraph, 'getNode'>) {
-  return boundsOfPoints(Matrix.mapPoints(getWorldMatrix(node, graph), cornersOf(node)))
+  return visualBoundsToRect(transformedRectBounds(getWorldMatrix(node, graph), localBox(node)))
 }
 
 /** World matrix of a parent; the document root and a missing parent are the identity. */
@@ -70,10 +60,12 @@ export function getAxisAlignedBoundsInParent(
 ): Rect {
   const toParent =
     Matrix.invert(getParentWorldMatrix(graph.getNode(parentId), graph)) ?? Matrix.identity()
-  const points = nodes.flatMap((node) =>
-    Matrix.mapPoints(Matrix.multiply(toParent, getWorldMatrix(node, graph)), cornersOf(node))
-  )
-  return boundsOfPoints(points)
+  let bounds: VisualBounds | null = null
+  for (const node of nodes) {
+    const matrix = Matrix.multiply(toParent, getWorldMatrix(node, graph))
+    bounds = unionVisualBounds(bounds, transformedRectBounds(matrix, localBox(node)))
+  }
+  return bounds ? visualBoundsToRect(bounds) : { x: 0, y: 0, width: 0, height: 0 }
 }
 
 export function getAbsolutePosition(node: SceneNode, graph: SceneGraph): Vector {
@@ -181,7 +173,7 @@ export function getNodeLocalMatrix(n: NodePlacement, position: Vector = n) {
   return matrix
 }
 export function getNodeWorldBounds(node: SceneNode) {
-  return boundsOfPoints(Matrix.mapPoints(getNodeLocalMatrix(node), cornersOf(node)))
+  return visualBoundsToRect(transformedRectBounds(getNodeLocalMatrix(node), localBox(node)))
 }
 
 /**
