@@ -68,6 +68,7 @@ const {
 const composer = useTemplateRef<{
   restoreDraft: (text: string) => boolean
   insert: (text: string) => void
+  write: (text: string) => void
 }>('composer')
 
 const completions = useComposerCompletions()
@@ -104,7 +105,12 @@ function dropFiles(files: File[]): void {
   void addFiles(files)
 }
 
-defineExpose({ restoreDraft, dropFiles })
+/** Writes a request into the field for the person to send or change, as an example request does. */
+function writeDraft(text: string): void {
+  composer.value?.write(text)
+}
+
+defineExpose({ restoreDraft, dropFiles, writeDraft })
 
 /** A coding agent sets its own thinking effort, so the composer offers no direct-model levels. */
 const isAgentProvider = computed(() => providerKind(providerID.value) !== 'api')

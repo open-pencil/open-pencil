@@ -450,6 +450,8 @@
   "compactCommand": "تلخيص المحادثة حتى الآن؛ النص الذي يليه يحدد ما يجب الاحتفاظ به",
   "compactAutomatically": "الضغط تلقائيًا",
   "compactAutomaticallyHint": "يلخّص الرسائل الأقدم عندما تمتلئ نافذة السياق.",
+  "promptSuggestions": "أمثلة على الطلبات",
+  "promptSuggestionsHint": "يعرض طلبات يمكنك تجربتها في المحادثة الفارغة.",
   "compacting": "جارٍ ضغط المحادثة…",
   "compactionFailed": "تعذّر ضغط المحادثة. لم يتغيّر شيء.",
   "compactAndRetry": "الضغط وإعادة المحاولة",

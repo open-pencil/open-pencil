@@ -450,6 +450,8 @@
   "compactCommand": "总结目前为止的对话；其后的文字说明要保留的内容",
   "compactAutomatically": "自动压缩",
   "compactAutomaticallyHint": "上下文窗口快满时总结较早的消息。",
+  "promptSuggestions": "示例请求",
+  "promptSuggestionsHint": "在空白聊天中显示可以尝试的请求。",
   "compacting": "正在压缩对话…",
   "compactionFailed": "无法压缩对话。未做任何更改。",
   "compactAndRetry": "压缩并重试",

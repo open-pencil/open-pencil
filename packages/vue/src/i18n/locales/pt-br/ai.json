@@ -450,6 +450,8 @@
   "compactCommand": "Resume a conversa até agora; o texto depois dele diz o que manter",
   "compactAutomatically": "Compactar automaticamente",
   "compactAutomaticallyHint": "Resume as mensagens mais antigas quando a janela de contexto enche.",
+  "promptSuggestions": "Exemplos de pedidos",
+  "promptSuggestionsHint": "Mostra pedidos para experimentar em um chat vazio.",
   "compacting": "Compactando a conversa…",
   "compactionFailed": "Não foi possível compactar a conversa. Nada foi alterado.",
   "compactAndRetry": "Compactar e tentar novamente",

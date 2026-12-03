@@ -394,6 +394,28 @@ describe('useEditorKeyboard', () => {
     expect(editor.state.activeTool).toBe('SELECT')
   })
 
+  test('leaves keys pressed in a focused scroll area to it', () => {
+    const editor = mountKeyboard()
+    const rect = editor.createShape('RECTANGLE', 0, 0, 40, 40)
+    editor.select([rect])
+    const code = dom.document.createElement('pre')
+    code.setAttribute('data-scroll-region', '')
+    code.tabIndex = 0
+    dom.document.body.appendChild(code)
+    code.focus()
+    for (const [codeName, key] of [
+      ['ArrowRight', 'ArrowRight'],
+      ['Delete', 'Delete']
+    ]) {
+      code.dispatchEvent(
+        new dom.KeyboardEvent('keydown', { code: codeName, key, bubbles: true, cancelable: true })
+      )
+    }
+    expect(editor.graph.getNode(rect)?.x).toBe(0)
+    expect(editor.graph.getNode(rect)).toBeDefined()
+    code.remove()
+  })
+
   test('arrow keys move nothing in a preview', () => {
     const editor = mountKeyboard()
     const rect = editor.createShape('RECTANGLE', 0, 0, 40, 40)

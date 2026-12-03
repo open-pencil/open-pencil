@@ -827,3 +827,5 @@ zh-cn:panels/motion.positionX
 zh-cn:panels/motion.positionY
 zh-cn:panels/motion.scaleX
 zh-cn:panels/motion.scaleY
+ja:ai/suggestions.writeCodePrompt
+zh-cn:ai/suggestions.writeCodePrompt
