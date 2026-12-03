@@ -51,11 +51,11 @@ const CANVAS_HEIGHT = 400
 const DOC_ATTRIBUTE = 'doc'
 
 /** What `create_spec` answers once it has drawn a spec. */
-const CreatedSpec = v.object({ id: v.string() })
+const createdSpecSchema = v.object({ id: v.string() })
 /** `::spec{name}`: the spec's layer name or ID. */
-const SpecAttributes = v.object({ name: v.fallback(v.string(), '') })
+const specAttributesSchema = v.object({ name: v.fallback(v.string(), '') })
 /** `::canvas{node height}`: the layer to frame, and the canvas's height in pixels. */
-const CanvasAttributes = v.object({
+const canvasAttributesSchema = v.object({
   node: v.fallback(v.optional(v.string()), undefined),
   height: v.fallback(
     v.pipe(v.unknown(), v.transform(Number), v.number(), v.finite(), v.minValue(1)),
@@ -138,7 +138,7 @@ async function referencesBundle(
   const created = await editDocument(opened.graph, () =>
     createSpecTool.execute(opened.figma, { markdown, x: 0, y: -100_000 })
   )
-  const drawn = v.safeParse(CreatedSpec, created)
+  const drawn = v.safeParse(createdSpecSchema, created)
   if (!drawn.success)
     throw new Error(`The references could not be drawn: ${JSON.stringify(created)}`)
   const { id } = drawn.output
@@ -164,7 +164,7 @@ async function inlineSpecs(
 ): Promise<void> {
   const shown = new Map<ElementNode, Node>()
   for (const node of specs) {
-    const { name } = v.parse(SpecAttributes, node[1])
+    const { name } = v.parse(specAttributesSchema, node[1])
     const specId = findSpec(opened.graph, name)
     if (!specId) {
       shown.set(node, ['code', { class: SPEC_CLASSES.missing }, name])
@@ -211,7 +211,7 @@ export function openPencil(options: OpenPencilComarkOptions): ComarkPlugin[] {
   function canvasOf(node: ElementNode, doc: string): ElementNode {
     const { url } = documentNamed(doc)
     if (!url) throw new Error(`A ::canvas of "${doc}" needs the document's url in the options`)
-    const { node: frame, height } = v.parse(CanvasAttributes, node[1])
+    const { node: frame, height } = v.parse(canvasAttributesSchema, node[1])
     return [
       OPEN_PENCIL_CANVAS,
       {
