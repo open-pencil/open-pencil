@@ -175,7 +175,16 @@ export function createBetterAuthAdapter(
       ...(runtime.runInBackground ? { backgroundTasks: { handler: runtime.runInBackground } } : {})
     },
     rateLimit: authRateLimit(devices.endpoints),
-    emailAndPassword: passwordOptions(config, authenticationEmail),
+    emailAndPassword: passwordOptions(config, authenticationEmail, async (userId) =>
+      Boolean(
+        await database
+          .selectFrom('account')
+          .select('id')
+          .where('userId', '=', userId)
+          .where('providerId', '=', 'credential')
+          .executeTakeFirst()
+      )
+    ),
     ...joining,
     plugins: [
       ...(config.captchaProvider && config.captchaSecretKey
