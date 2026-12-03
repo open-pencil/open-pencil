@@ -56,7 +56,7 @@ export const setText = defineTool({
   },
   execute: (figma, { id, text, markdown }) => {
     const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return nodeNotFound(id)
     try {
       if (markdown) writeTextMarkdown(graphOf(figma), node.id, text, readFor(figma))
       else node.characters = text
