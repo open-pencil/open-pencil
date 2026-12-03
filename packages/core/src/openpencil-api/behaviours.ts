@@ -4,7 +4,10 @@ import {
   behaviourOwner,
   behaviourToSpec,
   emptyBehaviour,
+  groupLabel,
   LISTING_PARTS,
+  listingEntries,
+  listingFrame,
   listingPlace,
   listingTwins,
   missingBindings,
@@ -16,6 +19,7 @@ import {
   type BehaviourKind,
   type BehaviourNumberSettings,
   type BehaviourSpec,
+  type ListingEntry,
   type ListingPart
 } from '@open-pencil/scene-graph/behaviours'
 import { createComponentPropertyId } from '@open-pencil/scene-graph/components'
@@ -61,7 +65,9 @@ export function makeSlot(graph: SceneGraph, ref: NodeRef): string {
 export class BehaviourHandle {
   constructor(
     private readonly graph: SceneGraph,
-    private readonly ownerId: string
+    private readonly ownerId: string,
+    /** The variant whose layers the listing names, for a set: the one asked about, if any. */
+    private readonly variantId?: string
   ) {}
 
   private get owner(): SceneNode {
@@ -165,20 +171,91 @@ export class BehaviourHandle {
     return this.change((spec) => ({ ...spec, parts: { ...spec.parts, [partId]: name } }))
   }
 
+  /**
+   * What a menu's or select's listing holds, in order, with what each layer is in it; null for a
+   * kind without a listing or one whose listing part is not bound yet. A set's entries are the
+   * layers of the variant asked about, or else of its first variant that has the listing; they
+   * are marked alike in every variant.
+   */
+  get listing(): BehaviourListing | null {
+    const owner = this.owner
+    const behaviour = this.stored
+    const ids = owner.type === 'COMPONENT_SET' ? owner.childIds : [owner.id]
+    const candidates = this.variantId ? [this.variantId, ...ids] : ids
+    for (const id of candidates) {
+      const component = this.graph.getNode(id)
+      const found = component && listingFrame(this.graph, component, behaviour)
+      if (!found) continue
+      const entries = listingTree(this.graph, listingEntries(this.graph, found.frame.id))
+      return component.id === owner.id
+        ? { part: found.part, entries }
+        : { part: found.part, variant: component.id, entries }
+    }
+    return null
+  }
+
   /** Remove the behaviour; the component keeps its properties and slots. */
   remove(): void {
     this.write(null)
   }
 
   toJSON() {
-    return { id: this.id, ...this.spec, missing: this.missing, recommended: this.recommended }
+    const listing = this.listing
+    return {
+      id: this.id,
+      ...this.spec,
+      missing: this.missing,
+      recommended: this.recommended,
+      ...(listing ? { listing } : {})
+    }
   }
+}
+
+/** A layer of a listing as `BehaviourHandle.listing` reports it. */
+export interface BehaviourListingEntry {
+  id: string
+  name: string
+  role: ListingRole
+  /** A group's label: its first child marked as one. */
+  labelledBy?: string
+  /** A group's own entries. */
+  entries?: BehaviourListingEntry[]
+}
+
+/** A menu's or select's listing: the part it is bound to and its entries. */
+export interface BehaviourListing {
+  /** The behaviour part whose slot lists the entries: a menu's content or a select's viewport. */
+  part: string
+  /** For a component set, the variant whose layers the entries are. */
+  variant?: string
+  entries: BehaviourListingEntry[]
+}
+
+/** The flat entries `listingEntries` reads, with each group's entries inside it. */
+function listingTree(graph: SceneGraph, entries: ListingEntry[]): BehaviourListingEntry[] {
+  const within = (group?: SceneNode): BehaviourListingEntry[] =>
+    entries
+      .filter((entry) => entry.group?.id === group?.id)
+      .map(({ node, part }) => {
+        if (part !== 'group') return { id: node.id, name: node.name, role: part }
+        const label = groupLabel(graph, node.id)
+        return {
+          id: node.id,
+          name: node.name,
+          role: part,
+          ...(label ? { labelledBy: label.id } : {}),
+          entries: within(node)
+        }
+      })
+  return within()
 }
 
 /** The behaviour a node's component keeps, or null when it has none. */
 export function getBehaviour(graph: SceneGraph, ref: NodeRef): BehaviourHandle | null {
-  const owner = ownerOf(graph, ref)
-  return readBehaviour(owner) ? new BehaviourHandle(graph, owner.id) : null
+  const node = nodeOf(graph, ref)
+  const owner = ownerOf(graph, node)
+  if (!readBehaviour(owner)) return null
+  return new BehaviourHandle(graph, owner.id, owner.id === node.id ? undefined : node.id)
 }
 
 /**
@@ -190,11 +267,13 @@ export function setBehaviour(
   ref: NodeRef,
   spec: BehaviourKind | BehaviourSpec
 ): BehaviourHandle {
-  const owner = ownerOf(graph, ref)
+  const node = nodeOf(graph, ref)
+  const owner = ownerOf(graph, node)
   const behaviour =
     typeof spec === 'string' ? emptyBehaviour(spec) : behaviourFromSpec(graph, owner, spec)
   graph.updateNode(owner.id, { pluginData: withBehaviour(owner, behaviour) })
-  return new BehaviourHandle(graph, owner.id)
+  // A variant's handle reads its own listing, as getBehaviour's does.
+  return new BehaviourHandle(graph, owner.id, owner.id === node.id ? undefined : node.id)
 }
 
 /** What a layer can be in its menu's or select's listing: an item, or a group, label, or separator. */

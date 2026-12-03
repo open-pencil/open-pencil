@@ -1,0 +1,1 @@
+- Swapping an icon, or changing a shader, mesh gradient, or OkHCL color, on a main component's layer now reaches its existing instances, except where an instance overrides that layer's fills or strokes.

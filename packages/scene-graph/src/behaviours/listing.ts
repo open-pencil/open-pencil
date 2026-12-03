@@ -6,6 +6,7 @@ import type { SceneNode } from '../types'
 import { listingPart, type BehaviourKind, type ListingPart } from './kinds'
 import { findLayerByPath, layerPath } from './layers'
 import { behaviourOwner, partBinding, readBehaviour } from './model'
+import type { Behaviour } from './schema'
 
 /** What a child of a menu's or a select's listing is marked as, or undefined for an item. */
 export function readListingPart(node: Pick<SceneNode, 'pluginData'>): ListingPart | undefined {
@@ -54,6 +55,42 @@ export interface ListingPlace {
   part: ListingPart | 'item'
 }
 
+/** The slot frame a component's menu or select lists the children of, and its part. */
+export interface ListingFrame {
+  /** The behaviour part the frame is bound to: a menu's content, or a select's viewport. */
+  part: string
+  frame: SceneNode
+}
+
+/**
+ * The slot frame a component (a variant, for a set) lists as its menu's or select's entries
+ * under `behaviour`: the innermost bound listing part's. Undefined for a kind without a listing
+ * and for one whose listing part is not bound to a slot of the component.
+ */
+export function listingFrame(
+  graph: SceneGraph,
+  component: SceneNode,
+  behaviour: Behaviour
+): ListingFrame | undefined {
+  // A select's viewport is a slot inside its content slot, so the walk enters slots.
+  const slotFrames = (parentId: string): SceneNode[] =>
+    graph
+      .getChildren(parentId)
+      .flatMap((child) =>
+        child.type === 'INSTANCE'
+          ? []
+          : [...(slotPropertyId(child) ? [child] : []), ...slotFrames(child.id)]
+      )
+  const frames = slotFrames(component.id)
+  const frameOf = (partId: string) => {
+    const propertyId = partBinding(behaviour, partId)
+    return propertyId ? frames.find((frame) => slotPropertyId(frame) === propertyId) : undefined
+  }
+  const part = listingPart(behaviour.kind, (partId) => !!frameOf(partId))
+  const frame = part && frameOf(part.id)
+  return part && frame ? { part: part.id, frame } : undefined
+}
+
 /**
  * The listing a layer of a main component is an entry of: a child of the slot its menu or
  * select lists, or of a group there. Undefined for any other layer, and for a layer of an
@@ -70,22 +107,7 @@ export function listingPlace(graph: SceneGraph, node: SceneNode): ListingPlace |
   const owner = behaviourOwner(graph, component)
   const behaviour = owner && readBehaviour(owner)
   if (!owner || !behaviour) return undefined
-  // A select's viewport is a slot inside its content slot, so the walk enters slots.
-  const slotFrames = (parentId: string): SceneNode[] =>
-    graph
-      .getChildren(parentId)
-      .flatMap((child) =>
-        child.type === 'INSTANCE'
-          ? []
-          : [...(slotPropertyId(child) ? [child] : []), ...slotFrames(child.id)]
-      )
-  const frames = slotFrames(component.id)
-  const frameOf = (partId: string) => {
-    const propertyId = partBinding(behaviour, partId)
-    return propertyId ? frames.find((frame) => slotPropertyId(frame) === propertyId) : undefined
-  }
-  const part = listingPart(behaviour.kind, (partId) => !!frameOf(partId))
-  const list = part && frameOf(part.id)
+  const list = listingFrame(graph, component, behaviour)?.frame
   if (!list) return undefined
   // Groups hold entries too, so the listing is the first ancestor that is not a group.
   const container = graph.closest(
