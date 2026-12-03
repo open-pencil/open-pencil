@@ -1,4 +1,4 @@
-import { uniq } from 'es-toolkit'
+import { isEqual, uniq } from 'es-toolkit'
 
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
 import { CommittedGraphEventError, type SceneNode } from '@open-pencil/scene-graph'
@@ -236,6 +236,14 @@ export function createClipboardActions(ctx: EditorContext) {
     }
     for (const source of [...dependencies, ...nodes]) allocate(source)
     const remap = (id: string) => copiedIds.get(id) ?? id
+    const references = (source: ClipboardNodeTree) => ({
+      componentId: source.componentId && remap(source.componentId),
+      instanceOverrides: remapInstanceOverrideState(source.instanceOverrides, {
+        node: remap,
+        variable: (variableId) => variableId
+      })
+    })
+    const pastedLayers: Array<[ClipboardNodeTree, string]> = []
     const createNodeTree = (
       source: ClipboardNodeTree,
       parentId: string,
@@ -253,13 +261,10 @@ export function createClipboardActions(ctx: EditorContext) {
         next = { source: address?.owner ?? source.id, owner: id, prefix: address?.path ?? [] }
       }
       copiedIds.set(source.id, id)
+      pastedLayers.push([source, id])
       ctx.graph.createNodeWithId(id, source.type, parentId, {
         ...structuredClone(rest),
-        componentId: source.componentId && remap(source.componentId),
-        instanceOverrides: remapInstanceOverrideState(source.instanceOverrides, {
-          node: remap,
-          variable: (variableId) => variableId
-        }),
+        ...references(source),
         childIds: []
       })
       for (const child of children) createNodeTree(child, id, next)
@@ -284,6 +289,18 @@ export function createClipboardActions(ctx: EditorContext) {
       for (const dependency of dependencies)
         dependencyRootIds.push(createNodeTree(dependency, ctx.state.currentPageId))
       for (const node of nodes) created.push(createNodeTree(node, pasteTarget))
+      // A copy's id is known once its instance is pasted, so a layer pasted before it that names
+      // it, such as an instance of a component copied inside another instance, names it now.
+      for (const [source, id] of pastedLayers) {
+        const node = ctx.graph.getNode(id)
+        const resolved = references(source)
+        if (
+          node &&
+          (node.componentId !== resolved.componentId ||
+            !isEqual(node.instanceOverrides, resolved.instanceOverrides))
+        )
+          ctx.graph.updateNode(id, resolved)
+      }
       keepPastedBoundPaints(ctx.graph, copiedIds, applied)
       if (created.length === 0) return created
       placementActions.keepCanvasTransforms(created, placement.transforms)
