@@ -146,6 +146,14 @@ describe('faceStyleKey', () => {
     expect(face(700, 'bold')).toBe('Bold')
   })
 
+  test("loads an italic face named by its weight alone in its slant, as an italic font's instance", () => {
+    expect(face(700, 'Bold', true)).toBe('Bold Italic')
+    expect(face(400, 'Regular', true)).toBe('Regular Italic')
+    expect(face(700, 'Condensed Bold', true)).toBe('Condensed Bold')
+    // An upright face named with a slant keeps its name, as before.
+    expect(face(700, 'Bold Italic')).toBe('Bold Italic')
+  })
+
   test('loads a face its weight cannot pick by its own name', () => {
     expect(face(350, 'Book')).toBe('Book')
     expect(face(400, 'Roman')).toBe('Roman')

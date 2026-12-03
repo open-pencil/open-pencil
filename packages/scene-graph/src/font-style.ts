@@ -8,6 +8,9 @@ export interface ParsedFontStyle {
   italic: boolean
 }
 
+/** A face by its family and style names, with the weight and slant it draws at. */
+export interface FontFaceStyle extends FontFamilyStyle, ParsedFontStyle {}
+
 /**
  * The standard weights by the names Google Fonts gives them, which most fonts and Figma's font
  * list use; a font's own names can differ ("Semi Bold", "Book", "Heavy").
@@ -148,13 +151,18 @@ export interface NamedFace {
 /**
  * The style a face loads and draws as. A name that only spells its weight and slant ("Semi Bold",
  * "Italic") loads as the weight's key, so whichever font of the family draws that weight draws
- * it; any other name ("Book", "Condensed Bold", "Retina") is a face the weight cannot pick, and
- * it loads and draws by that name.
+ * it, and so does an italic face's name that spells its weight alone, as an italic font names
+ * its instance "Bold"; any other name ("Book", "Condensed Bold", "Retina") is a face the weight
+ * cannot pick, and it loads and draws by that name.
  */
 export function faceStyleKey({ fontWeight, italic, fontStyle }: NamedFace): string {
   const key = faceLoadKey(fontWeight, italic)
   if (!fontStyle) return key
   const spelling = styleSpelling(fontStyle)
-  const weightNames = [key, standardStyleName(fontWeight, italic)].map(styleSpelling)
-  return weightNames.includes(spelling) ? key : fontStyle
+  const slants = italic ? [true, false] : [false]
+  const weightNames = slants.flatMap((slant) => [
+    faceLoadKey(fontWeight, slant),
+    standardStyleName(fontWeight, slant)
+  ])
+  return weightNames.map(styleSpelling).includes(spelling) ? key : fontStyle
 }

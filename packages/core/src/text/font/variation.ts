@@ -96,6 +96,10 @@ const FAMILY_NAME = 1
 const SUBFAMILY_NAME = 2
 const TYPOGRAPHIC_FAMILY_NAME = 16
 const TYPOGRAPHIC_SUBFAMILY_NAME = 17
+const POSTSCRIPT_NAME = 6
+const VARIATIONS_POSTSCRIPT_PREFIX = 25
+/** An instance record's `postScriptNameID` that names no string. */
+const NO_NAME_ID = 0xffff
 
 /**
  * The family and style a font file names itself with: its typographic names, which keep every
@@ -124,6 +128,18 @@ export function fontLegacyFaceName(data: ArrayBuffer): FontFamilyStyle | null {
   return { family, style: fontName(view, name, SUBFAMILY_NAME) ?? 'Regular' }
 }
 
+/** The PostScript name a font gives its face (`Inter-SemiBold`), or `null` when it gives none. */
+export function fontPostScriptName(data: ArrayBuffer): string | null {
+  const view = new DataView(data)
+  const name = sfntTable(view, 'name')
+  return name && fontName(view, name, POSTSCRIPT_NAME)
+}
+
+/** The letters and digits of a name, which is all a PostScript name keeps of it. */
+function postScriptPart(name: string): string {
+  return name.replace(/[^A-Za-z0-9]/g, '')
+}
+
 /** A variation axis of a font: its tag, its range and default, and the name the font gives it. */
 export interface FontAxis {
   tag: string
@@ -138,6 +154,8 @@ interface VariationTable {
   axes: FontAxis[]
   /** Where each named instance's record starts. */
   instances: number[]
+  /** Where an instance record keeps its `postScriptNameID`, past its coordinates, if it has one. */
+  postScriptNameAt: number | null
   name: TableRecord | null
 }
 
@@ -177,7 +195,8 @@ function variationTable(data: ArrayBuffer): VariationTable | null {
     { length: instanceCount },
     (_, index) => instancesOffset + index * instanceSize
   )
-  return { view, axes, instances, name }
+  const postScriptNameAt = instanceSize >= 6 + axisCount * 4 ? 4 + axisCount * 4 : null
+  return { view, axes, instances, name, postScriptNameAt }
 }
 
 /** The variation axes of a font, in its order, or `null` for a static font. */
@@ -188,6 +207,11 @@ export function fontAxes(data: ArrayBuffer): FontAxis[] | null {
 /** A named instance of a variable font, such as Inter's `SemiBold`, with every axis' value. */
 export interface NamedInstance {
   name: string
+  /**
+   * The PostScript name the instance is known by (`InterVariable-SemiBold`): the one its record
+   * names, else the one Adobe Technote 5902 derives from the font's prefix and the instance's name.
+   */
+  postscriptName: string
   variations: FontVariation[]
 }
 
@@ -202,7 +226,9 @@ export function hasNamedInstance(data: ArrayBuffer, style: string): boolean {
 export function namedInstances(data: ArrayBuffer): NamedInstance[] {
   const table = variationTable(data)
   if (!table?.name) return []
-  const { view, axes, instances, name } = table
+  const { view, axes, instances, name, postScriptNameAt } = table
+  const family = fontFaceName(data)?.family ?? ''
+  const prefix = fontName(view, name, VARIATIONS_POSTSCRIPT_PREFIX) ?? postScriptPart(family)
   return instances.flatMap((offset) => {
     const instanceName = fontName(view, name, view.getUint16(offset))
     if (instanceName === null) return []
@@ -210,7 +236,12 @@ export function namedInstances(data: ArrayBuffer): NamedInstance[] {
       axis: axis.tag,
       value: fixed(view, offset + 4 + axisIndex * 4)
     }))
-    return [{ name: instanceName, variations }]
+    const nameId =
+      postScriptNameAt === null ? NO_NAME_ID : view.getUint16(offset + postScriptNameAt)
+    const postscriptName =
+      (nameId === NO_NAME_ID ? null : fontName(view, name, nameId)) ??
+      `${prefix}-${postScriptPart(instanceName)}`
+    return [{ name: instanceName, postscriptName, variations }]
   })
 }
 
