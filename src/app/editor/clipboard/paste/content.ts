@@ -77,3 +77,27 @@ export async function pasteLayerText(
     (await pasteMermaidText(editor, text, cursorPos))
   )
 }
+
+/** The attribute Figma Specs marks its copied blocks with, beside their Markdown as plain text. */
+const FIGMA_SPEC_ROOT = 'data-figspec-root-guid'
+
+/** Whether clipboard HTML is blocks copied from a Figma Spec. */
+export function isFigmaSpecClipboard(html: string): boolean {
+  if (!html.includes(FIGMA_SPEC_ROOT)) return false
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  return doc.querySelector(`[${FIGMA_SPEC_ROOT}]`) !== null
+}
+
+/**
+ * Paste blocks copied from a Figma Spec as a spec of their Markdown, which Figma writes as the
+ * plain text beside them; false for any other clipboard.
+ */
+export async function pasteFigmaSpec(
+  editor: Editor,
+  { html, text }: { html: string; text: string },
+  cursorPos?: Vector
+): Promise<boolean> {
+  if (!text.trim() || !isFigmaSpecClipboard(html)) return false
+  await editor.placeSpecMarkdown(editor.state.currentPageId, pastePoint(editor, cursorPos), text)
+  return true
+}
