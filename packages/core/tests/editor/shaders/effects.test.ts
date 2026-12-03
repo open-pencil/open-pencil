@@ -9,7 +9,7 @@ import { shaderOfEffect, type ShaderPreset } from '@open-pencil/scene-graph/shad
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
-import { renderShaderEffectInput } from '#core/editor/shaders/input'
+import { clipShaderEffectFrame, renderShaderEffectInput } from '#core/editor/shaders/input'
 import { renderNodesToPixels } from '#core/io/formats/raster/render'
 
 const ck = await getCanvasKit()
@@ -291,5 +291,135 @@ describe('drawing a shader effect', () => {
       renderNodesToPixels(ck, renderer(), graph, page, [card.id], { scale: 1 })
     )
     expect(Array.from(pixels.data.subarray(0, 4))).toEqual([255, 0, 0, 255])
+  })
+})
+
+describe('a Shader effect frame within its layer’s shape', () => {
+  const BLUE: [number, number, number] = [0, 0, 255]
+
+  test('an ellipse’s frame is see-through outside it, inside it where it has no fill', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const ellipse = graph.createNode('ELLIPSE', page, { width: 40, height: 40, fills: [] })
+
+    const frame = clipShaderEffectFrame(
+      renderer(),
+      graph,
+      ellipse.id,
+      solidPNG({ width: 80, height: 80 }, BLUE)
+    )
+
+    expect(pixelAt(frame, 4, 4)[3]).toBe(0)
+    expect(pixelAt(frame, 40, 40)).toEqual([0, 0, 255, 255])
+  })
+
+  test('a group’s frame shows only where its children are', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const group = graph.createNode('GROUP', page, { width: 40, height: 20 })
+    graph.createNode('RECTANGLE', group.id, { width: 10, height: 20, fills: [RED] })
+    graph.createNode('RECTANGLE', group.id, { x: 30, width: 10, height: 20, fills: [RED] })
+
+    const frame = clipShaderEffectFrame(
+      renderer(),
+      graph,
+      group.id,
+      solidPNG({ width: 80, height: 40 }, BLUE)
+    )
+
+    expect(pixelAt(frame, 10, 20)).toEqual([0, 0, 255, 255])
+    expect(pixelAt(frame, 40, 20)[3]).toBe(0)
+    expect(pixelAt(frame, 70, 20)).toEqual([0, 0, 255, 255])
+  })
+
+  test('a frame’s shows within its rounded corners, its children’s shapes left out', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const card = graph.createNode('FRAME', page, {
+      width: 40,
+      height: 40,
+      fills: [],
+      cornerRadius: 16,
+      topLeftRadius: 16,
+      topRightRadius: 16,
+      bottomRightRadius: 16,
+      bottomLeftRadius: 16
+    })
+    graph.createNode('ELLIPSE', card.id, { x: 10, y: 10, width: 20, height: 20, fills: [RED] })
+
+    const frame = clipShaderEffectFrame(
+      renderer(),
+      graph,
+      card.id,
+      solidPNG({ width: 80, height: 80 }, BLUE)
+    )
+
+    expect(pixelAt(frame, 2, 2)[3]).toBe(0)
+    expect(pixelAt(frame, 40, 4)).toEqual([0, 0, 255, 255])
+  })
+
+  test('a stroked path’s frame shows along every stroke, its widest included', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const stroke = (weight: number) => ({ ...RED, weight, align: 'CENTER' as const })
+    const path = graph.createNode('VECTOR', page, {
+      width: 40,
+      height: 20,
+      fills: [],
+      strokes: [stroke(2), stroke(10)],
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 10 },
+          { x: 40, y: 10 }
+        ],
+        segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+        regions: []
+      }
+    })
+
+    const frame = clipShaderEffectFrame(
+      renderer(),
+      graph,
+      path.id,
+      solidPNG({ width: 80, height: 40 }, BLUE)
+    )
+
+    // 4 px below the path: within the 10 px stroke, past the 2 px one.
+    expect(pixelAt(frame, 40, 28)).toEqual([0, 0, 255, 255])
+    expect(pixelAt(frame, 40, 38)[3]).toBe(0)
+  })
+
+  test('a layer filling its box keeps the frame as drawn', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const card = graph.createNode('RECTANGLE', page, { width: 40, height: 20, fills: [RED] })
+    const drawn = solidPNG({ width: 80, height: 40 }, BLUE)
+
+    expect(clipShaderEffectFrame(renderer(), graph, card.id, drawn)).toBe(drawn)
+  })
+
+  test('the editor stores an ellipse’s frame within the ellipse', async () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const ellipse = graph.createNode('ELLIPSE', page, {
+      width: 40,
+      height: 40,
+      fills: [RED],
+      effects: [{ ...SHADOW, type: 'LAYER_BLUR', radius: 4 }]
+    })
+    const editor = createEditor({ graph })
+    const attached = renderer()
+    editor.setCanvasKit(ck, attached)
+    editors.push({ editor, renderer: attached })
+    editor.setShaderRasterizer({ render: (_preset, size) => Promise.resolve(solidPNG(size, BLUE)) })
+
+    editor.setShaderEffect([ellipse.id], 0, WAVE)
+    await editor.settleShaderFrames()
+
+    const node = expectDefined(editor.graph.getNode(ellipse.id), 'ellipse')
+    const image = expectDefined(shaderOfEffect(node, node.effects[0])?.image, 'image')
+    const frame = expectDefined(editor.graph.images.get(image), 'frame')
+    expect(pixelAt(frame, 4, 4)[3]).toBe(0)
+    expect(pixelAt(frame, 40, 40)).toEqual([0, 0, 255, 255])
   })
 })
