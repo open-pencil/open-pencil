@@ -74,7 +74,8 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
   }
 
   function deletedInRoom(id: string): boolean {
-    return yvariables.get(id)?.get('deleted') === true
+    const record: unknown = yvariables.get(id)?.toJSON()
+    return isVariable(record) && record.deleted === true
   }
 
   function deletedHereUnsent(id: string): boolean {
