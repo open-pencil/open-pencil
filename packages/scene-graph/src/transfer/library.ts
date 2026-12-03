@@ -12,6 +12,11 @@ function sameAsset(a: LibraryIdentity, b: LibraryIdentity): boolean {
   return !!a.key && a.key === b.key && a.version === b.version
 }
 
+/** One string per library asset, to index copies by; none for an asset without a key. */
+function assetId({ key, version }: LibraryIdentity): string | undefined {
+  return key ? `${key}\u0000${version ?? ''}` : undefined
+}
+
 /** A copy without the library key and version it came with: the document's own. */
 export function withoutLibraryKey<T extends LibraryIdentity>(item: T): T {
   const copy = { ...item }
@@ -27,6 +32,34 @@ function styleLibraryIdentity(style: SceneNode): LibraryIdentity {
     key: typeof key === 'string' ? key : undefined,
     version: typeof version === 'string' ? version : undefined
   }
+}
+
+function matchLibraryStyles(
+  target: SceneGraph,
+  sourceStyles: Iterable<SceneNode>,
+  targetStyles?: ReadonlyMap<string, SceneNode>
+): Map<string, string> {
+  const incoming = [...sourceStyles].flatMap((style) => {
+    const key = assetId(styleLibraryIdentity(style))
+    return key && style.source.id ? [{ key, id: style.source.id }] : []
+  })
+  const styles = new Map<string, string>()
+  if (incoming.length === 0) return styles
+
+  const unmatched = new Set(incoming.map((style) => style.key))
+  const copies = new Map<string, string>()
+  for (const style of (targetStyles ?? sharedStyleLayers(target)).values()) {
+    const key = assetId(styleLibraryIdentity(style))
+    if (!key || !unmatched.delete(key)) continue
+    // Older documents can hold duplicates. Use the first matching copy, as before.
+    if (style.source.id) copies.set(key, style.source.id)
+    if (unmatched.size === 0) break
+  }
+  for (const { key, id } of incoming) {
+    const copyId = copies.get(key)
+    if (copyId) styles.set(id, copyId)
+  }
+  return styles
 }
 
 /** The library mode a mode stands for: the one it came from, or else itself. */
@@ -108,8 +141,8 @@ export function matchLibraryResources(
   // copy is the library's, and the others become the document's own.
   const claimed = new Set<string>()
   const firstCopy = (item: LibraryIdentity & { id: string }): boolean => {
-    if (!item.key) return true
-    const identity = `${item.key}\u0000${item.version ?? ''}`
+    const identity = assetId(item)
+    if (!identity) return true
     if (claimed.has(identity)) {
       reuse.local.add(item.id)
       return false
@@ -139,15 +172,6 @@ export function matchLibraryResources(
       reuse.variables.set(variable.id, copy.id)
     else reuse.local.add(variable.id)
   }
-  const incoming = [...source.styles]
-  if (incoming.length === 0) return reuse
-  const styles = [...(targetStyles ?? sharedStyleLayers(target)).values()].filter(
-    (style) => styleLibraryIdentity(style).key
-  )
-  for (const style of incoming) {
-    const identity = styleLibraryIdentity(style)
-    const copy = styles.find((candidate) => sameAsset(styleLibraryIdentity(candidate), identity))
-    if (style.source.id && copy?.source.id) reuse.styles.set(style.source.id, copy.source.id)
-  }
+  reuse.styles = matchLibraryStyles(target, source.styles, targetStyles)
   return reuse
 }
