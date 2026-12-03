@@ -3,7 +3,8 @@ import { camelCase } from 'es-toolkit/string'
 
 import type { Easing, SceneNode } from '@open-pencil/scene-graph'
 import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
-import { easingBezier, easingSpring } from '@open-pencil/scene-graph/variables'
+import { segmentSpring } from '@open-pencil/scene-graph/motion'
+import { easingBezier } from '@open-pencil/scene-graph/variables'
 
 import { layerAnimationPlan, type AnimationStop, type AnimationTarget, type StyleOf } from './plan'
 
@@ -28,7 +29,7 @@ export const MOTION_ANIMATION: AnimationTarget = {
     if (field === 'scaleX' || field === 'scaleY') return [field]
     return []
   },
-  transform(node, { x, y, rotation, scaleX, scaleY }) {
+  transform(node, { transform: { x, y, rotation, scaleX, scaleY } }) {
     return {
       x: round(x),
       y: round(y),
@@ -37,15 +38,25 @@ export const MOTION_ANIMATION: AnimationTarget = {
       scaleY: round(scaleY)
     }
   },
-  eases: (easing) => !easingSpring(easing)
+  // A spring between keyframes is an easing function, which the plan need not sample.
+  eases: () => true
 }
 
 /** A share of the timeline a hold waits before it jumps, so the jump reads as one. */
 const HOLD = 1e-4
 
-/** How Motion eases the stretch after `stop`: by its keyframe's curve, or straight. */
-function easeOf(stop: AnimationStop): MotionEase {
-  const easing = stop.easing?.easing
+/**
+ * How Motion eases the stretch after `stop` to `next`: by its keyframe's curve as the timeline
+ * plays it, a spring as an easing function, or straight.
+ */
+function easeOf(
+  stop: AnimationStop,
+  next: AnimationStop,
+  easingOf: (keyframe: Keyframe) => Easing
+): MotionEase {
+  const easing = stop.easing && easingOf(stop.easing)
+  const spring = easing && segmentSpring(easing, next.time - stop.time)
+  if (spring) return { spring }
   const bezier = easing && easingBezier(easing)
   if (!bezier || easing.easing === 'LINEAR') return 'linear'
   return [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map((value) => round(value)) as MotionEase
@@ -64,6 +75,7 @@ export function layerMotion(options: {
   plays?: (target: MotionTarget) => boolean
 }): LayerMotion | null {
   const { node, timeline, styleOf } = options
+  const easingOf = options.easingOf ?? ((keyframe: Keyframe) => keyframe.easing)
   const { duration } = timeline
   const groups = layerAnimationPlan({
     node,
@@ -84,13 +96,14 @@ export function layerMotion(options: {
         if (index === group.stops.length - 1) continue
         const next = group.stops[index + 1]
         // A hold keeps its value until the next keyframe, then jumps to it.
-        if (stop.easing?.easing.easing === 'HOLD') {
+        // By the easing the timeline plays, which an Easing variable gives while it lives.
+        if (stop.easing && easingOf(stop.easing).easing === 'HOLD') {
           value.ease.push('linear', 'linear')
           value.keyframes.push(motionValue(stop.values[property] ?? 0))
           // Within the stretch however short it is, so the times stay in order.
           const wait = Math.min(HOLD, (next.time - stop.time) / duration / 2)
           value.times.push(round(next.time / duration - wait, 6))
-        } else value.ease.push(easeOf(stop))
+        } else value.ease.push(easeOf(stop, next, easingOf))
       }
       values[property.includes('-') ? camelCase(property) : property] = value
     }

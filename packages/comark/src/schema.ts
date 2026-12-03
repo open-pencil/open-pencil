@@ -17,7 +17,7 @@ const tableSchema = v.object({
  * A spec as it renders outside the editor: its Markdown, and what its components show, which
  * only the document it was exported from knows. Tokens are keyed by the name a `:token` gives,
  * tables by the collection a `::tokens` names, and instances by `instanceKey` of their props,
- * each an image URL, such as a `data:` URL of the PNG the editor drew.
+ * each an image URL, such as a `data:` URL of the PNG the editor drew at twice the instance's size.
  */
 export const specBundleSchema = v.object({
   format: v.literal(SPEC_BUNDLE_FORMAT),

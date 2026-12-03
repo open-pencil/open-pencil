@@ -160,6 +160,7 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'present',
   'presentFrames',
   'presentationScene',
+  'presentationTime',
   'presentNext',
   'presentPrevious',
   'presentSlide',

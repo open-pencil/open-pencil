@@ -5,6 +5,73 @@ import { es } from '@open-pencil/emit'
 
 import { claimName } from '../storybook/names'
 
+const binary = (operator: string, left: es.SyntaxNode, right: es.SyntaxNode): es.SyntaxNode => ({
+  type: 'BinaryExpression',
+  operator,
+  left,
+  right
+})
+const math = (name: string, argument: es.SyntaxNode): es.SyntaxNode => ({
+  type: 'CallExpression',
+  callee: es.member(es.identifier('Math'), name),
+  arguments: [argument],
+  optional: false
+})
+const PROGRESS = es.identifier('t')
+/** `value * t`, a constant over the stretch's progress. */
+const timesProgress = (value: number) => binary('*', es.number(value), PROGRESS)
+
+/**
+ * A spring stretch's easing as Motion calls it, `(t) => …` over the stretch's progress: the damped
+ * oscillator `segmentSpring` gives, ending on 1 as the timeline's does.
+ */
+export function springEasing(spring: { natural: number; ratio: number }): es.SyntaxNode {
+  const { natural, ratio } = spring
+  const one = es.number(1)
+  let position: es.SyntaxNode
+  if (!(natural > 0)) position = one
+  else if (ratio < 1) {
+    const damped = natural * Math.sqrt(1 - ratio * ratio)
+    const decay = ratio * natural
+    const swing = binary(
+      '+',
+      math('cos', timesProgress(damped)),
+      binary('*', es.number(decay / damped), math('sin', timesProgress(damped)))
+    )
+    position = binary('-', one, binary('*', math('exp', timesProgress(-decay)), swing))
+  } else if (ratio === 1) {
+    position = binary(
+      '-',
+      one,
+      binary('*', binary('+', one, timesProgress(natural)), math('exp', timesProgress(-natural)))
+    )
+  } else {
+    const spread = natural * Math.sqrt(ratio * ratio - 1)
+    const slow = -ratio * natural + spread
+    const fast = -ratio * natural - spread
+    position = binary(
+      '+',
+      binary(
+        '+',
+        one,
+        binary('*', es.number(-fast / (fast - slow)), math('exp', timesProgress(slow)))
+      ),
+      binary('*', es.number(slow / (fast - slow)), math('exp', timesProgress(fast)))
+    )
+  }
+  return {
+    type: 'ArrowFunctionExpression',
+    params: [PROGRESS],
+    expression: true,
+    body: {
+      type: 'ConditionalExpression',
+      test: binary('>=', PROGRESS, one),
+      consequent: one,
+      alternate: position
+    }
+  }
+}
+
 /** The props a Motion element plays a layer's motion with, as expressions. */
 export interface MotionProps {
   /** Each value's keyframes, played as the element mounts, when the timeline starts by itself. */
@@ -30,7 +97,16 @@ export function motionProps(motion: LayerMotion): MotionProps {
       es.object([
         ['duration', es.number(motion.duration)],
         ['times', es.json(value.times)],
-        ['ease', es.json(value.ease)],
+        [
+          'ease',
+          es.array(
+            value.ease.map((ease) =>
+              typeof ease === 'object' && 'spring' in ease
+                ? springEasing(ease.spring)
+                : es.json(ease)
+            )
+          )
+        ],
         ...(motion.loop ? [['repeat', es.identifier('Infinity')] as const] : [])
       ])
     ])

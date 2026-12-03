@@ -142,6 +142,30 @@ describe('motion in components', () => {
     expect(code).toContain('style={{ ...props.style, ...spinnerMotion.style }}')
   })
 
+  test('a spring between keyframes is an easing function, not samples', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Pop',
+      width: 100,
+      height: 100
+    })
+    graph.createNode('RECTANGLE', frame.id, {
+      name: 'Dot',
+      width: 10,
+      height: 10,
+      keyframeTracks: {
+        'motion/translationY': {
+          operation: 'OFFSET',
+          keyframes: [at(0, 40), at(1, 0, easingPreset('GENTLE_SPRING'))]
+        }
+      }
+    })
+    const [react] = await layerComponents(graph, [frame.id], 'react')
+    const code = fileText(react?.files ?? [], 'Pop.tsx')
+    expect(code).toContain('y: [40, 0, 0]')
+    expect(code).toMatch(/ease: \[\s*\(t\) => t >= 1\s*\?\s*1\s*:\s*1 - Math\.exp/)
+  })
+
   test('a frame without motion imports no Motion', async () => {
     const graph = new SceneGraph()
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, {

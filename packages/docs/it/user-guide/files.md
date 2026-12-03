@@ -6,11 +6,19 @@ description: Apri documenti e pagine web, inserisci file e salva il tuo lavoro.
 
 # Aprire e salvare
 
-OpenPencil apre e salva i file `.fig`, lo stesso formato usato da Figma. Apre anche pagine web e i file `.pen` di pen.dev.
+OpenPencil apre e salva i file `.fig`, lo stesso formato usato da Figma. Apre anche pagine web, i file `.pen` di pen.dev e i file Sketch.
 
 ## Aprire un documento
 
 Premi <Keys mac="⌘ O" other="Ctrl O" /> e scegli un file, oppure trascinalo sulla finestra. Si apre in una nuova scheda.
+
+## Aprire un file Sketch
+
+Apri un file `.sketch` come qualsiasi altro. Le sue pagine e i suoi livelli arrivano insieme ai simboli e alle loro istanze, override compresi, ai simboli delle librerie, agli stili condivisi di livello e di testo e alle variabili di colore. Smart Layout e gli stack diventano auto-layout ovunque l’auto-layout disponga i livelli come fa Sketch.
+
+Il testo usa i font incorporati nel file, oppure il font installato, locale o incluso con lo stesso nome. Un font che non si trova da nessuna parte [manca](./text-editing#quando-manca-un-font), come in qualsiasi file. Un file in un formato troppo vecchio per aprirsi chiede prima di essere salvato di nuovo in uno Sketch attuale.
+
+Nell’app desktop su macOS, i livelli copiati in Sketch si incollano come livelli, con i simboli, gli stili e le variabili di colore che usano.
 
 ## Aprire una pagina web
 
@@ -40,7 +48,7 @@ Scegli **File → Inserisci…**, oppure trascina il file sulla tela. Puoi inser
 - **Salva** con <Keys mac="⌘ S" other="Ctrl S" /> aggiorna il file che hai aperto. I browser che non possono scrivere sui tuoi file, come Firefox e Safari, lo scaricano invece.
 - **Salva con nome…** con <Keys mac="⇧ ⌘ S" other="Ctrl Shift S" /> ti permette di scegliere un nuovo nome o una nuova posizione.
 
-I file in altri formati, come `.pen`, vengono salvati come nuovo file `.fig`, e l’originale resta com’era. I file salvati si aprono in Figma.
+I file in altri formati, come `.pen` e `.sketch`, vengono salvati come nuovo file `.fig`, e l’originale resta com’era. I file salvati si aprono in Figma.
 
 ## Ridurre le dimensioni di un file
 

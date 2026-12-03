@@ -88,7 +88,7 @@ Verbindungen, Auslöser, Aktionen, Animationen, Overlays, Scrollverhalten, Ablä
 
 ## Import und Export
 
-`.fig`-Import/-Export, Speichern, Figma-Zwischenablage sowie Export als Bild, SVG, PDF, PPTX und draw.io funktionieren. Der Versionsverlauf ist teilweise umgesetzt und nur für Dokumente in OpenPencil Cloud (Vorschau) verfügbar, nicht für lokale Dateien. Sketch-Import fehlt.
+`.fig`-Import/-Export, Speichern, Figma-Zwischenablage sowie Export als Bild, SVG, PDF, PPTX und draw.io funktionieren. Der Versionsverlauf ist teilweise umgesetzt und nur für Dokumente in OpenPencil Cloud (Vorschau) verfügbar, nicht für lokale Dateien. Sketch-Import funktioniert für `.sketch`-Dateien ab Dateiformat 121, mit Symbolen und Überschreibungen, Bibliothekssymbolen, geteilten Stilen, Farbvariablen sowie Smart Layout und Stacks als Auto-Layout, wo es die Ebenen wie Sketch anordnet; in der macOS-App lassen sich Ebenen aus Sketch einfügen.
 
 ## Plugin API, Zusammenarbeit und Entwicklermodus
 

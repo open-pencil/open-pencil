@@ -2,6 +2,7 @@ import type { DesignElement, DesignNode, VectorElementRenderer } from '@open-pen
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { colorToHex } from '@open-pencil/scene-graph/color'
 import { isIconModified, readIcon, readIconTint } from '@open-pencil/scene-graph/icons'
+import { trimsPath } from '@open-pencil/scene-graph/motion'
 
 import { iconColor } from '#core/icons/render'
 import type { SVGBooleanOutlines } from '#core/io/formats/svg/boolean/outline'
@@ -56,7 +57,8 @@ function vectorSVG(
     idPrefix,
     colorSpace: graph.documentColorSpace,
     tint: icon ? readIconTint : undefined,
-    booleanOutlines
+    booleanOutlines,
+    centredStrokes: trimsPath(node)
   })
   const element = drawn && designNode(drawn)
   if (element?.type !== 'element') return null

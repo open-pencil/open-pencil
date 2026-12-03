@@ -6,11 +6,19 @@ description: Dokumente und Webseiten öffnen, Dateien platzieren und deine Arbei
 
 # Öffnen und speichern
 
-OpenPencil öffnet und speichert `.fig`-Dateien, dasselbe Format, das Figma verwendet. Außerdem öffnet es Webseiten und `.pen`-Dateien von pen.dev.
+OpenPencil öffnet und speichert `.fig`-Dateien, dasselbe Format, das Figma verwendet. Außerdem öffnet es Webseiten, `.pen`-Dateien von pen.dev und Sketch-Dateien.
 
 ## Ein Dokument öffnen
 
 Drücke <Keys mac="⌘ O" other="Ctrl O" /> und wähle eine Datei oder zieh eine auf das Fenster. Sie öffnet sich in einem neuen Tab.
+
+## Eine Sketch-Datei öffnen
+
+Öffne eine `.sketch`-Datei wie jede andere. Ihre Seiten und Ebenen kommen mit ihren Symbolen und deren Instanzen samt Überschreibungen, Symbolen aus Bibliotheken, geteilten Ebenen- und Textstilen und Farbvariablen herüber. Smart Layout und Stacks werden überall dort zu Auto-Layout, wo Auto-Layout die Ebenen so platziert wie Sketch.
+
+Text verwendet die Schriften, die die Datei einbettet, oder sonst die installierte, lokale oder mitgelieferte Schrift mit demselben Namen. Eine Schrift, die sich nirgends findet, [fehlt](./text-editing#wenn-eine-schrift-fehlt) wie in jeder anderen Datei. Eine Datei in einem Format, das zu alt zum Öffnen ist, musst du zuerst in einem aktuellen Sketch erneut speichern.
+
+In der Desktop-App unter macOS werden in Sketch kopierte Ebenen als Ebenen eingefügt, mit den Symbolen, Stilen und Farbvariablen, die sie verwenden.
 
 ## Eine Webseite öffnen
 
@@ -40,7 +48,7 @@ Wähle **Datei → Platzieren…** oder zieh die Datei auf die Arbeitsfläche. D
 - **Speichern** mit <Keys mac="⌘ S" other="Ctrl S" /> aktualisiert die Datei, die du geöffnet hast. Browser, die nicht in deine Dateien schreiben können, etwa Firefox und Safari, laden sie stattdessen herunter.
 - **Speichern unter…** mit <Keys mac="⇧ ⌘ S" other="Ctrl Shift S" /> lässt dich einen neuen Namen oder Ort wählen.
 
-Dateien in anderen Formaten, etwa `.pen`, werden als neue `.fig`-Datei gespeichert, und das Original bleibt, wie es war. Gespeicherte Dateien lassen sich in Figma öffnen.
+Dateien in anderen Formaten, etwa `.pen` und `.sketch`, werden als neue `.fig`-Datei gespeichert, und das Original bleibt, wie es war. Gespeicherte Dateien lassen sich in Figma öffnen.
 
 ## Eine Datei verkleinern
 

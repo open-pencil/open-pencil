@@ -3,6 +3,7 @@ import {
   cloudAgentPairingDecisionSchema,
   CLOUD_AUTHORIZATION_SERVER_METADATA_PATH,
   CLOUD_OAUTH_SCOPES,
+  CLOUD_OPENAI_APPS_CHALLENGE_PATH,
   CLOUD_PROTECTED_RESOURCE_METADATA_PATH,
   CLOUD_MCP_PATH,
   cloudAPIResource,
@@ -30,6 +31,8 @@ export type OAuthRouteDependencies = {
   serverMetadata(): Promise<unknown>
   requireActiveSession: MiddlewareHandler<CloudAPIEnvironment>
   authenticatedMutationLimiter: MiddlewareHandler<CloudAPIEnvironment>
+  /** The token OpenAI checks the server's domain with, answered as plain text when set. */
+  openAIAppsChallenge?: string
 }
 
 const requestQuerySchema = v.object({
@@ -127,6 +130,11 @@ export function createOAuthRoutes(dependencies: OAuthRouteDependencies) {
     )
     .get(CLOUD_AUTHORIZATION_SERVER_METADATA_PATH, async (context) =>
       context.json(await dependencies.serverMetadata())
+    )
+    .get(CLOUD_OPENAI_APPS_CHALLENGE_PATH, (context) =>
+      dependencies.openAIAppsChallenge
+        ? context.text(dependencies.openAIAppsChallenge)
+        : context.notFound()
     )
     .route('/', createPairingRoutes(dependencies.pairing, dependencies.publicRateLimiter, failure))
     .use('/api/oauth/*', dependencies.requireActiveSession)

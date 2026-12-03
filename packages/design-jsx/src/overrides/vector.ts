@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 
 import type { SceneGraph, SceneNode, VectorNetwork } from '@open-pencil/scene-graph'
-import { parsePluginVectorPath, parseSVGPathData } from '@open-pencil/scene-graph/parse-path'
+import { parseSVGPathData, parseVectorPathData } from '@open-pencil/scene-graph/parse-path'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 import {
   mergeVectorNetworks,
@@ -38,7 +38,7 @@ function parsedNetwork(result: ReturnType<typeof parseSVGPathData>, which: strin
 /**
  * The vector network a `<Vector>`'s `d` or `paths` draws, in the coordinates they are written
  * in, or null when it has neither. `d` reads as SVG does, its open subpaths filled only when
- * `fillsOpenSubpaths`; `paths` as Figma's `vectorPaths`.
+ * `fillsOpenSubpaths`; `paths` as Figma's `vectorPaths`, each in any SVG path syntax.
  */
 function vectorNetworkProp(
   props: Record<string, unknown>,
@@ -55,7 +55,7 @@ function vectorNetworkProp(
   if (!parsed.paths) return null
   return mergeVectorNetworks(
     parsed.paths.map(({ windingRule, data }, index) =>
-      parsedNetwork(parsePluginVectorPath(data, windingRule), `paths[${index}]`)
+      parsedNetwork(parseVectorPathData(data, windingRule), `paths[${index}]`)
     )
   )
 }
