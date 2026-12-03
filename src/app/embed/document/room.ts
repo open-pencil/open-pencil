@@ -1,3 +1,5 @@
+import { AbortError, TimeoutError, withTimeout } from 'es-toolkit'
+
 import { cloudTicketRelayJoin } from '@open-pencil/cloud/client'
 import type { CollaborationTicket } from '@open-pencil/cloud/contract'
 import {
@@ -75,31 +77,32 @@ type Wait = { deadline: number; signal: AbortSignal }
  * Resolves once `ready` holds, checked now and on each event `subscribe` reports; rejects as
  * unavailable at the deadline, or with the signal's reason when it aborts.
  */
-function until(
+async function until(
   subscribe: (handler: () => void) => () => void,
   ready: () => boolean,
   { deadline, signal }: Wait
 ): Promise<void> {
-  if (ready()) return Promise.resolve()
-  return new Promise<void>((resolve, reject) => {
-    const done = (error?: Error) => {
-      stop()
-      clearTimeout(timer)
-      signal.removeEventListener('abort', aborted)
-      if (error) reject(error)
-      else resolve()
+  signal.throwIfAborted()
+  let stop: (() => void) | undefined
+  const arrived = new Promise<void>((resolve, reject) => {
+    const check = () => {
+      if (ready()) resolve()
     }
-    const aborted = () =>
-      done(signal.reason instanceof Error ? signal.reason : new Error('Aborted'))
-    const stop = subscribe(() => {
-      if (ready()) done()
-    })
-    const timer = setTimeout(
-      () => done(new EmbedUnavailableError()),
-      Math.max(0, deadline - Date.now())
+    stop = subscribe(check)
+    signal.addEventListener(
+      'abort',
+      () => reject(signal.reason instanceof Error ? signal.reason : new AbortError()),
+      { once: true }
     )
-    signal.addEventListener('abort', aborted, { once: true })
+    check()
   })
+  try {
+    await withTimeout(() => arrived, Math.max(0, deadline - Date.now()))
+  } catch (error) {
+    throw error instanceof TimeoutError ? new EmbedUnavailableError({ cause: error }) : error
+  } finally {
+    stop?.()
+  }
 }
 
 /**
