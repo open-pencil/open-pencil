@@ -30,7 +30,8 @@ const catalogSchema = v.object({
   /** The local MCP server's words on which design tools read, build, and change a design. */
   instructions: v.string(),
   tools: v.array(designToolSchema),
-  guides: v.array(guideSchema)
+  // A catalog generated before the guides were added still loads, listing none until regenerated.
+  guides: v.optional(v.array(guideSchema), [])
 })
 
 /**
