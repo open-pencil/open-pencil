@@ -7,6 +7,7 @@ export {
   type VectorElementRenderer
 } from './projection'
 export { exportHTMLBundle } from './bundle'
+export { deckDocument, isWholeDeck } from './deck'
 export {
   designDocumentToTailwindJSX,
   sceneNodesToTailwindJSX,

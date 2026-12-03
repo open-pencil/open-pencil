@@ -356,8 +356,11 @@ async function exportStandaloneHTML(
   options: Required<ExportHTMLBundleOptions>
 ): Promise<ExportHTMLBundle> {
   const size = standaloneSize(document)
-  const doc = standaloneDocument(document, size)
-  const stageCSS = `.op-stage{position:relative;width:${size.width}px;height:${size.height}px;overflow:hidden;background:transparent}`
+  // A presentation lays out its own page; other layers are fitted into a stage of their bounds.
+  const doc = document.presentation ? document : standaloneDocument(document, size)
+  const stageCSS =
+    document.presentation?.css ??
+    `.op-stage{position:relative;width:${size.width}px;height:${size.height}px;overflow:hidden;background:transparent}`
   let body: string
   let css = `${RESET_CSS}${stageCSS}${document.keyframes?.join('') ?? ''}`
 
