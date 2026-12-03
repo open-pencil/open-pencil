@@ -37,6 +37,7 @@
     "@open-pencil/canvaskit": "workspace:*",
     "@open-pencil/cloud": "workspace:*",
     "@open-pencil/collab": "workspace:*",
+    "@open-pencil/comark": "workspace:*",
     "@open-pencil/core": "workspace:*",
     "@open-pencil/design-jsx": "workspace:*",
     "@open-pencil/dom-css": "workspace:*",
