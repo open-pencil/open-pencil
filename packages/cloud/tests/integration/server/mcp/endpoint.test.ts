@@ -12,6 +12,7 @@ import { responseJSON } from '#cloud-tests/helpers/response'
 import {
   cloudAccessTokenCreatedResponseSchema,
   cloudMCPResource,
+  CLOUD_OPENAI_APPS_CHALLENGE_PATH,
   type AgentToolCall,
   type AgentToolOutcome
 } from '#cloud/contract'
@@ -197,7 +198,7 @@ describe('MCP endpoint', () => {
 
   test("answers OpenAI's domain challenge with the configured token alone", async () => {
     const response = await fixture.app.fetch(
-      new Request(new URL('/.well-known/openai-apps-challenge', config.publicURL))
+      new Request(new URL(CLOUD_OPENAI_APPS_CHALLENGE_PATH, config.publicURL))
     )
     expect(response.status).toBe(200)
     expect(await response.text()).toBe('openai-challenge-token')
