@@ -1,8 +1,9 @@
 import { isGeneratedFrame } from '../generated'
 import type { SceneGraph } from '../graph'
-import { overrideTarget } from '../instances/addressing'
+import { instanceLayerSource, overrideTarget } from '../instances/addressing'
 import { groupCopyRemovals } from '../instances/copies'
 import {
+  layerSegments,
   overridePathKey,
   parseInstanceLayerId,
   parseOverridePathKey,
@@ -81,6 +82,21 @@ export function claimSlotContent(
   })
 }
 
+/**
+ * The paths the copies of a slot's component content have in the instance whose slot frame,
+ * at `framePath`, copies that slot: every layer inside the component's slot frame.
+ */
+function componentContentPaths(
+  graph: SceneGraph,
+  frame: SceneNode,
+  framePath: readonly string[]
+): string[][] {
+  const source = instanceLayerSource(graph, frame)
+  if (!source || framePath.length === 0) return []
+  const prefix = framePath.slice(0, framePath.length - layerSegments(source).length)
+  return graph.flattenTree(source.id).map(({ node }) => [...prefix, ...layerSegments(node)])
+}
+
 /** Return the slot to its component's content: the instance stops owning it. */
 export function resetSlotContent(
   graph: SceneGraph,
@@ -88,12 +104,17 @@ export function resetSlotContent(
 ): void {
   const { frame, instance, propertyId } = scope
   // What the owner overrides on the layers in the slot goes with them, inside nested instances
-  // too: the copies the component's content builds again are named as they were.
-  const owner = overrideTarget(graph, frame)?.owner
-  const paths = graph.flattenTree(frame.id).flatMap(({ node }) => {
-    const address = parseInstanceLayerId(node.id)
-    return address && address.owner === owner?.id ? [address.path] : []
-  })
+  // too: the copies the component's content builds again are named as they were. That covers
+  // the layers in it now and the copies of the component's content, deleted ones included.
+  const target = overrideTarget(graph, frame)
+  const owner = target?.owner
+  const paths = [
+    ...graph.flattenTree(frame.id).flatMap(({ node }) => {
+      const address = parseInstanceLayerId(node.id)
+      return address && address.owner === owner?.id ? [address.path] : []
+    }),
+    ...componentContentPaths(graph, frame, target?.path ?? [])
+  ]
   const layers = owner?.instanceOverrides.layers
   const dropped = layers
     ? [...layers.keys()].filter((key) => {
