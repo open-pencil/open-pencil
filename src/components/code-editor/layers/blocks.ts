@@ -9,13 +9,17 @@ import {
 
 /** The lines a Markdown block is written on, counting from 0, and the layer that draws it. */
 export interface BlockLines {
+  firstLine: number
+  lastLine: number
+  nodeId: string
+}
+
+/** A block where it is in the document now, and the layer that draws it. */
+interface LinkedBlock {
   from: number
   to: number
   nodeId: string
 }
-
-/** A block where it is in the document now, as positions rather than lines, and its layer. */
-type LinkedBlock = BlockLines
 
 /** The document is now drawn as these blocks, by their lines as written in it. */
 export const setBlockLinks = StateEffect.define<readonly BlockLines[]>()
@@ -30,8 +34,10 @@ const linkedBlocks = StateField.define<readonly LinkedBlock[]>({
     for (const effect of tr.effects) {
       if (!effect.is(setBlockLinks)) continue
       const { doc } = tr.state
-      return effect.value.flatMap(({ from, to, nodeId }) =>
-        to < doc.lines ? [{ from: doc.line(from + 1).from, to: doc.line(to + 1).to, nodeId }] : []
+      return effect.value.flatMap(({ firstLine, lastLine, nodeId }) =>
+        lastLine < doc.lines
+          ? [{ from: doc.line(firstLine + 1).from, to: doc.line(lastLine + 1).to, nodeId }]
+          : []
       )
     }
     if (!tr.docChanged) return blocks

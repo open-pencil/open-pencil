@@ -79,7 +79,7 @@ export function useSpecSource(store: EditorStore) {
    */
   async function blockLinks(
     markdown: string
-  ): Promise<{ from: number; to: number; nodeId: string }[] | null> {
+  ): Promise<{ firstLine: number; lastLine: number; nodeId: string }[] | null> {
     const lines = await specBlockLines(markdown)
     const spec = specId.value ? store.graph.getNode(specId.value) : undefined
     if (!spec) return null

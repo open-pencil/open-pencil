@@ -281,10 +281,10 @@ describe('the lines of a spec block', () => {
     const markdown =
       '# Title\n\nWords\non two lines\n\n::instance{component="Badge"}\n::\n\n\n- one\n- two\n'
     expect(await specBlockLines(markdown)).toEqual([
-      { from: 0, to: 0 },
-      { from: 2, to: 3 },
-      { from: 5, to: 6 },
-      { from: 9, to: 10 }
+      { firstLine: 0, lastLine: 0 },
+      { firstLine: 2, lastLine: 3 },
+      { firstLine: 5, lastLine: 6 },
+      { firstLine: 9, lastLine: 10 }
     ])
     expect((await parseSpecBlocks(markdown)).length).toBe(4)
   })

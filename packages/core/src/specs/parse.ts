@@ -122,9 +122,9 @@ export function blockLines(lines: readonly string[]): string {
 /** The lines a block of a spec's Markdown is written on, from its first to its last with words. */
 export interface SpecBlockLines {
   /** The block's first line, counting from 0. */
-  from: number
+  firstLine: number
   /** The block's last line that is not blank, counting from 0. */
-  to: number
+  lastLine: number
 }
 
 /**
@@ -185,7 +185,9 @@ export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock
  */
 export async function specBlockLines(markdown: string): Promise<SpecBlockLines[]> {
   const { spans } = await blockSpans(markdown)
-  return spans.filter((span) => span.source.trim()).map(({ from, to }) => ({ from, to }))
+  return spans
+    .filter((span) => span.source.trim())
+    .map(({ from, to }) => ({ firstLine: from, lastLine: to }))
 }
 
 /**
