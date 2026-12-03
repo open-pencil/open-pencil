@@ -91,3 +91,44 @@ test('a token completes the document variables and a table its collections', asy
   await editor.page.keyboard.type('\n\n::tokens{collection="Pal')
   await expect(completions).toContainText('Palette')
 })
+
+test('the block around the cursor marks the layer that draws it on the canvas', async () => {
+  const specId = await placeSpec('# Title\n\nWords\non two lines\n\n- one\n- two\n')
+  await editor.page.getByTestId('spec-edit-markdown').click()
+  await expect(codeEditor()).toContainText('on two lines')
+  const layers = await editor.page.evaluate(
+    (id) =>
+      window.openPencil
+        ?.getStore?.()
+        .graph.getChildren(id)
+        .map((layer) => layer.id) ?? [],
+    specId
+  )
+  const marked = () =>
+    editor.page.evaluate(() => window.openPencil?.getStore?.().state.codeFocusNodeId ?? null)
+
+  await codeEditor().getByText('on two lines').click()
+  await expect.poll(marked).toBe(layers[1])
+  await editor.page.keyboard.press('ControlOrMeta+Home')
+  await expect.poll(marked).toBe(layers[0])
+  await editor.page.keyboard.press('ControlOrMeta+End')
+  await editor.page.keyboard.press('ArrowUp')
+  await expect.poll(marked).toBe(layers[2])
+
+  // A block typed in marks its layer once the spec draws it.
+  await editor.page.keyboard.press('ControlOrMeta+End')
+  await editor.page.keyboard.type('\n> A quote')
+  const quote = async () => {
+    const ids = await editor.page.evaluate(
+      (id) =>
+        window.openPencil
+          ?.getStore?.()
+          .graph.getChildren(id)
+          .map((layer) => layer.id) ?? [],
+      specId
+    )
+    return ids.length === 4 ? ids[3] : null
+  }
+  await expect.poll(quote).not.toBeNull()
+  await expect.poll(async () => (await marked()) === (await quote())).toBe(true)
+})

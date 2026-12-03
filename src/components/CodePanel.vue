@@ -39,6 +39,7 @@ import { useSpecSource } from '@/app/code/spec/source'
 import { codeStyling } from '@/app/code/styling'
 import { starterSourceFor, type CodeSource } from '@/app/code/templates'
 import { useEditorStore } from '@/app/editor/active-store'
+import type { BlockLines } from '@/components/code-editor/layers/blocks'
 import { specMarkdownCompletion } from '@/components/code-editor/markdown'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
@@ -132,6 +133,14 @@ const codeLayers = useCodeLayers(source)
 
 const specSource = useSpecSource(store)
 const specCompletion = specMarkdownCompletion(specSource.names)
+/** Which layer draws each block of the spec's Markdown, linking the cursor to the canvas. */
+const specBlocks = shallowRef<readonly BlockLines[] | null>(null)
+
+/** Links the blocks of `markdown`, the spec's Markdown now, while the editor still shows it. */
+async function linkSpecBlocks(markdown: string) {
+  const links = await specSource.blockLinks(markdown)
+  if (source.value === 'markdown' && draft.value === markdown) specBlocks.value = links
+}
 
 const sourceOptions = computed(() => [
   ...(specSource.specId.value
@@ -225,7 +234,9 @@ async function runPreview(version: number): Promise<void> {
   let previewLayers: DesignJSXLayerLine[] | null = null
   try {
     if (source.value === 'markdown') {
-      result = await specSource.apply(draft.value)
+      const markdown = draft.value
+      result = await specSource.apply(markdown)
+      if (result.ok) await linkSpecBlocks(markdown)
     } else if (source.value === 'html-css') {
       result = await previewDOMCode(store, beginDOMSession(), draft.value, codeStyling.value)
     } else {
@@ -333,8 +344,10 @@ function showCanvas(next: CodeSource) {
   if (next === 'markdown') {
     codeLayers.showGenerated(null)
     specSource.begin()
-    void specSource.read().then((markdown) => {
-      if (markdown !== null && source.value === 'markdown') draft.value = markdown
+    void specSource.read().then(async (markdown) => {
+      if (markdown === null || source.value !== 'markdown') return markdown
+      draft.value = markdown
+      await linkSpecBlocks(markdown)
       return markdown
     })
     return
@@ -394,9 +407,10 @@ function followCanvas(live = false) {
 
 /** A change of the spec made elsewhere, into the editor; what is typed here stays as typed. */
 function followSpecMarkdown() {
-  void specSource.changedElsewhere().then((markdown) => {
+  void specSource.changedElsewhere().then(async (markdown) => {
     if (markdown === null || source.value !== 'markdown' || previewDue) return markdown
     draft.value = markdown
+    await linkSpecBlocks(markdown)
     return markdown
   })
 }
@@ -510,6 +524,7 @@ watch(
         :layer-snippet="source === 'design-jsx' ? codeLayers.snippet : undefined"
         @active-layers="codeLayers.markActive"
         :complete="source === 'markdown' ? specCompletion : undefined"
+        :block-links="source === 'markdown' ? specBlocks : null"
       />
     </div>
 

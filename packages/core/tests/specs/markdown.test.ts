@@ -3,9 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import { renderJSX, renderTree } from '@open-pencil/core/design-jsx'
 import {
   createSpecNode,
+  parseSpecBlocks,
   readSpecMarkdown,
   renderSpecMarkdown,
-  replaceInMarkdown
+  replaceInMarkdown,
+  specBlockLines
 } from '@open-pencil/core/specs'
 import { Component, Rectangle } from '@open-pencil/design-jsx'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -271,5 +273,19 @@ describe('replacing text in a spec’s Markdown', () => {
   test('refuses text that is missing or occurs more than once', () => {
     expect(() => replaceInMarkdown('a a', 'b', 'c')).toThrow('not in the spec')
     expect(() => replaceInMarkdown('a a', 'a', 'c')).toThrow('more than once')
+  })
+})
+
+describe('the lines of a spec block', () => {
+  test('pair with the blocks a spec draws, from first line to last with words', async () => {
+    const markdown =
+      '# Title\n\nWords\non two lines\n\n::instance{component="Badge"}\n::\n\n\n- one\n- two\n'
+    expect(await specBlockLines(markdown)).toEqual([
+      { from: 0, to: 0 },
+      { from: 2, to: 3 },
+      { from: 5, to: 6 },
+      { from: 9, to: 10 }
+    ])
+    expect((await parseSpecBlocks(markdown)).length).toBe(4)
   })
 })

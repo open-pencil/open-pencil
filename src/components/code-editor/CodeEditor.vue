@@ -39,6 +39,11 @@ import type { LayerLinkSource } from '@/app/code/layers/links'
 import { appMenuShortcuts } from '@/app/shell/menu/shortcut'
 import { designJSXExtensions } from '@/components/code-editor/extensions'
 import { withoutMenuKeys } from '@/components/code-editor/keys'
+import {
+  blockLinks as blockLinksExtension,
+  setBlockLinks,
+  type BlockLines
+} from '@/components/code-editor/layers/blocks'
 import type { LayerSnippet } from '@/components/code-editor/layers/context'
 import { layerIssueDiagnostics, setLayerIssues } from '@/components/code-editor/layers/issues'
 import {
@@ -62,7 +67,8 @@ const {
   autofocus = false,
   describeLayer,
   layerSnippet,
-  complete
+  complete,
+  blockLinks = null
 } = defineProps<{
   modelValue: string
   language?: CodeEditorLanguage
@@ -80,6 +86,8 @@ const {
   layerSnippet?: LayerSnippet
   /** What completes Markdown, such as the document's components a spec's blocks name. */
   complete?: CompletionSource
+  /** The lines of each Markdown block and the layer drawing it; `null` when none is linked. */
+  blockLinks?: readonly BlockLines[] | null
 }>()
 
 const emit = defineEmits<{
@@ -148,6 +156,7 @@ const view = useCodeMirror(useTemplateRef('host'), {
         appMenuShortcuts()
       )
     ),
+    blockLinksExtension((nodeIds) => emit('activeLayers', nodeIds)),
     layerLinksExtension({
       typeOf: (tagName) => RUNTIME_TYPES.get(tagName),
       onActive: (nodeIds) => emit('activeLayers', nodeIds),
@@ -172,7 +181,11 @@ const view = useCodeMirror(useTemplateRef('host'), {
 /** Links and issues describe the current text, so they follow a text replacement. */
 function syncLayers() {
   view.value?.dispatch({
-    effects: [setLayerLinks.of(layerLinks), setLayerIssues.of(layerIssues)]
+    effects: [
+      setLayerLinks.of(layerLinks),
+      setLayerIssues.of(layerIssues),
+      setBlockLinks.of(blockLinks ?? [])
+    ]
   })
 }
 
@@ -232,6 +245,10 @@ watch(
 watch(
   () => layerLinks,
   (links) => view.value?.dispatch({ effects: setLayerLinks.of(links) })
+)
+watch(
+  () => blockLinks,
+  (blocks) => view.value?.dispatch({ effects: setBlockLinks.of(blocks ?? []) })
 )
 watch(
   () => layerIssues,

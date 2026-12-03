@@ -1,7 +1,8 @@
 import { countBy } from 'es-toolkit'
 import { computed } from 'vue'
 
-import { readSpecMarkdown, specComponents } from '@open-pencil/core/specs'
+import { readSpecMarkdown, specBlockLines, specComponents } from '@open-pencil/core/specs'
+import { specBlockLayers } from '@open-pencil/scene-graph/specs'
 import { lookupVariable } from '@open-pencil/scene-graph/variables'
 import { errorMessage } from '@open-pencil/std/errors'
 
@@ -73,6 +74,21 @@ export function useSpecSource(store: EditorStore) {
   }
 
   /**
+   * The lines of each block of `markdown` and the layer drawing it, once the spec is drawn from
+   * exactly that Markdown; null when its blocks and the spec's do not pair one for one.
+   */
+  async function blockLinks(
+    markdown: string
+  ): Promise<{ from: number; to: number; nodeId: string }[] | null> {
+    const lines = await specBlockLines(markdown)
+    const spec = specId.value ? store.graph.getNode(specId.value) : undefined
+    if (!spec) return null
+    const layers = specBlockLayers(store.graph, spec)
+    if (layers.length !== lines.length) return null
+    return lines.map((block, index) => ({ ...block, nodeId: layers[index].layer.id }))
+  }
+
+  /**
    * The names the Markdown refers to, read when completion opens: each as a token or table names
    * it, a variable by its collection too and a collection by its ID where another shares its name.
    */
@@ -101,5 +117,5 @@ export function useSpecSource(store: EditorStore) {
     }
   }
 
-  return { specId, begin, read, changedElsewhere, apply, names }
+  return { specId, begin, read, changedElsewhere, apply, blockLinks, names }
 }
