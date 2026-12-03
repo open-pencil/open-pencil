@@ -115,4 +115,18 @@ describe('plugin API appendChild', () => {
     frame.insertChild(0, rect)
     expect([rect.x, rect.y, frame.children.indexOf(rect)]).toEqual([30, 40, 0])
   })
+
+  test('turning a layer relays out the hugging auto layout around it', () => {
+    const figma = new FigmaAPI(new SceneGraph())
+    const column = figma.createFrame()
+    column.layoutMode = 'VERTICAL'
+    column.primaryAxisSizingMode = 'AUTO'
+    const bar = figma.createRectangle()
+    bar.resize(1, 255)
+    column.appendChild(bar)
+    expect(column.height).toBe(255)
+
+    bar.rotation = 90
+    expect(column.height).toBe(1)
+  })
 })
