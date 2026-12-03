@@ -143,6 +143,11 @@ export interface InstanceOverrideReferenceMapper {
    * Without it no property value is renamed.
    */
   swapProperty?: (id: string) => boolean
+  /**
+   * The component an instance swap property value names, for a transfer that leaves some
+   * behind; such values are renamed by `node` without it.
+   */
+  swapValue?: (id: string) => string
   /** The styles recorded values link to, for a transfer that brings its own copies of them. */
   style?: (id: string) => string
   /** The variable modes recorded values set, for a transfer that renames them. */
@@ -173,7 +178,9 @@ function remapRecordedId(
   if (field === 'componentId') return references.node(value)
   const property = overriddenAssignmentId(field)
   if (property !== undefined)
-    return value && references.swapProperty?.(property) ? references.node(value) : value
+    return value && references.swapProperty?.(property)
+      ? (references.swapValue ?? references.node)(value)
+      : value
   if (overriddenBindingField(field) !== null) return references.variable(value)
   if (variableModeOverrideCollection(field) !== undefined && mode) return mode(value)
   if (style && (STYLE_LINK_FIELDS as readonly string[]).includes(field)) return style(value)

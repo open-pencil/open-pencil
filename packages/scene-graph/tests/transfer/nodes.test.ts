@@ -2,7 +2,13 @@ import { expect, test } from 'bun:test'
 
 import { SceneGraph, type StyleRun } from '@open-pencil/scene-graph'
 import { readBehaviour, withBehaviour } from '@open-pencil/scene-graph/behaviours'
-import { variableModeOverrideField } from '@open-pencil/scene-graph/instances/overrides'
+import {
+  assignmentOverrideField,
+  createInstanceOverrideState,
+  getInstanceOverride,
+  setInstanceOverride,
+  variableModeOverrideField
+} from '@open-pencil/scene-graph/instances/overrides'
 import { prepareNodeTransfer, type NodeTransferReferences } from '@open-pencil/scene-graph/transfer'
 
 const references = (): NodeTransferReferences => ({
@@ -136,4 +142,23 @@ test('node preparation renames the layers a recorded text link names, as the sho
     ...linked('new-component'),
     ...linked('left-behind')
   ])
+})
+
+// A value kept for a layer a variant switch removed may name a component the transfer leaves
+// behind, as nothing collects components from recorded values; it keeps naming it, as a text
+// link to a layer left behind does, rather than failing the transfer.
+test('a recorded swap value naming a component left behind keeps naming it', () => {
+  const graph = new SceneGraph()
+  const node = graph.createNode('INSTANCE', graph.getPages()[0].id, { componentId: 'component' })
+  const overrides = createInstanceOverrideState()
+  setInstanceOverride(overrides, ['component'], assignmentOverrideField('swap'), 'elsewhere')
+  setInstanceOverride(overrides, [], assignmentOverrideField('swap'), 'component')
+  graph.updateNode(node.id, { instanceOverrides: overrides })
+
+  const result = prepareNodeTransfer(graph.getNode(node.id) ?? node, references())
+  const state = result.instanceOverrides ?? createInstanceOverrideState()
+  expect(getInstanceOverride(state, ['new-component'], assignmentOverrideField('new-swap'))).toBe(
+    'elsewhere'
+  )
+  expect(getInstanceOverride(state, [], assignmentOverrideField('new-swap'))).toBe('new-component')
 })
