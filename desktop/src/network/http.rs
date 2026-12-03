@@ -152,7 +152,11 @@ async fn send(request: ProxyHttpRequest) -> Result<reqwest::Response, ProxyHttpE
     // still delivering bytes. Callers cap the total with timeout_ms, and a request that waits
     // longer for its answer, such as an image generation, raises the idle limit.
     let read_timeout = match request.read_timeout_ms {
-        Some(0) => return Err(ProxyHttpError::request("readTimeoutMs must be greater than 0")),
+        Some(0) => {
+            return Err(ProxyHttpError::request(
+                "readTimeoutMs must be greater than 0",
+            ))
+        }
         Some(ms) => Duration::from_millis(ms),
         None => Duration::from_secs(30),
     };

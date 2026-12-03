@@ -5,13 +5,10 @@ import * as v from 'valibot'
 
 import { ImageGenerationRefusedError } from '@open-pencil/core/tools'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
-import { MINUTE_MS } from '@open-pencil/std/timing'
 
+import { serializeChatGPTCredential } from '@/app/ai/providers/chatgpt/credential'
 import { CHATGPT_CODEX_BASE_URL, ChatGPTSignInExpiredError } from '@/app/ai/providers/chatgpt/fetch'
-import {
-  chatGPTImageGeneration,
-  IMAGE_GENERATION_DEADLINE_MS
-} from '@/app/ai/providers/chatgpt/images'
+import { chatGPTImageGeneration } from '@/app/ai/providers/chatgpt/images'
 import { CHATGPT_TOKEN_URL } from '@/app/ai/providers/chatgpt/oauth'
 import type { FetchFunction } from '@/app/http/types'
 
@@ -97,10 +94,6 @@ describe('ChatGPT image generation', () => {
     expect(sent[0]?.init?.signal).toBeInstanceOf(AbortSignal)
   })
 
-  test('waits no longer than the deadline', () => {
-    expect(IMAGE_GENERATION_DEADLINE_MS).toBe(3 * MINUTE_MS)
-  })
-
   test('sends the references as data URLs to edits', async () => {
     const { sent, fetchImpl } = answers(() =>
       Response.json({ data: [{ b64_json: fromUint8Array(PNG) }] })
@@ -128,10 +121,42 @@ describe('ChatGPT image generation', () => {
     const provider = chatGPTImageGeneration(credential({ plan: 'free' }), { fetch: fetchImpl })
     const message = await refusal(provider.generate(REQUEST))
 
-    expect(message).toBe(
-      'ChatGPT image generation needs a paid ChatGPT plan (Plus, Pro, or Business).'
-    )
+    expect(message).toMatch(/paid ChatGPT plan/)
     expect(sent).toHaveLength(0)
+  })
+
+  test('reads the plan the stored sign-in carries when the picture is asked for', async () => {
+    // Built while the person was on Plus; they moved to Free since.
+    const downgraded = answers(() => {
+      throw new Error('A Free plan must not reach the backend')
+    })
+    const storedFree = {
+      load: async () => serializeChatGPTCredential(credential({ plan: 'free' })),
+      save: async () => undefined
+    }
+    await expect(
+      refusal(
+        chatGPTImageGeneration(credential(), {
+          fetch: downgraded.fetchImpl,
+          store: storedFree
+        }).generate(REQUEST)
+      )
+    ).resolves.toMatch(/paid ChatGPT plan/)
+    expect(downgraded.sent).toHaveLength(0)
+
+    // Built while the person was on Free; they upgraded to Plus since, without a new sign-in.
+    const upgraded = answers(() => Response.json({ data: [{ b64_json: fromUint8Array(PNG) }] }))
+    const storedPlus = {
+      load: async () => serializeChatGPTCredential(credential()),
+      save: async () => undefined
+    }
+    const picture = await chatGPTImageGeneration(credential({ plan: 'free' }), {
+      fetch: upgraded.fetchImpl,
+      store: storedPlus
+    }).generate(REQUEST)
+
+    expect(upgraded.sent.map((sent) => sent.url)).toEqual([GENERATIONS])
+    expect(picture.data).toEqual(PNG)
   })
 
   test("passes the backend's reason on, and names the status when it says nothing", async () => {

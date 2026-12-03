@@ -68,6 +68,15 @@ describe('tool call display', () => {
         call({ type: 'tool-generate_image', input: { prompt: 'A lighthouse at dusk', id: '1:2' } })
       )
     ).toBe('A lighthouse at dusk')
+    // Nor does the name the model gives the new layer.
+    expect(
+      toolSummary(
+        call({
+          type: 'tool-generate_image',
+          input: { prompt: 'A lighthouse at dusk', name: 'Hero' }
+        })
+      )
+    ).toBe('A lighthouse at dusk')
   })
 
   test('collects targeted and produced node ids, but not deleted ones', () => {

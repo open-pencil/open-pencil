@@ -1,6 +1,7 @@
 import { isValid, toUint8Array } from 'js-base64'
 import * as v from 'valibot'
 
+import { MAX_IMAGE_FETCH_BYTES } from '@open-pencil/core/figma-api'
 import {
   ImageGenerationRefusedError,
   type ImageGenerationProvider,
@@ -15,7 +16,7 @@ import { isTauri } from '@/app/tauri/env'
 import { createTauriFetch } from '@/app/tauri/http'
 
 import { chatGPTFetch } from './adapter'
-import type { ChatGPTCredential } from './credential'
+import { type ChatGPTCredential, parseChatGPTCredential } from './credential'
 import { CHATGPT_CODEX_BASE_URL, ChatGPTSignInExpiredError } from './fetch'
 
 /**
@@ -24,9 +25,17 @@ import { CHATGPT_CODEX_BASE_URL, ChatGPTSignInExpiredError } from './fetch'
  */
 export const IMAGE_GENERATION_DEADLINE_MS = 3 * MINUTE_MS
 
-/** The transport a generation uses; the proxy's 30 s read limit would cut a slow picture short. */
+/**
+ * The transport a generation uses: the proxy's 30 s read limit would cut a slow picture short,
+ * and its answer is capped like any image fetch.
+ */
 export function imageGenerationFetch(): FetchFunction | undefined {
-  return isTauri() ? createTauriFetch({ readTimeoutMs: IMAGE_GENERATION_DEADLINE_MS }) : undefined
+  return isTauri()
+    ? createTauriFetch({
+        readTimeoutMs: IMAGE_GENERATION_DEADLINE_MS,
+        maxResponseBytes: MAX_IMAGE_FETCH_BYTES
+      })
+    : undefined
 }
 
 export interface ChatGPTImageGenerationOptions {
@@ -80,7 +89,12 @@ export function chatGPTImageGeneration(
   const signed = chatGPTFetch(credential, options.store, options.fetch)
   return {
     async generate(request: ImageGenerationRequest) {
-      if (credential.plan === FREE_PLAN) {
+      // The stored sign-in carries the plan in force: a refresh may have changed it since this
+      // provider was built, as when the person upgraded without signing in again.
+      const stored = options.store
+        ? parseChatGPTCredential((await options.store.load()) ?? '')
+        : null
+      if ((stored?.plan ?? credential.plan) === FREE_PLAN) {
         throw new ImageGenerationRefusedError(
           'ChatGPT image generation needs a paid ChatGPT plan (Plus, Pro, or Business).'
         )

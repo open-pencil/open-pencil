@@ -47,7 +47,7 @@ function jsxSummary(jsx: string): string {
   return name ? `${element} “${truncate(name)}”` : element
 }
 
-const SUMMARY_FIELDS = ['name', 'query', 'text', 'question', 'path', 'prompt', 'id'] as const
+const SUMMARY_FIELDS = ['prompt', 'name', 'query', 'text', 'question', 'path', 'id'] as const
 
 /** A one-line description of what a call does, read from its (possibly partial) input. */
 export function toolSummary(part: ToolCallPart): string {

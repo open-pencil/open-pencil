@@ -34,7 +34,13 @@ export async function refreshImageGenerationProvider(
   readCredential?: ReadCredential
 ): Promise<void> {
   const current = ++refresh
-  const provider = await imageGenerationProvider(connection, readCredential)
+  const provider = await imageGenerationProvider(connection, readCredential).catch(
+    (error: unknown) => {
+      // A locked or unavailable credential store leaves the tool unset up, and the chat whole.
+      console.warn('Could not read the ChatGPT sign-in for image generation', error)
+      return null
+    }
+  )
   // A later change may have finished first; its provider stands.
   if (current === refresh) setImageGenerationProvider(provider)
 }
