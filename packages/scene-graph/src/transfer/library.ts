@@ -12,6 +12,11 @@ function sameAsset(a: LibraryIdentity, b: LibraryIdentity): boolean {
   return !!a.key && a.key === b.key && a.version === b.version
 }
 
+/** One string per library asset, to index copies by; none for an asset without a key. */
+function assetId({ key, version }: LibraryIdentity): string | undefined {
+  return key ? `${key}\u0000${version ?? ''}` : undefined
+}
+
 /** A copy without the library key and version it came with: the document's own. */
 export function withoutLibraryKey<T extends LibraryIdentity>(item: T): T {
   const copy = { ...item }
@@ -21,10 +26,12 @@ export function withoutLibraryKey<T extends LibraryIdentity>(item: T): T {
 }
 
 /** The library key and version a style taken from a library keeps from its file. */
-function styleLibraryKey(style: SceneNode): string | undefined {
+function styleLibraryIdentity(style: SceneNode): LibraryIdentity {
   const { key, version } = style.source.fig.rawNodeFields
-  if (typeof key !== 'string' || key === '') return undefined
-  return JSON.stringify([key, typeof version === 'string' ? version : null])
+  return {
+    key: typeof key === 'string' ? key : undefined,
+    version: typeof version === 'string' ? version : undefined
+  }
 }
 
 function matchLibraryStyles(
@@ -33,7 +40,7 @@ function matchLibraryStyles(
   targetStyles?: ReadonlyMap<string, SceneNode>
 ): Map<string, string> {
   const incoming = [...sourceStyles].flatMap((style) => {
-    const key = styleLibraryKey(style)
+    const key = assetId(styleLibraryIdentity(style))
     return key && style.source.id ? [{ key, id: style.source.id }] : []
   })
   const styles = new Map<string, string>()
@@ -42,7 +49,7 @@ function matchLibraryStyles(
   const unmatched = new Set(incoming.map((style) => style.key))
   const copies = new Map<string, string>()
   for (const style of (targetStyles ?? sharedStyleLayers(target)).values()) {
-    const key = styleLibraryKey(style)
+    const key = assetId(styleLibraryIdentity(style))
     if (!key || !unmatched.delete(key)) continue
     // Older documents can hold duplicates. Use the first matching copy, as before.
     if (style.source.id) copies.set(key, style.source.id)
@@ -123,18 +130,19 @@ export function matchLibraryResources(
   },
   targetStyles?: ReadonlyMap<string, SceneNode>
 ): LibraryReuse {
-  const reuse: Omit<LibraryReuse, 'styles'> = {
+  const reuse: LibraryReuse = {
     collections: new Map(),
     modes: new Map(),
     variables: new Map(),
+    styles: new Map(),
     local: new Set()
   }
   // A transfer can bring one library asset twice, as a file 0.17 saved can hold it: the first
   // copy is the library's, and the others become the document's own.
   const claimed = new Set<string>()
   const firstCopy = (item: LibraryIdentity & { id: string }): boolean => {
-    if (!item.key) return true
-    const identity = `${item.key}\u0000${item.version ?? ''}`
+    const identity = assetId(item)
+    if (!identity) return true
     if (claimed.has(identity)) {
       reuse.local.add(item.id)
       return false
@@ -164,5 +172,6 @@ export function matchLibraryResources(
       reuse.variables.set(variable.id, copy.id)
     else reuse.local.add(variable.id)
   }
-  return { ...reuse, styles: matchLibraryStyles(target, source.styles, targetStyles) }
+  reuse.styles = matchLibraryStyles(target, source.styles, targetStyles)
+  return reuse
 }
