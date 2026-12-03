@@ -85,16 +85,25 @@ for (const framework of ['vue', 'react'] as const) {
           const [, , b] = getComputedStyle(element).fill.match(/\d+/g)?.map(Number) ?? []
           return b ?? 0
         })
-      await expect.poll(blue, often).toBeGreaterThan(64)
-      await expect.poll(blue, often).toBeLessThan(192)
+      // Between red and blue in one sample: it moves through them, not jumps between.
+      await expect
+        .poll(async () => {
+          const value = await blue()
+          return value > 64 && value < 192
+        }, often)
+        .toBe(true)
       // The line draws on: its shown dash grows over its length of 1.
       const drawn = () =>
         page.locator('svg[class*="rule"] line').evaluate((line) => {
           const dashes = getComputedStyle(line).strokeDasharray.split(',').map(Number.parseFloat)
           return dashes[2] ?? 0
         })
-      await expect.poll(drawn, often).toBeGreaterThan(0.25)
-      await expect.poll(drawn, often).toBeLessThan(0.75)
+      await expect
+        .poll(async () => {
+          const length = await drawn()
+          return length > 0.25 && length < 0.75
+        }, often)
+        .toBe(true)
       // The title's second word comes in after its first.
       const words = page.locator('[class*="title"] > span')
       await expect(words).toHaveCount(2)
