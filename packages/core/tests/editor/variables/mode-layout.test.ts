@@ -52,3 +52,13 @@ test('a mode set together with another change still lays out that change', () =>
 
   expect(unbound.width).toBe(28)
 })
+
+test('auto layouts bound to a deleted variable reflow when its collection changes mode', () => {
+  const { editor, tokens, compact, card } = cardsWithBoundSpacing()
+  const gap = card.boundVariables.itemSpacing
+
+  editor.removeVariable(gap)
+  editor.setDefaultMode(tokens.id, compact)
+
+  expect(card.width).toBe(42)
+})

@@ -3,7 +3,11 @@ import * as v from 'valibot'
 import type * as Y from 'yjs'
 
 import type { Variable, VariableCollection } from '@open-pencil/scene-graph'
-import { variableCollectionSchema, variableSchema } from '@open-pencil/scene-graph/variables'
+import {
+  everyVariableIdOf,
+  variableCollectionSchema,
+  variableSchema
+} from '@open-pencil/scene-graph/variables'
 
 import type { CollabEditor } from './editor'
 import { changedIds, writeChanges, type YRecords } from './records'
@@ -73,10 +77,14 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
     return yvariables.get(id)?.get('deleted') === true
   }
 
+  function deletedHereUnsent(id: string): boolean {
+    return graph().variables.get(id)?.deleted === true && sentVariables.get(id)?.deleted !== true
+  }
+
   /**
    * A collection lists its live variables in order. Two peers editing the list at once each write
-   * their own, and the room keeps one, so a deleted variable still listed is dropped and a live
-   * one missing is added at the end, in the same order on every peer.
+   * their own, and the room keeps one, so a variable deleted in the room, or here and not yet sent,
+   * is dropped and a live one missing is added at the end, in the same order on every peer.
    */
   function keepCollectionListsLive(collectionIds: Iterable<string>) {
     const { variables, variableCollections } = graph()
@@ -85,7 +93,9 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
       if (!collection) {
         continue
       }
-      const kept = collection.variableIds.filter((variableId) => !deletedInRoom(variableId))
+      const kept = collection.variableIds.filter(
+        (variableId) => !deletedInRoom(variableId) && !deletedHereUnsent(variableId)
+      )
       const listed = new Set(kept)
       const missing = [...variables.values()]
         .filter(
@@ -149,7 +159,9 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
     keepCollectionListsLive(collections)
     const scope = new Set(variableIds)
     for (const id of collections) {
-      for (const variableId of variableCollections.get(id)?.variableIds ?? []) scope.add(variableId)
+      for (const variableId of everyVariableIdOf(graph(), id)) {
+        scope.add(variableId)
+      }
     }
     editor.refreshVariables({ variables: scope })
   }

@@ -139,6 +139,19 @@ describe('variables in a room', () => {
     })
   })
 
+  test('a layer bound to a deleted variable follows a change of mode on both peers', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      host.removeVariable(ids.brand)
+      await settle()
+      host.setDefaultMode(ids.collection, ids.dark)
+      await settle()
+      for (const store of [host, guest]) {
+        const fill = getNodeOrThrow(store.graph, ids.card).fills[0]
+        expect(fill?.color).toEqual(BLUE)
+      }
+    })
+  })
+
   test('a variable deleted while a peer adds to its collection leaves the list on both peers', async () => {
     await withRoom(async ({ host, guest, settle, ids }) => {
       host.removeVariable(ids.brand)
@@ -152,6 +165,19 @@ describe('variables in a room', () => {
           'Other'
         ])
       }
+    })
+  })
+
+  test('a delete not yet sent stays out of the list when a peer changes the collection', async () => {
+    await withRoom(async ({ host, guest, settle, ids }) => {
+      guest.graph.deleteVariable(ids.brand)
+      host.renameCollection(ids.collection, 'Palette')
+      await settle()
+      expect(guest.getVariablesForCollection(ids.collection)).toEqual([])
+      guest.renameCollection(ids.collection, 'Colors')
+      await settle()
+      expect(host.getVariablesForCollection(ids.collection)).toEqual([])
+      expect(brandOf(host, ids.brand).deleted).toBe(true)
     })
   })
 

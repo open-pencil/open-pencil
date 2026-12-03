@@ -63,6 +63,14 @@ export function deletedVariablesOf(graph: SceneGraph, collectionId: string): Var
   )
 }
 
+/** Every variable a collection's modes reach: the listed ones, then the deleted ones. */
+export function everyVariableIdOf(graph: SceneGraph, collectionId: string): string[] {
+  return [
+    ...(graph.variableCollections.get(collectionId)?.variableIds ?? []),
+    ...deletedVariablesOf(graph, collectionId).map((variable) => variable.id)
+  ]
+}
+
 export function addVariable(graph: SceneGraph, variable: Variable): void {
   graph.willChangeVariable(variable.id)
   graph.variables.set(variable.id, variable)

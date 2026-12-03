@@ -1,19 +1,23 @@
 import { sortBy } from 'es-toolkit/array'
-import { omit, omitBy } from 'es-toolkit/object'
-import { isEmptyObject } from 'es-toolkit/predicate'
+import { omitBy } from 'es-toolkit/object'
 
 import {
   isModeAttributeName,
-  type TokenExpression,
   type Variable,
   type VariableCollection,
   type VariableType,
   type VariableValue
 } from '@open-pencil/scene-graph'
-import { tokenExpressionForValue, type BindingScope } from '@open-pencil/scene-graph/variables'
+import {
+  everyVariableIdOf,
+  tokenExpressionForValue,
+  type BindingScope
+} from '@open-pencil/scene-graph/variables'
 
 import type { EditorContext } from '#core/editor/types'
 import { reconcileVariableLayouts } from '#core/layout/variables'
+
+import { modeEntry, setModeEntry, type ModeEntry } from './mode-entry'
 
 /** What a variable means as a design token beyond its values: how CSS and code read it. */
 export type VariableTokenFields = Pick<
@@ -32,31 +36,6 @@ function tokenFields(variable: Variable): VariableTokenFields {
     description,
     hiddenFromPublishing
   })
-}
-
-/** A mode's value with the CSS expression written for it, which the value must keep matching. */
-interface ModeEntry {
-  value: VariableValue | undefined
-  expression: TokenExpression | undefined
-}
-
-function modeEntry(variable: Variable, modeId: string): ModeEntry {
-  return structuredClone({
-    value: variable.valuesByMode[modeId],
-    expression: variable.expressions?.[modeId]
-  })
-}
-
-function setModeEntry(variable: Variable, modeId: string, entry: ModeEntry) {
-  const { value, expression } = structuredClone(entry)
-  const values = omit(variable.valuesByMode, [modeId])
-  variable.valuesByMode = value === undefined ? values : { ...values, [modeId]: value }
-  const others = omit(variable.expressions ?? {}, [modeId])
-  const expressions: Record<string, TokenExpression> = expression
-    ? { ...others, [modeId]: expression }
-    : others
-  if (isEmptyObject(expressions)) delete variable.expressions
-  else variable.expressions = expressions
 }
 
 export function createVariableActions(ctx: EditorContext) {
@@ -86,9 +65,8 @@ export function createVariableActions(ctx: EditorContext) {
     return collection
   }
 
-  /** Every variable in a collection, the ones a change to its modes can reach. */
   function collectionScope(collectionId: string): BindingScope {
-    return { variables: [...(ctx.graph.variableCollections.get(collectionId)?.variableIds ?? [])] }
+    return { variables: everyVariableIdOf(ctx.graph, collectionId) }
   }
 
   function getVariablesByType(type: VariableType) {

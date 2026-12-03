@@ -257,6 +257,15 @@ describe('token stylesheet', () => {
     ])
   })
 
+  test('reports an alias to a deleted variable as deleted', async () => {
+    const graph = designSystem()
+    graph.deleteVariable('blue-500')
+
+    const { issues } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(issues.map((issue) => issue.message)).toContain('Primary aliases a deleted variable')
+  })
+
   test('puts namespaced tokens in @theme, so Tailwind generates utilities and mode variants', async () => {
     const { css, issues } = await tokenStylesheet(designSystem(), { format: 'tailwind' })
     expect(issues).toEqual([])

@@ -13,7 +13,7 @@ import {
   type VariableType,
   type VariableValue
 } from '@open-pencil/scene-graph'
-import { updateTokenExpression } from '@open-pencil/scene-graph/variables'
+import { everyVariableIdOf, updateTokenExpression } from '@open-pencil/scene-graph/variables'
 
 import { reconcileVariableLayouts } from '#core/layout/variables'
 
@@ -320,7 +320,9 @@ export class FigmaVariableCollection {
     if (!collection.modes.some((mode) => mode.modeId === modeId))
       throw new Error('in removeMode: Could not find mode')
     this.#graph.removeMode(collection.id, modeId)
-    reconcileVariableLayouts(this.#graph, { variables: collection.variableIds })
+    reconcileVariableLayouts(this.#graph, {
+      variables: everyVariableIdOf(this.#graph, collection.id)
+    })
   }
 
   remove(): void {
