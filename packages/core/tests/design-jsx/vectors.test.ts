@@ -103,19 +103,26 @@ describe('<Vector> paths', () => {
     ])
   })
 
-  // Icon paths as people and models write them: arcs, relative lines, and H and V.
+  // Icon paths as people and models write them: arcs, relative lines, and H and V. The layer
+  // takes the bounds of what they draw, and its paths keep their coordinates in them.
   test('take any SVG path syntax in paths, as d does', async () => {
-    const sun = 'M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12Z'
-    const rays = 'M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.41 1.41'
-    const node = await render(
-      `<Vector w={24} h={24} stroke="#000" paths={[{ windingRule: 'NONZERO', data: '${sun}' }, { windingRule: 'NONE', data: '${rays}' }]} />`
+    const rays = await render(
+      `<Vector stroke="#000" paths={[{ windingRule: 'NONE', data: 'M12 2v2M2 12h2M4 4l2 2' }]} />`
     )
-    const asD = await render(`<Vector w={24} h={24} stroke="#000" d="${sun} ${rays}" />`)
-    expect(node).toMatchObject({ width: 24, height: 24 })
-    const paths = vectorNetworkPaths(expectDefined(node.vectorNetwork, 'network'))
-    expect(paths.map((path) => path.windingRule)).toEqual(['NONZERO', 'NONE'])
-    expect(paths.every((path) => /^[MLQCZ0-9.\s-]+$/.test(path.data))).toBe(true)
-    expect(node.vectorNetwork?.segments).toHaveLength(asD.vectorNetwork?.segments.length ?? -1)
+    expect(rays).toMatchObject({ width: 10, height: 10 })
+    expect(vectorNetworkPaths(expectDefined(rays.vectorNetwork, 'network'))).toEqual([
+      { windingRule: 'NONE', data: 'M10 0L10 2M0 10L2 10M2 2L4 4' }
+    ])
+
+    const sun = await render(
+      `<Vector x={10} y={20} bg="#000" paths={[{ windingRule: 'NONZERO', data: 'M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12Z' }]} />`
+    )
+    // A circle of radius 4 around 12,12: its box starts at 8,8.
+    expect(sun).toMatchObject({ x: 18, y: 28, width: 8, height: 8 })
+    const [circle] = vectorNetworkPaths(expectDefined(sun.vectorNetwork, 'network'))
+    expect(circle.windingRule).toBe('NONZERO')
+    expect(circle.data).toStartWith('M8 4C')
+    expect(circle.data).toEndWith('Z')
   })
 
   test('say what is wrong with a path', async () => {
