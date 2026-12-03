@@ -25,7 +25,7 @@ export type { StyleOf } from './plan'
 export interface MotionProjection {
   graph: SceneGraph
   keyframes: string[]
-  easingCSS: (keyframe: Keyframe) => string
+  easingCSS: (keyframe: Keyframe, nodeId: string) => string
 }
 
 export function motionProjection(graph: SceneGraph): MotionProjection {
@@ -33,9 +33,10 @@ export function motionProjection(graph: SceneGraph): MotionProjection {
   return {
     graph,
     keyframes: [],
-    // A keyframe following an Easing variable names its token, its own easing beside it.
-    easingCSS(keyframe) {
-      const own = easingToCSS(keyframe.easing)
+    // A keyframe following an Easing variable names its token, the curve it gives beside it; a
+    // variable without a token gives its curve as it is.
+    easingCSS(keyframe, nodeId) {
+      const own = easingToCSS(keyframeEasing(graph, nodeId, keyframe))
       const variable = liveVariable(graph, keyframe.easingVariableId, 'EASING')
       if (!variable) return own
       names ??= variableCSSNames(collectionVariables(graph))
@@ -83,7 +84,7 @@ export function animateElement(
     timeline,
     name: animationName(node),
     styleOf,
-    easingOf: motion.easingCSS,
+    easingOf: (keyframe) => motion.easingCSS(keyframe, node.id),
     resolveEasing: (keyframe) => keyframeEasing(motion.graph, node.id, keyframe),
     // A vector's paths draw its paints, which the box's background would not change.
     plays: (target) => ownPaints || target.kind !== 'paint'

@@ -71,6 +71,51 @@ const PROPERTY_REST: Readonly<Partial<Record<string, string>>> = {
   'padding-left': '0px'
 }
 
+/** Shorthands a projection writes for a layer's sides and corners, and their longhands in order. */
+const SHORTHANDS: Readonly<Record<string, readonly string[]>> = {
+  padding: ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'],
+  'padding-block': ['padding-top', 'padding-bottom'],
+  'padding-inline': ['padding-left', 'padding-right'],
+  gap: ['row-gap', 'column-gap'],
+  'border-radius': [
+    'border-top-left-radius',
+    'border-top-right-radius',
+    'border-bottom-right-radius',
+    'border-bottom-left-radius'
+  ]
+}
+
+/** Which of a shorthand's values each longhand takes, by how many values it was written with. */
+const SIDE_VALUES: Readonly<Record<number, readonly number[]>> = {
+  1: [0, 0, 0, 0],
+  2: [0, 1, 0, 1],
+  3: [0, 1, 2, 1],
+  4: [0, 1, 2, 3]
+}
+
+/**
+ * A style with its side and corner shorthands as longhands, so a moment that writes one side on
+ * its own and one that writes all four alike name the same properties.
+ */
+function longhands(style: DesignStyleDeclaration): DesignStyleDeclaration {
+  const expanded: DesignStyleDeclaration = {}
+  for (const [property, value] of Object.entries(style)) {
+    const sides = Object.hasOwn(SHORTHANDS, property) ? SHORTHANDS[property] : undefined
+    const values = value.split(/\s+/)
+    const picks =
+      sides && !value.includes('(') && !value.includes('/') && SIDE_VALUES[values.length]
+    if (!sides || !picks) {
+      expanded[property] = value
+      continue
+    }
+    for (const [index, side] of sides.entries())
+      expanded[side] =
+        values[sides.length === 2 ? Math.min(index, values.length - 1) : (picks[index] ?? 0)] ??
+        value
+  }
+  return expanded
+}
+
 interface Track {
   address: string
   track: KeyframeTrack
@@ -173,7 +218,8 @@ function stretchEasing(
   tracks: Track[],
   from: number,
   to: number,
-  target: AnimationTarget
+  target: AnimationTarget,
+  easingOf: (keyframe: Keyframe) => Easing
 ): Keyframe | null | 'still' {
   let easing: Keyframe | undefined
   let moving = 0
@@ -190,10 +236,13 @@ function stretchEasing(
     if (moving > 1 && scales) return null
     const start = keyframes.find((keyframe) => keyframe.time === from)
     const end = keyframes.find((keyframe) => keyframe.time === to)
-    if (!start || !end || !target.eases(end.easing)) return null
+    if (!start || !end) return null
+    // The curve the timeline plays, which an Easing variable gives while it lives.
+    const curve = easingOf(end)
+    if (!target.eases(curve)) return null
     if (
       easing &&
-      (!isEqual(easing.easing, end.easing) || easing.easingVariableId !== end.easingVariableId)
+      (!isEqual(easingOf(easing), curve) || easing.easingVariableId !== end.easingVariableId)
     )
       return null
     easing = end
@@ -205,7 +254,8 @@ function stretchEasing(
 function groupMoments(
   group: TrackGroup,
   duration: number,
-  target: AnimationTarget
+  target: AnimationTarget,
+  easingOf: (keyframe: Keyframe) => Easing
 ): { time: number; easing: Keyframe | null }[] {
   const times = uniq([
     0,
@@ -222,7 +272,7 @@ function groupMoments(
       continue
     }
     const next = times[index + 1]
-    const easing = stretchEasing(group.tracks, time, next, target)
+    const easing = stretchEasing(group.tracks, time, next, target, easingOf)
     if (easing !== null) {
       moments.push({ time, easing: easing === 'still' ? null : easing })
       continue
@@ -253,7 +303,8 @@ export function layerAnimationPlan(options: {
 }): AnimationGroup[] {
   const { node, duration, styleOf, target, plays = () => true } = options
   const easingOf = options.easingOf ?? ((keyframe: Keyframe) => keyframe.easing)
-  const context: PlanContext = { styleOf, rest: styleOf(node), target, easingOf }
+  const projected: StyleOf = (layer) => longhands(styleOf(layer))
+  const context: PlanContext = { styleOf: projected, rest: projected(node), target, easingOf }
   const entries = layerTracks(node)
     .filter(([address]) => {
       const played = motionTarget(address)
@@ -264,7 +315,7 @@ export function layerAnimationPlan(options: {
     .filter(({ properties }) => properties.length > 0)
   return groupTracks(entries).map((group) => ({
     properties: group.properties,
-    stops: groupMoments(group, duration, target).map(({ time, easing }) => ({
+    stops: groupMoments(group, duration, target, easingOf).map(({ time, easing }) => ({
       time,
       values: valuesOf(node, group.tracks, time, group.properties, context),
       easing

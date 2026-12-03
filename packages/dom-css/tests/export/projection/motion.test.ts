@@ -171,6 +171,45 @@ describe('motion in CSS export', () => {
     expect(rule).toContain('5% { translate: 10px 0px }')
   })
 
+  test('one side animating out of padding written as one value is that side alone', () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      layoutMode: 'VERTICAL',
+      width: 200,
+      height: 100,
+      paddingTop: 10,
+      paddingRight: 10,
+      paddingBottom: 10,
+      paddingLeft: 10,
+      keyframeTracks: { paddingTop: track('SET', at(0, 10), at(1, 20)) }
+    })
+    const [rule] = sceneNodeToDesignDocument(graph, frame.id).keyframes ?? []
+    expect(rule).toContain('50% { padding-top: 20px }')
+    expect(rule).not.toContain('padding:')
+  })
+
+  test("an Easing variable's token falls back to the curve it gives, not the stored one", () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Motion')
+    const variable = graph.createVariable('Ease', 'EASING', collection.id, easingPreset('LINEAR'))
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 200 })
+    const card = graph.createNode('RECTANGLE', frame.id, {
+      width: 100,
+      height: 50,
+      keyframeTracks: {
+        opacity: {
+          operation: 'SET',
+          keyframes: [
+            at(0, 0),
+            { ...at(1, 1, easingPreset('IN_CUBIC')), easingVariableId: variable.id }
+          ]
+        }
+      }
+    })
+    const [rule] = sceneNodeToDesignDocument(graph, card.id).keyframes ?? []
+    expect(rule).toContain('animation-timing-function: var(--ease, linear)')
+  })
+
   test("a vector's paint is drawn by its paths, so the box does not animate it", () => {
     const graph = new SceneGraph()
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 200 })
