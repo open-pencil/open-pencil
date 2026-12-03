@@ -66,6 +66,58 @@ test('instance style overrides come back as overrides after saving and reopening
   expect([reopenedLabel.letterSpacing, reopenedLabel.textCase]).toEqual([pixelLength(2), 'UPPER'])
 })
 
+test('an arc, point count, and star inner radius an instance overrides survive saving', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const shapes = graph.createNode('COMPONENT', page, { name: 'Shapes', width: 300, height: 100 })
+  graph.createNode('ELLIPSE', shapes.id, { width: 100, height: 100 })
+  graph.createNode('POLYGON', shapes.id, { x: 100, width: 100, height: 100, pointCount: 3 })
+  graph.createNode('STAR', shapes.id, { x: 200, width: 100, height: 100, starInnerRadius: 0.4 })
+  const instance = expectDefined(graph.createInstance(shapes.id, page, { y: 200 }))
+  const [ellipse, polygon, star] = graph.getChildren(instance.id)
+  const half = { startingAngle: 0, endingAngle: Math.PI, innerRadius: 0.25 }
+  graph.updateNode(ellipse.id, { arcData: half })
+  recordInstanceOverride(graph, ellipse.id, ['arcData'])
+  graph.updateNode(polygon.id, { pointCount: 7 })
+  recordInstanceOverride(graph, polygon.id, ['pointCount'])
+  graph.updateNode(star.id, { starInnerRadius: 0.2 })
+  recordInstanceOverride(graph, star.id, ['starInnerRadius'])
+
+  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const copy = expectDefined([...reopened.getAllNodes()].find((node) => node.type === 'INSTANCE'))
+  const [reopenedEllipse, reopenedPolygon, reopenedStar] = reopened.getChildren(copy.id)
+
+  // Kiwi stores these as 32-bit floats, as Figma does.
+  expect(expectDefined(reopenedEllipse.arcData).endingAngle).toBeCloseTo(Math.PI)
+  expect(expectDefined(reopenedEllipse.arcData).innerRadius).toBeCloseTo(0.25)
+  expect(reopenedPolygon.pointCount).toBe(7)
+  expect(reopenedStar.starInnerRadius).toBeCloseTo(0.2)
+  expect(hasInstanceOverride(reopened, reopenedEllipse.id, 'arcData')).toBe(true)
+  expect(hasInstanceOverride(reopened, reopenedPolygon.id, 'pointCount')).toBe(true)
+  expect(hasInstanceOverride(reopened, reopenedStar.id, 'starInnerRadius')).toBe(true)
+})
+
+test('an ellipse an instance makes whole again stays whole after saving', async () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const component = graph.createNode('COMPONENT', page, { width: 100, height: 100 })
+  graph.createNode('ELLIPSE', component.id, {
+    width: 100,
+    height: 100,
+    arcData: { startingAngle: 0, endingAngle: Math.PI, innerRadius: 0 }
+  })
+  const instance = expectDefined(graph.createInstance(component.id, page, { y: 200 }))
+  const [ellipse] = graph.getChildren(instance.id)
+  graph.updateNode(ellipse.id, { arcData: null })
+  recordInstanceOverride(graph, ellipse.id, ['arcData'])
+
+  const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
+  const copy = expectDefined([...reopened.getAllNodes()].find((node) => node.type === 'INSTANCE'))
+  const { endingAngle } = expectDefined(reopened.getChildren(copy.id)[0].arcData)
+
+  expect(endingAngle).toBeCloseTo(2 * Math.PI)
+})
+
 test('an instance text the plugin API sets to truncate keeps truncating after reopening', async () => {
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
