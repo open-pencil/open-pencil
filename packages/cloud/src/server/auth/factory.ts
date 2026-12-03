@@ -175,7 +175,7 @@ export function createBetterAuthAdapter(
       ...(runtime.runInBackground ? { backgroundTasks: { handler: runtime.runInBackground } } : {})
     },
     rateLimit: authRateLimit(devices.endpoints),
-    emailAndPassword: passwordOptions(config, authenticationEmail),
+    emailAndPassword: passwordOptions(config, database, authenticationEmail),
     ...joining,
     plugins: [
       ...(config.captchaProvider && config.captchaSecretKey

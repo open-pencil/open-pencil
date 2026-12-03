@@ -450,6 +450,8 @@
   "compactCommand": "지금까지의 대화를 요약합니다. 뒤에 텍스트를 적으면 유지할 내용을 지정합니다",
   "compactAutomatically": "자동 압축",
   "compactAutomaticallyHint": "컨텍스트 창이 가득 차면 오래된 메시지를 요약합니다.",
+  "promptSuggestions": "요청 예시",
+  "promptSuggestionsHint": "빈 채팅에 시도해 볼 요청을 표시합니다.",
   "compacting": "대화 압축 중…",
   "compactionFailed": "대화를 압축할 수 없습니다. 아무것도 변경되지 않았습니다.",
   "compactAndRetry": "압축 후 다시 시도",

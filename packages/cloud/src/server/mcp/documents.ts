@@ -3,6 +3,7 @@ import { scopesAllow } from '#cloud/server/tokens'
 import type { CallToolResult, McpServer } from '@modelcontextprotocol/server'
 import * as v from 'valibot'
 
+import { toolAnnotations } from './annotations'
 import { answering, documentLink, type MCPCaller } from './context'
 import { errorResult, jsonResult } from './results'
 import { toolInput } from './schema'
@@ -19,6 +20,8 @@ type DocumentTool = {
   name: string
   description: string
   scope: CloudTokenScope
+  /** Whether it deletes or overwrites: a reviewer counts a move to Trash, though it can be undone. */
+  destructive?: boolean
   input: v.ObjectSchema<v.ObjectEntries, undefined>
   run: (caller: MCPCaller, args: Record<string, unknown>) => Promise<CallToolResult>
 }
@@ -99,6 +102,7 @@ const DOCUMENT_TOOLS: DocumentTool[] = [
     name: 'delete_document',
     description: 'Move a document to Trash, where restore_document brings it back.',
     scope: 'documents:write',
+    destructive: true,
     input: v.object({ document_id: documentIdSchema }),
     async run(caller, args) {
       const id = idOf(args.document_id)
@@ -163,10 +167,7 @@ export function registerDocumentTools(server: McpServer, caller: MCPCaller) {
       {
         description: tool.description,
         inputSchema: toolInput(tool.input),
-        annotations: {
-          readOnlyHint: tool.scope === 'documents:read',
-          openWorldHint: false
-        }
+        annotations: toolAnnotations(tool.scope === 'documents:read', tool.destructive ?? false)
       },
       (args) => answering(() => tool.run(caller, args))
     )

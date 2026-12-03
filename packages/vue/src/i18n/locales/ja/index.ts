@@ -1,6 +1,7 @@
 import type { LocaleTranslations } from '#vue/i18n/messages'
 
 import ai from './ai.json'
+import aiSuggestions from './ai/suggestions.json'
 import automation from './automation.json'
 import cloudEditor from './cloud/editor.json'
 import cloudEmbed from './cloud/embed.json'
@@ -48,6 +49,7 @@ import variablesTypes from './variables/types.json'
 
 export default {
   ai,
+  'ai/suggestions': aiSuggestions,
   automation,
   'cloud/editor': cloudEditor,
   'cloud/embed': cloudEmbed,

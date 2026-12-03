@@ -450,6 +450,8 @@
   "compactCommand": "Streść dotychczasową rozmowę; tekst po poleceniu mówi, co zachować",
   "compactAutomatically": "Kompaktuj automatycznie",
   "compactAutomaticallyHint": "Streszcza starsze wiadomości, gdy okno kontekstu się zapełnia.",
+  "promptSuggestions": "Przykładowe prośby",
+  "promptSuggestionsHint": "Pokazuje w pustym czacie prośby do wypróbowania.",
   "compacting": "Kompaktowanie rozmowy…",
   "compactionFailed": "Nie udało się skompaktować rozmowy. Nic nie zostało zmienione.",
   "compactAndRetry": "Kompaktuj i ponów",

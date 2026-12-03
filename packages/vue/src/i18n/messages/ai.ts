@@ -518,6 +518,8 @@ export const aiMessageDefaults = {
   compactCommand: 'Summarize the conversation so far; text after it says what to keep',
   compactAutomatically: 'Compact automatically',
   compactAutomaticallyHint: 'Summarizes older messages when the context window fills up.',
+  promptSuggestions: 'Example requests',
+  promptSuggestionsHint: 'Shows requests to try in an empty chat.',
   compacting: 'Compacting the conversation…',
   compactionFailed: 'The conversation could not be compacted. Nothing was changed.',
   compactAndRetry: 'Compact and retry',

@@ -1,4 +1,4 @@
-import type { AttachModifiers, MovePlace, Tool } from '@open-pencil/core'
+import type { AttachModifiers, MovePlace, NodePreview, Tool } from '@open-pencil/core'
 import type { HandlePosition } from '@open-pencil/core/geometry'
 import type {
   DerivedTextGlyph,
@@ -251,6 +251,7 @@ export interface DragRotateSelection {
   centerY: number
   startAngle: number
   members: Array<{ nodeId: string; placement: SelectionPlacement }>
+  preview: NodePreview | null
 }
 
 export interface DragPen {

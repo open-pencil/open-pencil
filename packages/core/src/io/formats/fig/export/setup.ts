@@ -3,6 +3,7 @@ import {
   applyVariableModes,
   buildComponentPropIndex,
   exportCanvasGuides,
+  FigBlobTable,
   figImageEntries,
   importCanvasGuides,
   parseGuidOrNull,
@@ -305,7 +306,7 @@ export interface FigExportSetup {
   docGuid: GUID
   documentNc: KiwiNodeChange
   localIdCounter: { value: number }
-  blobs: Uint8Array[]
+  blobs: FigBlobTable
   pages: FigExportPage[]
   canvasEntries: CanvasExportEntry[]
   internalCanvasGuid: GUID | null
@@ -317,8 +318,6 @@ export interface FigExportSetup {
   /** The GUID each variant's copy of a set property is written with, by variant and property. */
   propertyCopyGuids: Map<string, GUID>
   fontDigestMap: Map<string, Uint8Array>
-  glyphBlobMap: Map<string, number>
-  blobIndexByHex: Map<string, number>
   componentPropertyDefinitionsById: ReturnType<typeof buildComponentPropIndex>
   pluginDataOverrides: ReadonlyMap<string, PluginDataEntry[]>
   recordOwners?: ReadonlyMap<string, string>
@@ -329,8 +328,11 @@ export interface FigExportSetupOptions {
   archiveRecordIds?: readonly string[]
   /** The first local ID a new GUID may take, above every GUID the target archive holds. */
   nextLocalId?: number
-  /** The target archive's blobs, so the indices of new blobs follow theirs. */
-  blobs?: Uint8Array[]
+  /**
+   * The blobs the write adds to, after the target archive's so the indices of new blobs follow
+   * theirs; writes that share it give the same bytes the same index.
+   */
+  blobs?: FigBlobTable
   /**
    * The layer each archive GUID belongs to; only that layer writes the archive's record. Writing
    * into an archive preserves new layers' numeric graph IDs when unclaimed across all pages;
@@ -443,7 +445,7 @@ export async function prepareFigExport(
     docGuid,
     documentNc,
     localIdCounter,
-    blobs: options.blobs ?? [],
+    blobs: options.blobs ?? new FigBlobTable(),
     pages,
     canvasEntries,
     internalCanvasGuid,
@@ -454,8 +456,6 @@ export async function prepareFigExport(
     propertyIdToGuid,
     propertyCopyGuids: new Map<string, GUID>(),
     fontDigestMap,
-    glyphBlobMap: new Map(),
-    blobIndexByHex: new Map(),
     componentPropertyDefinitionsById: buildComponentPropIndex(graph),
     pluginDataOverrides,
     recordOwners: options.recordOwners
@@ -468,8 +468,6 @@ export function figExportRecordOptions(setup: FigExportSetup) {
     nodeIdToGuid: setup.nodeIdToGuid,
     fontDigestMap: setup.fontDigestMap,
     varIdToGuid: setup.varIdToGuid,
-    glyphBlobMap: setup.glyphBlobMap,
-    blobIndexByHex: setup.blobIndexByHex,
     assignedGuidValues: setup.assignedGuidValues,
     componentPropertyDefinitionsById: setup.componentPropertyDefinitionsById,
     modeIdToGuid: setup.modeIdToGuid,

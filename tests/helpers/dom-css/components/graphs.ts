@@ -460,3 +460,64 @@ export function drawnMotionGraph(): { graph: SceneGraph; frameId: string } {
   })
   return { graph, frameId: frame.id }
 }
+
+/** The overlays a generated component opens content for. */
+export type OverlayKind = 'popover' | 'tooltip' | 'hoverCard' | 'dropdownMenu' | 'select' | 'dialog'
+
+/**
+ * An overlay of `kind` whose trigger draws its words alone, and whose content, drawn only in its
+ * Open variant, lists two fruits. The trigger reads the first fruit too, so its content is not
+ * told apart by its words; a select's trigger shows its value's text property instead.
+ */
+export function overlayGraph(kind: OverlayKind): SceneGraph {
+  const graph = controlSet(
+    'Overlay',
+    { name: 'Open', values: ['No', 'Yes'] },
+    {
+      ...emptyBehaviour(kind),
+      booleans: { open: { propertyId: 'value', on: 'Yes', off: 'No' } },
+      texts: kind === 'select' ? { value: { propertyId: 'label' } } : {},
+      parts: { trigger: 'trigger', content: 'content' }
+    },
+    (graph, variantId, value) => {
+      graph.updateNode(variantId, { width: 80, height: 24 })
+      const trigger = graph.createNode('FRAME', variantId, {
+        name: 'Trigger',
+        componentPropertyReferences: slot('trigger'),
+        width: 80,
+        height: 24
+      })
+      graph.createNode('TEXT', trigger.id, {
+        name: 'Words',
+        text: kind === 'select' ? 'Fruit' : 'Apple',
+        ...(kind === 'select'
+          ? { componentPropertyReferences: [{ propertyId: 'label', field: 'TEXT' as const }] }
+          : {})
+      })
+      if (value !== 'Yes') return
+      const content = graph.createNode('FRAME', variantId, {
+        name: 'Content',
+        componentPropertyReferences: slot('content'),
+        y: 28,
+        width: 120,
+        height: 48,
+        layoutMode: 'VERTICAL',
+        fills: fill(1, 1, 1)
+      })
+      for (const fruit of ['Apple', 'Banana']) {
+        const item = graph.createNode('FRAME', content.id, { name: fruit, width: 120, height: 24 })
+        graph.createNode('TEXT', item.id, { name: 'Words', text: fruit })
+      }
+    }
+  )
+  if (kind !== 'select') return graph
+  const set = [...graph.getAllNodes()].find((node) => node.type === 'COMPONENT_SET')
+  if (set)
+    graph.updateNode(set.id, {
+      componentPropertyDefinitions: [
+        ...set.componentPropertyDefinitions,
+        { id: 'label', name: 'Label', type: 'TEXT', defaultValue: 'Fruit' }
+      ]
+    })
+  return graph
+}

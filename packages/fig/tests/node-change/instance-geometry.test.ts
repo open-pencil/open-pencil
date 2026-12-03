@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
 import { snapshotInstanceGeometry } from '#fig/node-change/instance/geometry'
 
 import { materializeDocument } from '@open-pencil/fig'
@@ -99,7 +99,7 @@ test('layers saved with the unset override key keep distinct geometry addresses'
     1,
     { value: 10 },
     graph,
-    []
+    new FigBlobTable()
   )
   const derived = (change.derivedSymbolData ?? []) as DerivedSymbolOverride[]
   const paths = derived.map((entry) => JSON.stringify(entry.guidPath?.guids))
@@ -120,7 +120,7 @@ test('an outline neither an instance layer nor its component has does not surviv
       1,
       { value: 10 },
       graph,
-      []
+      new FigBlobTable()
     )
     return (change.derivedSymbolData ?? []) as DerivedSymbolOverride[]
   }

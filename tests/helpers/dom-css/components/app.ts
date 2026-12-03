@@ -16,15 +16,16 @@ export type Framework = 'vue' | 'react'
 /**
  * Runs the stories' Default story in `#story` the way Storybook does: with its args, then its
  * play function given Storybook's own `within` and `userEvent`. The outcome is recorded on
- * `#story` as `data-played`.
+ * `#story` as `data-played`: `yes`, the error it threw, or `none` without a play function.
  */
 const PLAY_DEFAULT = [
   "import { userEvent, within } from 'storybook/test'",
   'export async function playDefault(story: HTMLElement, play?: (context: object) => Promise<void>) {',
   '  // React renders asynchronously; Storybook runs play only once the story is in the page.',
   '  while (!story.firstElementChild) await new Promise((resolve) => setTimeout(resolve, 10))',
+  "  if (!play) return void (story.dataset.played = 'none')",
   '  try {',
-  '    await play?.({ canvasElement: story, canvas: within(story), userEvent })',
+  '    await play({ canvasElement: story, canvas: within(story), userEvent })',
   "    story.dataset.played = 'yes'",
   '  } catch (error) {',
   '    story.dataset.played = String(error)',

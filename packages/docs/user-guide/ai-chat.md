@@ -32,6 +32,8 @@ The AI uses a model for each kind of work, which you can change in the model men
 
 Type what you want and press <Keys mac="Enter" other="Enter" />. The AI sees which layers are selected, so select what you mean before asking to change it.
 
+An empty chat shows what you can ask for, in your language: starting points such as **Screens** and **Components** on a blank page, and **Review**, **Adapt**, and **Handoff** first once the page has layers. Choose a group, then a request, to put it in the message field; send it or change it first. To hide them, turn off **Settings → Models → Chat → Example requests**.
+
 <GuideImage name="ai-chat/reply" alt="The AI chat beside the canvas: a request for a trip card, the edit the AI made, its answer, and the new card on the canvas" />
 
 - Type **@** to name a layer, a page, or a skill. Named layers show as chips; click one to find the layer on the canvas. The pointer button names the selected layers.

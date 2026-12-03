@@ -1,7 +1,10 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import {
   createOverlay,
+  createSwitch,
   island,
+  moveIntoOverlayContent,
+  setSwitchBehaviour,
   startPreview,
   variantLayerId
 } from '#tests/helpers/components/behaviours'
@@ -11,8 +14,11 @@ import { propertySection } from '#tests/helpers/properties'
 const editor = useEditorSetupWithClear('/?test&no-rulers')
 
 /** A previewed overlay of `kind` in its frame: the island, its trigger, and an item of its content. */
-async function previewed(kind: Parameters<typeof createOverlay>[1]) {
-  const { frameId } = await createOverlay(editor.page, kind)
+async function previewed(
+  kind: Parameters<typeof createOverlay>[1],
+  options?: Parameters<typeof createOverlay>[2]
+) {
+  const { frameId } = await createOverlay(editor.page, kind, options)
   await editor.canvas.waitForRender()
   await startPreview(editor.page)
   const screen = island(editor.page, frameId)
@@ -182,30 +188,13 @@ test('a dialog dims its frame behind it while open, and Escape closes it', async
 
 test('Escape closes a select open in a dialog, and leaves the dialog open', async () => {
   const select = await createOverlay(editor.page, 'select')
-  const dialog = await createOverlay(editor.page, 'dialog')
-  // The dialog's content holds the select, drawn in both variants as the content is.
-  await editor.page.evaluate(
-    ({ selectFrame, dialogFrame }) => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('OpenPencil store not initialized')
-      const { graph } = store
-      const mainOf = (frame: string) => {
-        const [instance] = graph.getChildren(frame)
-        const main = instance && graph.getNode(instance.componentId ?? '')
-        if (!main) throw new Error('No instance')
-        return main
-      }
-      const closedSelect = mainOf(selectFrame)
-      const dialogSet = graph.getNode(mainOf(dialogFrame).parentId ?? '')
-      if (!dialogSet) throw new Error('No dialog set')
-      for (const variant of graph.getChildren(dialogSet.id)) {
-        const content = graph.getChildren(variant.id).find((child) => child.name === 'Content')
-        if (content) graph.createInstance(closedSelect.id, content.id)
-      }
-      graph.deleteNode(selectFrame)
-    },
-    { selectFrame: select.frameId, dialogFrame: dialog.frameId }
-  )
+  // The dialog's content, and the select in it, are drawn only in its Open variant: the select
+  // is found where the dialog shows open.
+  const dialog = await createOverlay(editor.page, 'dialog', { openOnly: true })
+  await moveIntoOverlayContent(editor.page, {
+    layerId: select.frameId,
+    overlayFrameId: dialog.frameId
+  })
   await editor.canvas.waitForRender()
   await startPreview(editor.page)
   const screen = island(editor.page, dialog.frameId)
@@ -218,4 +207,49 @@ test('Escape closes a select open in a dialog, and leaves the dialog open', asyn
   await expect(screen.getByRole('dialog')).toBeVisible()
   await editor.page.keyboard.press('Escape')
   await expect(screen.getByRole('dialog')).toBeHidden()
+})
+
+test("a menu whose content only its Open variant draws lists that content's items", async () => {
+  const { screen, trigger } = await previewed('dropdownMenu', { openOnly: true })
+  await trigger.focus()
+  await editor.page.keyboard.press('ArrowDown')
+  await expect(screen.getByRole('menuitem', { name: 'Apple' })).toBeFocused()
+  await expect(screen.getByRole('menuitem')).toHaveCount(2)
+  await expect(screen.getByRole('separator')).toHaveCount(1)
+  await editor.page.keyboard.press('ArrowDown')
+  await editor.page.keyboard.press('Enter')
+  await expect(screen.getByRole('menu')).toBeHidden()
+})
+
+test('a select whose content only its Open variant draws takes the item chosen in it', async () => {
+  const { screen, trigger } = await previewed('select', { openOnly: true })
+  await trigger.click()
+  await screen.getByRole('option', { name: 'Banana' }).click()
+  await expect(trigger).toContainText('Banana')
+  await expect(screen.getByRole('listbox')).toBeHidden()
+})
+
+test("a switch only a popover's Open variant draws in its content works while it is open", async () => {
+  const toggle = await createSwitch(editor.page)
+  await setSwitchBehaviour(editor.page, toggle.setId)
+  const { frameId } = await createOverlay(editor.page, 'popover', { openOnly: true })
+  // The switch is in the open content alone, not on the page.
+  await moveIntoOverlayContent(editor.page, {
+    layerId: toggle.instanceId,
+    overlayFrameId: frameId,
+    name: 'Wifi'
+  })
+  await editor.canvas.waitForRender()
+  await startPreview(editor.page)
+  const screen = island(editor.page, frameId)
+  await screen.locator('[aria-haspopup]').click()
+  const control = screen.getByRole('switch')
+  await expect(control).toHaveAttribute('aria-checked', 'false')
+  await control.click()
+  await expect(control).toHaveAttribute('aria-checked', 'true')
+  // It keeps its state while the popover closes and opens again.
+  await editor.page.keyboard.press('Escape')
+  await expect(control).toBeHidden()
+  await screen.locator('[aria-haspopup]').click()
+  await expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
 })

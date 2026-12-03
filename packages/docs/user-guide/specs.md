@@ -92,7 +92,7 @@ Type `/` and the name of a variable or collection to insert either. The Spec sec
 ## Share a Spec
 
 - **Copy Markdown** in the Spec section, or **Copy/Paste as → Copy as Markdown** in the canvas menu, copies the spec's Markdown.
-- In the **Export** section, add an export and choose **MD** to save it as a `.md` file, or **Spec bundle** to save a `.spec.json` file that also holds the values of its tokens and images of its instances, which [`@open-pencil/comark`](https://www.npmjs.com/package/@open-pencil/comark) renders on a website built with VitePress, Nuxt Content, or Vue.
+- In the **Export** section, add an export and choose **MD** to save it as a `.md` file, or **Spec bundle** to save a `.spec.json` file that also holds the values of its tokens and images of its instances, which a website renders as described in [Designs in Markdown](/developers/comark/). A site can also show the document's specs, components, and tokens straight from the `.fig` file.
 
 Blocks copied from a Figma Spec paste onto the canvas as a spec of their Markdown, and a spec copied with **Copy as Markdown** pastes into a Figma Spec as its blocks.
 

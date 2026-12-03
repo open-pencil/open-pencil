@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '@open-pencil/fig/node-change'
+import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 describe('Figma paint schema field export', () => {
@@ -41,7 +41,14 @@ describe('Figma paint schema field export', () => {
       ]
     })
 
-    const changes = sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])
+    const changes = sceneNodeToKiwi(
+      node,
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
     const fills = changes[0].fillPaints
 
     expect(fills?.[0]).toMatchObject({

@@ -450,6 +450,8 @@
   "compactCommand": "Die bisherige Unterhaltung zusammenfassen; Text danach sagt, was erhalten bleiben soll",
   "compactAutomatically": "Automatisch komprimieren",
   "compactAutomaticallyHint": "Fasst ältere Nachrichten zusammen, wenn das Kontextfenster voll wird.",
+  "promptSuggestions": "Beispielanfragen",
+  "promptSuggestionsHint": "Zeigt im leeren Chat Anfragen zum Ausprobieren.",
   "compacting": "Unterhaltung wird komprimiert…",
   "compactionFailed": "Die Unterhaltung konnte nicht komprimiert werden. Nichts wurde geändert.",
   "compactAndRetry": "Komprimieren und erneut versuchen",

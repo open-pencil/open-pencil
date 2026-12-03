@@ -65,6 +65,20 @@ export type MCPRouteDependencies = {
  */
 export function createMCPRoutes(dependencies: MCPRouteDependencies) {
   const { publicURL } = dependencies
+  /** What a client shows for the server: apps such as Grok put the icon on its connector. */
+  const serverInfo = (name: string) => ({
+    name,
+    version: CLOUD_PROTOCOL_VERSION,
+    websiteUrl: publicURL,
+    icons: [
+      { src: new URL('/brand/app-icon.svg', publicURL).href, mimeType: 'image/svg+xml' },
+      {
+        src: new URL('/brand/app-icon-1024.png', publicURL).href,
+        mimeType: 'image/png',
+        sizes: ['1024x1024']
+      }
+    ]
+  })
   const unauthorized = () => {
     const challenge = dependencies.oauth
       ? resourceChallenge(publicURL, undefined, cloudMCPResource(publicURL))
@@ -76,18 +90,16 @@ export function createMCPRoutes(dependencies: MCPRouteDependencies) {
   }
   const handler = createMCPHandler(
     ({ authInfo }) => {
-      const server = new McpServer(
-        { name: 'OpenPencil Cloud', version: CLOUD_PROTOCOL_VERSION },
-        { instructions: MCP_INSTRUCTIONS }
-      )
+      const server = new McpServer(serverInfo('OpenPencil Cloud'), {
+        instructions: MCP_INSTRUCTIONS
+      })
       if (!authInfo) return server
       const pairing = v.safeParse(v.string(), authInfo.extra?.pairing)
       const callPaired = dependencies.callPairedTool
       if (pairing.success && callPaired) {
-        const paired = new McpServer(
-          { name: 'OpenPencil', version: CLOUD_PROTOCOL_VERSION },
-          { instructions: PAIRED_INSTRUCTIONS }
-        )
+        const paired = new McpServer(serverInfo('OpenPencil'), {
+          instructions: PAIRED_INSTRUCTIONS
+        })
         registerPairedDesignTools(paired, (call) =>
           callPaired(pairing.output, {
             ...call,

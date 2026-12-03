@@ -450,6 +450,8 @@
   "compactCommand": "Résumer la conversation jusqu’ici ; le texte qui suit indique ce qu’il faut garder",
   "compactAutomatically": "Compacter automatiquement",
   "compactAutomaticallyHint": "Résume les anciens messages quand la fenêtre de contexte se remplit.",
+  "promptSuggestions": "Exemples de demandes",
+  "promptSuggestionsHint": "Affiche des demandes à essayer dans une discussion vide.",
   "compacting": "Compaction de la conversation…",
   "compactionFailed": "La conversation n’a pas pu être compactée. Rien n’a été modifié.",
   "compactAndRetry": "Compacter et réessayer",

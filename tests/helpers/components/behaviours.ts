@@ -246,15 +246,17 @@ export async function createAccordion(page: Page) {
 /**
  * An overlay set of `kind` whose Open=On variant draws its content below the trigger, outside
  * the component, and an Off instance in a frame. A select's content holds fruits, and its trigger
- * a label bound to its value; a menu's holds items.
+ * a label bound to its value; a menu's holds items. The Off variant draws the content hidden, as
+ * the shadcn/ui kit does, unless `openOnly`, when only the Open variant draws it.
  */
 export async function createOverlay(
   page: Page,
-  kind: 'popover' | 'tooltip' | 'hoverCard' | 'dropdownMenu' | 'select' | 'dialog'
+  kind: 'popover' | 'tooltip' | 'hoverCard' | 'dropdownMenu' | 'select' | 'dialog',
+  { openOnly = false } = {}
 ) {
   const fills = { trigger: [solid(0.9, 0.9, 0.95)], content: [solid(0.2, 0.4, 1)] }
   return page.evaluate(
-    ({ kind, trigger, content, slots, listing }) => {
+    ({ kind, trigger, content, slots, listing, openOnly }) => {
       const store = window.openPencil?.getStore?.()
       if (!store) throw new Error('OpenPencil store not initialized')
       const { graph } = store
@@ -300,6 +302,8 @@ export async function createOverlay(
           height: 20,
           componentPropertyReferences: [{ propertyId: 'value', field: 'TEXT' as const }]
         })
+        variants.set(open, variant.id)
+        if (openOnly && open === 'Off') continue
         const contentFrame = graph.createNode('FRAME', variant.id, {
           name: 'Content',
           x: 0,
@@ -368,7 +372,6 @@ export async function createOverlay(
             width: 100,
             height: 20
           })
-        variants.set(open, variant.id)
       }
       // A select's viewport holds its items, and a dialog's title names it.
       const parts: Record<string, string> = { trigger: 'trigger-slot', content: 'content-slot' }
@@ -394,7 +397,42 @@ export async function createOverlay(
       graph.createInstance(closed, frame.id, { x: 20, y: 20 })
       return { frameId: frame.id }
     },
-    { kind, ...fills, slots: SLOTS, listing: LISTING }
+    { kind, ...fills, slots: SLOTS, listing: LISTING, openOnly }
+  )
+}
+
+/**
+ * Moves a control into an overlay's content: an instance of the component `layerId` is an
+ * instance of, or of the one instance a frame `layerId` holds, goes into the content of each
+ * variant of the overlay `createOverlay` put in `overlayFrameId` that draws content, and the
+ * layer `layerId` is removed from the page.
+ */
+export async function moveIntoOverlayContent(
+  page: Page,
+  { layerId, overlayFrameId, name }: { layerId: string; overlayFrameId: string; name?: string }
+) {
+  await page.evaluate(
+    ({ layerId, overlayFrameId, name }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      const { graph } = store
+      const mainOf = (id: string) => {
+        const layer = graph.getNode(id)
+        const instance = layer?.type === 'INSTANCE' ? layer : graph.getChildren(id)[0]
+        const main = instance && graph.getNode(instance.componentId ?? '')
+        if (!main) throw new Error(`No instance in ${id}`)
+        return main
+      }
+      const component = mainOf(layerId)
+      const set = graph.getNode(mainOf(overlayFrameId).parentId ?? '')
+      if (!set) throw new Error('No overlay set')
+      for (const variant of graph.getChildren(set.id)) {
+        const content = graph.getChildren(variant.id).find((child) => child.name === 'Content')
+        if (content) graph.createInstance(component.id, content.id, name ? { name } : {})
+      }
+      graph.deleteNode(layerId)
+    },
+    { layerId, overlayFrameId, name }
   )
 }
 

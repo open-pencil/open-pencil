@@ -22,6 +22,7 @@ import { leadingCommand, type LeadingCommand } from '@/app/ai/chat/references/co
 import { useChatRunLocation } from '@/app/ai/chat/run-location'
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useChatSubmission } from '@/app/ai/chat/submission/use'
+import { useChatSuggestions } from '@/app/ai/chat/suggestions/use'
 import { saveChatTrace } from '@/app/ai/chat/trace/export'
 import { useAIChat } from '@/app/ai/chat/use'
 import { ModelQuestionUnsupportedError } from '@/app/ai/models/ask'
@@ -109,7 +110,9 @@ const submission = useChatSubmission({
 const chatInput = useTemplateRef<{
   restoreDraft: (submission: ChatSubmission) => void
   dropFiles: (files: File[]) => void
+  writeDraft: (text: string) => void
 }>('chatInput')
+const suggestions = useChatSuggestions()
 const panel = useTemplateRef<HTMLElement>('panel')
 // Images dropped anywhere on the chat go to the composer, when there is one to take them.
 const { dragging: draggingImages } = useImageDrop(panel, {
@@ -542,6 +545,8 @@ function handleStop() {
           :compacting="compaction.compacting.value"
           :reviewing="review.reviewing.value"
           :reviews-actionable="reviewReady"
+          :suggestions="chatInput ? suggestions : []"
+          @suggest="(text) => chatInput?.writeDraft(text)"
           @remove-queued="removeQueuedMessage"
           @fix-review="fixReview"
           :nodes-live="!history.readOnly.value"

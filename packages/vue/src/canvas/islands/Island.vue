@@ -4,15 +4,12 @@ import { computed, h, shallowRef, useTemplateRef, watch } from 'vue'
 import { resolvePlayState } from '@open-pencil/core'
 import { vectorElement } from '@open-pencil/core/io'
 import { autoLineHeight } from '@open-pencil/core/layout'
-import {
-  behaviourControls,
-  controlRoles,
-  sceneNodeToDesignDocument
-} from '@open-pencil/dom-css/export'
+import { controlRoles, sceneNodeToDesignDocument } from '@open-pencil/dom-css/export'
 
 import { useEditor } from '#vue/editor/context'
 
 import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
+import { islandModel } from './model'
 import { renderNode } from './render'
 import { useShadowContainer } from './shadow'
 import { createIslandState, instanceStates } from './state'
@@ -40,18 +37,19 @@ const editor = useEditor()
 
 const container = useShadowContainer(useTemplateRef<HTMLElement>('host'), [tokens])
 
-const controls = computed(() => {
+// Controls the overlays' open content holds included, which may be drawn only open.
+const model = computed(() => {
   void editor.state.sceneVersion
-  return behaviourControls(editor.graph, rootId)
+  return islandModel(editor.graph, rootId)
 })
+const controls = computed(() => model.value.controls)
 const roles = computed(() => controlRoles(controls.value))
 const motion = useIslandMotion()
 // A presented slide's timeline plays the island's layers at the moment the canvas draws.
 const timeline = useIslandTimeline(() => editor.presentationTime())
-const transitions = computed(() => {
-  void editor.state.sceneVersion
-  return motion.value ? islandTransitions(editor.graph, rootId, controls.value.values()) : new Map()
-})
+const transitions = computed(() =>
+  motion.value ? islandTransitions(model.value.graph, rootId, controls.value.values()) : new Map()
+)
 const state = shallowRef(createIslandState(controls.value))
 watch(
   () => [rootId, revision, [...controls.value.keys()].join('\n')],
@@ -75,7 +73,10 @@ const projection = computed(() => {
  * content, which takes a layer above it.
  */
 function Backdrop() {
-  return dialogOpen(controls.value.values(), state.value)
+  return dialogOpen(controls.value.values(), state.value, {
+    graph: projection.value.graph,
+    rootId
+  })
     ? h('div', {
         'data-island-backdrop': '',
         style: { position: 'absolute', inset: '0', pointerEvents: 'auto', ...DIALOG_BACKDROP }

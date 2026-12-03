@@ -19,9 +19,52 @@ import { fontTableView } from '#core/text/font/variation'
 
 type TestFace = InstalledFace<string>
 
+const FAMILY = 1
+const TYPOGRAPHIC_FAMILY = 16
+
+/** Each name record of the font's `name` table, with where it lies, as `visit` sees it. */
+function eachNameRecord(
+  data: ArrayBuffer,
+  visit: (view: DataView, record: number, text: () => string, at: number) => void
+) {
+  const name = fontTableView(data, 'name')
+  if (!name) throw new Error('the fixture has a name table')
+  const strings = name.getUint16(4)
+  for (let i = 0; i < name.getUint16(2); i++) {
+    const record = 6 + i * 12
+    const at = strings + name.getUint16(record + 10)
+    const length = name.getUint16(record + 8)
+    const text = () =>
+      new TextDecoder('utf-16be').decode(new Uint8Array(name.buffer, name.byteOffset + at, length))
+    visit(name, record, text, at)
+  }
+}
+
+/** Writes `to` over every name string `from`, padded with spaces, which names are read without. */
+function rewriteName(data: ArrayBuffer, from: string, to: string) {
+  eachNameRecord(data, (name, _record, text, at) => {
+    if (text() !== from) return
+    Array.from(to.padEnd(from.length), (character, index) =>
+      name.setUint16(at + index * 2, character.charCodeAt(0))
+    )
+  })
+}
+
+/** Moves the Windows record of `nameId` to the Unicode platform under `toNameId`. */
+function movePlatformRecord(data: ArrayBuffer, nameId: number, toNameId: number) {
+  eachNameRecord(data, (name, record) => {
+    if (name.getUint16(record + 6) !== nameId) return
+    name.setUint16(record, 0)
+    name.setUint16(record + 2, 3)
+    name.setUint16(record + 4, 0)
+    name.setUint16(record + 6, toNameId)
+  })
+}
+
 function installed(face: Partial<TestFace> & Pick<TestFace, 'family' | 'style'>) {
   return {
     postscriptName: null,
+    aliases: [],
     listed: null,
     instances: [],
     weight: 400,
@@ -72,6 +115,24 @@ describe('chooseInstalledFace', () => {
     expect(chooseInstalledFace(faces, 'Sans', 'Light Italic')?.style).toBe('Light Italic')
     expect(chooseInstalledFace(faces, 'Flex', 'Medium')?.style).toBe('Regular')
     expect(chooseInstalledFace(faces, 'Flex Variable', 'ExtraBold')?.style).toBe('Regular')
+  })
+})
+
+describe('chooseInstalledFace by the family names a font gives', () => {
+  test("finds a face by its family's name on another platform", () => {
+    // macOS names SF by its Unicode-platform name; its Windows English one is "System Font".
+    const sf = [installed({ family: 'System Font', aliases: ['.SF NS'], style: 'Regular' })]
+    expect(chooseInstalledFace(sf, '.SF NS', 'Regular')?.family).toBe('System Font')
+    expect(chooseInstalledFace(sf, 'System Font', 'Regular')?.family).toBe('System Font')
+    expect(chooseInstalledFace(sf, '.SF NS Mono', 'Regular')).toBeUndefined()
+  })
+
+  test('prefers a face whose font names the family over one that gives it as another name', () => {
+    const faces = [
+      installed({ family: 'Inter', aliases: ['Inter SemiBold'], style: 'SemiBold', weight: 600 }),
+      installed({ family: 'Inter SemiBold', style: 'Regular' })
+    ]
+    expect(chooseInstalledFace(faces, 'Inter SemiBold', 'Regular')?.family).toBe('Inter SemiBold')
   })
 })
 
@@ -157,6 +218,24 @@ describe('describeInstalledFace', () => {
       style: 'SemiBold',
       weight: 600,
       listed: { family: 'Inter SemiBold', style: 'Regular' }
+    })
+  })
+
+  test('takes a face as italic by its style name when its font sets no italic bit', async () => {
+    // macOS' SFNSMonoItalic.ttf marks itself regular and says it is italic only by name.
+    const font = new Uint8Array(await readFile(FONT_FIXTURES.interSemiBold))
+    rewriteName(font.buffer, 'SemiBold', 'Italic')
+    expect(describeInstalledFace(font.buffer)).toMatchObject({ style: 'Italic', italic: true })
+  })
+
+  test('gives the family names the font holds besides the one it is described by', async () => {
+    const font = new Uint8Array(await readFile(FONT_FIXTURES.interSemiBold))
+    expect((await describe_(FONT_FIXTURES.interSemiBold))?.aliases).toEqual(['Inter SemiBold'])
+    // Move the typographic family to a Unicode-platform legacy record, as SF keeps `.SF NS`.
+    movePlatformRecord(font.buffer, TYPOGRAPHIC_FAMILY, FAMILY)
+    expect(describeInstalledFace(font.buffer)).toMatchObject({
+      family: 'Inter SemiBold',
+      aliases: ['Inter']
     })
   })
 
@@ -362,6 +441,7 @@ describe('installedFamilies', () => {
   test("leaves out the platform's own dot-named families", () => {
     const families = installedFamilies([
       installed({ family: '.SF NS', style: 'Regular' }),
+      installed({ family: 'System Font', aliases: ['.SF NS'], style: 'Bold', weight: 700 }),
       installed({ family: 'Arial', style: 'Regular' })
     ])
     expect(families.map((family) => family.family)).toEqual(['Arial'])
