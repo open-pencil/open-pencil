@@ -29,7 +29,7 @@ import {
 } from '../variables/style-bindings'
 import { scaleVariableBindingUnits } from '../variables/units'
 import { remeasureChangedText, type SyncedPlacement } from './content-size'
-import { INSTANCE_SYNC_FIELD_OWNERS, INSTANCE_SYNC_FIELDS } from './fields'
+import { INSTANCE_SYNC_FIELDS, instanceFieldOwner } from './fields'
 import { PLACEMENT_FIELDS, placedByConstraints } from './placement'
 
 function setSceneProp<K extends keyof SceneNode>(
@@ -85,7 +85,7 @@ export function sourceInTargetCoordinates(source: SceneNode, targetScale: number
 
 const SYNCED_FIELDS = INSTANCE_SYNC_FIELDS.filter((key) => key !== 'boundVariables').map((key) => ({
   key,
-  owner: INSTANCE_SYNC_FIELD_OWNERS[key],
+  owner: instanceFieldOwner(key),
   placement: PLACEMENT_FIELDS.has(key),
   position: key === 'x' || key === 'y'
 }))
