@@ -148,3 +148,33 @@ test('a design has no Present button; only decks present', async () => {
   await expect(editor.page.getByTestId('editor-start-preview')).toBeVisible()
   await expect(editor.page.getByTestId('slides-present')).toHaveCount(0)
 })
+
+test("a live control's layers play the slide's timeline at the moment the deck draws", async () => {
+  const [first] = await deck.open([1])
+  const ids = await createSwitch(editor.page, { nested: true })
+  await setSwitchBehaviour(editor.page, ids.setId)
+  await deck.placeOnSlide(ids.islandId, first, 400, 300)
+  await deck.addFadingGlow(ids.islandId)
+  await deck.present(first)
+  await expect(island(editor.page, ids.islandId).getByRole('switch')).toBeVisible()
+  // Where the glow's track is at a time on the 2 s loop.
+  const drawn = (time: number) => {
+    const t = time % 2
+    if (t >= 1) return 1
+    return t < 0.5 ? 1 - t / 0.5 : (t - 0.5) / 0.5
+  }
+  let lowest = Infinity
+  let highest = -Infinity
+  // Samples over more than a whole loop, so the fade is among them wherever they start.
+  for (let i = 0; i < 26; i++) {
+    const { time, opacity } = await deck.islandLayerAt(ids.islandId, 'Glow')
+    expect(time).not.toBeNull()
+    expect(opacity).not.toBeNull()
+    // Read within a frame of the timeline's time, which moves the glow two units a second.
+    expect.soft(Math.abs((opacity ?? 0) - drawn(time ?? 0))).toBeLessThan(0.08)
+    lowest = Math.min(lowest, opacity ?? 0)
+    highest = Math.max(highest, opacity ?? 0)
+    await editor.page.waitForTimeout(90)
+  }
+  expect(highest - lowest).toBeGreaterThan(0.3)
+})

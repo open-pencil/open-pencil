@@ -265,6 +265,16 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
       return player.moving(now) || timelineMoving(slides[index], now - shownAt)
     },
 
+    /**
+     * Where the slide on show is on its own timeline at `now`, in seconds, or null for a slide
+     * that has none to play: what live islands on it play their layers' motion at.
+     */
+    timelineTime(now: number): number | null {
+      const slide = graph.getNode(slides[index] ?? '')
+      if (!slide || !animates(slide.id)) return null
+      return timelinePosition(motionTimeline(slide), now - shownAt)
+    },
+
     /** Whether a build step or a transition is under way at `now`. */
     moving(now: number): boolean {
       if (running && now < running.start + running.seconds) return true
