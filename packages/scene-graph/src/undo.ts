@@ -303,9 +303,18 @@ export class UndoManager {
   private pushUndoEntry(entry: UndoEntry): void {
     const previous = this.undoStack.at(-1)
     if (entry.coalesceKey && previous?.coalesceKey === entry.coalesceKey) {
+      // The run is one step: each change in it may touch something the others do not, so redo
+      // makes them all in order and undo takes them all back in reverse, as a batch does.
       this.undoStack[this.undoStack.length - 1] = {
         ...entry,
-        inverse: previous.inverse
+        forward: () => {
+          previous.forward()
+          entry.forward()
+        },
+        inverse: () => {
+          entry.inverse()
+          previous.inverse()
+        }
       }
     } else {
       this.undoStack.push(entry)

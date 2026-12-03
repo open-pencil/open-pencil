@@ -1,0 +1,1 @@
+- Styled text split into many pieces draws faster, and the auto layout spacing overlay works out its gaps once instead of twice.

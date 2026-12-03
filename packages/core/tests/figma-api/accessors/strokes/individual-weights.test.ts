@@ -3,7 +3,7 @@ import { describe, test, expect } from 'bun:test'
 import { solidFill } from '#core-tests/helpers/figma-api'
 
 import { FigmaAPI } from '@open-pencil/core/figma-api'
-import { sceneNodeToKiwi } from '@open-pencil/fig/node-change'
+import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph, type Stroke } from '@open-pencil/scene-graph'
 import { expectDefined, getNodeOrThrow } from '@open-pencil/test-support/assert'
 
@@ -203,14 +203,13 @@ describe('Kiwi serialization', () => {
     const graph = new SceneGraph()
     const node = rectWithStroke(graph, 'R', { align: 'OUTSIDE' })
 
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       node,
       { sessionID: 1, localID: 0 },
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     expect(changes[0].strokeAlign).toBe('OUTSIDE')
@@ -220,14 +219,13 @@ describe('Kiwi serialization', () => {
     const graph = new SceneGraph()
     const node = rectWithStroke(graph, 'R')
 
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       node,
       { sessionID: 1, localID: 0 },
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     expect(changes[0].strokeAlign).toBe('CENTER')
@@ -245,14 +243,13 @@ describe('Kiwi serialization', () => {
     })
 
     const updated = getNodeOrThrow(graph, node.id)
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       updated,
       { sessionID: 1, localID: 0 },
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     expect(changes[0].borderStrokeWeightsIndependent).toBe(true)
@@ -266,14 +263,13 @@ describe('Kiwi serialization', () => {
     const graph = new SceneGraph()
     const node = rectWithStroke(graph, 'R')
 
-    const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
       node,
       { sessionID: 1, localID: 0 },
       0,
       { value: 100 },
       graph,
-      blobs
+      new FigBlobTable()
     )
 
     expect(changes[0].borderStrokeWeightsIndependent).toBeUndefined()

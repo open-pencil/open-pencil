@@ -105,6 +105,7 @@
   "scopeFontFamily": "Гарнитура шрифта",
   "exportDesignTokens": "Экспортировать как дизайн-токены",
   "importDesignTokens": "Импортировать дизайн-токены",
+  "importDesignTokensFolder": "Импортировать папку дизайн-токенов",
   "libraryCollection": "Библиотека",
   "libraryCollectionHint": "Из библиотеки. Измените это в файле библиотеки и опубликуйте её снова.",
   "addedToLibraryCollection": "Добавлена здесь. Figma не показывает переменные, добавленные в коллекцию библиотеки.",

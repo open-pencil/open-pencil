@@ -131,3 +131,19 @@ describe("a spec's instance block is an instance as anywhere else", () => {
     expect(editor.graph.getChildren(button.id)[0].fills[0]).toMatchObject({ color: red })
   })
 })
+
+describe("a spec's Markdown set again and again", () => {
+  test('is one undo step while its calls share a coalesce key, and one each without', async () => {
+    const { editor, spec } = await setup('# Title\n')
+    const markdown = () => readSpecMarkdown(editor.graph, spec)
+    await editor.setSpecMarkdown(spec.id, '# Title\n\nOne\n', { coalesceKey: 'typing' })
+    await editor.setSpecMarkdown(spec.id, '# Title\n\nOne two\n', { coalesceKey: 'typing' })
+    editor.undoAction()
+    expect(await markdown()).toBe('# Title\n')
+
+    await editor.setSpecMarkdown(spec.id, '# Title\n\nOne\n')
+    await editor.setSpecMarkdown(spec.id, '# Title\n\nOne two\n')
+    editor.undoAction()
+    expect(await markdown()).toBe('# Title\n\nOne\n')
+  })
+})

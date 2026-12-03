@@ -294,3 +294,82 @@ describe('controls a page marks with Reka UI elements', () => {
     expect(instance.type).toBe('INSTANCE')
   })
 })
+
+describe("a menu's listing a page marks", () => {
+  test("puts a select's group beside its loose items in the viewport it makes", async () => {
+    const item = (words: string) =>
+      `<div data-op-reka="Select.Item" style="padding:4px">${words}</div>`
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component="Fruit" data-op-reka="Select.Root" data-op-behaviour="{}" style="${COLUMN}">
+        <button data-op-reka="Select.Trigger" style="${TRIGGER}">Pick</button>
+        <div data-op-reka="Select.Content" style="${COLUMN}">
+          <div data-op-reka="Select.Group" style="${COLUMN}">${item('Apple')}${item('Banana')}</div>
+          ${item('Pear')}
+        </div>
+      </div>`,
+      { components: true }
+    )
+    const instance = graph.createInstance(named(graph, 'Fruit').id, graph.getPages()[0].id)
+    if (!instance) throw new Error('No instance')
+    const [control] = behaviourControls(graph, instance.id).values()
+    expect(control?.options.map(({ text }) => text)).toEqual(['Apple', 'Banana', 'Pear'])
+    expect(control?.listing.map(({ part }) => part)).toEqual(['group'])
+  })
+
+  test("keeps a select's label that is only text, with no box of its own", async () => {
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component="Fruit" data-op-reka="Select.Root" data-op-behaviour="{}" style="${COLUMN}">
+        <button data-op-reka="Select.Trigger" style="${TRIGGER}">Pick</button>
+        <div data-op-reka="Select.Content" style="${COLUMN}">
+          <span data-op-reka="Select.Label">Fruits</span>
+          <div data-op-reka="Select.Item" style="padding:4px">Pear</div>
+        </div>
+      </div>`,
+      { components: true }
+    )
+    const instance = graph.createInstance(named(graph, 'Fruit').id, graph.getPages()[0].id)
+    if (!instance) throw new Error('No instance')
+    const [control] = behaviourControls(graph, instance.id).values()
+    expect(control?.options.map(({ text }) => text)).toEqual(['Pear'])
+    expect(control?.listing.map(({ part }) => part)).toEqual(['label'])
+  })
+
+  test('marks its label, separators, and group, and keeps the group’s items in the group', async () => {
+    const item = (words: string) =>
+      `<div data-op-reka="DropdownMenu.Item" style="padding:4px">${words}</div>`
+    const separator = `<div data-op-reka="DropdownMenu.Separator" style="height:1px;background:#ddd"></div>`
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component="Menu" data-op-reka="DropdownMenu.Root" data-op-behaviour="{}" style="${COLUMN}">
+        <button data-op-reka="DropdownMenu.Trigger" style="${TRIGGER}">Open</button>
+        <div data-op-reka="DropdownMenu.Content" style="${COLUMN}">
+          <div data-op-reka="DropdownMenu.Label" style="padding:4px;font-weight:600">My Account</div>
+          ${separator}
+          <div data-op-reka="DropdownMenu.Group" style="${COLUMN}">${item('Profile')}${item('Billing')}</div>
+          ${separator}
+          ${item('Log out')}
+        </div>
+      </div>`,
+      { components: true }
+    )
+    const menu = named(graph, 'Menu')
+    const instance = graph.createInstance(menu.id, graph.getPages()[0].id)
+    if (!instance) throw new Error('No instance')
+    const [control] = behaviourControls(graph, instance.id).values()
+    expect(control?.options.map(({ text }) => text)).toEqual(['Profile', 'Billing', 'Log out'])
+    expect(control?.listing.map(({ part }) => part)).toEqual([
+      'label',
+      'separator',
+      'group',
+      'separator'
+    ])
+    // The items in the group are not wrapped in a slot of their own.
+    const content = graph.getChildren(menu.id).find(({ name }) => name === 'Content')
+    expect(content && graph.getChildren(content.id).map(({ name }) => name)).toEqual([
+      'Label',
+      'Separator',
+      'Group',
+      'Separator',
+      'Item'
+    ])
+  })
+})

@@ -134,7 +134,9 @@ export const fr: LandingMessages = {
         { title: 'Commentaires et appels vocaux dans les salles partagées' },
         { title: 'Composants interactifs et aperçu' },
         { title: 'Linting avec corrections en un clic' },
-        { title: 'Présentations avec fenêtre du présentateur' }
+        { title: 'Présentations avec fenêtre du présentateur' },
+        { title: 'Spécifications en Markdown sur le canevas' },
+        { title: 'Timelines d’animation, comme dans Figma' }
       ]
     },
     now: {

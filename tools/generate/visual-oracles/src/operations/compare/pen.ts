@@ -47,6 +47,7 @@ import {
   isDocumentAssetPath,
   parsePenDocument,
   penAssets,
+  penPages,
   type PenNode,
   type PenOverride
 } from '@open-pencil/pen'
@@ -68,10 +69,19 @@ const iconSetSchema = v.pipe(
 )
 type IconSet = v.InferOutput<typeof iconSetSchema>
 
+const savedLayerSchema = v.looseObject({ id: v.string() })
 const savedDocumentSchema = v.pipe(
   v.string(),
   v.parseJson(),
-  v.looseObject({ children: v.array(v.looseObject({ id: v.string() })) })
+  v.looseObject({
+    children: v.array(
+      v.looseObject({
+        id: v.string(),
+        type: v.optional(v.string()),
+        children: v.optional(v.array(savedLayerSchema))
+      })
+    )
+  })
 )
 const manifestSchema = v.pipe(
   v.string(),
@@ -99,17 +109,25 @@ const fixtures = resolve(values.fixtures)
 const output = resolve(values.output)
 const { targets } = v.parse(manifestSchema, await Bun.file(join(fixtures, 'manifest.json')).text())
 const wanted = new Set(targets.map((target) => target.penNodeId))
-// The fixture keeps the manifest's frames and the components they use, and drops the `fileToken`
-// pen.dev stamps each saved file with.
+// The fixture keeps the manifest's frames and the components they use, on the pages they are on,
+// and drops the `fileToken` pen.dev stamps each saved file with.
 const saved = v.parse(savedDocumentSchema, await Bun.file(source).text())
-const kept = withComponents(parsePenDocument(JSON.stringify(saved)).children, wanted)
-const text = `${JSON.stringify(
-  { ...omit(saved, ['fileToken']), children: saved.children.filter((node) => kept.has(node.id)) },
-  null,
-  2
-)}\n`
+const kept = withComponents(
+  penPages(parsePenDocument(JSON.stringify(saved))).flatMap((page) => page.children),
+  wanted
+)
+const paged = saved.children.every((node) => node.type === 'page')
+const children = paged
+  ? saved.children.flatMap((page) => {
+      const layers = (page.children ?? []).filter((node) => kept.has(node.id))
+      return layers.length > 0 ? [{ ...page, children: layers }] : []
+    })
+  : saved.children.filter((node) => kept.has(node.id))
+const text = `${JSON.stringify({ ...omit(saved, ['fileToken']), children }, null, 2)}\n`
 const doc = parsePenDocument(text)
-const frames = doc.children.filter((node) => wanted.has(node.id))
+const frames = penPages(doc)
+  .flatMap((page) => page.children)
+  .filter((node) => wanted.has(node.id))
 const missing = [...wanted].filter((id) => !frames.some((frame) => frame.id === id))
 if (missing.length > 0) throw new Error(`The document has no top-level ${missing.join(', ')}`)
 const assets = penAssets(doc)
@@ -193,7 +211,6 @@ const { graph } = await new IORegistry([penFormat]).readDocument(
   { icons }
 )
 graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph))
-const pageId = graph.getPages()[0].id
 await prepareGraphFonts(
   graph,
   frames.map((frame) => frame.id)
@@ -206,7 +223,8 @@ for (const frame of frames) {
   mkdirSync(dir, { recursive: true })
   const pen = await Bun.file(join(fixtures, `${frame.id}.png`)).bytes()
   writeFileSync(join(dir, 'pen.png'), pen)
-  const ours = await headlessRenderNodes(graph, pageId, [frame.id])
+  const pageId = graph.pageOf(frame.id)
+  const ours = pageId ? await headlessRenderNodes(graph, pageId, [frame.id]) : null
   if (!ours) {
     console.log(`${name} (${frame.id}): OpenPencil rendered nothing`)
     continue

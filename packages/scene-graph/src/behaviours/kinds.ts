@@ -238,7 +238,8 @@ export const BEHAVIOUR_CONTRACTS: Readonly<Record<BehaviourKind, BehaviourContra
   tooltip: OVERLAY,
   hoverCard: OVERLAY,
   // An item chosen in its content closes it.
-  // Each child of its content is an item.
+  // Each child of its content is an item, unless it is marked a label, separator, or group
+  // (`LISTING_PARTS`), whose children are items again.
   dropdownMenu: {
     values: OVERLAY.values,
     parts: [
@@ -285,6 +286,16 @@ export function listingPart(
     (part) => part.children === 'item' && !part.items && bound(part.id)
   )
 }
+
+/**
+ * What a child of a menu's or a select's listing can be other than an item, after Reka's and
+ * Radix's `Group`, `Label`, and `Separator`. A listing can hold any number of each, so a layer
+ * is marked with its own (`readListingPart`) rather than bound to a slot; a group's children are
+ * items, labels, and separators again.
+ */
+export const LISTING_PARTS = ['group', 'label', 'separator'] as const
+
+export type ListingPart = (typeof LISTING_PARTS)[number]
 
 /** Whether a kind of control can be invalid: a form control, whose contract has `invalid`. */
 export function hasInvalidState(kind: BehaviourKind): boolean {

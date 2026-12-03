@@ -27,7 +27,8 @@ import {
   importSVG,
   insertIcon,
   searchIconsTool,
-  setBehaviour
+  setBehaviour,
+  setListingRole
 } from '#core/tools/create'
 import {
   setBlend,
@@ -140,6 +141,7 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   createSlot,
   getBehaviour,
   setBehaviour,
+  setListingRole,
   createPage,
   createVector,
   createSlice,

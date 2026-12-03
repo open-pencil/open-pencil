@@ -109,7 +109,8 @@ export function parseSize(
 export function mapLayoutMode(pen: PenNode): LayoutMode {
   const direction = parseAutoLayoutDirection(pen.layout)
   if (direction) return direction
-  return pen.type === 'frame' && pen.layout === undefined ? 'HORIZONTAL' : 'NONE'
+  const framed = pen.type === 'frame' || pen.type === 'variants'
+  return framed && pen.layout === undefined ? 'HORIZONTAL' : 'NONE'
 }
 
 /** pen.dev's main axis alignments; `space_around` lays out as `start` until {@link spreadAround}. */

@@ -51,7 +51,10 @@ export function vectorShapeElements(
   const filled = fillOutlines(node)
   // Saved stroke geometry draws the stroke below, filled; stroking the fill too would paint it twice.
   const stroked =
-    node.strokeGeometry.length > 0 && !!strokeAttrs.stroke && strokeAttrs.stroke !== 'none'
+    !ctx.centredStrokes &&
+    node.strokeGeometry.length > 0 &&
+    !!strokeAttrs.stroke &&
+    strokeAttrs.stroke !== 'none'
   const outline = stroked ? { ...common, stroke: 'none' } : common
   appendAll(elements, outlineElements(node, filled?.outlines ?? [], outline, ctx, fallbackFills))
   const network = node.vectorNetwork
@@ -62,7 +65,7 @@ export function vectorShapeElements(
   if (stroked) {
     appendAll(elements, strokeGeometryElements(node, strokeAttrs))
   }
-  if (node.vectorNetwork)
+  if (node.vectorNetwork && !ctx.centredStrokes)
     appendAll(elements, vectorArrowHeads(node, node.vectorNetwork, strokeAttrs))
   return elements.length > 0
     ? elements
@@ -111,6 +114,21 @@ export function nodeShapeElements(
     }
 
     case 'LINE': {
+      // A trimmed line is stroked along its whole length, as the canvas trims it.
+      if (ctx.centredStrokes) {
+        const stroke = node.strokes.find(isDrawnPaint)
+        return [
+          svg('line', {
+            x1: 0,
+            y1: 0,
+            x2: round(node.width),
+            y2: round(node.height),
+            fill: 'none',
+            ...strokeAttrs,
+            ...lineDashAttrs(stroke, Math.hypot(node.width, node.height))
+          })
+        ]
+      }
       // Where the canvas strokes it: to one side of the line, with its caps inside its length.
       const stroke = node.strokes.find(
         (stroke) => isDrawnPaint(stroke) && drawsStroke(node, stroke)

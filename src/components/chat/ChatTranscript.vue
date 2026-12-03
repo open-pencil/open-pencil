@@ -10,9 +10,11 @@ import type { AttachmentPresentation } from '@/app/ai/attachment/presentation/ty
 import { compactionOf } from '@/app/ai/chat/compaction/marker'
 import { usageOf } from '@/app/ai/chat/metadata'
 import type { QueuedMessage } from '@/app/ai/chat/queue'
+import type { PromptSuggestionGroup } from '@/app/ai/chat/suggestions/list'
 import { reviewOf } from '@/app/ai/review/message'
 import type { ReasoningDisplay } from '@/app/settings/preferences/store'
 import ChatReferenceText from '@/components/chat/reference/ChatReferenceText.vue'
+import ChatPromptSuggestions from '@/components/chat/suggestion/ChatPromptSuggestions.vue'
 import { CHAT_NODES_LIVE } from '@/components/chat/tool/context'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -38,7 +40,8 @@ const {
   sending = null,
   compacting = false,
   reviewing = false,
-  reviewsActionable = false
+  reviewsActionable = false,
+  suggestions = []
 } = defineProps<{
   messages: UIMessage[]
   status: ChatStatus
@@ -64,6 +67,8 @@ const {
   reviewing?: boolean
   /** Whether a review's findings can be sent on now, which needs no live chat. */
   reviewsActionable?: boolean
+  /** Example requests an empty chat offers; none where a message cannot be written. */
+  suggestions?: readonly PromptSuggestionGroup[]
 }>()
 const emit = defineEmits<{
   continue: []
@@ -73,6 +78,8 @@ const emit = defineEmits<{
   edit: [messageId: string, text: string]
   removeQueued: [id: string]
   fixReview: [messageId: string]
+  /** An example request was picked, to be put in the message field. */
+  suggest: [text: string]
 }>()
 const ai = useMessages('ai')
 provide(
@@ -150,11 +157,16 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
         v-if="messages.length === 0 && sending === null && !compacting && !reviewing"
         data-test-id="chat-empty-state"
         :label="ai.describeCreateOrChange"
-        :ui="{ root: 'h-full' }"
+        :ui="{ root: 'h-full', content: 'w-full' }"
       >
         <template #icon>
           <icon-lucide-message-circle class="size-5" />
         </template>
+        <ChatPromptSuggestions
+          v-if="suggestions.length"
+          :groups="suggestions"
+          @pick="emit('suggest', $event)"
+        />
       </AppPlaceholder>
 
       <!-- Messages -->

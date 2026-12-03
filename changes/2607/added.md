@@ -1,0 +1,1 @@
+- Cloud servers answer `get_authoring_reference` and `get_codegen_prompt` like the local MCP server, so an agent connected to Cloud writes JSX that `render` accepts without the OpenPencil skill installed.

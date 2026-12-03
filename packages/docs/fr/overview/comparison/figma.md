@@ -46,7 +46,7 @@ L’[assistant IA](/fr/user-guide/ai-chat) d’OpenPencil fonctionne avec votre 
 - **Maturité et finition.** Figma a été peaufiné pendant des années par une grande équipe ; OpenPencil est plus jeune et a encore des aspérités.
 - **Prototypage et Dev Mode.** Figma offre prototypage complet, présentation et passage de relais aux développeurs. OpenPencil a des comportements de composants en direct et l’export de code, mais pas encore de flux de prototype.
 - **Plugins et communauté.** Figma dispose d’un vaste catalogue de plugins et de fichiers communautaires.
-- **Produits au-delà du design.** Figma propose aussi Sites et Make. OpenPencil propose des fichiers de design, des tableaux blancs et des [présentations](/user-guide/slides) qui ouvrent et enregistrent les fichiers Figma Slides.
+- **Produits au-delà du design.** Figma propose aussi Sites et Make. OpenPencil propose des fichiers de design, des tableaux blancs et des [présentations](/fr/user-guide/slides) qui ouvrent et enregistrent les fichiers Figma Slides.
 
 ## Lequel choisir
 

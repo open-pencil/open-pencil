@@ -134,7 +134,9 @@ export const it: LandingMessages = {
         { title: 'Commenti e chiamate vocali nelle stanze condivise' },
         { title: 'Componenti interattivi e anteprima' },
         { title: 'Linting con correzioni in un clic' },
-        { title: 'Presentazioni con finestra del relatore' }
+        { title: 'Presentazioni con finestra del relatore' },
+        { title: 'Specifiche in Markdown sulla tela' },
+        { title: 'Timeline di movimento, come in Figma' }
       ]
     },
     now: {

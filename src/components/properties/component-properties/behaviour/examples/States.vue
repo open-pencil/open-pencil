@@ -135,6 +135,30 @@ const dialogUntitled = ref<BehaviourControl>({
   ],
   states: { propertyId: null, available: interactionStatesOf('dialog'), values: {}, options: [] }
 })
+/**
+ * A menu with its trigger drawn but no content yet, whose states property is gone: one row to
+ * bind first, and the states under More options.
+ */
+const menuUnfinished = ref<BehaviourControl>({
+  kind: 'dropdownMenu',
+  missing: ['content', 'states'],
+  recommended: [],
+  transition: null,
+  values: [
+    { id: 'open', type: 'boolean', required: false, propertyId: null, options: [] },
+    { id: 'disabled', type: 'boolean', required: false, propertyId: null, options: [] }
+  ],
+  parts: [
+    { id: 'trigger', required: true, propertyId: 'trigger', options: [triggerSlot, contentSlot] },
+    { id: 'content', required: true, propertyId: null, options: [contentSlot] }
+  ],
+  states: {
+    propertyId: null,
+    available: interactionStatesOf('dropdownMenu'),
+    values: {},
+    options: [interactionProperty]
+  }
+})
 const log = ref<string[]>([])
 const record = (entry: string) => {
   log.value = [entry, ...log.value].slice(0, 4)
@@ -149,7 +173,8 @@ const record = (entry: string) => {
         textareaBare,
         switchComplete,
         sliderIncomplete,
-        dialogUntitled
+        dialogUntitled,
+        menuUnfinished
       ]"
       :key="index"
       class="w-60 overflow-hidden rounded-lg border border-border bg-panel"

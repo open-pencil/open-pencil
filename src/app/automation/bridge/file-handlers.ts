@@ -27,7 +27,8 @@ export interface AutomationFiles {
 const saveArgsSchema = v.object({ path: v.optional(v.string()) })
 const createArgsSchema = v.object({
   path: v.optional(v.string()),
-  kind: v.optional(v.picklist(DOCUMENT_KINDS))
+  kind: v.optional(v.picklist(DOCUMENT_KINDS)),
+  name: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1)))
 })
 
 /**
@@ -175,9 +176,11 @@ export function createFileHandlers(files?: AutomationFiles) {
 
   // Creating and opening work while the selected tab is Home or a New file tab.
   async function handleNewDocument(args: unknown): Promise<TargetResponse> {
-    const { path, kind } = parseToolArgs('create_document', createArgsSchema, args)
+    const { path, kind, name } = parseToolArgs('create_document', createArgsSchema, args)
     const tab = await createDocumentTabWith(newDocumentKind(path, kind), async ({ store }) => {
+      // A saved document is named after its file.
       if (path) await saveWithoutPrompt(store, path)
+      else if (name) store.renameDocument(name)
     })
     const target = resolveAutomationTarget(tab.store, { document_id: tab.id })
     return responseWithTarget({ ok: true, result: { created: true } }, target)

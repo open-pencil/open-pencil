@@ -103,5 +103,11 @@
   "addTransition": "Animer les changements d’état",
   "removeTransition": "Changer d’état immédiatement",
   "transitionDuration": "Durée",
-  "transitionEasing": "Accélération"
+  "transitionEasing": "Accélération",
+  "listingRole": "Rôle",
+  "listingItem": "Élément",
+  "listingGroup": "Groupe",
+  "listingLabel": "Libellé",
+  "listingSeparator": "Séparateur",
+  "listingRoleHint": "Seuls les éléments peuvent être choisis. Un groupe contient des éléments, des libellés et des séparateurs."
 }

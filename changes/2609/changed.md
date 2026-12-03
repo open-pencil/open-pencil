@@ -1,0 +1,1 @@
+- AI replies use the chat's full width: the copy button now shows on hover in the reply's corner.

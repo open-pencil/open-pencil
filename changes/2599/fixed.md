@@ -1,0 +1,1 @@
+- `openpencil convert` refuses an output named for another format, such as `design.pen`, instead of writing a `.fig` archive under that name, and names the path to use.

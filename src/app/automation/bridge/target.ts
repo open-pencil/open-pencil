@@ -81,7 +81,7 @@ function selectedTabNotDocumentError(selected: Tab | undefined): Error {
   const next =
     open.length > 0
       ? `Pass document_id to work on an open document: ${open.join(', ')}.`
-      : 'Create one with create_document or open a file with open_document.'
+      : 'Create one with create_document, or open one.'
   return new Error(`${reason}. ${next}`)
 }
 

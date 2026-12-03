@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '@open-pencil/fig/node-change'
+import { sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 describe('Figma mask export', () => {
@@ -13,7 +13,14 @@ describe('Figma mask export', () => {
       maskIsOutline: true
     })
 
-    const changes = sceneNodeToKiwi(mask, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])
+    const changes = sceneNodeToKiwi(
+      mask,
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
 
     expect(changes[0].mask).toBe(true)
     expect(changes[0].maskType).toBe('LUMINANCE')

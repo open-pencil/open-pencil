@@ -14,7 +14,7 @@ import {
   type KeyframeValue,
   type MotionField,
   type MotionTarget,
-  type MotionTransform
+  type AnimatedLayer
 } from '@open-pencil/scene-graph/motion'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -33,8 +33,14 @@ export type AnimatedValue = string | number
  */
 export interface AnimationTarget {
   properties(field: MotionField): string[]
-  transform(node: SceneNode, transform: MotionTransform): Record<string, AnimatedValue>
+  /** The values a layer's motion fields give, from how it is drawn at a moment. */
+  transform(node: SceneNode, layer: AnimatedLayer): Record<string, AnimatedValue>
   eases(easing: Easing): boolean
+  /**
+   * Whether the target's values between two moments follow the timeline's when eased one into
+   * the other; a stretch they do not is sampled. Every stretch does by default.
+   */
+  continuous?(from: AnimatedLayer, to: AnimatedLayer): boolean
 }
 
 /** A moment of a group's animation, what its properties are then, and how it eases to the next. */
@@ -153,7 +159,7 @@ function valuesOf(
   const layer = animatedLayer(node, valuesAt(node, tracks, time, context.easingOf), time)
   const style: Partial<Record<string, AnimatedValue>> = {
     ...context.styleOf({ ...node, ...layer.fields }),
-    ...context.target.transform(node, layer.transform)
+    ...context.target.transform(node, layer)
   }
   const rest: Partial<DesignStyleDeclaration> = context.rest
   // A property the projection leaves out is at its default then, not at the layer's own value.
@@ -334,11 +340,15 @@ function simplified(stops: AnimationStop[], moments: Moment[]): AnimationStop[] 
 
 /** The moments a group's stops are at, and the easing of the stretch after each. */
 function groupMoments(
+  node: SceneNode,
   group: TrackGroup,
   duration: number,
-  target: AnimationTarget,
-  easingOf: (keyframe: Keyframe) => Easing
+  { target, easingOf }: PlanContext
 ): Moment[] {
+  const layerAt = (time: number) =>
+    animatedLayer(node, valuesAt(node, group.tracks, time, easingOf), time)
+  const continuous = (from: number, to: number) =>
+    !target.continuous || target.continuous(layerAt(from), layerAt(to))
   const times = uniq([
     0,
     duration,
@@ -354,7 +364,9 @@ function groupMoments(
       continue
     }
     const next = times[index + 1]
-    const easing = stretchEasing(group.tracks, time, next, target, easingOf)
+    const easing = continuous(time, next)
+      ? stretchEasing(group.tracks, time, next, target, easingOf)
+      : null
     if (easing !== null) {
       moments.push({ time, easing: easing === 'still' ? null : easing })
       continue
@@ -396,7 +408,7 @@ export function layerAnimationPlan(options: {
     .map((track) => ({ track, properties: trackProperties(node, track, context) }))
     .filter(({ properties }) => properties.length > 0)
   return groupTracks(entries).map((group) => {
-    const moments = groupMoments(group, duration, target, easingOf)
+    const moments = groupMoments(node, group, duration, context)
     const stops = moments.map(({ time, easing }) => ({
       time,
       values: valuesOf(node, group.tracks, time, group.properties, context),

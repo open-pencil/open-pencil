@@ -1,0 +1,1 @@
+- The Behaviour section's Still needed and Recommended lines link each name to its row: clicking it scrolls to and focuses that field, opening More options when the row is there.

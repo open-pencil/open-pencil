@@ -101,7 +101,16 @@ export function codeEditorTheme(dark: boolean) {
           tag: [tags.attributeName, tags.propertyName, tags.variableName],
           color: 'var(--color-surface)'
         },
-        { tag: [tags.punctuation, tags.operator], color: 'var(--color-muted)' }
+        { tag: [tags.punctuation, tags.operator], color: 'var(--color-muted)' },
+        // Markdown: what its marks do to the words, and the marks themselves muted.
+        { tag: tags.heading, color: 'var(--color-code-keyword)', fontWeight: '600' },
+        { tag: tags.strong, fontWeight: '600' },
+        { tag: tags.emphasis, fontStyle: 'italic' },
+        { tag: tags.strikethrough, textDecoration: 'line-through' },
+        { tag: [tags.link, tags.url], color: 'var(--color-code-tag)' },
+        { tag: tags.monospace, color: 'var(--color-code-string)' },
+        { tag: tags.quote, color: 'var(--color-muted)', fontStyle: 'italic' },
+        { tag: [tags.processingInstruction, tags.contentSeparator], color: 'var(--color-muted)' }
       ])
     )
   ]

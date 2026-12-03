@@ -174,6 +174,7 @@ export const OVERLAY_SETS: Record<string, DrawSet> = {
     const Button = ui('Button', 'button')
     const DropdownMenuContent = ui('DropdownMenuContent')
     const DropdownMenuLabel = ui('DropdownMenuLabel')
+    const DropdownMenuGroup = ui('DropdownMenuGroup')
     const DropdownMenuItem = ui('DropdownMenuItem')
     const DropdownMenuSeparator = ui('DropdownMenuSeparator')
     const DropdownMenuShortcut = ui('DropdownMenuShortcut')
@@ -190,16 +191,18 @@ export const OVERLAY_SETS: Record<string, DrawSet> = {
           <DropdownMenuContent className={`w-56 ${place}`}>
             <DropdownMenuLabel>My Account</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {[
-              ['Profile', '⇧⌘P'],
-              ['Billing', '⌘B'],
-              ['Settings', '⌘S']
-            ].map(([item, shortcut]) => (
-              <DropdownMenuItem key={item}>
-                {item}
-                <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>
-              </DropdownMenuItem>
-            ))}
+            <DropdownMenuGroup>
+              {[
+                ['Profile', '⇧⌘P'],
+                ['Billing', '⌘B'],
+                ['Settings', '⌘S']
+              ].map(([item, shortcut]) => (
+                <DropdownMenuItem key={item}>
+                  {item}
+                  <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive">Log out</DropdownMenuItem>
           </DropdownMenuContent>
@@ -211,6 +214,8 @@ export const OVERLAY_SETS: Record<string, DrawSet> = {
     const SelectTrigger = ui('SelectTrigger')
     const SelectValue = ui('SelectValue')
     const SelectContent = ui('SelectContent')
+    const SelectGroup = ui('SelectGroup')
+    const SelectLabel = ui('SelectLabel')
     const SelectItem = ui('SelectItem')
     // The trigger shows the chosen fruit, as the select's value.
     const Trigger = ({ children, ...props }: KitComponentProps) => (
@@ -221,7 +226,7 @@ export const OVERLAY_SETS: Record<string, DrawSet> = {
     return {
       // A row of states closed, then open, its list drawn below the trigger.
       rows: ['Closed', 'Open'],
-      cell: { width: 208, height: 200 },
+      cell: { width: 208, height: 232 },
       align: 'start',
       variants: OFF_ON.flatMap((open) =>
         STATES.map((state) =>
@@ -232,11 +237,14 @@ export const OVERLAY_SETS: Record<string, DrawSet> = {
             trigger: <SelectValue placeholder="Select a fruit" {...marks.text('Value')} />,
             content: (place) => (
               <SelectContent position="popper" className={`w-48 ${place}`}>
-                {FRUITS.map((fruit) => (
-                  <SelectItem key={fruit} value={fruit}>
-                    {fruit}
-                  </SelectItem>
-                ))}
+                <SelectGroup>
+                  <SelectLabel>Fruits</SelectLabel>
+                  {FRUITS.map((fruit) => (
+                    <SelectItem key={fruit} value={fruit}>
+                      {fruit}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
               </SelectContent>
             ),
             ownTrigger: true,

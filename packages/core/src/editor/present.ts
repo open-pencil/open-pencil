@@ -1,4 +1,4 @@
-import { slideRows } from '@open-pencil/scene-graph/slides'
+import { presentedSlides, slideRows } from '@open-pencil/scene-graph/slides'
 import { randomHex } from '@open-pencil/std/random'
 
 import { nextFrame } from '#core/editor/next-frame'
@@ -6,7 +6,6 @@ import type { EditorContext } from '#core/editor/types'
 import {
   createSlidePlayer,
   presentedFrames,
-  presentedSlides,
   type PlayerScene,
   type SlidePlayer
 } from '#core/present/player'
@@ -124,6 +123,14 @@ export function createPresentActions(ctx: EditorContext) {
     return true
   }
 
+  /**
+   * Where the slide on show is on its timeline now, in seconds, or null when nothing is presented
+   * or the slide has no timeline to play.
+   */
+  function presentationTime(): number | null {
+    return player?.timelineTime(seconds()) ?? null
+  }
+
   /** What the presentation shows at this moment; nothing when there is none. */
   function presentationScene(): PlayerScene {
     return player?.sceneAt(seconds()) ?? { slides: [], layers: new Map() }
@@ -221,6 +228,7 @@ export function createPresentActions(ctx: EditorContext) {
     present,
     presentFrames,
     presentationScene,
+    presentationTime,
     presentNext,
     presentPrevious,
     presentSlide,

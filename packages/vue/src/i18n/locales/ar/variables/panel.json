@@ -105,6 +105,7 @@
   "scopeFontFamily": "عائلة الخط",
   "exportDesignTokens": "تصدير كرموز تصميم",
   "importDesignTokens": "استيراد رموز التصميم",
+  "importDesignTokensFolder": "استيراد مجلد رموز التصميم",
   "libraryCollection": "المكتبة",
   "libraryCollectionHint": "من مكتبة. غيّره في ملف المكتبة ثم انشرها مجددًا.",
   "addedToLibraryCollection": "أُضيف هنا. لا يعرض Figma المتغيّرات المضافة إلى مجموعة مكتبة.",

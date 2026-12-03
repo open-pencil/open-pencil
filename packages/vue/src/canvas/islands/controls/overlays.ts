@@ -3,6 +3,8 @@ import { FocusScope } from 'reka-ui'
 import { defineComponent, h, mergeProps, nextTick, ref, type PropType, type VNode } from 'vue'
 
 import type { ControlModel, ControlRole, DesignElement } from '@open-pencil/dom-css/export'
+import type { SceneGraph } from '@open-pencil/scene-graph'
+import { findLayerByPath } from '@open-pencil/scene-graph/behaviours'
 
 import type { IslandRenderContext } from '#vue/canvas/islands/render'
 import type { ControlState } from '#vue/canvas/islands/state'
@@ -158,6 +160,19 @@ const listsOptions = (control: ControlModel) =>
 /** Whether an overlay is a dialog, whose content a backdrop sets apart from its frame. */
 export const isDialog = (control: ControlModel) => control.kind === 'dialog'
 
+/**
+ * Whether a control's layer is shown in the island's current layers: there, and neither it nor
+ * a layer around it hidden, as a dialog in a popover's content is while the popover is closed.
+ */
+function shown(graph: SceneGraph, rootId: string, path: string): boolean {
+  let layer = findLayerByPath(graph, rootId, path)
+  while (layer && layer.id !== rootId) {
+    if (!layer.visible) return false
+    layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
+  }
+  return !!layer
+}
+
 /** The overlay's root, which closes it from outside. */
 export function overlayRoot(
   island: IslandRenderContext,
@@ -165,11 +180,9 @@ export function overlayRoot(
   base: RoleContext['base']
 ): VNode {
   const state = stateOf(island, control)
-  return h(
-    OverlayRoot,
-    { open: state.booleans.open ?? false, close: () => setOpen(state, false) },
-    { default: () => base() }
-  )
+  // One in hidden content, as in a closed popover's, holds no keys while it is not shown.
+  const open = (state.booleans.open ?? false) && shown(island.graph, island.rootId, control.path)
+  return h(OverlayRoot, { open, close: () => setOpen(state, false) }, { default: () => base() })
 }
 
 /**
@@ -198,6 +211,26 @@ export function overlayOption(
         event.preventDefault()
         choose(event)
       }
+    }
+  })
+}
+
+/**
+ * A group, label, or separator of a menu's or a select's content, as Reka renders them: none
+ * takes focus or chooses anything. A separator is one to assistive technology, and a group is
+ * named by its label.
+ */
+export function overlayListing(
+  role: Extract<ControlRole, { type: 'listing' }>,
+  base: RoleContext['base']
+): VNode {
+  if (role.part === 'separator')
+    return base({ props: { role: 'separator', 'aria-orientation': 'horizontal' } })
+  if (role.part === 'label') return base({ props: { id: overlayPartId(role.control, role.path) } })
+  return base({
+    props: {
+      role: 'group',
+      'aria-labelledby': role.labelledBy && overlayPartId(role.control, role.labelledBy)
     }
   })
 }
@@ -339,9 +372,12 @@ function moveAmongOptions(event: KeyboardEvent): void {
   focusOption(event.currentTarget.closest(OVERLAY), to)
 }
 
-/** The id a dialog's title or description part takes, so the dialog can name it. */
+/**
+ * The id a dialog's title or description part, or a menu's label by its layer path, takes, so
+ * the dialog or the label's group can name it. Ids name no spaces, which separate references.
+ */
 export function overlayPartId(control: ControlModel, part: string): string {
-  return `island-${control.path.replaceAll(/\s+/g, '-')}-${part}`
+  return `island-${control.path}-${part}`.replaceAll(/\s+/g, '-')
 }
 
 /**
@@ -374,12 +410,21 @@ function keptOpen(
   }
 }
 
-/** Whether any dialog of the island is open, so its frame is set back behind a backdrop. */
+/**
+ * Whether any dialog the island shows is open, so its frame is set back behind a backdrop. A
+ * dialog in the content of a closed overlay keeps its state but is not shown, so it lays none.
+ */
 export function dialogOpen(
   controls: Iterable<ControlModel>,
-  state: IslandRenderContext['state']
+  state: IslandRenderContext['state'],
+  layers: { graph: SceneGraph; rootId: string }
 ): boolean {
   for (const control of controls)
-    if (isDialog(control) && state.get(control.path)?.booleans.open) return true
+    if (
+      isDialog(control) &&
+      state.get(control.path)?.booleans.open &&
+      shown(layers.graph, layers.rootId, control.path)
+    )
+      return true
   return false
 }
