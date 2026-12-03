@@ -13,6 +13,7 @@ import {
 } from '../instances/overrides'
 import { layerOverrideValue } from '../instances/overrides/values'
 import type { SceneNode } from '../types'
+import { effectBindingTarget, paintBindingTarget } from './fields'
 import type { SideField, SidedField } from './sides'
 
 /**
@@ -23,6 +24,17 @@ type KeptValue = 'keep' | 'forget'
 
 function isInstanceOverrideField(field: string): boolean {
   return isOverridableField(field)
+}
+
+/**
+ * The field whose value a binding of `field` gives the layer: the field itself, or the paint or
+ * effect list a colour or effect property binding sits in.
+ */
+function boundValueField(field: string): string | null {
+  const paint = paintBindingTarget(field)
+  if (paint) return paint.list
+  if (effectBindingTarget(field)) return 'effects'
+  return isInstanceOverrideField(field) ? field : null
 }
 
 /**
@@ -52,9 +64,11 @@ export function claimInstanceBindings(
     const claim = bindingOverrideField(field)
     setInstanceOverride(state, path, claim, layerOverrideValue(node, claim))
     // An unbound layer keeps the value it showed, which a component change then leaves alone,
-    // as Figma claims the field with the binding (live: unbinding an instance layer's opacity).
-    if (kept === 'keep' && isInstanceOverrideField(field))
-      setInstanceOverride(state, path, field, layerOverrideValue(node, field))
+    // as Figma claims the field with the binding (live: unbinding an instance layer's opacity);
+    // a colour or effect binding keeps the paint or effect list it sits in.
+    const valueField = kept === 'keep' ? boundValueField(field) : null
+    if (valueField)
+      setInstanceOverride(state, path, valueField, layerOverrideValue(node, valueField))
   }
   graph.updateNode(owner.id, { instanceOverrides: state })
   // A new binding replaces a value the layer kept, on every instance around it that kept one, as
