@@ -1,1 +1,1 @@
-- Deleting a variable mode returns layers and pages set to it to their inherited mode, and instances to their component's mode, instead of leaving them on a mode that no longer exists (#2575).
+- Layers set to a variable mode that is then deleted show their parent's mode again, with Auto in the mode picker, instead of an empty mode and unresolved colors, as in Figma (#2575).

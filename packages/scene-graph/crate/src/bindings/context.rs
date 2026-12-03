@@ -74,7 +74,7 @@ impl<'a> Context<'a> {
                 self.layer(at)
                     .modes
                     .iter()
-                    .find(|(set, _)| set == collection)
+                    .find(|(set, mode)| set == collection && self.variables.holds_mode(set, mode))
                     .map(|(_, mode)| mode.clone())
             })
             .unwrap_or_else(|| self.variables.default_mode(collection).to_owned())
