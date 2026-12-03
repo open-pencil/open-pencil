@@ -89,7 +89,7 @@ export function createRequestChecks(
       const grant = actor.grant
       if (grant) {
         const reach: GrantReach = (target, id) =>
-          grantReaches(services.database, grant.workspaceId, target, id)
+          grantReaches(services.database, grant, target, id)
         context.set('grantReach', reach)
       }
       return next()

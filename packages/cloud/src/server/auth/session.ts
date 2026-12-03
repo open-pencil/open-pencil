@@ -5,6 +5,8 @@ import type { CloudAuthAdapter, CloudIdentity } from '#cloud/server/auth/adapter
 export type CloudAppGrant = {
   clientId: string
   workspaceId: string
+  /** For a view ticket: the one document in the workspace it shows. */
+  documentId?: string
 }
 
 export type CloudActor = {
@@ -16,7 +18,7 @@ export type CloudActor = {
    * How the request proved who it is: a signed-in session, a personal access token, or an app's
    * OAuth access token.
    */
-  credential?: 'session' | 'token' | 'app'
+  credential?: 'session' | 'token' | 'app' | 'view'
   /** What a token may do; a session may do anything its account may. */
   scopes?: readonly CloudTokenScope[]
   /** An app's grant, which reaches one workspace alone. */

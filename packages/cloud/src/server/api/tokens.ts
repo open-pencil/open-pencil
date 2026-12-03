@@ -91,8 +91,8 @@ export const sharingTokenRoutes = {
   listInvitations: read.personal,
   createInvitation: write.personal,
   revokeInvitation: write.personal,
-  // A ticket lets its holder edit, so a token that may only read gets none.
-  collaborationTicket: write.document
+  // A token that may only read gets a ticket that only views the room.
+  collaborationTicket: read.document
 } satisfies TokenRoutesOf<typeof sharingContract>
 
 export const workspaceTokenRoutes = {

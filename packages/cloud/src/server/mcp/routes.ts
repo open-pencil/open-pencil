@@ -26,14 +26,15 @@ import { registerDesignTools, registerPairedDesignTools } from './design'
 import { registerDocumentTools } from './documents'
 import { registerGuides } from './guides'
 import { MCP_INSTRUCTIONS, PAIRED_INSTRUCTIONS } from './instructions'
+import { registerDocumentWidget } from './widget'
 
 /** Whom a token stands for and what it may do, or null for one the API refuses. */
 async function tokenUser(api: MCPAPI) {
   try {
     const { user } = await api.session.session()
-    const { credential, scopes, grant } = user
+    const { userId, credential, scopes, grant } = user
     if ((credential !== 'token' && credential !== 'app') || !scopes) return null
-    return { scopes, grant }
+    return { userId, scopes, grant }
   } catch (error) {
     if (error instanceof MCPAPIError && (error.status === 401 || error.status === 403)) return null
     throw error
@@ -53,6 +54,13 @@ export type MCPRouteDependencies = {
    * tokens are refused without it.
    */
   callPairedTool?: (pairingId: string, call: AgentToolCall) => Promise<AgentToolOutcome>
+  /** Signs a ticket that shows an app one document of its grant read-only, for its widget. */
+  viewTicket?: (grant: {
+    userId: string
+    clientId: string
+    workspaceId: string
+    documentId: string
+  }) => Promise<string>
   onError?: (error: Error) => void
   /** Counts calls before they run, inside the endpoint's CORS so a browser client reads a refusal. */
   limit?: MiddlewareHandler
@@ -98,15 +106,29 @@ export function createMCPRoutes(dependencies: MCPRouteDependencies) {
         return paired
       }
       const workspaceId = v.safeParse(v.string(), authInfo.extra?.workspaceId)
+      const userId = v.safeParse(v.string(), authInfo.extra?.userId)
+      const sign = dependencies.viewTicket
+      const viewTicket =
+        sign && workspaceId.success && userId.success
+          ? (documentId: string) =>
+              sign({
+                userId: userId.output,
+                clientId: authInfo.clientId,
+                workspaceId: workspaceId.output,
+                documentId
+              })
+          : undefined
       const caller: MCPCaller = {
         api: createMCPAPI(dependencies.fetchAPI, publicURL, `Bearer ${authInfo.token}`),
         publicURL,
         scopes: v.parse(v.array(cloudTokenScopeSchema), authInfo.scopes),
-        ...(workspaceId.success ? { workspaceId: workspaceId.output } : {})
+        ...(workspaceId.success ? { workspaceId: workspaceId.output } : {}),
+        ...(viewTicket ? { viewTicket } : {})
       }
       registerDocumentTools(server, caller)
       registerDesignTools(server, caller)
       registerGuides(server)
+      if (viewTicket) registerDocumentWidget(server, caller, viewTicket)
       return server
     },
     { onerror: dependencies.onError }
@@ -147,12 +169,12 @@ export function createMCPRoutes(dependencies: MCPRouteDependencies) {
       }
       const user = await tokenUser(createMCPAPI(dependencies.fetchAPI, publicURL, authorization))
       if (!user) return unauthorized()
-      const { grant, scopes } = user
+      const { grant, scopes, userId } = user
       const authInfo: AuthInfo = {
         token,
         clientId: grant?.clientId ?? 'personal-access-token',
         scopes: [...scopes],
-        ...(grant ? { extra: { workspaceId: grant.workspaceId } } : {})
+        ...(grant ? { extra: { workspaceId: grant.workspaceId, userId } } : {})
       }
       return handler.fetch(context.req.raw, { authInfo })
     })

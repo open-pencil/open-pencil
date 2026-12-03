@@ -1,5 +1,5 @@
 import { uuidParamSchema, type CloudTokenScope } from '#cloud/contract'
-import type { CloudActor } from '#cloud/server/auth'
+import type { CloudActor, CloudAppGrant } from '#cloud/server/auth'
 import type { CloudDatabase } from '#cloud/server/db'
 import { ORPCError } from '@orpc/client'
 import type { Context, MiddlewareHandler } from 'hono'
@@ -48,20 +48,26 @@ const PARAMETERS: Record<Exclude<TokenRouteTarget, 'account'>, string> = {
 /** Whether an app's grant reaches the workspace, document, or upload a route names. */
 export async function grantReaches(
   database: Kysely<CloudDatabase>,
-  workspaceId: string,
+  { workspaceId, documentId }: CloudAppGrant,
   target: Exclude<TokenRouteTarget, 'account'>,
   id: string
 ): Promise<boolean> {
-  if (target === 'workspace') return id === workspaceId
+  // A view ticket shows its one document, and neither lists nor reaches anything else.
+  if (target === 'workspace') return id === workspaceId && !documentId
+  if (documentId && target === 'document' && id !== documentId) return false
   const query =
     target === 'document'
-      ? database.selectFrom('document').select('document.workspaceId').where('document.id', '=', id)
+      ? database
+          .selectFrom('document')
+          .select(['document.workspaceId', 'document.id as documentId'])
+          .where('document.id', '=', id)
       : database
           .selectFrom('upload')
           .innerJoin('document', 'document.id', 'upload.documentId')
-          .select('document.workspaceId')
+          .select(['document.workspaceId', 'upload.documentId'])
           .where('upload.id', '=', id)
   const row = await query.executeTakeFirst()
+  if (documentId && target === 'upload' && row?.documentId !== documentId) return false
   return row?.workspaceId === workspaceId
 }
 

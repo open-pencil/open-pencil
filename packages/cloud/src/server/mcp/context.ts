@@ -11,6 +11,11 @@ export type MCPCaller = {
   scopes: readonly CloudTokenScope[]
   /** The workspace an app's grant reaches, which its tools work in unless told otherwise. */
   workspaceId?: string
+  /**
+   * A ticket that shows one document read-only, for an app's widget, where the server issues
+   * them; tools that work on a document then name the widget.
+   */
+  viewTicket?: (documentId: string) => Promise<string>
 }
 
 /** Where a person opens a document, which a tool gives the model to pass on. */

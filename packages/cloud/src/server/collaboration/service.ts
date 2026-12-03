@@ -13,6 +13,7 @@ import { CLOUD_FEATURE_KEYS } from '#cloud/server/policy/keys'
 import type { CloudPolicy } from '#cloud/server/policy/policy'
 import { storageLimitReached } from '#cloud/server/policy/storage'
 import { workspacePolicyContext } from '#cloud/server/policy/workspace'
+import { scopesAllow } from '#cloud/server/tokens'
 import type { DocumentSharingService } from '#cloud/server/sharing'
 import { base64url, SignJWT } from 'jose'
 import type { Kysely } from 'kysely'
@@ -155,7 +156,11 @@ export function createCollaborationTicketService({
         authSecret,
         documentId,
         principal: { kind: 'user', userId: actor.userId, name: actor.name, email: actor.email },
-        ...(await ticketPermission(documentId, access.permission)),
+        // A token that may only read, such as a view ticket, views the room whatever the account may do.
+        ...(await ticketPermission(
+          documentId,
+          actor.scopes && !scopesAllow(actor.scopes, 'documents:write') ? 'view' : access.permission
+        )),
         roomEpoch: document.collaborationEpoch,
         relayURL
       })
