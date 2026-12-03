@@ -41,6 +41,9 @@ export interface StaggeredText {
  * The text is read from what the projection wrote, lined up with the layer's own; when they do
  * not line up, as in text the projection rewrote, null.
  */
+/** How finely a piece's moves are sampled where the timeline ends before it rests, a second. */
+const SAMPLES_PER_SECOND = 30
+
 export function staggeredText(
   node: SceneNode,
   children: DesignNode[],
@@ -68,11 +71,23 @@ export function staggeredText(
     if (!rule) {
       rule = `${name}-piece-${step}`
       const { start, end } = staggerPieceSpan(preset, step, steps)
-      const from = pieceCSS(staggerPieceAt(preset, step, steps, start))
-      const to = pieceCSS(staggerPieceAt(preset, step, steps, end))
-      keyframes.push(
-        `@keyframes ${rule} { 0% { ${from} } ${percent(start)}% { ${from}; animation-timing-function: ${easing} } ${percent(end)}% { ${to} } 100% { ${to} } }`
-      )
+      const at = (time: number) => pieceCSS(staggerPieceAt(preset, step, steps, time))
+      const from = at(start)
+      if (end <= duration) {
+        keyframes.push(
+          `@keyframes ${rule} { 0% { ${from} } ${percent(start)}% { ${from}; animation-timing-function: ${easing} } ${percent(end)}% { ${at(end)} } 100% { ${at(end)} } }`
+        )
+      } else {
+        // The timeline ends while the piece moves: its moves up to then are sampled, so it is
+        // where the stagger has it when the timeline ends, not finished early.
+        const shown = Math.max(0, duration - start)
+        const samples = Math.max(1, Math.ceil(shown * SAMPLES_PER_SECOND))
+        const frames = Array.from({ length: samples + 1 }, (_, index) => {
+          const time = Math.min(duration, start + (shown * index) / samples)
+          return `${percent(time)}% { ${at(time)} }`
+        })
+        keyframes.push(`@keyframes ${rule} { 0% { ${from} } ${frames.join(' ')} }`)
+      }
       ruleOf.set(step, rule)
     }
     return `${rule} ${round(duration, 3)}s linear ${iterations} both${paused}`
