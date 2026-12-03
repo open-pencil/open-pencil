@@ -4,6 +4,7 @@ import { specBundleSchema, type SpecBundle } from './schema'
 export {
   elementProps,
   instanceKey,
+  pngSize,
   resolveSpecElements,
   SPEC_CLASSES,
   SPEC_ELEMENTS,

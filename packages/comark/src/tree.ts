@@ -4,6 +4,7 @@ import attributes from 'comark/plugins/attributes'
 import components from 'comark/plugins/components'
 import taskList from 'comark/plugins/task-list'
 import { resolveAttributes, visit } from 'comark/utils'
+import { isValid, toUint8Array } from 'js-base64'
 
 import type { SpecBundle, SpecBundleValue } from './schema'
 
@@ -41,6 +42,21 @@ export function instanceKey(props: Record<string, unknown>): string {
     .sort()
     .map((key) => [key, props[key]])
   return JSON.stringify(sorted)
+}
+
+const PNG_DATA_URL = 'data:image/png;base64,'
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+/** A PNG `data:` URL's size in pixels, read from its header; null for any other image. */
+export function pngSize(src: string): { width: number; height: number } | null {
+  if (!src.startsWith(PNG_DATA_URL)) return null
+  // The signature and the IHDR chunk's width and height are the first 24 bytes: 32 characters.
+  const head = src.slice(PNG_DATA_URL.length, PNG_DATA_URL.length + 32)
+  if (!isValid(head)) return null
+  const bytes = toUint8Array(head)
+  if (bytes.length < 24 || PNG_SIGNATURE.some((byte, index) => bytes[index] !== byte)) return null
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  return { width: view.getUint32(16), height: view.getUint32(20) }
 }
 
 function isElement(node: Node): node is ElementNode {
@@ -116,8 +132,10 @@ function resolved(
   const label = typeof named === 'string' ? named : ''
   const src = bundle.instances[instanceKey(shown)]
   if (!src) return missing(label)
-  // Drawn at twice its size, so it shows at its own size and stays sharp on dense screens.
-  return ['img', { class: SPEC_CLASSES.instance, src, srcset: `${src} 2x`, alt: label }]
+  // Drawn at twice its size: shown at half its pixels, its own size, and sharp on dense screens.
+  const size = pngSize(src)
+  const shownSize = size ? { width: size.width / 2, height: size.height / 2 } : {}
+  return ['img', { class: SPEC_CLASSES.instance, src, ...shownSize, alt: label }]
 }
 
 export interface ResolveSpecOptions {

@@ -341,7 +341,9 @@ const TEXT_RUN_FIELD_TYPES: Readonly<Record<keyof typeof TEXT_RUN_BINDING_FIELDS
   paragraphIndent: 'FLOAT'
 }
 
-function isTextRunBindingField(field: string): field is keyof typeof TEXT_RUN_BINDING_FIELDS {
+export function isTextRunBindingField(
+  field: string
+): field is keyof typeof TEXT_RUN_BINDING_FIELDS {
   return Object.hasOwn(TEXT_RUN_BINDING_FIELDS, field)
 }
 
@@ -373,24 +375,6 @@ export function textRunVariableEntries(
     }
     return [consumptionEntry(TEXT_RUN_BINDING_FIELDS[field], variable, graph, ids)]
   })
-}
-
-/**
- * A range's bindings Figma has no parameter or paint for, such as the characters a spec's token
- * shows, by the GUID of the variable each names: OpenPencil keeps them in its plugin data on the
- * range's style override, as it keeps a layer's.
- */
-export function openPencilRunBindings(
-  bound: TextBoundVariables,
-  ids?: ReadonlyMap<string, GUID>
-): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(bound).flatMap(([field, variableId]) =>
-      variableId && !isTextRunBindingField(field) && !field.startsWith('fills/')
-        ? [[field, guidToString(ids?.get(variableId) ?? stringToGuid(variableId))]]
-        : []
-    )
-  )
 }
 
 /** The text fields a style override binds, by variable ID. */

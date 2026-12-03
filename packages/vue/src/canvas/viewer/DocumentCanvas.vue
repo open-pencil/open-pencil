@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onUnmounted, shallowRef, watch } from 'vue'
 
+import { anySignal, DEADLINE_MS } from '@open-pencil/std/timing'
+
 import CanvasRoot from '#vue/canvas/CanvasRoot.vue'
 import CanvasSurface from '#vue/canvas/CanvasSurface.vue'
 import { provideEditor } from '#vue/editor/context'
@@ -37,16 +39,28 @@ provideEditor(editor)
 
 const status = shallowRef<'opening' | 'shown' | 'failed'>('opening')
 let opening: AbortController | null = null
+/** The canvas could not start, as without WebGL: nothing will show, whatever opens. */
+let canvasFailed = false
 
-async function fileOf(source: string | File, signal: AbortSignal): Promise<File> {
+/** The download of a document, its body included, may take as long as a large transfer. */
+const DOWNLOAD_DEADLINE_MS = DEADLINE_MS.transfer
+
+async function fileOf(source: string | File, cancelled: AbortSignal): Promise<File> {
   if (typeof source !== 'string') return source
+  const signal = anySignal([cancelled, AbortSignal.timeout(DOWNLOAD_DEADLINE_MS)])
   const response = await fetch(source, { signal })
   if (!response.ok) throw new Error(`${source} answered ${response.status}`)
   const name = new URL(source, globalThis.location.href).pathname.split('/').at(-1) ?? 'Document'
   return new File([await response.blob()], name)
 }
 
+function fail(error: unknown) {
+  status.value = 'failed'
+  emit('failed', error)
+}
+
 async function show() {
+  if (canvasFailed) return
   opening?.abort()
   const controller = new AbortController()
   opening = controller
@@ -54,13 +68,19 @@ async function show() {
   try {
     const file = await fileOf(src, controller.signal)
     const found = await showDocument(editor, file, { node, signal: controller.signal })
+    if (controller.signal.aborted) return
     status.value = 'shown'
     emit('shown', found)
   } catch (error) {
     if (controller.signal.aborted) return
-    status.value = 'failed'
-    emit('failed', error)
+    fail(error)
   }
+}
+
+function onCanvasFailed(error: unknown) {
+  canvasFailed = true
+  opening?.abort()
+  fail(error)
 }
 
 watch(
@@ -75,13 +95,15 @@ watch(() => [src, node], show, { immediate: true })
 
 onUnmounted(() => {
   opening?.abort()
+  // The document's reader holds a worker and the archive until it is released.
+  editor.releaseGraphResources(editor.graph)
   editor.dispose()
 })
 </script>
 
 <template>
   <div class="relative overflow-hidden" :data-status="status">
-    <CanvasRoot :show-rulers="false">
+    <CanvasRoot :show-rulers="false" @failed="onCanvasFailed">
       <CanvasSurface class="absolute inset-0 size-full" />
     </CanvasRoot>
     <slot :status="status" />

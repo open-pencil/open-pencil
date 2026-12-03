@@ -22,8 +22,8 @@ test('renders a spec with its token values, token tables, and instance images', 
   expect(html).toContain('#3366FF</span>')
   expect(html).toContain('<th>Dark</th>')
   expect(html).toContain('<td>color/primary</td>')
-  expect(html).toContain('src="data:image/png;base64,AAAA" srcset="data:image/png;base64,AAAA 2x"')
-  expect(html).toContain('srcset="data:image/png;base64,BBBB 2x" alt="Pill"')
+  expect(html).toContain('src="data:image/png;base64,AAAA" alt="Badge"')
+  expect(html).toContain('src="data:image/png;base64,BBBB" alt="Pill"')
 })
 
 test('shows what the Markdown names where the bundle has nothing for it', async () => {

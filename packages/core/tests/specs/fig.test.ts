@@ -42,3 +42,16 @@ test("a spec's tokens save to .fig and open again bound to their variables", asy
   if (!reopened) throw new Error('the spec did not open as a spec')
   expect(await readSpecMarkdown(parsed, reopened)).toBe(markdown)
 })
+
+test('a token naming a variable the document lacks keeps its name through .fig', async () => {
+  await initCodec()
+  const graph = makeSceneGraph()
+  const spec = createSpecNode(graph, graph.getPages()[0].id)
+  const markdown = 'Fill :token{name="color/missing"}.\n'
+  await renderSpecMarkdown(graph, spec.id, markdown)
+
+  const parsed = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(graph)))
+  const reopened = [...parsed.getAllNodes()].find((node) => node.type === 'SPEC')
+  if (!reopened) throw new Error('the spec did not open as a spec')
+  expect(await readSpecMarkdown(parsed, reopened)).toBe(markdown)
+})

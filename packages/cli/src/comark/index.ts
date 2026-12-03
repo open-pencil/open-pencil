@@ -212,6 +212,10 @@ export function openPencil(options: OpenPencilComarkOptions): ComarkPlugin[] {
     if (cached?.mtime === mtimeMs) return cached.document
     const document = openHeadlessFigma(path)
     opened.set(path, { mtime: mtimeMs, document })
+    // A read that failed is tried again on the next parse, not remembered.
+    document.catch(() => {
+      if (opened.get(path)?.document === document) opened.delete(path)
+    })
     return document
   }
 

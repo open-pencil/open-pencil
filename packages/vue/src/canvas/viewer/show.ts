@@ -46,9 +46,12 @@ export async function showDocument(
   const pages = graph.getPages()
   if (options.node) {
     for (const page of pages) {
-      await editor.switchPage(page.id, { signal })
+      // Loaded to be searched, without its fonts, layout, or a switch to it.
+      await editor.loadPageNodes(page.id)
+      signal?.throwIfAborted()
       const layer = layerOnPage(graph, page.id, options.node)
       if (!layer) continue
+      await editor.switchPage(page.id, { signal })
       await nextShownFrame({ signal })
       const bounds = getAxisAlignedWorldBounds(layer, graph)
       editor.zoomToBounds(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height)

@@ -12,12 +12,14 @@ export function recordOwner(graph: SceneGraph, id: string): string | null {
   const start = graph.getNode(id)
   if (!start) return null
   let owner: SceneNode = start
-  for (let node: SceneNode | undefined = start; node;) {
-    if (ownsSlotContent(graph, node)) return node === start ? start.id : owner.id
-    if (node.type === 'INSTANCE' || (isGeneratedFrame(node) && generatedFrameCodec(node.type)))
+  let found: string | null = null
+  // `closest` walks the ancestors and stops on a parent cycle in bad data.
+  graph.closest(id, (node) => {
+    if (ownsSlotContent(graph, node)) found = node === start ? start.id : owner.id
+    else if (node.type === 'INSTANCE' || (isGeneratedFrame(node) && generatedFrameCodec(node.type)))
       owner = node
-    if (node.type === 'CANVAS') return owner.id
-    node = node.parentId ? graph.getNode(node.parentId) : undefined
-  }
-  return null
+    if (found === null && node.type === 'CANVAS') found = owner.id
+    return found !== null
+  })
+  return found
 }

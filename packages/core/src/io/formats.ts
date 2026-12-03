@@ -1,4 +1,5 @@
 import { findKey } from 'es-toolkit'
+import { basename } from 'pathe'
 import { filename } from 'pathe/utils'
 
 import { sceneNodeToJSX, selectionToJSX } from '@open-pencil/design-jsx'
@@ -298,7 +299,7 @@ export const markdownFormat: IOFormatAdapter<'md'> = {
     const page = graph.getPages().at(0)
     if (!page) throw new Error('A new document has no page')
     // A command-line tool names the file by its path; only the file's own name is the title.
-    const title = input.name ? filename(input.name) : undefined
+    const title = input.name ? basename(input.name).replace(/\.(md|markdown)$/i, '') : undefined
     if (title) graph.updateNode(page.id, { name: title })
     // Drawn, its fonts prepared, and laid out, as a script's spec is.
     const { createSpec } = await import('#core/openpencil-api/specs')

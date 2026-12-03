@@ -15,3 +15,12 @@ test('a Markdown file opened by its path names its page and spec after the file 
   expect(page.name).toBe('checkout')
   expect(graph.getChildren(page.id).map((layer) => layer.name)).toEqual(['checkout'])
 })
+
+test('a Markdown file keeps the rest of its name, such as a version, without its extension', async () => {
+  const { graph } = await io.readDocument({
+    name: 'release.2026',
+    mimeType: 'text/markdown',
+    data: new TextEncoder().encode('# Release\n')
+  })
+  expect(graph.getPages()[0].name).toBe('release.2026')
+})

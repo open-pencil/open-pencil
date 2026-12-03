@@ -10,7 +10,8 @@ import {
   withColorVariable,
   type SceneNodeToKiwiContext
 } from '../export/context'
-import { openPencilRunBindings, textRunVariableEntries } from '../variable/bindings'
+import { textRunVariableEntries } from '../variable/bindings'
+import { openPencilRunBindings } from '../variable/run-bindings'
 import { textStyleOverrides } from './data-export'
 
 /** The identities a document's records are written with. */
