@@ -7,14 +7,13 @@ description: Gérer les contours de la sélection actuelle.
 
 `useStrokeControls()` fournit :
 
-- les contours et l’état mixte ;
+- les options d’alignement du contour ;
+- les côtés prédéfinis : tous, haut, bas, gauche, droite ou personnalisé ;
 - un contour par défaut ;
 - une épaisseur commune ou par côté ;
-- alignement, extrémités, jointures et motif de tirets ;
-- les actions de liste et de visibilité ;
-- les liaisons aux variables de couleur.
+- extrémités et jointures, avec leur état mixte dans la sélection ;
+- motif de tirets.
 
 ## Voir aussi
 
 - [PropertyListRoot](../components/property-list-root)
-- [useColorVariableBinding](../advanced/use-color-variable-binding)

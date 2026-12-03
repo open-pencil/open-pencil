@@ -26,6 +26,7 @@ export default defineConfig(
       'figjam/index': './src/figjam/index.ts',
       'font-style': './src/font-style.ts',
       'generated/index': './src/generated/index.ts',
+      blur: './src/blur.ts',
       geometry: './src/geometry.ts',
       corners: './src/corners.ts',
       gradient: './src/gradient.ts',

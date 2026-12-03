@@ -1,3 +1,4 @@
+import { round } from 'es-toolkit'
 import { fromUint8Array } from 'js-base64'
 import pixelmatch from 'pixelmatch'
 import * as v from 'valibot'
@@ -66,10 +67,6 @@ function changedPixelBounds(output: Uint8Array, width: number, height: number) {
     }
   }
   return maxX < 0 ? null : { minX, minY, maxX, maxY }
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100
 }
 
 export const diffVisual = defineTool({
@@ -143,14 +140,13 @@ export const diffVisual = defineTool({
       scale,
       changedPixels,
       totalPixels,
-      changedRatio:
-        totalPixels > 0 ? Math.round((changedPixels / totalPixels) * 10_000) / 10_000 : 0,
+      changedRatio: totalPixels > 0 ? round(changedPixels / totalPixels, 4) : 0,
       changedBounds: pixels
         ? {
-            x: round(before.originX - origin.x + pixels.minX / scale),
-            y: round(before.originY - origin.y + pixels.minY / scale),
-            width: round((pixels.maxX - pixels.minX) / scale),
-            height: round((pixels.maxY - pixels.minY) / scale)
+            x: round(before.originX - origin.x + pixels.minX / scale, 2),
+            y: round(before.originY - origin.y + pixels.minY / scale, 2),
+            width: round((pixels.maxX - pixels.minX) / scale, 2),
+            height: round((pixels.maxY - pixels.minY) / scale, 2)
           }
         : null,
       sizeChanged:

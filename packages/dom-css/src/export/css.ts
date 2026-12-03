@@ -6,8 +6,8 @@ import type {
   Stroke,
   TextLength
 } from '@open-pencil/scene-graph'
+import { blurSigma } from '@open-pencil/scene-graph/blur'
 import { colorToCSS, colorToHex, colorToProfileCSS } from '@open-pencil/scene-graph/color'
-import { blurSigma } from '@open-pencil/scene-graph/geometry'
 import { gradientPoint } from '@open-pencil/scene-graph/gradient'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'

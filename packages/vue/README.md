@@ -213,7 +213,6 @@ These exports are intentionally public, but they are lower-level or more special
 - `useEditorPropertyList()`
 - `useSceneComputed()`
 - `useColorBindingProvider()`
-- `useColorVariableBinding()`
 - `provideBindingProvider()`
 - `useBindingProvider()`
 - `useNumberBindingProvider()`
