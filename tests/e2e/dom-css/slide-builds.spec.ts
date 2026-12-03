@@ -45,16 +45,19 @@ function deck() {
 
 /** A layer's opacity and horizontal move as the page shows it, its animations at `ms` if given. */
 function shown(page: Page, id: string, ms?: number) {
-  return page.locator(`[data-open-pencil-node-id="${id}"]`).first().evaluate((layer, at) => {
-    if (at !== undefined)
-      for (const animation of layer.getAnimations()) {
-        animation.pause()
-        animation.currentTime = at
-      }
-    const style = getComputedStyle(layer)
-    const x = style.translate === 'none' ? 0 : Number.parseFloat(style.translate)
-    return { opacity: Number(style.opacity), x }
-  }, ms)
+  return page
+    .locator(`[data-open-pencil-node-id="${id}"]`)
+    .first()
+    .evaluate((layer, at) => {
+      if (at !== undefined)
+        for (const animation of layer.getAnimations()) {
+          animation.pause()
+          animation.currentTime = at
+        }
+      const style = getComputedStyle(layer)
+      const x = style.translate === 'none' ? 0 : Number.parseFloat(style.translate)
+      return { opacity: Number(style.opacity), x }
+    }, ms)
 }
 
 test('an exported slide plays its build: the first step as it appears, the next on a click', async ({
