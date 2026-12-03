@@ -67,7 +67,7 @@ function setup() {
           : instance.findOne((node: FigmaNodeProxy) => node.id === entry.id)?.name
       return `${layer}: ${entry.overriddenFields.join(',')}`
     })
-  return { figma, card, instance, find, overrides, show }
+  return { figma, icon, card, instance, find, overrides, show }
 }
 
 describe('instance.overrides', () => {
@@ -109,6 +109,45 @@ describe('instance.overrides', () => {
       find('Box').strokeBottomWeight,
       find('Box').strokeLeftWeight
     ]).toEqual([2, 20, 2, 2])
+  })
+
+  // A stroke's line fields are the layer's, apart from its paint: a cap or join is no paint edit,
+  // and one side set apart lists that side alone, the others still being the stroke's weight.
+  test.each([
+    ['strokeCap', (box: FigmaNodeProxy) => (box.strokeCap = 'ROUND'), 'strokeCap'],
+    ['strokeJoin', (box: FigmaNodeProxy) => (box.strokeJoin = 'ROUND'), 'strokeJoin'],
+    ['dashPattern', (box: FigmaNodeProxy) => (box.dashPattern = [4, 2]), 'dashPattern'],
+    ['strokeTopWeight', (box: FigmaNodeProxy) => (box.strokeTopWeight = 5), 'stokeTopWeight']
+  ])('lists a stroke’s %s without its paints', (_, edit, listed) => {
+    const { find, overrides } = setup()
+    edit(find('Box'))
+    expect(overrides()).toEqual([`Box: ${listed}`])
+  })
+
+  test('lists a nested instance’s property value, but not the instance’s own', () => {
+    const { icon, instance, overrides } = setup()
+    const tint = icon.addComponentProperty('Tint', 'TEXT', 'Red')
+    const row = instance.children[2]
+    const nested = row?.type === 'FRAME' ? row.children[0] : undefined
+    if (nested?.type !== 'INSTANCE') throw new Error('No nested instance')
+    nested.setProperties({ [tint]: 'Blue' })
+    expect(overrides()).toEqual(['Nested: componentProperties'])
+    const loose = icon.createInstance()
+    loose.setProperties({ [tint]: 'Blue' })
+    expect(loose.overrides).toEqual([])
+    expect(instance.overrides).toHaveLength(1)
+  })
+
+  test('lists an instance unlocked from its component’s aspect ratio', () => {
+    const { card, overrides } = setup()
+    card.lockAspectRatio()
+    const locked = card.createInstance()
+    locked.unlockAspectRatio()
+    expect(locked.overrides?.map((entry) => entry.overriddenFields)).toEqual([
+      ['targetAspectRatio']
+    ])
+    expect(locked.targetAspectRatio).toBeNull()
+    expect(overrides()).toEqual([])
   })
 
   test('lists the instance’s own size once its layers grow it, and a nested instance’s layers', () => {
