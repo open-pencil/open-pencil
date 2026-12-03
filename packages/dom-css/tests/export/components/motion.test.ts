@@ -239,6 +239,50 @@ describe('motion in components', () => {
     expect(code).toContain("ease: ['linear', [0, 0, 0.58, 1], 'linear']")
   })
 
+  test("a piece the timeline ends before holds its stagger's start, and SVG's white-space stays", async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Late',
+      width: 200,
+      height: 40,
+      timeline: { duration: 1, loop: false, autoplay: true, muted: false }
+    })
+    graph.createNode('TEXT', frame.id, {
+      name: 'Words',
+      text: 'Hi',
+      width: 200,
+      height: 30,
+      motionPresets: [
+        {
+          kind: 'text_stagger',
+          offset: 2,
+          settings: {
+            textDelayGrouping: 'WORD',
+            opacityEnabled: true,
+            duration: 1,
+            easing: easingPreset('LINEAR')
+          }
+        }
+      ]
+    })
+    graph.createNode('VECTOR', frame.id, { name: 'Mark', width: 10, height: 10 })
+    const drawn: DesignElement = {
+      type: 'element',
+      tagName: 'svg',
+      attrs: {},
+      children: [
+        { type: 'element', tagName: 'text', attrs: { 'white-space': 'pre' }, children: [] }
+      ]
+    }
+    const [react] = await layerComponents(graph, [frame.id], 'react', {
+      vectorElement: () => structuredClone(drawn)
+    })
+    const code = fileText(react?.files ?? [], 'Late.tsx')
+    // Hidden throughout, as the stagger has not begun.
+    expect(code).toMatch(/opacity: \[0(, 0)+\]/)
+    expect(code).toContain('white-space="pre"')
+  })
+
   test('a frame without motion imports no Motion', async () => {
     const graph = new SceneGraph()
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, {

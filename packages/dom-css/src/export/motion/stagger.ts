@@ -6,7 +6,7 @@ import type {
   LayerMotion,
   MotionEase
 } from '#dom-css/types'
-import { pickBy, uniq } from 'es-toolkit'
+import { pickBy } from 'es-toolkit'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 import {
@@ -34,6 +34,16 @@ function pieceCSS(motion: StaggerPieceMotion): string {
     `opacity: ${round(motion.opacity)}`,
     `filter: blur(${round(motion.blur)}px)`
   ].join('; ')
+}
+
+/** A piece's values at rest, as it is drawn without the stagger. */
+const PIECE_REST: Record<string, string | number> = {
+  x: 0,
+  y: 0,
+  rotate: 0,
+  scale: 1,
+  opacity: 1,
+  filter: 'blur(0px)'
 }
 
 /** A moment a piece is drawn at, and whether the stretch after it eases by the preset's curve. */
@@ -130,7 +140,9 @@ export function staggeredText(
         duration,
         loop: timeline.loop,
         autoplay: timeline.autoplay,
-        // Only what the stagger changes: the rest stays as the piece is drawn.
+        // Only what the stagger moves the piece from rest: a value held at rest throughout is
+        // how the piece is drawn without one, and one held away from it, such as a piece the
+        // timeline ends before, still holds.
         values: pickBy(
           {
             x: value((piece) => round(piece.x)),
@@ -140,7 +152,7 @@ export function staggeredText(
             opacity: value((piece) => round(piece.opacity)),
             filter: value((piece) => `blur(${round(piece.blur)}px)`)
           },
-          ({ keyframes: values }) => uniq(values).length > 1
+          ({ keyframes: values }, name) => values.some((each) => each !== PIECE_REST[name])
         ),
         rotate: 0
       }
