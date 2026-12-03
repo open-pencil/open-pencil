@@ -336,7 +336,7 @@ export function createVariableActions(ctx: EditorContext) {
     const savedMode = structuredClone(removedMode)
     const wasDefault = collection.defaultModeId === modeId
     const valueSnapshots = new Map<string, VariableValue>()
-    for (const varId of collection.variableIds) {
+    for (const varId of everyVariableIdOf(ctx.graph, collectionId)) {
       const v = ctx.graph.variables.get(varId)
       if (v?.valuesByMode[modeId] !== undefined) {
         valueSnapshots.set(varId, structuredClone(v.valuesByMode[modeId]))
