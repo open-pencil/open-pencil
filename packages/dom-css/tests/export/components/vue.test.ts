@@ -23,6 +23,7 @@ import {
   toggleGroupComponent
 } from '#dom-css-tests/behaviours/fixtures/groups'
 import {
+  booleanPopoverSet,
   dialogSet,
   placedPopoverSet,
   popoverSet,
@@ -82,13 +83,16 @@ describe('generated Vue components', () => {
     expect(trigger(open)).toContain('data-state="open"')
   })
 
-  test("a trigger holding no button takes focus itself, its open look kept for each prop's value", async () => {
+  test("a trigger holding no button is one itself, its open look kept for each prop's value", async () => {
     const { files, component } = await generate(sizedPopoverSet())
     const source = fileText(files, 'Popover.vue')
     expect(source).toMatch(
-      /<PopoverTrigger :as-child="true">\s*<div class="popover__trigger" tabindex="0" role="button">/
+      /<PopoverTrigger :as-child="true">\s*<button type="button" class="popover__trigger">/
     )
     const css = cssRules(source.slice(source.indexOf('<style')))
+    // A native button, so Enter and Space open the popover, drawn as the frame was.
+    const button = css.get('.popover .popover__trigger')
+    expect(button).toMatchObject({ border: 'none', background: 'none', display: 'block' })
     expect(css.get('.popover .popover__trigger[data-state="open"]')).toMatchObject({
       'background-color': '#4F45E6'
     })
@@ -97,7 +101,7 @@ describe('generated Vue components', () => {
       css.get('.popover[data-size="Large"] .popover__trigger[data-state="open"]')
     ).toMatchObject({ 'background-color': '#DB2626' })
     const open = await render(component, { open: true, size: 'Large' })
-    expect(/<div[^>]*class="popover__trigger"[^>]*>/.exec(open)?.[0]).toContain('data-state="open"')
+    expect(/<button[^>]*popover__trigger[^>]*>/.exec(open)?.[0]).toContain('data-state="open"')
   })
 
   test('the content opens where the variant prop that moves it draws it', async () => {
@@ -122,6 +126,14 @@ describe('generated Vue components', () => {
     expect(
       fileText(await exportStorybook(tooltipSet().graph, { framework: 'vue' }), 'Tooltip.vue')
     ).toMatch(/<TooltipProvider>\s*<TooltipRoot v-model:open="open">/)
+  })
+
+  test('a boolean property that opens the overlay is its open model, not a gate on the content', async () => {
+    const source = fileText((await generate(booleanPopoverSet())).files, 'Popover.vue')
+    expect(source).toContain('<PopoverRoot v-model:open="open">')
+    // Reka mounts the content while open, so no prop of its own hides it then.
+    expect(source).toMatch(/<PopoverContent class="popover__content" :data-size="size">/)
+    expect(source).not.toContain('v-if')
   })
 
   test('a dialog opens its content in a portal the app places', async () => {
@@ -154,6 +166,9 @@ describe('generated Vue components', () => {
     expect(source).toMatch(
       /<SelectItem class="select__banana" value="Banana">\s*<SelectItemText :as-child="true">\s*<span class="select__words-2">Banana<\/span>\s*<\/SelectItemText>/
     )
+    // Without a viewport, which Reka leaves optional, the content lists the items itself.
+    const flat = fileText((await generate(selectSet({ viewport: false }))).files, 'Select.vue')
+    expect(flat).toMatch(/<SelectContent [^>]*>\s*<SelectItem class="select__apple" value="Apple">/)
   })
 
   test("a select's value shows in every state, though a state draws it in another layer", async () => {

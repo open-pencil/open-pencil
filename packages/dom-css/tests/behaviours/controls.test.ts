@@ -123,6 +123,44 @@ describe('behaviour controls', () => {
     expect(roles.get(`${instance.name}/Content/Viewport`)?.type).toBe('part')
   })
 
+  test('a select without a viewport lists the items of its content', () => {
+    const { graph, set } = selectSet({ viewport: false })
+    const open = graph
+      .getChildren(set.id)
+      .find((each) => each.componentPropertyValues.Open === 'Yes')
+    const card = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
+    const instance = open && graph.createInstance(open.id, card.id)
+    if (!instance) throw new Error('No instance')
+    const roles = controlRoles(behaviourControls(graph, card.id))
+    expect(roles.get(`${instance.name}/Content/Apple`)).toMatchObject({
+      type: 'option',
+      index: 0,
+      text: 'Apple'
+    })
+    expect(roles.get(`${instance.name}/Content`)?.type).toBe('part')
+  })
+
+  test('an item reads no words under a hidden layer', () => {
+    const { graph, set } = selectSet()
+    const open = graph
+      .getChildren(set.id)
+      .find((each) => each.componentPropertyValues.Open === 'Yes')
+    const banana = open && graph.flattenTree(open.id).find(({ node }) => node.name === 'Banana')
+    if (!open || !banana) throw new Error('No item')
+    const hidden = graph.createNode('FRAME', banana.node.id, { name: 'Hint', visible: false })
+    graph.createNode('TEXT', hidden.id, { name: 'Words', text: 'Ripe' })
+    // A layer after the hidden one, at its depth, still reads.
+    graph.createNode('TEXT', banana.node.id, { name: 'Note', text: 'yellow' })
+    const card = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
+    const instance = graph.createInstance(open.id, card.id)
+    if (!instance) throw new Error('No instance')
+    const roles = controlRoles(behaviourControls(graph, card.id))
+    expect(roles.get(`${instance.name}/Content/Viewport/Banana`)).toMatchObject({
+      type: 'option',
+      text: 'Banana yellow'
+    })
+  })
+
   test('an item drawn as text reads its own words', () => {
     const { graph, set } = selectSet()
     const open = graph

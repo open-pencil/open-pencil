@@ -123,10 +123,6 @@ export function contentPlacement(node: ComponentElement, component: ComponentMod
   ]
 }
 
-/** A trigger frame that holds no button takes focus itself, as a button. */
-export const focusAttributes = (node: ComponentElement): es.SyntaxNode[] =>
-  node.focusable ? [numeric('tabIndex', 0), jsx.attribute('role', jsx.stringValue('button'))] : []
-
 /**
  * A select item's content inside Radix's item text, which the trigger shows once chosen, where
  * no one layer of it reads its words.

@@ -68,10 +68,6 @@ export function contentPlacement(
   ]
 }
 
-/** A trigger frame that holds no button takes focus itself, as a button. */
-export const focusAttributes = (node: ComponentElement): vue.VueAttribute[] =>
-  node.focusable ? [vue.attribute('tabindex', '0'), vue.attribute('role', 'button')] : []
-
 /**
  * A select item's content inside Reka's item text, which the trigger shows once the item is
  * chosen, where no one layer of it reads its words; other elements' content as it is.

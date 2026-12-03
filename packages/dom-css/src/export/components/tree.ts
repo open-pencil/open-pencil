@@ -28,7 +28,7 @@ export interface TreeLabels {
   shaders: Map<StateElement, ShaderPreset>
   /** The layer of the rest variant each element draws. */
   layerOf: (element: StateElement) => string | undefined
-  /** A trigger frame that takes focus itself, holding no button to take it. */
+  /** A trigger frame that renders as a button itself, holding no button to take focus. */
   focusable?: StateElement | null
 }
 

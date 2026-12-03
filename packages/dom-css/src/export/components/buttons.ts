@@ -36,6 +36,11 @@ const BUTTON_PARTS: Record<GeneratedKind, readonly string[]> = {
 /** Whether a kind's component renders its root as a button, which takes focus. */
 export const rendersButton = (kind: GeneratedKind) => BUTTON_PARTS[kind].includes('root')
 
+/** Clears the native button look from a layer, keeping the styles the design gives it. */
+export function resetButton(element: StateElement): void {
+  element.base = { ...buttonReset(element.base), ...element.base }
+}
+
 /** Clears the native button look from the parts a kind renders as buttons. */
 export function resetButtons(
   kind: GeneratedKind,
@@ -43,7 +48,5 @@ export function resetButtons(
   repeated: ReadonlyMap<StateElement, RepeatedPart>
 ): void {
   const all = [...parts, ...[...repeated].map(([element, item]) => [element, item.part] as const)]
-  for (const [element, part] of all)
-    if (BUTTON_PARTS[kind].includes(part))
-      element.base = { ...buttonReset(element.base), ...element.base }
+  for (const [element, part] of all) if (BUTTON_PARTS[kind].includes(part)) resetButton(element)
 }

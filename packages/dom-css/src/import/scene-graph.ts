@@ -6,7 +6,7 @@ import { blurRadiusForSigma } from '@open-pencil/scene-graph/geometry'
 import { maxOf } from '@open-pencil/std/arrays'
 
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { COMPONENT_ATTRIBUTES, isMarked } from './attributes/component'
+import { COMPONENT_ATTRIBUTES, isMarked, isRekaPart } from './attributes/component'
 import {
   applyBorder,
   applyBoxSizing,
@@ -208,6 +208,7 @@ function isPlainElement(element: DesignElement): boolean {
 }
 
 function isInlineElement(element: DesignElement): boolean {
+  if (isRekaPart(element)) return false
   const style = mergedStyle(element)
   return elementDisplay(element, style) === 'inline' && !hasBoxStyle(element, style)
 }
@@ -297,7 +298,7 @@ function textLayer(
   at: { style: DesignStyleDeclaration; display: string; parentFlow: ParentFlow; recorded: Recorded }
 ): SceneNode | null {
   const { style, display, parentFlow, recorded } = at
-  if (Object.hasOwn(element.attrs, COMPONENT_ATTRIBUTES.reka)) return null
+  if (isRekaPart(element)) return null
   if (
     isTextLikeElement(element) &&
     !hasBoxStyle(element, textBoxStyle(element, style), parentFlow) &&

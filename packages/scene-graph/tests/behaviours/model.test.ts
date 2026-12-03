@@ -2,11 +2,11 @@ import { describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import {
-  behaviourContract,
   behaviourOwner,
   emptyBehaviour,
   guessInteractionStates,
   interactionStatesOf,
+  listingPart,
   missingBindings,
   readBehaviour,
   withBehaviour
@@ -75,9 +75,12 @@ describe('behaviour model', () => {
     const { graph, set } = switchSet()
     const dialog = emptyBehaviour('dialog')
     expect(missingBindings(graph, set, dialog)).toEqual(['trigger', 'content'])
-    const listing = (kind: 'select' | 'dropdownMenu') =>
-      behaviourContract(kind).parts.find((part) => part.children === 'item')?.id
-    expect([listing('select'), listing('dropdownMenu')]).toEqual(['viewport', 'content'])
+    const listing = (kind: 'select' | 'dropdownMenu', bound: string[]) =>
+      listingPart(kind, (part) => bound.includes(part))?.id
+    expect(listing('select', ['content', 'viewport'])).toBe('viewport')
+    // Reka's viewport is optional: without one, a select's content lists its items.
+    expect(listing('select', ['content'])).toBe('content')
+    expect(listing('dropdownMenu', ['content'])).toBe('content')
     expect(missingBindings(graph, set, emptyBehaviour('select'))).toEqual(['trigger', 'content'])
   })
 

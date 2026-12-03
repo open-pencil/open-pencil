@@ -18,7 +18,8 @@ const SLOTS = {
   trigger: slotReference('trigger-slot'),
   content: slotReference('content-slot'),
   items: slotReference('items-slot'),
-  viewport: slotReference('viewport-slot')
+  viewport: slotReference('viewport-slot'),
+  title: slotReference('title-slot')
 }
 
 /** The live island a previewing canvas runs for a top-level layer. */
@@ -242,7 +243,7 @@ export async function createAccordion(page: Page) {
  */
 export async function createOverlay(
   page: Page,
-  kind: 'popover' | 'tooltip' | 'dropdownMenu' | 'select' | 'dialog'
+  kind: 'popover' | 'tooltip' | 'hoverCard' | 'dropdownMenu' | 'select' | 'dialog'
 ) {
   const fills = { trigger: [solid(0.9, 0.9, 0.95)], content: [solid(0.2, 0.4, 1)] }
   return page.evaluate(
@@ -304,6 +305,21 @@ export async function createOverlay(
           fills: content,
           componentPropertyReferences: slots.content
         })
+        // A dialog's title names it.
+        if (kind === 'dialog') {
+          const title = graph.createNode('FRAME', contentFrame.id, {
+            name: 'Title',
+            width: 120,
+            height: 20,
+            componentPropertyReferences: slots.title
+          })
+          graph.createNode('TEXT', title.id, {
+            name: 'Words',
+            text: 'Fruits',
+            width: 100,
+            height: 20
+          })
+        }
         // A select's items are in its viewport, under a heading that chooses nothing.
         let items = contentFrame.id
         if (kind === 'select') {
@@ -330,15 +346,16 @@ export async function createOverlay(
           })
         variants.set(open, variant.id)
       }
+      // A select's viewport holds its items, and a dialog's title names it.
+      const parts: Record<string, string> = { trigger: 'trigger-slot', content: 'content-slot' }
+      if (kind === 'select') parts.viewport = 'viewport-slot'
+      if (kind === 'dialog') parts.title = 'title-slot'
       store.setBehaviour(set.id, {
         kind,
         booleans: { open: { propertyId: 'open', on: 'On', off: 'Off' } },
         texts: kind === 'select' ? { value: { propertyId: 'value' } } : {},
         numbers: {},
-        parts:
-          kind === 'select'
-            ? { trigger: 'trigger-slot', content: 'content-slot', viewport: 'viewport-slot' }
-            : { trigger: 'trigger-slot', content: 'content-slot' }
+        parts
       })
       const frame = graph.createNode('FRAME', pageId, {
         name: 'Screen',

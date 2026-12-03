@@ -16,6 +16,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   behaviourContract,
   behaviourProperties,
+  booleanBinding,
   layerPath,
   readBehaviour,
   type Behaviour
@@ -132,7 +133,7 @@ export interface ComponentElement {
   value?: string
   /** A tab trigger that cannot be chosen. */
   disabled?: boolean
-  /** An overlay's trigger frame that holds no button, so it takes focus itself as a button. */
+  /** An overlay's trigger frame that holds no button, so it renders as a native button itself. */
   focusable?: boolean
   /** The shader the layer fills with, which plays behind its content. */
   shader?: ShaderLayer
@@ -362,11 +363,25 @@ function itemsOf(
  * number or text, its boolean such as `checked`, or none for a group's item, which its group
  * chooses.
  */
-function modelName(args: BehaviourArgs, item: boolean, valued: boolean): string | null {
+function modelName(
+  args: BehaviourArgs,
+  item: boolean,
+  valued: boolean,
+  overlay: boolean
+): string | null {
   if (valued) return 'value'
   if (item) return null
-  return [...args.booleans.values()].find((arg) => !isFlag(arg.name))?.name ?? null
+  const drawn = [...args.booleans.values()].find((arg) => !isFlag(arg.name))?.name
+  // An overlay opens two ways even when no variant draws it open, as Reka and Radix roots do.
+  return drawn ?? (overlay ? 'open' : null)
 }
+
+/**
+ * The boolean property that opens an overlay, which is its open model rather than a prop of its
+ * own: the content it shows renders whenever Reka and Radix mount it open.
+ */
+const opensBy = (overlay: OverlayModel | null, behaviour: Behaviour | null) =>
+  overlay && behaviour ? booleanBinding(behaviour, 'open')?.propertyId : undefined
 
 /**
  * Kinds whose input is the control a person fills in, which `aria-invalid` marks; other
@@ -502,7 +517,7 @@ export function componentModel(
 
   const choice = tabs?.choice ?? items?.choice ?? null
   const { range, text, inputProperty } = valueModels(graph, set, kind, behaviour, args)
-  const model = modelName(args, !!options.itemOf, !!(choice ?? range ?? text))
+  const model = modelName(args, !!options.itemOf, !!(choice ?? range ?? text), !!overlay)
   const taken = new Set([...(model ? [model] : []), ...FLAGS, 'value'])
   const props = variantProps(graph, set, args, taken)
   const flags = drawnFlags(args)
@@ -512,7 +527,13 @@ export function componentModel(
   const texts = textProps(graph, set, elements, taken, inputProperty)
   const input = inputOf(kind, texts.input)
   numberInput(input, range)
-  const { booleans, shownBy } = booleanProps(graph, set, elements, taken)
+  const { booleans, shownBy } = booleanProps(
+    graph,
+    set,
+    elements,
+    taken,
+    opensBy(overlay, behaviour)
+  )
   const { slots, slotOf } = slotProps(graph, set, elements, taken, parts)
   const tree = componentTree(
     styles.root,

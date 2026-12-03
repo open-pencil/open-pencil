@@ -7,9 +7,9 @@ import { upperFirst } from 'es-toolkit/string'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
-  behaviourContract,
   behaviourProperties,
   isOverlayKind,
+  listingPart,
   textBinding,
   type Behaviour
 } from '@open-pencil/scene-graph/behaviours'
@@ -134,19 +134,19 @@ function reparts(parts: Map<StateElement, string>, from: StateElement, to: State
 }
 
 /**
- * The items a menu's content or a select's viewport lists, each a child of it, as its contract
- * names them. A select's item stands for the words it reads, which become the select's value,
- * and the one layer in it that reads them all is its item text, which the trigger shows.
+ * The items a menu's content or a select's viewport, or its content without one, lists, each a
+ * child of it, as its contract names them. A select's item stands for the words it reads, which
+ * become the select's value, and the one layer in it that reads them all is its item text, which
+ * the trigger shows.
  */
 function contentItems(
   behaviour: Behaviour,
   parts: Map<StateElement, string>,
   repeated: Map<StateElement, RepeatedPart>
 ): void {
-  const listing = behaviourContract(behaviour.kind).parts.find(
-    (part) => part.children && !part.items
-  )
-  const list = listing && [...parts].find(([, part]) => part === listing.id)?.[0]
+  const frameOf = (partId: string) => [...parts].find(([, part]) => part === partId)?.[0]
+  const listing = listingPart(behaviour.kind, (partId) => !!frameOf(partId))
+  const list = listing && frameOf(listing.id)
   if (!listing?.children || !list) return
   for (const child of list.children) {
     if (child.type !== 'element') continue

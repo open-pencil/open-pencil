@@ -31,14 +31,7 @@ import {
   type ShaderLayer
 } from '../shaders'
 import { componentClasses } from '../styling'
-import {
-  contentPlacement,
-  focusAttributes,
-  inOverlayParts,
-  itemText,
-  overlayModels,
-  selectValue
-} from './overlays'
+import { contentPlacement, inOverlayParts, itemText, overlayModels, selectValue } from './overlays'
 import { REKA } from './reka'
 
 /**
@@ -238,7 +231,6 @@ function elementAttributes(
     ...(root && attrsToInput(uses.component) ? [vue.bound('class', ROOT_CLASS)] : []),
     ...(root && uses.component.overlay ? [vue.spread(ALL_ATTRS)] : []),
     ...contentPlacement(node, uses.component),
-    ...focusAttributes(node),
     ...(node.value === undefined ? [] : [vue.attribute('value', node.value)]),
     ...(node.disabled ? [vue.bound('disabled', es.parseExpression('true'))] : []),
     ...node.bindings.flatMap((binding) => bindingAttributes(binding, uses, native))
@@ -279,7 +271,8 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
   const reka = node.part ? REKA[uses.kind].parts[node.part] : undefined
   if (reka) uses.reka.add(reka)
   const native = node.part === 'root' && !reka
-  const button = native && uses.kind === 'button'
+  // A trigger frame that holds no button is one, so Enter and Space open its overlay.
+  const button = (native && uses.kind === 'button') || !!node.focusable
   // Where the design draws no header around the trigger, one of Reka's goes around it.
   const content = node.children.map((child) =>
     needsOwnHeader(child, uses.kind, uses.component.tree)

@@ -27,6 +27,7 @@ import {
   toggleGroupComponent
 } from '#dom-css-tests/behaviours/fixtures/groups'
 import {
+  booleanPopoverSet,
   dialogSet,
   placedPopoverSet,
   popoverSet,
@@ -378,12 +379,16 @@ describe('generated React components', () => {
     expect(render(tooltip.component)).toContain('data-state="closed"')
   })
 
-  test('a trigger holding no button takes focus itself, and the content opens where a prop moves it', async () => {
+  test('a trigger holding no button is one itself, and the content opens where a prop moves it', async () => {
     const sized = await generate(sizedPopoverSet())
     expect(await typeErrors(sized.folder, 'Popover')).toEqual([])
     expect(fileText(sized.files, 'Popover.tsx')).toMatch(
-      /<PopoverPrimitive.Trigger asChild>\s*<div tabIndex=\{0\} role="button"/
+      /<PopoverPrimitive.Trigger asChild>\s*<button type="button" className=\{styles.popover__trigger\}>/
     )
+    // A native button, so Enter and Space open the popover, drawn as the frame was.
+    expect(
+      cssRules(fileText(sized.files, 'Popover.module.css')).get('.popover .popover__trigger')
+    ).toMatchObject({ border: 'none', padding: '0', background: 'none', display: 'block' })
     expect(
       cssRules(fileText(sized.files, 'Popover.module.css')).get(
         '.popover[data-size="Large"] .popover__trigger[data-state="open"]'
@@ -394,6 +399,16 @@ describe('generated React components', () => {
     expect(fileText(placed.files, 'Popover.tsx')).toContain(
       'side={placement === "Below" ? "bottom" : "top"} sideOffset={8} align="start"'
     )
+  })
+
+  test('a boolean property that opens the overlay is its open model, not a gate on the content', async () => {
+    const { files, folder } = await generate(booleanPopoverSet())
+    expect(await typeErrors(folder, 'Popover')).toEqual([])
+    const source = fileText(files, 'Popover.tsx')
+    expect(source).toContain('<PopoverPrimitive.Root open={open}')
+    // Radix mounts the content while open, so no prop of its own hides it then.
+    expect(source).toMatch(/<PopoverPrimitive.Portal>\s*<PopoverPrimitive.Content className=/)
+    expect(source).not.toContain('&&')
   })
 
   test('a dialog opens its content in a portal the app places', async () => {
@@ -425,6 +440,12 @@ describe('generated React components', () => {
     // Each item stands for the words it reads, which the trigger shows once it is chosen.
     expect(fileText(files, 'Select.tsx')).toMatch(
       /<SelectPrimitive.Item value="Banana" className=\{styles.select__banana\}>\s*<SelectPrimitive.ItemText asChild>\s*<span/
+    )
+    // Without a viewport, which Radix leaves optional, the content lists the items itself.
+    const flat = await generate(selectSet({ viewport: false }))
+    expect(await typeErrors(flat.folder, 'Select')).toEqual([])
+    expect(fileText(flat.files, 'Select.tsx')).toMatch(
+      /<SelectPrimitive.Content [^>]*>\s*<SelectPrimitive.Item value="Apple" className=\{styles.select__apple\}>/
     )
   })
 

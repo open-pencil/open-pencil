@@ -7,6 +7,7 @@ import {
   hasBehaviour,
   isOverlayKind,
   layerPath,
+  listingPart,
   partBinding,
   readBehaviour,
   textBinding,
@@ -73,12 +74,21 @@ export interface OptionModel {
   text: string
 }
 
-/** The words a layer reads: its own, when it is text, or its text layers' joined in order. */
+/**
+ * The words a layer reads: its own, when it is text, or its shown text layers' joined in order.
+ * Text under a hidden layer is not shown either, so it reads none.
+ */
 function wordsOf(graph: SceneGraph, node: SceneNode): string {
   if (node.type === 'TEXT') return node.text
+  // The tree is depth-first, so a hidden layer's subtree is every deeper layer that follows it.
+  let hidden = Infinity
   return graph
     .flattenTree(node.id)
-    .flatMap(({ node: layer }) => (layer.type === 'TEXT' && layer.visible ? [layer.text] : []))
+    .flatMap(({ node: layer, depth }) => {
+      if (depth > hidden) return []
+      hidden = layer.visible ? Infinity : depth
+      return layer.type === 'TEXT' && layer.visible ? [layer.text] : []
+    })
     .join(' ')
 }
 
@@ -197,9 +207,7 @@ function controlModel(graph: SceneGraph, rootId: string, instance: SceneNode): C
     (frame ? graph.getChildren(frame.id) : []).map((child) => layerPath(graph, rootId, child.id))
   const panels = behaviour.kind === 'tabs' ? childPaths(frameOf('panels')) : []
   // The slot whose children are a menu's or a select's items: its content, or a select's viewport.
-  const optionsPart = behaviourContract(behaviour.kind).parts.find(
-    (part) => part.children === 'item' && !part.items
-  )
+  const optionsPart = listingPart(behaviour.kind, (partId) => !!frameOf(partId))
   const optionsFrame = optionsPart && frameOf(optionsPart.id)
   const options = (optionsFrame ? graph.getChildren(optionsFrame.id) : []).map((child) => ({
     path: layerPath(graph, rootId, child.id),

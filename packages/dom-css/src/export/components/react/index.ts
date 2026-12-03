@@ -39,14 +39,7 @@ import {
   radixPlacement,
   STEPPERS
 } from './fields'
-import {
-  contentPlacement,
-  focusAttributes,
-  inOverlayParts,
-  itemText,
-  overlayDepth,
-  selectValue
-} from './overlays'
+import { contentPlacement, inOverlayParts, itemText, overlayDepth, selectValue } from './overlays'
 import { PRIMITIVE, RADIX, radixImport, ROOT_ATTRIBUTES, SINGLE_PROPS } from './radix'
 import { classValue, drawing, elementLayers, moduleClass, numeric, type MarkupUses } from './shared'
 import { defaultOf, parameters, propsType, reactImport, valueArg } from './signature'
@@ -65,6 +58,7 @@ const CLASS_NAMES = es.parseExpression("$classes.filter(Boolean).join(' ')")
 /** Whether a layer renders as a native button: a button's root, or a number field's stepper. */
 const isNativeButton = (node: ComponentElement, kind: GeneratedKind) =>
   (kind === 'button' && node.part === 'root') ||
+  !!node.focusable ||
   (kind === 'numberField' && node.part !== null && Object.hasOwn(STEPPERS, node.part))
 
 /** A Radix primitive's part, a native button, or the design's tag. */
@@ -266,7 +260,6 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     ),
     ...partAttributes(node, uses),
     ...contentPlacement(node, uses.component),
-    ...focusAttributes(node),
     // The heading around the trigger keeps its level but not its own margins.
     ...(isAccordionHeader(node, kind) ? [jsx.attribute('style', HEADING_STYLE)] : []),
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),

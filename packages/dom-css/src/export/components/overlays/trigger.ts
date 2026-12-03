@@ -1,7 +1,7 @@
 import { allElements } from '#dom-css/behaviours/states/layers'
 import type { StateElement, StateRule } from '#dom-css/behaviours/states/types'
 
-import { rendersButton } from '../buttons'
+import { rendersButton, resetButton } from '../buttons'
 import type { GeneratedKind } from '../model'
 import type { ComponentReferences, UsedLayer } from '../references'
 
@@ -42,12 +42,21 @@ function focusTarget(
 }
 
 /**
+ * A trigger frame that holds no button renders as one, so Enter and Space open the overlay as a
+ * click does. It keeps the frame's look and lays out as the block the frame was drawn as.
+ */
+function frameAsButton(frame: StateElement): void {
+  resetButton(frame)
+  if (!Object.hasOwn(frame.base, 'display')) frame.base = { ...frame.base, display: 'block' }
+}
+
+/**
  * Puts an overlay's renderless trigger on what a person activates, which Reka and Radix focus
  * again when the content closes: the button the trigger frame holds, or else the frame, which
- * then takes focus itself. A select's trigger is the library's own button. The trigger's open
- * look, with the variant props it is drawn for, tests the trigger, which Reka and Radix mark
- * open, where the root renders no element to carry the state. Returns the frame that takes focus
- * itself, if any; none for a component that is no overlay.
+ * then renders as a button itself. A select's trigger is the library's own button. The
+ * trigger's open look, with the variant props it is drawn for, tests the trigger, which Reka and
+ * Radix mark open, where the root renders no element to carry the state. Returns the frame that
+ * renders as a button itself, if any; none for a component that is no overlay.
  */
 export function placeTrigger(
   overlay: object | null,
@@ -72,5 +81,7 @@ export function placeTrigger(
   const trigger = target ?? frame
   for (const element of allElements(frame))
     for (const rule of element.rules) if (opensLook(rule)) rule.on = trigger
-  return target || kind === 'select' ? null : frame
+  if (target || kind === 'select') return null
+  frameAsButton(frame)
+  return frame
 }

@@ -242,10 +242,15 @@ export const BEHAVIOUR_CONTRACTS: Readonly<Record<BehaviourKind, BehaviourContra
     ]
   },
   // The item chosen in its content becomes its value, which the trigger shows as a text property.
-  // As in Reka's anatomy, its items are the children of the viewport inside its content.
+  // As in Reka's anatomy, its items are the children of the viewport inside its content, or of
+  // the content where it draws no viewport, which Reka and Radix leave optional.
   select: {
     values: [OPEN, { id: 'value', type: 'text', required: false }, DISABLED],
-    parts: [...OVERLAY.parts, { id: 'viewport', required: false, children: 'item' }]
+    parts: [
+      { id: 'trigger', required: true },
+      { id: 'content', required: true, children: 'item' },
+      { id: 'viewport', required: false, children: 'item' }
+    ]
   },
   // Its content opens over its frame, which a backdrop dims, and keeps focus until it closes. Its
   // title names it to assistive technology, and its description says more.
@@ -261,6 +266,19 @@ export const BEHAVIOUR_CONTRACTS: Readonly<Record<BehaviourKind, BehaviourContra
 
 export function behaviourContract(kind: BehaviourKind): BehaviourContract {
   return BEHAVIOUR_CONTRACTS[kind]
+}
+
+/**
+ * The part whose children are the items a menu or a select lists, as the behaviour binds its
+ * parts: the innermost bound one, so a select's viewport when bound, or else its content.
+ */
+export function listingPart(
+  kind: BehaviourKind,
+  bound: (partId: string) => boolean
+): BehaviourPartContract | undefined {
+  return BEHAVIOUR_CONTRACTS[kind].parts.findLast(
+    (part) => part.children === 'item' && !part.items && bound(part.id)
+  )
 }
 
 /** Whether a kind of control can be invalid: a form control, whose contract has `invalid`. */

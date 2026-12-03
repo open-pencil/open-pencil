@@ -144,11 +144,58 @@ export const placedPopoverSet = () =>
   })
 
 /**
+ * A popover opened by a boolean property, which also shows its content, as a design may draw
+ * the open state without a variant for it.
+ */
+export function booleanPopoverSet() {
+  const fixture = componentSet(
+    'Popover',
+    { Size: ['Small'] },
+    {
+      ...emptyBehaviour('popover'),
+      booleans: { open: { propertyId: 'open' } },
+      parts: { trigger: 'trigger-slot', content: 'content-slot' }
+    },
+    (graph, variant) => {
+      graph.updateNode(variant, { width: 80, height: 24 })
+      const trigger = graph.createNode('FRAME', variant, {
+        name: 'Trigger',
+        componentPropertyReferences: slot('trigger-slot'),
+        width: 80,
+        height: 24
+      })
+      graph.createNode('TEXT', trigger.id, { name: 'Words', text: 'Open', x: 8, y: 4 })
+      const content = graph.createNode('FRAME', variant, {
+        name: 'Content',
+        componentPropertyReferences: [
+          ...slot('content-slot'),
+          { propertyId: 'open', field: 'VISIBLE' as const }
+        ],
+        y: 32,
+        width: 160,
+        height: 60,
+        fills: COLORS.white,
+        visible: false
+      })
+      graph.createNode('TEXT', content.id, { name: 'Body', text: 'Details', x: 8, y: 8 })
+    }
+  )
+  const { graph, set } = fixture
+  graph.updateNode(set.id, {
+    componentPropertyDefinitions: [
+      ...set.componentPropertyDefinitions,
+      { id: 'open', name: 'Open', type: 'BOOLEAN', defaultValue: 'false' }
+    ]
+  })
+  return { graph, set: graph.getNode(set.id) ?? set }
+}
+
+/**
  * A select whose trigger shows its value's text property in a label, and whose content's
  * viewport lists its options below it while open. With `relabel`, the open variant draws the label as a layer
- * of another name, as a kit may.
+ * of another name, as a kit may; without `viewport`, the content lists the options itself.
  */
-export function selectSet({ relabel = false } = {}) {
+export function selectSet({ relabel = false, viewport = true } = {}) {
   const fixture = componentSet(
     'Select',
     { Open: ['No', 'Yes'] },
@@ -156,7 +203,11 @@ export function selectSet({ relabel = false } = {}) {
       ...emptyBehaviour('select'),
       booleans: { open: { propertyId: 'open', on: 'Yes', off: 'No' } },
       texts: { value: { propertyId: 'value' } },
-      parts: { trigger: 'trigger-slot', content: 'content-slot', viewport: 'viewport-slot' }
+      parts: {
+        trigger: 'trigger-slot',
+        content: 'content-slot',
+        ...(viewport ? { viewport: 'viewport-slot' } : {})
+      }
     },
     (graph, variant, { Open }) => {
       graph.updateNode(variant, { width: 120, height: 24 })
@@ -183,14 +234,16 @@ export function selectSet({ relabel = false } = {}) {
         height: 48,
         fills: COLORS.white
       })
-      const viewport = graph.createNode('FRAME', content.id, {
-        name: 'Viewport',
-        componentPropertyReferences: slot('viewport-slot'),
-        width: 120,
-        height: 48
-      })
+      const list = viewport
+        ? graph.createNode('FRAME', content.id, {
+            name: 'Viewport',
+            componentPropertyReferences: slot('viewport-slot'),
+            width: 120,
+            height: 48
+          })
+        : content
       for (const [index, fruit] of ['Apple', 'Banana'].entries()) {
-        const item = graph.createNode('FRAME', viewport.id, {
+        const item = graph.createNode('FRAME', list.id, {
           name: fruit,
           y: index * 24,
           width: 120,

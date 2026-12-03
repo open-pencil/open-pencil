@@ -1,6 +1,6 @@
 import { onClickOutside, useEventListener } from '@vueuse/core'
 import { FocusScope } from 'reka-ui'
-import { defineComponent, h, mergeProps, ref, type PropType, type VNode } from 'vue'
+import { defineComponent, h, mergeProps, nextTick, ref, type PropType, type VNode } from 'vue'
 
 import type { ControlModel, ControlRole, DesignElement } from '@open-pencil/dom-css/export'
 
@@ -57,6 +57,33 @@ function holdOf(state: ControlState): { pointer: boolean; focus: boolean } {
   return hold
 }
 
+/** The overlay a layer is in, whose trigger and content share its pointer and focus holds. */
+const OVERLAY = '[data-island-overlay]'
+/** A menu's or select's items, which the arrow keys move focus among. */
+const OPTION = '[data-island-option]'
+
+/** An overlay's trigger, which focus goes back to when its content closes around it. */
+const TRIGGER = '[aria-haspopup]'
+
+/** The element focused in the island's shadow root, or the document, that `layer` is in. */
+function focusedNear(layer: Element): Element | null {
+  const root = layer.getRootNode()
+  return root instanceof ShadowRoot || root instanceof Document ? root.activeElement : null
+}
+
+/** Give focus back to the overlay's trigger, if it was in the content that is closing. */
+function refocusTrigger(overlay: Element | null | undefined): void {
+  const active = overlay && focusedNear(overlay)
+  if (!overlay || !active || !overlay.contains(active)) return
+  overlay.querySelector<HTMLElement>(TRIGGER)?.focus()
+}
+
+/** Whether focus leaving `event`'s layer stays in the same overlay, as from trigger to content. */
+function focusStaysIn(event: FocusEvent): boolean {
+  const from = event.currentTarget instanceof Element ? event.currentTarget.closest(OVERLAY) : null
+  return event.relatedTarget instanceof Node && !!from?.contains(event.relatedTarget)
+}
+
 /** Hold or release a hover overlay by pointer or focus, closing it once neither holds it. */
 function hold(
   state: ControlState,
@@ -88,7 +115,9 @@ const OverlayRoot = defineComponent({
     // preview, wherever focus is: a tooltip the pointer opened never took it.
     useOverlayOpen(() => props.open)
     useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && props.open) props.close()
+      if (event.key !== 'Escape' || !props.open) return
+      refocusTrigger(element.value)
+      props.close()
     })
     // Marked while open, so the editor's shortcuts leave the keys pressed in it to it.
     return () =>
@@ -132,19 +161,21 @@ export function overlayOption(
   base: RoleContext['base']
 ): VNode {
   const state = stateOf(island, role.control)
-  const choose = () => {
+  const choose = (event: Event) => {
     if (role.control.kind === 'select') state.texts.value = role.text
+    if (event.currentTarget instanceof Element) refocusTrigger(event.currentTarget.closest(OVERLAY))
     setOpen(state, false)
   }
   return base({
     props: {
       role: role.control.kind === 'select' ? 'option' : 'menuitem',
       tabindex: -1,
+      'data-island-option': '',
       onClick: choose,
       onKeydown: (event: KeyboardEvent) => {
         if (event.key !== 'Enter' && event.key !== ' ') return
         event.preventDefault()
-        choose()
+        choose(event)
       }
     }
   })
@@ -174,16 +205,23 @@ export function overlayPart(
           onPointerenter: () => !off && hold(state, 'pointer', true, hover),
           onPointerleave: () => hold(state, 'pointer', false, hover),
           onFocusin: () => !off && hold(state, 'focus', true, hover),
-          onFocusout: () => hold(state, 'focus', false, hover)
+          onFocusout: (event: FocusEvent) =>
+            !focusStaysIn(event) && hold(state, 'focus', false, hover)
         }
       : {
           onClick: toggle,
           onKeydown: (event: KeyboardEvent) => {
-            // A trigger drawn as a frame takes Enter and Space as a button does.
-            if (event.target !== event.currentTarget) return
-            if (event.key !== 'Enter' && event.key !== ' ') return
+            // A trigger drawn as a frame takes Enter and Space as a button does, and a menu's or
+            // a select's arrows open it on its first item, as Reka's do.
+            if (event.target !== event.currentTarget || off) return
+            const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp'
+            if (event.key !== 'Enter' && event.key !== ' ' && !arrow) return
             event.preventDefault()
-            toggle()
+            const overlay =
+              event.currentTarget instanceof Element ? event.currentTarget.closest(OVERLAY) : null
+            if (arrow) setOpen(state, true)
+            else toggle()
+            if (state.booleans.open) void nextTick(() => focusOption(overlay, 'first'))
           }
         }
     // The trigger also shows the overlay's own hover, pressed, and focus states.
@@ -197,6 +235,8 @@ export function overlayPart(
       })
     })
   }
+  if (role.part === 'title' || role.part === 'description')
+    return base({ props: { id: overlayPartId(control, role.part) } })
   if (role.part !== 'content') return base()
   // Preview reveals the content the design hides, so it is shown only while open.
   if (!open) return base({ style: { display: 'none' } })
@@ -208,7 +248,7 @@ export function overlayPart(
     : { zIndex: ABOVE_BACKDROP, position: 'relative' }
   const content = base({
     style: isDialog(control) ? raised : {},
-    props: { ...contentProps(control), ...keptOpen(state, hover) }
+    props: { ...contentProps(control), ...keptOpen(state, hover), onKeydown: moveAmongOptions }
   })
   // A dialog keeps focus inside it while open, as Reka's DialogContent does.
   return isDialog(control)
@@ -216,10 +256,49 @@ export function overlayPart(
     : content
 }
 
-/** What open content tells assistive technology: its role, and a dialog's that it is modal. */
+/** Focus the overlay's first or last item, or the one before or after the focused one. */
+function focusOption(overlay: Element | null, to: 'first' | 'last' | 1 | -1): void {
+  const options = [...(overlay?.querySelectorAll<HTMLElement>(OPTION) ?? [])]
+  if (options.length === 0) return
+  const focused = options.findIndex((option) => option === focusedNear(option))
+  const index = {
+    first: 0,
+    last: options.length - 1,
+    // Arrows step from the focused item, or start at the first while none has focus.
+    step: focused === -1 ? 0 : (focused + Number(to) + options.length) % options.length
+  }[typeof to === 'number' ? 'step' : to]
+  options[index]?.focus()
+}
+
+/** The arrows, Home, and End move focus among a menu's or a select's items, as Reka's do. */
+function moveAmongOptions(event: KeyboardEvent): void {
+  const moves: Partial<Record<string, 'first' | 'last' | 1 | -1>> = {
+    ArrowDown: 1,
+    ArrowUp: -1,
+    Home: 'first',
+    End: 'last'
+  }
+  const to = moves[event.key]
+  if (to === undefined || !(event.currentTarget instanceof Element)) return
+  event.preventDefault()
+  focusOption(event.currentTarget.closest(OVERLAY), to)
+}
+
+/** The id a dialog's title or description part takes, so the dialog can name it. */
+export function overlayPartId(control: ControlModel, part: string): string {
+  return `island-${control.path.replaceAll(/\s+/g, '-')}-${part}`
+}
+
+/**
+ * What open content tells assistive technology: its role, and a dialog's that it is modal and
+ * named and described by its title and description, when it has them.
+ */
 function contentProps(control: ControlModel): Record<string, unknown> {
   const props: Record<string, unknown> = { role: CONTENT_ROLES[control.kind], 'data-state': 'open' }
-  if (isDialog(control)) props['aria-modal'] = true
+  if (!isDialog(control)) return props
+  props['aria-modal'] = true
+  if (control.parts.title) props['aria-labelledby'] = overlayPartId(control, 'title')
+  if (control.parts.description) props['aria-describedby'] = overlayPartId(control, 'description')
   return props
 }
 
@@ -229,9 +308,12 @@ function keptOpen(
   hover: { open: number; close: number } | undefined
 ): Record<string, unknown> {
   if (!hover) return {}
+  // Focus in the content holds a hover card open too, as for a link tabbed to in it.
   return {
     onPointerenter: () => hold(state, 'pointer', true, { ...hover, open: 0 }),
-    onPointerleave: () => hold(state, 'pointer', false, hover)
+    onPointerleave: () => hold(state, 'pointer', false, hover),
+    onFocusin: () => hold(state, 'focus', true, { ...hover, open: 0 }),
+    onFocusout: (event: FocusEvent) => !focusStaysIn(event) && hold(state, 'focus', false, hover)
   }
 }
 
