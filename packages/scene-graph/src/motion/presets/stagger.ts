@@ -156,16 +156,31 @@ export function staggerSteps(
 }
 
 /**
+ * When the piece playing at `step` of `steps` moves, in seconds into the timeline: the whole text
+ * plays over the preset's duration, each step starting the overlap's share of a piece's time
+ * before the one before it ends.
+ */
+export function staggerPieceSpan(
+  preset: MotionPreset,
+  step: number,
+  steps: number
+): { start: number; end: number } {
+  const gap = 1 - clamp(numberOf(preset, 'presetStaggerOverlap') / 100, 0, 1)
+  const each = numberOf(preset, 'duration') / (1 + Math.max(steps - 1, 0) * gap)
+  const start = preset.offset + step * each * gap
+  return { start, end: start + each }
+}
+
+/**
  * How far a piece playing at `step` of `steps` is through a text stagger at `time`, eased. The
  * whole text plays over the preset's duration, and each step starts the overlap's share of a
  * piece's time before the one before it ends (live 2026-12-01).
  */
 function pieceProgress(preset: MotionPreset, step: number, steps: number, time: number): number {
-  const gap = 1 - clamp(numberOf(preset, 'presetStaggerOverlap') / 100, 0, 1)
-  const each = numberOf(preset, 'duration') / (1 + Math.max(steps - 1, 0) * gap)
-  const start = preset.offset + step * each * gap
+  const { start, end } = staggerPieceSpan(preset, step, steps)
+  const each = end - start
   // A stagger with no duration has played at its start.
-  if (time >= start + each) return 1
+  if (time >= end) return 1
   if (time <= start) return 0
   return segmentProgress(presetEasing(preset), time - start, each)
 }

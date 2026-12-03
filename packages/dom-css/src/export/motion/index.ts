@@ -17,6 +17,7 @@ import { buildPlay, buildSteps } from './build'
 import { layerAnimationCSS } from './css'
 import type { StyleOf } from './plan'
 import { layerMotion } from './script'
+import { staggeredText } from './stagger'
 
 export { BUILD_SCRIPT } from './build'
 export { layerAnimationCSS, type LayerAnimationCSS } from './css'
@@ -109,6 +110,14 @@ export function animateElement(
     element = { ...element, attrs: { ...element.attrs, 'data-build-slide': '' } }
   if (!hasMotion(node)) return element
   const timeline = motionTimeline(timelineOwner(motion.graph, node))
+  // A text stagger moves the text's pieces, each its own element.
+  if (node.type === 'TEXT') {
+    const staggered = staggeredText(node, element.children, timeline, animationName(node))
+    if (staggered) {
+      appendAll(motion.keyframes, staggered.keyframes)
+      element = { ...element, children: staggered.children }
+    }
+  }
   const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
   // A vector's paths draw its paints, which the box's background would not change.
   const plays = (target: MotionTarget) => ownPaints || target.kind !== 'paint'

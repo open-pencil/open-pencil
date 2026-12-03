@@ -2,7 +2,13 @@ import type { Page } from '@playwright/test'
 
 import { renderNodesToHTML } from '@open-pencil/core/io/formats/html'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { layerMotionAt, type Keyframe } from '@open-pencil/scene-graph/motion'
+import {
+  layerMotionAt,
+  staggerPieceAt,
+  staggerPieces,
+  staggerSteps,
+  type Keyframe
+} from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
 
 import { expect, test } from '../fixtures'
@@ -185,4 +191,52 @@ test("exported CSS plays a vector's fill and a path trim as the timeline draws t
   expect((await drawnAt(star.id, 'polygon', 1)).fill).toBe('rgb(128, 0, 128)')
   expect((await drawnAt(line.id, 'path', 1)).dashes).toBe('0px, 0px, 0.5px, 0.5px')
   expect((await drawnAt(line.id, 'path', 0.5)).dashes).toBe('0px, 0px, 0.25px, 0.75px')
+})
+
+test("exported CSS moves a text stagger's pieces as the timeline draws them", async ({ page }) => {
+  const graph = new SceneGraph()
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 600, height: 200 })
+  const preset = {
+    kind: 'text_stagger' as const,
+    offset: 0.2,
+    settings: {
+      textDelayGrouping: 'WORD',
+      opacityEnabled: true,
+      duration: 1,
+      easing: easingPreset('LINEAR')
+    }
+  }
+  const text = graph.createNode('TEXT', frame.id, {
+    text: 'Motion in words',
+    fontSize: 32,
+    width: 400,
+    height: 40,
+    motionPresets: [preset]
+  })
+  const { html } = await renderNodesToHTML(graph, [frame.id], { html: 'fragment' })
+  await page.setContent(`<body style="margin: 0">${html}</body>`)
+  const { count } = staggerPieces(text.text, 'WORD')
+  const { stepOf, steps } = staggerSteps(preset, count, text.id)
+  const piecesAt = (seconds: number) =>
+    page.locator(`[data-open-pencil-node-id="${text.id}"]`).evaluate((layer, ms) => {
+      const pieces = [...layer.querySelectorAll<HTMLElement>('span[style*="inline-block"]')]
+      return pieces.map((piece) => {
+        for (const animation of piece.getAnimations()) {
+          animation.pause()
+          animation.currentTime = ms
+        }
+        const style = getComputedStyle(piece)
+        const [, y = '0'] = style.translate === 'none' ? [] : style.translate.split(' ')
+        return { text: piece.textContent, opacity: Number(style.opacity), y: Number.parseFloat(y) }
+      })
+    }, seconds * 1000)
+  for (const seconds of [0.3, 0.6, 0.9]) {
+    const pieces = await piecesAt(seconds)
+    expect(pieces.map((piece) => piece.text?.trim())).toEqual(['Motion', 'in', 'words'])
+    pieces.forEach((piece, index) => {
+      const drawn = staggerPieceAt(preset, stepOf[index] ?? 0, steps, seconds)
+      expect.soft(piece.opacity, `word ${index} at ${seconds}s`).toBeCloseTo(drawn.opacity, 2)
+      expect.soft(piece.y, `word ${index} at ${seconds}s`).toBeCloseTo(drawn.y, 1)
+    })
+  }
 })
