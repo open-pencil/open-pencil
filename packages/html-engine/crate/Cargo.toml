@@ -9,21 +9,19 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-# Blitz from open-pencil/blitz's `openpencil/blitz`, which carries DioxusLabs/blitz#1370 (tables on
-# Taffy's table layout), #1279 (atomic inline baselines), #1563 (relative `@import` without a base
-# URL), #1396 (the table `border` attribute) and part of #799 (`:focus-visible`) until they merge
-# upstream, with #1580 and #1593 (SVG presentation attributes) and #1830 (Stylo 0.25) from upstream
-# after its base.
+# Blitz from open-pencil/blitz's `openpencil/blitz`: Blitz main merged into DioxusLabs/blitz#1370
+# (tables on Taffy's table layout), carrying #1279 (atomic inline baselines), #1396 (the table
+# `border` attribute) and part of #799 (`:focus-visible`) until they merge upstream.
 [dependencies]
-blitz-dom = { git = "https://github.com/open-pencil/blitz", rev = "93430b436dd7fb08f0f87af5e1aa40991b7ed385", default-features = false, features = ["svg", "woff", "floats"] }
-blitz-html = { git = "https://github.com/open-pencil/blitz", rev = "93430b436dd7fb08f0f87af5e1aa40991b7ed385" }
-blitz-traits = { git = "https://github.com/open-pencil/blitz", rev = "93430b436dd7fb08f0f87af5e1aa40991b7ed385" }
+blitz-dom = { git = "https://github.com/open-pencil/blitz", rev = "c36d43aac4663eb5d1671e5160728a2b7ca39a4a", default-features = false, features = ["svg", "woff", "floats"] }
+blitz-html = { git = "https://github.com/open-pencil/blitz", rev = "c36d43aac4663eb5d1671e5160728a2b7ca39a4a" }
+blitz-traits = { git = "https://github.com/open-pencil/blitz", rev = "c36d43aac4663eb5d1671e5160728a2b7ca39a4a" }
 # Stylo as Blitz builds it, for computed values Blitz resolves to used ones; keep it at Blitz's version.
 style = { version = "0.25.0", package = "stylo" }
 style_traits = { version = "0.25.0", package = "stylo_traits" }
 style_prefs = { version = "0.25.0", package = "stylo_static_prefs" }
 style_dom = { version = "0.25.0", package = "stylo_dom" }
-parley = { version = "0.13", default-features = false, features = ["std"] }
+parley = { version = "0.14", default-features = false, features = ["std"] }
 # The CSS tokenizer and URL parser Stylo uses, to report `url()` values as browsers do.
 cssparser = "0.38"
 url = "2"
