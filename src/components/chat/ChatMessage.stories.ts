@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import type { UIMessage } from 'ai'
-import { expect, waitFor } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 
 import ChatMessage from './ChatMessage.vue'
 
@@ -198,7 +198,7 @@ const narrowChat =
     template: `<div class="${width} rounded-xl bg-panel p-4 text-surface"><ChatMessage v-bind="args" /></div>`
   })
 
-/** In a narrow chat the usage still fits whole beside the copy button, over less of the line. */
+/** In a narrow chat the usage still fits whole before the copy button, over less of the line. */
 export const WithCachedUsageInNarrowChat: Story = {
   args: { message: cachedUsageMessage, canRegenerate: true },
   render: narrowChat('w-64'),
@@ -213,5 +213,37 @@ export const WithCachedUsageInNarrowerChat: Story = {
   render: narrowChat('w-48'),
   play: async ({ canvasElement }) => {
     await expect(await shownUsage(canvasElement)).toEqual(['88K in · 883 out'])
+  }
+}
+
+/** A reply of two texts around an edit: one copy button, in the last text's corner, copies both. */
+export const TextsAroundAnEdit: Story = {
+  args: {
+    message: {
+      id: 'texts-message',
+      role: 'assistant',
+      parts: [
+        { type: 'text', text: 'I will widen the card so its title fits on one line.' },
+        {
+          type: 'tool-update_node',
+          toolCallId: 'widen',
+          state: 'output-available',
+          input: { id: '0:1', width: 320 },
+          output: { id: '0:1' }
+        },
+        { type: 'text', text: 'The card is 320px wide now, and the title fits on one line.' }
+      ]
+    }
+  },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[data-markdown-mode]')).not.toBeNull())
+    const bubbles = canvasElement.querySelectorAll('[data-test-id="chat-text-bubble"]')
+    await expect(bubbles).toHaveLength(2)
+    const [first, last] = [...bubbles].map((bubble) => {
+      if (!(bubble instanceof HTMLElement)) throw new Error('A text bubble is not an element')
+      return within(bubble)
+    })
+    await expect(first.queryByRole('button', { name: 'Copy response' })).toBeNull()
+    await expect(last.getByRole('button', { name: 'Copy response' })).toBeInTheDocument()
   }
 }
