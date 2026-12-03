@@ -110,6 +110,7 @@ const PAIRED_DOCUMENT_TOOLS = [
     description:
       'Open a new empty design, board, or slide deck in the paired OpenPencil and work on it.',
     input: v.object({
+      name: v.optional(v.pipe(v.string(), v.regex(/\S/), v.description('The document name.'))),
       kind: v.optional(
         v.pipe(
           documentKindSchema,
