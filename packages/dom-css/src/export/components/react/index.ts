@@ -4,6 +4,7 @@ import dedent from 'dedent'
 import { compact } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
 import { camelCase } from 'es-toolkit/string'
+import { find, hastToReact, html, svg } from 'property-information'
 
 import { es, jsx } from '@open-pencil/emit'
 import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
@@ -71,57 +72,15 @@ function tagOf(node: ComponentElement, kind: GeneratedKind): string {
 }
 
 /**
- * The hyphenated and namespaced SVG attributes React names in camelCase, which it writes back as
- * the attribute; any other it passes on as written, as `white-space` must stay.
+ * An attribute's name as React takes it, as hast's JSX runtime names it: a known HTML or SVG
+ * attribute by its property (`strokeWidth`, `xlinkHref`, `tabIndex`), with React's own spellings
+ * where they differ (`strokeDasharray`); `data-`, `aria-`, and unknown ones, such as SVG's
+ * `white-space`, as written.
  */
-const REACT_SVG_ATTRIBUTES = new Set([
-  'alignment-baseline',
-  'baseline-shift',
-  'clip-path',
-  'clip-rule',
-  'color-interpolation',
-  'color-interpolation-filters',
-  'dominant-baseline',
-  'fill-opacity',
-  'fill-rule',
-  'flood-color',
-  'flood-opacity',
-  'font-family',
-  'font-size',
-  'font-stretch',
-  'font-style',
-  'font-variant',
-  'font-weight',
-  'image-rendering',
-  'letter-spacing',
-  'lighting-color',
-  'marker-end',
-  'marker-mid',
-  'marker-start',
-  'paint-order',
-  'shape-rendering',
-  'stop-color',
-  'stop-opacity',
-  'stroke-dasharray',
-  'stroke-dashoffset',
-  'stroke-linecap',
-  'stroke-linejoin',
-  'stroke-miterlimit',
-  'stroke-opacity',
-  'stroke-width',
-  'text-anchor',
-  'text-decoration',
-  'text-rendering',
-  'vector-effect',
-  'word-spacing',
-  'writing-mode',
-  'xlink:href',
-  'xml:space',
-  'xmlns:xlink'
-])
-
-/** An attribute's name as React takes it: an SVG one it aliases in camelCase, else as written. */
-const reactAttribute = (name: string) => (REACT_SVG_ATTRIBUTES.has(name) ? camelCase(name) : name)
+function reactAttribute(name: string): string {
+  const known = [find(svg, name), find(html, name)].find((info) => info.space)
+  return known ? (hastToReact[known.property] ?? known.property) : name
+}
 
 /** Whether a layer is drawn by a Radix primitive, which plays no motion of the design's. */
 const isPrimitive = (node: ComponentElement, kind: GeneratedKind) =>

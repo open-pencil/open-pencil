@@ -271,7 +271,18 @@ describe('motion in components', () => {
       tagName: 'svg',
       attrs: {},
       children: [
-        { type: 'element', tagName: 'text', attrs: { 'white-space': 'pre' }, children: [] }
+        {
+          type: 'element',
+          tagName: 'text',
+          attrs: {
+            'white-space': 'pre',
+            'stroke-dasharray': '4 2',
+            'xml:space': 'preserve',
+            'aria-hidden': 'true',
+            'data-icon': 'note'
+          },
+          children: []
+        }
       ]
     }
     const [react] = await layerComponents(graph, [frame.id], 'react', {
@@ -280,7 +291,12 @@ describe('motion in components', () => {
     const code = fileText(react?.files ?? [], 'Late.tsx')
     // Hidden throughout, as the stagger has not begun.
     expect(code).toMatch(/opacity: \[0(, 0)+\]/)
+    // React's names where it has them, as hast's JSX runtime gives them; the rest as written.
     expect(code).toContain('white-space="pre"')
+    expect(code).toContain('strokeDasharray="4 2"')
+    expect(code).toContain('xmlSpace="preserve"')
+    expect(code).toContain('aria-hidden="true"')
+    expect(code).toContain('data-icon="note"')
   })
 
   test('a held stagger jumps at its end rather than fading', async () => {
