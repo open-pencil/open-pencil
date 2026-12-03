@@ -375,6 +375,24 @@ export function textRunVariableEntries(
   })
 }
 
+/**
+ * A range's bindings Figma has no parameter or paint for, such as the characters a spec's token
+ * shows, by the GUID of the variable each names: OpenPencil keeps them in its plugin data on the
+ * range's style override, as it keeps a layer's.
+ */
+export function openPencilRunBindings(
+  bound: TextBoundVariables,
+  ids?: ReadonlyMap<string, GUID>
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(bound).flatMap(([field, variableId]) =>
+      variableId && !isTextRunBindingField(field) && !field.startsWith('fills/')
+        ? [[field, guidToString(ids?.get(variableId) ?? stringToGuid(variableId))]]
+        : []
+    )
+  )
+}
+
 /** The text fields a style override binds, by variable ID. */
 export function textRunVariableBindings(override: VariableConsumptionSource): TextBoundVariables {
   const bound: TextBoundVariables = {}

@@ -26,3 +26,19 @@ test('a spec saves to .fig as a frame with its layers and opens again as a spec'
     ['FRAME', 'code']
   ])
 })
+
+test("a spec's tokens save to .fig and open again bound to their variables", async () => {
+  await initCodec()
+  const graph = makeSceneGraph()
+  const collection = graph.createCollection('Brand')
+  graph.createVariable('color/primary', 'COLOR', collection.id, { r: 0.2, g: 0.4, b: 1, a: 1 })
+  graph.createVariable('radius/control', 'FLOAT', collection.id, 8)
+  const spec = createSpecNode(graph, graph.getPages()[0].id)
+  const markdown = 'Fill :token{name="color/primary"}, corners :token{name="radius/control"}.\n'
+  await renderSpecMarkdown(graph, spec.id, markdown)
+
+  const parsed = await parseFigFile(uint8ArrayToArrayBuffer(await exportFigFile(graph)))
+  const reopened = [...parsed.getAllNodes()].find((node) => node.type === 'SPEC')
+  if (!reopened) throw new Error('the spec did not open as a spec')
+  expect(await readSpecMarkdown(parsed, reopened)).toBe(markdown)
+})

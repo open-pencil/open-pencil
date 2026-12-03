@@ -59,6 +59,19 @@ const boundVariablesSchema = v.pipe(
   )
 )
 
+/** Bindings by the style ID of the range that has them; a malformed entry is dropped. */
+const textRunBindingsSchema = v.pipe(
+  v.record(v.string(), v.unknown()),
+  v.transform((value) =>
+    Object.fromEntries(
+      Object.entries(value).flatMap(([styleID, bound]) => {
+        const read = v.safeParse(boundVariablesSchema, bound)
+        return /^\d+$/.test(styleID) && read.success ? [[styleID, read.output]] : []
+      })
+    )
+  )
+)
+
 /** Every entry must be valid, or the whole value is ignored in favour of native settings. */
 const exportSettingsSchema: v.GenericSchema<unknown, ExportSetting[]> = v.array(
   v.pipe(
@@ -170,6 +183,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   nodeType: textPluginDataField('nodeType', 'format', ['COMPONENT_SET', 'SPEC']),
   /** Variable bindings by field path, including those Figma cannot store natively. */
   boundVariables: jsonPluginDataField('boundVariables', 'format', boundVariablesSchema),
+  /**
+   * On a TEXT node, the bindings of its ranges Figma cannot store, such as the characters a
+   * spec's token shows, by the style ID its record gives each range.
+   */
+  textRunBindings: jsonPluginDataField('textRunBindings', 'format', textRunBindingsSchema),
   exportSettings: jsonPluginDataField('exportSettings', 'format', exportSettingsSchema),
   /** The node-local rect a TEXT_PATH layout maps onto, which Kiwi has no field for. */
   textPathBox: jsonPluginDataField('textPathBox', 'format', textPathBoxSchema),

@@ -1,13 +1,16 @@
+import { isEmptyObject } from 'es-toolkit/predicate'
+
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import type { CharacterStyleOverride, SceneNode } from '@open-pencil/scene-graph'
+import { OPEN_PENCIL_PLUGIN_DATA, withPluginData } from '@open-pencil/scene-graph/plugin-data'
 
 import {
   exportedStyleReference,
   withColorVariable,
   type SceneNodeToKiwiContext
 } from '../export/context'
-import { textRunVariableEntries } from '../variable/bindings'
+import { openPencilRunBindings, textRunVariableEntries } from '../variable/bindings'
 import { textStyleOverrides } from './data-export'
 
 /** The identities a document's records are written with. */
@@ -64,8 +67,18 @@ export function applyTextRunReferences(
   const table = textData.styleOverrideTable
   if (!table) return
   const styles = new Map(textStyleOverrides(node).map(({ id, style }) => [id, style]))
+  const own: Record<string, Record<string, string>> = {}
   for (const override of table) {
     const style = styles.get(override.styleID as number)
-    if (style) applyRunReferences(context, node, override, style)
+    if (!style) continue
+    applyRunReferences(context, node, override, style)
+    const bound = openPencilRunBindings(style.boundVariables ?? {}, context.varIdToGuid)
+    if (!isEmptyObject(bound)) own[String(override.styleID)] = bound
   }
+  // On the text's own record, where OpenPencil keeps what Figma has no field for.
+  node.pluginData = withPluginData(
+    node.pluginData,
+    OPEN_PENCIL_PLUGIN_DATA.textRunBindings,
+    isEmptyObject(own) ? undefined : own
+  )
 }
