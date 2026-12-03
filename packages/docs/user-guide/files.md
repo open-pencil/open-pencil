@@ -16,7 +16,7 @@ Press <Keys mac="⌘ O" other="Ctrl O" /> and choose a file, or drag one onto th
 
 Open a `.sketch` file as you would any other. Its pages and layers come across with its symbols and their instances, overrides included, symbols from libraries, shared layer and text styles, and colour variables. Smart Layout and stacks become auto layout wherever auto layout places the layers as Sketch does.
 
-Text uses the fonts the file embeds, or else the installed, local, or bundled font of the same name. A file saved by an older Sketch asks to be saved again in a current one first.
+Text uses the fonts the file embeds, or else the installed, local, or bundled font of the same name. A font found in none of them is [missing](./text-editing#when-a-font-is-missing), as in any file. A file in a format too old to open asks to be saved again in a current Sketch first.
 
 In the desktop app on macOS, layers copied in Sketch paste as layers, with the symbols, styles, and colour variables they use.
 

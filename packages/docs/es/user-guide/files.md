@@ -16,7 +16,7 @@ Pulsa <Keys mac="⌘ O" other="Ctrl O" /> y elige un archivo, o arrastra uno a l
 
 Abre un archivo `.sketch` como cualquier otro. Sus páginas y capas llegan con sus símbolos y sus instancias, anulaciones incluidas, los símbolos de bibliotecas, los estilos de capa y de texto compartidos y las variables de color. Smart Layout y las pilas se convierten en auto-layout allí donde el auto-layout coloca las capas igual que Sketch.
 
-El texto usa las fuentes que incrusta el archivo o, si no, la fuente instalada, local o incluida con el mismo nombre. Un archivo guardado con una versión antigua de Sketch pide que primero lo vuelvas a guardar en una actual.
+El texto usa las fuentes que incrusta el archivo o, si no, la fuente instalada, local o incluida con el mismo nombre. Una fuente que no está en ninguno de ellos [falta](./text-editing#cuando-falta-una-fuente), como en cualquier archivo. Un archivo en un formato demasiado antiguo para abrirse pide que primero lo vuelvas a guardar en un Sketch actual.
 
 En la app de escritorio en macOS, las capas copiadas en Sketch se pegan como capas, con los símbolos, estilos y variables de color que usan.
 

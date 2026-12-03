@@ -16,7 +16,7 @@ Appuyez sur <Keys mac="⌘ O" other="Ctrl O" /> et choisissez un fichier, ou fai
 
 Ouvrez un fichier `.sketch` comme n’importe quel autre. Ses pages et ses calques arrivent avec ses symboles et leurs instances, remplacements compris, les symboles des bibliothèques, les styles de calque et de texte partagés, et les variables de couleur. Smart Layout et les piles deviennent de l’auto-layout partout où l’auto-layout place les calques comme le fait Sketch.
 
-Le texte utilise les polices que le fichier intègre, ou à défaut la police installée, locale ou fournie du même nom. Un fichier enregistré par une ancienne version de Sketch vous demande d’abord de l’enregistrer de nouveau dans une version récente.
+Le texte utilise les polices que le fichier intègre, ou à défaut la police installée, locale ou fournie du même nom. Une police introuvable partout [manque](./text-editing#quand-une-police-manque), comme dans n’importe quel fichier. Un fichier dans un format trop ancien pour s’ouvrir vous demande d’abord de l’enregistrer de nouveau dans un Sketch récent.
 
 Dans l’app de bureau sur macOS, les calques copiés dans Sketch se collent comme des calques, avec les symboles, les styles et les variables de couleur qu’ils utilisent.
 

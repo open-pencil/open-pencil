@@ -16,7 +16,7 @@ Drücke <Keys mac="⌘ O" other="Ctrl O" /> und wähle eine Datei oder zieh eine
 
 Öffne eine `.sketch`-Datei wie jede andere. Ihre Seiten und Ebenen kommen mit ihren Symbolen und deren Instanzen samt Überschreibungen, Symbolen aus Bibliotheken, geteilten Ebenen- und Textstilen und Farbvariablen herüber. Smart Layout und Stacks werden überall dort zu Auto-Layout, wo Auto-Layout die Ebenen so platziert wie Sketch.
 
-Text verwendet die Schriften, die die Datei einbettet, oder sonst die installierte, lokale oder mitgelieferte Schrift mit demselben Namen. Eine Datei, die mit einer älteren Sketch-Version gespeichert wurde, musst du zuerst in einer aktuellen erneut speichern.
+Text verwendet die Schriften, die die Datei einbettet, oder sonst die installierte, lokale oder mitgelieferte Schrift mit demselben Namen. Eine Schrift, die sich nirgends findet, [fehlt](./text-editing#wenn-eine-schrift-fehlt) wie in jeder anderen Datei. Eine Datei in einem Format, das zu alt zum Öffnen ist, musst du zuerst in einem aktuellen Sketch erneut speichern.
 
 In der Desktop-App unter macOS werden in Sketch kopierte Ebenen als Ebenen eingefügt, mit den Symbolen, Stilen und Farbvariablen, die sie verwenden.
 

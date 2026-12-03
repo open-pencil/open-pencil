@@ -16,7 +16,7 @@ Premi <Keys mac="⌘ O" other="Ctrl O" /> e scegli un file, oppure trascinalo su
 
 Apri un file `.sketch` come qualsiasi altro. Le sue pagine e i suoi livelli arrivano insieme ai simboli e alle loro istanze, override compresi, ai simboli delle librerie, agli stili condivisi di livello e di testo e alle variabili di colore. Smart Layout e gli stack diventano auto-layout ovunque l’auto-layout disponga i livelli come fa Sketch.
 
-Il testo usa i font incorporati nel file, oppure il font installato, locale o incluso con lo stesso nome. Un file salvato da una versione meno recente di Sketch chiede prima di essere salvato di nuovo in una versione attuale.
+Il testo usa i font incorporati nel file, oppure il font installato, locale o incluso con lo stesso nome. Un font che non si trova da nessuna parte [manca](./text-editing#quando-manca-un-font), come in qualsiasi file. Un file in un formato troppo vecchio per aprirsi chiede prima di essere salvato di nuovo in uno Sketch attuale.
 
 Nell’app desktop su macOS, i livelli copiati in Sketch si incollano come livelli, con i simboli, gli stili e le variabili di colore che usano.
 

@@ -16,7 +16,7 @@ Naciśnij <Keys mac="⌘ O" other="Ctrl O" /> i wybierz plik albo przeciągnij g
 
 Otwórz plik `.sketch` tak jak każdy inny. Jego strony i warstwy przechodzą razem z symbolami i ich instancjami, łącznie z nadpisaniami, symbolami z bibliotek, współdzielonymi stylami warstw i tekstu oraz zmiennymi koloru. Smart Layout i stosy stają się auto-layoutem wszędzie tam, gdzie auto-layout układa warstwy tak samo jak Sketch.
 
-Tekst korzysta z czcionek osadzonych w pliku, a jeśli ich nie ma, z zainstalowanej, lokalnej albo wbudowanej czcionki o tej samej nazwie. Plik zapisany w starszej wersji Sketcha trzeba najpierw zapisać ponownie w aktualnej wersji.
+Tekst korzysta z czcionek osadzonych w pliku, a jeśli ich nie ma, z zainstalowanej, lokalnej albo wbudowanej czcionki o tej samej nazwie. Czcionki, której nie ma nigdzie, [brakuje](./text-editing#gdy-brakuje-czcionki), jak w każdym pliku. Plik w formacie zbyt starym, by go otworzyć, trzeba najpierw zapisać ponownie w aktualnym Sketchu.
 
 W aplikacji desktopowej na macOS warstwy skopiowane w Sketchu wklejają się jako warstwy, razem z symbolami, stylami i zmiennymi koloru, których używają.
 
