@@ -15,7 +15,12 @@ import {
   parseCloudEmbedPath,
   type CollaborationTicket
 } from '@open-pencil/cloud/contract'
-import { openCollabRoom, type CollabRoom, type RoomImageStore } from '@open-pencil/collab'
+import {
+  openCollabRoom,
+  RELAY_SERVER_PEER,
+  type CollabRoom,
+  type RoomImageStore
+} from '@open-pencil/collab'
 import type { Editor } from '@open-pencil/core'
 import { showDocument } from '@open-pencil/vue/canvas'
 import { nextShownFrame } from '@open-pencil/vue/shared/frame'
@@ -137,7 +142,9 @@ async function roomDocument(editor: Editor, room: CollabRoom, signal: AbortSigna
   let synced = false
   await until(
     (handler) =>
-      room.connection.onSynced(() => {
+      // The relay's answer, not another viewer's, which may hold no document.
+      room.connection.onSynced((peerId) => {
+        if (peerId !== RELAY_SERVER_PEER) return
         synced = true
         handler()
       }),
