@@ -7,6 +7,7 @@ import Matrix from './matrix'
 import { clipsChildren } from './node-defaults'
 import { hitsShape, strokeReach } from './outline/hit'
 import { paintShows } from './paints/shows'
+import type { Vector } from './primitives'
 import type { SceneNode, NodeType } from './types'
 
 const CONTAINER_TYPES = new Set<NodeType>([
@@ -107,10 +108,29 @@ interface HitWalk {
   /** Whether locked layers are hit, as by a right-click; see `SelectableHitOptions.locked`. */
   locked: boolean
   transformCache: Map<string, boolean>
+  /** Where layers are drawn away from where they rest; see `SelectableHitOptions.drawn`. */
+  drawn?: DrawnPoint
 }
 
-function walkOf(deep: boolean, pad = 0, instanceBodies = false, locked = false): HitWalk {
-  return { deep, pad, instanceBodies, locked, transformCache: new Map() }
+/**
+ * Where a canvas point falls on a layer as it rests, for a point on the layer where it is drawn:
+ * the same spot of it, so a layer drawn moved, turned, or resized is hit where it is drawn.
+ */
+export type DrawnPoint = (node: SceneNode, point: Vector) => Vector
+
+function walkOf(
+  deep: boolean,
+  pad = 0,
+  instanceBodies = false,
+  locked = false,
+  drawn?: DrawnPoint
+): HitWalk {
+  return { deep, pad, instanceBodies, locked, transformCache: new Map(), drawn }
+}
+
+/** The point a walk tests `node` at: where the click falls on it as it rests. */
+function on(walk: Pick<HitWalk, 'drawn'>, node: SceneNode, px: number, py: number): Vector {
+  return walk.drawn ? walk.drawn(node, { x: px, y: py }) : { x: px, y: py }
 }
 
 /** Whether a container's empty area under the point takes a click reaching past containers. */
@@ -137,8 +157,11 @@ function hitTestTransparentContainer(
   walk: HitWalk
 ): SceneNode | null {
   if (child.type === 'GROUP') {
-    // A group fits its layers, so a padded click on one at its edge falls just outside it.
-    if (!containsPoint(px, py, child, graph, walk.transformCache, walk.pad)) return null
+    // A group fits its layers, so a padded click on one at its edge falls just outside it. Its
+    // resting box says nothing of where a timeline draws its layers, so those are asked each.
+    const at = on(walk, child, px, py)
+    if (!walk.drawn && !containsPoint(at.x, at.y, child, graph, walk.transformCache, walk.pad))
+      return null
     // A group has no area of its own, as in Figma: between its layers the click falls through to
     // whatever lies under the group.
     const childHit = hitTestChildren(graph, px, py, child.id, walk)
@@ -148,8 +171,9 @@ function hitTestTransparentContainer(
   const childHit = hitTestChildren(graph, px, py, child.id, walk)
   if (childHit) return standIn(child, childHit, true)
 
+  const at = on(walk, child, px, py)
   if (
-    containsPoint(px, py, child, graph, walk.transformCache) &&
+    containsPoint(at.x, at.y, child, graph, walk.transformCache) &&
     takesEmptyArea(graph, child, walk)
   )
     return child
@@ -192,10 +216,11 @@ function insideMasks(
   return childIds.slice(run.start, run.maskedStart).some((id) => {
     const mask = graph.nodes.get(id)
     if (!mask) return false
+    const at = on(walk, mask, px, py)
     if (!CONTAINER_TYPES.has(mask.type)) {
-      return hitsLeaf(graph, px, py, asMaskShape(mask), walk.transformCache, 0)
+      return hitsLeaf(graph, at.x, at.y, asMaskShape(mask), walk.transformCache, 0)
     }
-    if (showsPaint(mask) && containsPoint(px, py, mask, graph, walk.transformCache)) return true
+    if (showsPaint(mask) && containsPoint(at.x, at.y, mask, graph, walk.transformCache)) return true
     const drawn: HitWalk = { ...walk, deep: true, pad: 0, locked: true }
     return hitTestChildren(graph, px, py, mask.id, drawn) !== null
   })
@@ -214,7 +239,8 @@ function hitTestChildren(
   const { transformCache, pad } = walk
 
   if (clipsChildren(parent)) {
-    if (!containsPoint(px, py, parent, graph, transformCache)) return null
+    const at = on(walk, parent, px, py)
+    if (!containsPoint(at.x, at.y, parent, graph, transformCache)) return null
   }
 
   const order = paintOrder(parent)
@@ -238,11 +264,12 @@ function hitTestChildren(
     if (!child || child.internalOnly || !child.visible || (child.locked && !walk.locked)) continue
     // Where its masks cut a layer away, a click falls through to what lies under it (Figma, live).
     if (!inside(run)) continue
+    const at = on(walk, child, px, py)
     if (CONTAINER_TYPES.has(child.type)) {
       if (OPAQUE_CONTAINER_TYPES.has(child.type) && !walk.deep) {
         // A plain click takes an instance or component anywhere in its box, with a fill or
         // without, as in Figma.
-        if (containsPoint(px, py, child, graph, transformCache)) return child
+        if (containsPoint(at.x, at.y, child, graph, transformCache)) return child
         continue
       }
       const hit = hitTestTransparentContainer(graph, px, py, child, walk)
@@ -251,10 +278,10 @@ function hitTestChildren(
     }
 
     if (child.type === 'CONNECTOR') {
-      if (hitsConnectorLine(graph, child, px, py, pad)) return child
+      if (hitsConnectorLine(graph, child, at.x, at.y, pad)) return child
       continue
     }
-    if (hitsLeaf(graph, px, py, child, transformCache, pad)) return child
+    if (hitsLeaf(graph, at.x, at.y, child, transformCache, pad)) return child
   }
 
   return null
@@ -293,10 +320,11 @@ export function hitTestDeep(
   px: number,
   py: number,
   scopeId?: string,
-  pad = 0
+  pad = 0,
+  drawn?: DrawnPoint
 ): SceneNode | null {
   const scope = scopeId ?? graph.rootId
-  return hitTestChildren(graph, px, py, scope, walkOf(true, pad))
+  return hitTestChildren(graph, px, py, scope, walkOf(true, pad, false, false, drawn))
 }
 
 /**
@@ -322,7 +350,8 @@ function frameChildAt(
   px: number,
   py: number,
   framesOpen = true,
-  locked = false
+  locked = false,
+  drawn?: DrawnPoint
 ): SceneNode | null {
   const transformCache = new Map<string, boolean>()
   for (let i = container.childIds.length - 1; i >= 0; i--) {
@@ -331,7 +360,8 @@ function frameChildAt(
     if (child.locked && !locked) continue
     // A board, such as a top-level frame in a section, keeps its empty area as background.
     if (opensByItself(graph, child, framesOpen) && !ownsItsEmptyArea(graph, child)) continue
-    if (containsPoint(px, py, child, graph, transformCache)) return child
+    const at = on({ drawn }, child, px, py)
+    if (containsPoint(at.x, at.y, child, graph, transformCache)) return child
   }
   return null
 }
@@ -397,6 +427,11 @@ export interface SelectableHitOptions {
    * selects one, as in Figma, while a press and hover pass through it.
    */
   locked?: boolean
+  /**
+   * Where layers are drawn when that is not where they rest, as an open Motion timeline draws
+   * them: each layer is hit where it is drawn, in the order they are drawn.
+   */
+  drawn?: DrawnPoint
 }
 
 export function hitTestSelectable(
@@ -407,12 +442,12 @@ export function hitTestSelectable(
   selectedIds: ReadonlySet<string>,
   options: SelectableHitOptions = {}
 ): SceneNode | null {
-  const { pad = 0, framesOpen = true, enteredId = null, locked = false } = options
+  const { pad = 0, framesOpen = true, enteredId = null, locked = false, drawn } = options
   // A plain click: the walk takes an instance's empty area whatever its fill.
-  const deepest = hitTestChildren(graph, px, py, scopeId, walkOf(true, pad, true, locked))
+  const deepest = hitTestChildren(graph, px, py, scopeId, walkOf(true, pad, true, locked, drawn))
   if (!deepest) {
     const scope = graph.nodes.get(scopeId)
-    return scope ? frameChildAt(graph, scope, px, py, framesOpen, locked) : null
+    return scope ? frameChildAt(graph, scope, px, py, framesOpen, locked, drawn) : null
   }
 
   const chain: SceneNode[] = []
@@ -430,7 +465,7 @@ export function hitTestSelectable(
   }
   const last = chain.at(-1)
   if (!last) return null
-  const frame = frameChildAt(graph, last, px, py, framesOpen, locked)
+  const frame = frameChildAt(graph, last, px, py, framesOpen, locked, drawn)
   if (frame) return frame
   if (ownsItsEmptyArea(graph, last)) return last
   return opened.has(last.id) && !opensByItself(graph, last, framesOpen) ? last : null

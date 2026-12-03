@@ -1,9 +1,5 @@
-import { canvasRootId, resolveEditorProfile, type Editor } from '@open-pencil/core'
-import {
-  HANDLE_HIT_RADIUS,
-  LAYER_HIT_PAD,
-  ROTATION_HANDLE_DISTANCE
-} from '@open-pencil/core/constants'
+import type { Editor } from '@open-pencil/core'
+import { HANDLE_HIT_RADIUS, ROTATION_HANDLE_DISTANCE } from '@open-pencil/core/constants'
 import {
   createSceneGeometry,
   isLineLike,
@@ -65,20 +61,7 @@ export function hitTestLayerAt(
   deep: boolean,
   editor: Editor
 ): SceneNode | null {
-  const renderer = editor.renderer
-  if (!renderer) return null
-  const pad = LAYER_HIT_PAD / renderer.zoom
-  const scope = canvasRootId(editor.graph, editor.state)
-  if (editor.state.enteredContainerId && !editor.graph.getNode(editor.state.enteredContainerId)) {
-    editor.state.enteredContainerId = null
-  }
-  return deep
-    ? editor.graph.hitTestDeep(cx, cy, scope, pad)
-    : editor.graph.hitTestSelectable(cx, cy, scope, editor.state.selectedIds, {
-        pad,
-        framesOpen: resolveEditorProfile(editor.state).framesOpen,
-        enteredId: editor.state.enteredContainerId
-      })
+  return editor.hitTestAtPoint(cx, cy, deep)
 }
 
 export function getScreenRect(

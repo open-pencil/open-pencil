@@ -1,0 +1,22 @@
+{
+  "move": "이동",
+  "frame": "프레임",
+  "section": "섹션",
+  "rectangle": "사각형",
+  "ellipse": "타원",
+  "line": "선",
+  "polygon": "다각형",
+  "star": "별",
+  "pen": "펜",
+  "pencil": "연필",
+  "text": "텍스트",
+  "sticky": "스티커 메모",
+  "spec": "스펙",
+  "shape": "도형",
+  "connector": "연결선",
+  "hand": "손",
+  "comment": "댓글",
+  "eyedropper": "스포이드",
+  "scale": "크기 조절",
+  "eyedropperSample": "캔버스에서 색상 추출"
+}

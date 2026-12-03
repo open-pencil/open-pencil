@@ -14,6 +14,7 @@ import { tryStartConnectorLineDrag } from '#vue/shared/input/connector/line'
 import { tryStartGradientDrag } from '#vue/shared/input/gradient'
 import { tryStartLineEndDrag } from '#vue/shared/input/line/end'
 import { tryStartMeshDrag } from '#vue/shared/input/mesh'
+import { drawnGrip, restingPoint } from '#vue/shared/input/motion'
 import { tryStartSelectionResize } from '#vue/shared/input/resize/selection'
 import { tryStartResize } from '#vue/shared/input/resize/start'
 import { tryStartScale } from '#vue/shared/input/scale'
@@ -89,15 +90,43 @@ function tryStartHandleDrag(
     return true
   }
   // A multi-selection resizes from its bounds' handles, the only ones it draws.
-  const resizeDrag =
-    editor.state.selectedIds.size > 1
-      ? tryStartSelectionResize(cx, cy, editor)
-      : tryStartResize(cx, cy, editor)
+  if (editor.state.selectedIds.size > 1) {
+    const resizeDrag = tryStartSelectionResize(cx, cy, editor)
+    if (resizeDrag) {
+      setDrag(resizeDrag)
+      return true
+    }
+    return !hitTestLabel(cx, cy, fns) && tryStartRotation(cx, cy)
+  }
+  return tryStartLayerTransform(cx, cy, editor, fns, tryStartRotation, setDrag)
+}
+
+/**
+ * Starts resizing or turning the one selected layer from a handle. On an open Motion timeline
+ * the handles are drawn where the timeline moves the layer, so the press is read where the layer
+ * rests, and the layer's motion is held while the drag runs, to key what it ends as.
+ */
+function tryStartLayerTransform(
+  cx: number,
+  cy: number,
+  editor: Editor,
+  fns: HitTestFns,
+  tryStartRotation: (cx: number, cy: number) => boolean,
+  setDrag: (d: DragState) => void
+): boolean {
+  const [id] = [...editor.state.selectedIds]
+  if (!id) return false
+  const at = restingPoint(editor, id, { x: cx, y: cy })
+  const grip = drawnGrip(editor, id, { x: cx, y: cy })
+  const resizeDrag = tryStartResize(at.x, at.y, editor)
   if (resizeDrag) {
+    editor.holdLayerMotion(resizeDrag.nodeId, grip)
     setDrag(resizeDrag)
     return true
   }
-  return !hitTestLabel(cx, cy, fns) && tryStartRotation(cx, cy)
+  if (hitTestLabel(cx, cy, fns) || !tryStartRotation(at.x, at.y)) return false
+  editor.holdLayerMotion(id, grip)
+  return true
 }
 
 /**

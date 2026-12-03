@@ -59,6 +59,8 @@ export {
   type LineEnd
 } from './line-ends'
 export { createSceneGeometry, nodeOrientationMatrix, projectedNode, viewportMatrix } from './scene'
+export { motionAtPlayhead, motionProjectedNode } from './motion'
+export type { HeldMotion, MotionView, PlayheadMoment } from './motion'
 export type { SceneGeometry } from './scene'
 export {
   selectionBounds,

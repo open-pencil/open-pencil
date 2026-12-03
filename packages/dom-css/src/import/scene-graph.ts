@@ -1,8 +1,8 @@
 import { pick } from 'es-toolkit'
 
 import { SceneGraph, type Effect, type SceneNode } from '@open-pencil/scene-graph'
+import { blurRadiusForSigma } from '@open-pencil/scene-graph/blur'
 import { parseCSSAlignSelf, parseCSSNumber, parseCSSShadows } from '@open-pencil/scene-graph/css'
-import { blurRadiusForSigma } from '@open-pencil/scene-graph/geometry'
 import { maxOf } from '@open-pencil/std/arrays'
 
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'

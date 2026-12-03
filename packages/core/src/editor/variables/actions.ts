@@ -1,4 +1,4 @@
-import { sortBy } from 'es-toolkit/array'
+import { difference, sortBy } from 'es-toolkit/array'
 import { omit, omitBy } from 'es-toolkit/object'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
@@ -246,7 +246,7 @@ export function createVariableActions(ctx: EditorContext) {
     if (!collection) return
     const held = new Set(collection.variableIds)
     const placed = order.filter((id) => held.has(id))
-    const rest = collection.variableIds.filter((id) => !placed.includes(id))
+    const rest = difference(collection.variableIds, placed)
     collection.variableIds = [...placed, ...rest]
   }
 
