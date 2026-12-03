@@ -17,10 +17,18 @@ export function embedClipboardImages(
   const names = nameImagesForFigma(changes, images)
   const bytesByName = new Map<string, Uint8Array>()
   for (const [name, bytes] of images) bytesByName.set(names.get(name) ?? name, bytes)
+  // An image can be cited many times, and adding it reads all of its bytes, so each name once.
+  const indexes = new Map<string, number>()
   forEachImageReference(changes, (image) => {
     if (image.hash === undefined) return
     const name = typeof image.hash === 'string' ? image.hash : bytesToHex(image.hash)
     const bytes = bytesByName.get(name)
-    if (bytes) image.dataBlob = blobs.add(bytes)
+    if (!bytes) return
+    let index = indexes.get(name)
+    if (index === undefined) {
+      index = blobs.add(bytes)
+      indexes.set(name, index)
+    }
+    image.dataBlob = index
   })
 }
