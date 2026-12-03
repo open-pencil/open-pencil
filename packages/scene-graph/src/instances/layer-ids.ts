@@ -29,6 +29,16 @@ export function parseInstanceLayerId(id: string): InstanceLayerAddress | null {
   return { owner, path }
 }
 
+/**
+ * An id from outside the graph, such as a `.pen` layer's, as a layer of its own takes it. A copy's
+ * id joins its path with `;`, so a foreign id holding one could read as a copy or split into two
+ * steps of a path; it is escaped as `%3B`, and `%` as `%25`, so distinct ids stay distinct and an
+ * id without either stays as it is.
+ */
+export function ownLayerId(foreign: string): string {
+  return foreign.replaceAll('%', '%25').replaceAll(SEPARATOR, '%3B')
+}
+
 /** Whether `id` names a copy inside an instance rather than a layer of its own. */
 export function isInstanceLayerId(id: string): boolean {
   return parseInstanceLayerId(id) !== null
