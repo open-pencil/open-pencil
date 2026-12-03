@@ -44,6 +44,14 @@ export function effectsAroundShaderFrame(node: SceneNode): Effect[] {
   )
 }
 
+const FRAME_CORNERS = [
+  'border-radius',
+  'border-top-left-radius',
+  'border-top-right-radius',
+  'border-bottom-right-radius',
+  'border-bottom-left-radius'
+] as const
+
 /**
  * `projected`, the layer `node` projects to, as the frame its Shader effect last drew, which
  * neither the DOM nor the `shaders` library can draw over content: an `<img>` in the layer's
@@ -60,7 +68,8 @@ export function withShaderEffectFrame(
   const { src: _src, ...attrs } = projected.attrs
   const projectedStyle = projected.inlineStyle ?? {}
   // The shadows and blurs around the frame stay; the projection wrote only those for this layer.
-  const around = pick(projectedStyle, ['box-shadow', 'filter'])
+  // The corners stay too: the frame shows within the layer's shape, as Figma clips its own.
+  const around = pick(projectedStyle, ['box-shadow', 'filter', ...FRAME_CORNERS])
   return {
     type: 'element',
     tagName: 'img',

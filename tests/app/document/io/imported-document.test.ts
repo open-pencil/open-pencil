@@ -2,6 +2,7 @@ import { expect, spyOn, test } from 'bun:test'
 
 import { createEditor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { createShaderPaint, withShaderPaints } from '@open-pencil/scene-graph/shaders'
 
 import { applyImportedDocument } from '@/app/document/io/imported-document'
 import { createEditorPreparationController } from '@/app/editor/preparation/controller'
@@ -58,5 +59,33 @@ test('deferred imported documents replace the graph without staging the first pa
   expect(liveEditor.graph).toBe(imported)
   // Staging reports populating the first page; the page the tab shows prepares itself later.
   expect(progress).not.toHaveBeenCalled()
+  liveEditor.dispose()
+})
+
+test('an opened document shows its first page with the shader frames it never saved', async () => {
+  const imported = new SceneGraph()
+  const page = imported.getPages()[0]
+  if (!page) throw new Error('Expected imported page')
+  const node = imported.createNode('RECTANGLE', page.id, { width: 40, height: 20 })
+  const { paint, shader } = createShaderPaint({ components: [{ type: 'Aurora' }] })
+  imported.updateNode(node.id, {
+    fills: [paint],
+    pluginData: withShaderPaints(node, [paint], [shader])
+  })
+  const liveEditor = createEditor({
+    graph: new SceneGraph(),
+    skipInitialGraphSetup: true,
+    shaderRasterizer: { render: () => Promise.resolve(new Uint8Array([1])) }
+  })
+  const controller = createEditorPreparationController(
+    createInitialAppEditorState(liveEditor.graph.rootId)
+  )
+  const preparation = controller.begin({ kind: 'document-open' })
+  const progress = spyOn(preparation, 'update')
+
+  await applyImportedDocument(liveEditor, imported, preparation)
+
+  expect(imported.images.get(shader.image)).toEqual(new Uint8Array([1]))
+  expect(progress).toHaveBeenCalledWith(expect.objectContaining({ phase: 'drawing-shaders' }))
   liveEditor.dispose()
 })

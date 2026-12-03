@@ -10,9 +10,9 @@ export async function applyImportedDocument(
   load?: DocumentLoadSession,
   { prepare = true }: { prepare?: boolean } = {}
 ) {
+  const firstPage = imported.getPages()[0] as SceneNode | undefined
+  const pageId = firstPage?.id ?? imported.rootId
   if (prepare) {
-    const firstPage = imported.getPages()[0] as SceneNode | undefined
-    const pageId = firstPage?.id ?? imported.rootId
     const stagingEditor = createEditor({
       graph: imported,
       loadFont,
@@ -43,4 +43,12 @@ export async function applyImportedDocument(
   }
   editor.undo.clear()
   editor.clearSelection()
+  // The staging editor draws no shader frames: it has no rasterizer, nor a renderer to draw a
+  // Shader effect's layer with. This editor has both, and draws those the page has not saved
+  // before the loader gives way to it.
+  if (prepare)
+    await editor.drawPageShaderFrames(pageId, {
+      signal: load?.signal,
+      onProgress: (progress) => load?.update(progress)
+    })
 }

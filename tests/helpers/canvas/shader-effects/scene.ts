@@ -13,7 +13,7 @@ const SHADOW: Effect = {
   visible: true
 }
 
-const CARD = { x: 120, y: 120, size: 160 }
+const CARD = { x: 120, y: 120, size: 160, radius: 40 }
 
 /** An orange top half over a blue bottom half, unlike the red layer it stands in for. */
 async function twoBandFrame(): Promise<Uint8Array> {
@@ -28,9 +28,10 @@ async function twoBandFrame(): Promise<Uint8Array> {
 }
 
 /**
- * A red card drawn through a Shader effect behind a drop shadow, its frame saved with the document
- * at the card's size, so none is drawn again. Returns points over the frame's two bands and over
- * the shadow past the card's right edge.
+ * A rounded red card drawn through a Shader effect behind a drop shadow, its frame saved with the
+ * document at the card's size, so none is drawn again. Returns points over the frame's two bands,
+ * over the shadow past the card's right edge, inside the card's top-left corner but outside its
+ * rounding, and on the canvas above the card.
  */
 export async function createShaderEffectCardScene(graph: SceneGraph, pageId: string) {
   const preset = { components: [{ type: 'WaveDistortion' }] }
@@ -47,6 +48,7 @@ export async function createShaderEffectCardScene(graph: SceneGraph, pageId: str
     y: CARD.y,
     width: CARD.size,
     height: CARD.size,
+    cornerRadius: CARD.radius,
     fills: [solid(1, 0, 0)],
     effects,
     pluginData: withShaderPaints({ pluginData: [] }, [], [saved], effects)
@@ -55,6 +57,8 @@ export async function createShaderEffectCardScene(graph: SceneGraph, pageId: str
   return {
     top: { x: middle, y: CARD.y + 20 },
     bottom: { x: middle, y: CARD.y + CARD.size - 20 },
-    shadow: { x: CARD.x + CARD.size + 5, y: middle }
+    shadow: { x: CARD.x + CARD.size + 5, y: middle },
+    corner: { x: CARD.x + 3, y: CARD.y + 3 },
+    canvas: { x: CARD.x + 3, y: CARD.y - 20 }
   }
 }
