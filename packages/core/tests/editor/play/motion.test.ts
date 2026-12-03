@@ -99,10 +99,16 @@ describe("preview plays frames' timelines", () => {
 
 describe("preview's frames", () => {
   /**
-   * Whether the editor asks for `count` repaints before `deadline` ms of real time pass: the
-   * frame loop runs, however slowly the machine draws its frames.
+   * Whether the editor asks for `count` repaints before `deadline` ms of real time pass, counting
+   * from just before `action`: the frame loop runs, however slowly the machine draws its frames.
    */
-  async function repaints(editor: ReturnType<typeof createEditor>, count: number, deadline = 2000) {
+  async function repaints(
+    editor: ReturnType<typeof createEditor>,
+    count: number,
+    /** What makes them, run once the count has started, so its own repaints count too. */
+    action: () => void = () => undefined,
+    deadline = 2000
+  ) {
     clock?.mockRestore()
     const { promise, resolve } = Promise.withResolvers<boolean>()
     let seen = 0
@@ -111,6 +117,7 @@ describe("preview's frames", () => {
       if (seen >= count) resolve(true)
     })
     const timer = setTimeout(() => resolve(false), deadline)
+    action()
     const reached = await promise
     clearTimeout(timer)
     off()
@@ -164,8 +171,8 @@ describe("preview's frames", () => {
     await Bun.sleep(200)
     expect(await repaintsOver(editor, 100)).toBe(0)
     // Reset plays it again, and it stops again at its end.
-    editor.resetPlay()
-    expect(await repaints(editor, 2)).toBe(true)
+    // Its own repaint, and the loop's first frame, which draws even when the timeline has ended.
+    expect(await repaints(editor, 2, () => editor.resetPlay())).toBe(true)
   })
 
   test('draw again when a timeline that had ended is lengthened', async () => {
