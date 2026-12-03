@@ -66,14 +66,17 @@ function keptFor(scope: OverrideScope, create: boolean) {
 /**
  * Keeps what switches kept for renamed instances, such as a nested instance an outer switch names
  * after its new layer, under their new ids as well. The old ids keep them too, so an undo that
- * brings an old id back finds them there.
+ * brings an old id back finds them there. Every entry is read before any is written, so instances
+ * that take each other's ids, or a chain of them, each keep their own.
  */
 export function renameKeptOverrides(graph: SceneGraph, renames: ReadonlyMap<string, string>): void {
   const byInstance = keptByGraph.get(graph)
   if (!byInstance) return
-  for (const [from, to] of renames) {
-    const kept = byInstance.get(from)
+  const moved = [...renames].map(([from, to]) => [to, byInstance.get(from)] as const)
+  for (const [to, kept] of moved) {
     if (kept) byInstance.set(to, kept)
+    // An id another renamed instance gave up names this one now, which kept nothing.
+    else if (renames.has(to)) byInstance.delete(to)
   }
 }
 

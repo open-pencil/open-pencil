@@ -300,6 +300,31 @@ describe('content an instance claimed', () => {
     expect(rebuilt.opacity).toBe(0.25)
   })
 
+  test('reset drops what the instance overrode on slot layers deleted since', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { small } = panel(graph, page)
+    const card = graph.createNode('COMPONENT', page.id, { name: 'Card' })
+    const innerLayer = graph.createNode('RECTANGLE', card.id, { name: 'Inner' })
+    graph.createInstance(card.id, graph.getChildren(small.id)[0].id)
+    const { slot, scope } = claimed(graph, page, small)
+    const nested = expectDefined(
+      graph.getChildren(slot.id).find((child) => child.type === 'INSTANCE')
+    )
+    const innerId = graph.getChildren(nested.id)[0].id
+    graph.updateNode(innerId, { opacity: 0.5 })
+    recordInstanceOverride(graph, innerId, ['opacity'])
+    graph.deleteNode(nested.id)
+
+    resetSlotContent(graph, scope)
+    graph.updateNode(innerLayer.id, { opacity: 0.25 })
+    graph.syncInstances(card.id)
+
+    const rebuilt = expectDefined(graph.getNode(innerId))
+    expect(hasLayerOverride(graph, rebuilt, 'opacity')).toBe(false)
+    expect(rebuilt.opacity).toBe(0.25)
+  })
+
   test('is found without hanging on a parent cycle in bad data', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
