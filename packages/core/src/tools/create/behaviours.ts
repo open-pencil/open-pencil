@@ -3,6 +3,7 @@ import * as v from 'valibot'
 import { behaviourSpecSchema } from '@open-pencil/scene-graph/behaviours'
 
 import { OpenPencilAPI } from '#core/openpencil-api'
+import { LISTING_ROLES } from '#core/openpencil-api/behaviours'
 import { defineTool, toolFailure } from '#core/tools/schema'
 
 export const setBehaviour = defineTool({
@@ -72,6 +73,28 @@ export const getBehaviour = defineTool({
     if (!id) return { kinds: openpencil.behaviourKinds }
     try {
       return openpencil.getBehaviour(id)?.toJSON() ?? { behaviour: null }
+    } catch (error) {
+      return toolFailure(error)
+    }
+  }
+})
+
+export const setListingRole = defineTool({
+  name: 'set_listing_role',
+  description:
+    'Mark a layer of a dropdown menu or select as an item, group, label, or separator, after ' +
+    "Reka UI's and Radix's parts. The layer must be a child of the slot the control lists its " +
+    'items in, or of a group there, inside the main component; unmarked layers are items, and a ' +
+    "group's children are items, labels, and separators again.",
+  execution: { kind: 'sync', mutation: 'document' },
+  input: v.strictObject({
+    id: v.pipe(v.string(), v.description('Layer ID inside the menu or select listing')),
+    role: v.pipe(v.picklist(LISTING_ROLES), v.description('What the layer is in the listing'))
+  }),
+  execute: (figma, { id, role }) => {
+    try {
+      new OpenPencilAPI(figma).setListingRole(id, role)
+      return { id, role }
     } catch (error) {
       return toolFailure(error)
     }

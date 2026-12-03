@@ -229,7 +229,8 @@ const panels = useMessages('panels')
 
       <ComponentPropertyListSection />
       <SlotAuthoringSection />
-      <BehaviourPanel v-if="node.type === 'COMPONENT' || node.type === 'COMPONENT_SET'" />
+      <!-- A main component's behaviour, or the role a layer has in a menu's or select's listing. -->
+      <BehaviourPanel />
 
       <!-- Presets size artboards; an icon is a glyph. -->
       <FramePresetSelect v-if="node.type === 'FRAME' && !readIcon(node)" />

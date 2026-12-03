@@ -267,6 +267,7 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | `create_slot`           | Make a frame inside a main component a slot                                                     |
 | `set_behaviour`         | Make a component behave as a Reka UI control, by its property and slot names; `null` removes it |
 | `get_behaviour`         | Read a component's behaviour and what it still misses; without an ID, list every kind           |
+| `set_listing_role`      | Make a layer of a menu's or select's listing an item, group, label, or separator                |
 | `convert_to_components` | Convert an existing node into a component in-place                                              |
 
 ### Modify

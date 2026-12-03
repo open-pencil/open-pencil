@@ -6,6 +6,8 @@ import { isEqual } from 'es-toolkit/predicate'
 import { cloneNodeProps, copyEffects, copyFills, copyStrokes, copyStyleRuns } from '../copy'
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
+import { readPluginData, withPluginData } from '../plugin-data/field'
+import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import { scaleNodeChanges } from '../scaling/node'
 import { ownsSlotContent, slotPropertyId } from '../slots/frames'
 import {
@@ -430,6 +432,15 @@ export function syncCopy(
   }
   if (linkedLayerId !== undefined) {
     updates.componentId = linkedLayerId
+  }
+  // So is what the layer is in a menu's or select's listing, which preview and export read.
+  const listingPart = readPluginData(compChild.pluginData, OPEN_PENCIL_PLUGIN_DATA.listingPart)
+  if (readPluginData(instChild.pluginData, OPEN_PENCIL_PLUGIN_DATA.listingPart) !== listingPart) {
+    updates.pluginData = withPluginData(
+      instChild.pluginData,
+      OPEN_PENCIL_PLUGIN_DATA.listingPart,
+      listingPart
+    )
   }
   syncBindingFields(instChild, source, updates, protectedField)
   const placement = copySyncedFields(graph, updates, instChild, source, {
