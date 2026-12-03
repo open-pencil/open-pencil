@@ -131,6 +131,14 @@ async function roomDocument(room: CollabRoom, wait: Wait): Promise<void> {
   )
 }
 
+/** Shows the first page fitted to the frame, once that fitted page is drawn. */
+async function fitFirstPage(editor: Editor, signal: AbortSignal) {
+  await editor.switchPage(editor.graph.getPages()[0]?.id ?? editor.graph.rootId, { signal })
+  await nextShownFrame({ signal })
+  editor.zoomToFit()
+  await nextShownFrame({ signal })
+}
+
 /**
  * Opens a document from its room alone, as one nobody has saved yet, and fits its first page.
  * Without a room, or with a relay that does not answer in time, the document is unavailable.
@@ -151,11 +159,15 @@ export async function openFromRoom(
   try {
     // One budget for both: the relay answering, and the document arriving after it.
     await roomDocument(room, { deadline: Date.now() + ROOM_DOCUMENT_TIMEOUT_MS, signal })
-    await editor.switchPage(editor.graph.getPages()[0]?.id ?? editor.graph.rootId, { signal })
-    await nextShownFrame({ signal })
-    editor.zoomToFit()
-    // Shown once the fitted page is drawn, not the frame before.
-    await nextShownFrame({ signal })
+    await fitFirstPage(editor, signal)
+    // An editor opening the document as the relay answered sends its copy after: fit that too.
+    if (!room.hasDocument()) {
+      const stop = room.onChange(() => {
+        if (!room.hasDocument()) return
+        stop()
+        void fitFirstPage(editor, signal).catch(() => undefined)
+      })
+    }
     return room
   } catch (error) {
     room.dispose()
