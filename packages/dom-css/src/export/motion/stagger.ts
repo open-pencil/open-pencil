@@ -67,6 +67,9 @@ export interface StaggeredText {
  * The text is read from what the projection wrote, lined up with the layer's own; when they do
  * not line up, as in text the projection rewrote, null.
  */
+/** How long before its end a held piece jumps, so the jump reads as one. */
+const HOLD_SECONDS = 1e-3
+
 /** How finely a piece's moves are sampled where the timeline ends before it rests, a second. */
 const SAMPLES_PER_SECOND = 30
 
@@ -100,7 +103,15 @@ export function staggeredText(
       piece: staggerPieceAt(preset, step, steps, time),
       eased
     })
-    if (end <= duration) return [at(0), at(start, true), at(end), at(duration)]
+    if (end <= duration) {
+      // A hold keeps the piece at its start until its end, then jumps: a frame just before the
+      // end says so, as Motion has no hold of its own.
+      if (presetEasing(preset).easing === 'HOLD') {
+        const wait = Math.min(HOLD_SECONDS, (end - start) / 2)
+        return [at(0), at(start), { ...at(start), time: end - wait }, at(end), at(duration)]
+      }
+      return [at(0), at(start, true), at(end), at(duration)]
+    }
     // The timeline ends while the piece moves: its moves up to then are sampled, so it is where
     // the stagger has it when the timeline ends, not finished early.
     const shown = Math.max(0, duration - start)

@@ -283,6 +283,38 @@ describe('motion in components', () => {
     expect(code).toContain('white-space="pre"')
   })
 
+  test('a held stagger jumps at its end rather than fading', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Held',
+      width: 200,
+      height: 40
+    })
+    graph.createNode('TEXT', frame.id, {
+      name: 'Words',
+      text: 'Hi',
+      width: 200,
+      height: 30,
+      motionPresets: [
+        {
+          kind: 'text_stagger',
+          offset: 0,
+          settings: {
+            textDelayGrouping: 'WORD',
+            opacityEnabled: true,
+            duration: 1,
+            easing: easingPreset('HOLD')
+          }
+        }
+      ]
+    })
+    const [react] = await layerComponents(graph, [frame.id], 'react')
+    const code = fileText(react?.files ?? [], 'Held.tsx')
+    // At its start until just before its end, then at rest.
+    expect(code).toContain('opacity: [0, 0, 0, 1, 1]')
+    expect(code).toContain('times: [0, 0, 0.4995, 0.5, 1]')
+  })
+
   test('a frame without motion imports no Motion', async () => {
     const graph = new SceneGraph()
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
