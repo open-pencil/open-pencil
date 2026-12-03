@@ -85,7 +85,7 @@ function shadersOnPage(editor: Editor, pageId: string) {
  * Plays the shader paints on screen while the editor previews a page: each runs on a WebGPU
  * canvas at about its size on screen, and its frames replace the still frame wherever the canvas
  * paints that image, so the layers above, masks, and clipping draw as usual. A shader scrolled
- * out of view pauses; leaving preview shows the still frames again. Without WebGPU, or when the
+ * out of view, or on a canvas scrolled off the page, pauses; leaving preview shows the still frames again. Without WebGPU, or when the
  * system asks for reduced motion, the still frames stay.
  */
 export function useShaderPlayback(options: {
@@ -94,9 +94,11 @@ export function useShaderPlayback(options: {
   /** The view this canvas draws: its pan, zoom, page, and whether it previews. */
   getView: () => Pick<EditorState, 'panX' | 'panY' | 'zoom' | 'currentPageId'> & EditorProfileInputs
   getViewport: () => { width: number; height: number }
+  /** Whether the canvas is on the page's screen; a canvas scrolled off the page plays nothing. */
+  onPage: () => boolean
   markDirty: () => void
 }) {
-  const { editor, getRenderer, getView, getViewport, markDirty } = options
+  const { editor, getRenderer, getView, getViewport, onPage, markDirty } = options
   const frames = provideShaderFrames(editor)
   // Someone who asked their system for less motion sees each shader's still frame, as a browser
   // without WebGPU shows it.
@@ -278,13 +280,14 @@ export function useShaderPlayback(options: {
     const playing =
       resolveEditorProfile(view).live !== null && canDrawShaders() && motion.value !== 'reduce'
     const wanted = playing ? shadersOnPage(editor, view.currentPageId) : new Map()
+    const shown = onPage()
     for (const [hash, player] of players) {
       const shader = wanted.get(hash)
       if (!shader || JSON.stringify(shader.preset) !== player.preset) stop(hash)
     }
     for (const [hash, shader] of wanted) {
       if (failed.get(hash) !== JSON.stringify(shader.preset)) failed.delete(hash)
-      const visible = onScreen(shader.bounds)
+      const visible = shown && onScreen(shader.bounds)
       const size = screenSize(shader.bounds)
       const existing = players.get(hash)
       if (
@@ -302,7 +305,8 @@ export function useShaderPlayback(options: {
       player.nodeIds = shader.nodeIds
       player.visible = visible
     }
-    if (players.size > 0) resume()
+    // A frame with no shader on screen draws nothing, so the loop waits for one to come back.
+    if ([...players.values()].some((player) => player.visible)) resume()
     else {
       pause()
       last = 0
@@ -383,7 +387,8 @@ export function useShaderPlayback(options: {
       resolveEditorProfile(getView()).live !== null,
       getView().currentPageId,
       editor.state.sceneVersion,
-      motion.value
+      motion.value,
+      onPage()
     ],
     sync,
     {
