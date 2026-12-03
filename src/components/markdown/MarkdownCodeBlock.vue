@@ -30,6 +30,7 @@ const code = computed(() => (node ? textContent(node) : ''))
       <span data-markdown="code-language">{{ language }}</span>
       <AppCopyButton :value="code" :label="common.copyCode" :copied-label="common.copied" icon />
     </div>
-    <pre v-bind="$attrs" dir="ltr"><slot /></pre>
+    <!-- Focusable, so a line too long for the chat scrolls with the keyboard too. -->
+    <pre v-bind="$attrs" dir="ltr" tabindex="0"><slot /></pre>
   </div>
 </template>

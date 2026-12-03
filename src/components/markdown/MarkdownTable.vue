@@ -31,7 +31,8 @@ async function markdown(): Promise<string> {
         icon
       />
     </div>
-    <div data-markdown="table-scroll">
+    <!-- Focusable, so a table too wide for the chat scrolls with the keyboard too. -->
+    <div data-markdown="table-scroll" tabindex="0">
       <table data-markdown="table">
         <slot />
       </table>
