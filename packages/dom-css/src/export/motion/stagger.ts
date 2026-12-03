@@ -79,7 +79,8 @@ export function staggeredText(
   }
   const pieceStyle = (piece: number): DesignStyleDeclaration => ({
     display: 'inline-block',
-    'white-space': 'pre',
+    // Spaces in a piece stay, and a piece of several words still wraps within the text's box.
+    'white-space': 'pre-wrap',
     'transform-origin': `${round(origin.x * 100)}% ${round(origin.y * 100)}%`,
     animation: animationOf(piece)
   })
@@ -123,11 +124,15 @@ export function staggeredText(
         })
       word = []
     }
+    // A word ends at whitespace, which a piece may hold after its character.
     pieces.forEach(({ text: piece }, index) => {
       if (/^\s+$/u.test(piece)) {
         close()
         words.push(spans[index])
-      } else word.push(spans[index])
+        return
+      }
+      word.push(spans[index])
+      if (/\s$/u.test(piece)) close()
     })
     close()
     return words
