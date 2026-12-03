@@ -3,7 +3,7 @@ import { faceStyleKey } from '@open-pencil/scene-graph/font-style'
 import { lineStepPixels, paragraphSpacingAt } from '@open-pencil/scene-graph/text'
 
 import { rangeCapHeight } from '#core/text/character/face'
-import { measureTextWithFont, type MeasuredTextLines } from '#core/text/font/glyphs'
+import { measureTextWithFont, wrappedLines, type MeasuredTextLines } from '#core/text/font/glyphs'
 
 export type TextMeasurer = (
   node: SceneNode,
@@ -80,13 +80,7 @@ function estimateTextLines(
 ): MeasuredTextLines {
   const charWidth = fontSize * GLYPH_WIDTH_FACTOR
   const singleLineWidth = Math.ceil(text.length * charWidth)
-  const lineHeight = explicitLineH ?? Math.ceil(fontSize * 1.4)
-
-  if (maxWidth && maxWidth > 0 && singleLineWidth > maxWidth) {
-    const lines = Math.ceil(singleLineWidth / maxWidth)
-    return { width: maxWidth, lines, lineHeight }
-  }
-  return { width: singleLineWidth, lines: 1, lineHeight }
+  return wrappedLines(singleLineWidth, maxWidth, explicitLineH ?? Math.ceil(fontSize * 1.4))
 }
 
 /** Lines' height rounded up, as Figma sizes text: one line of 11.25 px is 12 px tall. */

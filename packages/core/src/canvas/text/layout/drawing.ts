@@ -1,4 +1,4 @@
-import type { Canvas } from '@open-pencil/canvaskit'
+import type { Canvas, CanvasKit } from '@open-pencil/canvaskit'
 
 import {
   type BlockPlacement,
@@ -6,7 +6,9 @@ import {
   wholePixelShift
 } from '#core/canvas/text/layout/lines'
 import { lineOffset } from '#core/canvas/text/layout/placement'
-import type { TextLayoutBlock } from '#core/canvas/text/layout/types'
+import type { CheckboxMarker, TextLayoutBlock } from '#core/canvas/text/layout/types'
+import { appendOutlineCommand } from '#core/canvas/text/outlines/commands'
+import { checkboxOutline } from '#core/text/checkbox'
 
 /** How a block is drawn: each line's shift, `null` for one without glyphs, and its marker's. */
 export interface BlockDrawing {
@@ -36,9 +38,11 @@ export function blockDrawing(
 
 function markerShift(block: TextLayoutBlock, fraction: number): number {
   const marker = block.marker
-  const line = marker?.paragraph.getLineMetrics().at(0)
-  const drawn = marker ? shapedLinesByLine(marker.paragraph).at(0) : undefined
-  if (!marker || !line || !drawn) return 0
+  // A box moves with its item's first line rather than by a paragraph of its own.
+  if (marker?.kind !== 'bullet' && marker?.kind !== 'number') return 0
+  const line = marker.paragraph.getLineMetrics().at(0)
+  const drawn = shapedLinesByLine(marker.paragraph).at(0)
+  if (!line || !drawn) return 0
   return wholePixelShift(fraction + marker.y, line.baseline, drawn.baseline)
 }
 
@@ -49,6 +53,7 @@ function firstShift(drawn: BlockDrawing | undefined, line: number): number {
 
 /** Draws the block, its pieces when its lines move apart, and its marker, shifted by `drawn`. */
 export function drawBlock(
+  ck: CanvasKit,
   canvas: Canvas,
   block: TextLayoutBlock,
   placement: BlockPlacement | undefined,
@@ -65,7 +70,34 @@ export function drawBlock(
     canvas.drawParagraph(piece.paragraph, x + block.x + piece.x, top)
   }
   const marker = block.marker
-  if (marker) {
+  if (marker?.kind === 'checkbox') {
+    // A box moves with its item's first line, onto the same whole-pixel baseline.
+    drawCheckbox(ck, canvas, marker, x + marker.x, y + marker.y + firstShift(drawn, 0))
+  } else if (marker) {
     canvas.drawParagraph(marker.paragraph, x + marker.x, y + marker.y + (drawn?.marker ?? 0))
+  }
+}
+
+/** Draws a checklist item's box in its list's color, its left edge at `x` on the baseline `y`. */
+function drawCheckbox(
+  ck: CanvasKit,
+  canvas: Canvas,
+  marker: CheckboxMarker,
+  x: number,
+  y: number
+): void {
+  const builder = new ck.PathBuilder()
+  for (const command of checkboxOutline(marker.em, marker.checked)) {
+    appendOutlineCommand(builder, command, x, y)
+  }
+  const path = builder.detachAndDelete()
+  const paint = new ck.Paint()
+  try {
+    paint.setAntiAlias(true)
+    paint.setColor(marker.color)
+    canvas.drawPath(path, paint)
+  } finally {
+    paint.delete()
+    path.delete()
   }
 }

@@ -4,6 +4,7 @@ import { compact } from 'es-toolkit'
 import type {
   CharacterStyleOverride,
   SceneNode,
+  TextListType,
   TextParagraphStyle
 } from '@open-pencil/scene-graph'
 import { SPEC_CODE_FONT_FAMILY } from '@open-pencil/scene-graph/generated'
@@ -22,12 +23,10 @@ import {
   markdownParagraphs,
   ownStyle,
   paragraphsText,
-  TASK_DONE,
-  TASK_OPEN,
-  type MarkdownStyles
+  type MarkdownStyles,
+  taskItem
 } from '#core/text/markdown/read'
 import { isMarkdownElement, markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
-import { adjustRunsForDelete } from '#core/text/style-runs'
 
 type Style = CharacterStyleOverride
 
@@ -158,45 +157,24 @@ function joined(lines: readonly { nodes: Node[] }[], separator: string): Node[] 
   return lines.flatMap((line, index) => (index > 0 ? [separator, ...line.nodes] : line.nodes))
 }
 
-/** The task box a list item's words start with, if any. */
-function taskBox(words: string): string | null {
-  return [TASK_DONE, TASK_OPEN].find((box) => words.startsWith(box)) ?? null
-}
-
-/**
- * What a line broken at `caret` starts with: an open box after a to-do item's words, so the new
- * item is a to-do too, as in a document; nothing anywhere else, the box itself included.
- */
-export function taskBoxAfterBreak(text: string, caret: number): string {
-  const start = text.lastIndexOf('\n', caret - 1) + 1
-  const box = taskBox(text.slice(start))
-  return box && caret > start + box.length ? `${TASK_OPEN} ` : ''
-}
-
-/** Comark's task list classes, which its writer reads a checkbox item by. */
-/** The class Comark gives a to-do list. */
+/** The class Comark gives a to-do list, and its items, which its writer reads a checkbox by. */
 export const TASK_LIST_CLASS = 'contains-task-list'
 const TASK_LIST = { class: TASK_LIST_CLASS }
 const TASK_ITEM = { class: 'task-list-item' }
 
-/**
- * A list item, its leading task box read back as Comark's checkbox in a list that was a task
- * list; elsewhere the box is the words it shows.
- */
-function listItem(nodes: Node[], tasks: boolean): ElementNode {
-  const [first, ...rest] = nodes
-  const box = tasks && typeof first === 'string' ? taskBox(first) : null
-  if (typeof first !== 'string' || !box) return ['li', {}, ...nodes]
+/** A list item; a checklist item starts with Comark's checkbox, ticked as it is. */
+function listItem(nodes: Node[], paragraph: TextParagraphStyle): ElementNode {
+  if (paragraph.listType !== 'CHECKLIST') return ['li', {}, ...nodes]
   const checkbox: ElementNode = [
     'input',
     {
       class: 'task-list-item-checkbox',
       type: 'checkbox',
       ':disabled': 'true',
-      ...(box === TASK_DONE ? { ':checked': 'true' } : {})
+      ...(paragraph.checked ? { ':checked': 'true' } : {})
     }
   ]
-  return ['li', { ...TASK_ITEM }, checkbox, first.slice(box.length), ...rest]
+  return ['li', { ...TASK_ITEM }, checkbox, ...(nodes.length > 0 ? [' ', ...nodes] : [])]
 }
 
 function listElement(paragraph: TextParagraphStyle): ElementNode {
@@ -205,7 +183,7 @@ function listElement(paragraph: TextParagraphStyle): ElementNode {
 
 /** A to-do with no words yet, as a list of one unchecked task. */
 export function emptyTaskList(): ElementNode {
-  return ['ul', { ...TASK_LIST }, listItem([TASK_OPEN], true)]
+  return ['ul', { ...TASK_LIST }, listItem([], { listType: 'CHECKLIST', indentation: 1 })]
 }
 
 /** A list's items, nested by their levels, as Comark's tree. */
@@ -230,7 +208,6 @@ function listTree(
   lines: readonly { nodes: Node[]; paragraph: TextParagraphStyle }[],
   original: ElementNode
 ): ElementNode {
-  const tasks = isTaskList(original)
   const root = listElement(lines[0]?.paragraph ?? PLAIN_PARAGRAPH)
   // An ordered list keeps the number it started at.
   const start = markdownAttribute(original, 'start')
@@ -263,9 +240,8 @@ function listTree(
       stack[stack.length - 1] = { ...top, list: sibling }
     }
     const list = current().list
-    const item = listItem(nodes, tasks)
-    if (item[1].class) Object.assign(list[1], TASK_LIST)
-    list.push(item)
+    if (paragraph.listType === 'CHECKLIST') Object.assign(list[1], TASK_LIST)
+    list.push(listItem(nodes, paragraph))
   }
   return root
 }
@@ -328,53 +304,31 @@ function quoteTree(lines: readonly TextLine[], original: ElementNode): ElementNo
   return quote
 }
 
+/** The list type an empty list's items take: numbered, checklist, or bulleted. */
+function emptyListType(empty: ElementNode): TextListType {
+  if (empty[0] === 'ol') return 'ORDERED'
+  return isTaskList(empty) ? 'CHECKLIST' : 'UNORDERED'
+}
+
 /**
  * Text moved into an empty block of another kind, as typed shorthand turns a paragraph into one:
- * into an empty list each line becomes an item, the first with its box in a task list.
+ * into an empty list each line becomes an item of its type, a to-do list's with its box open.
  */
 export function textForBlock(text: SpecTextLayer, empty: ElementNode): SpecTextLayer {
   const [tag] = empty
   if (tag !== 'ul' && tag !== 'ol') return text
-  const listType = tag === 'ol' ? 'ORDERED' : 'UNORDERED'
-  const box = isTaskList(empty) ? `${TASK_OPEN} ` : ''
+  const listType = emptyListType(empty)
+  // `[x]` shorthand ticks the item it starts, not the lines its words break onto.
+  const first = markdownChildren(empty).find(isMarkdownElement)
+  const ticked =
+    listType === 'CHECKLIST' && first !== undefined && taskItem(first)?.checked === true
   return {
     ...text,
-    text: box + text.text,
-    styleRuns: text.styleRuns.map((run) => ({ ...run, start: run.start + box.length })),
-    textParagraphs: Array.from({ length: paragraphCount(text.text) }, (_, index) =>
-      withListType(paragraphStyleAt(text.textParagraphs, index), listType)
-    )
+    textParagraphs: Array.from({ length: paragraphCount(text.text) }, (_, index) => {
+      const listed = withListType(paragraphStyleAt(text.textParagraphs, index), listType)
+      return ticked && index === 0 ? { ...listed, checked: true } : listed
+    })
   }
-}
-
-/**
- * A text without the task boxes a to-do list's lines start with, as it reads once the list
- * becomes a block of another kind; only a to-do list's boxes are its own.
- */
-export function withoutTaskBoxes(text: SpecTextLayer, list: ElementNode): SpecTextLayer {
-  if (!isTaskList(list)) return text
-  let result = text
-  for (let line = paragraphCount(result.text) - 1; line >= 0; line--) {
-    const start = lineStart(result.text, line)
-    const box = taskBox(result.text.slice(start))
-    if (!box) continue
-    const length = result.text.slice(start + box.length).startsWith(' ')
-      ? box.length + 1
-      : box.length
-    result = {
-      ...result,
-      text: result.text.slice(0, start) + result.text.slice(start + length),
-      styleRuns: adjustRunsForDelete(result.styleRuns, start, length)
-    }
-  }
-  return result
-}
-
-/** Where line `index` of a text starts. */
-function lineStart(text: string, index: number): number {
-  let start = 0
-  for (let line = 0; line < index; line++) start = text.indexOf('\n', start) + 1
-  return start
 }
 
 /** A code block's tree with new text, in the language it was written in. */

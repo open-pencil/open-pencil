@@ -63,6 +63,8 @@ watch(
       :aria-label="alt"
       class="max-h-full max-w-full"
     />
-    <icon-lucide-component v-else class="size-4 text-component" aria-hidden="true" />
+    <span v-else class="contents" aria-hidden="true">
+      <slot><icon-lucide-component class="size-4 text-component" /></slot>
+    </span>
   </div>
 </template>

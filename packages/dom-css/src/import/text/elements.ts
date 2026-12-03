@@ -1,7 +1,32 @@
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import { omit } from 'es-toolkit'
 
+import type { TextParagraphStyle } from '@open-pencil/scene-graph'
+
 import { pickStyle } from '../css-values'
+
+export function isWhitespace(node: DesignNode): boolean {
+  return node.type === 'text' && node.text.trim() === ''
+}
+
+/**
+ * A list item's paragraph style: a task item, which starts with a checkbox as a page writes
+ * `[ ]` and `[x]`, is a checklist item with that box's tick, the box drawn rather than written.
+ */
+export function listItemParagraph(
+  item: DesignElement,
+  listed: TextParagraphStyle
+): { box?: DesignElement; paragraph: TextParagraphStyle } {
+  const first = item.children.find((child) => !isWhitespace(child))
+  const isBox =
+    first?.type === 'element' &&
+    first.tagName.toLowerCase() === 'input' &&
+    Object.hasOwn(first.attrs, 'type') &&
+    first.attrs.type.toLowerCase() === 'checkbox'
+  if (!isBox) return { paragraph: listed }
+  const checked = Object.hasOwn(first.attrs, 'checked') ? { checked: true } : {}
+  return { box: first, paragraph: { ...listed, listType: 'CHECKLIST', ...checked } }
+}
 
 export function textContent(node: DesignNode): string {
   if (node.type === 'text') return node.text

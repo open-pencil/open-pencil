@@ -3,9 +3,9 @@ import { computed, useAttrs } from 'vue'
 
 import {
   useNumberBindingProvider,
-  type BindingTarget
+  type BindingTarget,
+  type NumberBindingPath
 } from '@open-pencil/vue/controls/binding-provider'
-import type { NumberBindingPath } from '@open-pencil/vue/controls/number-variable-binding'
 import { useMessages } from '@open-pencil/vue/i18n'
 import { BindableValueRoot } from '@open-pencil/vue/primitives/BindableValue'
 

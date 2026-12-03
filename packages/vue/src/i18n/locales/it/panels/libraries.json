@@ -21,6 +21,7 @@
   },
   "libraryLicense": "Licenza {license}",
   "libraryInstanceCount": "Istanze: {count}",
+  "libraryChangeCount": "Modifiche: {count}",
   "libraryUpdateAvailable": "Aggiornamento disponibile",
   "applyLibraryUpdate": "Applica aggiornamento",
   "browseLibraries": "Sfoglia le librerie",

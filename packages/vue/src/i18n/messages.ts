@@ -31,6 +31,7 @@ import { pageMessageDefaults } from '#vue/i18n/messages/pages'
 import { panelMessageDefaults } from '#vue/i18n/messages/panels'
 import { behaviourPanelMessageDefaults } from '#vue/i18n/messages/panels/behaviours'
 import { libraryPanelMessageDefaults } from '#vue/i18n/messages/panels/libraries'
+import { motionPanelMessageDefaults } from '#vue/i18n/messages/panels/motion'
 import { pickerPanelMessageDefaults } from '#vue/i18n/messages/panels/pickers'
 import { typographyPanelMessageDefaults } from '#vue/i18n/messages/panels/typography'
 import { permissionMessageDefaults } from '#vue/i18n/messages/permission'
@@ -80,6 +81,7 @@ export const messageDefaults = {
   pages: pageMessageDefaults,
   panels: panelMessageDefaults,
   'panels/behaviours': behaviourPanelMessageDefaults,
+  'panels/motion': motionPanelMessageDefaults,
   'panels/libraries': libraryPanelMessageDefaults,
   'panels/pickers': pickerPanelMessageDefaults,
   'panels/typography': typographyPanelMessageDefaults,

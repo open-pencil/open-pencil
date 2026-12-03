@@ -13,6 +13,7 @@ import { BLACK } from '@open-pencil/scene-graph/constants'
 import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import {
   hasTextList,
+  LIST_CHECKBOX_SIZE,
   listNumberFormat,
   paragraphSpacingAt,
   paragraphStyleAt,
@@ -351,6 +352,8 @@ function spaceAfter(node: SceneNode, index: number, count: number): number {
 
 function listStyleType(item: TextListItem): string {
   if (item.listType === 'UNORDERED') return 'disc'
+  // A checklist's box is an input of its own.
+  if (item.listType === 'CHECKLIST') return 'none'
   const format = listNumberFormat(item.level)
   if (format === 'LOWER_ALPHA') return 'lower-alpha'
   if (format === 'LOWER_ROMAN') return 'lower-roman'
@@ -449,9 +452,32 @@ function blockContent(projection: TextProjection): DesignNode[] {
     const list = open.at(-1)
     if (!list) continue
     const style: DesignStyleDeclaration = after > 0 ? { 'margin-bottom': px(after) } : {}
-    list.item = appendTo(list.element, element('li', style, paragraphContent(projection, range)))
+    const content = paragraphContent(projection, range)
+    const children = item.listType === 'CHECKLIST' ? [checkbox(item.checked), ...content] : content
+    list.item = appendTo(list.element, element('li', style, children))
   }
   return blocks
+}
+
+/**
+ * A checklist item's box as a disabled checkbox where the canvas draws it: centred three quarters
+ * of an em before the words, which its margins leave where they are.
+ */
+function checkbox(checked: boolean): DesignElement {
+  const size = LIST_CHECKBOX_SIZE
+  const before = 0.75 + size / 2
+  const box = element(
+    'input',
+    {
+      width: `${size}em`,
+      height: `${size}em`,
+      margin: `0 ${before - size}em 0 -${before}em`,
+      'vertical-align': 'baseline'
+    },
+    []
+  )
+  box.attrs = { type: 'checkbox', disabled: '', ...(checked ? { checked: '' } : {}) }
+  return box
 }
 
 /** Margins above and below a block, written out: paragraphs and lists have their own in CSS. */

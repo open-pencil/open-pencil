@@ -1,6 +1,7 @@
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneNode } from '@open-pencil/scene-graph'
-import { blurSigma, type VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { blurSigma } from '@open-pencil/scene-graph/blur'
+import { type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import {
   combinedPieceMotion,
   STAGGER_PIECE_REST,

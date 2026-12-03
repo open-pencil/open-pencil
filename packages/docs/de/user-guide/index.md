@@ -49,6 +49,7 @@ Einige Seiten zeigen die Tastenkürzel für deine Tastatur, die du am Ende der S
 
 - [Designs prüfen](./checking-designs) — schwer lesbaren Text, zu kleine Bedienelemente und Farben finden, die eine Variable verwenden sollten
 - [Exportieren](./exporting) — Bilder, PDF, Folien und Kopieren in andere Apps
+- [Folien](/user-guide/slides) — eine Präsentation erstellen, animieren und mit Sprechernotizen vorführen
 - [Zusammenarbeit](./collaboration) — eine Datei gemeinsam mit anderen bearbeiten
 - [OpenPencil Cloud](/cloud/) — Dateien in OpenPencil Cloud oder auf dem Server deines Teams
 - [Cloud-Speicher](./cloud-storage) — Dateien und Bibliotheken in deinem eigenen S3-kompatiblen Bucket

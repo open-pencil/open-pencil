@@ -8,6 +8,7 @@ import {
   generatedFrameText,
   isGeneratedFrame
 } from '@open-pencil/scene-graph/generated'
+import { maxOf } from '@open-pencil/std/arrays'
 
 import type { CanvasLabelKind } from '#vue/canvas/labels/edit'
 import { canvasToLocalPoint } from '#vue/shared/input/geometry'
@@ -28,6 +29,9 @@ type TextEditInputOptions = {
   onEditCanvasLabel?: (kind: CanvasLabelKind, node: SceneNode) => void
   setDrag: SetDrag
 }
+
+/** How far left of its text a hung checklist box can reach, in ems: an indent and the box's half. */
+const HANGING_REACH_EMS = 1.5
 
 export function createTextEditInput(options: TextEditInputOptions) {
   const {
@@ -54,20 +58,9 @@ export function createTextEditInput(options: TextEditInputOptions) {
     // The click in the text's own space, which its layout and a rotated text's lines use.
     const { lx: localX, ly: localY } = canvasToLocalPoint(cx, cy, editNode.id, editor)
     if (localX < 0 || localY < 0 || localX > editNode.width || localY > editNode.height) {
-      editor.commitTextEdit()
-      const hit = hitTestLayer(cx, cy, true)
-      // Another block of a spec is typed into where the click landed, the spec staying selected.
-      const owner = hit && generatedFrameOwner(editor.graph, hit)
-      if (hit && owner && generatedFrameKind(owner)?.textSelection === 'caret') {
-        startGeneratedTextEditing(owner, hit, cx, cy)
-        return editor.state.editingTextId !== null
-      }
-      if (hit?.type === 'TEXT' && hit.id !== editNode.id) {
-        startTextEditingAt(hit, cx, cy, 'caret')
-        return true
-      }
-      return false
+      return clickOutsideEditedText(editNode, cx, cy, shiftKey)
     }
+    if (!shiftKey && ticksChecklistBox(editNode, localX, localY)) return true
     if (getClickCount() >= 3) {
       textEd.selectAll()
     } else if (getClickCount() === 2) {
@@ -97,6 +90,41 @@ export function createTextEditInput(options: TextEditInputOptions) {
    * Edits a generated frame's text: a sticky note's body or a connector's label with all of it
    * selected, as FigJam does, or the spec block `sublayer` sits in with the caret at the click.
    */
+  /**
+   * A click outside the text being typed into: typing ends, and the click ticks a box it lands
+   * on, as when nothing is typed into, or types into the spec block or text it lands in.
+   */
+  function clickOutsideEditedText(
+    editNode: SceneNode,
+    cx: number,
+    cy: number,
+    shiftKey: boolean
+  ): boolean {
+    editor.commitTextEdit()
+    if (!shiftKey && tickChecklistBoxAt(cx, cy)) return true
+    const hit = hitTestLayer(cx, cy, true)
+    // Another block of a spec is typed into where the click landed, the spec staying selected.
+    const owner = hit && generatedFrameOwner(editor.graph, hit)
+    if (hit && owner && generatedFrameKind(owner)?.textSelection === 'caret') {
+      startGeneratedTextEditing(owner, hit, cx, cy)
+      return editor.state.editingTextId !== null
+    }
+    if (hit?.type === 'TEXT' && hit.id !== editNode.id) {
+      startTextEditingAt(hit, cx, cy, 'caret')
+      return true
+    }
+    return false
+  }
+
+  /**
+   * Whether a click lands on a checklist item's box in `text` at its own `x, y`, which ticks it,
+   * the caret staying where it was; each click of a quick run ticks it again.
+   */
+  function ticksChecklistBox(text: SceneNode, x: number, y: number): boolean {
+    const box = editor.textEditor?.checklistBoxAt(x, y) ?? null
+    return box !== null && editor.toggleChecklistItem(text.id, box)
+  }
+
   function startGeneratedTextEditing(
     frame: SceneNode,
     sublayer: SceneNode,
@@ -235,5 +263,50 @@ export function createTextEditInput(options: TextEditInputOptions) {
     editor.select([hit.id])
   }
 
-  return { handleTextEditClick, pressDeeper }
+  /**
+   * Whether a press at canvas `cx, cy` lands on the checklist box of a text that can change,
+   * which ticks it as a checkbox would, the selection staying as it was. Text a library defines,
+   * or a locked one, keeps its ticks.
+   */
+  function tickChecklistBoxAt(cx: number, cy: number): boolean {
+    const hit = hitTestLayer(cx, cy, true)
+    // A box hung outside its text may lie over another layer, a text without boxes included.
+    const texts = [...(hit?.type === 'TEXT' ? [hit] : []), ...hangingChecklists()]
+    for (const text of texts) {
+      if (text.locked || !getNodeEditCapability(editor.graph, text.id).editable) continue
+      const { lx, ly } = canvasToLocalPoint(cx, cy, text.id, editor)
+      if (text !== hit && !inHangingStrip(text, lx, ly)) continue
+      const box = editor.checklistBoxAt(text.id, lx, ly)
+      if (box !== null) return editor.toggleChecklistItem(text.id, box)
+    }
+    return false
+  }
+
+  /**
+   * Whether a point in a text's own space lies where its hung boxes can: in the strip an indent
+   * wide left of its lines, at its largest size, the depth of the text.
+   */
+  function inHangingStrip(text: SceneNode, x: number, y: number): boolean {
+    const em = maxOf([text.fontSize, ...text.styleRuns.map((run) => run.style.fontSize ?? 0)])
+    return x < 0 && x >= -em * HANGING_REACH_EMS && y >= 0 && y <= text.height
+  }
+
+  /**
+   * The page's shown texts whose checklist hangs its boxes outside the text, where a press on a
+   * box hits no text or another one.
+   */
+  function hangingChecklists(): SceneNode[] {
+    const page = editor.state.currentPageId
+    return [...editor.graph.getAllNodes()].filter(
+      (node) =>
+        node.type === 'TEXT' &&
+        node.hangingList &&
+        node.textParagraphs.some((paragraph) => paragraph.listType === 'CHECKLIST') &&
+        editor.graph.isDescendant(node.id, page) &&
+        // A text a hidden layer holds is hidden too.
+        !editor.graph.closest(node.id, (layer) => !layer.visible)
+    )
+  }
+
+  return { handleTextEditClick, pressDeeper, tickChecklistBoxAt }
 }

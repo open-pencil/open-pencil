@@ -4,6 +4,7 @@ import { SceneGraph } from '@open-pencil/scene-graph'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
+import { createRendererImages } from '#core/canvas/images/state'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { RenderedBoundsCache } from '#core/canvas/renderer/visual-bounds'
 import { renderNode } from '#core/canvas/scene'
@@ -33,6 +34,7 @@ function createRenderer() {
   const rendered: string[] = []
   const renderer = {
     drawCounts: { nodes: 0, culled: 0 },
+    images: createRendererImages(),
     renderedBounds: new RenderedBoundsCache(),
     worldViewport: { x: 900, y: 900, w: 300, h: 300 },
     opacityPaint: { setAlphaf: mock(() => undefined) },

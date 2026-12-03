@@ -13,12 +13,15 @@ import {
   type PresenterUpdate
 } from './schema'
 
+/** The pixels a presenter's picture is across: sharp on the stage of a large high-density screen. */
+const PRESENTER_PICTURE_WIDTH = 1920
+
 /**
  * Tells a presenter's window, if one is open, where the presentation is, with pictures and notes
  * of the slides, and takes its commands. Lives as long as the presentation's view.
  */
 export function usePresenterLink(store: EditorStore): void {
-  const thumbnails = useSlideThumbnails(store)
+  const thumbnails = useSlideThumbnails(store, { width: PRESENTER_PICTURE_WIDTH })
   let channel: BroadcastChannel | null = null
 
   function notesOf(id: string): string {

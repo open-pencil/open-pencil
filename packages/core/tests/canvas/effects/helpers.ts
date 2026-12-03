@@ -7,6 +7,7 @@ import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
 import { createDefaultNode } from '@open-pencil/scene-graph/node-defaults'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
+import { createRendererImages } from '#core/canvas/images/state'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 import { RenderedBoundsCache } from '#core/canvas/renderer/visual-bounds'
 import { renderEffects } from '#core/canvas/shadows/render'
@@ -48,6 +49,7 @@ export function createMockRenderer(overrides: Partial<SkiaRenderer> = {}): SkiaR
   }
 
   return asRenderer({
+    images: createRendererImages(),
     ck: {
       Color4f: mock((r, g, b, a) => new Float32Array([r, g, b, a])),
       LTRBRect: mock((l, t, r, b) => new Float32Array([l, t, r, b])),

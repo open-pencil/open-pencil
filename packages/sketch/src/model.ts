@@ -29,12 +29,56 @@ export type SketchStyle = Omit<FileFormat.Style, 'innerShadows' | 'shadows'> & {
   blurs?: FileFormat.Blur[]
 }
 
-/** How a 2025 layer sizes along an axis: 0 keeps its size, 1 fits its content. */
+/**
+ * How a 2025 layer sizes along an axis: 0 keeps its size, 1 fits its content, 2 fills what its
+ * stack leaves; a layer not set otherwise has 3 and keeps its size.
+ */
 export type AxisSizing = number
+
+/**
+ * A 2025 stack, which lays its layers out in a row (direction 0) or column (1) in the reverse of
+ * their order in the file, the first drawn on top. `justifyContent` places them along it: start,
+ * centre, end, space between, around, or evenly (0 to 5); `alignItems` across it: start, centre,
+ * end, or stretch (0 to 3). `alignContent` places wrapped lines as `justifyContent` places layers.
+ */
+export interface SketchStackLayout {
+  _class: 'MSImmutableFlexGroupLayout'
+  flexDirection: number
+  justifyContent: number
+  alignItems: number
+  allGuttersGap: number
+  crossAxisGutterGap: number
+  wrappingEnabled: boolean
+  alignContent: number
+}
+
+/**
+ * How a stack places one layer: `alignSelf` across it as `alignItems` does, 5 following the stack;
+ * a layer that ignores the stack keeps its place, and a hidden one may keep its space.
+ */
+export interface SketchStackItem {
+  _class: 'MSImmutableFlexItem'
+  alignSelf: number
+  ignoreLayout: boolean
+  preserveSpaceWhenHidden: boolean
+}
+
+/** How a group lays its layers out: freely, by Smart Layout, or, from Sketch 2025, as a stack. */
+export type SketchGroupLayout =
+  | FileFormat.FreeformGroupLayout
+  | FileFormat.InferredGroupLayout
+  | SketchStackLayout
 
 /** Fields format 182 adds to layers, or takes from them. */
 interface LayerAdditions {
   style?: SketchStyle
+  groupLayout?: SketchGroupLayout
+  flexItem?: SketchStackItem
+  /** A stack's padding. */
+  leftPadding?: number
+  topPadding?: number
+  rightPadding?: number
+  bottomPadding?: number
   /** 1 for a 2025 frame, which takes the place of an artboard; 0 for a group. */
   groupBehavior?: number
   /** 2 when a frame shows what reaches past its edges; 0 and 1 clip, as sketchtool draws them. */
@@ -64,14 +108,17 @@ interface ContainerAdditions {
   layers: SketchLayer[]
 }
 
+/** The fields of Sketch's published types that the additions replace. */
+type Replaced = 'style' | 'groupLayout'
+
 type WithAdditions<T> = T extends { _class: 'text' }
-  ? Omit<T, 'style' | 'textBehaviour'> & LayerAdditions & TextAdditions
+  ? Omit<T, Replaced | 'textBehaviour'> & LayerAdditions & TextAdditions
   : T extends { _class: 'symbolInstance' }
-    ? Omit<T, 'style' | 'overrideValues'> & LayerAdditions & { overrideValues: SketchOverride[] }
+    ? Omit<T, Replaced | 'overrideValues'> & LayerAdditions & { overrideValues: SketchOverride[] }
     : T extends { layers: unknown }
-      ? Omit<T, 'style' | 'layers'> & LayerAdditions & ContainerAdditions
+      ? Omit<T, Replaced | 'layers'> & LayerAdditions & ContainerAdditions
       : T extends unknown
-        ? Omit<T, 'style'> & LayerAdditions
+        ? Omit<T, Replaced> & LayerAdditions
         : never
 
 /**

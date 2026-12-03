@@ -29,6 +29,8 @@ export interface Build {
   fitted: string[]
   /** What the reader leaves out, by kind: layers, and override properties it does not apply. */
   skipped: Map<string, number>
+  /** Texts an override gave other content or another style, which need measuring again. */
+  overriddenTexts: Set<string>
 }
 
 /** Records that the Sketch layer `layerId` became the node `nodeId`. */

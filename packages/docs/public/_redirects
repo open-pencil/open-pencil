@@ -70,6 +70,14 @@
 /ru/developers/sdk/api/composables/use-variables-editor /ru/developers/sdk/api/advanced/use-variables 301
 /ru/developers/sdk/api/advanced/use-variables-dialog-state /ru/developers/sdk/api/advanced/use-variables 301
 /ru/developers/sdk/api/advanced/use-variables-table /ru/developers/sdk/api/advanced/use-variables 301
+# Removed SDK color variable binding composable
+/developers/sdk/api/advanced/use-color-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/de/developers/sdk/api/advanced/use-color-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/es/developers/sdk/api/advanced/use-color-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/fr/developers/sdk/api/advanced/use-color-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/it/developers/sdk/api/advanced/use-color-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/pl/developers/sdk/api/advanced/use-color-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
+/ru/developers/sdk/api/advanced/use-color-variable-binding /developers/sdk/api/advanced/use-color-binding-provider 301
 
 # OpenPencil Cloud moved to its own section
 /user-guide/openpencil-cloud /cloud/ 301

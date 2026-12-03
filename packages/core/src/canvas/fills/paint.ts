@@ -8,8 +8,9 @@ import { fillGeometryMatchesRegions, hasRegionFills } from '@open-pencil/scene-g
 import { setPaintBlendMode } from '#core/canvas/blend/modes'
 import { hasImageAdjustments, makeAdjustedImageShader } from '#core/canvas/images/adjustments'
 import { withAdjustedImageForExport } from '#core/canvas/images/exporting'
+import { magnifiedImageShader } from '#core/canvas/images/magnified'
 import { previewEdge } from '#core/canvas/images/previews'
-import { landsOnOutputPixels, makeImageShader } from '#core/canvas/images/sampling'
+import { imageSampling, makeImageShader } from '#core/canvas/images/sampling'
 import { applyMeshFill, drawnMeshOf } from '#core/canvas/mesh/fill'
 import { applyPatternFill } from '#core/canvas/patterns/fill'
 import { drawnColor } from '#core/canvas/renderer/colors'
@@ -273,20 +274,34 @@ function placedImageShader(
   img: Image,
   preview?: { originalWidth: number; originalHeight: number }
 ): Shader {
+  const imgW = img.width()
+  const imgH = img.height()
   const localMatrix = imageFillMatrix(
     fill,
     node,
-    img.width(),
-    img.height(),
+    imgW,
+    imgH,
     preview && { width: preview.originalWidth, height: preview.originalHeight }
   )
-  return makeImageShader(
-    r,
-    img,
-    fill.imageScaleMode ?? 'FILL',
-    localMatrix,
-    landsOnOutputPixels(r, node, graph, localMatrix)
-  )
+  const drawsOriginalPixels =
+    !preview || (imgW >= preview.originalWidth && imgH >= preview.originalHeight)
+  const sampling = imageSampling(r, node, graph, localMatrix, drawsOriginalPixels)
+  const image = makeImageShader(r, img, fill.imageScaleMode ?? 'FILL', localMatrix, sampling)
+  if (sampling !== 'magnified') {
+    return image
+  }
+  let magnified: Shader | null
+  try {
+    magnified = magnifiedImageShader(r, node, graph, localMatrix, image)
+  } catch (error) {
+    image.delete()
+    throw error
+  }
+  if (!magnified) {
+    return image
+  }
+  image.delete()
+  return magnified
 }
 
 function setImageShader(
