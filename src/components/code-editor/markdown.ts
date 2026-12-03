@@ -55,6 +55,10 @@ export interface SpecMarkdownName {
 export interface SpecMarkdownNames {
   /** Components an `::instance` block names in `component="…"`. */
   components: readonly SpecMarkdownName[]
+  /** Variables a `:token` names in `name="…"`. */
+  variables: readonly SpecMarkdownName[]
+  /** Collections a `::tokens` block names in `collection="…"`. */
+  collections: readonly SpecMarkdownName[]
 }
 
 /** The block components a spec draws, completed after `::` at the start of a line. */
@@ -63,6 +67,20 @@ const BLOCK_COMPONENTS: readonly Completion[] = [
     label: 'instance',
     detail: 'component instance',
     type: 'class'
+  }),
+  snippetCompletion('tokens{collection="#{collection}"}\n::', {
+    label: 'tokens',
+    detail: 'variables by mode',
+    type: 'class'
+  })
+]
+
+/** A token in the words, completed after a `:` that starts a word. */
+const INLINE_COMPONENTS: readonly Completion[] = [
+  snippetCompletion(':token{name="#{name}"}', {
+    label: ':token',
+    detail: "a variable's value",
+    type: 'variable'
   })
 ]
 
@@ -70,6 +88,26 @@ const BLOCK_COMPONENTS: readonly Completion[] = [
 const FENCE_LANGUAGES: readonly Completion[] = CODE_LANGUAGES.flatMap((language) =>
   language.alias.map((alias) => ({ label: alias, detail: language.name, type: 'type' }))
 )
+
+/** Which names each quoted attribute completes, and how the list marks them. */
+const NAMED_LISTS: Record<string, [keyof SpecMarkdownNames, string]> = {
+  component: ['components', 'class'],
+  collection: ['collections', 'namespace']
+}
+
+/** The names a quoted attribute completes, from what is typed in its quotes so far. */
+function named(
+  context: CompletionContext,
+  typed: string,
+  list: readonly SpecMarkdownName[],
+  type: string
+): CompletionResult {
+  return listed(
+    context,
+    typed.length,
+    list.map((name) => ({ ...name, type }))
+  )
+}
 
 /** A completion list starting `length` characters before the caret, kept while a word is typed. */
 function listed(
@@ -81,8 +119,8 @@ function listed(
 }
 
 /**
- * Completes a spec's Markdown: the block components after `::`, the components an instance block
- * names, and the languages a code fence opens with.
+ * Completes a spec's Markdown: the block components after `::`, a `:token` in the words, the
+ * components, variables, and collections they name, and the languages a code fence opens with.
  */
 export function specMarkdownCompletion(names: () => SpecMarkdownNames): CompletionSource {
   return (context) => {
@@ -92,11 +130,15 @@ export function specMarkdownCompletion(names: () => SpecMarkdownNames): Completi
     if (block) return listed(context, block[1].length, BLOCK_COMPONENTS)
     const fence = /^\s*```([\w-]*)$/.exec(before)
     if (fence) return listed(context, fence[1].length, FENCE_LANGUAGES)
-    const component = /\bcomponent="([^"]*)$/.exec(before)
-    if (component) {
-      const options = names().components.map((name) => ({ ...name, type: 'class' }))
-      return listed(context, component[1].length, options)
+    const attribute = /\b(component|collection)="([^"]*)$/.exec(before)
+    if (attribute) {
+      const [list, type] = NAMED_LISTS[attribute[1]]
+      return named(context, attribute[2], names()[list], type)
     }
+    const token = /:token\{name="([^"]*)$/.exec(before)
+    if (token) return named(context, token[1], names().variables, 'variable')
+    const inline = /(?:^|[\s([])(:[a-z]*)$/.exec(before)
+    if (inline) return listed(context, inline[1].length, INLINE_COMPONENTS)
     return null
   }
 }

@@ -1,6 +1,8 @@
+import { countBy } from 'es-toolkit'
 import { computed } from 'vue'
 
 import { readSpecMarkdown, specComponents } from '@open-pencil/core/specs'
+import { lookupVariable } from '@open-pencil/scene-graph/variables'
 import { errorMessage } from '@open-pencil/std/errors'
 
 import type { EditorStore } from '@/app/editor/active-store'
@@ -27,10 +29,34 @@ export function useSpecSource(store: EditorStore) {
     coalesceKey = `spec-markdown:${++sessions}`
   }
 
+  /**
+   * The spec's Markdown as last shown or applied from here, as the spec reads it back. What is
+   * typed is kept as typed, so the Markdown the spec writes, such as blank lines it joins, is no
+   * change from elsewhere.
+   */
+  let known: string | null = null
+
   /** The spec's Markdown now; null once no spec is selected. */
-  async function read(): Promise<string | null> {
+  async function current(): Promise<string | null> {
     const node = specId.value ? store.graph.getNode(specId.value) : undefined
     return node ? readSpecMarkdown(store.graph, node) : null
+  }
+
+  /** The spec's Markdown to show, which later changes are told apart from. */
+  async function read(): Promise<string | null> {
+    known = await current()
+    return known
+  }
+
+  /**
+   * The spec's Markdown where it changed since it was shown or applied here, on the canvas, by an
+   * agent, or by a collaborator; null when it did not.
+   */
+  async function changedElsewhere(): Promise<string | null> {
+    const markdown = await current()
+    if (markdown === null || markdown === known) return null
+    known = markdown
+    return markdown
   }
 
   /** Draws the spec from `markdown`, its unchanged blocks keeping their layers. */
@@ -39,21 +65,41 @@ export function useSpecSource(store: EditorStore) {
     if (!id) return { ok: true }
     try {
       await store.setSpecMarkdown(id, markdown, { coalesceKey })
+      known = await current()
       return { ok: true }
     } catch (reason) {
       return { ok: false, error: errorMessage(reason) }
     }
   }
 
-  /** The names the Markdown refers to, read when completion opens. */
+  /**
+   * The names the Markdown refers to, read when completion opens: each as a token or table names
+   * it, a variable by its collection too and a collection by its ID where another shares its name.
+   */
   function names() {
+    const { graph } = store
+    const collections = graph.getLiveCollections()
+    const shared = countBy(collections, (collection) => collection.name)
+    const collectionNames = new Map(collections.map((item) => [item.id, item.name]))
     return {
-      components: specComponents(store.graph).map((component) => ({
+      components: specComponents(graph).map((component) => ({
         label: component.of,
         detail: component.name === component.of ? undefined : component.name
+      })),
+      variables: graph.getLiveVariables().map((variable) => {
+        const collection = collectionNames.get(variable.collectionId)
+        const unique = lookupVariable(graph, variable.name).kind === 'found'
+        return {
+          label: unique || !collection ? variable.name : `${collection}/${variable.name}`,
+          detail: collection
+        }
+      }),
+      collections: collections.map((collection) => ({
+        label: shared[collection.name] === 1 ? collection.name : collection.id,
+        detail: collection.name
       }))
     }
   }
 
-  return { specId, begin, read, apply, names }
+  return { specId, begin, read, changedElsewhere, apply, names }
 }

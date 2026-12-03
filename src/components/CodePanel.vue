@@ -392,11 +392,11 @@ function followCanvas(live = false) {
   codeEditor.value?.patchFromLayers()
 }
 
-/** The spec's Markdown now, into the editor where it differs from what is typed there. */
+/** A change of the spec made elsewhere, into the editor; what is typed here stays as typed. */
 function followSpecMarkdown() {
-  void specSource.read().then((markdown) => {
+  void specSource.changedElsewhere().then((markdown) => {
     if (markdown === null || source.value !== 'markdown' || previewDue) return markdown
-    if (markdown !== draft.value) draft.value = markdown
+    draft.value = markdown
     return markdown
   })
 }
