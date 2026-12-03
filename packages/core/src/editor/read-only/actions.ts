@@ -146,8 +146,11 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'leaveCanvasView',
   'resetPlay',
   'startPlay',
+  'playMotionState',
+  'playTimelineTime',
   'stopPlay',
   'togglePlay',
+  'togglePlayMotion',
 
   // Motion: watching and scrubbing a timeline; keying it changes the document
   'clearMotionPlayhead',

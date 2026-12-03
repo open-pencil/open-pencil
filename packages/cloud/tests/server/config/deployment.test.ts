@@ -494,6 +494,17 @@ services = ${services}
     expect(parseCloudDeploymentTOML(minimalSource, environment).relayURL).toBeUndefined()
   })
 
+  test("serves OpenAI's domain challenge only where apps may connect", () => {
+    const oauth = (table: string) =>
+      parseCloudDeploymentTOML(`${minimalSource}\n[oauth]\n${table}\n`, environment)
+    expect(oauth('enabled = true\nopenai_apps_challenge = "token"').openAIAppsChallenge).toBe(
+      'token'
+    )
+    expect(() => oauth('enabled = false\nopenai_apps_challenge = "token"')).toThrow(
+      'openai_apps_challenge takes enabled = true'
+    )
+  })
+
   test('refuses keys it does not know rather than leaving their settings at defaults', () => {
     const renamed = minimalSource.replace(
       '[authentication.enrollment]\nmode = "approval"',

@@ -1,5 +1,6 @@
 import {
   CloudAPIError,
+  cloudRoomImages,
   cloudTicketRelayJoin,
   createCloudAPIClient,
   discoverCloud,
@@ -9,20 +10,26 @@ import {
 } from '@open-pencil/cloud/client'
 import {
   cloudCommunityURL,
+  cloudDocumentURL,
   cloudShareURL,
   parseCloudEmbedPath,
-  type ResolveDocumentShareInput
+  type CollaborationTicket
 } from '@open-pencil/cloud/contract'
-import { openCollabRoom, type CollabRoom } from '@open-pencil/collab'
+import { openCollabRoom, type CollabRoom, type RoomImageStore } from '@open-pencil/collab'
 import type { Editor } from '@open-pencil/core'
 import { showDocument } from '@open-pencil/vue/canvas'
+import { nextShownFrame } from '@open-pencil/vue/shared/frame'
 
 import { embedRoomEditor } from './editor'
 
-/** What an embed shows: a document shared by link, or one of the community gallery's. */
+/**
+ * What an embed shows: a document shared by link, one of the community gallery's, or one a
+ * connected app's widget shows with a view ticket.
+ */
 export type EmbedSource =
   | { kind: 'share'; shareId: string; secret: string }
   | { kind: 'community'; documentId: string; versionId: string | null }
+  | { kind: 'view'; documentId: string; ticket: string }
 
 /** The document an embed's address names, or null for an address that names none. */
 export function readEmbedSource(url: URL): EmbedSource | null {
@@ -30,6 +37,10 @@ export function readEmbedSource(url: URL): EmbedSource | null {
   if (path?.kind === 'share') {
     const secret = url.hash.slice(1)
     return secret ? { kind: 'share', shareId: path.id, secret } : null
+  }
+  if (path?.kind === 'view') {
+    const ticket = url.hash.slice(1)
+    return ticket ? { kind: 'view', documentId: path.id, ticket } : null
   }
   if (path?.kind === 'community') {
     return { kind: 'community', documentId: path.id, versionId: url.searchParams.get('version') }
@@ -81,42 +92,79 @@ async function show(editor: Editor, bytes: Uint8Array, name: string, signal: Abo
   await showDocument(editor, file, { name, signal })
 }
 
+/** How long an unsaved document's room may take to hand it over before the embed gives up. */
+const ROOM_DOCUMENT_TIMEOUT_MS = 20_000
+
 /**
- * Keeps a shared document live while the embed shows it: its room, as a guest with no presence,
- * so editors' changes arrive and nobody sees the embed in the room. `onRestart` hears the
- * document moving to a new room, as after a restore, which the embed opens again.
+ * Waits for the room to hold the document an embed opens from it alone, as one nobody has saved
+ * yet, then fits its first page; a room that never hands it over leaves the embed unavailable.
  */
-async function joinShareRoom(
+async function roomDocument(editor: Editor, room: CollabRoom, signal: AbortSignal) {
+  if (!room.hasDocument()) {
+    await new Promise<void>((resolve, reject) => {
+      const done = (error?: Error) => {
+        stop()
+        clearTimeout(timer)
+        signal.removeEventListener('abort', aborted)
+        if (error) reject(error)
+        else resolve()
+      }
+      const aborted = () =>
+        done(signal.reason instanceof Error ? signal.reason : new Error('Aborted'))
+      const stop = room.onChange(() => {
+        if (room.hasDocument()) done()
+      })
+      const timer = setTimeout(() => done(new EmbedUnavailableError()), ROOM_DOCUMENT_TIMEOUT_MS)
+      signal.addEventListener('abort', aborted, { once: true })
+    })
+  }
+  await editor.switchPage(editor.graph.getPages()[0]?.id ?? editor.graph.rootId, { signal })
+  await nextShownFrame({ signal })
+  editor.zoomToFit()
+  // Shown once the fitted page is drawn, not the frame before.
+  await nextShownFrame({ signal })
+}
+
+/**
+ * Keeps a document live while the embed shows it: its room, viewing it with no presence, so
+ * editors' changes arrive and nobody sees the embed in the room. `onRestart` hears the document
+ * moving to a new room, as after a restore, which the embed opens again.
+ */
+async function joinRoom(
   editor: Editor,
-  client: ReturnType<typeof createCloudAPIClient>,
-  shareId: string,
-  input: ResolveDocumentShareInput,
-  onRestart: () => void
+  ticket: () => Promise<CollaborationTicket>,
+  images: RoomImageStore,
+  onRestart: () => void,
+  holdsDocument = true
 ): Promise<CollabRoom | null> {
-  const first = await client.getSharedCollaborationTicket(shareId, input)
+  const first = await ticket()
   if (first.provider !== 'relay' || !first.serverURL) return null
   return openCollabRoom({
     roomId: first.roomId,
     editor: embedRoomEditor(editor),
-    joinRoom: cloudTicketRelayJoin(
-      first.serverURL,
-      first,
-      () => client.getSharedCollaborationTicket(shareId, input),
-      { onRestored: onRestart }
-    ),
-    holdsDocument: true,
-    images: {
-      store: sharedCloudRoomImages({
-        client,
-        shareId,
-        share: input,
-        objectFetch: guestFetch
-      }),
-      owner: editor
-    },
+    joinRoom: cloudTicketRelayJoin(first.serverURL, first, ticket, { onRestored: onRestart }),
+    holdsDocument,
+    images: { store: images, owner: editor },
     commentsOnServer: true,
     presence: false
   })
+}
+
+/** Joins the room when the server has rooms; without one the embed shows the document as opened. */
+async function joinIfLive(
+  collaboration: boolean,
+  join: () => Promise<CollabRoom | null>,
+  signal: AbortSignal
+): Promise<CollabRoom | null> {
+  const room = collaboration
+    ? await join().catch((error: unknown) => {
+        console.warn('[Embed] Joining the document’s room failed:', error)
+        return null
+      })
+    : null
+  if (signal.aborted) room?.dispose()
+  signal.throwIfAborted()
+  return room
 }
 
 /**
@@ -142,21 +190,76 @@ export async function openEmbed(
       close: () => undefined
     }
   }
-  const input: ResolveDocumentShareInput = { secret: source.secret }
+  if (source.kind === 'view') {
+    // The ticket stands for the app's account, for this document alone and only to look.
+    const viewer = createCloudAPIClient(discovery.apiURL, {
+      fetch: guestFetch,
+      signal,
+      accessToken: source.ticket
+    })
+    const { documentId } = source
+    // A document an app just created has no file until an editor saves it: its room holds it.
+    const summary = await unlessUnavailable(viewer.getDocumentSummary(documentId))
+    const { name } = summary
+    const saved = summary.currentRevisionId !== null
+    if (saved) {
+      const download = await unlessUnavailable(viewer.getDocument(documentId))
+      await show(
+        editor,
+        await downloadCloudDocument(download, guestFetch, { signal }),
+        name,
+        signal
+      )
+    } else {
+      editor.state.documentName = name
+    }
+    const images = cloudRoomImages({
+      client: viewer,
+      documentId,
+      canStore: false,
+      objectFetch: guestFetch
+    })
+    const room = await joinIfLive(
+      discovery.capabilities.collaboration,
+      () =>
+        joinRoom(editor, () => viewer.getCollaborationTicket(documentId), images, onRestart, saved),
+      signal
+    )
+    // Unsaved, the document is in its room alone: no room, or none that hands it over, shows nothing.
+    if (!saved) {
+      if (!room) throw new EmbedUnavailableError()
+      await roomDocument(editor, room, signal).catch((error: unknown) => {
+        room.dispose()
+        throw error
+      })
+    }
+    return {
+      name,
+      editorURL: cloudDocumentURL(origin, documentId),
+      close: () => room?.dispose()
+    }
+  }
+  const input = { secret: source.secret }
   const { document } = await unlessUnavailable(client.getSharedDocument(source.shareId, input))
   const name = document.document.name
   await show(editor, await downloadCloudDocument(document, guestFetch, { signal }), name, signal)
-  // Without its room the embed still shows the document as it was opened.
-  const room = discovery.capabilities.collaboration
-    ? await joinShareRoom(editor, client, source.shareId, input, onRestart).catch(
-        (error: unknown) => {
-          console.warn('[Embed] Joining the document’s room failed:', error)
-          return null
-        }
-      )
-    : null
-  if (signal.aborted) room?.dispose()
-  signal.throwIfAborted()
+  const images = sharedCloudRoomImages({
+    client,
+    shareId: source.shareId,
+    share: input,
+    objectFetch: guestFetch
+  })
+  const room = await joinIfLive(
+    discovery.capabilities.collaboration,
+    () =>
+      joinRoom(
+        editor,
+        () => client.getSharedCollaborationTicket(source.shareId, input),
+        images,
+        onRestart
+      ),
+    signal
+  )
   return {
     name,
     editorURL: cloudShareURL(origin, source.shareId, source.secret),

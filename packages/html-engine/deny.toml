@@ -30,6 +30,13 @@ allow-wildcard-paths = true
 skip = [
   { crate = "syn", reason = "proc-macro crates only, never compiled into the module" },
   { crate = "synstructure", reason = "proc-macro crates only, never compiled into the module" },
+  # Blitz's own graph: usvg 0.50, the latest, shapes SVG text with harfrust 0.15 (read-fonts 0.46),
+  # while Parley 0.14 uses harfrust 0.16 (read-fonts 0.47). Drop these when usvg moves to 0.16.
+  { crate = "harfrust@0.15.0", reason = "usvg 0.50 pins it; Parley 0.14 uses 0.16" },
+  { crate = "read-fonts@0.46.0", reason = "harfrust 0.15 and skrifa 0.49, through usvg 0.50" },
+  # png 0.18.1, the latest, takes miniz_oxide 0.8 itself and 0.9 through flate2. Drop it when png
+  # moves to 0.9.
+  { crate = "miniz_oxide@0.8.9", reason = "png 0.18.1 pins it beside flate2's 0.9" },
 ]
 
 # Crates come from crates.io, or from the forks and repositories named here.

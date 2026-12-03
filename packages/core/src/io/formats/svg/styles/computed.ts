@@ -35,7 +35,12 @@ const VISIBILITY_PROPERTIES = ['visibility']
  * The properties SVG reads that an element does not inherit, with their initial values: each is
  * written where the element's own value is another, whatever its parent's is.
  */
-const OWN_PROPERTIES: Readonly<Record<string, string>> = { opacity: '1', display: 'inline' }
+const OWN_PROPERTIES: Readonly<Record<string, string>> = {
+  opacity: '1',
+  display: 'inline',
+  'stop-color': 'rgb(0, 0, 0)',
+  'stop-opacity': '1'
+}
 
 export const SVG_STYLE_PROPERTIES = [
   ...Object.keys(INITIAL_PAINT),

@@ -85,6 +85,9 @@ function cloneNode(node: DesignNode): DesignNode {
   }
 }
 
+/** The displays that place their children by layout, as auto layout and grids export. */
+const LAID_OUT = new Set(['flex', 'inline-flex', 'grid', 'inline-grid'])
+
 function standaloneStyleForNode(
   node: DesignElement,
   parent: DesignElement | undefined,
@@ -93,6 +96,10 @@ function standaloneStyleForNode(
   const style = { ...node.inlineStyle }
   const source = node.sourceSceneNode
   if (!source) return style
+  // A layer in its parent's auto layout stays in the flow that places it, and sizes its parent
+  // when that hugs it; only a layer placed on its own is pinned where the canvas has it.
+  if (parent && LAID_OUT.has(parent.inlineStyle?.display ?? '') && style.position !== 'absolute')
+    return style
 
   style.position = 'absolute'
   style.left = `${source.x - (parent ? 0 : origin.minX)}px`

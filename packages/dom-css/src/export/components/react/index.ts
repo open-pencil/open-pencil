@@ -1,5 +1,6 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
+import { reactAttribute } from '#dom-css/export/attributes'
 import dedent from 'dedent'
 import { compact } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
@@ -291,7 +292,7 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     ...(node.value === undefined ? [] : [jsx.attribute('value', jsx.stringValue(node.value))]),
     ...(node.disabled ? [jsx.attribute('disabled', null)] : []),
     ...Object.entries(omit(node.attrs, ['class'])).map(([name, value]) =>
-      jsx.attribute(name, jsx.stringValue(value))
+      jsx.attribute(reactAttribute(name), jsx.stringValue(value))
     ),
     ...partAttributes(node, uses),
     ...contentPlacement(node, uses.component),

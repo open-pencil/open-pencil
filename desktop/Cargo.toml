@@ -52,7 +52,7 @@ hmac = "0.12"
 sha2 = "0.10"
 # Locks without poisoning, for state the host commands share (`host/`).
 parking_lot = "0.12"
-fontique = "0.11"
+fontique = "0.14"
 # Lists the system fonts again when a font folder changes (`fonts/watch.rs`).
 notify = "8"
 fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs", branch = "dev" }

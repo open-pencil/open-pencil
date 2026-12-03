@@ -146,6 +146,7 @@ async function startConfiguredServer(
       }),
     ...relayDocumentLookups(database, policy, config.deployment)
   })
+  const site = siteFiles(environment)
   const app = createCloudApp({
     config,
     database,
@@ -163,6 +164,7 @@ async function startConfiguredServer(
       relay.announceComments(documentId, threadId),
     callDocumentTool: (documentId, userId, call) => relay.callTool(documentId, userId, call),
     callPairedTool: pairing && ((pairingId, call) => pairing.call(pairingId, call)),
+    servesSite: Boolean(site),
     reportError,
     forwardedRequestId: proxyRequestId
   })
@@ -177,7 +179,7 @@ async function startConfiguredServer(
       })
     : undefined
   const cloudServer = createCloudServer(app, {
-    site: siteFiles(environment),
+    site,
     indexingPolicy: config.indexingPolicy,
     publicURL: config.publicURL,
     embedding: config.embeddingEnabled ? { allowedOrigins: config.embeddingOrigins } : undefined,

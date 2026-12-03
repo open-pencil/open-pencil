@@ -45,8 +45,19 @@ const model = computed(() => {
 const controls = computed(() => model.value.controls)
 const roles = computed(() => controlRoles(controls.value))
 const motion = useIslandMotion()
-// A presented slide's timeline plays the island's layers at the moment the canvas draws.
-const timeline = useIslandTimeline(() => editor.presentationTime())
+// The frame whose timeline the island's layers play on: its top-level frame on the page.
+const timelineFrame = computed(
+  () =>
+    editor.graph.closest(
+      rootId,
+      (node) => editor.graph.getNode(node.parentId ?? '')?.type === 'CANVAS'
+    )?.id ?? rootId
+)
+// A presented slide's timeline, or preview's, plays the island's layers at the moment the canvas
+// draws.
+const timeline = useIslandTimeline(
+  () => editor.presentationTime() ?? editor.playTimelineTime(timelineFrame.value)
+)
 const transitions = computed(() =>
   motion.value ? islandTransitions(model.value.graph, rootId, controls.value.values()) : new Map()
 )

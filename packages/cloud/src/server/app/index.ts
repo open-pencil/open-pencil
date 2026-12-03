@@ -12,6 +12,7 @@ import { cloudDiscoveryFromConfig } from '#cloud/server/config'
 import { cloudErrorHandler, reportCloudError } from '#cloud/server/errors'
 import { cloudRequestId } from '#cloud/server/logging'
 import { createMCPRoutes } from '#cloud/server/mcp'
+import { signViewTicket } from '#cloud/server/oauth'
 import { createPictureRoutes } from '#cloud/server/pictures'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -58,6 +59,10 @@ export function createCloudApp(services: CloudServices) {
           fetchAPI: (request: Request): Response | Promise<Response> => cloudApp.fetch(request),
           oauth: Boolean(services.auth.oauth),
           callPairedTool: services.callPairedTool,
+          icons: services.servesSite !== false,
+          viewTicket: services.auth.oauth
+            ? (grant) => signViewTicket(config.authSecret, grant)
+            : undefined,
           limit: limiters.agentPairingLimiter,
           onError: (error) =>
             void reportCloudError(services.reportError, 'MCP request failed', error, {
