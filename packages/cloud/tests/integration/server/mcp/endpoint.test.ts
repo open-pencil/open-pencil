@@ -19,7 +19,11 @@ import { parseCloudServerConfig } from '#cloud/server'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import * as v from 'valibot'
 
-const config = parseCloudServerConfig({ ...accountAuthenticationConfig, oauthEnabled: true })
+const config = parseCloudServerConfig({
+  ...accountAuthenticationConfig,
+  oauthEnabled: true,
+  openAIAppsChallenge: 'openai-challenge-token'
+})
 const resource = cloudMCPResource(config.publicURL)
 
 const documentSchema = v.object({ document: v.object({ id: v.string(), url: v.string() }) })
@@ -166,6 +170,37 @@ describe('MCP endpoint', () => {
       expect(names).toEqual(expect.arrayContaining(['get_page_tree', 'render', 'update_node']))
       expect(names).not.toContain('eval')
     })
+  })
+
+  test('sets every hint on every tool, as ChatGPT review asks, destructive only where it deletes or overwrites', async () => {
+    await withClient(appToken, async (client) => {
+      const { tools } = await client.listTools()
+      for (const tool of tools) {
+        expect([tool.name, typeof tool.annotations?.readOnlyHint]).toEqual([tool.name, 'boolean'])
+        expect([tool.name, typeof tool.annotations?.destructiveHint]).toEqual([
+          tool.name,
+          'boolean'
+        ])
+        expect([tool.name, tool.annotations?.openWorldHint]).toEqual([tool.name, false])
+      }
+      const hints = (name: string) => {
+        const annotations = tools.find((tool) => tool.name === name)?.annotations
+        return [annotations?.readOnlyHint, annotations?.destructiveHint]
+      }
+      expect(hints('delete_document')).toEqual([false, true])
+      expect(hints('create_document')).toEqual([false, false])
+      expect(hints('get_page_tree')).toEqual([true, false])
+      expect(hints('update_node')).toEqual([false, true])
+      expect(hints('get_authoring_reference')).toEqual([true, false])
+    })
+  })
+
+  test("answers OpenAI's domain challenge with the configured token alone", async () => {
+    const response = await fixture.app.fetch(
+      new Request(new URL('/.well-known/openai-apps-challenge', config.publicURL))
+    )
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('openai-challenge-token')
   })
 
   test('answers the design JSX reference itself, with no editor', async () => {

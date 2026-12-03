@@ -220,6 +220,7 @@ export function parseCloudDeploymentConfig(
     ...serviceConfig(config, environment),
     legal: legalConfig(config),
     oauthEnabled: config.oauth?.enabled ?? false,
+    openAIAppsChallenge: config.oauth?.openai_apps_challenge,
     community: config.community
       ? { workspaceId: config.community.workspace, tourDocumentId: config.community.tour }
       : undefined,

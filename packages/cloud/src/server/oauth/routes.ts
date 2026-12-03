@@ -30,6 +30,8 @@ export type OAuthRouteDependencies = {
   serverMetadata(): Promise<unknown>
   requireActiveSession: MiddlewareHandler<CloudAPIEnvironment>
   authenticatedMutationLimiter: MiddlewareHandler<CloudAPIEnvironment>
+  /** The token OpenAI checks the server's domain with, answered as plain text when set. */
+  openAIAppsChallenge?: string
 }
 
 const requestQuerySchema = v.object({
@@ -89,6 +91,9 @@ function createPairingRoutes(
     })
 }
 
+/** Where OpenAI looks for the token proving the server's domain, for ChatGPT's app directory. */
+const OPENAI_APPS_CHALLENGE_PATH = '/.well-known/openai-apps-challenge'
+
 /** The issuer's path, where clients that follow RFC 8414 look for its metadata. */
 const ISSUER_PATH = '/api/auth'
 
@@ -127,6 +132,11 @@ export function createOAuthRoutes(dependencies: OAuthRouteDependencies) {
     )
     .get(CLOUD_AUTHORIZATION_SERVER_METADATA_PATH, async (context) =>
       context.json(await dependencies.serverMetadata())
+    )
+    .get(OPENAI_APPS_CHALLENGE_PATH, (context) =>
+      dependencies.openAIAppsChallenge
+        ? context.text(dependencies.openAIAppsChallenge)
+        : context.notFound()
     )
     .route('/', createPairingRoutes(dependencies.pairing, dependencies.publicRateLimiter, failure))
     .use('/api/oauth/*', dependencies.requireActiveSession)
