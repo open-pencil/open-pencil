@@ -80,6 +80,11 @@ let followedSelection: string | null = null
 /** Code typed since the last preview started, which the canvas does not show yet. */
 let previewDue = false
 /**
+ * Markdown typed for a spec that it refused, such as one past the spec's length limit: the panel
+ * keeps it and that spec, following nothing, until an edit of it applies.
+ */
+let heldMarkdown = false
+/**
  * Canvas edits made while code waits to render. Code replaced as a whole has no links to patch
  * them into until its preview links it again, so they are applied once more after that preview.
  */
@@ -232,15 +237,11 @@ async function runPreview(version: number): Promise<void> {
   previewing += 1
   let result: { ok: true } | { ok: false; error: string }
   let previewLayers: DesignJSXLayerLine[] | null = null
+  let released = false
   try {
     if (source.value === 'markdown') {
-      const markdown = draft.value
-      const applied = await specSource.apply(markdown)
-      // A change made elsewhere meanwhile was kept; it shows unless more was typed since.
-      if (applied.ok && applied.markdown !== markdown && draft.value === markdown)
-        draft.value = applied.markdown
-      if (applied.ok) await linkSpecBlocks(applied.markdown)
-      result = applied
+      result = await previewSpecMarkdown()
+      released = result.ok && heldMarkdown
     } else if (source.value === 'html-css') {
       result = await previewDOMCode(store, beginDOMSession(), draft.value, codeStyling.value)
     } else {
@@ -255,6 +256,13 @@ async function runPreview(version: number): Promise<void> {
     previewing -= 1
     previewedVersion = store.state.sceneVersion
     followedSelection = selectionKey.value
+  }
+  if (released) {
+    // The held Markdown applied, so the panel catches up with what was selected meanwhile.
+    heldMarkdown = false
+    followedSelection = null
+    followSpecSelectionChange()
+    followCanvas()
   }
   if (version !== updateVersion) {
     returnCanvasEdits(edits)
@@ -391,10 +399,11 @@ function showCanvas(next: CodeSource) {
 function followCanvas(live = false) {
   const current = source.value
   if (!editorActive.value || previewing > 0) return
+  if (current === 'markdown' && heldMarkdown) return
   if (selectionKey.value !== followedSelection) {
     // Markdown typed for the spec being left goes to that spec before another is shown.
     if (current === 'markdown' && previewDue) {
-      void flushSpecMarkdown().then(() => followCanvas())
+      void flushSpecMarkdown().then((ok) => (ok ? followCanvas() : undefined))
       return
     }
     // HTML/CSS written for the last selection is kept as it was previewed.
@@ -419,15 +428,31 @@ function followCanvas(live = false) {
   codeEditor.value?.patchFromLayers()
 }
 
+/** Applies the draft to the session's spec and links its blocks once drawn. */
+async function previewSpecMarkdown(): Promise<{ ok: true } | { ok: false; error: string }> {
+  const markdown = draft.value
+  const applied = await specSource.apply(markdown)
+  if (!applied.ok) return applied
+  // A change made elsewhere meanwhile was kept; it shows unless more was typed since.
+  if (applied.markdown !== markdown && draft.value === markdown) draft.value = applied.markdown
+  await linkSpecBlocks(applied.markdown)
+  return { ok: true }
+}
+
 /** Applies Markdown typed and not yet applied to the spec it was typed for, at once. */
-async function flushSpecMarkdown(): Promise<void> {
+async function flushSpecMarkdown(): Promise<boolean> {
   updateVersion += 1
   previewDue = false
   const markdown = draft.value
   previewing += 1
   try {
     const result = await specSource.apply(markdown)
-    if (!result.ok) error.value = result.error
+    if (result.ok) return true
+    // Kept with its spec rather than retried: the next edit of it is the retry.
+    heldMarkdown = true
+    status.value = 'error'
+    error.value = result.error
+    return false
   } finally {
     previewing -= 1
   }
@@ -463,13 +488,13 @@ function followSpecSelection(): Promise<void> {
   })
 }
 
-watch(
-  () => specSource.specId.value,
-  (specId) => {
-    if (Boolean(specId) !== (source.value === 'markdown')) void followSpecSelection()
-  },
-  { immediate: true }
-)
+/** Follows a spec selected or deselected, unless Markdown the spec refused is held. */
+function followSpecSelectionChange() {
+  if (heldMarkdown) return
+  if (Boolean(specSource.specId.value) !== (source.value === 'markdown')) void followSpecSelection()
+}
+
+watch(() => specSource.specId.value, followSpecSelectionChange, { immediate: true })
 
 watch([() => store.state.sceneVersion, selectionKey, source, editorActive], () => followCanvas(), {
   immediate: true

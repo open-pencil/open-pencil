@@ -22,6 +22,8 @@ async function openMarkdown(markdown: string): Promise<string> {
   const specId = await spec.place(markdown)
   await editor.page.getByTestId('spec-edit-markdown').click()
   await expect(editor.page.getByTestId('code-panel-source')).toHaveText('Markdown')
+  // The spec's own Markdown, not what the panel showed before it switched.
+  await expect(codeEditor()).toContainText(markdown.split('\n')[0])
   return specId
 }
 
@@ -119,4 +121,26 @@ test("typing still being applied keeps another block's change made elsewhere", a
   await expect.poll(() => texts(specId)).toEqual(['Title changed elsewhere', 'Words typed here'])
   await expect(codeEditor()).toContainText('# Title changed elsewhere')
   await expect(codeEditor()).toContainText('Words typed here')
+})
+
+test('Markdown its spec refuses stays with that spec, though another is selected, until edited', async () => {
+  const second = await spec.place('# Second\n', { x: 900, y: 0 }, false)
+  const first = await openMarkdown('# First\n')
+  await codeEditor().click()
+  await editor.page.keyboard.press('ControlOrMeta+End')
+  // Past the length a spec's Markdown may have.
+  await editor.page.keyboard.insertText('x'.repeat(1_000_001))
+  await spec.select(second)
+  await expect(editor.page.getByTestId('code-panel-error')).toContainText('at most', {
+    timeout: 15_000
+  })
+  await expect(codeEditor()).not.toContainText('# Second')
+  await expect.poll(() => texts(first)).toEqual(['First'])
+  await expect.poll(() => texts(second)).toEqual(['Second'])
+
+  // Taking the extra text out applies to the first spec, then the panel shows the second.
+  await editor.page.keyboard.press('ControlOrMeta+a')
+  await editor.page.keyboard.type('# First, edited\n')
+  await expect.poll(() => texts(first)).toEqual(['First, edited'])
+  await expect(codeEditor()).toContainText('# Second')
 })
