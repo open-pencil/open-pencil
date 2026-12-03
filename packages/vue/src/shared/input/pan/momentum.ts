@@ -11,7 +11,12 @@ const MIN_FLING_SPEED = 20
 /** How fast a fling slows: iOS scroll views keep 0.998 of their speed per millisecond. */
 const FLING_TIME_CONSTANT_MS = 500
 
-type PanSample = { x: number; y: number; time: number }
+/** After a pinch, the finger left down glides only once it has panned this long on its own… */
+const PAN_AFTER_PINCH_MS = 200
+/** …or this far, in CSS pixels: a finger still sliding as the pinch lifts is not a pan. */
+const PAN_AFTER_PINCH_DISTANCE = 30
+
+export type PanSample = { x: number; y: number; time: number }
 /** CSS pixels per second. */
 export type Velocity = { vx: number; vy: number }
 
@@ -34,6 +39,17 @@ export function releaseVelocity(samples: readonly PanSample[], now: number): Vel
   const elapsed = (last.time - first.time) / 1000
   if (elapsed <= 0) return null
   return { vx: (last.x - first.x) / elapsed, vy: (last.y - first.y) / elapsed }
+}
+
+/**
+ * Whether the finger left down after a pinch, lifting at `lift`, made a pan of its own since the
+ * other finger lifted at `pinchEnd`, and so may fling; the slide of a pinch's last finger does not.
+ */
+export function pannedAfterPinch(pinchEnd: PanSample, lift: PanSample): boolean {
+  return (
+    lift.time - pinchEnd.time >= PAN_AFTER_PINCH_MS ||
+    Math.hypot(lift.x - pinchEnd.x, lift.y - pinchEnd.y) >= PAN_AFTER_PINCH_DISTANCE
+  )
 }
 
 /**

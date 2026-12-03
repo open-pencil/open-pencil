@@ -5,7 +5,7 @@ import type { Editor } from '@open-pencil/core'
 
 import { setupGestureZoom } from '#vue/shared/input/gesture'
 import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
-import { createPanMomentum } from '#vue/shared/input/pan/momentum'
+import { createPanMomentum, pannedAfterPinch, type PanSample } from '#vue/shared/input/pan/momentum'
 import type { DragState } from '#vue/shared/input/types'
 import { setupWheelPanZoom } from '#vue/shared/input/wheel'
 
@@ -28,6 +28,8 @@ export function setupPanZoom(
   // stretched pre-pinch images, drawn misplaced and in pieces in real Safari.
   const { navigate, scheduleSettle } = useNavigationSettle(editor)
   let panNavigating = false
+  /** Where and when the other finger of a pinch lifted, leaving one down; none in a plain pan. */
+  let pinchEnd: PanSample | null = null
   function navigatePan() {
     panNavigating = true
     navigate('pan', performance.now())
@@ -157,11 +159,20 @@ export function setupPanZoom(
         onMouseUp()
         touchAsMouse = false
       } else {
+        const lifted = e.changedTouches[0]
+        const deliberate =
+          !pinchEnd ||
+          !lifted ||
+          pannedAfterPinch(pinchEnd, { x: lifted.clientX, y: lifted.clientY, time: e.timeStamp })
         const flinging =
-          e.type === 'touchend' && drag.value?.type === 'pan' && momentum.release(e.timeStamp)
+          deliberate &&
+          e.type === 'touchend' &&
+          drag.value?.type === 'pan' &&
+          momentum.release(e.timeStamp)
         if (!flinging) settlePan()
         drag.value = null
       }
+      pinchEnd = null
       pinchStartDist = 0
     } else if (activeTouches.length === 1) {
       const t = activeTouches[0]
@@ -175,6 +186,7 @@ export function setupPanZoom(
         }
         momentum.reset()
         momentum.track(t.clientX, t.clientY, e.timeStamp)
+        if (pinchStartDist > 0) pinchEnd = { x: t.clientX, y: t.clientY, time: e.timeStamp }
       }
       pinchStartDist = 0
     }

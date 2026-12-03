@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createPanMomentum, releaseVelocity } from '#vue/shared/input/pan/momentum'
+import {
+  createPanMomentum,
+  pannedAfterPinch,
+  releaseVelocity
+} from '#vue/shared/input/pan/momentum'
 
 /** Display frames, run by hand from `now`. */
 function manualFrames(start: number) {
@@ -120,5 +124,21 @@ describe('pan momentum', () => {
     expect(frames.running).toBeFalse()
     expect(ended.count).toBe(1)
     expect(moves.filter(([dx]) => dx !== 0)).toHaveLength(1)
+  })
+})
+
+describe('a pan after a pinch', () => {
+  const pinchEnd = { x: 100, y: 100, time: 1000 }
+
+  test('does not count the last finger sliding off as the pinch lifts', () => {
+    expect(pannedAfterPinch(pinchEnd, { x: 118, y: 110, time: 1080 })).toBeFalse()
+  })
+
+  test('counts a finger that kept panning on its own', () => {
+    expect(pannedAfterPinch(pinchEnd, { x: 104, y: 100, time: 1250 })).toBeTrue()
+  })
+
+  test('counts a finger that moved well away from where the pinch ended', () => {
+    expect(pannedAfterPinch(pinchEnd, { x: 140, y: 100, time: 1100 })).toBeTrue()
   })
 })
