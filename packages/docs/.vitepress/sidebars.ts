@@ -83,12 +83,10 @@ export const docsSidebar = (
       { text: labels.pen, link: `${prefix}/user-guide/pen-tool` },
       { text: labels.vectorEditing, link: `${prefix}/user-guide/vector-edit` },
       { text: labels.text, link: `${prefix}/user-guide/text-editing` },
-      // Not translated yet: every locale links the English page.
-      { text: labels.specs, link: '/user-guide/specs' },
+      { text: labels.specs, link: `${prefix}/user-guide/specs` },
       { text: labels.icons, link: `${prefix}/user-guide/icons` },
       { text: labels.photos, link: `${prefix}/user-guide/photos` },
-      // Not translated yet: every locale links the English page.
-      { text: labels.motion, link: '/user-guide/motion' }
+      { text: labels.motion, link: `${prefix}/user-guide/motion` }
     ]
   },
   {
@@ -113,7 +111,7 @@ export const docsSidebar = (
     items: [
       { text: labels.checkingDesigns, link: `${prefix}/user-guide/checking-designs` },
       { text: labels.exporting, link: `${prefix}/user-guide/exporting` },
-      { text: labels.slides, link: '/user-guide/slides' },
+      { text: labels.slides, link: `${prefix}/user-guide/slides` },
       { text: prog.collaboration, link: `${prefix}/user-guide/collaboration` },
       { text: labels.cloudStorage, link: `${prefix}/user-guide/cloud-storage` }
     ]
