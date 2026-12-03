@@ -1,3 +1,16 @@
+import type { EditorToolDef } from '@open-pencil/core'
+
+/**
+ * The phone toolbar's tools in page order: the Hand tool right after the first tool, so it is on
+ * the first page wherever the layout put it, since a finger navigates far more than a pointer.
+ */
+export function phoneToolOrder(tools: readonly EditorToolDef[]): EditorToolDef[] {
+  const hand = tools.find((tool) => tool.key === 'HAND')
+  if (!hand) return [...tools]
+  const rest = tools.filter((tool) => tool !== hand)
+  return [...rest.slice(0, 1), hand, ...rest.slice(1)]
+}
+
 /**
  * Splits the phone toolbar's tools into pages that each fit `available` pixels, in order: a page
  * takes tools until the next one would overflow it, so no page needs a sideways swipe. A tool too

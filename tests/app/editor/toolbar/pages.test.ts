@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
-import { toolbarPages } from '@/app/editor/toolbar/pages'
+import type { EditorToolDef } from '@open-pencil/core'
+
+import { phoneToolOrder, toolbarPages } from '@/app/editor/toolbar/pages'
+
+function tools(...keys: EditorToolDef['key'][]): EditorToolDef[] {
+  return keys.map((key) => ({ key }) as EditorToolDef)
+}
 
 describe('phone toolbar pages', () => {
   test('keeps every tool on one page when they fit', () => {
@@ -20,5 +26,24 @@ describe('phone toolbar pages', () => {
 
   test('has no pages without tools', () => {
     expect(toolbarPages([], 100, 2)).toEqual([])
+  })
+})
+
+describe('phone tool order', () => {
+  test('puts the Hand tool right after the first tool', () => {
+    const ordered = phoneToolOrder(tools('SELECT', 'FRAME', 'RECTANGLE', 'TEXT', 'HAND', 'COMMENT'))
+    expect(ordered.map((tool) => tool.key)).toEqual([
+      'SELECT',
+      'HAND',
+      'FRAME',
+      'RECTANGLE',
+      'TEXT',
+      'COMMENT'
+    ])
+  })
+
+  test('keeps a layout without the Hand tool as it is', () => {
+    const ordered = phoneToolOrder(tools('SELECT', 'TEXT'))
+    expect(ordered.map((tool) => tool.key)).toEqual(['SELECT', 'TEXT'])
   })
 })

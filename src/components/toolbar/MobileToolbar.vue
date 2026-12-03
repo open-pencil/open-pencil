@@ -15,7 +15,7 @@ import {
 } from '@open-pencil/vue/primitives/Toolbar'
 import { toolbarToolTestId } from '@open-pencil/vue/testing'
 
-import { toolbarPages } from '@/app/editor/toolbar/pages'
+import { phoneToolOrder, toolbarPages } from '@/app/editor/toolbar/pages'
 import { animationsEnabled } from '@/app/shell/motion'
 import { useMotionTransitions } from '@/app/shell/motion/transitions'
 import { useActionToast } from '@/app/shell/toast/action'
@@ -65,15 +65,17 @@ const toolWidths = shallowRef(new Map<string, number>())
 const endWidth = shallowRef(0)
 
 /** The tools on each page, so a page never scrolls sideways; all on one until they are measured. */
+const orderedTools = computed(() => phoneToolOrder(tools))
 const toolPageList = computed(() => {
-  const widths = tools.map((tool) => toolWidths.value.get(tool.key))
-  if (widths.some((width) => width === undefined)) return [tools]
+  const ordered = orderedTools.value
+  const widths = ordered.map((tool) => toolWidths.value.get(tool.key))
+  if (widths.some((width) => width === undefined)) return [ordered]
   const available = screenWidth.value - BAR_CHROME - endWidth.value
   return toolbarPages(
     widths.map((width) => width ?? 0),
     available,
     TOOL_GAP
-  ).map((page) => page.map((index) => tools[index]))
+  ).map((page) => page.map((index) => ordered[index]))
 })
 
 const { mobileCategory, slideDirection, hasPrev, hasNext, goPrev, goNext } = useToolbarState(
