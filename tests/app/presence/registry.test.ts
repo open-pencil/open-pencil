@@ -176,6 +176,64 @@ test('following an agent takes the view to its page and keeps its cursor centere
   expect(centered(store)).toEqual({ x: 500, y: 100 })
 })
 
+/** Where the world point (x, y) is on screen. */
+function screenOf(store: EditorStore, x: number, y: number) {
+  const { panX, panY, zoom } = store.state
+  return { x: x * zoom + panX, y: y * zoom + panY }
+}
+
+/** A page with a tall frame holding two layers and a small frame beside it, in an 800 × 600 view. */
+function withFrames() {
+  const { store, pageId } = setup()
+  store.setViewportSize(800, 600)
+  const tall = store.graph.createNode('FRAME', pageId, {
+    x: 100,
+    y: 100,
+    width: 1400,
+    height: 3000
+  })
+  const header = store.graph.createNode('RECTANGLE', tall.id, {
+    x: 0,
+    y: 0,
+    width: 1400,
+    height: 80
+  })
+  const footer = store.graph.createNode('TEXT', tall.id, { x: 20, y: 2900, width: 200, height: 40 })
+  const small = store.graph.createNode('FRAME', pageId, {
+    x: 2000,
+    y: 100,
+    width: 300,
+    height: 200
+  })
+  return { store, pageId, tall, header, footer, small }
+}
+
+test('following an agent frames the top-level frame it works on, read from its top', () => {
+  const { store, pageId, header } = withFrames()
+  store.zoomToLevel(0.1)
+  const agent = addAgent(store, 'chat')
+  agent.update({ status: 'editing', cursor: { x: 100, y: 100, pageId }, selection: [header.id] })
+  follow(store, { kind: 'agent', agentId: agent.id })
+  // Zoom to selection's insets with the toolbar's leave a 700 × 440 area at (60, 60).
+  expect(store.state.zoom).toBe(0.5)
+  expect(screenOf(store, 800, 100)).toEqual({ x: 60 + 700 / 2, y: 60 })
+})
+
+test('the view rests while the agent stays in a frame and moves when it goes to another', () => {
+  const { store, pageId, header, footer, small } = withFrames()
+  const agent = addAgent(store, 'chat')
+  agent.update({ status: 'editing', cursor: { x: 100, y: 100, pageId }, selection: [header.id] })
+  follow(store, { kind: 'agent', agentId: agent.id })
+  const framed = { panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }
+
+  agent.update({ cursor: { x: 120, y: 3000, pageId }, selection: [footer.id] })
+  expect({ panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }).toEqual(framed)
+
+  agent.update({ cursor: { x: 2000, y: 100, pageId }, selection: [small.id] })
+  expect(store.state.zoom).toBe(1)
+  expect(screenOf(store, 2150, 200)).toEqual({ x: 60 + 700 / 2, y: 60 + 440 / 2 })
+})
+
 test('an idle agent keeps its followers; a departed one releases them', () => {
   const { store, pageId } = setup()
   const agent = addAgent(store, 'chat')

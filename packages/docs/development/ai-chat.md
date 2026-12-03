@@ -36,7 +36,7 @@ The field stays open while a reply runs, as in pi and Claude Code (`chat/queue.t
 - every undo entry its calls pushed, with the tool and call that pushed it;
 - the calls that changed the document, and the undone calls it already told the model about.
 
-The chat's agent is one presence entry per document (`presence/registry.ts`). It shows as thinking when the run starts and points at the layers each call changed, on whichever page they are. With Follow agents on, following starts with the run and ends when the agent rests and none of your other agents is at work. An agent you chose to follow keeps you with it while it rests.
+The chat's agent is one presence entry per document (`presence/registry.ts`). It shows as thinking when the run starts and points at the layers each call changed, on whichever page they are. With Follow agents on, following starts with the run and ends when the agent rests and none of your other agents is at work. An agent you chose to follow keeps you with it while it rests. Following an agent frames the top-level frames holding the layers it touched, under the page, a section, or a slide row (`agentView`), through Core's `viewportFollowing`: 100% when they fit across, else fitted to their width, from their top when taller than the view. The view rests until the agent moves to other frames or a frame's width changes; work that is no layer yet, and people, are followed by their cursor.
 
 ## A tool call
 

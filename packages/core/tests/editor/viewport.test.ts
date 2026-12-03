@@ -191,3 +191,28 @@ describe('setViewportSize', () => {
     expect(center(editor)).toEqual({ x: 300, y: 200 })
   })
 })
+
+describe('viewportFollowing', () => {
+  // Zoom to selection's insets with the default toolbar chrome leave a 700 × 440 area at (60, 60).
+  function follow(bounds: Rect) {
+    const editor = createEditor({ getViewportSize: () => VIEWPORT })
+    Object.assign(editor.state, editor.viewportFollowing(bounds))
+    return editor
+  }
+
+  test('shows a frame that fits at 100%, centred', () => {
+    const editor = follow({ x: 1000, y: 2000, width: 400, height: 300 })
+    expect(editor.state.zoom).toBe(1)
+    expect(screenOf(editor, 1200, 2150)).toEqual({ x: 60 + 700 / 2, y: 60 + 440 / 2 })
+  })
+
+  test('never zooms past 100% for a small layer', () => {
+    expect(follow({ x: 0, y: 0, width: 10, height: 10 }).state.zoom).toBe(1)
+  })
+
+  test('fits a wide frame to its width and reads a tall one from its top', () => {
+    const editor = follow({ x: 0, y: 0, width: 1400, height: 3000 })
+    expect(editor.state.zoom).toBe(0.5)
+    expect(screenOf(editor, 700, 0)).toEqual({ x: 60 + 700 / 2, y: 60 })
+  })
+})
