@@ -34,11 +34,15 @@ const GEOMETRY_CACHE_KEYS = new Set<keyof SceneNode>([
   'derivedTextGlyphs'
 ])
 
+// Stacking and auto layout set the order a frame's children draw in (`paintOrder`), which a split
+// frame's child chunks keep until they are built again.
 const TILED_CHUNK_TOPOLOGY_KEYS = new Set<keyof SceneNode>([
   'type',
   'visible',
   'isMask',
-  'maskType'
+  'maskType',
+  'itemReverseZIndex',
+  'layoutMode'
 ])
 
 const NODE_PICTURE_STABLE_PREVIEW_KEYS = new Set<keyof SceneNode>([...TRANSFORM_FIELDS, 'parentId'])

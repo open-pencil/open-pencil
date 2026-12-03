@@ -55,6 +55,23 @@ describe('queryByXPath', () => {
     expect(results[0].name).toBe('Inside')
   })
 
+  test('follows sibling axes in layer order within a frame', async () => {
+    const { graph, figma } = setup()
+    const frame = figma.createFrame()
+    const first = figma.createRectangle()
+    const middle = figma.createText()
+    const last = figma.createRectangle()
+    frame.appendChild(first)
+    frame.appendChild(middle)
+    frame.appendChild(last)
+    figma.createRectangle()
+
+    const following = await queryByXPath(graph, '//FRAME/*[1]/following-sibling::*')
+    const preceding = await queryByXPath(graph, '//FRAME/*[last()]/preceding-sibling::*[1]')
+    expect(following.map((node) => node.id)).toEqual([middle.id, last.id])
+    expect(preceding.map((node) => node.id)).toEqual([middle.id])
+  })
+
   test('respects limit option', async () => {
     const { graph, figma } = setup()
     for (let i = 0; i < 10; i++) {
@@ -64,6 +81,32 @@ describe('queryByXPath', () => {
 
     const results = await queryByXPath(graph, '//RECTANGLE', { limit: 3 })
     expect(results.length).toBe(3)
+  })
+
+  test('limits results across pages in layer order', async () => {
+    const { graph, figma } = setup()
+    const firstPage = [figma.createRectangle(), figma.createRectangle()]
+    figma.currentPage = figma.createPage()
+    const secondPage = [figma.createRectangle(), figma.createRectangle()]
+
+    const results = await queryByXPath(graph, '//RECTANGLE', { limit: 3 })
+    expect(results.map((node) => node.id)).toEqual([
+      ...firstPage.map((node) => node.id),
+      secondPage[0].id
+    ])
+  })
+
+  test('tests one attribute and lists every attribute on the same layer', async () => {
+    const { graph, figma } = setup()
+    const rect = figma.createRectangle()
+    rect.name = 'Card'
+    rect.resize(120, 40)
+
+    const results = await queryByXPath(
+      graph,
+      "//RECTANGLE[@name='Card'][@width = 120][@*[name() = 'height'] = 40][count(@*) > 10]"
+    )
+    expect(results.map((node) => node.id)).toEqual([rect.id])
   })
 
   test('filters by page option', async () => {
@@ -98,6 +141,32 @@ describe('queryByXPath', () => {
   test('handles invalid selector gracefully (throws)', async () => {
     const { graph } = setup()
     expect(queryByXPath(graph, '///invalid[[[[')).rejects.toThrow()
+  })
+
+  test('rejects an invalid selector even with a zero limit', async () => {
+    const { graph } = setup()
+    await expect(queryByXPath(graph, '///invalid[[[[', { limit: 0 })).rejects.toThrow()
+  })
+
+  test('rejects a selector that does not return layers', async () => {
+    const { graph, figma } = setup()
+    figma.createRectangle()
+    for (const selector of [
+      'count(//RECTANGLE)',
+      "map { '_sceneNode': map { 'type': 'RECTANGLE', 'id': 'fake' } }"
+    ]) {
+      for (const limit of [0, 10]) {
+        await expect(queryByXPath(graph, selector, { limit })).rejects.toThrow(
+          'to resolve to a sequence of Nodes'
+        )
+      }
+    }
+  })
+
+  test('returns no layers for a zero limit', async () => {
+    const { graph, figma } = setup()
+    figma.createRectangle()
+    expect(await queryByXPath(graph, '//RECTANGLE', { limit: 0 })).toEqual([])
   })
 })
 

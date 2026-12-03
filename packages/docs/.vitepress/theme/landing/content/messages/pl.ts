@@ -133,7 +133,8 @@ export const pl: LandingMessages = {
         { title: 'Szybsze płótno' },
         { title: 'Komentarze i rozmowy głosowe we wspólnych pokojach' },
         { title: 'Interaktywne komponenty i podgląd' },
-        { title: 'Linting z poprawkami jednym kliknięciem' }
+        { title: 'Linting z poprawkami jednym kliknięciem' },
+        { title: 'Prezentacje z oknem prezentera' }
       ]
     },
     now: {
@@ -182,21 +183,19 @@ export const pl: LandingMessages = {
         },
         {
           title: 'Prezentacje',
-          detail: 'Prezentacje obok projektów i tablic, zbudowane z twojego systemu projektowego.',
+          detail: 'Szablony, prezentowanie na żywo w pokoju i prezentacje tworzone przez AI.',
           features: [
             {
-              title: 'Twoje komponenty',
-              detail:
-                'Prezentacje używają tych samych komponentów, zmiennych i bibliotek co projekty.'
+              title: 'Szablony i motywy',
+              detail: 'Zacznij prezentację od szablonu i trzymaj ją w motywie.'
             },
             {
-              title: 'Widok prezentera',
-              detail:
-                'Notatki prelegenta, prezentowanie na pełnym ekranie i publiczność śledząca na żywo.'
+              title: 'Prezentowanie w pokoju',
+              detail: 'Prezentuj na żywo w pokoju Cloud, z widownią, która śledzi pokaz.'
             },
             {
-              title: 'Pliki Figma Slides',
-              detail: 'Otwieraj i zapisuj pliki .deck, eksportuj do PDF i PowerPointa.'
+              title: 'Prezentowanie z linku',
+              detail: 'Otwórz prezentację z linku i pokaż ją w przeglądarce.'
             },
             {
               title: 'Prezentacje z AI',

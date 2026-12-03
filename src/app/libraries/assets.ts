@@ -56,6 +56,31 @@ function optionSource(
   return match ? { revision: match.revision, sourceId } : null
 }
 
+/**
+ * The heading each library's options are grouped under: its name, or its name and ID while that
+ * heading is another library's too. The pickers group by heading, so each library gets its own,
+ * and the Assets panel titles its libraries the same way.
+ */
+export function libraryHeadings(enabled: readonly EnabledLibraryRevision[]): Map<string, string> {
+  const headings = new Map(
+    enabled.map(({ libraryId, revision }) => [libraryId, revision.manifest.name])
+  )
+  const named = new Map(
+    enabled.map(({ libraryId, revision }) => [libraryId, revision.manifest.name])
+  )
+  // Each library takes its ID at most once, so this ends.
+  for (;;) {
+    const counts = new Map<string, number>()
+    for (const heading of headings.values()) counts.set(heading, (counts.get(heading) ?? 0) + 1)
+    const clashing = [...headings].filter(
+      ([libraryId, heading]) => (counts.get(heading) ?? 0) > 1 && heading === named.get(libraryId)
+    )
+    if (clashing.length === 0) return headings
+    for (const [libraryId, heading] of clashing)
+      headings.set(libraryId, `${heading} (${libraryId})`)
+  }
+}
+
 /** Styles of `kind` the document's libraries publish that it does not hold yet. */
 export function libraryStyleOptions(
   graph: SceneGraph,
@@ -72,6 +97,7 @@ export function libraryStyleOptions(
         : []
     )
   )
+  const headings = libraryHeadings(enabled)
   return enabled.flatMap(({ libraryId, revision }) =>
     revision.manifest.assets.flatMap((asset) => {
       if (asset.type !== 'STYLE' || held.has(`${libraryId}${SEPARATOR}${asset.key}`)) return []
@@ -80,7 +106,7 @@ export function libraryStyleOptions(
       return [
         {
           id: optionId(libraryId, revision.manifest.revisionId, layer.source.id),
-          libraryName: revision.manifest.name,
+          libraryName: headings.get(libraryId) ?? revision.manifest.name,
           name: asset.name
         }
       ]
@@ -96,6 +122,7 @@ export function libraryVariableOptions(
 ): LibraryVariableOption[] {
   // A copy the file deleted holds nothing any more, so the library offers the variable again.
   const held = new Set(graph.getLiveVariables().flatMap((item) => item.key ?? []))
+  const headings = libraryHeadings(enabled)
   return enabled.flatMap(({ libraryId, revision }) => {
     const published = new Set(
       revision.manifest.assets
@@ -110,7 +137,7 @@ export function libraryVariableOptions(
       return [
         {
           id: optionId(libraryId, revision.manifest.revisionId, variable.id),
-          libraryName: revision.manifest.name,
+          libraryName: headings.get(libraryId) ?? revision.manifest.name,
           collection: revision.graph.variableCollections.get(variable.collectionId)?.name ?? '',
           name: variable.name,
           type: variable.type,
@@ -152,28 +179,35 @@ export function createLibraryAssetSource(
   }
 }
 
+/** What `DocumentLibraryAssets` needs of a document's editor. */
+export type LibraryAssetEditor = Pick<EditorStore, 'graph' | 'requestRender'>
+
 /**
  * The revisions each document uses, as the last read of it found them, and what its pickers
  * offer of them while it is the active document.
  */
 export class DocumentLibraryAssets {
-  readonly #read = new WeakMap<EditorStore, EnabledLibraryRevision[]>()
+  /**
+   * By the document's graph, not its editor: app-level UI such as Manage libraries reads through
+   * a stand-in that follows the active tab, which is never the tab's own editor.
+   */
+  readonly #read = new WeakMap<SceneGraph, EnabledLibraryRevision[]>()
   /** Changes with `#read`, which pickers follow. */
   readonly #version = shallowRef(0)
 
-  constructor(private readonly activeEditor: () => EditorStore | null) {}
+  constructor(private readonly activeEditor: () => LibraryAssetEditor | null) {}
 
   readonly source: LibraryAssetSource = createLibraryAssetSource(() => {
     void this.#version.value
     const editor = this.activeEditor()
-    const read = editor && this.#read.get(editor)
+    const read = editor && this.#read.get(editor.graph)
     if (!editor || !read) return null
     const enabled = stillEnabledRevisions(editor.graph, read)
     return { graph: editor.graph, enabled, changed: () => editor.requestRender() }
   })
 
-  remember(editor: EditorStore, revisions: EnabledLibraryRevision[]): void {
-    this.#read.set(editor, revisions)
+  remember(editor: LibraryAssetEditor, revisions: EnabledLibraryRevision[]): void {
+    this.#read.set(editor.graph, revisions)
     this.#version.value++
   }
 }

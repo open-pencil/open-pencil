@@ -69,7 +69,7 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
   }
 
   async #listChosen(): Promise<LibrarySummary[]> {
-    if (this.#source === 'local' || !this.#remote) return this.#local.listLibraries()
+    if (this.#source === 'local' || !this.#remote) return this.#local.listOwnLibraries()
     try {
       return await this.#remote.listLibraries()
     } catch (error) {
@@ -100,7 +100,11 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
     try {
       const revision = await remote.getRevision(libraryId, revisionId)
       // A gallery revision is cached for reading again, never listed as one of this browser's.
-      await this.#local.cacheRevision(revision, !fromCommunity && revisionId === undefined)
+      await this.#local.cacheRevision(
+        revision,
+        fromCommunity ? 'community' : this.#source,
+        !fromCommunity && revisionId === undefined
+      )
       return revision
     } catch (error) {
       if (isLibraryRevisionIntegrityError(error)) throw error
@@ -124,7 +128,7 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
   async publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision> {
     if (this.#source === 'local' || !this.#remote) return this.#local.publishRevision(input)
     const revision = await this.#remote.publishRevision(input)
-    await this.#local.cacheRevision(revision)
+    await this.#local.cacheRevision(revision, this.#source)
     return revision
   }
 }

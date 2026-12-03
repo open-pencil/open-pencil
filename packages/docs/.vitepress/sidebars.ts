@@ -111,6 +111,7 @@ export const docsSidebar = (
     items: [
       { text: labels.checkingDesigns, link: `${prefix}/user-guide/checking-designs` },
       { text: labels.exporting, link: `${prefix}/user-guide/exporting` },
+      { text: labels.slides, link: '/user-guide/slides' },
       { text: prog.collaboration, link: `${prefix}/user-guide/collaboration` },
       { text: labels.cloudStorage, link: `${prefix}/user-guide/cloud-storage` }
     ]

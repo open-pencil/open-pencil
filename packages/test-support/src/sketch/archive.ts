@@ -8,6 +8,7 @@ import type {
   SketchOverrideValue,
   SketchShadow,
   SketchSharedStyle,
+  SketchStackLayout,
   SketchStyle,
   SketchSwatch,
   SketchTextAttributes
@@ -122,6 +123,32 @@ export const textStyle = (
   encodedAttributes: SketchTextAttributes,
   verticalAlignment: FileFormat.TextVerticalAlignment = 0
 ): FileFormat.TextStyle => ({ _class: 'textStyle', verticalAlignment, encodedAttributes })
+
+/** Smart Layout along `axis` (0 horizontal, 1 vertical), growing from `layoutAnchor`. */
+export const smartLayout = (
+  axis: FileFormat.InferredLayoutAxis,
+  layoutAnchor: FileFormat.InferredLayoutAnchor = 0,
+  minSize = 0
+): FileFormat.InferredGroupLayout => ({
+  _class: 'MSImmutableInferredGroupLayout',
+  axis,
+  layoutAnchor,
+  minSize,
+  maxSize: 0
+})
+
+/** A 2025 stack laying its layers out in a row from the start, as Sketch saves a new one. */
+export const stackLayout = (fields: Partial<SketchStackLayout> = {}): SketchStackLayout => ({
+  _class: 'MSImmutableFlexGroupLayout',
+  flexDirection: 0,
+  justifyContent: 0,
+  alignItems: 0,
+  allGuttersGap: 0,
+  crossAxisGutterGap: 0,
+  wrappingEnabled: false,
+  alignContent: 0,
+  ...fields
+})
 
 /** The fields every layer has. */
 function common(name: string) {

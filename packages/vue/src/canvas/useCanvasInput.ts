@@ -160,7 +160,7 @@ export function useCanvasInput(
     }
   })
 
-  const { handleTextEditClick, pressDeeper } = createTextEditInput({
+  const { handleTextEditClick, pressDeeper, tickChecklistBoxAt } = createTextEditInput({
     editor,
     getCoords,
     hitTestLayer,
@@ -275,11 +275,24 @@ export function useCanvasInput(
     if (!commenting) editor.setSelectedGuide(null)
 
     const clickCount = recordClick(sx, sy, e.detail)
+    // Each press on a checklist box ticks it, however quickly they follow, as a checkbox does.
+    if (pressesChecklistBox(e, cx, cy)) return
     if (clickCount >= 2 && takesMultiClick(e)) {
       onMultiClickDown(e, clickCount)
       return
     }
     pressCanvasTool({ event: e, cx, cy, sx, sy }, toolContext)
+  }
+
+  /**
+   * Whether a plain press with the Select tool lands on a checklist box, which ticks it. Typing
+   * reads its own presses, and vector editing keeps its presses for its points.
+   */
+  function pressesChecklistBox(e: MouseEvent, cx: number, cy: number): boolean {
+    if (e.button !== 0 || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return false
+    const { activeTool, editingTextId, nodeEditState } = editor.state
+    if (activeTool !== 'SELECT' || !editsLayers() || editingTextId || nodeEditState) return false
+    return tickChecklistBoxAt(cx, cy)
   }
 
   function onMouseMove(e: MouseEvent) {

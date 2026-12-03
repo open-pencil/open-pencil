@@ -29,6 +29,7 @@
   },
   "libraryLicense": "ترخيص {license}",
   "libraryInstanceCount": "النسخ: {count}",
+  "libraryChangeCount": "التغييرات: {count}",
   "libraryUpdateAvailable": "يتوفر تحديث",
   "applyLibraryUpdate": "تطبيق التحديث",
   "browseLibraries": "تصفّح المكتبات",

@@ -69,7 +69,8 @@ const lengthSchema = v.pipe(v.number(), v.finite())
 
 const paragraphPropsSchema = v.pipe(
   v.object({
-    list: v.optional(v.picklist(['ordered', 'unordered'])),
+    list: v.optional(v.picklist(['ordered', 'unordered', 'checklist'])),
+    checked: v.optional(v.boolean()),
     level: v.optional(
       v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_LIST_INDENTATION))
     ),
@@ -80,8 +81,14 @@ const paragraphPropsSchema = v.pipe(
   v.check(
     (props) => props.level === undefined || props.list !== undefined,
     '`level` nests list items; set `list` too'
+  ),
+  v.check(
+    (props) => props.checked === undefined || props.list === 'checklist',
+    '`checked` ticks a checklist item; set `list="checklist"` too'
   )
 )
+
+const LIST_TYPES = { ordered: 'ORDERED', unordered: 'UNORDERED', checklist: 'CHECKLIST' } as const
 
 /** Characters appended so far, each stretch with the style its spans give it. */
 interface Segment {
@@ -135,13 +142,13 @@ function textOf(children: TreeNode['children']): string {
 }
 
 function paragraphStyle(props: Record<string, unknown>): TextParagraphStyle {
-  const { list, level, spacing, listSpacing, indent } = parseScriptInput(
+  const { list, checked, level, spacing, listSpacing, indent } = parseScriptInput(
     'Invalid <Paragraph> props',
     paragraphPropsSchema,
     props
   )
   const style: TextParagraphStyle = list
-    ? { listType: list === 'ordered' ? 'ORDERED' : 'UNORDERED', indentation: level ?? 1 }
+    ? { listType: LIST_TYPES[list], indentation: level ?? 1, ...(checked ? { checked } : {}) }
     : { ...PLAIN_PARAGRAPH }
   if (spacing !== undefined) style.paragraphSpacing = spacing
   if (listSpacing !== undefined) style.listSpacing = listSpacing

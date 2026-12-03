@@ -446,8 +446,11 @@ export type TextDecorationStyle = 'SOLID' | 'DOTTED' | 'WAVY'
 export type LeadingTrim = 'NONE' | 'CAP_HEIGHT'
 export type TextDirection = 'AUTO' | 'LTR' | 'RTL'
 export type LayoutDirection = 'AUTO' | 'LTR' | 'RTL'
-/** Whether a paragraph is an item of a numbered list, a bulleted list, or no list. */
-export type TextListType = 'NONE' | 'ORDERED' | 'UNORDERED'
+/**
+ * Whether a paragraph is an item of a numbered list, a bulleted list, a checklist, or no list.
+ * A checklist item is drawn after a box that `checked` ticks, as Figma stores `CHECKLIST` lines.
+ */
+export type TextListType = 'NONE' | 'ORDERED' | 'UNORDERED' | 'CHECKLIST'
 
 /** How one paragraph of a text node (a line ending at a newline) sits in a list. */
 /** Spacing a text sets for all its paragraphs and a paragraph can set for itself. */
@@ -457,6 +460,8 @@ export interface TextParagraphStyle {
   listType: TextListType
   /** Nesting level: 1–5 for list items; kept but not drawn for plain paragraphs. */
   indentation: number
+  /** Whether a checklist item's box is ticked; other paragraphs leave it out. */
+  checked?: boolean
   /** This paragraph's own spacing, in place of the text's; absent ones follow the text. */
   listSpacing?: number
   paragraphSpacing?: number

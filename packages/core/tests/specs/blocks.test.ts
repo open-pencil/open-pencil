@@ -23,8 +23,6 @@ import {
   typedMark,
   type SpecBlockEdit
 } from '#core/specs/edit'
-import { taskBoxAfterBreak } from '#core/specs/text'
-import { TASK_OPEN } from '#core/text/markdown/read'
 
 async function spec(markdown: string) {
   const graph = makeSceneGraph()
@@ -98,11 +96,11 @@ describe('Enter in a spec block', () => {
     expect(result.markdown).toBe('- one\n- two\n')
   })
 
-  test('on an empty to-do leaves the list, its box with it', async () => {
+  test('on an empty to-do leaves the list for a paragraph', async () => {
     const { graph, node } = await spec('- [ ] one\n')
     const list = graph.getChildren(node.id)[0]
     graph.updateNode(list.id, {
-      text: `${list.text}\n⬜ `,
+      text: `${list.text}\n`,
       textParagraphs: [...list.textParagraphs, list.textParagraphs[0]]
     })
     const caret = graph.getChildren(node.id)[0].text.length
@@ -158,6 +156,8 @@ describe('typed shorthand', () => {
     ['* item', 2, '- item\n', 'list'],
     ['1. first', 3, '1. first\n', 'list'],
     ['[] task', 3, '- [ ] task\n', 'list'],
+    ['[ ] task', 4, '- [ ] task\n', 'list'],
+    ['[x] done', 4, '- [x] done\n', 'list'],
     ['> said', 2, '> said\n', 'quote']
   ] as const) {
     test(`\`${typed.slice(0, caret)}\` turns a paragraph into a ${kind}`, async () => {
@@ -341,8 +341,8 @@ describe('a pick from the / menu', () => {
     expect(result.focus).toEqual({ block: 0, tail: 0 })
   })
 
-  test('turns an empty to-do item into the pick, its box going with the words', async () => {
-    const result = await picked('- [ ] x\n', `${TASK_OPEN} /hea`, {
+  test('turns an empty to-do item into the pick', async () => {
+    const result = await picked('- [ ] x\n', '/hea', {
       kind: 'block',
       type: 'heading2'
     })
@@ -369,9 +369,26 @@ describe('a pick from the / menu', () => {
   })
 })
 
-test('a line broken in a to-do item starts with an open box, unless it is broken before the box', () => {
-  expect(taskBoxAfterBreak(`${TASK_OPEN} Pay`, `${TASK_OPEN} Pay`.length)).toBe(`${TASK_OPEN} `)
-  expect(taskBoxAfterBreak(`a\n✅ done`, 'a\n✅ do'.length)).toBe(`${TASK_OPEN} `)
-  expect(taskBoxAfterBreak(`${TASK_OPEN} Pay`, 0)).toBe('')
-  expect(taskBoxAfterBreak('- plain', 7)).toBe('')
+test('a to-do list draws its boxes, its words alone in the text, and writes their ticks back', async () => {
+  const { graph, node } = await spec('- [ ] Pay\n- [x] Ship\n  - [ ] Wrap\n')
+  const [list] = graph.getChildren(node.id)
+  expect(list.text).toBe('Pay\nShip\nWrap')
+  expect(list.textParagraphs).toEqual([
+    { listType: 'CHECKLIST', indentation: 1 },
+    { listType: 'CHECKLIST', indentation: 1, checked: true },
+    { listType: 'CHECKLIST', indentation: 2 }
+  ])
+  graph.updateNode(list.id, {
+    textParagraphs: list.textParagraphs.map((paragraph, index) =>
+      index === 0 ? { ...paragraph, checked: true } : paragraph
+    )
+  })
+  expect(await readSpecMarkdown(graph, node)).toBe('- [x] Pay\n- [x] Ship\n  - [ ] Wrap\n')
+})
+
+test('`[x] ` over several lines ticks only the item it starts', async () => {
+  const { graph, node } = await spec('Placeholder\n')
+  type(graph, node, 0, '[x] done\nnext')
+  const result = await applied(graph, node, await shorthandSpecBlock(prose(graph, node, 0), 4))
+  expect(result.markdown).toBe('- [x] done\n- [ ] next\n')
 })

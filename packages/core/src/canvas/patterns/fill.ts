@@ -4,7 +4,7 @@ import { patternTileLayout, type PatternTileLayout } from '@open-pencil/scene-gr
 
 import { markShaded } from '#core/canvas/fills/shaded'
 import { drawingPictureRasterizedByExport } from '#core/canvas/images/exporting'
-import { drawOffOutputGrid } from '#core/canvas/images/sampling'
+import { drawLaidOutByShader } from '#core/canvas/images/sampling'
 import { withWorldViewport } from '#core/canvas/renderer/picture'
 import type { SkiaRenderer } from '#core/canvas/renderer/skia'
 
@@ -93,7 +93,9 @@ function recordWithoutReentry(
   tiles.sourcesInProgress.add(source.id)
   try {
     const layout = patternTileLayout(source, fill)
-    return drawOffOutputGrid(r, () => recordPatternTile(r, source, graph, layout, drawSourceFills))
+    return drawLaidOutByShader(r, () =>
+      recordPatternTile(r, source, graph, layout, drawSourceFills)
+    )
   } finally {
     tiles.sourcesInProgress.delete(source.id)
   }

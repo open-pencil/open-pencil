@@ -49,6 +49,7 @@ Algunas páginas muestran los atajos de tu teclado, que puedes cambiar al final 
 
 - [Revisar diseños](./checking-designs) — encuentra texto difícil de leer, controles demasiado pequeños para tocarlos y colores que deberían usar una variable
 - [Exportar](./exporting) — imágenes, PDF, diapositivas y copiar en otras apps
+- [Diapositivas](/user-guide/slides) — crea una presentación, anímala y preséntala con notas del orador
 - [Colaboración](./collaboration) — edita un archivo junto con otras personas
 - [OpenPencil Cloud](/cloud/) — archivos en OpenPencil Cloud o en el servidor de tu equipo
 - [Almacenamiento en la nube](./cloud-storage) — archivos y bibliotecas en tu propio bucket compatible con S3

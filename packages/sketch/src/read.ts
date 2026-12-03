@@ -1,5 +1,6 @@
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
+import { copySources } from '@open-pencil/scene-graph/instances'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
 import { readSketchArchive, type SketchArchive } from './archive'
@@ -25,6 +26,11 @@ export interface SketchReadResult {
    * property, such as `override isVisible`.
    */
   skipped: ReadonlyMap<string, number>
+  /**
+   * Texts an override gave other content or another style. Sketch measures them again and lets
+   * Smart Layout move what holds them, which a host that measures text does by laying them out.
+   */
+  overriddenTexts: readonly string[]
 }
 
 /**
@@ -52,7 +58,8 @@ export function buildSketchGraph(
     sources: new Map(),
     pending: new Map(),
     fitted: [],
-    skipped: new Map()
+    skipped: new Map(),
+    overriddenTexts: new Set()
   }
   for (const page of archive.pages) {
     const canvas = graph.addPage(page.name)
@@ -65,7 +72,25 @@ export function buildSketchGraph(
   populateInstances(build)
   fitAddedContainers(build)
   if (graph.getPages().length === 0) graph.addPage('Page 1')
-  return { graph, skipped: build.skipped }
+  return {
+    graph,
+    skipped: build.skipped,
+    overriddenTexts: overriddenCopies(graph, build.overriddenTexts)
+  }
+}
+
+/**
+ * The texts an override changed and every copy of them, as an instance of a symbol holding an
+ * overridden text copies it before it is measured.
+ */
+function overriddenCopies(graph: SceneGraph, overridden: ReadonlySet<string>): string[] {
+  const texts: string[] = []
+  for (const node of graph.getAllNodes()) {
+    if (node.type !== 'TEXT') continue
+    if (overridden.has(node.id) || [...copySources(graph, node)].some((id) => overridden.has(id)))
+      texts.push(node.id)
+  }
+  return texts
 }
 
 /** Reads a `.sketch` file; throws `SketchFileError` for one it cannot read. */

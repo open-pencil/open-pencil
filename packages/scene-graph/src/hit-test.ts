@@ -1,6 +1,7 @@
 import { hitsConnectorLine } from './connectors/hit'
 import { getWorldMatrix } from './coordinate'
 import type { SceneGraph } from './graph'
+import { paintOrder } from './layout/stacking'
 import { asMaskShape, isVisibleMask, maskRuns, type MaskRun } from './masks'
 import Matrix from './matrix'
 import { clipsChildren } from './node-defaults'
@@ -216,21 +217,22 @@ function hitTestChildren(
     if (!containsPoint(px, py, parent, graph, transformCache)) return null
   }
 
-  const runAt = maskRunCursor(graph, parent.childIds)
+  const order = paintOrder(parent)
+  const runAt = maskRunCursor(graph, order)
   // Each run's masks are tested once per query, however many siblings they mask.
   const covered = new Map<MaskRun, boolean>()
   const inside = (run: MaskRun | undefined) => {
     if (!run) return true
     let hit = covered.get(run)
     if (hit === undefined) {
-      hit = insideMasks(graph, px, py, parent.childIds, run, walk)
+      hit = insideMasks(graph, px, py, order, run, walk)
       covered.set(run, hit)
     }
     return hit
   }
-  for (let i = parent.childIds.length - 1; i >= 0; i--) {
+  for (let i = order.length - 1; i >= 0; i--) {
     const run = runAt(i)
-    const child = graph.nodes.get(parent.childIds[i])
+    const child = graph.nodes.get(order[i])
     // A locked layer and everything in it are invisible to a press and to hover, as in Figma: a
     // click falls through to what lies under it, and a drag from it draws a marquee.
     if (!child || child.internalOnly || !child.visible || (child.locked && !walk.locked)) continue
@@ -502,8 +504,9 @@ function dropTargetIn(
   // A clipped-away part of a child is not under the cursor.
   if (clipsChildren(parent) && !containsPoint(px, py, parent, graph, transformCache)) return null
 
-  for (let i = parent.childIds.length - 1; i >= 0; i--) {
-    const childId = parent.childIds[i]
+  const order = paintOrder(parent)
+  for (let i = order.length - 1; i >= 0; i--) {
+    const childId = order[i]
     if (excludeIds.has(childId)) continue
     const child = graph.nodes.get(childId)
     if (!child || child.internalOnly || !child.visible || child.locked) continue

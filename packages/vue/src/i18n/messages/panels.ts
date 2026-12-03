@@ -167,6 +167,7 @@ export const panelMessageDefaults = {
   listNone: 'No list',
   listBulleted: 'Bulleted list',
   listNumbered: 'Numbered list',
+  listChecklist: 'Checklist',
   listSpacing: 'List spacing',
   paragraphSpacing: 'Paragraph spacing',
   paragraphIndent: 'Paragraph indent',
