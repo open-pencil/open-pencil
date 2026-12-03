@@ -29,7 +29,13 @@ export function setupGestureZoom(
   function flushGesture() {
     const pending = pendingGesture
     pendingGesture = null
-    if (!pending || touchPinching()) return
+    if (!pending) return
+    // The touch pinch took over after this step began navigating; it settles here, as the touch
+    // pinch may end without a move of its own.
+    if (touchPinching()) {
+      scheduleSettle()
+      return
+    }
     editor.setHoveredNode(null)
     const { scale, sx, sy } = pending
     editor.setZoomAroundPoint(

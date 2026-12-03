@@ -49,6 +49,8 @@ interface Player {
   copied: ImageBitmap | null
   /** When it last drew, so its clock advances by the time since then however often it draws. */
   drawnAt: number
+  /** Whether it went out of view since it last drew; its clock resumes from there, not jumps. */
+  held: boolean
   /** How far its animation has run, in seconds, so a player that replaces it goes on from there. */
   elapsed: number
 }
@@ -202,6 +204,7 @@ export function useShaderPlayback(options: {
       disposed: false,
       copied: null,
       drawnAt: 0,
+      held: false,
       elapsed: 0
     }
     if (replaces) replacing.set(hash, player)
@@ -255,6 +258,12 @@ export function useShaderPlayback(options: {
     if (!stepping) release()
   }
 
+  /** Marks whether `player` is in view; one that leaves it holds its clock until it is back. */
+  function show(player: Player, visible: boolean) {
+    if (!visible) player.held = true
+    player.visible = visible
+  }
+
   /** Whether a player drawing at `canvas`'s size should be redrawn at `size` instead. */
   /** Whether `size` is far enough from `from`, in pixels, to draw at again. */
   function differs(from: number, size: { width: number; height: number }) {
@@ -303,7 +312,7 @@ export function useShaderPlayback(options: {
       const player = players.get(hash)
       if (!player) continue
       player.nodeIds = shader.nodeIds
-      player.visible = visible
+      show(player, visible)
     }
     // A frame with no shader on screen draws nothing, so the loop waits for one to come back.
     if ([...players.values()].some((player) => player.visible)) resume()
@@ -341,6 +350,11 @@ export function useShaderPlayback(options: {
     const started = performance.now()
     for (let index = 0; index < drawing.length; index++) {
       const [hash, player] = drawing[(turn + index) % drawing.length]
+      // A player back in view goes on from where it stopped rather than skip the hidden time.
+      if (player.held) {
+        player.held = false
+        if (player.drawnAt !== 0) player.drawnAt = now
+      }
       // A player's first frame jumps to where the one it replaced had got to.
       const delta = player.drawnAt === 0 ? player.elapsed : (now - player.drawnAt) / 1000
       if (player.drawnAt !== 0) player.elapsed += delta

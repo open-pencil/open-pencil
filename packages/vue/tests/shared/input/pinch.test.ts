@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 
 import { effectScope, ref, shallowReactive } from 'vue'
 
-import { createDefaultEditorState, createEditor } from '@open-pencil/core'
+import { createDefaultEditorState, createEditor, type Editor } from '@open-pencil/core'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { asDouble } from '@open-pencil/test-support/doubles'
 
@@ -49,6 +49,22 @@ function gesture(target: EventTarget, type: string, scale: number) {
   target.dispatchEvent(
     Object.assign(new Event(type, { cancelable: true }), { scale, clientX: 400, clientY: 300 })
   )
+}
+
+function setupTouch(editor: Editor) {
+  const { canvas } = makeCanvas()
+  const drag = ref<DragState | null>(null)
+  inScope(() =>
+    setupPanZoom(
+      canvas,
+      editor,
+      drag,
+      () => undefined,
+      () => undefined,
+      () => undefined
+    )
+  )
+  return canvas.value as EventTarget
 }
 
 function touches(target: EventTarget, type: string, points: Array<[number, number]>) {
@@ -100,19 +116,7 @@ describe('pinch navigation', () => {
 
   test('zooms a two-finger touch pinch in the navigation phase and settles', () => {
     const editor = makeEditor()
-    const { canvas } = makeCanvas()
-    const drag = ref<DragState | null>(null)
-    inScope(() =>
-      setupPanZoom(
-        canvas,
-        editor,
-        drag,
-        () => undefined,
-        () => undefined,
-        () => undefined
-      )
-    )
-    const target = canvas.value as EventTarget
+    const target = setupTouch(editor)
 
     touches(target, 'touchstart', [
       [300, 300],
@@ -125,6 +129,45 @@ describe('pinch navigation', () => {
     expect(editor.state.zoom).toBeCloseTo(2)
     expect(editor.state.navigation.phase).toBe('settling')
 
+    touches(target, 'touchend', [])
+    jest.advanceTimersByTime(PAST_SETTLE_MS)
+    expect(editor.state.navigation.phase).toBe('idle')
+  })
+
+  test('settles a WebKit pinch step the touch pinch took over before it drew', () => {
+    const editor = makeEditor()
+    const { surface, canvas } = makeCanvas()
+    let touchPinching = false
+    inScope(() =>
+      setupGestureZoom(
+        canvas,
+        editor,
+        () => 1,
+        () => touchPinching
+      )
+    )
+
+    gesture(surface, 'gesturestart', 1)
+    gesture(surface, 'gesturechange', 1.5)
+    touchPinching = true
+    flushFrames()
+    jest.advanceTimersByTime(PAST_SETTLE_MS)
+    expect(editor.state.zoom).toBe(1)
+    expect(editor.state.navigation.phase).toBe('idle')
+  })
+
+  test('settles a Hand pan that a second finger turns into a pinch that never moves', () => {
+    const editor = makeEditor()
+    editor.setTool('HAND')
+    const target = setupTouch(editor)
+
+    touches(target, 'touchstart', [[300, 300]])
+    touches(target, 'touchmove', [[320, 300]])
+    expect(editor.state.navigation.phase).toBe('pan')
+    touches(target, 'touchstart', [
+      [320, 300],
+      [500, 300]
+    ])
     touches(target, 'touchend', [])
     jest.advanceTimersByTime(PAST_SETTLE_MS)
     expect(editor.state.navigation.phase).toBe('idle')

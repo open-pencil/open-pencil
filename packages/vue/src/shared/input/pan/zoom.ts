@@ -75,7 +75,8 @@ export function setupPanZoom(
     if (!canvas) return
 
     if (activeTouches.length === 2) {
-      panNavigating = false
+      // A pan the second finger interrupts settles, in case the pinch never moves.
+      settlePan()
       if (touchAsMouse) {
         onMouseUp()
         touchAsMouse = false
