@@ -1,4 +1,5 @@
 import { escapeAttribute, escapeText } from 'entities'
+import { htmlVoidElements } from 'html-void-elements'
 import { twirl } from 'twirlwind'
 
 import type { DesignDocument, DesignElement, DesignNode, DesignText } from '../types'
@@ -15,22 +16,8 @@ export interface SerializeHTMLOptions {
   indent?: boolean
 }
 
-const VOID_ELEMENTS = new Set([
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'param',
-  'source',
-  'track',
-  'wbr'
-])
+/** The elements HTML writes without a closing tag, as the HTML standard lists them. */
+const VOID_ELEMENTS = new Set<string>(htmlVoidElements)
 
 export function splitWhitespace(value: string): string[] {
   const parts: string[] = []
