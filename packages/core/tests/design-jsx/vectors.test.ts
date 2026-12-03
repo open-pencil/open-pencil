@@ -103,10 +103,25 @@ describe('<Vector> paths', () => {
     ])
   })
 
+  // Icon paths as people and models write them: arcs, relative lines, and H and V.
+  test('take any SVG path syntax in paths, as d does', async () => {
+    const sun = 'M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12Z'
+    const rays = 'M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.41 1.41'
+    const node = await render(
+      `<Vector w={24} h={24} stroke="#000" paths={[{ windingRule: 'NONZERO', data: '${sun}' }, { windingRule: 'NONE', data: '${rays}' }]} />`
+    )
+    const asD = await render(`<Vector w={24} h={24} stroke="#000" d="${sun} ${rays}" />`)
+    expect(node).toMatchObject({ width: 24, height: 24 })
+    const paths = vectorNetworkPaths(expectDefined(node.vectorNetwork, 'network'))
+    expect(paths.map((path) => path.windingRule)).toEqual(['NONZERO', 'NONE'])
+    expect(paths.every((path) => /^[MLQCZ0-9.\s-]+$/.test(path.data))).toBe(true)
+    expect(node.vectorNetwork?.segments).toHaveLength(asD.vectorNetwork?.segments.length ?? -1)
+  })
+
   test('say what is wrong with a path', async () => {
     await expect(render('<Vector d="M0 0 L" />')).rejects.toThrow('Invalid <Vector> `d`')
     await expect(
-      render(`<Vector paths={[{ windingRule: 'NONZERO', data: 'M0 0 h10 v10 Z' }]} />`)
+      render(`<Vector paths={[{ windingRule: 'NONZERO', data: 'M0 0 L' }]} />`)
     ).rejects.toThrow('Invalid <Vector> paths[0]')
     await expect(render('<Vector d="M0 0 L1 1" paths={[]} />')).rejects.toThrow('not both')
   })
