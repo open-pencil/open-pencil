@@ -476,6 +476,7 @@ export const aiMessageDefaults = {
   skillsFolderUntrusted: 'Trust its folder to use this skill.',
   skillsAgentsSource: 'Shared agent skills',
   skillsClaudeSource: 'Claude Code skills',
+  skillsBuiltInSource: 'Built in',
   skillsNoUploads: 'No uploaded skills yet.',
   skillsNoneInFolder: 'No skills in this folder.',
   skillsProblems: 'Some folders could not be read as skills',

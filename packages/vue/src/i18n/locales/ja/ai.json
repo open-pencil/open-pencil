@@ -411,6 +411,7 @@
   "skillsFolderUntrusted": "このスキルを使うには、そのフォルダーを信頼してください。",
   "skillsAgentsSource": "共有エージェントスキル",
   "skillsClaudeSource": "Claude Code のスキル",
+  "skillsBuiltInSource": "組み込み",
   "skillsNoUploads": "アップロードしたスキルはまだありません。",
   "skillsNoneInFolder": "このフォルダーにスキルはありません。",
   "skillsProblems": "スキルとして読み込めなかったフォルダーがあります",

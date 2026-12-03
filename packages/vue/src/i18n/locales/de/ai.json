@@ -411,6 +411,7 @@
   "skillsFolderUntrusted": "Vertraue seinem Ordner, um diesen Skill zu verwenden.",
   "skillsAgentsSource": "Gemeinsame Agenten-Skills",
   "skillsClaudeSource": "Claude-Code-Skills",
+  "skillsBuiltInSource": "Integriert",
   "skillsNoUploads": "Noch keine hochgeladenen Skills.",
   "skillsNoneInFolder": "Keine Skills in diesem Ordner.",
   "skillsProblems": "Einige Ordner konnten nicht als Skills gelesen werden",

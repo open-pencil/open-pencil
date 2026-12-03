@@ -411,6 +411,7 @@
   "skillsFolderUntrusted": "信任它所在的文件夹后才能使用此技能。",
   "skillsAgentsSource": "共享智能体技能",
   "skillsClaudeSource": "Claude Code 技能",
+  "skillsBuiltInSource": "内置",
   "skillsNoUploads": "还没有上传的技能。",
   "skillsNoneInFolder": "此文件夹中没有技能。",
   "skillsProblems": "部分文件夹无法作为技能读取",

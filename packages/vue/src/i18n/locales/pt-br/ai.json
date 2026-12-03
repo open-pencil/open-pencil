@@ -411,6 +411,7 @@
   "skillsFolderUntrusted": "Confie na pasta dela para usar esta skill.",
   "skillsAgentsSource": "Skills de agentes compartilhadas",
   "skillsClaudeSource": "Skills do Claude Code",
+  "skillsBuiltInSource": "Integradas",
   "skillsNoUploads": "Nenhuma skill enviada ainda.",
   "skillsNoneInFolder": "Nenhuma skill nesta pasta.",
   "skillsProblems": "Algumas pastas não puderam ser lidas como skills",

@@ -11,6 +11,7 @@ import type {
 import * as v from 'valibot'
 
 import { CODEGEN_PROMPT, toolInputFor } from '@open-pencil/core/tools'
+import { JSX_REFERENCE } from '@open-pencil/design-jsx'
 import { DOCUMENT_KINDS, type DocumentKind } from '@open-pencil/scene-graph'
 
 import { askPath, type PathConsent } from '#mcp/consent'
@@ -528,14 +529,12 @@ export function registerTools(mcpServer: McpServer, options: RegisterToolsOption
     }
   )
 
-  register(
-    'get_codegen_prompt',
-    {
-      description:
-        'Get design-to-code generation guidelines. Call before generating frontend code.',
-      inputSchema: v.strictObject({})
-    },
-    async () => ok({ prompt: CODEGEN_PROMPT })
+  // Both take their descriptions from the manifest.
+  register('get_codegen_prompt', { inputSchema: v.strictObject({}) }, async () =>
+    ok({ prompt: CODEGEN_PROMPT })
+  )
+  register('get_authoring_reference', { inputSchema: v.strictObject({}) }, async () =>
+    ok({ reference: JSX_REFERENCE })
   )
 
   if (agentSession?.defersTools) registerCallTool(mcpServer, callable, options.onToolSettled)

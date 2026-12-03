@@ -411,6 +411,7 @@
   "skillsFolderUntrusted": "Fidati della sua cartella per usare questa skill.",
   "skillsAgentsSource": "Competenze condivise degli agenti",
   "skillsClaudeSource": "Competenze di Claude Code",
+  "skillsBuiltInSource": "Integrate",
   "skillsNoUploads": "Nessuna competenza caricata.",
   "skillsNoneInFolder": "Nessuna competenza in questa cartella.",
   "skillsProblems": "Alcune cartelle non sono state lette come competenze",

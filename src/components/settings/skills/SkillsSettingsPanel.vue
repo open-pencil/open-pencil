@@ -68,7 +68,8 @@ const SOURCE_TITLES: Record<SkillSourceID, () => string> = {
   openpencil: () => ai.value.skillsUploadedSource,
   project: () => ai.value.skillsProjectSource,
   agents: () => ai.value.skillsAgentsSource,
-  claude: () => ai.value.skillsClaudeSource
+  claude: () => ai.value.skillsClaudeSource,
+  builtin: () => ai.value.skillsBuiltInSource
 }
 
 function matches(skill: Skill, query: string): boolean {
@@ -100,7 +101,10 @@ const listGroups = computed<CapabilityGroup[]>(() => {
         ...(entry.untrusted && { note: ai.value.skillsNotTrusted }),
         ...(entry.shadowed && { note: ai.value.skillsNotUsed })
       })),
-    ...(!query && { empty: group.folder ? ai.value.skillsNoneInFolder : ai.value.skillsNoUploads })
+    ...(!query &&
+      group.source !== 'builtin' && {
+        empty: group.folder ? ai.value.skillsNoneInFolder : ai.value.skillsNoUploads
+      })
   }))
   return filterCapabilities(all, show.value)
 })

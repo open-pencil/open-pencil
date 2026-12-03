@@ -227,6 +227,13 @@ The history is shared with the person in the editor. `undo` and `redo` refuse wh
 
 Settings tools never expose credentials, AI models, MCP connections, storage, or tool access. The available keys are listed in [Controlling the App](/developers/cli/app-control#settings).
 
+### Guidance
+
+| Tool                      | Description                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `get_authoring_reference` | The [design JSX reference](/reference/design-authoring) for the connected version; read before `render` |
+| `get_codegen_prompt`      | Guidelines for turning a design into frontend code                                                      |
+
 ### Read
 
 | Tool                   | Description                                                                                                                                                      |
