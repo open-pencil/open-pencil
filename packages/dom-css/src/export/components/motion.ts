@@ -30,7 +30,16 @@ export function motionProps(motion: LayerMotion): MotionProps {
       es.object([
         ['duration', es.number(motion.duration)],
         ['times', es.json(value.times)],
-        ['ease', es.json(value.ease)],
+        [
+          'ease',
+          es.array(
+            value.ease.map((ease) =>
+              typeof ease === 'object' && 'function' in ease
+                ? es.parseExpression(ease.function)
+                : es.json(ease)
+            )
+          )
+        ],
         ...(motion.loop ? [['repeat', es.identifier('Infinity')] as const] : [])
       ])
     ])

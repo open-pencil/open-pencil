@@ -3,7 +3,8 @@ import { camelCase } from 'es-toolkit/string'
 
 import type { Easing, SceneNode } from '@open-pencil/scene-graph'
 import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
-import { easingBezier, easingSpring } from '@open-pencil/scene-graph/variables'
+import { segmentSpring } from '@open-pencil/scene-graph/motion'
+import { easingBezier } from '@open-pencil/scene-graph/variables'
 
 import { layerAnimationPlan, type AnimationStop, type AnimationTarget, type StyleOf } from './plan'
 
@@ -37,15 +38,47 @@ export const MOTION_ANIMATION: AnimationTarget = {
       scaleY: round(scaleY)
     }
   },
-  eases: (easing) => !easingSpring(easing)
+  // A spring between keyframes is an easing function, which the plan need not sample.
+  eases: () => true
+}
+
+const figures = (value: number) => Number(value.toPrecision(6))
+
+/**
+ * A spring stretch's easing as a function's source: the damped oscillator `segmentSpring` gives,
+ * over the stretch's progress, ending on 1 as the timeline's does.
+ */
+export function springEasingSource(spring: { natural: number; ratio: number }): string {
+  const { natural, ratio } = spring
+  if (!(natural > 0)) return '() => 1'
+  if (ratio < 1) {
+    const damped = natural * Math.sqrt(1 - ratio * ratio)
+    const decay = ratio * natural
+    return `(t) => t >= 1 ? 1 : 1 - Math.exp(${figures(-decay)} * t) * (Math.cos(${figures(damped)} * t) + ${figures(decay / damped)} * Math.sin(${figures(damped)} * t))`
+  }
+  if (ratio === 1)
+    return `(t) => t >= 1 ? 1 : 1 - (1 + ${figures(natural)} * t) * Math.exp(${figures(-natural)} * t)`
+  const spread = natural * Math.sqrt(ratio * ratio - 1)
+  const slow = -ratio * natural + spread
+  const fast = -ratio * natural - spread
+  return `(t) => t >= 1 ? 1 : 1 + ${figures(-fast / (fast - slow))} * Math.exp(${figures(slow)} * t) + ${figures(slow / (fast - slow))} * Math.exp(${figures(fast)} * t)`
 }
 
 /** A share of the timeline a hold waits before it jumps, so the jump reads as one. */
 const HOLD = 1e-4
 
-/** How Motion eases the stretch after `stop`: by its keyframe's curve, or straight. */
-function easeOf(stop: AnimationStop): MotionEase {
-  const easing = stop.easing?.easing
+/**
+ * How Motion eases the stretch after `stop` to `next`: by its keyframe's curve as the timeline
+ * plays it, a spring as an easing function, or straight.
+ */
+function easeOf(
+  stop: AnimationStop,
+  next: AnimationStop,
+  easingOf: (keyframe: Keyframe) => Easing
+): MotionEase {
+  const easing = stop.easing && easingOf(stop.easing)
+  const spring = easing && segmentSpring(easing, next.time - stop.time)
+  if (spring) return { function: springEasingSource(spring) }
   const bezier = easing && easingBezier(easing)
   if (!bezier || easing.easing === 'LINEAR') return 'linear'
   return [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map((value) => round(value)) as MotionEase
@@ -64,6 +97,7 @@ export function layerMotion(options: {
   plays?: (target: MotionTarget) => boolean
 }): LayerMotion | null {
   const { node, timeline, styleOf } = options
+  const easingOf = options.easingOf ?? ((keyframe: Keyframe) => keyframe.easing)
   const { duration } = timeline
   const groups = layerAnimationPlan({
     node,
@@ -90,7 +124,7 @@ export function layerMotion(options: {
           // Within the stretch however short it is, so the times stay in order.
           const wait = Math.min(HOLD, (next.time - stop.time) / duration / 2)
           value.times.push(round(next.time / duration - wait, 6))
-        } else value.ease.push(easeOf(stop))
+        } else value.ease.push(easeOf(stop, next, easingOf))
       }
       values[property.includes('-') ? camelCase(property) : property] = value
     }

@@ -61,7 +61,11 @@ export interface DesignDocument {
 }
 
 /** How a Motion value eases from one keyframe to the next: straight, or a cubic Bézier. */
-export type MotionEase = 'linear' | [x1: number, y1: number, x2: number, y2: number]
+export type MotionEase =
+  | 'linear'
+  | [x1: number, y1: number, x2: number, y2: number]
+  /** A spring's easing as a function's source, `(t) => …`, which Motion calls with progress. */
+  | { function: string }
 
 /**
  * A layer's motion as the Motion library plays it, by value: its keyframes, when each is
