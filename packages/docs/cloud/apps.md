@@ -28,7 +28,7 @@ You see the app at work on the canvas. Everyone in the document sees its edits a
 Command-line agents connect the same way, from the terminal:
 
 - **Claude Code**: `claude mcp add --transport http openpencil https://cloud.example.com/mcp`, then sign in from `/mcp`.
-- **Codex**: `codex mcp add openpencil --url https://cloud.example.com/mcp`, which signs in at once. Codex asks before each tool that changes a document; `codex exec` has nobody to ask and refuses them, unless the server's entry in `~/.codex/config.toml` sets `default_tools_approval_mode = "approve"`.
+- **Codex**: `codex mcp add openpencil --url https://cloud.example.com/mcp`, which signs in at once. Codex asks before each tool that changes a document, and `codex exec`, which cannot ask, refuses them. To let one `codex exec` run change documents, pass `-c 'mcp_servers.openpencil.default_tools_approval_mode="approve"'`. Set in `~/.codex/config.toml` instead, it stops the prompts in every session, interactive ones too, until the line is removed.
 
 On the sign-in page, **Use without an account** [pairs the agent with your browser](../developers/mcp-server#agent-pairing) instead.
 

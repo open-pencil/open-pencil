@@ -28,7 +28,7 @@ const saveArgsSchema = v.object({ path: v.optional(v.string()) })
 const createArgsSchema = v.object({
   path: v.optional(v.string()),
   kind: v.optional(v.picklist(DOCUMENT_KINDS)),
-  name: v.optional(v.string())
+  name: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1)))
 })
 
 /**

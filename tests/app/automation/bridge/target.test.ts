@@ -83,6 +83,12 @@ describe('automation while the selected tab is Home', () => {
     expect(getActiveStore().state.documentName).toBe('Landing page')
   })
 
+  test('create_document refuses a blank name rather than leave the document unnamed', async () => {
+    createHomeTab()
+
+    await expect(request('create_document', { name: '   ' })).rejects.toThrow()
+  })
+
   test('create_document sent without arguments still creates one', async () => {
     createHomeTab()
 
