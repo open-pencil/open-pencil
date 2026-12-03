@@ -224,12 +224,15 @@ export function overlayPart(
       : {
           onClick: toggle,
           onKeydown: (event: KeyboardEvent) => {
-            // A trigger drawn as a frame takes Enter and Space as a button does, and a menu's or
-            // a select's arrows open it on its first item, as Reka's do.
-            if (event.target !== event.currentTarget || off) return
+            // A trigger drawn as a frame takes Enter and Space as a button does; a control it
+            // holds clicks for itself. A menu's or a select's arrows open it on its first item,
+            // as Reka's do, from the trigger or the control in it.
+            if (off) return
             const arrow =
               listsOptions(control) && (event.key === 'ArrowDown' || event.key === 'ArrowUp')
-            if (event.key !== 'Enter' && event.key !== ' ' && !arrow) return
+            const press =
+              event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')
+            if (!press && !arrow) return
             event.preventDefault()
             const overlay =
               event.currentTarget instanceof Element ? event.currentTarget.closest(OVERLAY) : null
