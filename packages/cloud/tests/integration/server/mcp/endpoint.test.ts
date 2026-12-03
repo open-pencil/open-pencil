@@ -196,6 +196,16 @@ describe('MCP endpoint', () => {
     })
   })
 
+  test('names the server with its site and app icon, which apps show on the connector', async () => {
+    await withClient(appToken, async (client) => {
+      const info = client.getServerVersion()
+      expect(info?.websiteUrl).toBe(config.publicURL)
+      expect(info?.icons?.map((icon) => icon.src)).toContain(
+        new URL('/brand/app-icon.svg', config.publicURL).href
+      )
+    })
+  })
+
   test("answers OpenAI's domain challenge with the configured token alone", async () => {
     const response = await fixture.app.fetch(
       new Request(new URL(CLOUD_OPENAI_APPS_CHALLENGE_PATH, config.publicURL))
