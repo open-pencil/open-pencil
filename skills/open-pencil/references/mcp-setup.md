@@ -60,4 +60,4 @@ Users configure local server tools in **Settings → Tool access** → **Local M
 
 Discover available tools and their arguments from the connected server or browser; availability varies by version and mode. Each tool's schema and execution/exposure metadata are authoritative. Numeric inputs accept numbers or numeric strings consistently, but reject non-finite values. Do not rely on a fixed tool count or a copied inventory.
 
-> Tool availability can depend on server mode. `open_document`, `save_document`, and disk-writing export paths are scoped to the effective filesystem root; set it explicitly with `OPENPENCIL_MCP_ROOT`.
+> Tool availability can depend on server mode. `open_document` and disk-writing export paths are scoped to the effective filesystem root, and so is `save_document` when it receives `path`; without one it saves to the file the document is open from. For the desktop app's server, set the root in Settings › MCP: the app replaces an `OPENPENCIL_MCP_ROOT` value set before launch. For a server you start yourself, set `OPENPENCIL_MCP_ROOT` explicitly.
