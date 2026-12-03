@@ -56,9 +56,10 @@ async function presentDeck(page: Page) {
   const { html } = await renderNodesToHTML(graph, [grid.id], { html: 'standalone' })
   await page.setViewportSize({ width: 1280, height: 720 })
   // The deck's timers run when a test says: a transition ends only once the clock passes it.
+  // Held still a minute after it starts, well past setup, before the page that sets timers loads.
   await page.clock.install({ time: START })
+  await page.clock.pauseAt(new Date(START.getTime() + 60_000))
   await page.setContent(html)
-  await page.clock.pauseAt(new Date(START.getTime() + 1))
   return slides
 }
 
