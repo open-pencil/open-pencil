@@ -89,17 +89,18 @@ const meta = {
               :storage="{ label: 'Studio bucket', detail: 'R2' }"
             />
           </template>
-          <template #locations>
-            <HomeLocationMenu
-              :active="args.active"
-              :account="args.account"
-              :checking="args.checking"
-              :workspaces="args.account ? workspaces : []"
-              :shared-count="3"
-              :storage="{ label: 'Studio bucket', detail: 'R2' }"
-            />
-          </template>
-          <HomeSearchActions v-if="args.realActions" v-model="query" />
+          <HomeSearchActions v-if="args.realActions" v-model="query">
+            <template #location>
+              <HomeLocationMenu
+                :active="args.active"
+                :account="args.account"
+                :checking="args.checking"
+                :workspaces="args.account ? workspaces : []"
+                :shared-count="3"
+                :storage="{ label: 'Studio bucket', detail: 'R2' }"
+              />
+            </template>
+          </HomeSearchActions>
           <div v-else class="mb-6 flex items-center gap-3">
             <AppInput v-model="query" type="search" density="compact" class="flex-1" placeholder="Search files…" aria-label="Search files">
               <template #leading><IconSearch class="size-4" /></template>

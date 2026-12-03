@@ -61,7 +61,11 @@ function formattedDate(updatedAt: string): string {
         <h1 class="text-base font-semibold">{{ files.recentFiles }}</h1>
         <p class="mt-0.5 text-xs text-muted">{{ files.recentFilesDescription }}</p>
       </div>
-      <div class="col-span-2 flex items-center justify-end gap-1 sm:col-span-1">
+      <!-- Filtering and arranging nothing would only be noise before the first file. -->
+      <div
+        v-if="hasRecentFiles"
+        class="col-span-2 flex items-center justify-end gap-1 sm:col-span-1"
+      >
         <AppSelect
           v-model="kind"
           :label="files.fileKind"
