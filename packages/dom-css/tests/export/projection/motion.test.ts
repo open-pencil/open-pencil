@@ -109,6 +109,98 @@ describe('motion in CSS export', () => {
     expect(code).toContain('animate-[card-')
   })
 
+  test('a property the projection leaves out at its default is that default, not the rest', () => {
+    const { document } = exported({
+      opacity: 0.5,
+      keyframeTracks: { opacity: track('SET', at(0, 0.5), at(1, 1)) }
+    })
+    expect(document.keyframes?.[0]).toContain('100% { opacity: 1 }')
+  })
+
+  test('scales moving together are sampled, as their product eases', () => {
+    const { document } = exported({
+      keyframeTracks: {
+        'motion/scale': {
+          operation: 'SCALE',
+          keyframes: [
+            {
+              time: 0,
+              value: { type: 'VECTOR', value: { x: 1, y: 1 } },
+              easing: easingPreset('LINEAR')
+            },
+            {
+              time: 1,
+              value: { type: 'VECTOR', value: { x: 2, y: 2 } },
+              easing: easingPreset('LINEAR')
+            }
+          ]
+        },
+        'motion/scaleX': track('SCALE', at(0, 1), at(1, 2))
+      }
+    })
+    // Halfway through the stretch, 1.5 × 1.5 along x, not halfway from 1 to 4.
+    expect(document.keyframes?.[0]).toContain('25% { scale: 2.25 1.5 }')
+  })
+
+  test('a sampled stretch eases as its Easing variable does', () => {
+    const graph = new SceneGraph()
+    const collection = graph.createCollection('Motion')
+    const linear = graph.createVariable(
+      'Ease/Even',
+      'EASING',
+      collection.id,
+      easingPreset('LINEAR')
+    )
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 200 })
+    const card = graph.createNode('RECTANGLE', frame.id, {
+      width: 100,
+      height: 50,
+      keyframeTracks: {
+        'motion/translationX': {
+          operation: 'OFFSET',
+          keyframes: [
+            at(0, 0),
+            { ...at(1, 100, easingPreset('IN_CUBIC')), easingVariableId: linear.id }
+          ]
+        },
+        // A keyframe of the other axis halfway splits the stretch, so it is sampled.
+        'motion/translationY': track('OFFSET', at(0, 0), at(0.5, 0), at(1, 0))
+      }
+    })
+    const [rule] = sceneNodeToDesignDocument(graph, card.id).keyframes ?? []
+    expect(rule).toContain('5% { translate: 10px 0px }')
+  })
+
+  test("a vector's paint is drawn by its paths, so the box does not animate it", () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 200 })
+    const shape = graph.createNode('VECTOR', frame.id, {
+      width: 20,
+      height: 20,
+      fills: fill,
+      keyframeTracks: {
+        'fills/0/color': {
+          operation: 'SET',
+          keyframes: [
+            {
+              time: 0,
+              value: { type: 'COLOR', value: { r: 0, g: 0, b: 1, a: 1 } },
+              easing: easingPreset('LINEAR')
+            },
+            {
+              time: 1,
+              value: { type: 'COLOR', value: { r: 1, g: 0, b: 0, a: 1 } },
+              easing: easingPreset('LINEAR')
+            }
+          ]
+        }
+      }
+    })
+    const drawn: DesignElement = { type: 'element', tagName: 'svg', attrs: {}, children: [] }
+    const document = sceneNodeToDesignDocument(graph, shape.id, { vectorElement: () => drawn })
+    expect(document.keyframes).toBeUndefined()
+  })
+
   test('a layer without motion exports as before', () => {
     const { document, style } = exported({})
     expect(document.keyframes).toBeUndefined()

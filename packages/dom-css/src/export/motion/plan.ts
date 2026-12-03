@@ -13,6 +13,7 @@ import {
   type KeyframeTrack,
   type KeyframeValue,
   type MotionField,
+  type MotionTarget,
   type MotionTransform
 } from '@open-pencil/scene-graph/motion'
 
@@ -76,12 +77,17 @@ interface Track {
 }
 
 /** The layer's fields after `tracks` at `time`, each applied to what those before it left. */
-function valuesAt(node: SceneNode, tracks: Track[], time: number): Map<string, KeyframeValue> {
+function valuesAt(
+  node: SceneNode,
+  tracks: Track[],
+  time: number,
+  easingOf: (keyframe: Keyframe) => Easing
+): Map<string, KeyframeValue> {
   const values = new Map<string, KeyframeValue>()
   for (const { address, track } of tracks) {
     const target = motionTarget(address)
     const base = values.get(address) ?? (target && motionBaseValue(node, target))
-    const value = trackValueAt(track, time)
+    const value = trackValueAt(track, time, easingOf)
     if (base && value) values.set(address, applyKeyframeOperation(track, base, value))
   }
   return values
@@ -95,16 +101,17 @@ function valuesOf(
   properties: string[],
   context: PlanContext
 ): Record<string, AnimatedValue> {
-  const layer = animatedLayer(node, valuesAt(node, tracks, time), time)
+  const layer = animatedLayer(node, valuesAt(node, tracks, time, context.easingOf), time)
   const style: Partial<Record<string, AnimatedValue>> = {
     ...context.styleOf({ ...node, ...layer.fields }),
     ...context.target.transform(node, layer.transform)
   }
   const rest: Partial<DesignStyleDeclaration> = context.rest
+  // A property the projection leaves out is at its default then, not at the layer's own value.
   return Object.fromEntries(
     properties.map((property) => [
       property,
-      style[property] ?? rest[property] ?? PROPERTY_REST[property] ?? 'initial'
+      style[property] ?? PROPERTY_REST[property] ?? rest[property] ?? 'initial'
     ])
   )
 }
@@ -113,6 +120,7 @@ interface PlanContext {
   styleOf: StyleOf
   rest: DesignStyleDeclaration
   target: AnimationTarget
+  easingOf: (keyframe: Keyframe) => Easing
 }
 
 /** The properties a track changes: those its motion field moves, or its keyframes change. */
@@ -123,7 +131,7 @@ function trackProperties(node: SceneNode, entry: Track, context: PlanContext): s
   const { rest } = context
   const changed = new Set<string>()
   for (const keyframe of entry.track.keyframes) {
-    const layer = animatedLayer(node, valuesAt(node, [entry], keyframe.time))
+    const layer = animatedLayer(node, valuesAt(node, [entry], keyframe.time, context.easingOf))
     const style = context.styleOf({ ...node, ...layer.fields })
     for (const property of uniq([...Object.keys(style), ...Object.keys(rest)]))
       if (style[property] !== rest[property]) changed.add(property)
@@ -168,12 +176,18 @@ function stretchEasing(
   target: AnimationTarget
 ): Keyframe | null | 'still' {
   let easing: Keyframe | undefined
+  let moving = 0
+  let scales = false
   for (const { track } of tracks) {
     const { keyframes } = track
     const first = keyframes.at(0)
     const last = keyframes.at(-1)
     // A track before its first keyframe or after its last holds its value.
     if (!first || !last || to <= first.time || from >= last.time) continue
+    // Scales moving together multiply, which no easing between their products follows.
+    moving++
+    scales ||= track.operation === 'SCALE'
+    if (moving > 1 && scales) return null
     const start = keyframes.find((keyframe) => keyframe.time === from)
     const end = keyframes.find((keyframe) => keyframe.time === to)
     if (!start || !end || !target.eases(end.easing)) return null
@@ -227,14 +241,24 @@ function groupMoments(
  * easing, or sampled where the target cannot ease it as the timeline does. Empty for a layer
  * the target cannot animate.
  */
-export function layerAnimationPlan(
-  node: SceneNode,
-  duration: number,
-  styleOf: StyleOf,
+export function layerAnimationPlan(options: {
+  node: SceneNode
+  duration: number
+  styleOf: StyleOf
   target: AnimationTarget
-): AnimationGroup[] {
-  const context: PlanContext = { styleOf, rest: styleOf(node), target }
+  /** A keyframe's easing as the timeline plays it, following its Easing variable. */
+  easingOf?: (keyframe: Keyframe) => Easing
+  /** The tracks the export can play, by what they animate; every track by default. */
+  plays?: (target: MotionTarget) => boolean
+}): AnimationGroup[] {
+  const { node, duration, styleOf, target, plays = () => true } = options
+  const easingOf = options.easingOf ?? ((keyframe: Keyframe) => keyframe.easing)
+  const context: PlanContext = { styleOf, rest: styleOf(node), target, easingOf }
   const entries = layerTracks(node)
+    .filter(([address]) => {
+      const played = motionTarget(address)
+      return played !== null && plays(played)
+    })
     .map(([address, track]) => ({ address, track }))
     .map((track) => ({ track, properties: trackProperties(node, track, context) }))
     .filter(({ properties }) => properties.length > 0)

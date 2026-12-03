@@ -1,7 +1,7 @@
 import type { DesignStyleDeclaration } from '#dom-css/types'
 
-import type { SceneNode } from '@open-pencil/scene-graph'
-import type { Keyframe, MotionTimeline } from '@open-pencil/scene-graph/motion'
+import type { Easing, SceneNode } from '@open-pencil/scene-graph'
+import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
 
 import { layerAnimationPlan, type AnimationTarget, type StyleOf } from './plan'
 
@@ -62,10 +62,20 @@ export function layerAnimationCSS(options: {
   name: string
   styleOf: StyleOf
   easingOf: EasingCSSOf
+  /** A keyframe's easing as the timeline plays it, following its Easing variable. */
+  resolveEasing?: (keyframe: Keyframe) => Easing
+  plays?: (target: MotionTarget) => boolean
 }): LayerAnimationCSS | null {
   const { node, timeline, name, styleOf, easingOf } = options
   const { duration } = timeline
-  const groups = layerAnimationPlan(node, duration, styleOf, CSS_ANIMATION)
+  const groups = layerAnimationPlan({
+    node,
+    duration,
+    styleOf,
+    target: CSS_ANIMATION,
+    easingOf: options.resolveEasing,
+    plays: options.plays
+  })
   if (groups.length === 0) return null
   const animations: string[] = []
   const keyframes: string[] = []

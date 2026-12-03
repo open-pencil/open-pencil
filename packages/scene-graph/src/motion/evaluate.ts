@@ -38,7 +38,11 @@ export function mixKeyframeValues(
 }
 
 /** A keyframe's easing, following its EASING variable while the variable gives one. */
-function keyframeEasing(graph: SceneGraph | undefined, nodeId: string, keyframe: Keyframe): Easing {
+export function keyframeEasing(
+  graph: SceneGraph | undefined,
+  nodeId: string,
+  keyframe: Keyframe
+): Easing {
   if (!graph) return keyframe.easing
   const variable = liveVariable(graph, keyframe.easingVariableId, 'EASING')
   const value = variable && graph.resolveVariableForNode(nodeId, variable.id)

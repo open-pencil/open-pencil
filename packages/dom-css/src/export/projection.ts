@@ -458,13 +458,19 @@ function layerDesignNode(
 
   const layerStyle = (layer: SceneNode, fieldCSS: FieldCSS) =>
     styleFromSceneNode(graph, layer, parent, fieldCSS, profile, metrics)
-  const animated = (element: DesignElement) =>
-    animateElement(context.motion, node, element, (layer) => layerStyle(layer, literalCSS))
+  const animated = (element: DesignElement, ownPaints = true) =>
+    animateElement(
+      context.motion,
+      node,
+      element,
+      (layer) => layerStyle(layer, literalCSS),
+      ownPaints
+    )
 
   // An icon is one drawing, however many paths it has.
   if (VECTOR_SHAPES.has(node.type) || readIcon(node)) {
     const vector = vectorDesignNode(context, node, attrs, layerStyle(node, css))
-    if (vector) return animated(vector)
+    if (vector) return animated(vector, false)
   }
 
   const children = nodeChildren(graph, node)
