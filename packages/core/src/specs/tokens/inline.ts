@@ -98,10 +98,7 @@ export function specTokenRef(graph: SceneGraph): (token: string) => string {
 }
 
 /** A variable a spec shows as a token, with its value in the spec's mode. */
-export interface SpecTokenVariable extends TokenValue {
-  id: string
-  name: string
-}
+export type SpecTokenVariable = Pick<Variable, 'id' | 'name'> & TokenValue
 
 /** The variables `spec`'s tokens show, each once, in the order the spec first shows them. */
 export function specTokenVariables(graph: SceneGraph, spec: SceneNode): SpecTokenVariable[] {
