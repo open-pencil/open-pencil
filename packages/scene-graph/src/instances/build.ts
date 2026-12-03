@@ -15,7 +15,7 @@ import {
   instanceOverridesAt,
   type OverridePath
 } from './overrides'
-import { overrideValueChanges } from './overrides/values'
+import { overrideValueChanges, recordedBindingChanges } from './overrides/values'
 import { applySyncedStrokeLines, sourceInTargetCoordinates } from './synced-fields'
 
 /**
@@ -90,7 +90,8 @@ export function createCopy(
   const componentScale =
     (source.componentScale * targetParent.componentScale) / sourceParent.componentScale
   // Passing the source marks the props as a copy's: no provenance or status of its own.
-  const props = cloneNodeProps(sourceInTargetCoordinates(source, componentScale), source.id, mode)
+  const scaled = sourceInTargetCoordinates(source, componentScale)
+  const props = cloneNodeProps(scaled, source.id, mode)
   const path = parseInstanceLayerId(id)?.path ?? []
   // A layer its owner overrides, such as one a swap or a variant switch carried overrides to,
   // shows them from the start.
@@ -99,8 +100,12 @@ export function createCopy(
     // Where the copy will sit, so the assignments around it are found before it exists.
     const placed = { ...source, id, parentId: targetParent.id }
     const driven = propertyDrivenFields(graph, placed, source)
+    const overridden = instanceOverridesAt(context.owner.instanceOverrides, path)
+    // Bindings first: a field the owner unbinds shows the value it records.
+    const bindings = recordedBindingChanges(overridden, scaled, componentScale)
+    if (bindings) Object.assign(props, bindings)
     const recorded = overrideValueChanges(
-      instanceOverridesAt(context.owner.instanceOverrides, path),
+      overridden,
       componentScale,
       props.boundVariables ?? source.boundVariables,
       (field) => driven.has(field)

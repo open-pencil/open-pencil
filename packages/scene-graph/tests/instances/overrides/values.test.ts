@@ -8,6 +8,7 @@ import {
   setLayerOverride
 } from '@open-pencil/scene-graph/instances'
 import {
+  bindingOverrideField,
   deserializeInstanceOverrideState,
   getInstanceOverride,
   setInstanceOverride
@@ -106,6 +107,48 @@ describe('override values', () => {
     const point = expectDefined(graph.getNode(pointId), 'point')
     expect(point.strokeWeight).toBe(5)
     expect(point.strokes.map((stroke) => stroke.weight)).toEqual([5])
+  })
+
+  test('a copy built again leaves a binding its owner removed, and shows the value recorded', () => {
+    const { graph, card, rect, instance, copyId } = scaledCard()
+    const collection = graph.createCollection('Theme')
+    const radius = graph.createVariable('Radius', 'FLOAT', collection.id, 6)
+    graph.bindVariable(rect.id, 'cornerRadius', radius.id)
+    graph.syncInstances(card.id)
+    setInstanceOverride(
+      instance.instanceOverrides,
+      [rect.id],
+      bindingOverrideField('cornerRadius'),
+      null
+    )
+    setInstanceOverride(instance.instanceOverrides, [rect.id], 'cornerRadius', 5)
+    graph.deleteNode(copyId)
+
+    graph.syncInstances(card.id)
+
+    const copy = expectDefined(graph.getNode(copyId), 'copy')
+    expect(copy.boundVariables).toEqual({})
+    expect(copy.variableBindingScales).toEqual({})
+    expect(copy.cornerRadius).toBe(10)
+  })
+
+  test('a copy built again binds the variable its owner records, at the copy’s scale', () => {
+    const { graph, card, rect, instance, copyId } = scaledCard()
+    const collection = graph.createCollection('Theme')
+    const radius = graph.createVariable('Radius', 'FLOAT', collection.id, 6)
+    setInstanceOverride(
+      instance.instanceOverrides,
+      [rect.id],
+      bindingOverrideField('cornerRadius'),
+      radius.id
+    )
+    graph.deleteNode(copyId)
+
+    graph.syncInstances(card.id)
+
+    const copy = expectDefined(graph.getNode(copyId), 'copy')
+    expect(copy.boundVariables).toEqual({ cornerRadius: radius.id })
+    expect(copy.variableBindingScales).toEqual({ cornerRadius: 2 })
   })
 
   test('size stays with layout and constraints, and a bound field with its variable', () => {
