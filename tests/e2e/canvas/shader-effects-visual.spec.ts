@@ -1,9 +1,11 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { pageScene, showView, waitForSettledScene } from '#tests/helpers/canvas/page-scene'
 import { readScenePixels } from '#tests/helpers/canvas/pixels'
+import { shaderFramesDriver } from '#tests/helpers/canvas/shader-effects/driver'
 import type * as ShaderEffectScenes from '#tests/helpers/canvas/shader-effects/scene'
 
 const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+const frames = shaderFramesDriver(() => editor.page)
 
 test('a Shader effect draws its saved frame in place of the layer, its shadow still behind', async () => {
   await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
@@ -31,23 +33,12 @@ test('a Shader effect draws its saved frame in place of the layer, its shadow st
 test('a Shader effect the editor draws on a group shows only where its children are', async () => {
   await showView(editor.page, { zoom: 1, panX: 0, panY: 0 })
   // Every frame comes out solid green, so where it shows is what the editor kept of it.
-  await editor.page.evaluate(() => {
-    window.openPencil?.getStore?.().setShaderRasterizer({
-      render: async (_preset, size) => {
-        const canvas = new OffscreenCanvas(size.width, size.height)
-        const context = canvas.getContext('2d')
-        if (!context) return null
-        context.fillStyle = '#16a34a'
-        context.fillRect(0, 0, size.width, size.height)
-        return new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())
-      }
-    })
-  })
+  await frames.drawSolidFrames('#16a34a')
   const probes = await pageScene<typeof ShaderEffectScenes>(
     () => editor.page,
     '/tests/helpers/canvas/shader-effects/scene.ts'
   ).build('createShaderEffectGroupScene')
-  await editor.page.evaluate(() => window.openPencil?.getStore?.().settleShaderFrames())
+  await frames.settle()
   await waitForSettledScene(editor.page)
 
   const [left, right, gap, corner, canvas] = await readScenePixels(editor.page, [

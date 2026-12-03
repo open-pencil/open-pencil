@@ -1,5 +1,8 @@
+import { omit } from 'es-toolkit/object'
+
 import type { Canvas } from '@open-pencil/canvaskit'
 import type { SceneGraph, SceneNode, Stroke } from '@open-pencil/scene-graph'
+import { BLACK } from '@open-pencil/scene-graph/constants'
 import type { Size } from '@open-pencil/scene-graph/primitives'
 import { SHADER_EFFECT_INPUT } from '@open-pencil/scene-graph/shaders'
 
@@ -12,8 +15,6 @@ import {
   renderToPixels
 } from '#core/io/formats/raster/surface'
 import { extractExportGraph } from '#core/io/subgraph'
-
-const OPAQUE_BLACK = { r: 0, g: 0, b: 0, a: 1 }
 
 /**
  * `nodeId` alone on a page of its own copy of `graph`, upright at the origin, opaque and unblended,
@@ -83,26 +84,32 @@ export function renderShaderEffectInput(
 
 /**
  * `node` reduced to where it has geometry, drawn opaque: its whole fill area whatever its fills
- * show, and the stroke it draws. A group or boolean is its children's; any other layer is its own
- * shape, a frame's children left out.
+ * show, a text's every range included, and every stroke it draws. A group or boolean is its
+ * children's; any other layer is its own shape, a frame's children left out.
  */
 function asSilhouette(graph: SceneGraph, node: SceneNode): void {
-  const drawn = node.strokes.find((stroke) => stroke.visible && stroke.weight > 0)
-  const stroke: Stroke | undefined = drawn && {
-    type: 'SOLID',
-    color: OPAQUE_BLACK,
-    opacity: 1,
-    visible: true,
-    weight: drawn.weight,
-    align: drawn.align,
-    cap: drawn.cap,
-    join: drawn.join,
-    dashPattern: drawn.dashPattern
-  }
   const group = node.type === 'GROUP'
+  const strokes = node.strokes
+    .filter((stroke) => stroke.visible && stroke.weight > 0)
+    .map((stroke): Stroke => ({
+      type: 'SOLID',
+      color: BLACK,
+      opacity: 1,
+      visible: true,
+      weight: stroke.weight,
+      align: stroke.align,
+      cap: stroke.cap,
+      join: stroke.join,
+      dashPattern: stroke.dashPattern
+    }))
   Object.assign(node, {
-    fills: group ? [] : [{ type: 'SOLID', color: OPAQUE_BLACK, opacity: 1, visible: true }],
-    strokes: stroke && !group ? [stroke] : [],
+    fills: group ? [] : [{ type: 'SOLID', color: BLACK, opacity: 1, visible: true }],
+    // A range's own fill, even a transparent one, would stand in for the opaque fill.
+    styleRuns: node.styleRuns.map((run) => ({
+      ...run,
+      style: omit(run.style, ['fills', 'fillStyleId'])
+    })),
+    strokes: group ? [] : strokes,
     effects: [],
     opacity: 1,
     boundVariables: {}
