@@ -4,6 +4,7 @@ import { ref } from 'vue'
 import WorkspacePill from '../WorkspacePill.vue'
 
 const log = ref<string[]>([])
+const motion = ref<'playing' | 'paused'>('playing')
 const record = (entry: string) => {
   log.value = [entry, ...log.value].slice(0, 4)
 }
@@ -16,6 +17,17 @@ const record = (entry: string) => {
         mode="preview"
         document-name="Settings screen"
         shortcut="⌥⌘↩"
+        @reset="record('reset')"
+        @leave="record('leave')"
+      />
+    </div>
+    <div class="relative h-20 w-130 rounded-lg bg-canvas" data-test-id="pill-with-motion">
+      <WorkspacePill
+        mode="preview"
+        document-name="Hero motion"
+        shortcut="⌥⌘↩"
+        :motion="motion"
+        @toggle-motion="motion = motion === 'playing' ? 'paused' : 'playing'"
         @reset="record('reset')"
         @leave="record('leave')"
       />
