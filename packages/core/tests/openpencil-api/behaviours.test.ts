@@ -137,6 +137,87 @@ describe('listing roles', () => {
     expect(heading && readListingPart(heading)).toBe('label')
   })
 
+  test('a menu’s behaviour lists its entries with their roles, a group’s inside it', async () => {
+    const { result } = await run(`
+      ${MENU}
+      const group = figma.createFrame()
+      group.name = 'Account'
+      content.insertChild(1, group)
+      const title = figma.createText()
+      title.name = 'Title'
+      group.appendChild(title)
+      const profile = figma.createFrame()
+      profile.name = 'Profile'
+      group.appendChild(profile)
+      openpencil.setListingRole(heading, 'label')
+      openpencil.setListingRole(group, 'group')
+      openpencil.setListingRole(title, 'label')
+      const behaviour = openpencil.getBehaviour(menu)
+      const unbound = openpencil.setBehaviour(figma.createComponent(), 'dropdownMenu')
+      return {
+        listing: behaviour.toJSON().listing,
+        ids: { heading: heading.id, group: group.id, title: title.id, profile: profile.id, item: item.id },
+        unbound: unbound.listing
+      }
+    `)
+    const { listing, ids, unbound } = result as {
+      listing: unknown
+      ids: Record<string, string>
+      unbound: unknown
+    }
+    expect(listing).toEqual({
+      part: 'content',
+      entries: [
+        { id: ids.heading, name: 'Heading', role: 'label' },
+        {
+          id: ids.group,
+          name: 'Account',
+          role: 'group',
+          labelledBy: ids.title,
+          entries: [
+            { id: ids.title, name: 'Title', role: 'label' },
+            { id: ids.profile, name: 'Profile', role: 'item' }
+          ]
+        },
+        { id: ids.item, name: 'Item', role: 'item' }
+      ]
+    })
+    expect(unbound).toBeNull()
+  })
+
+  test('a set’s listing names the layers of the variant asked about, or of one that has it', async () => {
+    const { result } = await run(`
+      const set = figma.currentPage.findOne((node) => node.name === 'Switch')
+      const [off, on] = set.children
+      const content = figma.createFrame()
+      content.name = 'Content'
+      off.appendChild(content)
+      const item = figma.createFrame()
+      item.name = 'Item'
+      content.appendChild(item)
+      openpencil.setBehaviour(set, 'dropdownMenu').bindPart('content', content)
+      return {
+        ids: { off: off.id, on: on.id, item: item.id },
+        set: openpencil.getBehaviour(set).listing,
+        on: openpencil.getBehaviour(on).listing
+      }
+    `)
+    const { ids, ...listings } = result as { ids: Record<string, string> }
+    expect(listings).toEqual({
+      set: {
+        part: 'content',
+        variant: ids.off,
+        entries: [{ id: ids.item, name: 'Item', role: 'item' }]
+      },
+      // The On variant has no content slot of its own, so the Off variant's is listed.
+      on: {
+        part: 'content',
+        variant: ids.off,
+        entries: [{ id: ids.item, name: 'Item', role: 'item' }]
+      }
+    })
+  })
+
   test('a layer outside a listing, or an unknown role, fails with why', async () => {
     const { result } = await run(`
       ${MENU}

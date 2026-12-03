@@ -62,8 +62,11 @@ export const getBehaviour = defineTool({
   description:
     'Read the behaviour of a main component, component set, or variant by property and slot ' +
     'names, with the required values and parts still missing and the optional parts still ' +
-    'recommended, such as a dialog title. Without an ID, list every ' +
-    'behaviour kind with the values and parts it binds.',
+    'recommended, such as a dialog title. A dropdown menu or select with its listing slot ' +
+    'bound also returns listing: its entries in order, each { id, name, role } with role item, ' +
+    'group, label, or separator, a group with labelledBy and its own entries (set them with ' +
+    'set_listing_role). Without an ID, list every behaviour kind with the values and parts it ' +
+    'binds.',
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
     id: v.optional(v.pipe(v.string(), v.description('Component, set, or variant ID')))

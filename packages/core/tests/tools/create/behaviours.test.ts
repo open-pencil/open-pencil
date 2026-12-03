@@ -82,6 +82,10 @@ describe('behaviour tools', () => {
     })
     const marked = graph.getNode(line.id)
     expect(marked && readListingPart(marked)).toBe('separator')
+    expect(getBehaviour.execute(figma, { id: menu.id })).toMatchObject({
+      kind: 'dropdownMenu',
+      listing: { part: 'content', entries: [{ id: line.id, role: 'separator' }] }
+    })
     expect(setListingRole.execute(figma, { id: trigger.id, role: 'label' })).toMatchObject({
       error: expect.stringContaining('Trigger is not in a listing')
     })

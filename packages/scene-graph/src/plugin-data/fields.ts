@@ -257,6 +257,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   shaderFrame: jsonPluginDataField('shaderFrame', 'format', v.literal(true))
 } satisfies Record<string, PluginDataKey>
 
+/** OpenPencil's `content` fields: what a layer is or draws, which only plugin data keeps. */
+export const CONTENT_PLUGIN_DATA: readonly PluginDataKey[] = Object.values(
+  OPEN_PENCIL_PLUGIN_DATA
+).filter((field) => field.role === 'content')
+
 const NOT_CONTENT = Object.values(OPEN_PENCIL_PLUGIN_DATA).filter(
   (field) => field.role !== 'content'
 )

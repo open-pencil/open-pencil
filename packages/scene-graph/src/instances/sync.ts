@@ -6,8 +6,6 @@ import { isEqual } from 'es-toolkit/predicate'
 import { cloneNodeProps, copyEffects, copyFills, copyStrokes, copyStyleRuns } from '../copy'
 import type { NodeCloneMode } from '../copy'
 import type { SceneGraph } from '../graph'
-import { readPluginData, withPluginData } from '../plugin-data/field'
-import { OPEN_PENCIL_PLUGIN_DATA } from '../plugin-data/fields'
 import { scaleNodeChanges } from '../scaling/node'
 import { ownsSlotContent, slotPropertyId } from '../slots/frames'
 import {
@@ -36,6 +34,7 @@ import {
 } from '../variables/style-bindings'
 import { scaleVariableBindingUnits } from '../variables/units'
 import { applyEnclosingAssignments, assignedFieldValues, propertyDrivenFields } from './assignments'
+import { syncedContentMarks } from './content-marks'
 import { keepOwnContentSize, remeasureChangedText, type SyncedPlacement } from './content-size'
 import {
   createInstanceSyncContext,
@@ -433,15 +432,6 @@ export function syncCopy(
   if (linkedLayerId !== undefined) {
     updates.componentId = linkedLayerId
   }
-  // So is what the layer is in a menu's or select's listing, which preview and export read.
-  const listingPart = readPluginData(compChild.pluginData, OPEN_PENCIL_PLUGIN_DATA.listingPart)
-  if (readPluginData(instChild.pluginData, OPEN_PENCIL_PLUGIN_DATA.listingPart) !== listingPart) {
-    updates.pluginData = withPluginData(
-      instChild.pluginData,
-      OPEN_PENCIL_PLUGIN_DATA.listingPart,
-      listingPart
-    )
-  }
   syncBindingFields(instChild, source, updates, protectedField)
   const placement = copySyncedFields(graph, updates, instChild, source, {
     compParent,
@@ -449,6 +439,20 @@ export function syncCopy(
     factor: componentScale / compChild.componentScale,
     skip: kept
   })
+  // So are the marks only plugin data keeps, such as its icon or what it is in a listing, as the
+  // paints they belong to follow. A swapped copy shows another component, so keeps its own.
+  const pluginData = syncedContentMarks({
+    copy: instChild,
+    layer: compChild,
+    synced: {
+      fills: updates.fills ?? instChild.fills,
+      strokes: updates.strokes ?? instChild.strokes,
+      effects: updates.effects ?? instChild.effects
+    },
+    kept,
+    swapped: effectiveSource !== compChild
+  })
+  if (pluginData) updates.pluginData = pluginData
   Object.assign(updates, assignedFieldValues(graph, instChild, compChild))
   keepOwnContentSize(graph, updates, instChild, source, placement)
   updateSyncedProps(graph, instChild, updates, kept)
