@@ -441,3 +441,34 @@ describe('a nested instance an outer switch keeps', () => {
     expect(back.opacity).toBe(0.3)
   })
 })
+
+describe('what a switch kept for instances renamed together', () => {
+  test('stays with each instance when one takes the other’s id', () => {
+    const { graph, small, large } = chipWithBadges('large', 'large')
+    const page = graph.getPages()[0].id
+    const park = (opacity: number) => {
+      const badge = expectDefined(graph.createInstance(large.id, page))
+      const extra = expectDefined(graph.getChildren(badge.id).find((node) => node.name === 'Extra'))
+      graph.updateNode(extra.id, { opacity })
+      recordInstanceOverride(graph, extra.id, ['opacity'])
+      graph.swapInstanceComponent(badge.id, small.id)
+      return badge
+    }
+    const first = park(0.3)
+    const second = park(0.6)
+
+    graph.renameNodes(
+      new Map([
+        [first.id, second.id],
+        [second.id, 'second']
+      ])
+    )
+    graph.swapInstanceComponent(first.id, large.id)
+    graph.swapInstanceComponent(second.id, large.id)
+
+    const extraOf = (badge: SceneNode) =>
+      graph.getChildren(badge.id).find((node) => node.name === 'Extra')?.opacity
+    expect(extraOf(first)).toBe(0.3)
+    expect(extraOf(second)).toBe(0.6)
+  })
+})
