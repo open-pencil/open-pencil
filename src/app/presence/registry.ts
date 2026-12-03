@@ -281,15 +281,19 @@ function isTopLayer(graph: SceneGraph, node: SceneNode): boolean {
 /**
  * The view that shows an agent's work: the top layers holding what it touched, at 100% or fitted
  * to their width, read from their top. Kept while the agent stays in the same frames at the same
- * width, so the view rests during a long build; null for work that is no layer here yet.
+ * width, so the view rests during a long build; null for work that is no layer on `pageId` here
+ * yet, such as a selection left on the page the agent's cursor just moved from.
  */
 function agentView(
   store: EditorStore,
-  work: readonly string[]
+  work: readonly string[],
+  pageId: string
 ): { center: Vector; zoom: number } | 'kept' | null {
   const presence = presenceOf(store)
   const frames = uniqBy(
-    work.flatMap((id) => store.graph.closest(id, (node) => isTopLayer(store.graph, node)) ?? []),
+    work
+      .filter((id) => store.graph.pageOf(id) === pageId)
+      .flatMap((id) => store.graph.closest(id, (node) => isTopLayer(store.graph, node)) ?? []),
     (node) => node.id
   )
   if (frames.length === 0) return null
@@ -329,8 +333,10 @@ function keepFollowing(store: EditorStore): void {
     })
     return
   }
-  const view = point.work ? agentView(store, point.work) : null
+  const view = point.work ? agentView(store, point.work, point.pageId) : null
   if (view === 'kept') return
+  // Following the cursor leaves the frames, so coming back to them frames them again.
+  if (!view) presence.framed = null
   const center = view?.center ?? point
   const zoom = view?.zoom ?? point.zoom ?? store.state.zoom
   glideViewTo(store, center, zoom, (x, y, zoom) => {

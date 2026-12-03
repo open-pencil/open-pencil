@@ -234,6 +234,39 @@ test('the view rests while the agent stays in a frame and moves when it goes to 
   expect(screenOf(store, 2150, 200)).toEqual({ x: 60 + 700 / 2, y: 60 + 440 / 2 })
 })
 
+test('the view frames the work again after following the cursor in between', () => {
+  const { store, pageId, header } = withFrames()
+  const agent = addAgent(store, 'chat')
+  agent.update({ status: 'editing', cursor: { x: 100, y: 100, pageId }, selection: [header.id] })
+  follow(store, { kind: 'agent', agentId: agent.id })
+  const framed = { panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }
+
+  agent.update({ cursor: { x: 5000, y: 5000, pageId }, selection: [] })
+  expect(centered(store)).toEqual({ x: 5000, y: 5000 })
+
+  agent.update({ cursor: { x: 100, y: 100, pageId }, selection: [header.id] })
+  expect({ panX: store.state.panX, panY: store.state.panY, zoom: store.state.zoom }).toEqual(framed)
+})
+
+test('a selection left on another page does not frame the page the cursor moved to', async () => {
+  const { store, pageId, header } = withFrames()
+  const other = store.graph.addPage('Other').id
+  store.preparationController.acknowledgePresentation({
+    renderVersion: Number.MAX_SAFE_INTEGER,
+    sceneVersion: Number.MAX_SAFE_INTEGER
+  })
+  const agent = addAgent(store, 'chat')
+  agent.update({ status: 'editing', cursor: { x: 100, y: 100, pageId }, selection: [header.id] })
+  follow(store, { kind: 'agent', agentId: agent.id })
+  const switched = new Promise<string>((resolve) => {
+    store.onEditorEvent('page:changed', resolve)
+  })
+  // A cursor-only update keeps the selection, which is still on the first page.
+  agent.update({ cursor: { x: 300, y: 200, pageId: other } })
+  expect(await switched).toBe(other)
+  expect(centered(store)).toEqual({ x: 300, y: 200 })
+})
+
 test('an idle agent keeps its followers; a departed one releases them', () => {
   const { store, pageId } = setup()
   const agent = addAgent(store, 'chat')
