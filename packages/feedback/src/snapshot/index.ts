@@ -155,7 +155,7 @@ async function recordCloud({ store, env, yesterday }: Run) {
   const oldest = yesterday.subtract({ days: CLOUD_USAGE_MAX_DAYS - 1 })
   // After a long gap, the days before what one request reaches are skipped rather than asked for.
   const next = recorded ? parseDate(recorded).add({ days: 1 }) : oldest
-  const start = maxDate(minDate(next, yesterday) ?? yesterday, oldest) ?? oldest
+  const start = maxDate(minDate(next, yesterday), oldest) ?? oldest
   const usage = await fetchCloudUsage(env.CLOUD, env.CLOUD_SERVICE_TOKEN, start, yesterday)
   const active = (day: CloudUsage['days'][number]) =>
     day.signUps + day.activeAccounts + day.documentsCreated + day.revisions > 0

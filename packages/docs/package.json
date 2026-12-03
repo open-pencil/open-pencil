@@ -24,11 +24,11 @@
     "@open-pencil/landing-posters-tools": "workspace:*",
     "@open-pencil/vite-config": "workspace:*",
     "@shikijs/vitepress-twoslash": "^4.4.3",
-    "@tailwindcss/vite": "^4.3.3",
+    "@tailwindcss/vite": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitepress": "^2.0.0-alpha.19",
     "vitepress-plugin-llms": "1.12.2",
-    "vue": "^3.5.43",
+    "vue": "^3.5.47",
     "vue-component-meta": "^3.3.10"
   },
   "dependencies": {
@@ -50,7 +50,7 @@
     "ai": "^7.0.176",
     "comark": "0.9.2",
     "dedent": "^1.7.2",
-    "es-toolkit": "^1.52.0",
+    "es-toolkit": "^1.53.2",
     "valibot": "^1.5.0"
   }
 }
