@@ -188,16 +188,18 @@ test("a live control's layers play the slide's timeline at the moment the deck d
     if (t >= 1) return 1
     return t < 0.5 ? 1 - t / 0.5 : (t - 0.5) / 0.5
   }
-  const seen: number[] = []
+  let lowest = Infinity
+  let highest = -Infinity
   for (let i = 0; i < 12; i++) {
     const { time, opacity } = await sample()
     expect(time).not.toBeNull()
     expect(opacity).not.toBeNull()
     // Read within a frame of the timeline's time, which moves the glow two units a second.
     expect.soft(Math.abs((opacity ?? 0) - drawn(time ?? 0))).toBeLessThan(0.08)
-    seen.push(opacity ?? 0)
+    lowest = Math.min(lowest, opacity ?? 0)
+    highest = Math.max(highest, opacity ?? 0)
     await editor.page.waitForTimeout(90)
   }
   // It moves: the samples cover its fade.
-  expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(0.3)
+  expect(highest - lowest).toBeGreaterThan(0.3)
 })
