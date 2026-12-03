@@ -92,32 +92,54 @@ async function show(editor: Editor, bytes: Uint8Array, name: string, signal: Abo
   await showDocument(editor, file, { name, signal })
 }
 
-/** How long an unsaved document's room may take to hand it over before the embed gives up. */
+/** How long an unsaved document's room may take to answer and hand it over before the embed gives up. */
 const ROOM_DOCUMENT_TIMEOUT_MS = 20_000
 
 /**
- * Waits for the room to hold the document an embed opens from it alone, as one nobody has saved
- * yet, then fits its first page; a room that never hands it over leaves the embed unavailable.
+ * Resolves once `ready` holds, checked now and on each event `subscribe` reports, or rejects as
+ * unavailable when it does not within the timeout.
+ */
+function until(
+  subscribe: (handler: () => void) => () => void,
+  ready: () => boolean,
+  signal: AbortSignal
+): Promise<void> {
+  if (ready()) return Promise.resolve()
+  return new Promise<void>((resolve, reject) => {
+    const done = (error?: Error) => {
+      stop()
+      clearTimeout(timer)
+      signal.removeEventListener('abort', aborted)
+      if (error) reject(error)
+      else resolve()
+    }
+    const aborted = () =>
+      done(signal.reason instanceof Error ? signal.reason : new Error('Aborted'))
+    const stop = subscribe(() => {
+      if (ready()) done()
+    })
+    const timer = setTimeout(() => done(new EmbedUnavailableError()), ROOM_DOCUMENT_TIMEOUT_MS)
+    signal.addEventListener('abort', aborted, { once: true })
+  })
+}
+
+/**
+ * Shows a document an embed opens from its room alone, as one nobody has saved yet, then fits its
+ * first page. Once the relay answers, a room that holds the document hands it over; one that holds
+ * none has a new document, which is empty. A relay that never answers leaves the embed unavailable.
  */
 async function roomDocument(editor: Editor, room: CollabRoom, signal: AbortSignal) {
-  if (!room.hasDocument()) {
-    await new Promise<void>((resolve, reject) => {
-      const done = (error?: Error) => {
-        stop()
-        clearTimeout(timer)
-        signal.removeEventListener('abort', aborted)
-        if (error) reject(error)
-        else resolve()
-      }
-      const aborted = () =>
-        done(signal.reason instanceof Error ? signal.reason : new Error('Aborted'))
-      const stop = room.onChange(() => {
-        if (room.hasDocument()) done()
-      })
-      const timer = setTimeout(() => done(new EmbedUnavailableError()), ROOM_DOCUMENT_TIMEOUT_MS)
-      signal.addEventListener('abort', aborted, { once: true })
-    })
-  }
+  let synced = false
+  await until(
+    (handler) =>
+      room.connection.onSynced(() => {
+        synced = true
+        handler()
+      }),
+    () => synced,
+    signal
+  )
+  if (room.roomHasDocument()) await until(room.onChange, () => room.hasDocument(), signal)
   await editor.switchPage(editor.graph.getPages()[0]?.id ?? editor.graph.rootId, { signal })
   await nextShownFrame({ signal })
   editor.zoomToFit()
