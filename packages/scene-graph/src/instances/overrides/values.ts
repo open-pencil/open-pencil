@@ -4,7 +4,7 @@ import { scaleFieldValue } from '#scene-graph/scaling/node'
 import type { SceneNode } from '#scene-graph/types'
 import { scaleVariableBindingUnits } from '#scene-graph/variables/units'
 
-import { INSTANCE_OVERRIDE_FIELDS } from '../fields'
+import { appliesRecordedValue } from '../fields'
 import { instanceLayerId, parseOverridePathKey } from '../layer-ids'
 import {
   overriddenAssignmentId,
@@ -48,17 +48,6 @@ export function appliedOverrideValue<K extends keyof SceneNode>(
 }
 
 /**
- * Fields whose recorded value a copy does not take: its size follows from layout and
- * constraints once it is placed, and its bindings are kept or followed binding by binding
- * (`syncBindingFields`).
- */
-const UNAPPLIED_FIELDS: ReadonlySet<string> = new Set(['width', 'height', 'boundVariables'])
-
-const APPLIED_FIELDS: ReadonlySet<string> = new Set(
-  INSTANCE_OVERRIDE_FIELDS.filter((field) => !UNAPPLIED_FIELDS.has(field))
-)
-
-/**
  * What a copy shows of the values its owner records for it, at `componentScale`: every recorded
  * field it takes, except those `kept` by something else, such as a component property, and
  * those bound to a variable in `boundVariables`, which show what the variable resolves to.
@@ -72,7 +61,7 @@ export function overrideValueChanges(
   const changes: Partial<SceneNode> = {}
   if (overridden.size === 0) return changes
   for (const [field, value] of overridden) {
-    if (value === undefined || !APPLIED_FIELDS.has(field)) continue
+    if (value === undefined || !appliesRecordedValue(field)) continue
     if (Object.hasOwn(boundVariables, field) || kept(field)) continue
     const key = field as keyof SceneNode
     Reflect.set(changes, key, appliedOverrideValue(key, value, componentScale))

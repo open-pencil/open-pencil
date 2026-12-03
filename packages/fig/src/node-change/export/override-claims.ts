@@ -9,6 +9,7 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   instanceLayerSource,
   instanceScope,
+  type InstanceField,
   overrideValueChanges,
   parseInstanceLayerId,
   propertyDrivenFields
@@ -19,7 +20,7 @@ import {
   overriddenBindingField
 } from '@open-pencil/scene-graph/instances/overrides'
 import type { GUID, Vector } from '@open-pencil/scene-graph/primitives'
-import { scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
+import { scaleFieldValue, scaleNodeChanges } from '@open-pencil/scene-graph/scaling'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
 import { paintBindingTarget } from '@open-pencil/scene-graph/variables'
 
@@ -42,9 +43,15 @@ import { fillsOwnSizingAxis } from './fill-sizing'
 import { asResolved, exportedNode } from './resolved-bindings'
 import { claimedVariableModes } from './variable-modes'
 
-function unscaledRootSize(instance: SceneNode, target: SceneNode): Vector {
+/** The instance's uniform scale, which claims divide out to write the component's space. */
+function validScale(instance: SceneNode): number {
   const scale = instance.componentScale
   if (!Number.isFinite(scale) || scale <= 0) throw new Error('Invalid instance uniform scale')
+  return scale
+}
+
+function unscaledRootSize(instance: SceneNode, target: SceneNode): Vector {
+  const scale = validScale(instance)
   return { x: target.width / scale, y: target.height / scale }
 }
 
@@ -107,9 +114,7 @@ function componentLengthClaim(
   instance: SceneNode
 ): Record<string, number> | undefined {
   if (typeof value !== 'number') return undefined
-  const scale = instance.componentScale
-  if (!Number.isFinite(scale) || scale <= 0) throw new Error('Invalid instance uniform scale')
-  return { [raw]: value / scale }
+  return { [raw]: value / validScale(instance) }
 }
 
 interface ClaimInput {
@@ -125,7 +130,7 @@ interface ClaimInput {
  * export side of the same registry materialization records claims from.
  */
 function registryClaim(
-  field: keyof SceneNode,
+  field: InstanceField,
   input: ClaimInput
 ): Omit<KiwiSymbolOverridePayload, 'guidPath'> | undefined {
   const entries = SCENE_OVERRIDE_FIELDS.get(field)
@@ -146,8 +151,7 @@ function unscaledNodeFields(
   instance: SceneNode,
   target: SceneNode
 ): KiwiNodeChange {
-  const scale = instance.componentScale
-  if (!Number.isFinite(scale) || scale <= 0) throw new Error('Invalid instance uniform scale')
+  const scale = validScale(instance)
   if (scale === 1) {
     return writeNodeFields(target)
   }
@@ -160,7 +164,7 @@ function unscaledNodeFields(
 function rawClaim(
   raw: string,
   definition: OverrideField,
-  field: keyof SceneNode,
+  field: InstanceField,
   { context, instance, target, nodeFields }: ClaimInput
 ): Omit<KiwiSymbolOverridePayload, 'guidPath'> | undefined {
   switch (definition.kind) {
@@ -170,9 +174,8 @@ function rawClaim(
       return claimed === undefined ? undefined : { [raw]: claimed }
     }
     case 'scalar':
-      return definition.length
-        ? componentLengthClaim(raw, target[field], instance)
-        : { [raw]: target[field] }
+      // A length, such as a font size, is claimed in the component's space, as it scales.
+      return { [raw]: scaleFieldValue(field, target[field], 1 / validScale(instance)) }
     case 'visible':
       return { visible: target.visible }
     case 'text': {
@@ -265,7 +268,7 @@ function overrideClaim(
   }
   const binding = overriddenBindingField(field)
   const claim =
-    binding === null ? registryClaim(field as keyof SceneNode, input) : bindingClaim(input, binding)
+    binding === null ? registryClaim(field as InstanceField, input) : bindingClaim(input, binding)
   return claim && { guidPath: { guids: path }, ...claim }
 }
 
