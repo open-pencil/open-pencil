@@ -1,5 +1,6 @@
-import type { DrawnPoint, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
+import type { DrawnPoint } from '@open-pencil/scene-graph/hit-test'
 import Matrix from '@open-pencil/scene-graph/matrix'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -16,6 +17,17 @@ const NOWHERE: Vector = { x: Number.NaN, y: Number.NaN }
  * drawn, in the order they are drawn: one moved away leaves what it covered to be clicked, one
  * moved over another is hit above it, and one shrunk takes its old area with it.
  */
+/**
+ * Where a point across a layer's drawn size falls across its own size: inside, edges map to
+ * edges; outside, it stays as far beyond the nearer edge, so a click's tolerance is the same in
+ * canvas units however the timeline resized the layer.
+ */
+function restingAlong(at: number, drawnSize: number, size: number): number {
+  if (at < 0) return at
+  if (at > drawnSize) return size + at - drawnSize
+  return drawnSize ? (at * size) / drawnSize : at
+}
+
 export function drawnPoints(graph: SceneGraph, view: MotionView): DrawnPoint {
   const drawn = createSceneGeometry(graph, null, view)
   const moved = new Map<string, boolean>()
@@ -34,8 +46,8 @@ export function drawnPoints(graph: SceneGraph, view: MotionView): DrawnPoint {
     if (!local) return NOWHERE
     const box = drawn.node(node)
     const resting = {
-      x: box.width ? (local.x * node.width) / box.width : local.x,
-      y: box.height ? (local.y * node.height) / box.height : local.y
+      x: restingAlong(local.x, box.width, node.width),
+      y: restingAlong(local.y, box.height, node.height)
     }
     return Matrix.mapPoint(getWorldMatrix(node, graph), resting)
   }

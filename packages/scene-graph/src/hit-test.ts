@@ -156,9 +156,11 @@ function hitTestTransparentContainer(
   walk: HitWalk
 ): SceneNode | null {
   if (child.type === 'GROUP') {
-    // A group fits its layers, so a padded click on one at its edge falls just outside it.
+    // A group fits its layers, so a padded click on one at its edge falls just outside it. Its
+    // resting box says nothing of where a timeline draws its layers, so those are asked each.
     const at = on(walk, child, px, py)
-    if (!containsPoint(at.x, at.y, child, graph, walk.transformCache, walk.pad)) return null
+    if (!walk.drawn && !containsPoint(at.x, at.y, child, graph, walk.transformCache, walk.pad))
+      return null
     // A group has no area of its own, as in Figma: between its layers the click falls through to
     // whatever lies under the group.
     const childHit = hitTestChildren(graph, px, py, child.id, walk)

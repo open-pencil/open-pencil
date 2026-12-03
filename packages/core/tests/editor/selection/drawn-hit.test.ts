@@ -32,8 +32,8 @@ function scene(build: (graph: SceneGraph, frameId: string) => void) {
   build(graph, frame.id)
   const view = motionAtPlayhead(graph, { frameId: frame.id, time: 1, sceneVersion: 0 })
   const drawn = drawnPoints(graph, view)
-  const hit = (x: number, y: number) =>
-    graph.hitTestSelectable(x, y, page.id, new Set([frame.id]), { drawn })?.name ?? null
+  const hit = (x: number, y: number, pad = 0) =>
+    graph.hitTestSelectable(x, y, page.id, new Set([frame.id]), { drawn, pad })?.name ?? null
   /** What a ⌘-click reaches: the deepest layer drawn under the point. */
   hit.deep = (x: number, y: number) => graph.hitTestDeep(x, y, page.id, 0, drawn)?.name ?? null
   return hit
@@ -65,6 +65,9 @@ describe('clicks on an open Motion timeline', () => {
     })
     expect(hit(75, 25)).not.toBe('Shrunk')
     expect(hit(10, 25)).toBe('Shrunk')
+    // The click's tolerance is in canvas units at the drawn edge, not scaled by the shrink.
+    expect(hit(22, 25, 3.5)).toBe('Shrunk')
+    expect(hit(26, 25, 3.5)).toBeNull()
   })
 
   test('take the layer drawn on top where an animated one moves under a still one', () => {
@@ -136,6 +139,27 @@ describe('clicks on an open Motion timeline', () => {
     })
     expect(hit.deep(125, 10)).toBe('Parent')
     expect(hit.deep(230, 10)).toBe('Child')
+  })
+
+  test('hit a layer its timeline moves out of the group holding it', () => {
+    const hit = scene((graph, frameId) => {
+      const group = graph.createNode('GROUP', frameId, { name: 'Group', width: 100, height: 50 })
+      graph.createNode('RECTANGLE', group.id, {
+        name: 'Stays',
+        width: 100,
+        height: 50,
+        fills: fill
+      })
+      graph.createNode('RECTANGLE', group.id, {
+        name: 'Leaves',
+        x: 20,
+        width: 20,
+        height: 20,
+        fills: fill,
+        keyframeTracks: slide(200)
+      })
+    })
+    expect(hit.deep(230, 10)).toBe('Leaves')
   })
 
   test('hit a still child drawn outside the moving frame that does not clip it', () => {
