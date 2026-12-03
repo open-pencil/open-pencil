@@ -75,7 +75,7 @@ openpencil export 'src/**/*.pen' -f storybook --beside  # stories next to each d
 openpencil export design.fig --thumbnail --width 1920 --height 1080
 openpencil export --page "Components" -o components.png
 
-openpencil convert design.fig -o design.pen
+openpencil convert design.pen -o design.fig               # .pen, .sketch, draw.io, and others read; .fig written
 openpencil formats
 ```
 

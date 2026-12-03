@@ -1,6 +1,6 @@
 # MCP server setup
 
-The desktop app starts `openpencil-mcp-http` automatically in production Tauri builds when `@open-pencil/mcp` is installed globally and exposes automation on:
+The desktop app starts `openpencil-mcp-http` automatically in production Tauri builds when `@open-pencil/mcp` is installed globally. By default it listens on these addresses; a port set in Settings › MCP or with `OPENPENCIL_MCP_PORT` moves them, and the server writes the addresses it uses to its discovery file:
 
 - HTTP/RPC: `http://127.0.0.1:7600`
 - WebSocket bridge: `ws://127.0.0.1:7601`
