@@ -35,18 +35,21 @@ export function releaseVelocity(samples: readonly PanSample[], now: number): Vel
 
 /**
  * Keeps a touch pan moving after the finger lifts, slowing it the way iOS scroll views do.
- * `track` records the finger, `release` starts the fling, and `stop` ends it, as a new touch must.
+ * `track` records the finger, `release` starts the fling and says whether there is one, and `stop`
+ * ends it, as a new touch must. `onEnd` runs once a fling has come to rest or been stopped.
  */
 export function createPanMomentum(
   pan: (dx: number, dy: number) => void,
-  frames: FrameScheduler = animationFrames
+  { frames = animationFrames, onEnd }: { frames?: FrameScheduler; onEnd?: () => void } = {}
 ) {
   let samples: PanSample[] = []
   let frameId = 0
 
   function stop() {
-    if (frameId) frames.cancel(frameId)
+    if (!frameId) return
+    frames.cancel(frameId)
     frameId = 0
+    onEnd?.()
   }
 
   function track(x: number, y: number, time: number) {
@@ -58,11 +61,11 @@ export function createPanMomentum(
     samples = []
   }
 
-  function release(time: number) {
+  function release(time: number): boolean {
     stop()
     const velocity = releaseVelocity(samples, time)
     samples = []
-    if (!velocity || Math.hypot(velocity.vx, velocity.vy) < MIN_FLING_SPEED) return
+    if (!velocity || Math.hypot(velocity.vx, velocity.vy) < MIN_FLING_SPEED) return false
     let { vx, vy } = velocity
     let previous = time
 
@@ -75,9 +78,15 @@ export function createPanMomentum(
       pan(vx * travel, vy * travel)
       vx *= decay
       vy *= decay
-      frameId = Math.hypot(vx, vy) < MIN_FLING_SPEED ? 0 : frames.request(step)
+      if (Math.hypot(vx, vy) >= MIN_FLING_SPEED) {
+        frameId = frames.request(step)
+        return
+      }
+      frameId = 0
+      onEnd?.()
     }
     frameId = frames.request(step)
+    return true
   }
 
   return { track, reset, release, stop }

@@ -28,10 +28,14 @@ function manualFrames() {
 function flingFrom(samples: Array<[number, number]>, releaseAt: number) {
   const frames = manualFrames()
   const moves: Array<[number, number]> = []
-  const momentum = createPanMomentum((dx, dy) => moves.push([dx, dy]), frames)
+  const ended = { count: 0 }
+  const momentum = createPanMomentum((dx, dy) => moves.push([dx, dy]), {
+    frames,
+    onEnd: () => ended.count++
+  })
   for (const [x, time] of samples) momentum.track(x, 0, time)
-  momentum.release(releaseAt)
-  return { frames, moves, momentum }
+  const flinging = momentum.release(releaseAt)
+  return { frames, moves, momentum, ended, flinging }
 }
 
 describe('pan momentum', () => {
@@ -46,19 +50,21 @@ describe('pan momentum', () => {
   })
 
   test('does not fling when the finger stopped before lifting', () => {
-    const { frames, moves } = flingFrom(
+    const { frames, moves, flinging, ended } = flingFrom(
       [
         [0, 0],
         [40, 40]
       ],
       200
     )
+    expect(flinging).toBeFalse()
+    expect(ended.count).toBe(0)
     expect(frames.pending).toBe(0)
     expect(moves).toEqual([])
   })
 
   test('keeps panning in the swipe direction and slows to a stop', () => {
-    const { frames, moves } = flingFrom(
+    const { frames, moves, flinging, ended } = flingFrom(
       [
         [0, 0],
         [20, 16],
@@ -66,12 +72,14 @@ describe('pan momentum', () => {
       ],
       40
     )
+    expect(flinging).toBeTrue()
     let time = 40
     while (frames.pending > 0 && time < 10_000) {
       time += 16
       frames.run(time)
     }
     expect(frames.pending).toBe(0)
+    expect(ended.count).toBe(1)
     expect(moves.length).toBeGreaterThan(10)
     expect(moves.every(([dx, dy]) => dx > 0 && dy === 0)).toBeTrue()
     expect(moves[1][0]).toBeGreaterThan(moves.at(-1)?.[0] ?? Infinity)
@@ -82,7 +90,7 @@ describe('pan momentum', () => {
   })
 
   test('stops a fling when a new touch begins', () => {
-    const { frames, moves, momentum } = flingFrom(
+    const { frames, moves, momentum, ended } = flingFrom(
       [
         [0, 0],
         [40, 32]
@@ -91,7 +99,9 @@ describe('pan momentum', () => {
     )
     frames.run(48)
     momentum.stop()
+    momentum.stop()
     expect(frames.pending).toBe(0)
+    expect(ended.count).toBe(1)
     expect(moves).toHaveLength(1)
   })
 })

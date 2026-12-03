@@ -4,6 +4,7 @@ import type { Ref } from 'vue'
 import type { Editor } from '@open-pencil/core'
 
 import { setupGestureZoom } from '#vue/shared/input/gesture'
+import { useNavigationSettle } from '#vue/shared/input/navigation-settle'
 import { createPanMomentum } from '#vue/shared/input/pan/momentum'
 import type { DragState } from '#vue/shared/input/types'
 import { setupWheelPanZoom } from '#vue/shared/input/wheel'
@@ -22,7 +23,27 @@ export function setupPanZoom(
   let pinchStartZoom = 0
   let pinchMidX = 0
   let pinchMidY = 0
-  const momentum = createPanMomentum((dx, dy) => editor.pan(dx, dy))
+  // A one-finger pan and its fling navigate as a wheel pan does, so tiles move instead of
+  // rendering anew each frame. Pinches stay out of the navigation phase: tiles then reuse
+  // stretched pre-pinch images, drawn misplaced and in pieces in real Safari.
+  const { navigate, scheduleSettle } = useNavigationSettle(editor)
+  let panNavigating = false
+  function navigatePan() {
+    panNavigating = true
+    navigate('pan', performance.now())
+  }
+  function settlePan() {
+    if (!panNavigating) return
+    panNavigating = false
+    scheduleSettle()
+  }
+  const momentum = createPanMomentum(
+    (dx, dy) => {
+      navigatePan()
+      editor.pan(dx, dy)
+    },
+    { onEnd: settlePan }
+  )
 
   function touchDist(a: Touch, b: Touch) {
     return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
@@ -51,6 +72,9 @@ export function setupPanZoom(
     if (!canvas) return
 
     if (activeTouches.length === 2) {
+      // A pan or fling just before leaves the phase settling, which a pinch must not render in.
+      panNavigating = false
+      if (editor.state.navigation.phase !== 'idle') editor.setNavigationPhase('idle')
       if (touchAsMouse) {
         onMouseUp()
         touchAsMouse = false
@@ -117,6 +141,7 @@ export function setupPanZoom(
         const d = drag.value
         editor.state.panX = d.startPanX + (t.clientX - d.startScreenX)
         editor.state.panY = d.startPanY + (t.clientY - d.startScreenY)
+        navigatePan()
         momentum.track(t.clientX, t.clientY, e.timeStamp)
         editor.requestRepaint()
       }
@@ -132,7 +157,9 @@ export function setupPanZoom(
         onMouseUp()
         touchAsMouse = false
       } else {
-        if (e.type === 'touchend' && drag.value?.type === 'pan') momentum.release(e.timeStamp)
+        const flinging =
+          e.type === 'touchend' && drag.value?.type === 'pan' && momentum.release(e.timeStamp)
+        if (!flinging) settlePan()
         drag.value = null
       }
       pinchStartDist = 0
