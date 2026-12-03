@@ -19,7 +19,9 @@ export const DECK_SCRIPT = `(() => {
     stage.style.scale = String(scale)
   }
   const animations = (slide) => slide.getAnimations({ subtree: true })
-  const waiting = (animation) => animation.effect?.target?.closest?.('[data-build-step]')
+  // A build step's own layer, not a layer inside one, whose motion plays as its slide does.
+  const waiting = (animation) =>
+    animation.effect?.target?.hasAttribute?.('data-build-step') ? animation.effect.target : null
   // Motion a timeline set not to start by itself stays paused, as the export wrote it.
   const held = new WeakSet()
   const authored = (animation) => animation.playState === 'paused' && !waiting(animation)
@@ -68,6 +70,10 @@ export const DECK_SCRIPT = `(() => {
     }
     moving = true
     clearTimeout(timer)
+    // Both slides fit in the stage while one gives way to the other, each centred in it.
+    stage.style.width = Math.max(from.offsetWidth, to.offsetWidth) + 'px'
+    stage.style.height = Math.max(from.offsetHeight, to.offsetHeight) + 'px'
+    fit()
     deck.dataset.leaving = String(current)
     from.dataset.deckRole = 'from'
     to.dataset.deckRole = 'to'

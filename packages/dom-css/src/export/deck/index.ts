@@ -22,7 +22,8 @@ function deckCSS(size: { width: number; height: number }): string {
     '.op-deck{position:fixed;inset:0;cursor:pointer}',
     // Centred by its own middle, so scaling it to the window keeps it there.
     `.op-deck-stage{position:absolute;left:50%;top:50%;translate:-50% -50%;width:${size.width}px;height:${size.height}px;overflow:hidden}`,
-    '.op-deck-slide{position:absolute;left:0;top:0;display:none}',
+    // Centred in the stage, which a transition between slides of two sizes makes the larger.
+    '.op-deck-slide{position:absolute;left:50%;top:50%;display:none}',
     '.op-deck-slide[data-shown]{display:block}',
     ".op-deck-slide::after{content:'';position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}",
     '@media (prefers-reduced-motion: reduce){.op-deck-slide,.op-deck-slide::after{animation:none!important}}'
@@ -74,7 +75,12 @@ export function deckDocument(
           'data-seconds': String(transition.seconds),
           ...(transition.delay !== null && { 'data-delay': String(transition.delay) })
         },
-        inlineStyle: { width: `${slide.width}px`, height: `${slide.height}px` },
+        inlineStyle: {
+          width: `${slide.width}px`,
+          height: `${slide.height}px`,
+          'margin-left': `${-slide.width / 2}px`,
+          'margin-top': `${-slide.height / 2}px`
+        },
         children: [element]
       }
     ]

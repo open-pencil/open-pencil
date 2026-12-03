@@ -53,9 +53,14 @@ async function presentDeck(page: Page) {
   })
   const { html } = await renderNodesToHTML(graph, [grid.id], { html: 'standalone' })
   await page.setViewportSize({ width: 1280, height: 720 })
+  // The deck's timers run when a test says: a transition ends only once the clock passes it.
+  await page.clock.install()
   await page.setContent(html)
   return slides
 }
+
+/** Runs the deck's clock past a transition, which then ends and shows the slide arriving. */
+const finishTransition = (page: Page) => page.clock.runFor(SECONDS * 1000 + 50)
 
 /** The slide sections' frames with the transition under way held at `seconds`. */
 function framesAt(page: Page, seconds: number) {
@@ -105,14 +110,7 @@ test('a deck page steps through each build, then moves on through the slide tran
   expect(halfway.from?.x).toBeCloseTo(drawn.from.x * 1920, 0)
   expect(halfway.to?.x).toBeCloseTo(drawn.to.x * 1920, 0)
   expect(await layerOpacity(page, second.title.id)).toBe(0)
-  await page.evaluate(() => {
-    for (const animation of document.getAnimations())
-      if (
-        animation.effect instanceof KeyframeEffect &&
-        animation.effect.target?.hasAttribute('data-deck-role')
-      )
-        animation.play()
-  })
+  await finishTransition(page)
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#2')
   await expect.poll(() => layerOpacity(page, second.title.id)).toBe(1)
 })
@@ -124,7 +122,8 @@ test('a slide in from below darkens the slide it covers as the presenter does', 
   // On to the second slide, then its box, then the slide in to the third.
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
-  await expect.poll(() => page.evaluate(() => location.hash), { timeout: 5000 }).toBe('#2')
+  await finishTransition(page)
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#2')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   const at = await framesAt(page, SECONDS * 0.4)
@@ -138,7 +137,8 @@ test('← cuts back to the slide before, every step of it played', async ({ page
   const [first] = await presentDeck(page)
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
-  await expect.poll(() => page.evaluate(() => location.hash), { timeout: 5000 }).toBe('#2')
+  await finishTransition(page)
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#2')
   await page.keyboard.press('ArrowLeft')
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#1')
   expect(await layerOpacity(page, first.box.id)).toBe(1)
