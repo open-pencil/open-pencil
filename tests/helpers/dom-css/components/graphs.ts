@@ -394,7 +394,8 @@ export type OverlayKind = 'popover' | 'tooltip' | 'hoverCard' | 'dropdownMenu' |
 
 /**
  * An overlay of `kind` whose trigger draws its words alone, and whose content, drawn only in its
- * Open variant, lists two fruits. A select's trigger shows its value's text property.
+ * Open variant, lists two fruits. The trigger reads the first fruit too, so its content is not
+ * told apart by its words; a select's trigger shows its value's text property instead.
  */
 export function overlayGraph(kind: OverlayKind): SceneGraph {
   const graph = controlSet(
@@ -416,7 +417,7 @@ export function overlayGraph(kind: OverlayKind): SceneGraph {
       })
       graph.createNode('TEXT', trigger.id, {
         name: 'Words',
-        text: 'Fruit',
+        text: kind === 'select' ? 'Fruit' : 'Apple',
         ...(kind === 'select'
           ? { componentPropertyReferences: [{ propertyId: 'label', field: 'TEXT' as const }] }
           : {})

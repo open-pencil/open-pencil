@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
+import { resolvePlayState } from '@open-pencil/core'
 import { controlRoles } from '@open-pencil/dom-css/export'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { emptyBehaviour, withBehaviour, type Behaviour } from '@open-pencil/scene-graph/behaviours'
 
+import { dialogOpen } from '#vue/canvas/islands/controls/overlays'
 import { islandModel } from '#vue/canvas/islands/model'
-import { createIslandState } from '#vue/canvas/islands/state'
+import { createIslandState, instanceStates } from '#vue/canvas/islands/state'
 
 const slot = (propertyId: string) => [{ propertyId, field: 'SLOT_CONTENT' as const }]
 
@@ -127,7 +129,7 @@ describe('preview island controls', () => {
     expect(createIslandState(controls).get('Overlay/Content/Wifi')?.booleans.value).toBe(false)
   })
 
-  test('an overlay only open content holds is found, and starts closed', () => {
+  test('an overlay only open content holds is found, and starts as drawn there: closed', () => {
     const graph = new SceneGraph()
     const { closed: select } = closedOverlay(
       'select',
@@ -147,5 +149,39 @@ describe('preview island controls', () => {
       { path: `${fruit}/Content/Apple`, text: 'Apple' }
     ])
     expect(createIslandState(controls).get(fruit)?.booleans.open).toBe(false)
+  })
+
+  test('a dialog drawn open in a closed popover lays no backdrop until the popover opens', () => {
+    const graph = new SceneGraph()
+    const { closed } = closedOverlay(
+      'dialog',
+      (graph, content) => {
+        graph.createNode('TEXT', content, { name: 'Words', text: 'Sure?' })
+      },
+      graph
+    )
+    const open = graph
+      .getChildren(closed.parentId ?? '')
+      .find((variant) => variant.id !== closed.id)
+    if (!open) throw new Error('No open dialog')
+    const { card } = closedOverlay(
+      'popover',
+      (graph, content) => graph.createInstance(open.id, content, { name: 'Confirm' }),
+      graph
+    )
+    const { controls } = islandModel(graph, card.id)
+    const state = createIslandState(controls)
+    // It starts as drawn, open, but is not shown while the popover is closed.
+    expect(state.get('Overlay/Content/Confirm')?.booleans.open).toBe(true)
+    const backdrop = () =>
+      dialogOpen(controls.values(), state, {
+        graph: resolvePlayState(graph, card.id, instanceStates(controls, state)),
+        rootId: card.id
+      })
+    expect(backdrop()).toBe(false)
+    const popover = state.get('Overlay')
+    if (!popover) throw new Error('No popover state')
+    popover.booleans.open = true
+    expect(backdrop()).toBe(true)
   })
 })

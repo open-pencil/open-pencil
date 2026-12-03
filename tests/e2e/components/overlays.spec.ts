@@ -3,6 +3,7 @@ import {
   createOverlay,
   createSwitch,
   island,
+  moveIntoOverlayContent,
   setSwitchBehaviour,
   startPreview,
   variantLayerId
@@ -190,28 +191,10 @@ test('Escape closes a select open in a dialog, and leaves the dialog open', asyn
   // The dialog's content, and the select in it, are drawn only in its Open variant: the select
   // is found where the dialog shows open.
   const dialog = await createOverlay(editor.page, 'dialog', { openOnly: true })
-  await editor.page.evaluate(
-    ({ selectFrame, dialogFrame }) => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('OpenPencil store not initialized')
-      const { graph } = store
-      const mainOf = (frame: string) => {
-        const [instance] = graph.getChildren(frame)
-        const main = instance && graph.getNode(instance.componentId ?? '')
-        if (!main) throw new Error('No instance')
-        return main
-      }
-      const closedSelect = mainOf(selectFrame)
-      const dialogSet = graph.getNode(mainOf(dialogFrame).parentId ?? '')
-      if (!dialogSet) throw new Error('No dialog set')
-      for (const variant of graph.getChildren(dialogSet.id)) {
-        const content = graph.getChildren(variant.id).find((child) => child.name === 'Content')
-        if (content) graph.createInstance(closedSelect.id, content.id)
-      }
-      graph.deleteNode(selectFrame)
-    },
-    { selectFrame: select.frameId, dialogFrame: dialog.frameId }
-  )
+  await moveIntoOverlayContent(editor.page, {
+    layerId: select.frameId,
+    overlayFrameId: dialog.frameId
+  })
   await editor.canvas.waitForRender()
   await startPreview(editor.page)
   const screen = island(editor.page, dialog.frameId)
@@ -251,22 +234,11 @@ test("a switch only a popover's Open variant draws in its content works while it
   await setSwitchBehaviour(editor.page, toggle.setId)
   const { frameId } = await createOverlay(editor.page, 'popover', { openOnly: true })
   // The switch is in the open content alone, not on the page.
-  await editor.page.evaluate(
-    ({ offId, instanceId }) => {
-      const store = window.openPencil?.getStore?.()
-      if (!store) throw new Error('OpenPencil store not initialized')
-      const { graph } = store
-      const content = [...graph.getAllNodes()].find(
-        (node) =>
-          node.name === 'Content' &&
-          graph.closest(node.id, (each) => each.type === 'COMPONENT')?.name === 'Open=On'
-      )
-      if (!content) throw new Error('No open content')
-      graph.createInstance(offId, content.id, { name: 'Wifi' })
-      graph.deleteNode(instanceId)
-    },
-    { offId: toggle.offId, instanceId: toggle.instanceId }
-  )
+  await moveIntoOverlayContent(editor.page, {
+    layerId: toggle.instanceId,
+    overlayFrameId: frameId,
+    name: 'Wifi'
+  })
   await editor.canvas.waitForRender()
   await startPreview(editor.page)
   const screen = island(editor.page, frameId)

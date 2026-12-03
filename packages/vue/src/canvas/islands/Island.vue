@@ -73,7 +73,10 @@ const projection = computed(() => {
  * content, which takes a layer above it.
  */
 function Backdrop() {
-  return dialogOpen(controls.value.values(), state.value)
+  return dialogOpen(controls.value.values(), state.value, {
+    graph: projection.value.graph,
+    rootId
+  })
     ? h('div', {
         'data-island-backdrop': '',
         style: { position: 'absolute', inset: '0', pointerEvents: 'auto', ...DIALOG_BACKDROP }

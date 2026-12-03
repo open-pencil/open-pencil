@@ -401,6 +401,41 @@ export async function createOverlay(
   )
 }
 
+/**
+ * Moves a control into an overlay's content: an instance of the component `layerId` is an
+ * instance of, or of the one instance a frame `layerId` holds, goes into the content of each
+ * variant of the overlay `createOverlay` put in `overlayFrameId` that draws content, and the
+ * layer `layerId` is removed from the page.
+ */
+export async function moveIntoOverlayContent(
+  page: Page,
+  { layerId, overlayFrameId, name }: { layerId: string; overlayFrameId: string; name?: string }
+) {
+  await page.evaluate(
+    ({ layerId, overlayFrameId, name }) => {
+      const store = window.openPencil?.getStore?.()
+      if (!store) throw new Error('OpenPencil store not initialized')
+      const { graph } = store
+      const mainOf = (id: string) => {
+        const layer = graph.getNode(id)
+        const instance = layer?.type === 'INSTANCE' ? layer : graph.getChildren(id)[0]
+        const main = instance && graph.getNode(instance.componentId ?? '')
+        if (!main) throw new Error(`No instance in ${id}`)
+        return main
+      }
+      const component = mainOf(layerId)
+      const set = graph.getNode(mainOf(overlayFrameId).parentId ?? '')
+      if (!set) throw new Error('No overlay set')
+      for (const variant of graph.getChildren(set.id)) {
+        const content = graph.getChildren(variant.id).find((child) => child.name === 'Content')
+        if (content) graph.createInstance(component.id, content.id, name ? { name } : {})
+      }
+      graph.deleteNode(layerId)
+    },
+    { layerId, overlayFrameId, name }
+  )
+}
+
 /** The id of the layer named `name` in the main component variant named `variant`. */
 export async function variantLayerId(page: Page, variant: string, name: string) {
   return page.evaluate(

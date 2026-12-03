@@ -104,7 +104,8 @@ const OVERLAY_TEST_IMPORT = es.parseModule(
 /**
  * How an overlay's play opens it and finds its content, as Reka and Radix render them: the
  * trigger's role, whether a press or the pointer opens it, the content's role, and the role of
- * the items it lists. A hover card's content has no role, so it is found by the words it shows.
+ * the items it lists. A hover card's content has no role, so it is found as the open content
+ * Reka and Radix place beside its trigger (`data-side`), which the trigger is not.
  */
 const OVERLAY_PLAYS: Partial<
   Record<GeneratedKind, { trigger: string; hover?: true; content?: string; item?: string }>
@@ -146,48 +147,35 @@ const LISTING_PLAY = es.parseExpression(dedent`
   }
 `)
 
+/** Popper content Reka and Radix have opened, which they mark with the side it is placed on. */
+const OPEN_CONTENT = '[data-side][data-state="open"]'
+
 const CLICK = es.parseExpression('userEvent.click(canvas.getByRole($trigger))')
 const HOVER = es.parseExpression('userEvent.hover(canvas.getByRole($trigger))')
 const FIND_ROLE = es.parseExpression('page.findByRole($content, {}, { timeout: 3000 })')
 const QUERY_ROLE = es.parseExpression('page.queryByRole($content)')
-const FIND_TEXT = es.parseExpression('page.findByText($content, {}, { timeout: 3000 })')
-const QUERY_TEXT = es.parseExpression('page.queryByText($content)')
+const FIND_OPEN = es.parseExpression(dedent`
+  waitFor(
+    () => {
+      const open = canvasElement.ownerDocument.querySelector($content)
+      expect(open).not.toBeNull()
+      return open
+    },
+    { timeout: 3000 }
+  )
+`)
+const QUERY_OPEN = es.parseExpression('canvasElement.ownerDocument.querySelector($content)')
 
-/** The first words drawn in a layer, if any. */
-function wordsIn(node: ComponentNode): string | undefined {
-  if (node.type === 'text') return node.value.trim() || undefined
-  if (node.type !== 'element') return undefined
-  for (const child of node.children) {
-    const words = wordsIn(child)
-    if (words) return words
-  }
-  return undefined
-}
-
-/** The element of a part, if the component draws it. */
-function partOf(node: ComponentNode, part: string): ComponentNode | undefined {
-  if (node.type !== 'element') return undefined
-  if (node.part === part) return node
-  for (const child of node.children) {
-    const found = partOf(child, part)
-    if (found) return found
-  }
-  return undefined
-}
-
-/** The play function that opens and closes an overlay, if it is one whose content it can find. */
+/** The play function that opens and closes an overlay. */
 function overlayPlay(component: ComponentModel): es.SyntaxNode | undefined {
   const play = OVERLAY_PLAYS[component.kind]
   if (!play) return undefined
-  const content = partOf(component.tree, 'content')
-  const words = play.content ? undefined : content && wordsIn(content)
-  if (!play.content && !words) return undefined
   const trigger = { $trigger: es.string(play.trigger) }
-  const target = { $content: es.string(play.content ?? words ?? '') }
+  const target = { $content: es.string(play.content ?? OPEN_CONTENT) }
   return es.fill(play.item ? LISTING_PLAY : OVERLAY_PLAY, {
     $open: es.fill(play.hover ? HOVER : CLICK, trigger),
-    $find: es.fill(play.content ? FIND_ROLE : FIND_TEXT, target),
-    $query: es.fill(play.content ? QUERY_ROLE : QUERY_TEXT, target),
+    $find: es.fill(play.content ? FIND_ROLE : FIND_OPEN, target),
+    $query: es.fill(play.content ? QUERY_ROLE : QUERY_OPEN, target),
     ...(play.item ? { $item: es.string(play.item) } : {})
   })
 }
