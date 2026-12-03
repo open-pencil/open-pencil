@@ -1,0 +1,1 @@
+- Pinch-zooming on iPhone and iPad no longer jumps, and a one-finger pan with the Hand tool keeps gliding after release (#2588).
