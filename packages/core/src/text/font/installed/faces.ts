@@ -116,14 +116,16 @@ export function describeInstalledFace(data: ArrayBuffer): InstalledFaceTraits | 
 }
 
 /**
- * The installed face a PostScript name names, as `loadInstalledFace` loads it, with the weight
- * and slant it draws at: a face's own, or a variable font's named instance, which is italic
- * where its face is; `null` when none is it.
+ * The drawable installed face a PostScript name names, as `loadInstalledFace` loads it, with
+ * the weight and slant it draws at: a face's own, or a variable font's named instance, which is
+ * italic where its face is; `null` when none is it.
  */
-export function installedPostScriptFace(
-  faces: readonly InstalledFaceTraits[],
+export function installedPostScriptFace<Handle>(
+  installed: readonly InstalledFace<Handle>[],
   postscriptName: string
 ): FontFaceStyle | null {
+  // A face whose outlines cannot be drawn leaves the name to a bundled face that can.
+  const faces = installed.filter((face) => face.drawable)
   for (const face of faces) {
     const instance = face.instances.find((named) => named.postscriptName === postscriptName)
     if (instance) {
@@ -131,7 +133,7 @@ export function installedPostScriptFace(
       return { family: face.family, style: instance.name, weight: instance.weight, italic }
     }
   }
-  const face = faces.find((installed) => installed.postscriptName === postscriptName)
+  const face = faces.find((candidate) => candidate.postscriptName === postscriptName)
   return face
     ? { family: face.family, style: face.style, weight: face.weight, italic: face.italic }
     : null

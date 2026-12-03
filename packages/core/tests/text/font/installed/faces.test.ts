@@ -172,7 +172,9 @@ describe('installedPostScriptFace', () => {
         describeInstalledFace((await readFile(path)).buffer)
       )
     )
-    return read.filter((face) => face !== null)
+    return read
+      .filter((face) => face !== null)
+      .map((face) => ({ ...face, drawable: true, handle: face.family }))
   }
 
   test("finds a variable font's named instance by its PostScript name", async () => {
@@ -221,6 +223,16 @@ describe('installedPostScriptFace', () => {
     const key = (fontStyle: string) => faceStyleKey({ fontWeight: 700, italic: true, fontStyle })
     expect(installedFaceRank(italic, key('Bold'))).not.toBeNull()
     expect(installedFaceRank(italic, key('Bold Display'))).not.toBeNull()
+  })
+
+  test('leaves a name to other fonts where the installed face cannot be drawn', () => {
+    const undrawable = installed({
+      family: 'Inter',
+      style: 'SemiBold',
+      postscriptName: 'Inter-SemiBold',
+      drawable: false
+    })
+    expect(installedPostScriptFace([undrawable], 'Inter-SemiBold')).toBeNull()
   })
 
   test('finds nothing for a name no installed face has', async () => {
