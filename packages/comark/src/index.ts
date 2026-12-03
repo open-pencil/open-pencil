@@ -1,6 +1,16 @@
 import * as v from 'valibot'
 
 import { specBundleSchema, type SpecBundle } from './schema'
+export {
+  elementProps,
+  instanceKey,
+  resolveSpecElements,
+  SPEC_CLASSES,
+  SPEC_ELEMENTS,
+  specBundle,
+  specSyntax,
+  type ResolveSpecOptions
+} from './tree'
 
 export {
   SPEC_BUNDLE_FORMAT,
@@ -17,16 +27,4 @@ export function readSpecBundle(
   const result = v.safeParse(v.pipe(v.string(), v.parseJson(), specBundleSchema), text)
   if (result.success) return { ok: true, bundle: result.output }
   return { ok: false, error: v.summarize(result.issues) }
-}
-
-/**
- * The key an `::instance` block's image is kept by: its props, as Comark resolves its attributes,
- * in a stable order, so the editor that draws it and the page that shows it name it the same way.
- */
-export function instanceKey(props: Record<string, unknown>): string {
-  const sorted = Object.keys(props)
-    .filter((key) => props[key] !== undefined)
-    .sort()
-    .map((key) => [key, props[key]])
-  return JSON.stringify(sorted)
 }
