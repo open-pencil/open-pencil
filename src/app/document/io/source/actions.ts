@@ -112,11 +112,16 @@ export function createDocumentSourceActions({
     const renderer = getRenderer()
     if (!isTauri() || !path || !renderer || !isFigArchiveName(path)) return
     if (changes.revision() !== version) return
-    const cover = drawHomeCardCover(editor, renderer)
-    if (!cover) return
-    void cacheRecentFileCover(path, cover).catch((error: unknown) => {
+    void cacheSavedFileCover(path, renderer).catch((error: unknown) => {
       console.warn('[Recent files] Could not cache the preview after saving', error)
     })
+  }
+
+  async function cacheSavedFileCover(path: string, renderer: NonNullable<Editor['renderer']>) {
+    const cover = drawHomeCardCover(editor, renderer)
+    if (cover) {
+      await cacheRecentFileCover(path, cover)
+    }
   }
 
   function buildRecoveryFigFile() {
