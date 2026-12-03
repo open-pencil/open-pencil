@@ -36,6 +36,7 @@ const NUMBERED_WHEN_WRAPPED: ReadonlySet<WrapContainerType> = new Set([
 
 /** The room FigJam leaves around layers it wraps in a new section, in canvas units. */
 const SECTION_WRAP_PADDING = 48
+const INDEXED_SELECTION_SIZE = 16
 
 /** The parent these layers share, or null when they are not siblings; it changes nothing. */
 export function sharedParentId(ctx: EditorContext, nodes: readonly SceneNode[]): string | null {
@@ -70,11 +71,12 @@ export function wrapNodes(
   index: number | undefined,
   props: Partial<SceneNode> = {}
 ): SceneNode {
+  const ordered = inStackOrder(graph, nodes, parentId)
   // A group spans only the layers it shows, as Figma's does; other containers span them all, and
   // a section leaves FigJam's room around them.
   const spanned =
     type === 'GROUP'
-      ? groupBounds(graph, inStackOrder(graph, nodes, parentId), parentId, { x: 0, y: 0 })
+      ? groupBounds(graph, ordered, parentId, { x: 0, y: 0 })
       : getAxisAlignedBoundsInParent(nodes, parentId, graph)
   const pad = type === 'SECTION' ? SECTION_WRAP_PADDING : 0
   const bounds = {
@@ -89,11 +91,22 @@ export function wrapNodes(
     fills: [],
     ...props
   })
-  for (const node of inStackOrder(graph, nodes, parentId)) {
+  for (const node of ordered) {
     graph.reparentNode(node.id, container.id)
   }
   if (index !== undefined) graph.insertChildAt(container.id, parentId, index)
   return container
+}
+
+function stackIndex(childIds: readonly string[], selectionSize: number) {
+  // Avoid indexing a wide parent when only a few layers are selected.
+  if (selectionSize < INDEXED_SELECTION_SIZE) return (id: string) => childIds.indexOf(id)
+
+  const positions = new Map<string, number>()
+  for (const [index, id] of childIds.entries()) {
+    if (!positions.has(id)) positions.set(id, index)
+  }
+  return (id: string) => positions.get(id) ?? -1
 }
 
 /** Sibling layers bottom to top, whatever order they were selected in. */
@@ -102,8 +115,8 @@ export function inStackOrder(
   nodes: readonly SceneNode[],
   parentId: string
 ): SceneNode[] {
-  const order = graph.getNode(parentId)?.childIds ?? []
-  return nodes.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+  const indexOf = stackIndex(graph.getNode(parentId)?.childIds ?? [], nodes.length)
+  return nodes.toSorted((a, b) => indexOf(a.id) - indexOf(b.id))
 }
 
 /**
@@ -111,7 +124,8 @@ export function inStackOrder(
  * counted among the children left once they move into it.
  */
 export function canvasWrapIndex(parent: SceneNode, nodes: readonly SceneNode[]): number {
-  return maxOf(nodes.map((node) => parent.childIds.indexOf(node.id))) - (nodes.length - 1)
+  const indexOf = stackIndex(parent.childIds, nodes.length)
+  return maxOf(nodes.map((node) => indexOf(node.id))) - (nodes.length - 1)
 }
 
 export function wrapSelectionInContainer(
@@ -125,10 +139,11 @@ export function wrapSelectionInContainer(
   if (!parentId || !parent) return null
 
   const prevSelection = new Set(ctx.state.selectedIds)
+  const indexOf = stackIndex(parent.childIds, selectedNodes.length)
   const origPositions = selectedNodes
-    .map((n) => ({ id: n.id, x: n.x, y: n.y, index: parent.childIds.indexOf(n.id) }))
+    .map((n) => ({ id: n.id, x: n.x, y: n.y, index: indexOf(n.id) }))
     .toSorted((a, b) => a.index - b.index)
-  const index = canvasWrapIndex(parent, selectedNodes)
+  const index = (origPositions.at(-1)?.index ?? -Infinity) - (selectedNodes.length - 1)
 
   // Figma numbers a group, frame, or component the canvas wraps layers in, as "Group 1".
   const name = NUMBERED_WHEN_WRAPPED.has(containerType)

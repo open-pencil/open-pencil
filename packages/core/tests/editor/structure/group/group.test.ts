@@ -61,6 +61,28 @@ describe('groupSelected', () => {
     expect(names(editor.graph.getChildren(pageId)[0]?.id ?? '')).toEqual(['F'])
     expect(names(frame.id)).toEqual(['A'])
   })
+
+  test('groups a large selection in layer order and restores its placement on redo', () => {
+    const { editor, pageId, rect, names, selected } = setup()
+    const layers = Array.from({ length: 40 }, (_, index) => rect(pageId, `Layer ${index}`))
+    const members = layers.filter((_, index) => index % 2 === 0)
+    const untouched = layers.filter((_, index) => index % 2 === 1)
+    const memberIds = members.map((node) => node.id)
+    const pageOrder = [...untouched.slice(0, -1).map((node) => node.name), 'Group 1', 'Layer 39']
+    editor.select(memberIds.toReversed())
+    editor.groupSelected()
+
+    expect(selected()[0]?.childIds).toEqual(memberIds)
+    expect(names(pageId)).toEqual(pageOrder)
+
+    editor.undoAction()
+    expect(names(pageId)).toEqual(layers.map((node) => node.name))
+    expect([...editor.state.selectedIds]).toEqual(memberIds.toReversed())
+
+    editor.redoAction()
+    expect(selected()[0]?.childIds).toEqual(memberIds)
+    expect(names(pageId)).toEqual(pageOrder)
+  })
 })
 
 describe('groupSelected in an auto layout', () => {
