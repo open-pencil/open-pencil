@@ -6,6 +6,7 @@ import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-
 import { segmentSpring } from '@open-pencil/scene-graph/motion'
 import { easingBezier } from '@open-pencil/scene-graph/variables'
 
+import { CSS_ANIMATION, trimContinuous } from './css'
 import { layerAnimationPlan, type AnimationStop, type AnimationTarget, type StyleOf } from './plan'
 
 const round = (value: number, places = 4) => Number(value.toFixed(places))
@@ -27,39 +28,48 @@ export const MOTION_ANIMATION: AnimationTarget = {
     if (field === 'rotation') return ['rotate']
     if (field === 'scale') return ['scaleX', 'scaleY']
     if (field === 'scaleX' || field === 'scaleY') return [field]
+    // A trim is the dashes a drawing's stroked shapes take, as in CSS.
+    if (field === 'trimStart' || field === 'trimEnd') return ['stroke-dasharray']
     return []
   },
-  transform(node, { transform: { x, y, rotation, scaleX, scaleY } }) {
+  transform(node, layer) {
+    const { x, y, rotation, scaleX, scaleY } = layer.transform
     return {
       x: round(x),
       y: round(y),
       rotate: round(node.rotation + rotation),
       scaleX: round(scaleX),
-      scaleY: round(scaleY)
+      scaleY: round(scaleY),
+      'stroke-dasharray': CSS_ANIMATION.transform(node, layer)['stroke-dasharray'] ?? 'none'
     }
   },
   // A spring between keyframes is an easing function, which the plan need not sample.
-  eases: () => true
+  eases: () => true,
+  continuous: trimContinuous
 }
 
 /** A share of the timeline a hold waits before it jumps, so the jump reads as one. */
 const HOLD = 1e-4
 
 /**
- * How Motion eases the stretch after `stop` to `next`: by its keyframe's curve as the timeline
- * plays it, a spring as an easing function, or straight.
+ * How Motion eases a stretch of `seconds` by `easing`: by its curve, a spring as the oscillator
+ * the stretch fits it into, or straight.
  */
+export function motionEase(easing: Easing, seconds: number): MotionEase {
+  const spring = segmentSpring(easing, seconds)
+  if (spring) return { spring }
+  const bezier = easingBezier(easing)
+  if (!bezier || easing.easing === 'LINEAR') return 'linear'
+  return [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map((value) => round(value)) as MotionEase
+}
+
+/** How Motion eases the stretch after `stop` to `next`, as the timeline plays its keyframe. */
 function easeOf(
   stop: AnimationStop,
   next: AnimationStop,
   easingOf: (keyframe: Keyframe) => Easing
 ): MotionEase {
-  const easing = stop.easing && easingOf(stop.easing)
-  const spring = easing && segmentSpring(easing, next.time - stop.time)
-  if (spring) return { spring }
-  const bezier = easing && easingBezier(easing)
-  if (!bezier || easing.easing === 'LINEAR') return 'linear'
-  return [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map((value) => round(value)) as MotionEase
+  return stop.easing ? motionEase(easingOf(stop.easing), next.time - stop.time) : 'linear'
 }
 
 /**
