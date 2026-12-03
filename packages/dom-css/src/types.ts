@@ -7,6 +7,23 @@ import type { DesignTokens } from './tokens/references'
 
 export type DesignNode = DesignElement | DesignText
 
+/**
+ * A root custom property: as declared, such as `var(--primary)` for an alias, and what it computes
+ * to where that is a color, a length in pixels, or a number.
+ */
+export interface DesignCustomProperty {
+  declared: string
+  color?: string
+  length?: number
+  number?: number
+}
+
+/** An element as another mode of a theme styles it. */
+export interface DesignElementMode {
+  computedStyle?: DesignStyleDeclaration
+  references?: DesignStyleDeclaration
+}
+
 export interface DesignDocument {
   type: 'document'
   children: DesignNode[]
@@ -21,9 +38,40 @@ export interface DesignDocument {
    * root has none, as CSS paints it; none when neither has one, which a browser shows as white.
    */
   background?: string
+  /**
+   * The root element's custom properties, by name, when the runtime was asked for references.
+   */
+  customProperties?: Record<string, DesignCustomProperty>
+  /** The root or body element whose background `background` is, with its styles in each mode. */
+  canvas?: DesignElement
+  /** The root's custom properties in each further mode `CSSComputeOptions.modes` names. */
+  modes?: { customProperties?: Record<string, DesignCustomProperty> }[]
   sourceGraph?: SceneGraph
   /** Variable references the projection wrote, for Tailwind names and the token stylesheet. */
   tokens?: DesignTokens
+  /** The `@keyframes` rules its layers' `animation` names, as a timeline plays their motion. */
+  keyframes?: string[]
+}
+
+/** How a Motion value eases from one keyframe to the next: straight, or a cubic Bézier. */
+export type MotionEase = 'linear' | [x1: number, y1: number, x2: number, y2: number]
+
+/**
+ * A layer's motion as the Motion library plays it, by value: its keyframes, when each is
+ * reached as a share of the timeline, and how each stretch eases. Moves, turns, and scales are
+ * Motion's own `x`, `y`, `rotate`, `scaleX`, and `scaleY`; other values are CSS properties in
+ * camel case.
+ */
+export interface LayerMotion {
+  /** Seconds the timeline runs. */
+  duration: number
+  /** Whether it starts over when it ends. */
+  loop: boolean
+  /** Whether it starts by itself; one that does not waits at its start. */
+  autoplay: boolean
+  values: Record<string, { keyframes: (string | number)[]; times: number[]; ease: MotionEase[] }>
+  /** The layer's own turn, in degrees, which Motion's transform must keep. */
+  rotate: number
 }
 
 export interface DesignElement {
@@ -35,8 +83,17 @@ export interface DesignElement {
   computedStyle?: DesignStyleDeclaration
   /** Where the engine that computed the styles laid the element out, when it was asked to. */
   layout?: DesignLayout
+  /**
+   * Properties whose values come from the root's custom properties, as the winning declaration
+   * writes them, when the runtime was asked for references.
+   */
+  references?: DesignStyleDeclaration
+  /** Its computed styles and references in each further mode `CSSComputeOptions.modes` names. */
+  modes?: DesignElementMode[]
   /** The picture an `<img>` shows, as the runtime that styled the page loaded it. */
   image?: DesignResource
+  /** Its motion on its frame's timeline, for exports that play it with the Motion library. */
+  motion?: LayerMotion
   /**
    * The pictures its `background-image` layers show, as the runtime that styled the page loaded
    * them, each by the address its computed `url()` names.
@@ -105,6 +162,15 @@ export interface CSSComputeOptions {
   /** Record where each element is laid out as well as its computed style. */
   layout?: boolean
   viewport?: DesignViewport
+  /** Report which of the root's custom properties styles come from; the HTML engine does. */
+  references?: boolean
+  /** Attributes of the root element, such as the class a theme is switched with. */
+  rootAttributes?: Record<string, string>
+  /**
+   * The root attributes of further modes of a theme, such as `{ class: 'dark' }`, to style the
+   * same elements in; each element records what it computes to in them (`DesignElement.modes`).
+   */
+  modes?: Record<string, string>[]
 }
 
 export interface CSSRuntime {

@@ -1,101 +1,88 @@
 ---
+pageClass: guide
 title: Edycja tekstu
-description: Tworzenie i edytowanie tekstu, formatowanie oraz zarządzanie czcionkami w OpenPencil.
+description: Dodawaj tekst, formatuj go w całości lub tylko kilka słów, twórz listy, ustawiaj rozmiar pola tekstowego i wybieraj czcionki.
 ---
 
 # Edycja tekstu
 
-OpenPencil pozwala tworzyć obiekty tekstowe i edytować sformatowany tekst bezpośrednio na obszarze roboczym.
+Tekst wpisujesz i formatujesz bezpośrednio na płótnie. Jego ustawienia znajdziesz w sekcji **Typografia** panelu **Design**.
 
-## Tworzenie tekstu
+## Dodawanie tekstu
 
-Naciśnij <kbd>T</kbd>, a następnie kliknij obszar roboczy. Pojawi się pusty obiekt tekstowy z migającym kursorem — możesz od razu rozpocząć pisanie.
+Naciśnij <Keys mac="T" other="T" />, a potem:
 
-## Edycja na obszarze roboczym
+- Kliknij i pisz. Pole tekstowe rośnie razem z tekstem.
+- Albo najpierw przeciągnij, aby narysować pole. Tekst zawija się w jego szerokości.
 
-Kliknij dwukrotnie istniejący obiekt tekstowy. Niebieska ramka oznacza aktywny tryb edycji. Kliknij poza obiektem, aby zastosować zmiany i wyjść.
+Aby skończyć, naciśnij <Keys mac="Esc" other="Esc" /> albo kliknij poza tekstem.
 
-Tekst jest wyświetlany bezpośrednio na obszarze roboczym; nie pojawia się osobne widoczne pole wprowadzania.
+## Zmiana tekstu
 
-## Przesuwanie kursora
+Kliknij tekst dwukrotnie, aby go edytować, albo zaznacz go i naciśnij <Keys mac="Enter" other="Enter" />. Zaznacza się cały tekst, więc możesz od razu wpisać nowy.
 
-| Działanie | macOS | Windows / Linux |
-|-----------|-------|-----------------|
-| Jeden znak w lewo lub w prawo | <kbd>←</kbd> / <kbd>→</kbd> | <kbd>←</kbd> / <kbd>→</kbd> |
-| Jeden wiersz w górę lub w dół | <kbd>↑</kbd> / <kbd>↓</kbd> | <kbd>↑</kbd> / <kbd>↓</kbd> |
-| Jedno słowo | <kbd>⌥</kbd><kbd>←</kbd> / <kbd>⌥</kbd><kbd>→</kbd> | <kbd>Ctrl</kbd> + <kbd>←</kbd> / <kbd>Ctrl</kbd> + <kbd>→</kbd> |
-| Początek lub koniec wiersza | <kbd>⌘</kbd><kbd>←</kbd> / <kbd>⌘</kbd><kbd>→</kbd> | <kbd>Home</kbd> / <kbd>End</kbd> |
+Podczas edycji:
 
-Przytrzymaj <kbd>Shift</kbd> razem z klawiszem ruchu, aby rozszerzyć zaznaczenie.
+- Kliknij, aby ustawić kursor, albo przeciągnij, aby zaznaczyć.
+- Dwukrotne kliknięcie zaznacza słowo, a potrójne — cały tekst.
+- Działają zwykłe skróty tekstowe, na przykład <Keys mac="⌥ ←" other="Ctrl ←" />, aby przejść o słowo, i <Keys mac="⇧" other="Shift" /> ze strzałką, aby zaznaczać.
 
-## Zaznaczanie tekstu
+## Formatowanie tekstu
 
-- Kliknij wewnątrz tekstu, aby ustawić kursor.
-- Kliknij i przeciągnij, aby zaznaczyć zakres.
-- Kliknij słowo dwukrotnie, aby je zaznaczyć.
-- Kliknij tekst trzykrotnie, aby zaznaczyć całą zawartość obiektu.
+Zaznacz warstwę tekstu, aby sformatować cały tekst, albo podczas edycji zaznacz kilka znaków, aby sformatować tylko je.
 
-## Formatowanie
+<GuideLegend>
 
-Formatowanie jest stosowane do zaznaczonego zakresu. Jeśli nic nie zaznaczono, przycisk zmienia styl całego obiektu tekstowego.
+<GuideImage name="text-editing/typography" alt="Sekcja Typografia w panelu Design z pięcioma ponumerowanymi częściami: czcionka, grubość i rozmiar, odstępy, wyrównanie i formatowanie" />
 
-| Działanie | macOS | Windows / Linux |
-|-----------|-------|-----------------|
-| Pogrubienie | <kbd>⌘</kbd><kbd>B</kbd> | <kbd>Ctrl</kbd> + <kbd>B</kbd> |
-| Kursywa | <kbd>⌘</kbd><kbd>I</kbd> | <kbd>Ctrl</kbd> + <kbd>I</kbd> |
-| Podkreślenie | <kbd>⌘</kbd><kbd>U</kbd> | <kbd>Ctrl</kbd> + <kbd>U</kbd> |
+1. **Rodzina czcionek**. Koło zębate obok otwiera ustawienia czcionek.
+2. **Grubość czcionki** i **Rozmiar czcionki**.
+3. **Wysokość wiersza** i **Odstępy między literami**.
+4. **Wyrównanie tekstu** w poziomie i w pionie.
+5. **Pogrubienie**, **Kursywa**, **Podkreślenie** i **Przekreślenie**. Pogrubienie, kursywa i podkreślenie mają też skróty: <Keys mac="⌘ B" other="Ctrl B" />, <Keys mac="⌘ I" other="Ctrl I" /> i <Keys mac="⌘ U" other="Ctrl U" />.
 
-Przekreślenie włącza się przyciskiem **S** w sekcji „Typografia”. Nie ma osobnego skrótu, ponieważ <kbd>⌘</kbd><kbd>S</kbd> służy do zapisywania.
+</GuideLegend>
 
-Styl jest przechowywany dla każdego znaku. Tekst wpisywany między fragmentami pogrubionymi i zwykłymi dziedziczy styl poprzedniego fragmentu.
+Poniżej **Wielkość liter** wyświetla tekst wielkimi lub małymi literami bez przepisywania go. Tekst wpisywany obok sformatowanych znaków przejmuje ich styl.
 
-## Operacje edycji
+## Tworzenie listy
 
-| Działanie | macOS | Windows / Linux |
-|-----------|-------|-----------------|
-| Usuń poprzednie słowo | <kbd>⌥</kbd><kbd>⌫</kbd> | <kbd>Ctrl</kbd> + <kbd>Backspace</kbd> |
-| Usuń do początku wiersza | <kbd>⌘</kbd><kbd>⌫</kbd> | — |
-| Wytnij | <kbd>⌘</kbd><kbd>X</kbd> | <kbd>Ctrl</kbd> + <kbd>X</kbd> |
-| Kopiuj | <kbd>⌘</kbd><kbd>C</kbd> | <kbd>Ctrl</kbd> + <kbd>C</kbd> |
-| Wklej | <kbd>⌘</kbd><kbd>V</kbd> | <kbd>Ctrl</kbd> + <kbd>V</kbd> |
+W **Listy i akapity** wybierz listę punktowaną, numerowaną lub kontrolną dla zaznaczonych wierszy. Kliknij pole elementu listy kontrolnej, aby go zaznaczyć, i jeszcze raz, aby odznaczyć. Na tablicy wpisz `- `, `1. ` lub `[ ] ` na początku wiersza, aby zacząć listę punktowaną, numerowaną lub kontrolną (`[x] ` zaczyna zaznaczony element); pasek nad tekstem tablicy ma też przyciski punktorów i list kontrolnych. Pola poniżej ustawiają odstęp między elementami listy, odstęp między akapitami i wcięcie pierwszego wiersza akapitu. **Wiszące listy** umieszczają punktory i numery poza krawędzią tekstu, dzięki czemu wiersze tekstu pozostają wyrównane.
 
-## Wybór czcionki
+## Ustawianie rozmiaru pola tekstowego
 
-Otwórz wybór czcionki w sekcji „Typografia”.
+Przyciski w **Zmiana rozmiaru** w sekcji **Układ** określają, jak pole dopasowuje się do tekstu:
 
-- **Wyszukiwanie** zawęża listę podczas pisania.
-- **Podgląd** pokazuje nazwę każdej czcionki jej własnym krojem.
-- **Wirtualne przewijanie** sprawnie obsługuje duże katalogi.
-- Po otwarciu lista przewija się do bieżącej rodziny i ją wyróżnia.
+- **Automatyczna szerokość**: pole rośnie w bok, a tekst zostaje w jednym wierszu, chyba że naciśniesz <Keys mac="Enter" other="Enter" />.
+- **Automatyczna wysokość**: szerokość się nie zmienia, tekst się zawija, a pole rośnie w dół.
+- **Stały**: pole zachowuje swój rozmiar. Ustaw **Skracanie** na **Wielokropek na końcu**, aby tekst kończył się znakiem „…” tam, gdzie przestaje się mieścić, albo po określonej liczbie wierszy.
 
-## Odmiana czcionki
+## Wybieranie czcionki
 
-Dostępne odmiany zależą od rodziny, na przykład Regular, Medium, Bold i Black.
+Kliknij nazwę czcionki w sekcji **Typografia** i zacznij pisać, aby wyszukać. Każda czcionka na liście jest pokazana własnym krojem, razem z informacją, skąd pochodzi.
 
-## Czcionki zmienne
+To, jakie czcionki możesz wybrać, zależy od tego, gdzie uruchamiasz OpenPencil:
 
-Gdy czcionka jest zmienna, na przykład Inter, sekcja Typografia pokazuje jej osie (grubość, rozmiar optyczny, szerokość i inne) z wartością, w jakiej są rysowane. Wpisana lub przeciągnięta wartość ustawia oś; wybór grubości, pochylenia lub rodziny przywraca osie tej odmiany. Rozmiar optyczny pokazuje **Auto**, dopóki podąża za rozmiarem czcionki; wpisana wartość lub **Stały** w jego menu go zatrzymuje, a **Auto** przywraca.
+- **Aplikacja desktopowa**: czcionki zainstalowane na komputerze oraz czcionki z Google Fonts, Fontsource, Bunny Fonts i Fontshare. Pobrane czcionki są zachowywane na później.
+- **Przeglądarka**: Fontsource, Bunny Fonts i Fontshare. Chrome i Edge pokazują też czcionki z komputera, gdy na to pozwolisz.
 
-## Źródła czcionek
+Źródła wybierzesz w **Ustawienia → Czcionki**; otwiera je koło zębate obok nazwy czcionki. Inter jest zawsze dostępny.
 
-- **Domyślnie:** Inter jest ładowany automatycznie.
-- **Aplikacja komputerowa:** czcionki systemowe i włączone katalogi Google Fonts, Fontsource, Bunny Fonts oraz Fontshare.
-- **Przeglądarka:** czcionki systemowe są dostępne w Chrome i Edge; katalogi internetowe wymagają aplikacji komputerowej.
-- **Pobrane czcionki:** aplikacja zapisuje pobrane odmiany do ponownego użycia na tym komputerze.
+## Dostrajanie czcionki zmiennej
 
-Dostęp do czcionek systemowych i dostawców online ustawisz w **Ustawienia › Czcionki**, które otwiera koło zębate obok rodziny czcionek; w aplikacji desktopowej strona zarządza też pobranymi czcionkami i pakietami zastępczymi.
+Czcionkę zmienną, taką jak Inter, można narysować z dowolną grubością, szerokością lub innym ustawieniem, które obsługuje. Sekcja **Typografia** wymienia te ustawienia z ich wartościami: wpisz lub przeciągnij wartość, aby ją zmienić. Wybranie grubości albo innej czcionki przywraca je.
 
-## Brakujące czcionki i zamienniki
+**Optical size** pokazuje **Auto**, dopóki podąża za rozmiarem czcionki. Ustaw wartość albo wybierz **Stały** z jego menu, aby był taki sam przy każdym rozmiarze.
 
-Jeśli odpowiednia rodzina lub odmiana nie może zostać załadowana, OpenPencil pokazuje ostrzeżenie nad edytorem i nie przedstawia zastępczego wyglądu jako wiernego projektowi.
+## Gdy brakuje czcionki
 
-Rozwiń ostrzeżenie, aby zobaczyć wszystkie brakujące odmiany i ich zamienniki. Przycisk **Wybierz warstwy** zaznacza odpowiednie obiekty tekstowe. Po zmianie dostępu do sieci, uprawnień do lokalnych czcionek lub ustawień dostawców naciśnij **Ponów ładowanie czcionek**.
+Gdy plik używa czcionki, której OpenPencil nie może wczytać, nad płótnem pojawia się komunikat. Otwórz go, aby zobaczyć, których czcionek brakuje i co jest wyświetlane zamiast nich.
 
-Odmiana może zostać utworzona na podstawie innej załadowanej odmiany tej samej rodziny. Jeśli brakuje całej rodziny, OpenPencil używa Inter, o ile jest dostępny.
+- **Wybierz warstwy** zaznacza tekst, który ich używa.
+- **Ponów ładowanie czcionek** próbuje ponownie, na przykład gdy pozwolisz na dostęp do czcionek komputera albo włączysz inne źródło.
 
-## Wskazówki
+Brakujący styl, na przykład Bold, może zostać narysowany z innego stylu tej samej czcionki. Brakująca czcionka jest wyświetlana jako Inter.
 
-- Lista czcionek jest ładowana podczas uruchamiania, dlatego panel otwiera się bez opóźnienia.
-- Obsługiwane jest wprowadzanie przez IME dla języka chińskiego, japońskiego i koreańskiego.
-- Formatowanie jest zachowywane podczas otwierania i zapisywania `.fig`.
-- Zastępowanie tekstu w egzemplarzach komponentów opisano na stronie [Komponenty](./components).
+## Tekst na ścieżce
+
+Tekst biegnący wzdłuż krzywej w pliku z Figmy zachowuje tu swój kształt. Możesz edytować jego treść i styl, ale nie możesz jeszcze umieścić nowego tekstu na ścieżce.

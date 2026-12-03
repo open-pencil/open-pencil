@@ -4,70 +4,33 @@ import { isEqual } from 'es-toolkit/predicate'
 import { generateId, type SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
 import {
   detachInstance,
-  findInstanceAncestor,
   INSTANCE_OVERRIDE_FIELDS,
   populateInstanceChildren,
   recordInstanceOverride,
+  resolveCopyPath,
   swapInstanceComponent
 } from '@open-pencil/scene-graph/instances'
-import { copiedComponentLayerId } from '@open-pencil/scene-graph/instances/overrides'
 import { isNumericVariableBindingField } from '@open-pencil/scene-graph/variables'
 
-import { applyPenProperties, createSceneNode, fieldsSetBy, type Build } from './nodes'
+import {
+  applyPenProperties,
+  createSceneNode,
+  fieldsSetBy,
+  resolveComponent,
+  type Build
+} from './nodes'
 import type { PenNode, PenOverride } from './schema'
 import type { Theme } from './variables'
 
 /** Fills an instance read from `.pen`, after the instances inside its component. */
 type Populate = (id: string) => void
 
-/** Adds `start` and the layers it was copied from, nearest first. */
-function addSourceChain(graph: SceneGraph, found: Set<string>, start: string | null): void {
-  let id = start
-  while (id && !found.has(id)) {
-    found.add(id)
-    id = graph.getNode(id)?.componentId ?? null
-  }
-}
-
-/**
- * The layers a copy was made from, nearest first, through copies of copies. A swap replaces a
- * copy's `componentId`, as a theme re-read does when it swaps an icon onto the glyph component for
- * that theme, so the layer its instance recorded it copies is followed too.
- */
-function sources(graph: SceneGraph, node: SceneNode): Set<string> {
-  const found = new Set<string>()
-  addSourceChain(graph, found, node.componentId)
-  const owner = node.parentId ? findInstanceAncestor(graph, node.parentId) : undefined
-  if (owner) {
-    addSourceChain(
-      graph,
-      found,
-      copiedComponentLayerId(owner.instanceOverrides, owner.id, node) ?? null
-    )
-  }
-  return found
-}
-
-/** The copy in `root`'s layers made from the pen.dev layer `sourceId`, at any depth. */
-function findCopy(graph: SceneGraph, root: SceneNode, sourceId: string): SceneNode | undefined {
-  const queue = graph.getChildren(root.id)
-  for (const node of queue) {
-    if (sources(graph, node).has(sourceId)) return node
-    for (const child of graph.getChildren(node.id)) queue.push(child)
-  }
-  return undefined
-}
-
 /**
  * The layer an override's key names: pen.dev IDs separated by `/`, each one inside the copy of the
  * instance the one before it names.
  */
 function resolvePath(graph: SceneGraph, instance: SceneNode, path: string): SceneNode | undefined {
-  let current: SceneNode | undefined = instance
-  for (const id of path.split('/')) {
-    current = current ? findCopy(graph, current, id) : undefined
-  }
-  return current
+  return resolveCopyPath(graph, instance, path.split('/'))
 }
 
 /** A theme laid over another, axis by axis. The one on top wins where both set an axis. */
@@ -156,10 +119,12 @@ function swapLayer(
   populate: Populate
 ): boolean {
   const { graph, effective, instances } = build
-  const component =
+  const referenced =
     typeof replacement.ref === 'string' ? build.components.get(replacement.ref) : undefined
+  const component = referenced && resolveComponent(referenced, build)
   if (target.type !== 'INSTANCE' || replacement.type !== 'ref' || component?.type !== 'frame')
     return false
+  populate(component.id)
   for (const nested of instances.keys()) {
     if (graph.isDescendant(nested, component.id)) populate(nested)
   }
@@ -364,6 +329,15 @@ function inheritCopyFields(
 }
 
 /**
+ * Makes a component of a filled instance that pen.dev marks reusable, a component that is itself
+ * a `ref`, so its uses are instances of it, as Figma makes a component from an instance.
+ */
+function makeComponent(graph: SceneGraph, id: string): void {
+  detachInstance(graph, id)
+  graph.updateNode(id, { type: 'COMPONENT' })
+}
+
+/**
  * Fills each instance with copies of its component's layers, then applies its overrides. An
  * instance inside a component is filled first, so the copies made of it carry its layers and
  * overrides; a copy keeps its source's pen.dev fields and placement.
@@ -380,6 +354,8 @@ export function populateInstances(build: Build): void {
     if (!instance?.componentId || !ref) return
     const component = graph.getNode(instance.componentId)
     if (!component) return
+    // A component that is itself a `ref` is read as an instance and filled before its uses.
+    populate(component.id)
     for (const nested of instances.keys()) {
       if (graph.isDescendant(nested, component.id)) populate(nested)
     }
@@ -392,6 +368,7 @@ export function populateInstances(build: Build): void {
     if (ref.children) overrideLayer(build, instance, { children: ref.children })
     // Before anything copies this instance, so the copies are of what it became.
     detachReplacingInstances(build)
+    if (ref.reusable) makeComponent(graph, instance.id)
   }
 
   // A replacement may hold instances of its own, which join the map as they are read.

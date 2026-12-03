@@ -81,6 +81,14 @@ const documentReplaced = createEventHook<EditorStore>()
  * so whatever was kept about the document it showed can be dropped.
  */
 export const onTabDocumentReplaced = documentReplaced.on
+
+const documentShown = createEventHook<EditorStore>()
+
+/**
+ * Hears a tab show a document it opened, once it is in, bound to where it is stored, and drawn,
+ * so what checks a document on opening sees it as the person does.
+ */
+export const onTabDocumentShown = documentShown.on
 /**
  * Puts an imported graph into a tab's store and shows it where it was left, or its first page
  * fitted; `prepare` runs once the document is in, before the page is shown.
@@ -119,6 +127,7 @@ export async function showImportedGraph(
       }
     })
     load?.signal.throwIfAborted()
+    void documentShown.trigger(store)
   } catch (error) {
     // The document and its source are already in the tab. The new page switch now presents it.
     if (load?.supersededBy !== 'page-switch' || !isAbortError(error)) throw error

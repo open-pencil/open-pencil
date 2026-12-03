@@ -1,0 +1,1 @@
+- Spring easings in slide transitions, prototype transitions, and CSS exports take the time Figma's springs take to settle.

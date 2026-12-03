@@ -132,7 +132,8 @@ export const en: LandingMessages = {
         { title: 'A faster canvas' },
         { title: 'Comments and voice calls in shared rooms' },
         { title: 'Interactive components and preview' },
-        { title: 'Linting with one-click fixes' }
+        { title: 'Linting with one-click fixes' },
+        { title: 'Slide decks with a presenter’s window' }
       ]
     },
     now: {
@@ -180,19 +181,19 @@ export const en: LandingMessages = {
         },
         {
           title: 'Presentations',
-          detail: 'Slide decks beside designs and boards, built from your design system.',
+          detail: 'Templates, live presenting in a room, and decks drafted by AI.',
           features: [
             {
-              title: 'Your components',
-              detail: 'Decks use the same components, variables, and libraries as your designs.'
+              title: 'Templates and themes',
+              detail: 'Start a deck from a template and keep it in a theme.'
             },
             {
-              title: 'Presenter view',
-              detail: 'Speaker notes, full-screen presenting, and an audience that follows live.'
+              title: 'Present in a room',
+              detail: 'Present live in a Cloud room, with an audience that follows.'
             },
             {
-              title: 'Figma Slides files',
-              detail: 'Open and save .deck files, and export to PDF and PowerPoint.'
+              title: 'Present from a link',
+              detail: 'Open a deck from a link and present it in the browser.'
             },
             {
               title: 'Decks from AI',
@@ -230,6 +231,7 @@ export const en: LandingMessages = {
     lede: 'Your team’s design workspace, hosted for you. Everyone edits the same files live, shares them with a link, and designs with AI paid from the plan’s credits, with nothing to install or run. Start free with 300 MB, and export your files as .fig whenever you like.',
     signUp: 'Try OpenPencil Cloud',
     plans: 'See plans',
+    community: 'Browse community files',
     features: [
       {
         title: 'Real-time team sync',
@@ -343,16 +345,16 @@ export const en: LandingMessages = {
         action: 'Build instructions'
       }
     },
-    beta: {
-      badge: 'Beta',
+    nightly: {
+      badge: 'Nightly',
       title: 'Try what’s next',
-      lede: 'Betas bring the next version’s features early, before they reach everyone.',
+      lede: 'Nightlies are built every night from the newest code, so new features arrive as soon as they land.',
       caveats: [
-        'An app on the stable release does not update to a beta; install the beta to try it.',
-        'On Linux, remove a beta installed with .deb or .rpm before installing the final release.',
-        'The CLI and SDK betas are on npm under the next tag.'
+        'A nightly has not been through release testing and can break; keep your work backed up.',
+        'Already have the app? Choose Nightly under Settings → Updates → Update channel instead of downloading.',
+        'A nightly updates to the next night’s build. To go back, choose Stable there.'
       ],
-      notes: 'What’s new'
+      onGitHub: 'Latest nightly on GitHub'
     }
   }
 }

@@ -124,7 +124,7 @@ test('assets panel groups component sets and inserts the default variant', async
   await expect(assetsPanel).not.toContainText('Type=Secondary')
   const buttonAsset = page.locator(`[data-asset-id="${ids.setId}"]`)
   await expect(buttonAsset.getByTestId('asset-variant-summary')).toContainText('Type')
-  await expect(buttonAsset.getByTestId('asset-library-badge')).toContainText('Library')
+  await expect(buttonAsset.getByTestId('asset-library-badge')).toHaveAttribute('aria-label', /\S/)
   await expect(buttonAsset.getByTestId('asset-description')).toContainText(
     'Reusable button component'
   )

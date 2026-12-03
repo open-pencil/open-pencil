@@ -23,3 +23,26 @@ export function importTokenFiles(store: EditorStore, files: File[]): void {
   pendingTokenImport(store).value = files
   openVariablesDialog(store)
 }
+
+/** A request to show one variable, which the variables dialog selects in its collection. */
+export interface VariableFocus {
+  variableId: string
+}
+
+const pendingFocuses = new WeakMap<EditorStore, ShallowRef<VariableFocus | null>>()
+
+/** The variable a document's variables dialog has yet to show. */
+export function pendingVariableFocus(store: EditorStore): ShallowRef<VariableFocus | null> {
+  let pending = pendingFocuses.get(store)
+  if (!pending) {
+    pending = shallowRef<VariableFocus | null>(null)
+    pendingFocuses.set(store, pending)
+  }
+  return pending
+}
+
+/** Opens the variables dialog on the variable `variableId`, selected in its collection. */
+export function openVariable(store: EditorStore, variableId: string): void {
+  pendingVariableFocus(store).value = { variableId }
+  openVariablesDialog(store)
+}

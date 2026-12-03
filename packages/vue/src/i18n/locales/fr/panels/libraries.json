@@ -8,11 +8,20 @@
   "manageLibraries": "Gérer les bibliothèques",
   "manageLibrariesDescription": "Parcourez les bibliothèques et examinez les mises à jour disponibles dans ce fichier.",
   "reviewLibraryUpdates": "Examiner les mises à jour de la bibliothèque",
+  "libraryUpdatesAvailable": {
+    "one": "Une bibliothèque utilisée par ce fichier a une mise à jour",
+    "many": "{count} bibliothèques utilisées par ce fichier ont des mises à jour"
+  },
   "enableLibrary": "Activer la bibliothèque",
   "disableLibrary": "Désactiver la bibliothèque",
   "noLibraries": "Aucune bibliothèque publiée",
-  "libraryAssetCount": "{count} ressources",
+  "libraryAssetCount": {
+    "one": "{count} ressource",
+    "many": "{count} ressources"
+  },
+  "libraryLicense": "Licence {license}",
   "libraryInstanceCount": "Instances : {count}",
+  "libraryChangeCount": "Modifications : {count}",
   "libraryUpdateAvailable": "Mise à jour disponible",
   "applyLibraryUpdate": "Appliquer la mise à jour",
   "browseLibraries": "Parcourir les bibliothèques",
@@ -42,6 +51,7 @@
   "publishingLibrary": "Publication…",
   "publishLibraryHelp": "Publiez les composants, styles et variables de ce fichier en tant que révision immuable.",
   "libraryId": "ID de bibliothèque",
+  "libraryIdTaken": "Un autre fichier publie la bibliothèque de ce fichier. Donnez-lui son propre identifiant.",
   "libraryName": "Nom de la bibliothèque",
   "revisionDescription": "Description de la révision",
   "libraryPublishFailed": "Échec de la publication de la bibliothèque",
@@ -57,7 +67,11 @@
   "cancel": "Annuler",
   "localLibraries": "Locale",
   "storageLibraries": "Stockage",
+  "workspaceLibraries": "Espace de travail",
   "storageNotConfigured": "Le stockage n'est pas configuré",
   "storageLibrariesUnavailable": "Ce fournisseur de stockage ne prend pas en charge les bibliothèques",
+  "workspaceLibrariesUnavailable": "Ouvrez un document d’un espace de travail Cloud pour utiliser ses bibliothèques",
+  "communityLibraries": "Communauté",
+  "communityLibrariesDescription": "Publiées par la galerie OpenPencil Cloud pour tout document. Les nouvelles versions publiées par la galerie apparaissent comme des mises à jour.",
   "preferLibrary": "Privilégier cette bibliothèque"
 }

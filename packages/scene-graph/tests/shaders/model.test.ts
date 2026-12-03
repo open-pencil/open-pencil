@@ -1,13 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
+import { stillContentKey } from '@open-pencil/scene-graph/paints'
 import { OPEN_PENCIL_PLUGIN_DATA, pluginDataEntry } from '@open-pencil/scene-graph/plugin-data'
 import {
+  AROUND_SHADER_FRAME,
   createShaderPaint,
   isShaderFrameCurrent,
   readShaderPaints,
+  SHADER_EFFECT_INPUT,
   shaderOfPaint,
-  shaderPresetKey,
   withShaderPaints,
   type ShaderPreset
 } from '@open-pencil/scene-graph/shaders'
@@ -89,7 +91,7 @@ describe('shader paints', () => {
     const { shader } = createShaderPaint(SWIRL)
     const drawnForAurora = {
       ...shader,
-      frame: { width: 100, height: 50, preset: shaderPresetKey(AURORA) }
+      frame: { width: 100, height: 50, preset: stillContentKey(AURORA) }
     }
 
     expect(isShaderFrameCurrent(drawnForAurora, { width: 100, height: 50 })).toBe(false)
@@ -101,9 +103,28 @@ describe('shader paints', () => {
     expect(isShaderFrameCurrent(shader, { width: 100, height: 50 })).toBe(false)
     const rendered = {
       ...shader,
-      frame: { width: 100, height: 50, preset: shaderPresetKey(AURORA) }
+      frame: { width: 100, height: 50, preset: stillContentKey(AURORA) }
     }
     expect(isShaderFrameCurrent(rendered, { width: 100.2, height: 50 })).toBe(true)
     expect(isShaderFrameCurrent(rendered, { width: 120, height: 50 })).toBe(false)
   })
+})
+
+test('a Shader effect either takes in each other effect or draws it around its frame', () => {
+  // Typed as a record so a new effect type fails to compile until it is placed.
+  const types: Record<Exclude<Effect['type'], 'SHADER'>, true> = {
+    DROP_SHADOW: true,
+    INNER_SHADOW: true,
+    LAYER_BLUR: true,
+    BACKGROUND_BLUR: true,
+    FOREGROUND_BLUR: true,
+    GLASS: true,
+    NOISE: true,
+    TEXTURE: true
+  }
+  for (const type of Object.keys(types) as Effect['type'][])
+    expect([type, SHADER_EFFECT_INPUT.has(type) !== AROUND_SHADER_FRAME.has(type)]).toEqual([
+      type,
+      true
+    ])
 })

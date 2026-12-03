@@ -1,20 +1,17 @@
 import type { TreeNode } from 'agentfmt'
 import { defineCommand } from 'citty'
 
-import type { TreeNodeResult, TreeResult } from '@open-pencil/core/rpc'
+import type { PageTreeResult, TreeEntry } from '@open-pencil/core/tools'
 
 import { pageOptions } from '#cli/app/target'
-import { fmtTree, printError, entity, formatType } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { fmtTree, entity, formatType } from '#cli/format'
+import { loadToolResult } from '#cli/tool-data'
 
-function toAgentfmtTree(node: TreeNodeResult, maxDepth: number, depth = 0): TreeNode {
-  const treeNode: TreeNode = {
-    header: entity(formatType(node.type), node.name, node.id)
+function toAgentfmtTree(node: TreeEntry): TreeNode {
+  return {
+    header: entity(formatType(node.type), node.name, node.id),
+    ...(node.children ? { children: node.children.map(toAgentfmtTree) } : {})
   }
-  if (node.children && depth < maxDepth) {
-    treeNode.children = node.children.map((c) => toAgentfmtTree(c, maxDepth, depth + 1))
-  }
-  return treeNode
 }
 
 export default defineCommand({
@@ -25,38 +22,33 @@ export default defineCommand({
       description: 'Document file path (omit to connect to running app)',
       required: false
     },
-    depth: { type: 'string', description: 'Max depth (default: unlimited)' },
-    ...pageOptions('first page'),
+    depth: {
+      type: 'string',
+      description: 'Levels of layers to print, 1 for the top level only (default: unlimited)'
+    },
+    ...pageOptions('current page'),
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
-    const data = await loadRPCData<TreeResult | { error: string }>(
+    const data = await loadToolResult<PageTreeResult>(
       args.file,
-      'tree',
-      {
-        depth: args.depth ? Number(args.depth) : undefined
-      },
+      'get_page_tree',
+      { depth: args.depth ? Number(args.depth) : undefined },
       args
     )
-    const maxDepth = args.depth ? Number(args.depth) : Infinity
-
-    if ('error' in data) {
-      printError(data.error)
-      process.exit(1)
-    }
 
     if (args.json) {
-      console.log(JSON.stringify(data.children, null, 2))
+      console.log(JSON.stringify(data, null, 2))
       return
     }
 
     const root = {
-      header: entity(formatType(data.page.type), data.page.name, data.page.id),
-      children: data.children.map((c) => toAgentfmtTree(c, maxDepth))
+      header: entity('page', data.page, data.pageId),
+      children: data.children.map(toAgentfmtTree)
     }
 
     console.log('')
-    console.log(fmtTree(root, { maxDepth }))
+    console.log(fmtTree(root))
     console.log('')
   }
 })

@@ -18,13 +18,23 @@ import type {
   TextureEffectParams
 } from '@open-pencil/scene-graph'
 import { UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
+import { findInstanceAncestor } from '@open-pencil/scene-graph/instances'
 import type { Color, GUID, Matrix } from '@open-pencil/scene-graph/primitives'
+import { isFigmaShaderEffect } from '@open-pencil/scene-graph/shaders'
 import { sharedStyleLayers } from '@open-pencil/scene-graph/shared-styles'
-import { EFFECT_BINDING_PROPERTIES, effectBindingField } from '@open-pencil/scene-graph/variables'
+import {
+  EFFECT_BINDING_PROPERTIES,
+  effectBindingField,
+  type TextStyleLookup
+} from '@open-pencil/scene-graph/variables'
 
-import { modeledEffectIndexes } from '../paint'
+import { kiwiFigmaShaderFields, modeledEffectIndexes } from '../paint'
 import { variableAlias } from '../variable/bindings'
-import { EFFECT_VARIABLE_FIELDS, kiwiEffectWithBindings } from '../variable/effects'
+import {
+  EFFECT_VARIABLE_FIELDS,
+  effectVariableBinding,
+  kiwiEffectWithBindings
+} from '../variable/effects'
 
 export type KiwiNodeChange = NodeChange & Record<string, unknown>
 
@@ -125,10 +135,16 @@ export interface SceneNodeToKiwiContext {
    * so the caller re-parents the `isSlotContent` roots there after serializing its nodes.
    */
   slotContentRecords?: KiwiNodeChange[]
+  /**
+   * Receives layers' keyframe tracks and their keyframes. Figma stores them on the internal
+   * canvas, so the caller places the `KEYFRAME_TRACK` records there (`placeKeyframeTracks`).
+   */
+  keyframeRecords?: KiwiNodeChange[]
   /** Plugin data a node is written with instead of its own, by node ID. */
   pluginDataOverrides?: ReadonlyMap<string, PluginDataEntry[]>
   /** Nodes with their bindings resolved, kept for the length of one export. */
   resolvedNodes?: WeakMap<SceneNode, SceneNode>
+  textStyles?: TextStyleLookup
   fractionalPosition: (index: number) => string
   mapToFigmaType: (type: SceneNode['type']) => string
   fillToKiwiPaint: (fill: SceneNode['fills'][number]) => Paint
@@ -269,7 +285,15 @@ export function applyColorVariableBinding(
   paint: Paint,
   field: string
 ): Paint {
-  const variableId = node.boundVariables[field]
+  return withColorVariable(context, paint, node.boundVariables[field])
+}
+
+/** A paint carrying `variableId` as its colour's variable, or none when it has none. */
+export function withColorVariable(
+  context: Pick<SceneNodeToKiwiContext, 'graph' | 'varIdToGuid'>,
+  paint: Paint,
+  variableId: string | undefined
+): Paint {
   // An imported paint carries the binding it arrived with. Unbinding the field has to clear
   // it, or the export hands Figma back a variable the document no longer references.
   if (!variableId) {
@@ -306,6 +330,11 @@ export function createStrokePaints(context: SceneNodeToKiwiContext, node: SceneN
   )
 }
 
+function ownUniformScale(graph: SceneGraph, node: SceneNode): number {
+  const enclosing = node.parentId ? findInstanceAncestor(graph, node.parentId) : undefined
+  return node.componentScale / (enclosing?.componentScale ?? 1)
+}
+
 /**
  * `effects` as a record writes them for `node`. Each bound property names its variable as a
  * paint's colour does and carries the value it resolves to; a property the node no longer binds
@@ -326,11 +355,18 @@ export function bindKiwiEffects(
   return effects.map((effect, rawIndex) => {
     const index = indexes[rawIndex]
     if (index === null) return effect
-    const bound = kiwiEffectWithBindings(effect, index, node.boundVariables, alias)
+    const bound = kiwiEffectWithBindings(
+      effect,
+      index,
+      node.boundVariables,
+      node.variableBindingScales,
+      ownUniformScale(context.graph, node),
+      alias
+    )
     const current = node.effects.at(index)
     for (const property of EFFECT_BINDING_PROPERTIES) {
       const key = EFFECT_VARIABLE_FIELDS[property]
-      const kept = effect[key]?.value?.alias
+      const kept = effectVariableBinding(effect, property)?.reference
       if (keepUnresolved && !bound[key] && kept?.assetRef && !kept.guid) bound[key] = effect[key]
       if (!current || !node.boundVariables[effectBindingField(index, property)]) continue
       if (property === 'color') bound.color = context.safeColor(current.color)
@@ -347,7 +383,10 @@ export function bindKiwiEffects(
  * texture a grain.
  */
 export function createEffects(context: SceneNodeToKiwiContext, node: SceneNode): KiwiEffect[] {
-  return bindKiwiEffects(
+  // OpenPencil's Shader effect has no Figma form; its frame stands in for the layer instead
+  // (`shaderEffectFrameRecord`). Effects bind by their place in the layer's own list, so they
+  // are bound before it is left out. Figma's own shader effects are written back as they came.
+  const bound = bindKiwiEffects(
     context,
     node,
     node.effects.map((effect) => ({
@@ -362,10 +401,14 @@ export function createEffects(context: SceneNodeToKiwiContext, node: SceneNode):
       ...kiwiEffectKindFields(effect)
     }))
   )
+  return bound.filter((_, index) => {
+    const effect = node.effects[index]
+    return effect.type !== 'SHADER' || isFigmaShaderEffect(effect)
+  })
 }
 
 /** The `.fig` name of each effect type. */
-const KIWI_EFFECT_TYPE: Record<Effect['type'], KiwiEffect['type']> = {
+export const KIWI_EFFECT_TYPE: Record<Effect['type'], KiwiEffect['type']> = {
   DROP_SHADOW: 'DROP_SHADOW',
   INNER_SHADOW: 'INNER_SHADOW',
   LAYER_BLUR: 'FOREGROUND_BLUR',
@@ -373,7 +416,9 @@ const KIWI_EFFECT_TYPE: Record<Effect['type'], KiwiEffect['type']> = {
   FOREGROUND_BLUR: 'FOREGROUND_BLUR',
   GLASS: 'GLASS',
   NOISE: 'NOISE',
-  TEXTURE: 'GRAIN'
+  TEXTURE: 'GRAIN',
+  // Written for Figma's shader effects only: `createEffects` leaves OpenPencil's out.
+  SHADER: 'CUSTOM'
 }
 
 /**
@@ -384,6 +429,7 @@ function kiwiEffectKindFields(effect: Effect): Partial<KiwiEffect> {
   if (effect.type === 'GLASS') return kiwiGlassFields(effect.glass ?? UNSET_GLASS)
   if (effect.type === 'NOISE') return kiwiNoiseFields(effect.noise ?? UNSET_NOISE, effect.color)
   if (effect.type === 'TEXTURE') return kiwiTextureFields(effect.texture ?? UNSET_TEXTURE)
+  if (effect.type === 'SHADER') return kiwiFigmaShaderFields(effect)
   if (!effect.progressive) return {}
   return {
     blurOpType: 'PROGRESSIVE',

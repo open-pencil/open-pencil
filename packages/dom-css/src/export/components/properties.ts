@@ -78,15 +78,19 @@ function boundLayers(
 const propName = (property: string, taken: Set<string>, fallback: string) =>
   claimName(camelCase(identifierName(property, fallback)), taken)
 
-/** The set's boolean properties as props, and the layers each shows while it is on. */
+/**
+ * The set's boolean properties as props, and the layers each shows while it is on, except the
+ * one the component's model stands for (`model`), whose layers it leaves ungated.
+ */
 export function booleanProps(
   graph: SceneGraph,
   set: SceneNode,
   elements: readonly StateElement[],
-  taken: Set<string>
+  taken: Set<string>,
+  model?: string
 ): { booleans: BooleanProp[]; shownBy: Map<StateElement, string> } {
   const booleans = behaviourProperties(graph, set)
-    .filter((definition) => definition.type === 'BOOLEAN')
+    .filter((definition) => definition.type === 'BOOLEAN' && definition.id !== model)
     .map((definition) => ({
       name: propName(definition.name, taken, 'Shown'),
       id: definition.id,

@@ -1,4 +1,4 @@
-import { jsx, type SyntaxNode } from '@open-pencil/emit'
+import { es, jsx, type SyntaxNode } from '@open-pencil/emit'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { ShaderComponent, ShaderPreset } from '@open-pencil/scene-graph/shaders'
 
@@ -98,12 +98,20 @@ function jsxNode(node: DesignNode, depth: number, themeVariables: readonly strin
   return node.type === 'text' ? jsx.text(node.text) : element(node, depth, themeVariables)
 }
 
+/**
+ * The `@keyframes` the elements' `animate-[…]` utilities name, as a `<style>` element: Tailwind
+ * has no utility for a keyframes rule of the design's own.
+ */
+function keyframesElement(keyframes: readonly string[]): SyntaxNode {
+  return jsx.element('style', [], [jsx.container(es.string(keyframes.join('\n')))], 0, true)
+}
+
 /** Print a design document as Tailwind JSX, one top-level element per block. */
 export function designDocumentToTailwindJSX(document: DesignDocument): string {
   const themeVariables = document.tokens?.themeVariables() ?? []
-  return document.children
-    .map((node) => jsx.printJSX(jsxNode(node, 0, themeVariables)))
-    .join('\n\n')
+  const blocks = document.children.map((node) => jsx.printJSX(jsxNode(node, 0, themeVariables)))
+  if (document.keyframes) blocks.unshift(jsx.printJSX(keyframesElement(document.keyframes)))
+  return blocks.join('\n\n')
 }
 
 /** Tailwind JSX for scene nodes, separated by blank lines. */
@@ -147,6 +155,8 @@ export function sceneNodesToTailwindJSXWithLayers(
     const code = designDocumentToTailwindJSX(document)
     if (!code) continue
     blocks.push(code)
+    // The `<style>` holding the block's keyframes is no layer's.
+    if (document.keyframes) layerIds.push(null)
     for (const node of document.children) collectLayerIds(node, layerIds)
   }
   return { code: blocks.join('\n\n'), layerIds }

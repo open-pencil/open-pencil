@@ -9,7 +9,10 @@
     ".": "./src/build.ts",
     "./chapters": "./src/document/chapters/names.ts",
     "./board": "./src/board/build.ts",
-    "./board/names": "./src/board/names.ts"
+    "./board/names": "./src/board/names.ts",
+    "./deck": "./src/deck/build.ts",
+    "./deck/names": "./src/deck/names.ts",
+    "./recorded-turn": "./src/landing/recorded-turn.ts"
   },
   "scripts": {
     "test": "bun test tests"
@@ -23,7 +26,7 @@
     "@open-pencil/std": "workspace:*",
     "@playwright/test": "^1.63.0",
     "js-base64": "^3.9.3",
-    "shaders": "4.0.4"
+    "shaders": "5.0.0"
   },
   "devDependencies": {
     "@types/bun": "^1.3.14",

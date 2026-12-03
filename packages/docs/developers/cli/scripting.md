@@ -119,7 +119,7 @@ Use `--quiet` / `-q` to suppress output when only writing a file.
 
 Next to `figma`, scripts get `openpencil`: what OpenPencil adds to the Figma Plugin API, in the same style. The same global is available to the `eval` tool and the running app's automation.
 
-A main component or component set can [behave as a Reka UI control](/user-guide/components#behaviours-and-preview). Bind it by its own property and slot names:
+A main component or component set can [behave as a Reka UI control](/user-guide/components#make-a-component-work-like-a-control). Bind it by its own property and slot names:
 
 ```sh
 openpencil eval design.fig -w -c '
@@ -140,15 +140,30 @@ openpencil eval design.fig -w -c '
 
 Names the component does not have fail with an error that lists the ones it has.
 
-`openpencil.setTextMarkdown(text, markdown)` sets a text layer's text from Markdown, styled over the layer's own style as FigJam styles Markdown typed into a text: `#` and `##` headings bold at 2.5× and 1.5× its size, deeper ones bold at its size, `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` in Roboto Mono, links, lists, and quotes. Load the fonts it uses first, as for `characters`; an unloaded one fails with the font to load. Over MCP, `set_text` takes `markdown: true` for the same.
+`await openpencil.setTextMarkdown(text, markdown)` sets a text layer's text from Markdown, styled over the layer's own style as FigJam styles Markdown typed into a text: `#` and `##` headings bold at 2.5× and 1.5× its size, deeper ones bold at its size, `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` in Roboto Mono, links, lists, task boxes, and quotes. Load the fonts it uses first, as for `characters`; an unloaded one fails with the font to load. Over MCP, `set_text` takes `markdown: true` for the same.
 
 ```sh
 openpencil eval design.fig -w -c '
   const text = figma.currentPage.findOne((n) => n.type === "TEXT" && n.name === "Notes")
   await figma.loadFontAsync({ family: "Inter", style: "Bold" })
-  openpencil.setTextMarkdown(text, "## Next\n- **Ship** the beta\n- Write the post")
+  await openpencil.setTextMarkdown(text, "## Next\n- **Ship** the beta\n- Write the post")
 '
 ```
+
+Specs are Markdown documents on the canvas, drawn as one layer per block. Their Markdown is Comark: headings, paragraphs, lists, task lists, quotes, code, rules, and `::instance{…}` blocks, whose attributes are the props design JSX's `<Instance>` takes:
+
+```sh
+openpencil eval design.fig -w -c '
+  const spec = await openpencil.createSpec("# Checkout\n\nThe primary action:\n\n::instance{component=\"Button\" variant=\"Primary\"}\n::\n", { x: 0, y: -800 })
+  await openpencil.editSpecMarkdown(spec, "The primary action:", "Pay with one tap:")
+  await openpencil.getSpecMarkdown(spec)
+'
+```
+
+- `openpencil.createSpec(markdown, { parent, x, y, width })` places a spec on the current page or in `parent` and returns it.
+- `await openpencil.getSpecMarkdown(spec)` reads its Markdown: each block as it was written, or as Comark writes it from the text once someone typed into it.
+- `openpencil.setSpecMarkdown(spec, markdown)` replaces it; blocks that stay the same keep their layers.
+- `openpencil.editSpecMarkdown(spec, oldText, newText)` replaces `oldText`, which must occur exactly once, and returns the new Markdown.
 
 Comments people leave with the Comment tool are part of the document, so scripts and agents can read the feedback on a file, act on it, and answer:
 
@@ -242,6 +257,7 @@ The API is intentionally close to Figma's Plugin API, but it maps to OpenPencil'
 ### Variables
 
 - `figma.variables.getLocalVariables(type?)`, `getVariableById(id)`, `getLocalVariableCollections()`, `getVariableCollectionById(id)`, and their `…Async` forms
+- Library variables and collections the file uses report `remote: true`. As in Figma, `getLocalVariables` and `getLocalVariableCollections` leave them out; `getVariableById`, `getVariableCollectionById`, and `node.boundVariables` still reach them. A library variable reports `hiddenFromPublishing: false`. As in Figma, every edit to a library variable or collection throws: setting `name`, `description`, `scopes`, or `hiddenFromPublishing`, `setValueForMode`, the code syntax methods, `addMode`, `renameMode`, `removeMode`, `remove()`, and `createVariable` in a library collection
 - `figma.variables.createVariableCollection(name)` and `createVariable(name, collection, resolvedType)`, which starts every mode at Figma's default
 - `figma.variables.createVariableAlias(variable)`, `setBoundVariableForPaint(paint, 'color', variable)`, and `setBoundVariableForEffect(effect, field, variable)`, which binds a shadow's `color`, `radius`, `spread`, `offsetX`, or `offsetY`, or a blur's `radius`
 - `variable.setValueForMode(modeId, value)`, `valuesByMode`, `resolveForConsumer(node)`, `name`, `description`, `scopes`, `codeSyntax`, and `remove()`
@@ -300,6 +316,7 @@ Common node properties are readable/writable through the proxy, including:
 - `figma.listAvailableFontsAsync()` lists every style of installed and bundled families, and of online families once a font of theirs is loaded; an online family not looked up yet is listed as `Regular`
 - `figma.getNodeByIdAsync(id)` and `instance.getMainComponentAsync()` resolve to the same nodes as `figma.getNodeById(id)` and `instance.mainComponent`, for scripts written for Figma's dynamic-page mode
 - `figma.setCurrentPageAsync(page)` switches pages as setting `figma.currentPage` does, and `page.loadAsync()` resolves at once because every page is already loaded, for scripts written for Figma's dynamic-page mode
+- `figma.listAvailableShaders()` lists the [`shaders`](https://shaders.com) library's components as `openpencil.<Type>`, such as `openpencil.Aurora`, each a `fill` or an `effect` with its property definitions, and `figma.importShaderById(id)` gives one; either loads the library, which applying a shader needs. `fills`, `strokes`, and `effects` take `{ type: 'SHADER', id, properties }`, with `properties` keyed by the component's prop names and holding the library's own values, positions from 0 to 1 and colours as CSS strings. `openpencil.preset` takes a whole preset, `{ components: [...] }`, as its properties, and a stack of components reads back that way. Figma's own shaders whose definitions the document holds, from `.fig` files and pasted layers, are listed too, by the `<key>/<version>` ids Figma gives them, and read and write as in Figma: `properties` keyed by property ids such as `"2849611793:731443280"`, every property read with left-out ones at their defaults, positions in percent, and `propertyMetadata` saying what each property is. OpenPencil keeps them for Figma and draws nothing for them, since it does not run Figma's shader code; a text range takes them as Figma's does
 - `figma.notify(message)` logs a warning in headless mode
 - `figma.closePlugin(message?)` and `figma.loadAllPagesAsync()` let a script written as a Figma plugin run: nothing needs closing or loading, and `closePlugin` passes its message to `figma.notify`. Figma refuses every call after `closePlugin` while a script here keeps running, so follow it with `return` as Figma's docs do
 - `instance.swapComponent(component)` points an instance at another component

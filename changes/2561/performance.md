@@ -1,0 +1,1 @@
+- Large pages fill in faster on first draw, since tiles no longer search and sort the page's chunks again on every frame to estimate their cost (#2561).

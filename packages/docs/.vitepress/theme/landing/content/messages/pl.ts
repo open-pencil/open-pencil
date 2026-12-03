@@ -133,7 +133,8 @@ export const pl: LandingMessages = {
         { title: 'Szybsze płótno' },
         { title: 'Komentarze i rozmowy głosowe we wspólnych pokojach' },
         { title: 'Interaktywne komponenty i podgląd' },
-        { title: 'Linting z poprawkami jednym kliknięciem' }
+        { title: 'Linting z poprawkami jednym kliknięciem' },
+        { title: 'Prezentacje z oknem prezentera' }
       ]
     },
     now: {
@@ -182,21 +183,19 @@ export const pl: LandingMessages = {
         },
         {
           title: 'Prezentacje',
-          detail: 'Prezentacje obok projektów i tablic, zbudowane z twojego systemu projektowego.',
+          detail: 'Szablony, prezentowanie na żywo w pokoju i prezentacje tworzone przez AI.',
           features: [
             {
-              title: 'Twoje komponenty',
-              detail:
-                'Prezentacje używają tych samych komponentów, zmiennych i bibliotek co projekty.'
+              title: 'Szablony i motywy',
+              detail: 'Zacznij prezentację od szablonu i trzymaj ją w motywie.'
             },
             {
-              title: 'Widok prezentera',
-              detail:
-                'Notatki prelegenta, prezentowanie na pełnym ekranie i publiczność śledząca na żywo.'
+              title: 'Prezentowanie w pokoju',
+              detail: 'Prezentuj na żywo w pokoju Cloud, z widownią, która śledzi pokaz.'
             },
             {
-              title: 'Pliki Figma Slides',
-              detail: 'Otwieraj i zapisuj pliki .deck, eksportuj do PDF i PowerPointa.'
+              title: 'Prezentowanie z linku',
+              detail: 'Otwórz prezentację z linku i pokaż ją w przeglądarce.'
             },
             {
               title: 'Prezentacje z AI',
@@ -237,6 +236,7 @@ export const pl: LandingMessages = {
     lede: 'Przestrzeń projektowa twojego zespołu, hostowana za ciebie. Wszyscy edytują te same pliki na żywo, udostępniają je linkiem i projektują z AI opłacaną kredytami planu, bez instalowania i utrzymywania czegokolwiek. Zacznij za darmo z 300 MB i eksportuj pliki jako .fig, kiedy chcesz.',
     signUp: 'Wypróbuj OpenPencil Cloud',
     plans: 'Zobacz plany',
+    community: 'Pliki społeczności',
     features: [
       {
         title: 'Synchronizacja na żywo',
@@ -349,16 +349,16 @@ export const pl: LandingMessages = {
         action: 'Instrukcja budowania'
       }
     },
-    beta: {
-      badge: 'Beta',
+    nightly: {
+      badge: 'Nightly',
       title: 'Wypróbuj to, co nadchodzi',
-      lede: 'Bety dają wcześniej funkcje następnej wersji, zanim trafią do wszystkich.',
+      lede: 'Wersje nightly powstają każdej nocy z najnowszego kodu, więc nowe funkcje trafiają do nich od razu.',
       caveats: [
-        'Aplikacja w wersji stabilnej nie aktualizuje się do bety; zainstaluj betę, aby ją wypróbować.',
-        'Na Linuksie usuń betę zainstalowaną z .deb lub .rpm przed instalacją wersji finalnej.',
-        'Bety CLI i SDK są w npm pod tagiem next.'
+        'Wersja nightly nie przechodzi testów wydania i może nie działać; rób kopie swojej pracy.',
+        'Masz już aplikację? Zamiast pobierać, wybierz Nightly w Ustawienia → Aktualizacje → Kanał aktualizacji.',
+        'Wersja nightly aktualizuje się do kompilacji z następnej nocy. Aby wrócić, wybierz tam Stabilna.'
       ],
-      notes: 'Co nowego'
+      onGitHub: 'Najnowsza wersja nightly na GitHubie'
     }
   }
 }

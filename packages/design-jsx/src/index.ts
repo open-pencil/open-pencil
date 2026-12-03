@@ -24,9 +24,14 @@ export {
   Button,
   Checkbox,
   Collapsible,
+  Dialog,
+  DropdownMenu,
+  HoverCard,
   NumberField,
+  Popover,
   Progress,
   RadioGroup,
+  Select,
   Slider,
   Switch,
   Tabs,
@@ -34,9 +39,20 @@ export {
   TextField,
   Toggle,
   ToggleGroup,
+  Tooltip,
   type RekaElement,
   type RekaProps
 } from './behaviours/elements'
+
+export {
+  bindPart,
+  createScope,
+  finishBehaviour,
+  REKA_ELEMENTS,
+  rekaRole,
+  type RekaRole,
+  type RekaScope
+} from './behaviours'
 
 export {
   type TreeNode,
@@ -67,6 +83,7 @@ export {
   innerShadow,
   layerBlur,
   noise,
+  shaderEffect,
   texture,
   type BlurEffectOptions,
   type EffectColor,
@@ -74,6 +91,8 @@ export {
   type NoiseEffectOptions,
   type NoiseSize,
   type ShadowEffectOptions,
+  type ShaderEffectOptions,
+  type ShaderEffectValue,
   type TextureEffectOptions
 } from './helpers/effects'
 
@@ -140,11 +159,14 @@ export {
 } from './transform'
 
 export {
+  componentReferences,
   designJSXElement,
+  instanceElementProps,
   sceneNodeAttributes,
   sceneNodeToJSX,
   selectionToJSX,
   selectionToJSXWithLayers,
+  type ComponentReference,
   type DesignJSXElement,
   type DesignJSXWithLayers,
   type JSXAttributeSource,

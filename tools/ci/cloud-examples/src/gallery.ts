@@ -1,14 +1,15 @@
-import { isEqual } from 'es-toolkit'
+import { isEqual, pick } from 'es-toolkit'
 import { unzipSync } from 'fflate'
 
 import {
+  cloudChecksum,
   prepareCloudDocument,
   saveCloudDocument,
   type CloudAPIClient,
   type CloudObjectFetch,
   type PreparedCloudDocument
 } from '@open-pencil/cloud/client'
-import type { DocumentSummary } from '@open-pencil/cloud/contract'
+import type { DocumentCredit, DocumentSummary, DocumentVersion } from '@open-pencil/cloud/contract'
 import { figArchiveKind } from '@open-pencil/fig'
 
 /** What publishing needs of the API client, so tests can pass a fake one. */
@@ -16,6 +17,7 @@ export type GalleryClient = Pick<
   CloudAPIClient,
   | 'listDocuments'
   | 'createDocument'
+  | 'updateDocument'
   | 'getDocument'
   | 'listDocumentVersions'
   | 'saveDocumentVersion'
@@ -34,8 +36,16 @@ export type ExampleOutcome = {
   documentId: string
   created: boolean
   uploaded: boolean
+  /** Whether its description, license, or credits changed now. */
+  described: boolean
   /** Whether the release was named now, already was, or none was given. */
   version: 'named' | 'existing' | null
+  /**
+   * The version named after the release, which a library is published on: whether one already
+   * is, and whether the version holds the file built now, which a library built from that file
+   * must describe. Null without a release.
+   */
+  release: { versionId: string; library: boolean; holdsBuild: boolean } | null
 }
 
 /** The workspace document an example is published as, by its exact name; one at most. */
@@ -53,19 +63,18 @@ async function exampleDocument(
   return matches[0] ?? null
 }
 
-/** Whether the document has a named version called `name`, looking through all of its history. */
-async function hasNamedVersion(
+/** The document's named version called `name`, looking through all of its history, if any. */
+async function namedVersion(
   cloud: GalleryClient,
   documentId: string,
   name: string
-): Promise<boolean> {
+): Promise<DocumentVersion | null> {
   let before: string | undefined
   for (;;) {
     const page = await cloud.listDocumentVersions(documentId, { before, limit: 100 })
-    if (page.versions.some((version) => version.kind === 'named' && version.name === name)) {
-      return true
-    }
-    if (!page.nextCursor) return false
+    const found = page.versions.find((version) => version.kind === 'named' && version.name === name)
+    if (found) return found
+    if (!page.nextCursor) return null
     before = page.nextCursor
   }
 }
@@ -91,18 +100,19 @@ export function sameImages(
 }
 
 /**
- * Whether the document's current revision holds what `prepared` does: the same images and the same
- * entries in the stored file. Splitting writes new timestamps into the archive, so its checksum
- * changes on every run and only the contents tell an unchanged file.
+ * Whether the document's current revision holds what `prepared` does: the same images, the same
+ * cover, and the same entries in the stored file. Splitting writes new timestamps into the archive,
+ * so its checksum changes on every run and only the contents tell an unchanged file.
  */
 async function storedMatches(
   cloud: GalleryClient,
   documentId: string,
   prepared: PreparedCloudDocument,
+  cover: string | null,
   objectFetch: CloudObjectFetch
 ): Promise<boolean> {
   const stored = await cloud.getDocument(documentId)
-  if (!sameImages(stored.images, prepared.images)) return false
+  if (!sameImages(stored.images, prepared.images) || stored.cover !== cover) return false
   if (stored.checksum === prepared.checksum) return true
   const response = await objectFetch(stored.download.url, {
     method: stored.download.method,
@@ -114,14 +124,22 @@ async function storedMatches(
 
 /**
  * Publishes one example to the gallery workspace as the editor saves a document: created on its
- * first run, a new revision only when the file changed, and, for a release, its current state
- * named after it once. Running it again with the same file and release changes nothing.
+ * first run, a new revision only when the file or its cover changed, its description, license,
+ * and credits set when they differ, and, for a release, its current state named after it once.
+ * Running it again with the same file, description, credits, and release changes nothing.
  */
 export async function publishExample(input: {
   cloud: GalleryClient
   workspaceId: string
   name: string
+  description: string
+  /** The license the example is shared under, as an SPDX identifier; null for none said. */
+  license: string | null
+  /** The works it is made from, which its gallery page credits. */
+  credits: readonly DocumentCredit[]
   bytes: Uint8Array
+  /** The cover the editor would draw for the file (`exampleCover`); null for none. */
+  cover: Uint8Array | null
   release?: GalleryRelease
   objectFetch: CloudObjectFetch
 }): Promise<ExampleOutcome> {
@@ -130,9 +148,10 @@ export async function publishExample(input: {
   const existing = await exampleDocument(cloud, workspaceId, name)
   const document = existing ?? (await cloud.createDocument(workspaceId, { name, kind }))
   const prepared = await prepareCloudDocument(input.bytes)
+  const cover = input.cover ? await cloudChecksum(input.cover) : null
   const uploaded =
     !document.currentRevisionId ||
-    !(await storedMatches(cloud, document.id, prepared, input.objectFetch))
+    !(await storedMatches(cloud, document.id, prepared, cover, input.objectFetch))
   if (uploaded) {
     await saveCloudDocument({
       cloud,
@@ -141,18 +160,39 @@ export async function publishExample(input: {
       name,
       kind,
       baseRevision: document.currentRevisionId,
+      cover: input.cover,
       objectFetch: input.objectFetch
     })
   }
+  const about = {
+    description: input.description,
+    license: input.license,
+    credits: [...input.credits]
+  }
+  const described = !isEqual(pick(document, ['description', 'license', 'credits']), about)
+  if (described) await cloud.updateDocument(document.id, about)
   let version: ExampleOutcome['version'] = null
+  let release: ExampleOutcome['release'] = null
   if (input.release) {
-    if (await hasNamedVersion(cloud, document.id, input.release.name)) version = 'existing'
-    else {
-      await cloud.saveDocumentVersion(document.id, input.release)
-      version = 'named'
+    const named = await namedVersion(cloud, document.id, input.release.name)
+    version = named ? 'existing' : 'named'
+    const saved = named ?? (await cloud.saveDocumentVersion(document.id, input.release))
+    release = {
+      versionId: saved.id,
+      library: Boolean(saved.library),
+      // Named now, it is the file just saved; named before, only while nothing replaced it.
+      holdsBuild: !named || (named.current && !uploaded)
     }
   }
-  return { name, documentId: document.id, created: !existing, uploaded, version }
+  return {
+    name,
+    documentId: document.id,
+    created: !existing,
+    uploaded,
+    described,
+    version,
+    release
+  }
 }
 
 /** One line for the log: what happened to an example's document. */
@@ -160,6 +200,7 @@ export function describeOutcome(outcome: ExampleOutcome): string {
   const steps = [
     outcome.created ? 'created' : null,
     outcome.uploaded ? 'uploaded a new revision' : 'unchanged',
+    outcome.described ? 'described' : null,
     outcome.version === 'named' ? 'named the release' : null,
     outcome.version === 'existing' ? 'release already named' : null
   ].filter((step) => step !== null)

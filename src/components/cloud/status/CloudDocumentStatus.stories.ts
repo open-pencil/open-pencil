@@ -49,6 +49,7 @@ export const Saving: Story = { args: { state: 'uploading' } }
 export const Offline: Story = { args: { state: 'offline' } }
 export const NeedsAChoice: Story = { args: { state: 'conflict' } }
 export const CouldNotSave: Story = { args: { state: 'error' } }
+export const InTrash: Story = { args: { state: 'trashed' } }
 export const ViewOnly: Story = { args: { viewOnly: true } }
 export const StorageFull: Story = {
   args: { viewOnly: true, atStorageLimit: true, canManagePlan: true }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import type { Easing } from '@open-pencil/scene-graph'
 import type { BehaviourKind, InteractionState } from '@open-pencil/scene-graph/behaviours'
 import type {
   BehaviourControl,
@@ -18,6 +19,7 @@ import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AddBehaviourPicker from './AddBehaviourPicker.vue'
 import BehaviourRow from './BehaviourRow.vue'
 import BehaviourStates from './BehaviourStates.vue'
+import BehaviourTransition from './BehaviourTransition.vue'
 import { useBehaviourLabels } from './labels'
 
 /**
@@ -41,6 +43,10 @@ const emit = defineEmits<{
   createVariant: [valueId: string, name: string]
   createPart: [partId: string, name: string]
   createStates: []
+  addTransition: []
+  removeTransition: []
+  setTransition: [patch: { duration?: number; easing?: Easing }]
+  bindTransition: [field: 'duration' | 'easing', variableId: string | null]
 }>()
 const behaviourMessages = useMessages('panels/behaviours')
 const { locale } = useLocale()
@@ -49,8 +55,12 @@ const labels = useBehaviourLabels()
 type Row = { part: BehaviourPartControl } | { value: BehaviourValueControl }
 const rowOf = (row: Row) => ('part' in row ? row.part : row.value)
 
-/** A row comes first when the control needs it, uses it, or keeps its own settings. */
+/**
+ * A row comes first when the control needs it, uses it, keeps its own settings, or is better
+ * with it, as a dialog is with a title.
+ */
 function first(row: BehaviourValueControl | BehaviourPartControl): boolean {
+  if (behaviour?.recommended.includes(row.id)) return true
   return !('required' in row) || row.required || !!row.propertyId
 }
 /**
@@ -101,13 +111,30 @@ function missingName(control: BehaviourControl, id: string): string {
   return labels.value.valueOf(control.kind, id)
 }
 
+/** Rows by name, joined for a sentence: "Track and Thumb". */
+function rowNames(control: BehaviourControl, ids: string[]): string {
+  const names = ids.map((id) => missingName(control, id))
+  return new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(names)
+}
+
 /** What is left to bind, by row name, such as "Still needed: Track and Thumb." */
-const nextStep = computed(() => {
-  if (!behaviour) return ''
-  const names = behaviour.missing.map((id) => missingName(behaviour, id))
-  const list = new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(names)
-  return behaviourMessages.value.behaviourNextStep({ names: list })
-})
+const nextStep = computed(() =>
+  behaviour
+    ? behaviourMessages.value.behaviourNextStep({ names: rowNames(behaviour, behaviour.missing) })
+    : ''
+)
+
+/**
+ * Optional parts worth binding, such as "Recommended: Title.", which never keep the behaviour
+ * from being ready.
+ */
+const recommendation = computed(() =>
+  behaviour
+    ? behaviourMessages.value.behaviourRecommended({
+        names: rowNames(behaviour, behaviour.recommended)
+      })
+    : ''
+)
 </script>
 
 <template>
@@ -141,6 +168,14 @@ const nextStep = computed(() => {
         <SeverityIcon severity="warning" class="mt-0.5 shrink-0" />
         {{ nextStep }}
       </p>
+      <p
+        v-if="behaviour.recommended.length"
+        class="flex items-start gap-1.5 rounded bg-panel-field px-1.5 py-1 text-2xs leading-4 text-muted"
+        data-property="behaviour-recommended"
+      >
+        <SeverityIcon severity="info" class="mt-0.5 shrink-0" />
+        {{ recommendation }}
+      </p>
 
       <BehaviourRow
         v-for="row in mainRows"
@@ -158,6 +193,14 @@ const nextStep = computed(() => {
         @bind="emit('bindStates', $event)"
         @map="(state, value) => emit('mapState', state, value)"
         @create="emit('createStates')"
+      />
+
+      <BehaviourTransition
+        :transition="behaviour.transition"
+        @add="emit('addTransition')"
+        @remove="emit('removeTransition')"
+        @set="emit('setTransition', $event)"
+        @bind="(field, variableId) => emit('bindTransition', field, variableId)"
       />
 
       <AppCollapsible

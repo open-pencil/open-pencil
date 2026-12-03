@@ -166,7 +166,10 @@ test('a press on a handle that does not move keeps a layer’s imported geometry
       height: 50
     })
     editor.graph.applyImportedStateDuring(() => {
-      vector.source.fig.rawNodeFields.vectorData = { imported: true }
+      vector.source.fig.rawNodeFields = {
+        ...vector.source.fig.rawNodeFields,
+        vectorData: { imported: true }
+      }
     })
     commitResizePreview(drag(vector), editor)
     expect(vector.source.fig.rawNodeFields.vectorData).toEqual({ imported: true })

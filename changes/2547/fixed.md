@@ -1,0 +1,2 @@
+- Manage libraries lists only the libraries published in this browser under Local, not those it keeps from Storage or a Cloud workspace to open offline (#2547).
+- The Assets panel shows a library asset without a preview in a full-size tile, marks library assets with an icon before the name instead of a Library badge that cut long names short, and tells apart two enabled libraries with the same name (#2547).

@@ -9,6 +9,7 @@ import { cancelRotationDrag, handleSelectionRotateMove } from '#vue/canvas/trans
 import { cancelNodeEditDrag, handleBendHandleMove } from '#vue/canvas/vector-input/input'
 import { attachModifiers, handleConnectorDrawMove } from '#vue/shared/input/connector/draw'
 import { handleDrawMove } from '#vue/shared/input/draw'
+import { restingPoint } from '#vue/shared/input/motion'
 import { cancelMove, handleMoveMove } from '#vue/shared/input/move/drag'
 import { applyResize } from '#vue/shared/input/resize/apply'
 import { applySelectionResize, cancelResizeDrag } from '#vue/shared/input/resize/selection'
@@ -23,7 +24,10 @@ type DragType = DragState['type']
 export const ESCAPABLE_DRAGS: ReadonlySet<DragType> = new Set<DragType>([
   'draw',
   'gradient',
+  'mesh',
   'blur-ramp',
+  'shader-handle',
+  'slides',
   'rotate',
   'rotate-selection',
   'connector-draw',
@@ -90,8 +94,13 @@ export function moveCanvasDrag(
     return
   }
 
-  if (d.type === 'blur-ramp') {
+  if (d.type === 'blur-ramp' || d.type === 'mesh' || d.type === 'shader-handle') {
     d.update(sx, sy)
+    return
+  }
+
+  if (d.type === 'slides') {
+    d.update(cx, cy, sx, sy)
     return
   }
 
@@ -113,7 +122,8 @@ export function moveCanvasDrag(
     return
   }
   if (d.type === 'rotate') {
-    transform.handleRotateMove(d, cx, cy, e.shiftKey)
+    const at = restingPoint(editor, d.nodeId, { x: cx, y: cy })
+    transform.handleRotateMove(d, at.x, at.y, e.shiftKey)
     return
   }
   if (d.type === 'move') {
@@ -125,7 +135,9 @@ export function moveCanvasDrag(
     return
   }
   if (d.type === 'resize') {
-    applyResize(d, cx, cy, e.shiftKey, editor, e.ctrlKey)
+    // On an open Motion timeline the layer is drawn moved: the pointer is read where it rests.
+    const at = restingPoint(editor, d.nodeId, { x: cx, y: cy })
+    applyResize(d, at.x, at.y, e.shiftKey, editor, e.ctrlKey)
     return
   }
   if (d.type === 'resize-selection') {
@@ -203,6 +215,7 @@ export function moveCanvasDrag(
 
 /** Drops what a drag showed without changing the document. */
 function discardDrawnPreview(d: DragState, editor: Editor) {
+  if (d.type === 'resize' || d.type === 'rotate') editor.releaseLayerMotion(d.nodeId)
   if (d.type === 'resize' || d.type === 'resize-selection') cancelResizeDrag(d, editor)
   else if ('cancel' in d) d.cancel()
   else if (d.type === 'pencil-drag') editor.pencilCancel()

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
+import { readHTMLDocument } from '@open-pencil/core/io/formats/html/import'
 import { sceneGraphFromStyledHTML } from '@open-pencil/core/io/formats/html/layers'
 import type {
   DesignElement,
@@ -206,6 +207,90 @@ describe('laying out HTML from its captured layout', () => {
   })
 })
 
+describe('alignment the HTML engine computes', () => {
+  test('aligns flex items at the start and the end the page names, without stretching them', async () => {
+    // The engine reports `flex-start` and `flex-end` as the `flow-start` and `flow-end` they compute to.
+    const { graph } = await readHTMLDocument(
+      `<div style="display:flex;width:300px;height:100px;align-items:flex-start;justify-content:flex-end">
+        <div style="width:40px;height:20px;background:red"></div>
+      </div>`
+    )
+    const [row] = graph.getChildren(graph.getPages()[0].id)
+    const [item] = graph.getChildren(row.id)
+    expect(row).toMatchObject({ primaryAxisAlign: 'MAX', counterAxisAlign: 'MIN' })
+    expect(item).toMatchObject({ x: 260, y: 0, height: 20 })
+  })
+
+  test('keeps an item sized to its content from stretching across a column', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div style="display:flex;flex-direction:column;width:300px">
+        <div style="display:flex;width:fit-content;gap:4px">
+          <div style="width:40px;height:20px;background:red"></div>
+          <div style="width:40px;height:20px;background:blue"></div>
+        </div>
+      </div>`
+    )
+    const [column] = graph.getChildren(graph.getPages()[0].id)
+    const [row] = graph.getChildren(column.id)
+    expect(column.layoutMode).toBe('VERTICAL')
+    expect(row).toMatchObject({ layoutMode: 'HORIZONTAL', width: 84 })
+    expect(graph.getChildren(row.id).map(({ x }) => x)).toEqual([0, 44])
+  })
+  test('keeps an item sized to its content its width where it asks to stretch', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div style="display:flex;flex-direction:column;width:300px">
+        <div style="display:flex;width:fit-content;align-self:stretch">
+          <div style="width:40px;height:20px;background:red"></div>
+        </div>
+      </div>`
+    )
+    const [column] = graph.getChildren(graph.getPages()[0].id)
+    const [row] = graph.getChildren(column.id)
+    expect(row).toMatchObject({ layoutAlignSelf: 'MIN', width: 40 })
+  })
+})
+
+describe('lists', () => {
+  test('read a task list as a checklist, each item ticked as its checkbox is', async () => {
+    const { graph } = await readHTMLDocument(
+      '<ul style="width:200px"><li><input type="checkbox"> Pay</li><li><input type="checkbox" checked> Ship</li></ul>'
+    )
+    const [frame] = graph.getChildren(graph.getPages()[0].id)
+    const [list] = graph.getChildren(frame.id)
+    expect(list.text).toBe('Pay\nShip')
+    expect(list.textParagraphs).toEqual([
+      { listType: 'CHECKLIST', indentation: 1 },
+      { listType: 'CHECKLIST', indentation: 1, checked: true }
+    ])
+  })
+
+  test('keep a task item with a checkbox and no words', async () => {
+    const { graph } = await readHTMLDocument(
+      '<ul style="width:200px"><li><input type="checkbox" checked></li><li><input type="checkbox"> Ship</li></ul>'
+    )
+    const [frame] = graph.getChildren(graph.getPages()[0].id)
+    const [list] = graph.getChildren(frame.id)
+    expect(list.textParagraphs).toEqual([
+      { listType: 'CHECKLIST', indentation: 1, checked: true },
+      { listType: 'CHECKLIST', indentation: 1 }
+    ])
+  })
+
+  test('hang the markers of a list in the padding it keeps, unless they sit inside its lines', async () => {
+    const list = (position: string) =>
+      `<ul style="width:200px;list-style-position:${position}"><li>One</li><li>Two</li></ul>`
+    const { graph } = await readHTMLDocument(list('outside') + list('inside'))
+    const [outside, inside] = graph
+      .getChildren(graph.getPages()[0].id)
+      .map((frame) => graph.getChildren(frame.id)[0])
+    expect(outside.textParagraphs.map(({ listType }) => listType)).toEqual([
+      'UNORDERED',
+      'UNORDERED'
+    ])
+    expect([outside.hangingList, inside.hangingList]).toEqual([true, false])
+  })
+})
+
 describe('fonts of HTML styled in a browser', () => {
   test('sets text in the first family of its list there is a font for', async () => {
     const family = 'OpenPencil Stack Test'
@@ -291,6 +376,27 @@ describe('CSS mask icons', () => {
 
     expect(paints.length).toBeGreaterThan(0)
     expect(paints.every((paint) => paint.color?.r === 1 && paint.color.g === 0)).toBe(true)
+  })
+
+  test('paints a mask’s shapes in the element’s background over what its stylesheet gives them', async () => {
+    const icon =
+      "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><style>rect { fill: #0000FF !important } .line { stroke: #0000FF }</style><rect width='8' height='8'/><path class='line' fill='none' d='M2 20h20'/></svg>"
+    const masked = element(
+      {
+        ...box(16, 16),
+        'background-color': 'rgb(255, 0, 0)',
+        'mask-image': `url("${svgDataURL(icon)}")`
+      },
+      { box: rect(0, 0, 16, 16) }
+    )
+    const graph = await sceneGraphFromStyledHTML({ type: 'document', children: [masked] })
+    const frame = graph.getChildren(graph.getPages()[0].id)[0]
+    const paints = graph
+      .flattenTree(frame.id)
+      .flatMap(({ node }) => (node.id === frame.id ? [] : [...node.fills, ...node.strokes]))
+
+    expect(paints.length).toBeGreaterThan(1)
+    expect(paints.every((paint) => paint.color?.r === 1 && paint.color.b === 0)).toBe(true)
   })
 
   test('keeps a shape the mask hides hidden, and a half-covered one half covered', async () => {

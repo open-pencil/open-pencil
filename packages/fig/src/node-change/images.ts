@@ -2,15 +2,11 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 
 import type { NodeChange, PluginData } from '@open-pencil/kiwi/fig/codec'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
-import {
-  OPEN_PENCIL_PLUGIN_DATA,
-  OPEN_PENCIL_PLUGIN_ID
-} from '@open-pencil/scene-graph/plugin-data'
+import { renameStillPaintImage } from '@open-pencil/scene-graph/paints'
+import { OPEN_PENCIL_PLUGIN_ID } from '@open-pencil/scene-graph/plugin-data'
 
 /** The fields of a paint that reference an image. */
 const IMAGE_FIELDS = ['image', 'imageThumbnail', 'animatedImage'] as const
-
-const { shader } = OPEN_PENCIL_PLUGIN_DATA
 
 /** An image reference as a written paint holds it. */
 export interface ImageReference {
@@ -70,10 +66,10 @@ function referenceName(image: ImageReference): string | null {
 
 /**
  * Figma reads an image only under the SHA-1 of its bytes. A document may hold images under other
- * names: a shader's still frame under a name of its own, which stays while the frame is redrawn,
+ * names: a shader's or mesh's still frame under a name of its own, which stays while the frame is redrawn,
  * and images saved before images were named by their SHA-1. Points every image reference in
- * `changes` at its SHA-1, along with the shader plugin data that names a paint's image, so the
- * shader still finds its paint when the file is read back. Returns the new name of every image
+ * `changes` at its SHA-1, along with the shader and mesh plugin data that names a paint's image,
+ * so the shader or mesh still finds its paint when the file is read back. Returns the new name of every image
  * renamed; references to images `images` lacks are left as they are.
  */
 export function nameImagesForFigma(
@@ -98,11 +94,9 @@ export function nameImagesForFigma(
       image.hash = typeof image.hash === 'string' ? renamed : hexToBytes(renamed)
     },
     pluginData(entry) {
-      if (entry.pluginID !== OPEN_PENCIL_PLUGIN_ID || entry.key !== shader.key) return
-      const paint = shader.decode(entry.value)
-      const renamed = paint ? figmaName(paint.image) : null
-      if (!paint || !renamed || renamed === paint.image) return
-      entry.value = shader.encode({ ...paint, image: renamed })
+      if (entry.pluginID !== OPEN_PENCIL_PLUGIN_ID) return
+      const renamed = renameStillPaintImage(entry.key, entry.value, figmaName)
+      if (renamed !== null) entry.value = renamed
     }
   })
   return names

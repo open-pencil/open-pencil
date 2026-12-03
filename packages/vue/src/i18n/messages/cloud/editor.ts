@@ -169,6 +169,10 @@ export const cloudMessageDefaults = {
   shareResetLink: 'Reset link',
   shareLinkCopied: 'Link copied',
   shareCopyLink: 'Copy link',
+  shareCopyEmbed: 'Copy embed code',
+  shareEmbedCopied: 'Embed code copied',
+  shareEmbedTip:
+    'Shows this file in another site’s page, view only. Anyone who sees the code can open the file.',
   shareSendLink: 'Share link',
   shareLoadFailed: 'Couldn’t load who has access. Check your connection and try again.',
   shareChangeFailed: 'That change didn’t go through. Try again in a moment.',
@@ -231,6 +235,9 @@ export const cloudMessageDefaults = {
   statusConflict: 'Changed in two places',
   statusConflictDetail: 'Someone saved a newer version while you edited. Choose which to keep.',
   statusErrorDetail: 'Your changes are safe on this device.',
+  statusTrashed: 'In Cloud Trash',
+  statusTrashedDetail:
+    'Someone moved this file to Trash. Restore it there, then try again. Your changes are safe on this device.',
   statusResolve: 'Resolve',
   statusChooseVersion: 'Choose a version',
   statusOpenWorkspace: 'Open workspace',
@@ -365,6 +372,9 @@ export const cloudMessageDefaults = {
   ),
   homeTrashMoveDescription:
     'It moves to Trash for everyone who can open it. You can restore it from there for a while.',
+  homeTrashLibraryDescription: params(
+    'The file goes to Trash for everyone who can open it, and its library {name} leaves the workspace. Files that use the library keep the versions they have.'
+  ),
   homeSignIn: 'Sign in…',
   homeStorage: 'Storage',
   homeStorageSettings: 'Storage settings',
@@ -396,6 +406,7 @@ export const cloudMessageDefaults = {
   homeNewDesign: 'New design',
   homeViewOnlyTip: 'You can view this file',
   homeSharedTip: 'Shared with people outside the workspace',
+  homeLibraryTip: params('Published as the library {name}'),
   homeShared: 'Shared',
   syncSynced: 'Saved to Cloud',
   syncUploading: 'Uploading changes…',
@@ -403,6 +414,7 @@ export const cloudMessageDefaults = {
   syncOffline: 'Offline — changes are saved on this device',
   syncConflict: 'Edited elsewhere too — choose which version to keep',
   syncError: 'Could not upload changes',
+  syncTrashed: 'In Cloud Trash — restore it to upload changes',
   shareLinkFailed: 'This link doesn’t open a document. Ask for a new one.',
   communityLinkFailed: 'This document isn’t in the gallery any more.',
   communityBanner: 'A community example, open read-only.',
@@ -426,6 +438,7 @@ export const cloudMessageDefaults = {
   versionHistory: 'Version history',
   closeVersionHistory: 'Close version history',
   currentVersion: 'Current version',
+  versionPublishedAsLibrary: params('Published as {name}'),
   addToVersionHistory: 'Add to version history',
   editVersionInfo: 'Edit version info',
   versionTitle: 'Title',

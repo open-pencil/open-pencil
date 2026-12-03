@@ -4,10 +4,13 @@ import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { AUTOMATION_HTTP_PORT } from '@open-pencil/core/constants'
+
 import {
   getSocketDir,
   getSocketPath,
   getDiscoveryPath,
+  mcpFilesPort,
   platformHasUnixSockets,
   platformName
 } from '#mcp/transport/paths'
@@ -141,6 +144,37 @@ describe('transport/paths', () => {
         else process.env.OPENPENCIL_MCP_SOCKET = originalSocket
         if (originalDiscovery == null) delete process.env.OPENPENCIL_MCP_DISCOVERY_PATH
         else process.env.OPENPENCIL_MCP_DISCOVERY_PATH = originalDiscovery
+      }
+    })
+
+    it('keeps a server off the default port in files of its own', async () => {
+      const original = {
+        socket: process.env.OPENPENCIL_MCP_SOCKET,
+        discovery: process.env.OPENPENCIL_MCP_DISCOVERY_PATH,
+        port: process.env.OPENPENCIL_MCP_PORT
+      }
+      delete process.env.OPENPENCIL_MCP_SOCKET
+      delete process.env.OPENPENCIL_MCP_DISCOVERY_PATH
+      delete process.env.OPENPENCIL_MCP_PORT
+      try {
+        expect(await getDiscoveryPath(AUTOMATION_HTTP_PORT)).toMatch(/[/\\]mcp\.json$/)
+        expect(await getDiscoveryPath(7650)).toMatch(/[/\\]mcp-7650\.json$/)
+        expect(await getSocketPath(7650)).toMatch(/[/\\]mcp-7650\.sock$/)
+        // A server without TCP has no port of its own.
+        expect(await getSocketPath(0)).toMatch(/[/\\]mcp\.sock$/)
+        // A client reaches the server its OPENPENCIL_MCP_PORT names.
+        expect(mcpFilesPort()).toBe(AUTOMATION_HTTP_PORT)
+        process.env.OPENPENCIL_MCP_PORT = '7650'
+        expect(await getDiscoveryPath()).toMatch(/[/\\]mcp-7650\.json$/)
+        process.env.OPENPENCIL_MCP_PORT = 'not-a-port'
+        expect(mcpFilesPort()).toBe(AUTOMATION_HTTP_PORT)
+      } finally {
+        if (original.socket == null) delete process.env.OPENPENCIL_MCP_SOCKET
+        else process.env.OPENPENCIL_MCP_SOCKET = original.socket
+        if (original.discovery == null) delete process.env.OPENPENCIL_MCP_DISCOVERY_PATH
+        else process.env.OPENPENCIL_MCP_DISCOVERY_PATH = original.discovery
+        if (original.port == null) delete process.env.OPENPENCIL_MCP_PORT
+        else process.env.OPENPENCIL_MCP_PORT = original.port
       }
     })
 

@@ -101,6 +101,7 @@ export function createEditorStoreModules(
     discardRecovery: documentIO.discardRecovery,
     setDocumentSource: documentIO.setDocumentSource,
     setStorageDocumentSource: documentIO.setStorageDocumentSource,
+    setKeptDocumentSource: documentIO.setKeptDocumentSource,
     setPlannedFilePath: documentIO.setPlannedFilePath,
     saveFigFileToPath: documentIO.saveFigFileToPath,
     saveFigFileCopy: documentIO.saveFigFileCopy,

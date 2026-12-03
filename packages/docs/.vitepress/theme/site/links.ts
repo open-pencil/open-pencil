@@ -28,7 +28,8 @@ export function footerColumns(messages: SiteMessages, localeIndex: string): Foot
     {
       title: messages.resources,
       links: [
-        { label: messages.docs, href: translated(LINKS.docs) },
+        // Getting Started is English only until it is translated.
+        { label: messages.docs, href: LINKS.docs },
         { label: messages.sdk, href: translated('/developers/sdk/') },
         { label: 'GitHub', href: LINKS.github },
         { label: 'Discord', href: DISCORD }
@@ -40,7 +41,7 @@ export function footerColumns(messages: SiteMessages, localeIndex: string): Foot
         { label: messages.terms, href: '/cloud/legal/terms' },
         { label: messages.privacy, href: '/cloud/legal/privacy' },
         { label: messages.security, href: SECURITY_POLICY },
-        { label: messages.reportAbuse, href: '/cloud/support#the-hosted-service' }
+        { label: messages.reportAbuse, href: '/cloud/support#get-help-with-the-hosted-service' }
       ]
     }
   ]

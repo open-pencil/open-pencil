@@ -27,6 +27,8 @@ jobs:
       statuses: read
     outputs:
       scope: ${{ steps.classify.outputs.scope }}
+      # Whether the change reaches what the Rust crates and native app contracts are built from.
+      rust: ${{ steps.classify.outputs.rust }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,7 +73,7 @@ jobs:
     name: Documentation
     needs: changes
     if: needs.changes.outputs.scope == 'docs'
-    timeout-minutes: 10
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,7 +93,7 @@ jobs:
     name: Code quality
     needs: changes
     if: needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud'
-    timeout-minutes: 10
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,6 +115,9 @@ jobs:
 
       - name: Typecheck test suites
         run: bun run check:test-types
+
+      - name: Typecheck native interaction tests
+        run: bun run check:native-test
 
       - name: Load every browser spec
         run: bun run check:specs
@@ -154,7 +159,7 @@ jobs:
     name: Package integrity
     needs: changes
     if: needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud'
-    timeout-minutes: 10
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -212,8 +217,17 @@ jobs:
       - name: Scan for committed secrets
         run: bun run check:secrets
 
+      # Cloud's dev tooling runs its source, which lists the tools its build generates from Core's.
+      - name: Generate Cloud's MCP tool list
+        run: bun --filter @open-pencil/core build && bun run generate:mcp-catalog
+
       - name: Test repository tooling
         run: bun run test:tools
+
+      # The UI kits are drawn with the HTML engine, whose module the workspace setup restores; a
+      # stale one is built here.
+      - name: Test drawing UI kits from their components
+        run: bun packages/html-engine/scripts/wasm.ts && bun run test:kits
 
       - name: Detect duplicated product code and test helpers
         run: bun run test:dupes && bun run test:dupes:helpers
@@ -222,7 +236,7 @@ jobs:
     name: Component workshop
     needs: changes
     if: needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud'
-    timeout-minutes: 10
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -239,8 +253,9 @@ jobs:
   native-test-contracts:
     name: Native app contracts
     needs: changes
-    if: needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud'
-    timeout-minutes: 8
+    if: (needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud') && needs.changes.outputs.rust == 'true'
+    # The desktop crate's unit tests build Tauri's dependencies, minutes on a cold cache.
+    timeout-minutes: 30
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/open-pencil/native-contracts-ci@sha256:64e6b1b50a988c1cefe2b69ac9d58076fd743b18391fa2dbd1d153eba2be9521
@@ -250,6 +265,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The merge commit and its first parent, the base the mutation check diffs against.
+          fetch-depth: 2
           persist-credentials: false
 
       # The image has no Rust: rustup alone, which installs the toolchain rust-toolchain.toml pins.
@@ -259,15 +276,14 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
 
+      # Saved by warm-caches.yml on master, which every pull request and merge group can read.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: . -> target
-          key: native-test
+          shared-key: native-test
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - uses: ./.github/actions/setup/workspace
-
-      - name: Typecheck native interaction tests
-        run: bun run check:native-test
 
       - name: Generate native brand assets
         run: bun run generate:icons --target desktop
@@ -275,43 +291,101 @@ jobs:
       - name: Compile native-test Tauri feature
         run: cargo check --manifest-path desktop/Cargo.toml --features native-test
 
-  html-engine:
+      # Linux is where the desktop crate's GTK and WebKitGTK code compiles and is linted.
+      - name: Check the desktop crate's formatting, lints, and unit tests
+        run: bun run check:rust:desktop
+
+      # The image runs as root over a checkout the runner's user owns, which git refuses as
+      # dubious ownership; checkout trusts it only for its own git calls.
+      - name: Trust the checkout inside the image
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-mutants@27.1.0
+
+      # Fails when a unit test misses a mutation of the lines this change makes (.cargo/mutants.toml).
+      - name: Mutate the desktop lines this change makes
+        timeout-minutes: 15
+        env:
+          MUTANTS_BASE: HEAD^1
+        run: bun run check:rust:mutants
+
+  rust-crates:
     name: Rust crates
     needs: changes
-    if: needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud'
+    if: (needs.changes.outputs.scope == 'code' || needs.changes.outputs.scope == 'cloud') && needs.changes.outputs.rust == 'true'
     timeout-minutes: 30
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: packages/html-engine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # The fig crate's unit tests open a fixture.
       - uses: ./.github/actions/setup/workspace
+        with:
+          lfs: 'true'
+          lfs-include: tests/fixtures/circle-text.fig
 
       # The runner's rustup installs the toolchain rust-toolchain.toml pins.
+      # Saved by warm-caches.yml on master, which every pull request and merge group can read.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: . -> target
-          key: html-engine
+          shared-key: html-engine
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         with:
-          tool: cargo-deny@0.20.2
+          tool: cargo-deny@0.20.2,cargo-shear@1.14.1
 
-      - name: Check Rust formatting and lints
+      - name: Check the HTML engine's formatting and lints
+        working-directory: packages/html-engine
         run: bun run check:rust
 
-      - name: Check the HTML engine's dependency licenses
-        run: bun run check:licenses
+      - name: Check the .fig reader's formatting, lints, and tests
+        working-directory: packages/fig
+        run: bun run check:rust
 
-      - name: Check the desktop app's dependency licenses
-        working-directory: .
-        run: bun run check:licenses:desktop
+      - name: Check the scene graph crate's formatting, lints, and tests
+        working-directory: packages/scene-graph
+        run: bun run check:rust
 
-      - name: Build the WebAssembly module
+      - name: Check the open-pencil crate's formatting and lints
+        run: cargo fmt -p open-pencil --check && cargo clippy -p open-pencil --all-targets -- -D warnings
+
+      - name: Check the crates published to crates.io package and build from their contents
+        run: cargo package -p open-pencil-fig -p open-pencil-scene-graph -p open-pencil
+
+      - name: Check the HTML engine's dependencies
+        working-directory: packages/html-engine
+        run: bun run check:crates
+
+      - name: Check the .fig reader's dependencies
+        working-directory: packages/fig
+        run: bun run check:crates
+
+      - name: Check the scene graph crate's dependencies
+        working-directory: packages/scene-graph
+        run: bun run check:crates
+
+      - name: Check the desktop app's dependencies
+        run: bun run check:crates:desktop
+
+      - name: Check every crate uses the dependencies its manifest lists
+        run: bun run check:crates:unused
+
+      - name: Build the HTML engine's WebAssembly module
+        working-directory: packages/html-engine
+        run: bun run build:wasm
+
+      - name: Build the .fig reader's WebAssembly module
+        working-directory: packages/fig
+        run: bun run build:wasm
+
+      - name: Build the scene graph crate's WebAssembly module
+        working-directory: packages/scene-graph
         run: bun run build:wasm
 
   unit-tests:
@@ -336,8 +410,9 @@ jobs:
           # Quick shards read only the small fixtures; ci-heavy.yml pulls the large .fig corpora.
           lfs-include: tests/fixtures/gold-preview.fig,tests/fixtures/circle-text.fig,tests/fixtures/slots.fig,tests/fixtures/variable-override-precedence.fig,tests/fixtures/fonts/*
 
-      - name: Build shared Core test dependency
-        run: bun --filter @open-pencil/core build
+      # Cloud's integration tests run its source, which lists the tools its build generates from Core's.
+      - name: Build shared Core test dependency and Cloud's MCP tool list
+        run: bun --filter @open-pencil/core build && bun run generate:mcp-catalog
 
       - name: Run ${{ matrix.group }} unit tests
         run: bun tools/dev/unit-tests/src/run.ts "${{ matrix.group }}"
@@ -366,7 +441,7 @@ jobs:
     name: Cloud package
     needs: changes
     if: needs.changes.outputs.scope == 'cloud'
-    timeout-minutes: 10
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -422,7 +497,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [changes, commit-messages, documentation, source-quality, package-quality, repository-quality, storybook, native-test-contracts, html-engine, unit-tests, feedback-tests, cloud-tests, cloud-storage]
+    needs: [changes, commit-messages, documentation, source-quality, package-quality, repository-quality, storybook, native-test-contracts, rust-crates, unit-tests, feedback-tests, cloud-tests, cloud-storage]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 3

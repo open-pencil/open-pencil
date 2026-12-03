@@ -3,7 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import { SceneGraph } from '@open-pencil/scene-graph'
 
 import { createEditorStore } from '@/app/editor/session'
-import { scopeLibraryUpdateGroups } from '@/app/libraries/updates/groups'
+import {
+  collectLibraryUpdateGroups,
+  scopeLibraryUpdateGroups
+} from '@/app/libraries/updates/groups'
 
 describe('library update page scopes', () => {
   test('filters grouped updates to the current page', () => {
@@ -27,5 +30,30 @@ describe('library update page scopes', () => {
 
     expect(scopeLibraryUpdateGroups(editor, groups, false)[0]?.instanceIds).toEqual([first.id])
     expect(scopeLibraryUpdateGroups(editor, groups, true)[0]?.instanceIds).toHaveLength(2)
+  })
+})
+
+describe('library update groups', () => {
+  test('read no revision of a listed library the document has no instances of', async () => {
+    const editor = createEditorStore(new SceneGraph())
+    const reads: string[] = []
+    const groups = await collectLibraryUpdateGroups(
+      editor,
+      [
+        {
+          libraryId: 'shadcn-ui',
+          name: 'shadcn/ui',
+          latestRevisionId: 'latest',
+          publishedAt: '2026-12-01T00:00:00.000Z',
+          assetCount: 43
+        }
+      ],
+      async (libraryId) => {
+        reads.push(libraryId)
+        throw new Error('A library the document does not use was read')
+      }
+    )
+    expect(groups).toEqual([])
+    expect(reads).toEqual([])
   })
 })

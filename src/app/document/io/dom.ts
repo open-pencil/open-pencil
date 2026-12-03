@@ -1,9 +1,11 @@
 import { basename, extname } from 'pathe'
 
 import { resolveEditorProfile } from '@open-pencil/core'
+import { htmlImportPageName } from '@open-pencil/core/io/formats/html/naming'
 import { remoteFileTitle } from '@open-pencil/core/io/remote'
 import type { DesignViewport } from '@open-pencil/dom-css'
 import { errorMessage } from '@open-pencil/std/errors'
+import { messageStores } from '@open-pencil/vue/i18n'
 import { nextFrame } from '@open-pencil/vue/shared/frame'
 
 import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
@@ -71,6 +73,7 @@ async function pageSource(
     // A page its scripts sent elsewhere is named after where it ended up.
     return { html: rendered.html, title: remoteFileTitle(new URL(rendered.url)), url: rendered.url }
   }
+  if (webPage?.rendersOnly) throw new Error(messageStores.files.get().openURLRenderRefused)
   return {
     html: await file.text(),
     title: webPage?.title ?? documentNameFor(file),
@@ -96,7 +99,7 @@ export function createDOMOpenActions({
     load: ReturnType<EditorPreparationController['begin']>
   ) {
     await nextFrame()
-    const pageName = options.documentName ?? 'DOM Import'
+    const pageName = htmlImportPageName(options.documentName)
     const {
       HTML_IMPORT_VIEWPORT,
       loadPageFontFaces,
@@ -109,7 +112,7 @@ export function createDOMOpenActions({
     const phase = webPage ? 'loading-files' : 'styling'
     load.update({ phase, detail: pageName })
     let counting = true
-    const fetch = countedFetch(pageFetch(), (completed, total) => {
+    const fetch = countedFetch(pageFetch(baseURL), (completed, total) => {
       if (counting) load.update({ phase, detail: pageName, completed, total, unit: 'files' })
     })
     // Laid out as a browser would, so layers land where the page put its elements.
@@ -159,7 +162,7 @@ export function createDOMOpenActions({
   async function importDOMText(html: string, options: DOMTextImportOptions = {}) {
     const load = preparationController.begin({
       kind: 'dom-import',
-      subject: options.documentName ?? 'DOM Import'
+      subject: htmlImportPageName(options.documentName)
     })
     let succeeded = false
     try {

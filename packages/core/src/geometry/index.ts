@@ -34,6 +34,8 @@ export {
   hitTestGradientHandles,
   moveGradientHandle
 } from './gradient'
+export { hitTestMeshHandles, meshHandleLayout } from './mesh'
+export type { MeshHandleLayout, MeshHit } from './mesh'
 export type {
   GradientHandle,
   GradientHandleLayout,
@@ -57,6 +59,8 @@ export {
   type LineEnd
 } from './line-ends'
 export { createSceneGeometry, nodeOrientationMatrix, projectedNode, viewportMatrix } from './scene'
+export { motionAtPlayhead, motionProjectedNode } from './motion'
+export type { HeldMotion, MotionView, PlayheadMoment } from './motion'
 export type { SceneGeometry } from './scene'
 export {
   selectionBounds,

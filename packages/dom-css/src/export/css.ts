@@ -6,9 +6,10 @@ import type {
   Stroke,
   TextLength
 } from '@open-pencil/scene-graph'
+import { blurSigma } from '@open-pencil/scene-graph/blur'
 import { colorToCSS, colorToHex, colorToProfileCSS } from '@open-pencil/scene-graph/color'
-import { blurSigma } from '@open-pencil/scene-graph/geometry'
 import { gradientPoint } from '@open-pencil/scene-graph/gradient'
+import { isDrawnPaint } from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import type { DesignStyleDeclaration } from '../types'
@@ -28,17 +29,30 @@ export function fillToCSS(fill: Fill | undefined, profile: ColorProfile): string
   return cssColor({ ...fill.color, a: fill.opacity }, profile)
 }
 
+export function showsOnlyShaders(fills: readonly Fill[]): boolean {
+  return !fills.some(isDrawnPaint) && fills.some((fill) => fill.visible)
+}
+
 export type BorderSide = 'top' | 'right' | 'bottom' | 'left'
 
 /**
- * The width of each side of the border a layer's first stroke projects as, zero without one. A
+ * The stroke a layer projects as its border, with its index for the bindings that name it: the
+ * first one drawn, since a hidden or shader stroke draws nothing in CSS.
+ */
+export function projectedStroke(node: SceneNode): { stroke: Stroke; index: number } | undefined {
+  const index = node.strokes.findIndex(isDrawnPaint)
+  return index === -1 ? undefined : { stroke: node.strokes[index], index }
+}
+
+/**
+ * The width of each side of the border a layer's projected stroke draws, zero without one. A
  * border insets the box its absolutely positioned children are placed in, where a stroke does not.
  */
 export function borderWidths(node: SceneNode): Record<BorderSide, number> {
-  // Only whether the first stroke projects matters here, not the profile its color is written in.
-  if (!strokeColorToCSS(node.strokes.at(0), 'srgb')) return { top: 0, right: 0, bottom: 0, left: 0 }
+  const projected = projectedStroke(node)
+  if (!projected) return { top: 0, right: 0, bottom: 0, left: 0 }
   if (!node.independentStrokeWeights) {
-    const weight = node.strokes[0]?.weight ?? 0
+    const weight = projected.stroke.weight
     return { top: weight, right: weight, bottom: weight, left: weight }
   }
   return {
@@ -49,11 +63,38 @@ export function borderWidths(node: SceneNode): Record<BorderSide, number> {
   }
 }
 
+/**
+ * Whether a layer's stroke can be drawn as box shadows, which take no room, rather than as a
+ * border: a solid stroke can be, a dashed one cannot. An image keeps a border, since it would
+ * cover an inset shadow; an image has no children, so this alone answers for a parent.
+ */
+export function strokeDrawsAsShadows(node: SceneNode): boolean {
+  const projected = projectedStroke(node)
+  return projected !== undefined && !strokeIsDashed(projected.stroke)
+}
+
+/**
+ * Whether a layer's stroke is drawn as box shadows: in preview every one that can be, as the
+ * canvas draws strokes; in exported code one outside the edge or centred on it, which a border,
+ * drawn inside the edge and taking room, cannot draw.
+ */
+export function strokeIsShadows(node: SceneNode, preview: boolean): boolean {
+  if (!strokeDrawsAsShadows(node)) return false
+  return preview || projectedStroke(node)?.stroke.align !== 'INSIDE'
+}
+
+/** Whether a stroke draws dashed; one without its own dash draws solid. */
+export function strokeIsDashed(stroke: Stroke): boolean {
+  return (stroke.dashPattern ?? []).length > 0
+}
+
 export function strokeColorToCSS(
   stroke: Stroke | undefined,
   profile: ColorProfile
 ): string | undefined {
-  if (!stroke?.visible) return undefined
+  if (!stroke || !isDrawnPaint(stroke)) {
+    return undefined
+  }
   return cssColor({ ...stroke.color, a: stroke.opacity }, profile)
 }
 
@@ -194,11 +235,18 @@ export function letterSpacingToCSS(length: TextLength): string {
 export function letterSpacingRoomCSS(
   length: TextLength,
   spacing: string,
-  width: string | undefined
+  widths: Partial<Pick<DesignStyleDeclaration, 'width' | 'min-width' | 'max-width'>>
 ): DesignStyleDeclaration {
   const literal = spacing === letterSpacingToCSS(length)
+  // Its width and the limits on it each grow by the spacing, so none cuts into the room.
+  const grown = Object.fromEntries(
+    (['width', 'min-width', 'max-width'] as const).flatMap((property) => {
+      const value = widths[property]
+      return value === undefined ? [] : [[property, `calc(${value} + ${spacing})`]]
+    })
+  )
   return {
-    ...(width !== undefined && { width: `calc(${width} + ${spacing})` }),
+    ...grown,
     'margin-right': literal
       ? letterSpacingToCSS({ ...length, value: -length.value })
       : `calc(-1 * ${spacing})`
@@ -297,4 +345,12 @@ export function gradientToCSS(
     return `conic-gradient(from ${from}deg at ${at}${interpolation(profile)}, ${gradientStopsCSS(fill, profile)})`
   }
   return undefined
+}
+
+/** Two CSS lengths added: in pixels where both are, else in `calc()`. */
+export function sumLengths(a: string, b: string): string {
+  const pixels = /^-?[\d.]+px$/
+  return pixels.test(a) && pixels.test(b)
+    ? `${Number.parseFloat(a) + Number.parseFloat(b)}px`
+    : `calc(${a} + ${b})`
 }

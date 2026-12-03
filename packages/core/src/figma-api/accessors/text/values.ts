@@ -2,6 +2,7 @@ import * as v from 'valibot'
 
 import type {
   Fill,
+  SceneGraph,
   TextCase,
   TextDecoration,
   TextDecorationStyle,
@@ -18,9 +19,14 @@ import { parseFigma } from '#core/figma-api/validation'
 export const DECORATIONS = new Set<TextDecoration>(['NONE', 'UNDERLINE', 'STRIKETHROUGH'])
 export const DECORATION_STYLES = new Set<TextDecorationStyle>(['SOLID', 'DOTTED', 'WAVY'])
 const LENGTH_UNITS = ['PIXELS', 'PERCENT'] as const
-const TEXT_CASES = ['ORIGINAL', 'UPPER', 'LOWER', 'TITLE'] as const
-/** Text cases Figma takes that OpenPencil cannot draw yet. */
-const SMALL_CAPS = ['SMALL_CAPS', 'SMALL_CAPS_FORCED'] as const
+const TEXT_CASES = [
+  'ORIGINAL',
+  'UPPER',
+  'LOWER',
+  'TITLE',
+  'SMALL_CAPS',
+  'SMALL_CAPS_FORCED'
+] as const satisfies readonly TextCase[]
 
 /** A length in pixels for a font size: a percent is of the size of the characters it styles. */
 export type SizedLength<T> = (fontSize: number) => T
@@ -84,9 +90,12 @@ export function lengthOrAuto(
   return length.unit === 'AUTO' ? null : length
 }
 
-/** A range's fills, checked as `fills` checks them. */
-export function fillsFromPaints(method: string, value: unknown): Fill[] {
-  return parseFigmaPaints(value, method, 'value')
+/**
+ * A range's fills, checked as `fills` checks them. A range takes Figma's shaders the document
+ * holds, as Figma does; OpenPencil's own fill whole layers only.
+ */
+export function fillsFromPaints(method: string, value: unknown, graph: SceneGraph): Fill[] {
+  return parseFigmaPaints(value, method, 'value', { writes: { graph, shaders: [] } })
 }
 
 /** The fills a decoration colour gives: none for automatic, else its solid paint. */
@@ -95,13 +104,9 @@ export function decorationColorFills(method: string, value: unknown): Fill[] {
   return color === 'AUTO' ? [] : parseFigmaPaints([color], method, 'textDecorationColor')
 }
 
-/** A text case Figma takes; it takes small caps too, which OpenPencil cannot draw yet. */
+/** A text case Figma takes, small caps included. */
 export function textCaseValue(method: string, value: unknown, property = 'value'): TextCase {
-  const textCase = parseFigma(v.picklist([...TEXT_CASES, ...SMALL_CAPS]), value, method, property)
-  if (textCase === 'SMALL_CAPS' || textCase === 'SMALL_CAPS_FORCED') {
-    throw new Error(`in ${method}: OpenPencil does not support the ${textCase} text case`)
-  }
-  return textCase
+  return parseFigma(v.picklist(TEXT_CASES), value, method, property)
 }
 
 export function enumValue<T extends string>(

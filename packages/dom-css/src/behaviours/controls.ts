@@ -5,7 +5,9 @@ import {
   behaviourProperties,
   booleanBinding,
   hasBehaviour,
+  isOverlayKind,
   layerPath,
+  listingPart,
   partBinding,
   readBehaviour,
   textBinding,
@@ -59,6 +61,35 @@ export interface ControlModel {
   panels: string[]
   /** For tabs, each trigger's layer path, in order. */
   triggers: string[]
+  /**
+   * For a select or a dropdown menu, the items of its content, in order: each one's layer path,
+   * and the words it reads, which a select takes as its value.
+   */
+  options: OptionModel[]
+}
+
+/** An item of an overlay's content, which a person chooses. */
+export interface OptionModel {
+  path: string
+  text: string
+}
+
+/**
+ * The words a layer reads: its own, when it is text, or its shown text layers' joined in order.
+ * Text under a hidden layer is not shown either, so it reads none.
+ */
+function wordsOf(graph: SceneGraph, node: SceneNode): string {
+  if (node.type === 'TEXT') return node.text
+  // The tree is depth-first, so a hidden layer's subtree is every deeper layer that follows it.
+  let hidden = Infinity
+  return graph
+    .flattenTree(node.id)
+    .flatMap(({ node: layer, depth }) => {
+      if (depth > hidden) return []
+      hidden = layer.visible ? Infinity : depth
+      return layer.type === 'TEXT' && layer.visible ? [layer.text] : []
+    })
+    .join(' ')
 }
 
 function designedBoolean(
@@ -175,7 +206,18 @@ function controlModel(graph: SceneGraph, rootId: string, instance: SceneNode): C
   const childPaths = (frame: SceneNode | undefined) =>
     (frame ? graph.getChildren(frame.id) : []).map((child) => layerPath(graph, rootId, child.id))
   const panels = behaviour.kind === 'tabs' ? childPaths(frameOf('panels')) : []
-  const content = behaviour.kind === 'collapsible' ? frameOf('content') : undefined
+  // The slot whose children are a menu's or a select's items: its content, or a select's viewport.
+  const optionsPart = listingPart(behaviour.kind, (partId) => !!frameOf(partId))
+  const optionsFrame = optionsPart && frameOf(optionsPart.id)
+  const options = (optionsFrame ? graph.getChildren(optionsFrame.id) : []).map((child) => ({
+    path: layerPath(graph, rootId, child.id),
+    text: wordsOf(graph, child)
+  }))
+  // A collapsible's or an overlay's content shows while it is open, wherever the design hides it.
+  const content =
+    behaviour.kind === 'collapsible' || isOverlayKind(behaviour.kind)
+      ? frameOf('content')
+      : undefined
   return {
     path,
     kind: behaviour.kind,
@@ -187,7 +229,8 @@ function controlModel(graph: SceneGraph, rootId: string, instance: SceneNode): C
     items,
     reveal: content ? [layerPath(graph, rootId, content.id)] : panels,
     panels,
-    triggers: behaviour.kind === 'tabs' ? childPaths(frameOf('list')) : []
+    triggers: behaviour.kind === 'tabs' ? childPaths(frameOf('list')) : [],
+    options
   }
 }
 

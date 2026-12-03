@@ -5,15 +5,24 @@ import {
   type LibrarySummary,
   type PublishLibraryInput
 } from '@open-pencil/core/library'
+import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
+import type { LibraryPublicationState } from './cloud'
 import type { LocalLibraryCatalog } from './local'
 
-export type LibraryCatalogSource = 'local' | 'storage'
+/** Where libraries come from: this browser, the storage bucket set up, or a Cloud workspace. */
+export type LibraryCatalogSource = 'local' | 'storage' | 'cloud'
 
 export class RoutedLibraryCatalog implements LibraryCatalog {
   readonly #local: LocalLibraryCatalog
   #remote: LibraryCatalog | null = null
   #source: LibraryCatalogSource = 'local'
+  /** The community gallery's libraries, listed beside whichever source is chosen. */
+  #community: LibraryCatalog | null = null
+  /** The libraries the last listing took from the community gallery, which it reads them from. */
+  #communityIds: ReadonlySet<string> = new Set()
+  /** Counts listings, so only the newest says where gallery libraries are read from. */
+  #listings = 0
 
   constructor(local: LocalLibraryCatalog) {
     this.#local = local
@@ -23,17 +32,44 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
     return this.#source
   }
 
+  /** The libraries the last listing took from the community gallery. */
+  get communityLibraryIds(): ReadonlySet<string> {
+    return this.#communityIds
+  }
+
   useLocal(): void {
     this.#source = 'local'
   }
 
-  useStorage(remote: LibraryCatalog): void {
+  useRemote(source: Exclude<LibraryCatalogSource, 'local'>, remote: LibraryCatalog): void {
     this.#remote = remote
-    this.#source = 'storage'
+    this.#source = source
+  }
+
+  useCommunity(community: LibraryCatalog | null): void {
+    this.#community = community
+    if (!community) this.#communityIds = new Set()
   }
 
   async listLibraries(): Promise<LibrarySummary[]> {
-    if (this.#source === 'local' || !this.#remote) return this.#local.listLibraries()
+    const listing = ++this.#listings
+    const [chosen, community] = await Promise.all([this.#listChosen(), this.#listCommunity()])
+    // A library of the chosen source keeps its ID, which a gallery library cannot take from it.
+    const chosenIds = new Set(chosen.map((library) => library.libraryId))
+    const shown = community.filter((library) => !chosenIds.has(library.libraryId))
+    if (listing === this.#listings) {
+      this.#communityIds = new Set(shown.map((library) => library.libraryId))
+    }
+    return [...chosen, ...shown]
+  }
+
+  /** The chosen source's catalog, when it is not this browser's. */
+  #chosenRemote(): LibraryCatalog | null {
+    return this.#source === 'local' ? null : this.#remote
+  }
+
+  async #listChosen(): Promise<LibrarySummary[]> {
+    if (this.#source === 'local' || !this.#remote) return this.#local.listOwnLibraries()
     try {
       return await this.#remote.listLibraries()
     } catch (error) {
@@ -42,13 +78,33 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
     }
   }
 
-  async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
-    if (this.#source === 'local' || !this.#remote) {
-      return this.#local.getRevision(libraryId, revisionId)
-    }
+  /**
+   * The gallery's libraries, or none while it cannot be reached, so the chosen source still shows;
+   * a document's gallery libraries then read the revisions it uses from the cache.
+   */
+  async #listCommunity(): Promise<LibrarySummary[]> {
+    const community = this.#community
+    if (!community) return []
     try {
-      const revision = await this.#remote.getRevision(libraryId, revisionId)
-      await this.#local.cacheRevision(revision, revisionId === undefined)
+      return await withDeadline(DEADLINE_MS.request, () => community.listLibraries())
+    } catch (error) {
+      console.warn('[Libraries] Community libraries unavailable', error)
+      return []
+    }
+  }
+
+  async getRevision(libraryId: string, revisionId?: string): Promise<ComponentLibraryRevision> {
+    const fromCommunity = this.#communityIds.has(libraryId)
+    const remote = fromCommunity ? this.#community : this.#chosenRemote()
+    if (!remote) return this.#local.getRevision(libraryId, revisionId)
+    try {
+      const revision = await remote.getRevision(libraryId, revisionId)
+      // A gallery revision is cached for reading again, never listed as one of this browser's.
+      await this.#local.cacheRevision(
+        revision,
+        fromCommunity ? 'community' : this.#source,
+        !fromCommunity && revisionId === undefined
+      )
       return revision
     } catch (error) {
       if (isLibraryRevisionIntegrityError(error)) throw error
@@ -57,10 +113,22 @@ export class RoutedLibraryCatalog implements LibraryCatalog {
     }
   }
 
+  /**
+   * Who holds `libraryId` where libraries are kept per document, as in a Cloud workspace; null for
+   * catalogs that keep none, where only the source document's own record says.
+   */
+  async publicationState(libraryId: string): Promise<LibraryPublicationState | null> {
+    if (this.#source === 'local' || !this.#remote) return null
+    const remote: LibraryCatalog & {
+      publicationState?(libraryId: string): Promise<LibraryPublicationState>
+    } = this.#remote
+    return remote.publicationState ? remote.publicationState(libraryId) : null
+  }
+
   async publishRevision(input: PublishLibraryInput): Promise<ComponentLibraryRevision> {
     if (this.#source === 'local' || !this.#remote) return this.#local.publishRevision(input)
     const revision = await this.#remote.publishRevision(input)
-    await this.#local.cacheRevision(revision)
+    await this.#local.cacheRevision(revision, this.#source)
     return revision
   }
 }

@@ -133,7 +133,8 @@ export const it: LandingMessages = {
         { title: 'Una tela più veloce' },
         { title: 'Commenti e chiamate vocali nelle stanze condivise' },
         { title: 'Componenti interattivi e anteprima' },
-        { title: 'Linting con correzioni in un clic' }
+        { title: 'Linting con correzioni in un clic' },
+        { title: 'Presentazioni con finestra del relatore' }
       ]
     },
     now: {
@@ -181,21 +182,19 @@ export const it: LandingMessages = {
         },
         {
           title: 'Presentazioni',
-          detail: 'Presentazioni accanto a design e lavagne, costruite con il tuo design system.',
+          detail: 'Modelli, presentazioni dal vivo in una stanza e presentazioni create con l’IA.',
           features: [
             {
-              title: 'I tuoi componenti',
-              detail:
-                'Le presentazioni usano gli stessi componenti, variabili e librerie dei tuoi design.'
+              title: 'Modelli e temi',
+              detail: 'Inizia una presentazione da un modello e mantienila in un tema.'
             },
             {
-              title: 'Vista relatore',
-              detail:
-                'Note del relatore, presentazione a schermo intero e un pubblico che segue dal vivo.'
+              title: 'Presentare in una stanza',
+              detail: 'Presenta dal vivo in una stanza Cloud, con un pubblico che segue.'
             },
             {
-              title: 'File di Figma Slides',
-              detail: 'Apri e salva file .deck, ed esporta in PDF e PowerPoint.'
+              title: 'Presentare da un link',
+              detail: 'Apri una presentazione da un link e presentala nel browser.'
             },
             {
               title: 'Presentazioni con l’IA',
@@ -237,6 +236,7 @@ export const it: LandingMessages = {
     lede: 'Lo spazio di design del tuo team, ospitato per te. Tutti modificano gli stessi file dal vivo, li condividono con un link e progettano con l’IA pagata con i crediti del piano, senza nulla da installare o gestire. Inizia gratis con 300 MB ed esporta i tuoi file in .fig quando vuoi.',
     signUp: 'Prova OpenPencil Cloud',
     plans: 'Vedi i piani',
+    community: 'Esplora i file della community',
     features: [
       {
         title: 'Sincronizzazione in tempo reale',
@@ -349,16 +349,16 @@ export const it: LandingMessages = {
         action: 'Istruzioni di compilazione'
       }
     },
-    beta: {
-      badge: 'Beta',
+    nightly: {
+      badge: 'Nightly',
       title: 'Prova quello che arriva',
-      lede: 'Le beta portano in anticipo le funzioni della prossima versione, prima che arrivino a tutti.',
+      lede: 'Le nightly vengono compilate ogni notte dal codice più recente, così le novità arrivano appena sono pronte.',
       caveats: [
-        'Un’app sulla versione stabile non si aggiorna a una beta; installa la beta per provarla.',
-        'Su Linux, rimuovi una beta installata con .deb o .rpm prima di installare la versione finale.',
-        'Le beta della CLI e dell’SDK sono su npm con il tag next.'
+        'Una nightly non passa i test di una release e può rompersi; tieni una copia del tuo lavoro.',
+        'Hai già l’app? Scegli Nightly in Impostazioni → Aggiornamenti → Canale di aggiornamento invece di scaricarla.',
+        'Una nightly si aggiorna alla build della notte successiva. Per tornare indietro, scegli Stabile lì.'
       ],
-      notes: 'Novità'
+      onGitHub: 'Ultima nightly su GitHub'
     }
   }
 }

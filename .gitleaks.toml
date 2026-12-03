@@ -60,3 +60,19 @@ regexes = [
   '''componentKey''',
   '''"fileKey"'''
 ]
+
+# Rule allowlists check each finding; a global one with paths skips those files whole.
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Figma's hosted motion preset keys are public library identifiers"
+condition = "AND"
+paths = [
+  '''packages/fig/src/node-change/motion/presets/write\.ts''',
+  '''packages/core/tests/io/formats/fig/roundtrip/motion-presets\.test\.ts'''
+]
+# The seven presets' keys exactly, matched as the finding's value, not the line around it.
+regexes = [
+  '''^(fe27a855e62104e12173fc35fd4e58aed5ad4bb7|be67e7bbc2d001a666b145988652acd8580d9bd2|ecfce4a1d26665fae6459fc3f8c29554efd11ece|86620187f7a92e41138cb214ceea6e7682a6a3ac|b0355f305a5bb60ea12bef1b89ed851d5b05ed7e|fc76c283f94c4cbb655fb74f2e85e4677dae6837|ab8a577ae386c9e0cd0b6fd950036b92cfeb9e16)$'''
+]

@@ -5,7 +5,9 @@ import { i18n } from '#vue/i18n/create'
 import { aiMessageDefaults } from '#vue/i18n/messages/ai'
 import { automationMessageDefaults } from '#vue/i18n/messages/automation'
 import { cloudMessageDefaults } from '#vue/i18n/messages/cloud/editor'
+import { cloudEmbedMessageDefaults } from '#vue/i18n/messages/cloud/embed'
 import { cloudPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal'
+import { appPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/apps'
 import { communityPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/community'
 import { personPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/person'
 import { planPortalMessageDefaults } from '#vue/i18n/messages/cloud/portal/plan'
@@ -29,15 +31,20 @@ import { pageMessageDefaults } from '#vue/i18n/messages/pages'
 import { panelMessageDefaults } from '#vue/i18n/messages/panels'
 import { behaviourPanelMessageDefaults } from '#vue/i18n/messages/panels/behaviours'
 import { libraryPanelMessageDefaults } from '#vue/i18n/messages/panels/libraries'
+import { motionPanelMessageDefaults } from '#vue/i18n/messages/panels/motion'
 import { pickerPanelMessageDefaults } from '#vue/i18n/messages/panels/pickers'
+import { typographyPanelMessageDefaults } from '#vue/i18n/messages/panels/typography'
+import { permissionMessageDefaults } from '#vue/i18n/messages/permission'
 import { recoveryMessageDefaults } from '#vue/i18n/messages/recovery'
 import { renameMessageDefaults } from '#vue/i18n/messages/rename'
 import { settingsMessageDefaults } from '#vue/i18n/messages/settings'
 import { shapeMessageDefaults } from '#vue/i18n/messages/shapes'
+import { slideMessageDefaults } from '#vue/i18n/messages/slides'
 import { statusMessageDefaults } from '#vue/i18n/messages/statuses'
 import { storageMessageDefaults } from '#vue/i18n/messages/storage'
 import { toolMessageDefaults } from '#vue/i18n/messages/tools'
 import { updatesMessageDefaults } from '#vue/i18n/messages/updates'
+import { variableEasingMessageDefaults } from '#vue/i18n/messages/variables/easing'
 import { variablesMessageDefaults } from '#vue/i18n/messages/variables/panel'
 import { variableTypeMessageDefaults } from '#vue/i18n/messages/variables/types'
 
@@ -49,7 +56,9 @@ export const messageDefaults = {
   ai: aiMessageDefaults,
   automation: automationMessageDefaults,
   'cloud/editor': cloudMessageDefaults,
+  'cloud/embed': cloudEmbedMessageDefaults,
   'cloud/portal': cloudPortalMessageDefaults,
+  'cloud/portal/apps': appPortalMessageDefaults,
   'cloud/portal/community': communityPortalMessageDefaults,
   'cloud/portal/person': personPortalMessageDefaults,
   'cloud/portal/plan': planPortalMessageDefaults,
@@ -72,16 +81,21 @@ export const messageDefaults = {
   pages: pageMessageDefaults,
   panels: panelMessageDefaults,
   'panels/behaviours': behaviourPanelMessageDefaults,
+  'panels/motion': motionPanelMessageDefaults,
   'panels/libraries': libraryPanelMessageDefaults,
   'panels/pickers': pickerPanelMessageDefaults,
+  'panels/typography': typographyPanelMessageDefaults,
+  permission: permissionMessageDefaults,
   recovery: recoveryMessageDefaults,
   rename: renameMessageDefaults,
   settings: settingsMessageDefaults,
   shapes: shapeMessageDefaults,
+  slides: slideMessageDefaults,
   statuses: statusMessageDefaults,
   storage: storageMessageDefaults,
   tools: toolMessageDefaults,
   updates: updatesMessageDefaults,
+  'variables/easing': variableEasingMessageDefaults,
   'variables/panel': variablesMessageDefaults,
   'variables/types': variableTypeMessageDefaults
 } as const

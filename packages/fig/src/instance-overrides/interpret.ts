@@ -314,8 +314,10 @@ function interpretRoot(
     options.onProgress?.()
     const raw = sources.get(id)
     if (!raw) throw new Error(`Missing source node ${id}`)
-    // A component reached by a choice was checked by the instance that chose it.
-    if (raw.type === 'SYMBOL' && chosenAt === undefined) handling.loops?.ensure(id, reportLeftOut)
+    // A component reached by a choice was checked by the instance that chose it. Any other record
+    // is checked as it is entered: an instance read on its own can reach a loop through the slot
+    // content it assigns, whose layers are listed before any choice inside them is made.
+    if (chosenAt === undefined) handling.loops?.ensure(id, reportLeftOut)
     const record = bindRecord(raw, bindings)
     const { source } = record
     const entered = raw.type === 'SYMBOL' || chosenAt !== undefined

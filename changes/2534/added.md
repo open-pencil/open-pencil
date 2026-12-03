@@ -1,0 +1,1 @@
+- SVG import applies the SVG's own `<style>` sheets, as Illustrator and many icon sets export them, so their fills, strokes, opacity, visibility, and text styles come through in SVG files, paste, `import_svg`, and `figma.createNodeFromSvg` (#2534).

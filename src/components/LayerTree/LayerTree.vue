@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useElementSize, useScroll } from '@vueuse/core'
+import { isEqual } from 'es-toolkit'
 import { TreeItem, TreeVirtualizer, ContextMenuPortal } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, nextTick, useAttrs, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, useTemplateRef, watch } from 'vue'
 
 import { useInlineRename } from '@open-pencil/vue/editor/inline-rename'
 import {
@@ -19,6 +20,7 @@ import {
 import { useEditorStore } from '@/app/editor/active-store'
 import { layerIssueMarks, showsLayerIssueMark } from '@/app/editor/design-check/layers'
 import { appPreferences } from '@/app/settings/preferences/store'
+import { useScrollOverflow } from '@/components/ui/list/useScrollOverflow'
 import AppContextMenuRoot from '@/components/ui/menu/AppContextMenuRoot.vue'
 import AppContextMenuTrigger from '@/components/ui/menu/AppContextMenuTrigger.vue'
 import layerTreeTheme from '@/theme/layer-tree'
@@ -28,7 +30,7 @@ import { useLayerTreeGeometry } from './geometry'
 import LayerTreeNodeRow from './LayerTreeNodeRow.vue'
 import LayerTreeRenameRow from './LayerTreeRenameRow.vue'
 import LayerTreeStickyRow from './LayerTreeStickyRow.vue'
-import { layerModeNames } from './mode-names'
+import { type CollectionModeIds, collectionModeIds, layerAppliedModeCount } from './modes/names'
 import { provideLayerTreeUI } from './ui'
 import type { LayerTreeUI } from './ui'
 import { createTextMeasure, rowsOverflow } from './width'
@@ -52,9 +54,18 @@ defineOptions({ inheritAttrs: false })
 
 const { ui } = defineProps<{ ui?: LayerTreeUI }>()
 
-const { rowHeight, indent, nameStart, buttons, badge, badgeTextSize, issueMark } =
-  useLayerTreeGeometry()
-const attrs = useAttrs()
+const {
+  rowHeight,
+  indent,
+  nameStart,
+  rowEnd,
+  trailingGap,
+  issueMark,
+  buttons,
+  badge,
+  nameFadeWidth,
+  badgeTextSize
+} = useLayerTreeGeometry()
 const styles = tv(layerTreeTheme)()
 provideLayerTreeUI(() => ui)
 const store = useEditorStore()
@@ -62,6 +73,8 @@ const viewport = useTemplateRef<HTMLElement>('viewport')
 /** How far the rows are scrolled, for the pinned top-level row. */
 const { y: scrollTop } = useScroll(viewport)
 const { width: viewportWidth } = useElementSize(viewport)
+// Rows fade out at the panel's edge while they run past it.
+const { overflowEnd } = useScrollOverflow(viewport)
 const measureText = createTextMeasure()
 const root = useTemplateRef<InstanceType<typeof LayerTreeRoot>>('root')
 let pendingScrollPosition: number | undefined
@@ -180,17 +193,23 @@ function chrome(scope: Omit<LayerTreeSlotScope, 'actions'>) {
   }
 }
 
+const modeIds = computed<CollectionModeIds>((previous) => {
+  void store.state.sceneVersion
+  const next = collectionModeIds(store.graph)
+  return previous && isEqual(previous, next) ? previous : next
+})
+
 /**
  * The rows' width, wider than the list for the widest row's whole name. It goes on the
  * virtualizer's own element, over its `width: 100%`; its rows fill it, and a wider block runs
- * past the list's end in either reading direction, so the list scrolls sideways. The rows are
- * reactive, so a rename or a new mode badge widens it, while other renders reuse it.
+ * past the list's end in either reading direction, so the list scrolls sideways.
  */
 const rowsWidth = computed(() => {
   const el = viewport.value
   // The list sets the rows' text size, so its font is the names' font.
   const style = el ? getComputedStyle(el) : null
   const marks = issueMarks.value
+  const collections = modeIds.value
   const overflow = rowsOverflow(
     root.value?.visibleRows ?? [],
     {
@@ -198,14 +217,18 @@ const rowsWidth = computed(() => {
       badgeFont: style ? `${style.fontWeight} ${badgeTextSize.value}px ${style.fontFamily}` : '',
       indent: indent.value,
       nameStart: nameStart.value,
-      buttons: buttons.value,
       badge: badge.value,
+      nameFadeWidth: nameFadeWidth.value,
+      rowEnd: rowEnd.value,
+      trailingGap: trailingGap.value,
       issueMark: issueMark.value,
+      buttons: buttons.value,
       viewportWidth: viewportWidth.value
     },
     {
-      modeNames: (row) => layerModeNames(store.graph, row.node.modeIds),
-      showsIssue: (row, expanded) => showsLayerIssueMark(marks?.get(row.node.id), expanded)
+      modeCount: (row) => layerAppliedModeCount(row.node.variableModes, collections),
+      showsIssue: (row, expanded) => showsLayerIssueMark(marks?.get(row.node.id), expanded),
+      buttonsAlwaysShown: (row) => row.node.locked || !row.node.visible
     },
     measureText
   )
@@ -276,8 +299,9 @@ function onFocusOut(event: FocusEvent, actions: LayerTreeRootActions) {
       <!-- The trigger covers the pinned row too, so right-clicking it opens the layer menu. -->
       <AppContextMenuTrigger as-child @contextmenu="onLayerRightClick">
         <div
-          v-bind="attrs"
+          v-bind="$attrs"
           class="relative min-h-0 flex-1 overflow-hidden px-1"
+          :data-overflow-end="overflowEnd || undefined"
           @focusin="scope.actions.setFocused(true)"
           @focusout="onFocusOut($event, scope.actions)"
         >

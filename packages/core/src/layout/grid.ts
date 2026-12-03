@@ -1,9 +1,16 @@
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { layoutSizing } from '@open-pencil/scene-graph/layout'
+import { isEmptyBoolean, layoutSizing } from '@open-pencil/scene-graph/layout'
 import { resolveNodeLayoutDirection } from '@open-pencil/scene-graph/text/direction'
 import type { LayoutNode } from '@open-pencil/taffy'
 
-import { configureAbsoluteChild, createLayoutNode, mapGridTrack, setLayoutPadding } from './node'
+import { holdFillMinimum } from './axis-sizing'
+import {
+  applyMinMaxConstraints,
+  configureAbsoluteChild,
+  createLayoutNode,
+  mapGridTrack,
+  setLayoutPadding
+} from './node'
 
 function configureAsGrid(
   layoutNode: LayoutNode,
@@ -32,7 +39,7 @@ function configureAsGrid(
 
 export function createGridChildNode(graph: SceneGraph, child: SceneNode): LayoutNode {
   const item = createLayoutNode()
-  if (!child.visible) {
+  if (!child.visible || isEmptyBoolean(child)) {
     item.style.display = 'none'
   } else {
     const pos = child.gridPosition
@@ -45,6 +52,11 @@ export function createGridChildNode(graph: SceneGraph, child: SceneNode): Layout
     else item.style.width = child.width
     if (layoutSizing(graph, child, 'VERTICAL') === 'FILL') item.style.alignSelf = 'stretch'
     else item.style.height = child.height
+    const parent = child.parentId ? graph.getNode(child.parentId) : undefined
+    if (parent) holdFillMinimum(item, child, parent)
+    // In a grid cell the layer's own minimum takes the place of the 1 px Fill keeps, even a
+    // smaller one, as Figma lays it out.
+    applyMinMaxConstraints(item, child)
   }
   return item
 }

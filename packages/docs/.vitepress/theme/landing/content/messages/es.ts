@@ -133,7 +133,8 @@ export const es: LandingMessages = {
         { title: 'Un lienzo más rápido' },
         { title: 'Comentarios y llamadas de voz en salas compartidas' },
         { title: 'Componentes interactivos y vista previa' },
-        { title: 'Linting con correcciones en un clic' }
+        { title: 'Linting con correcciones en un clic' },
+        { title: 'Presentaciones con ventana del presentador' }
       ]
     },
     now: {
@@ -182,21 +183,19 @@ export const es: LandingMessages = {
         },
         {
           title: 'Presentaciones',
-          detail: 'Presentaciones junto a diseños y pizarras, hechas con tu sistema de diseño.',
+          detail: 'Plantillas, presentar en directo en una sala y presentaciones hechas con IA.',
           features: [
             {
-              title: 'Tus componentes',
-              detail:
-                'Las presentaciones usan los mismos componentes, variables y bibliotecas que tus diseños.'
+              title: 'Plantillas y temas',
+              detail: 'Empieza una presentación desde una plantilla y mantenla en un tema.'
             },
             {
-              title: 'Vista del presentador',
-              detail:
-                'Notas del orador, presentación a pantalla completa y un público que sigue en directo.'
+              title: 'Presentar en una sala',
+              detail: 'Presenta en directo en una sala de Cloud, con un público que te sigue.'
             },
             {
-              title: 'Archivos de Figma Slides',
-              detail: 'Abre y guarda archivos .deck, y exporta a PDF y PowerPoint.'
+              title: 'Presentar desde un enlace',
+              detail: 'Abre una presentación desde un enlace y preséntala en el navegador.'
             },
             {
               title: 'Presentaciones con IA',
@@ -238,6 +237,7 @@ export const es: LandingMessages = {
     lede: 'El espacio de diseño de tu equipo, alojado por nosotros. Todos editan los mismos archivos en directo, los comparten con un enlace y diseñan con IA pagada con los créditos del plan, sin nada que instalar ni mantener. Empieza gratis con 300 MB y exporta tus archivos como .fig cuando quieras.',
     signUp: 'Prueba OpenPencil Cloud',
     plans: 'Ver planes',
+    community: 'Ver archivos de la comunidad',
     features: [
       {
         title: 'Sincronización en tiempo real',
@@ -351,16 +351,16 @@ export const es: LandingMessages = {
         action: 'Instrucciones de compilación'
       }
     },
-    beta: {
-      badge: 'Beta',
+    nightly: {
+      badge: 'Nocturna',
       title: 'Prueba lo que viene',
-      lede: 'Las betas traen antes las funciones de la próxima versión, antes de que lleguen a todos.',
+      lede: 'Las versiones nocturnas se compilan cada noche con el código más reciente, así que las novedades llegan en cuanto están listas.',
       caveats: [
-        'Una app con la versión estable no se actualiza a una beta; instala la beta para probarla.',
-        'En Linux, quita una beta instalada con .deb o .rpm antes de instalar la versión final.',
-        'Las betas de la CLI y el SDK están en npm con la etiqueta next.'
+        'Una versión nocturna no pasa las pruebas de una versión final y puede fallar; guarda copia de tu trabajo.',
+        '¿Ya tienes la app? Elige Nocturna en Ajustes → Actualizaciones → Canal de actualizaciones en lugar de descargarla.',
+        'Una versión nocturna se actualiza a la compilación de la noche siguiente. Para volver, elige Estable allí.'
       ],
-      notes: 'Novedades'
+      onGitHub: 'Última nocturna en GitHub'
     }
   }
 }

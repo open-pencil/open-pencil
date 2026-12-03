@@ -1,0 +1,1 @@
+- On phones, Home leads with a compact header and a row of Design, Board and Slides tiles, and the editor toolbar splits its tools into pages that fit the screen, with the Hand tool on the first, instead of scrolling sideways; in a browser, an empty Recent files list says its files come from a workspace rather than the desktop app (#2589).

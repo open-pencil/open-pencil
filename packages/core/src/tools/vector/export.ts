@@ -5,7 +5,7 @@ import { graphOf } from '#core/figma-api/graph'
 import { PDF_MODES, PDFPlanError, planPDFPages } from '#core/io/formats/pdf/plan'
 import type { RasterExportFormat } from '#core/io/formats/raster'
 import type { ExportEffectWarning } from '#core/io/formats/svg'
-import { toolNumber, defineTool } from '#core/tools/schema'
+import { toolNumber, defineTool, nodeNotFound } from '#core/tools/schema'
 
 const exportInputs = {
   ids: v.optional(
@@ -167,7 +167,7 @@ export const exportImage = defineTool({
     const requestedScale = args.scale
     const maxEdge = args.maxEdge
     const missing = ids.find((id) => !figma.getNodeById(id))
-    if (missing) return { error: `Node "${missing}" not found` }
+    if (missing) return nodeNotFound(missing)
     const nodes = ids.map((id) => figma.getNodeById(id)).filter((node) => node !== null)
     if (!nodes.some((node) => node.visible)) return { error: 'No visible nodes to export' }
     const bounds = nodes.reduce(

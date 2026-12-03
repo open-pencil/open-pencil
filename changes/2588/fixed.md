@@ -1,0 +1,1 @@
+- Pinch-zooming on iPhone and iPad no longer jumps, a one-finger pan with the Hand tool keeps gliding smoothly after release, and typing goes into a text layer just created with a tap (#2588).

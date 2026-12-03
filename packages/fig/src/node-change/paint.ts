@@ -4,12 +4,18 @@ import { invert, mapValues, pickBy } from 'es-toolkit/object'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { PaintFilter } from '@open-pencil/kiwi/fig'
-import type { Effect as KiwiEffect, Paint, VariableAliasValue } from '@open-pencil/kiwi/fig/codec'
+import type {
+  CodeComponentId,
+  Effect as KiwiEffect,
+  Paint,
+  VariableAliasValue
+} from '@open-pencil/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type {
   Fill,
   Stroke,
   Effect,
+  FigmaShaderFields,
   GlassEffectParams,
   NoiseEffectParams,
   ProgressiveBlur,
@@ -22,7 +28,10 @@ import type {
   StrokeJoin
 } from '@open-pencil/scene-graph'
 import { BLACK, UNSET_GLASS, UNSET_NOISE, UNSET_TEXTURE } from '@open-pencil/scene-graph/constants'
+import { isFigmaShaderPaint } from '@open-pencil/scene-graph/paints'
 import type { Color, Matrix, Vector } from '@open-pencil/scene-graph/primitives'
+
+import { staticVariableData } from './variable/expression'
 
 /**
  * Figma's image adjustments by the archive's names. The schema has no `saturation`; `vibrance` is
@@ -82,13 +91,46 @@ function writeMediaPaintFields(paint: Paint, fill: Fill): void {
   if (paintFilter) paint.paintFilter = paintFilter
 }
 
+function codeComponentId(fields: FigmaShaderFields): CodeComponentId | undefined {
+  if (fields.customEffectId) {
+    return { guid: stringToGuid(fields.customEffectId) }
+  }
+  if (fields.customEffectAssetRef) {
+    return { assetRef: { ...fields.customEffectAssetRef } }
+  }
+  return undefined
+}
+
+function applyCustomEffectId(fields: FigmaShaderFields, id: CodeComponentId | undefined): void {
+  if (id?.guid) {
+    fields.customEffectId = guidToString(id.guid)
+  } else if (id?.assetRef) {
+    fields.customEffectAssetRef = { ...id.assetRef }
+  }
+}
+
+/** A Figma shader paint's or effect's shader under the archive's names. */
+export function kiwiFigmaShaderFields(
+  fields: FigmaShaderFields
+): Pick<Paint, 'customEffectId' | 'componentPropAssignments'> {
+  const customEffectId = codeComponentId(fields)
+  return {
+    ...(customEffectId && { customEffectId }),
+    ...(fields.componentPropAssignments && {
+      componentPropAssignments: structuredClone(fields.componentPropAssignments)
+    })
+  }
+}
+
 export function fillToKiwiPaint(fill: Fill): Paint {
   const paint: Paint = {
     type: fill.type,
-    color: safeColor(fill.color),
     opacity: fill.opacity,
     visible: fill.visible,
     blendMode: fill.blendMode ?? 'NORMAL'
+  }
+  if (!isFigmaShaderPaint(fill)) {
+    paint.color = safeColor(fill.color)
   }
   if (fill.gradientStops) {
     paint.stops = fill.gradientStops.map((stop) => ({
@@ -108,7 +150,7 @@ export function fillToKiwiPaint(fill: Fill): Paint {
   if (fill.noiseType) paint.noiseType = fill.noiseType
   if (fill.density !== undefined) paint.density = fill.density
   if (fill.noiseSize) paint.noiseSize = fill.noiseSize
-  if (fill.customEffectId) paint.customEffectId = { guid: stringToGuid(fill.customEffectId) }
+  Object.assign(paint, kiwiFigmaShaderFields(fill))
   return paint
 }
 
@@ -145,7 +187,7 @@ export function setVariableColorResolver(
 }
 
 function resolveColorVar(paint: Paint): Color | undefined {
-  const alias = paint.colorVar?.value?.alias
+  const alias = staticVariableData(paint.colorVar)?.value?.alias
   if (!alias || !variableColorResolver) return undefined
   return variableColorResolver(alias) ?? undefined
 }
@@ -216,7 +258,10 @@ function applySchemaPaintFields(fill: Fill, p: Paint): void {
   if (p.noiseType) fill.noiseType = p.noiseType as Fill['noiseType']
   if (p.density !== undefined) fill.density = p.density
   if (p.noiseSize) fill.noiseSize = p.noiseSize
-  if (p.customEffectId?.guid) fill.customEffectId = guidToString(p.customEffectId.guid)
+  applyCustomEffectId(fill, p.customEffectId)
+  if (p.componentPropAssignments) {
+    fill.componentPropAssignments = p.componentPropAssignments
+  }
 }
 
 /** One Figma paint as a Scene Graph paint, whether it ends up a fill or a stroke. */
@@ -268,7 +313,9 @@ const MODELED_EFFECT_TYPES: Partial<Record<KiwiEffect['type'], Effect['type']>> 
   FOREGROUND_BLUR: 'FOREGROUND_BLUR',
   GLASS: 'GLASS',
   NOISE: 'NOISE',
-  GRAIN: 'TEXTURE'
+  GRAIN: 'TEXTURE',
+  // A Figma shader effect, kept for Figma; OpenPencil draws the layer as it is.
+  CUSTOM: 'SHADER'
 }
 
 /** The scene graph's type for a `.fig` effect type, or null for one it does not model. */
@@ -308,6 +355,11 @@ export function convertEffects(effects?: KiwiEffect[]): Effect[] {
     if (e.type === 'GLASS') effect.glass = convertGlass(e)
     if (e.type === 'NOISE') effect.noise = convertNoise(e)
     if (e.type === 'GRAIN') effect.texture = convertTexture(e)
+    if (e.type === 'CUSTOM') {
+      applyCustomEffectId(effect, e.customEffectId)
+      if (e.componentPropAssignments)
+        effect.componentPropAssignments = structuredClone(e.componentPropAssignments)
+    }
     if (e.blurOpType === 'PROGRESSIVE' && isBlur(e.type)) effect.progressive = convertProgressive(e)
     return [effect]
   })

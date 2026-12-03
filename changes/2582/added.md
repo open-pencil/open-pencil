@@ -1,0 +1,2 @@
+- HTML and Tailwind export play a frame's Motion timeline as CSS keyframes: layers' keyframes and presets move, turn, scale, fade, and change their fields as on the canvas. Vector paint tracks, text staggers, 3D fields, and path trims are not exported yet (#2582).
+- Design JSX writes and reads Motion: any element takes `keyframes` and `presets`, and a frame takes `timeline`, which JSX export writes back (#2582).

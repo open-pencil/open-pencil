@@ -15,6 +15,7 @@ import { guidToString, stringToGuid } from '@open-pencil/kiwi/fig/guid'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { isGeneratedFrame } from '@open-pencil/scene-graph/generated'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
+import { hasMotion } from '@open-pencil/scene-graph/motion'
 import { siblingOrderKeys } from '@open-pencil/scene-graph/order-keys'
 import type { GUID } from '@open-pencil/scene-graph/primitives'
 import { ownsSlotContent } from '@open-pencil/scene-graph/slots'
@@ -52,6 +53,8 @@ import {
 } from '#core/kiwi/fig/session/document-state'
 
 import { narrowToChangedFields, type RecordWriter } from './fields'
+import { addKeptComponents, keptUsedOnUnloadedPages } from './kept'
+import { addAnimatedSlides, addTransitionSlides } from './slides'
 
 /**
  * The layer whose record holds a layer: itself, or the outermost instance or generated frame it
@@ -95,6 +98,8 @@ interface ArchiveRecords {
   byNode: ReadonlyMap<string, string>
   /** Records a component loop repair left out, which have no layer to keep them. */
   dropped: readonly string[]
+  /** Kept main components that instances on pages not loaded yet still use. */
+  keptUsedUnloaded?: ReadonlySet<string>
 }
 
 function archiveRecords(graph: SceneGraph): ArchiveRecords | null {
@@ -280,13 +285,24 @@ function planRecords(
   addSetVariants(graph, changes, add)
   addModeChangeUsers(graph, add)
   addComponentInstances(graph, records, add)
+  addTransitionSlides(graph, changes, add)
+  addAnimatedSlides(graph, changes, add)
+  const unused = addKeptComponents(
+    graph,
+    (id) => archived.byNode.has(id),
+    add,
+    archived.keptUsedUnloaded ?? new Set()
+  )
   const replaceVariables = changes.changedVariables.size > 0 || changes.collectionsChanged
   if (replaceVariables) addVariableUsers(graph, changes, add)
   const orderKeys = siblingPositions(graph, records)
   stylePositions(graph, records, orderKeys)
+  // Last, as every step above may add a layer inside a component the save leaves out.
+  const isUnused = (id: string) => graph.closest(id, (node) => unused.has(node.id)) !== undefined
+  for (const id of records) if (isUnused(id)) records.delete(id)
   const removed: GUID[] = []
   for (const [guid, nodeId] of archived.byGuid)
-    if (!graph.nodes.has(nodeId)) removed.push(stringToGuid(guid))
+    if (!graph.nodes.has(nodeId) || isUnused(nodeId)) removed.push(stringToGuid(guid))
   for (const guid of archived.dropped) removed.push(stringToGuid(guid))
   return { records, orderKeys, removed, replaceVariables }
 }
@@ -302,6 +318,11 @@ function editedComponents(
     const component = enclosingComponent(graph, id)
     const guid = component ? archived.byNode.get(component.id) : undefined
     if (guid) components.add(guid)
+  }
+  // A main component deleted since it loaded: pages not loaded yet may hold instances of it, and
+  // loading them builds it again on the internal page, as Figma keeps it for them.
+  for (const [sourceId, layerId] of readerCheckpoint(graph)?.componentIds ?? []) {
+    if (!graph.nodes.has(layerId)) components.add(sourceId)
   }
   return [...components]
 }
@@ -354,8 +375,9 @@ function writeRecords(
   for (const id of ordered) {
     const node = graph.getNode(id)
     if (!node) continue
-    // A content frame is a record of the internal canvas that only a whole write places.
-    if (ownsSlotContent(graph, node)) return null
+    // A content frame is a record of the internal canvas that only a whole write places, as
+    // are a layer's keyframe tracks and presets.
+    if (ownsSlotContent(graph, node) || hasMotion(node)) return null
     // A style is a record of the internal canvas, which a document without one gains.
     if (node.sharedStyleType !== null) {
       if (!internal) return null
@@ -549,10 +571,19 @@ export async function writePatchedFigFile(
   const loaded = archiveRecords(source)
   if (!archive || !changes || !loaded) return null
   // Pages loaded for the components add their records, so the map is read again after them.
-  const archived = (await loadComponentUsePages(source, archive, changes, loaded))
+  const records = (await loadComponentUsePages(source, archive, changes, loaded))
     ? archiveRecords(source)
     : loaded
-  if (!archived) return null
+  if (!records) return null
+  const keptUsedUnloaded = await keptUsedOnUnloadedPages(source, {
+    guidOf: (layerId) => records.byNode.get(layerId),
+    pagesUsing: (guids) => archive.componentPages(guids),
+    isUnloaded: (pageGuid) => {
+      const pageId = records.byGuid.get(pageGuid)
+      return pageId !== undefined && isReaderPagePending(source, pageId)
+    }
+  })
+  const archived = { ...records, keptUsedUnloaded }
   const info = await archive.info()
   const built = await buildPatch(source, runtime, info, changes, archived, options.withoutComments)
   if (!built) return null

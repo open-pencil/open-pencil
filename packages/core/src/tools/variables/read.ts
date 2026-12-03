@@ -1,31 +1,36 @@
 import * as v from 'valibot'
 
-import type { VariableType } from '@open-pencil/scene-graph'
+import {
+  isHiddenFromPublishing,
+  VARIABLE_TYPES,
+  type Variable,
+  type VariableType
+} from '@open-pencil/scene-graph'
 
 import type { FigmaAPI } from '#core/figma-api'
 import { graphOf } from '#core/figma-api/graph'
 import { defineTool } from '#core/tools/schema'
 
-/** The document's variables as tools report them, of one type or all. */
+function reportedVariable(variable: Variable): Variable {
+  return { ...variable, hiddenFromPublishing: isHiddenFromPublishing(variable) }
+}
+
+/** The document's live variables, library copies included, of one type or all. */
 function documentVariables(figma: FigmaAPI, type?: VariableType) {
-  return figma.variables.getLocalVariables(type).flatMap((variable) => {
-    const record = graphOf(figma).variables.get(variable.id)
-    return record ? [record] : []
-  })
+  return graphOf(figma)
+    .getLiveVariables()
+    .filter((variable) => type === undefined || variable.type === type)
+    .map(reportedVariable)
 }
 
 export const listVariables = defineTool({
   name: 'list_variables',
-  description: 'List design variables (colors, numbers, strings, booleans), optionally by name.',
+  description:
+    'List design variables (colors, numbers, strings, booleans, easings, timings), optionally by name.',
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
     query: v.optional(v.pipe(v.string(), v.description('Name substring (case-insensitive)'))),
-    type: v.optional(
-      v.pipe(
-        v.picklist(['COLOR', 'FLOAT', 'STRING', 'BOOLEAN']),
-        v.description('Filter by variable type')
-      )
-    )
+    type: v.optional(v.pipe(v.picklist(VARIABLE_TYPES), v.description('Filter by variable type')))
   }),
   execute: (figma, args) => {
     const query = args.query?.toLowerCase()
@@ -46,6 +51,6 @@ export const getVariable = defineTool({
   execute: (figma, { id }) => {
     const variable = graphOf(figma).variables.get(id)
     if (!variable) return { error: `Variable "${id}" not found` }
-    return variable
+    return reportedVariable(variable)
   }
 })

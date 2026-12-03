@@ -1,5 +1,5 @@
 import { XMLSerializer, type Element as XMLElement } from '@xmldom/xmldom'
-import { compact, isEmptyObject, omit } from 'es-toolkit'
+import { compact, omit } from 'es-toolkit'
 
 import type { DesignDocument, DesignElement } from '@open-pencil/dom-css'
 import { serializeNode } from '@open-pencil/dom-css/export'
@@ -12,7 +12,12 @@ import {
   parseCSSURLReferences,
   parseFragmentReference
 } from '@open-pencil/scene-graph/css'
-import { ICON_NAME, iconLayerName } from '@open-pencil/scene-graph/icons'
+import {
+  ICON_NAME,
+  iconLayerName,
+  readIconTint,
+  type IconPaint
+} from '@open-pencil/scene-graph/icons'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import { drawIcon, parseIconName } from '#core/icons'
@@ -23,6 +28,12 @@ import { inlineStyles } from '#core/icons/svg/presentation'
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 import { createSVGNodes } from '#core/io/formats/svg/import'
 import { parseSVGSize, parseSVGViewBox } from '#core/io/formats/svg/metadata'
+import {
+  artworkColor,
+  INITIAL_PAINT,
+  withComputedPaint
+} from '#core/io/formats/svg/styles/computed'
+import { prepareSVGStyles, withLoadedStylesheets } from '#core/io/formats/svg/styles/engine'
 import { svgViewportAttributes } from '#core/vector/vectorize/svg/transform'
 
 import { designElements } from './elements'
@@ -78,71 +89,6 @@ function outsideReferences(
   return [...reached.values()]
 }
 
-/** The SVG paint properties, with the computed values they start from (SVG 2 §13). */
-const INITIAL_PAINT: Readonly<Record<string, string>> = {
-  fill: 'rgb(0, 0, 0)',
-  'fill-opacity': '1',
-  'fill-rule': 'nonzero',
-  stroke: 'none',
-  'stroke-width': '1px',
-  'stroke-opacity': '1',
-  'stroke-linecap': 'butt',
-  'stroke-linejoin': 'miter',
-  'stroke-dasharray': 'none'
-}
-
-/**
- * The text properties SVG `<text>` draws with, which it inherits from the page: the root takes
- * whatever the page computed for it, since its own parent is HTML.
- */
-const TEXT_PROPERTIES = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor']
-
-const SVG_STYLE_PROPERTIES = [...Object.keys(INITIAL_PAINT), ...TEXT_PROPERTIES]
-
-/**
- * An SVG element with the paint its page's CSS gives it written into its `style`, and its
- * children likewise. A runtime computes the CSS cascade, which may leave out presentation
- * attributes such as `fill="green"`, as the HTML engine does; so only a value that differs from
- * what the element inherits is CSS's own, and the markup draws the rest. A paint in the
- * element's own color is `currentColor`, so the artwork follows it.
- */
-function withComputedPaint(
-  element: DesignElement,
-  inherited: Readonly<Partial<Record<string, string>>>,
-  rootColor: string | undefined
-): DesignElement {
-  const style = element.computedStyle
-  const color = style?.color
-  const own: Partial<Record<string, string>> = {}
-  const paint: Record<string, string> = {}
-  for (const property of SVG_STYLE_PROPERTIES) {
-    const value = style?.[property]?.trim()
-    const parent = inherited[property]
-    own[property] = value ?? parent
-    if (value === undefined || value === parent) continue
-    // The artwork's color tints `currentColor`, so only paint in that color follows it; a shape
-    // with a color of its own keeps the paint it resolved to.
-    const isColor = property === 'fill' || property === 'stroke'
-    paint[property] = isColor && value === color && color === rootColor ? 'currentColor' : value
-  }
-  return {
-    ...withStyle(element, paint),
-    children: element.children.map((child) =>
-      child.type === 'element' ? withComputedPaint(child, own, rootColor) : child
-    )
-  }
-}
-
-/**
- * An element with `declarations` added to its parsed inline style, which the serializer writes
- * in place of its `style` attribute. Both runtimes parse a `style` attribute into `inlineStyle`,
- * so an element without one had no style to keep.
- */
-function withStyle(element: DesignElement, declarations: Record<string, string>): DesignElement {
-  if (isEmptyObject(declarations)) return element
-  return { ...element, inlineStyle: { ...element.inlineStyle, ...declarations } }
-}
-
 /**
  * The markup of an inline SVG at the size layout gave it, with the definitions it uses from
  * elsewhere in the page, so a symbol drawn through `<use>` fits the viewport the page drew.
@@ -152,9 +98,9 @@ function svgMarkup(
   byId: ReadonlyMap<string, DesignElement>,
   box: { width: number; height: number }
 ): string {
-  const color = element.computedStyle?.color
+  const artwork = artworkColor(element)
   const outside = outsideReferences(element, byId).map((target) =>
-    withComputedPaint(target, INITIAL_PAINT, color)
+    withComputedPaint(target, INITIAL_PAINT, artwork)
   )
   const defs: DesignElement = { type: 'element', tagName: 'defs', attrs: {}, children: outside }
   // A shape nothing paints is black, as in a browser, rather than in the icon's color. The
@@ -173,7 +119,7 @@ function svgMarkup(
     inlineStyle: element.inlineStyle && omit(element.inlineStyle, ['opacity']),
     computedStyle: element.computedStyle && omit(element.computedStyle, ['opacity'])
   }
-  const painted = withComputedPaint(root, INITIAL_PAINT, color)
+  const painted = withComputedPaint(root, INITIAL_PAINT, artwork)
   const children = outside.length > 0 ? [defs, ...painted.children] : painted.children
   return serializeNode({ ...painted, children })
 }
@@ -290,9 +236,20 @@ function elementSVGMarkup(
  * Draws artwork as SVG import draws a file, with its groups, clips, masks, and text, into its
  * frame: the import's own frame is dropped and its layers moved into this one.
  */
-function drawArtwork(graph: SceneGraph, frameId: string, element: DesignElement, markup: string) {
+function drawArtwork(
+  graph: SceneGraph,
+  frameId: string,
+  element: DesignElement,
+  markup: string,
+  tinted: Map<string, readonly IconPaint[]>
+) {
   const defaultColor = element.computedStyle?.color
-  const imported = createSVGNodes(graph, frameId, markup, defaultColor ? { defaultColor } : {})
+  const onTint = (nodeId: string, tint: readonly IconPaint[]) => tinted.set(nodeId, tint)
+  const imported = createSVGNodes(graph, frameId, markup, {
+    defaultColor,
+    onTint,
+    keepTextWeights: true
+  })
   if (!imported) return
   for (const layer of graph.getChildren(imported.id)) graph.reparentNode(layer.id, frameId)
   graph.deleteNode(imported.id)
@@ -306,27 +263,37 @@ function drawArtwork(graph: SceneGraph, frameId: string, element: DesignElement,
  * is an icon, because the page names it, as `data-icon="lucide:save"`, or because `matchIcon`
  * finds the Iconify icon it draws, becomes that icon: its own paths drawn through the pipeline
  * Iconify icons use, so it can be swapped, recolored, and exported by name. Other SVG is artwork,
- * drawn as SVG import draws it.
+ * drawn as SVG import draws it. Returns the paints of each layer drawn in the element's color,
+ * `currentColor` in artwork and the tint of an icon's paths.
  */
 export async function drawInlineSVGs(
   graph: SceneGraph,
   svgs: ReadonlyMap<string, DesignElement>,
   page: DesignDocument,
   matchIcon?: IconMatcher
-): Promise<void> {
-  if (svgs.size === 0) return
+): Promise<Map<string, readonly IconPaint[]>> {
+  const tinted = new Map<string, readonly IconPaint[]>()
+  if (svgs.size === 0) return tinted
   const byId = new Map(
     designElements(page.children).flatMap((element) =>
       element.attrs.id ? [[element.attrs.id, element] as const] : []
     )
   )
-  const drawn = [...svgs].flatMap(([frameId, element]) => {
+  const sized = [...svgs].flatMap(([frameId, element]) => {
     const frame = graph.getNode(frameId)
     if (!frame || frame.width <= 0 || frame.height <= 0) return []
     const box = { width: frame.width, height: frame.height }
-    const own = elementSVG(element)
-    const markup = own ? elementSVGMarkup(own, box) : svgMarkup(element, byId, box)
-    return markup ? [{ frameId, element, box, markup, paint: own?.paint }] : []
+    return [{ frameId, element, box, own: elementSVG(element) }]
+  })
+  // An image's SVG is drawn as a file is, with its own stylesheets, as an icon or as artwork. They
+  // apply before a mask paints its shapes, so a rule cannot take the place of the mask's paint.
+  // An inline SVG's stylesheets are the page's, which `svgMarkup` writes.
+  await Promise.all(sized.flatMap(({ own }) => (own ? [prepareSVGStyles(own.markup)] : [])))
+  const drawn = sized.flatMap(({ own, ...entry }) => {
+    const markup = own
+      ? elementSVGMarkup({ ...own, markup: withLoadedStylesheets(own.markup) }, entry.box)
+      : svgMarkup(entry.element, byId, entry.box)
+    return markup ? [{ ...entry, markup, paint: own?.paint }] : []
   })
   const unnamed = drawn.filter(({ element }) => !iconName(element))
   const matched = matchIcon ? await matchIcon(unnamed.map(({ markup }) => markup)) : []
@@ -335,8 +302,11 @@ export async function drawInlineSVGs(
     const name = found.get(frameId)
     const parsed = name ? parseIconName(name) : null
     const icon = iconName(element) ?? (parsed && { prefix: parsed.prefix, name: parsed.iconName })
-    if (!icon || !drawNamedIcon(graph, frameId, element, icon, markup, box, paint)) {
-      drawArtwork(graph, frameId, element, markup)
+    if (icon && drawNamedIcon(graph, frameId, element, icon, markup, box, paint)) {
+      for (const path of graph.getChildren(frameId)) tinted.set(path.id, readIconTint(path))
+    } else {
+      drawArtwork(graph, frameId, element, markup, tinted)
     }
   }
+  return tinted
 }

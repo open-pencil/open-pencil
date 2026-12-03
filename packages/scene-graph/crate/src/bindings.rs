@@ -1,0 +1,16 @@
+//! What a document's layers take from the variables they bind, following the reader's document
+//! binding passes (`packages/fig/src/document/bindings/`) over the fig crate's expanded pages:
+//! which field or paint each record binds to which variable, and the value each takes in the
+//! modes its layer is in.
+
+mod apply;
+mod context;
+mod fields;
+mod layers;
+mod passes;
+mod read;
+
+pub use apply::apply;
+pub use fields::{EffectProperty, Field, PaintList, Target};
+pub use passes::{BoundValue, LayerValues, bound_values};
+pub use read::{Binding, bindings};

@@ -1,19 +1,27 @@
+import { findKey } from 'es-toolkit'
 import { filename } from 'pathe/utils'
 
 import { sceneNodeToJSX, selectionToJSX } from '@open-pencil/design-jsx'
 import { isDrawIOExportFileName } from '@open-pencil/drawio'
-import type { DocumentKind, SceneGraph } from '@open-pencil/scene-graph'
+import { SceneGraph, type DocumentKind } from '@open-pencil/scene-graph'
 
 import { layoutAuthoredNodes } from '#core/layout'
 import { prepareGraphFonts } from '#core/text/prepare'
 
 import type { DrawIOExportTarget } from './formats/drawio/export'
 import { exportFigFile, parseFigFile } from './formats/fig'
+import { planExportPDFPages } from './formats/pdf/plan'
 import { readPenDocument } from './formats/pen/read'
 import type { PPTXExportOptions } from './formats/pptx'
 import { rasterFormat } from './formats/raster/adapter'
+import { withBooleanOutlines } from './formats/svg/boolean/combine'
 import { extractExportGraph } from './subgraph'
-import { resolveExportNodes, singleExportNode, type ExportNodes } from './targets'
+import {
+  resolveExportNodes,
+  resolveExportSlides,
+  singleExportNode,
+  type ExportNodes
+} from './targets'
 import type {
   ExportRequest,
   ExportResult,
@@ -59,10 +67,17 @@ function lowerExt(name: string): string {
   return match?.[1] ?? ''
 }
 
-/** The file a document saves as: Figma's `.fig` for a design, FigJam's `.jam` for a board. */
-export const DOCUMENT_EXTENSIONS: Readonly<Record<DocumentKind, 'fig' | 'jam'>> = {
+/** The file a document saves as: Figma's `.fig` for a design, `.jam` for a board, `.deck` for slides. */
+export const DOCUMENT_EXTENSIONS = {
   design: 'fig',
-  board: 'jam'
+  board: 'jam',
+  slides: 'deck'
+} as const satisfies Record<DocumentKind, string>
+
+/** The kind of document a file of this name holds by its extension: `.deck` slides, `.jam` a board, `.fig` a design. */
+export function documentKindOfFile(name: string): DocumentKind | undefined {
+  const extension = lowerExt(name)
+  return findKey(DOCUMENT_EXTENSIONS, (candidate) => candidate === extension)
 }
 
 export const figFormat: IOFormatAdapter<'fig'> = {
@@ -70,7 +85,7 @@ export const figFormat: IOFormatAdapter<'fig'> = {
   label: 'OpenPencil Document',
   role: 'native-document',
   category: 'document',
-  extensions: ['fig', 'jam'],
+  extensions: Object.values(DOCUMENT_EXTENSIONS),
   mimeTypes: ['application/octet-stream'],
   support: {
     readDocument: true,
@@ -83,7 +98,7 @@ export const figFormat: IOFormatAdapter<'fig'> = {
   exportOptions: FIXED_SIZE_EXPORT,
   matchesFile(fileName) {
     const ext = lowerExt(fileName)
-    return ext === 'fig' || ext === 'jam'
+    return Object.values<string>(DOCUMENT_EXTENSIONS).includes(ext)
   },
   async readDocument(input) {
     const data = input.data.slice().buffer
@@ -146,12 +161,34 @@ export const penFormat: IOFormatAdapter<'pen'> = {
   }
 }
 
+export const sketchFormat: IOFormatAdapter<'sketch'> = {
+  id: 'sketch',
+  label: 'Sketch Document',
+  role: 'interchange-document',
+  category: 'document',
+  extensions: ['sketch'],
+  mimeTypes: [],
+  support: {
+    readDocument: true
+  },
+  // Text an instance overrides has no saved size, so reading measures it and lays out around it.
+  laysOutOnRead: true,
+  matchesFile(fileName) {
+    return lowerExt(fileName) === 'sketch'
+  },
+  async readDocument(input) {
+    const { readSketchDocument } = await import('./formats/sketch/read')
+    return { graph: await readSketchDocument(input), sourceFormat: 'sketch' }
+  }
+}
+
 export const drawioFormat: IOFormatAdapter<'drawio'> = {
   id: 'drawio',
   label: 'draw.io Diagram',
   role: 'interchange-document',
   category: 'document',
-  extensions: ['drawio', 'dio'],
+  // draw.io names an editable PNG or SVG export `flow.drawio.png` or `flow.drawio.svg`.
+  extensions: ['drawio', 'dio', 'drawio.png', 'drawio.svg'],
   mimeTypes: ['application/vnd.jgraph.mxfile'],
   support: {
     readDocument: true,
@@ -237,14 +274,99 @@ export const mermaidFormat: IOFormatAdapter<'mermaid'> = {
   }
 }
 
+export const markdownFormat: IOFormatAdapter<'md'> = {
+  id: 'md',
+  label: 'Markdown',
+  role: 'interchange-document',
+  category: 'document',
+  extensions: ['md', 'markdown'],
+  mimeTypes: ['text/markdown'],
+  support: {
+    readDocument: true,
+    exportSelection: true,
+    exportNode: true
+  },
+  laysOutOnRead: true,
+  matchesFile(fileName, mimeType) {
+    const ext = lowerExt(fileName)
+    return ext === 'md' || ext === 'markdown' || mimeType === 'text/markdown'
+  },
+  exportsNode: (node) => node.type === 'SPEC',
+  async readDocument(input) {
+    // A Markdown file opens as a spec on a page of its own, named after the file.
+    const graph = new SceneGraph()
+    const page = graph.getPages().at(0)
+    if (!page) throw new Error('A new document has no page')
+    const title = input.name?.replace(/\.(md|markdown)$/i, '')
+    if (title) graph.updateNode(page.id, { name: title })
+    // Drawn, its fonts prepared, and laid out, as a script's spec is.
+    const { createSpec } = await import('#core/openpencil-api/specs')
+    const spec = await createSpec(graph, page.id, new TextDecoder().decode(input.data))
+    if (title) graph.updateNode(spec.id, { name: title })
+    return { graph, sourceFormat: 'md' }
+  },
+  async exportContent(request): Promise<ExportResult> {
+    const nodeId = singleExportNode(request.target)
+    const node = nodeId ? request.graph.getNode(nodeId) : undefined
+    if (node?.type !== 'SPEC') throw new Error('Only a spec exports as Markdown')
+    const { readSpecMarkdown } = await import('#core/specs')
+    return {
+      format: 'md',
+      mimeType: 'text/markdown',
+      extension: 'md',
+      data: await readSpecMarkdown(request.graph, node),
+      encoding: 'utf8'
+    }
+  }
+}
+
+/**
+ * A spec as a bundle `@open-pencil/comark` renders outside the editor: its Markdown with the token
+ * values, token tables, and instance images only this document knows.
+ */
+export const specBundleFormat: IOFormatAdapter<'spec'> = {
+  id: 'spec',
+  label: 'Spec bundle',
+  role: 'derived-export',
+  category: 'document',
+  extensions: ['spec.json'],
+  mimeTypes: ['application/json'],
+  support: {
+    exportSelection: true,
+    exportNode: true
+  },
+  exportsNode: (node) => node.type === 'SPEC',
+  async exportContent(request, _options, context): Promise<ExportResult> {
+    const nodeId = singleExportNode(request.target)
+    const node = nodeId ? request.graph.getNode(nodeId) : undefined
+    if (node?.type !== 'SPEC') throw new Error('Only a spec exports as a spec bundle')
+    const { exportSpecBundle } = await import('#core/specs/bundle')
+    const { renderNodePNG } = await import('./formats/raster/adapter')
+    const bundle = await exportSpecBundle(request.graph, node, (layerId) =>
+      renderNodePNG(request.graph, layerId, 2, context)
+    )
+    return {
+      format: 'spec',
+      mimeType: 'application/json',
+      extension: 'spec.json',
+      data: `${JSON.stringify(bundle, null, 2)}\n`,
+      encoding: 'utf8'
+    }
+  }
+}
+
 /** Pages or layers as a draw.io file, loading the writer only when one is saved. */
 async function writeDrawIO(graph: SceneGraph, target: DrawIOExportTarget): Promise<ExportResult> {
   const { writeDrawIOFile } = await import('@open-pencil/drawio')
   const { sceneGraphToDrawIO } = await import('./formats/drawio')
   const warnings: NonNullable<ExportResult['warnings']> = []
-  const diagram = sceneGraphToDrawIO(graph, target, {
-    onWarning: (warning) => warnings.push(warning)
-  })
+  const rootIds = 'pageIds' in target ? target.pageIds : target.nodeIds
+  const diagram = await withBooleanOutlines(graph, rootIds, async (booleanOutlines) =>
+    sceneGraphToDrawIO(graph, target, {
+      onWarning: (warning) => warnings.push(warning),
+      booleanOutlines
+    })
+  )
   return {
     format: 'drawio',
     mimeType: 'application/vnd.jgraph.mxfile',
@@ -302,10 +424,10 @@ export const pdfFormat: IOFormatAdapter<'pdf'> = {
   support: EXPORT_EVERY_TARGET,
   exportOptions: FIXED_SIZE_EXPORT,
   async exportContent(request, _options, context?: IOContext) {
-    const target = resolveExportNodes(request)
-    if (!target) throw new Error('Nothing to export')
+    const specs = planExportPDFPages(request)
+    if (!specs) throw new Error('Nothing to export')
     const { exportPDFDocument } = await import('./formats/pdf/document')
-    const data = (await exportPDFDocument(request.graph, [target], { renderer: context?.renderer }))
+    const data = (await exportPDFDocument(request.graph, specs, { renderer: context?.renderer }))
       ?.data
     if (!data) throw new Error('Nothing to export')
     return {
@@ -322,6 +444,10 @@ export const pdfFormat: IOFormatAdapter<'pdf'> = {
  * pages — the shared resolver only reaches the first one.
  */
 function resolvePPTXExportNodes(request: ExportRequest): ExportNodes | null {
+  // A deck's slides each become a slide, in the deck's order, skipped ones hidden.
+  const slides = resolveExportSlides(request)
+  const first = slides?.at(0)
+  if (slides && first) return { pageId: first.pageId, nodeIds: slides.map(({ slide }) => slide.id) }
   if (request.target.scope !== 'document') return resolveExportNodes(request)
   const pages = request.graph.getPages()
   if (!pages.length) return null
@@ -432,8 +558,12 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
     const target = resolveExportNodes(request)
     if (!target) throw new Error('Nothing to export')
     const { sceneNodesToTailwindJSX } = await import('@open-pencil/dom-css/export')
-    const { vectorElement } = await import('#core/io/formats/html/vectors')
-    const data = sceneNodesToTailwindJSX(request.graph, target.nodeIds, { vectorElement })
+    const { vectorElementWith } = await import('#core/io/formats/html/vectors')
+    const data = await withBooleanOutlines(request.graph, target.nodeIds, async (outlines) =>
+      sceneNodesToTailwindJSX(request.graph, target.nodeIds, {
+        vectorElement: vectorElementWith(outlines)
+      })
+    )
     if (!data) throw new Error('Nothing to export')
     return {
       format: 'tailwind-jsx',
@@ -448,8 +578,11 @@ export const tailwindJSXFormat: IOFormatAdapter<'tailwind-jsx'> = {
 export const BUILTIN_IO_FORMATS = [
   figFormat,
   penFormat,
+  sketchFormat,
   drawioFormat,
   mermaidFormat,
+  markdownFormat,
+  specBundleFormat,
   pngFormat,
   jpgFormat,
   webpFormat,

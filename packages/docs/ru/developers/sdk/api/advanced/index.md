@@ -15,7 +15,6 @@ description: Специализированные публичные API пак�
 
 ## Выбор значений, переменные, язык и состояние редактора
 
-- [useColorVariableBinding](./use-color-variable-binding)
 - [useGradientStops](./use-gradient-stops)
 - [useFontPicker](./use-font-picker)
 - [useOkHCL](./use-okhcl)

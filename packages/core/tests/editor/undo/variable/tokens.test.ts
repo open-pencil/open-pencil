@@ -113,16 +113,19 @@ describe('variable token undo', () => {
     expect(editor.graph.variableCollections.get('theme')?.variableIds).toEqual(['gutter', copyId])
   })
 
-  test('reordering variables is one undo step', () => {
+  test('reordering part of a collection keeps omitted variables in order through undo and redo', () => {
     const editor = themeEditor()
     const other = editor.graph.createVariable('Other', 'FLOAT', 'theme', 4)
+    const last = editor.graph.createVariable('Last', 'FLOAT', 'theme', 8)
     const order = () => editor.graph.variableCollections.get('theme')?.variableIds
 
-    editor.setVariableOrder('theme', [other.id, 'gutter'])
-    expect(order()).toEqual([other.id, 'gutter'])
+    editor.setVariableOrder('theme', [other.id, 'missing'])
+    expect(order()).toEqual([other.id, 'gutter', last.id])
 
     editor.undo.undo()
-    expect(order()).toEqual(['gutter', other.id])
+    expect(order()).toEqual(['gutter', other.id, last.id])
+    editor.undo.redo()
+    expect(order()).toEqual([other.id, 'gutter', last.id])
   })
 
   test('undoing a delete puts the variable back in its place', () => {

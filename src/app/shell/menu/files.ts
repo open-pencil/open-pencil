@@ -28,9 +28,10 @@ const READABLE_DOCUMENT_EXTENSIONS = uniq([
   ...io.listReadableFormats().flatMap((format) => format.extensions),
   ...DOM_DOCUMENT_EXTENSIONS
 ])
-const DESIGN_FILE_ACCEPT = READABLE_DOCUMENT_EXTENSIONS.map((extension) => `.${extension}`).join(
-  ','
+const DESIGN_FILE_SUFFIXES = READABLE_DOCUMENT_EXTENSIONS.map(
+  (extension): `.${string}` => `.${extension}`
 )
+const DESIGN_FILE_ACCEPT = DESIGN_FILE_SUFFIXES.join(',')
 
 const fileDialog = useFileDialog({
   accept: DESIGN_FILE_ACCEPT,
@@ -97,6 +98,14 @@ function isSupportedDesignFile(fileName: string): boolean {
 }
 
 /** Whether a file is an HTML page by its name, which opens or is placed as layers. */
+/** Markdown, which the canvas places as a spec and File → Open opens as one. */
+export const MARKDOWN_EXTENSIONS = ['md', 'markdown'] as const
+
+export function isMarkdownFile(fileName: string): boolean {
+  const lowerName = fileName.toLowerCase()
+  return MARKDOWN_EXTENSIONS.some((extension) => lowerName.endsWith(`.${extension}`))
+}
+
 export function isDOMDocumentFile(fileName: string): boolean {
   const lowerName = fileName.toLowerCase()
   return DOM_DOCUMENT_EXTENSIONS.some((extension) => lowerName.endsWith(`.${extension}`))
@@ -140,12 +149,46 @@ export async function chooseTauriOpenPaths(): Promise<string[]> {
   return typeof paths === 'string' ? [paths] : paths
 }
 
-/** Opens the design file at `path` on desktop, and resolves with its tab's store. */
-export async function openFileFromPath(path: string): Promise<EditorStore | undefined> {
+/** What the fs plugin answers for a file the editor was not given. */
+function isForbiddenPath(error: unknown): boolean {
+  return errorMessage(error).startsWith('forbidden path')
+}
+
+/**
+ * The file at `path`, or the one the person picks there when the editor was not given it, as a
+ * recent file from before the editor reached only the files it was given. The Open dialog
+ * starts at the file, so one click gives it back. Null when the person cancels.
+ */
+async function readOrPickDesignFile(path: string): Promise<{ file: File; path: string } | null> {
+  try {
+    return { file: await readTauriDesignFile(path), path }
+  } catch (error) {
+    if (!isForbiddenPath(error)) throw error
+  }
+  const picked = await open({
+    defaultPath: path,
+    filters: [{ name: 'Design file', extensions: READABLE_DOCUMENT_EXTENSIONS }]
+  })
+  if (typeof picked !== 'string') return null
+  return { file: await readTauriDesignFile(picked), path: picked }
+}
+
+/**
+ * Opens the design file at `path` on desktop, and resolves with its tab's store. One the person
+ * asked for, as from Open Recent, is picked again in the Open dialog when the editor was not given
+ * it; an agent's file was given when the person allowed the agent to open it.
+ */
+export async function openFileFromPath(
+  path: string,
+  { askAgain = false }: { askAgain?: boolean } = {}
+): Promise<EditorStore | undefined> {
   if (!isTauri()) return undefined
-  const file = await readTauriDesignFile(path)
-  const store = await openFileInNewTab(file, { path })
-  rememberRecentFile(path, store.state.documentKind)
+  const read = askAgain
+    ? await readOrPickDesignFile(path)
+    : { file: await readTauriDesignFile(path), path }
+  if (!read) return undefined
+  const store = await openFileInNewTab(read.file, { path: read.path })
+  rememberRecentFile(read.path, store.state.documentKind)
   return store
 }
 
@@ -177,13 +220,8 @@ export async function openFileDialog() {
         types: [
           {
             description: 'Design file',
-            accept: {
-              'application/octet-stream': ['.fig', '.jam'],
-              'application/json': ['.pen'],
-              'text/html': ['.html', '.htm'],
-              'application/xhtml+xml': ['.xhtml'],
-              'text/plain': ['.pen']
-            }
+            // Every format the app opens, by extension, as the other pickers list them.
+            accept: { 'application/octet-stream': DESIGN_FILE_SUFFIXES }
           }
         ]
       })

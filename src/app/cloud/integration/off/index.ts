@@ -2,11 +2,14 @@ import { noop } from 'es-toolkit'
 import { computed } from 'vue'
 
 import type { CloudServicesClient } from '@open-pencil/cloud/client'
+import type { LibraryCatalog } from '@open-pencil/core/library'
 
 import type { CloudAIWorkspace } from '@/app/cloud/ai/access'
 import type { HomeCloudWorkspace } from '@/app/cloud/home'
 import type { CloudAccount } from '@/app/cloud/servers/store'
 import type { EditorStore } from '@/app/editor/session'
+import { readLibraryCatalogSource } from '@/app/libraries/preferences'
+import type { LibraryService } from '@/app/libraries/service'
 import type { SaveDestination, SaveFailure } from '@/app/storage/save-to/model'
 
 /**
@@ -24,8 +27,23 @@ export async function fetchOfficialTour(): Promise<Uint8Array | null> {
   return null
 }
 
+/** No document is in a Cloud workspace, so none has workspace libraries. */
+export function workspaceLibraryCatalog(_editor: EditorStore): LibraryCatalog | null {
+  return null
+}
+
+/** Workspace libraries, if another build chose them, read this browser's libraries here. */
+export function followWorkspaceLibraries(_editor: EditorStore, service: LibraryService): void {
+  if (readLibraryCatalogSource() === 'cloud') service.useLocalCatalog({ remember: false })
+}
+
 /** Nothing opens from a Cloud link without Cloud. */
 export const openingCloudLink = computed(() => false)
+
+/** Agents pair with the editor through a Cloud server. */
+export function pairedWithAgent(): boolean {
+  return false
+}
 
 /** No account on OpenPencil Cloud without Cloud. */
 export const officialCloudSignedIn = computed(() => false)

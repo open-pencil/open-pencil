@@ -61,6 +61,8 @@ export interface LibrarySummary {
   latestRevisionId: string
   publishedAt: string
   assetCount: number
+  /** The license it is shared under, as an SPDX identifier, where its catalog says. */
+  license?: string
 }
 
 export interface StoredLibraryLatestManifest {

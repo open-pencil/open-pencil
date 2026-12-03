@@ -1,38 +1,66 @@
 ---
 layout: doc
 title: Benutzerhandbuch
-description: OpenPencil verwenden — Navigation, Zeichnen, Text, Komponenten, automatische Anordnung und weitere Funktionen.
+description: So gestaltest du in OpenPencil — dich zurechtfinden, zeichnen, Designsysteme, KI sowie deine Arbeit prüfen und teilen.
 ---
 
 # Benutzerhandbuch
 
-OpenPencil ist ein lokaler Open-Source-Design-Editor mit Figma-Kompatibilität, integrierter KI und Automatisierungs-APIs. Dieses Handbuch erklärt die wichtigsten Arbeitsabläufe.
+So gestaltest du in OpenPencil, geordnet nach dem, was du tun möchtest. Neu hier? Fang mit [Erste Schritte](/de/getting-started) an.
 
-::: tip Tastenkürzel auf verschiedenen Betriebssystemen
-Die Dokumentation verwendet die macOS-Schreibweise: <kbd>⌘</kbd> entspricht <kbd>Command</kbd> beziehungsweise <kbd>Strg</kbd> unter Windows und Linux, <kbd>⌥</kbd> entspricht <kbd>Option</kbd> beziehungsweise <kbd>Alt</kbd> und <kbd>⇧</kbd> entspricht <kbd>Shift</kbd>.
+::: tip Tastenkürzel
+Einige Seiten zeigen die Tastenkürzel für deine Tastatur, die du am Ende der Seitenleiste umstellen kannst. Die übrigen verwenden Mac-Tasten: <kbd>⌘</kbd> ist unter Windows und Linux <kbd>Ctrl</kbd>, <kbd>⌥</kbd> ist <kbd>Alt</kbd> und <kbd>⇧</kbd> ist <kbd>Shift</kbd>.
 :::
 
-## Einstieg
+## Loslegen
 
-- [Navigation auf der Arbeitsfläche](./canvas-navigation) — Ansicht verschieben, zoomen und das Handwerkzeug verwenden;
-- [Auswählen und Bearbeiten](./selection-and-manipulation) — Objekte auswählen, verschieben, skalieren, drehen und anordnen.
+- [Erste Schritte](/de/getting-started) — OpenPencil öffnen, dich zurechtfinden und ein erstes Design erstellen
+- [Eine responsive Karte bauen](./responsive-card) — ein erstes Projekt, Schritt für Schritt: eine Karte, die sich jeder Breite anpasst
+- [Umstieg von Figma](./coming-from-figma) — deine Figma-Dateien und -Ebenen mitbringen, und was anders funktioniert
+- [Umstieg von pen.dev](./coming-from-pen-dev) — `.pen`-Dateien öffnen und mit deinem KI-Agenten weiterarbeiten
+- [Canvas-Navigation](./canvas-navigation) — verschieben, zoomen und messen
+- [Auswahl & Bearbeitung](./selection-and-manipulation) — Ebenen auswählen, verschieben, skalieren, drehen und ausrichten
+- [Ebenen & Seiten](./layers-and-pages) — Ebenen finden, gruppieren, ausblenden und sperren und eine Datei in Seiten aufteilen
+- [Öffnen und speichern](./files) — Dateien öffnen, speichern und wiederherstellen sowie Bilder und Webseiten platzieren
 
-## Inhalte erstellen
+## Zeichnen
 
-- [Formen zeichnen](./drawing-shapes) — Rechtecke, Ellipsen, Linien, Rahmen, Sektionen, Polygone und Sterne;
-- [Text bearbeiten](./text-editing) — Text erstellen und formatieren;
-- [Zeichenstift](./pen-tool) — Vektorpfade und Bézierkurven zeichnen;
-- [Vektoren bearbeiten](./vector-edit) — Ankerpunkte, Griffe und Segmente verändern.
+- [Formen zeichnen](./drawing-shapes) — Rechtecke, Ellipsen, Linien, Rahmen, Abschnitte, Polygone und Sterne
+- [Stiftwerkzeug](./pen-tool) — Pfade mit geraden und gebogenen Segmenten zeichnen
+- [Vektorbearbeitung](./vector-edit) — die Punkte und Kurven eines Pfads ändern und Formen kombinieren
+- [Textbearbeitung](./text-editing) — Text hinzufügen und gestalten
+- [Symbole](./icons) — Symbole aus Open-Source-Sets und SF Symbols einfügen, austauschen oder umfärben
+- [Fotos](./photos) — eine Ebene mit einem kostenlosen Stockfoto füllen
 
-## Dokument organisieren
+## Designsystem aufbauen
 
-- [Ebenen und Seiten](./layers-and-pages) — Ebenenbaum, Seiten und Eigenschaften;
-- [Kontextmenü](./context-menu) — Zwischenablage, Gruppen, Komponenten und weitere Aktionen;
-- [Export](./exporting) — Bilder, SVG und `.fig`-Dateien exportieren.
+- [Auto-Layout](./auto-layout) — Ebenen, die sich selbst anordnen und ihre Größe anpassen
+- [Komponenten](./components) — wiederverwendbare Teile, ihre Instanzen, Varianten und Eigenschaften
+- [Komponentenbibliotheken](./component-libraries) — Komponenten, Stile und Variablen zwischen Dateien teilen
+- [Variablen](./variables) — Farben, Größen und Texte, die du einmal festlegst und überall verwendest, mit Modi wie Dunkel und Hell
 
-## Erweiterte Funktionen
+## Mit KI gestalten
 
-- [Automatische Anordnung](./auto-layout) — Anordnung mit Flexbox und CSS Grid;
-- [Komponenten](./components) — wiederverwendbare Komponenten, Instanzen und Überschreibungen;
-- [Variablen](./variables) — Designvariablen, Sammlungen, Modi und Bindungen.
-- [Designs prüfen](/user-guide/checking-designs) — das Prüfen-Panel, Problemmarkierungen auf der Arbeitsfläche und Lint-Regeln.
+- [KI-Chat](./ai-chat) — den eingebauten Assistenten Designs erstellen und ändern lassen
+- [Coding-Agents](./coding-agents) — Claude Code, Codex oder einen anderen Coding-Agent, den du hast, in der Desktop-App als Design-Agent verwenden
+- [Modelle und Anbieter](./models-and-providers) — welche KI-Anbieter funktionieren und was du tust, wenn einer nicht erreichbar ist
+
+## Prüfen und teilen
+
+- [Designs prüfen](./checking-designs) — schwer lesbaren Text, zu kleine Bedienelemente und Farben finden, die eine Variable verwenden sollten
+- [Exportieren](./exporting) — Bilder, PDF, Folien und Kopieren in andere Apps
+- [Folien](/user-guide/slides) — eine Präsentation erstellen, animieren und mit Sprechernotizen vorführen
+- [Zusammenarbeit](./collaboration) — eine Datei gemeinsam mit anderen bearbeiten
+- [OpenPencil Cloud](/cloud/) — Dateien in OpenPencil Cloud oder auf dem Server deines Teams
+- [Cloud-Speicher](./cloud-storage) — Dateien und Bibliotheken in deinem eigenen S3-kompatiblen Bucket
+
+## Über OpenPencil
+
+- [Funktionen](/de/overview/features) — was OpenPencil kann
+- [Vergleich](/de/overview/comparison/) — wie es sich mit anderen Design-Werkzeugen vergleicht
+- [Datenschutz](/de/overview/privacy) — was OpenPencil über das Netzwerk sendet und wie du es ausschaltest
+
+## Referenz
+
+- [Tastenkürzel](/reference/keyboard-shortcuts) — alle Tastenkürzel, für Mac sowie für Windows und Linux
+- [Figma-Funktionsmatrix](/de/reference/figma-compatibility) — welche Figma-Funktionen OpenPencil unterstützt

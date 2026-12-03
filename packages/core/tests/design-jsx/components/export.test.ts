@@ -155,6 +155,35 @@ describe('component export', () => {
     expect(sceneNodeToJSX(created.id, graph).startsWith('<Frame')).toBe(true)
   })
 
+  test('writes a nested instance swapped to another component as a component override', async () => {
+    const graph = new SceneGraph()
+    await renderJSX(
+      graph,
+      `<Frame name="Library">
+        <Component name="Star" w={4} h={4}><Frame name="Point" w={2} h={2} /></Component>
+        <Component name="Heart" w={6} h={6}><Frame name="Lobe" w={3} h={3} /></Component>
+        <Component name="Card" w={40} h={20}><Instance name="Icon" of="Star" /></Component>
+      </Frame>`
+    )
+    const [created] = await renderJSX(graph, '<Instance of="Card" />')
+    const icon = graph.getChildren(created.id)[0]
+    graph.swapInstanceComponent(icon.id, named(graph, 'Heart').id)
+    const lobe = graph.getChildren(icon.id)[0]
+    graph.updateNode(lobe.id, { opacity: 0.5 })
+    const instance = getNodeOrThrow(graph, created.id)
+    setInstanceOverride(instance.instanceOverrides, instance.id, lobe.id, 'opacity')
+
+    const jsx = sceneNodeToJSX(instance.id, graph)
+    expect(jsx).toContain('"Icon:component": "Heart"')
+    expect(jsx.indexOf('"Icon:component"')).toBeLessThan(jsx.indexOf('"Lobe:opacity"'))
+
+    const [copy] = await renderJSX(graph, jsx)
+    const swapped = graph.getChildren(copy.id)[0]
+    expect(graph.getNode(swapped.componentId ?? '')?.name).toBe('Heart')
+    expect(graph.getChildren(swapped.id)[0]?.opacity).toBe(0.5)
+    expect(sceneNodeToJSX(copy.id, graph)).toBe(jsx)
+  })
+
   test('writes an instance as the frame it draws when its changes cannot be written', async () => {
     const { graph } = await library()
     const [created] = await renderJSX(graph, '<Instance of="Button" />')

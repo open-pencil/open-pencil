@@ -1,17 +1,14 @@
 import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { blurReach, widestBlurRadius } from '@open-pencil/scene-graph/blur'
 import { getNodeLocalMatrix, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import {
-  blurReach,
-  unionVisualBounds,
-  type VisualBounds,
-  widestBlurRadius
-} from '@open-pencil/scene-graph/geometry'
+import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 
 import { glassSampleRadius } from '#core/canvas/glass/shader'
 import { projectedNode, type RotationPreview } from '#core/geometry'
 import {
+  isFiniteVisualBounds,
   localRenderBounds,
   mapVisualBounds,
   subtreeRenderBounds,
@@ -55,10 +52,10 @@ export function computeContentBounds(
   for (const nodeId of nodeIds) {
     const node = graph.getNode(nodeId)
     if (!node?.visible) continue
-    bounds = unionVisualBounds(
-      bounds,
-      subtreeVisualBounds(graph, node, getWorldMatrix(node, graph))
-    )
+    const drawn = subtreeVisualBounds(graph, node, getWorldMatrix(node, graph))
+    if (isFiniteVisualBounds(drawn)) {
+      bounds = unionVisualBounds(bounds, drawn)
+    }
   }
   return bounds
 }

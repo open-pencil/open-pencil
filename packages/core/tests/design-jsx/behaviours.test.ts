@@ -162,6 +162,23 @@ describe('Reka UI elements in design JSX', () => {
 })
 
 describe('Reka UI elements in JSX export', () => {
+  test('a collapsible’s header is a part of it, kept through export', async () => {
+    const jsx = `<Collapsible.Root name="Question" w={360} flex="col">
+      <Collapsible.Header flex="row">
+        <Collapsible.Trigger flex="row" grow={1}><Text>Can I cancel?</Text></Collapsible.Trigger>
+      </Collapsible.Header>
+      <Collapsible.Content><Text>Yes, any time.</Text></Collapsible.Content>
+    </Collapsible.Root>`
+    const { graph, root, behaviour, missing } = await render(jsx)
+    expect(Object.keys(behaviour.parts).sort()).toEqual(['content', 'header', 'trigger'])
+    expect(missing).toEqual([])
+
+    const code = sceneNodeToJSX(root.id, graph)
+    expect(code).toContain('<Collapsible.Header')
+    const again = await render(code)
+    expect(Object.keys(again.behaviour.parts).sort()).toEqual(['content', 'header', 'trigger'])
+  })
+
   test('a switch set exports as Switch.Root with its thumb and renders back the same', async () => {
     const graph = new SceneGraph()
     const [first] = await renderJSX(
@@ -182,6 +199,26 @@ describe('Reka UI elements in JSX export', () => {
     expect(again?.kind).toBe('switch')
     expect(again?.booleans.value).toMatchObject({ on: 'On', off: 'Off' })
     expect(Object.keys(again?.parts ?? {})).toEqual(Object.keys(before?.parts ?? {}))
+  })
+
+  test('a transition exports as its prop, its variable by name, and renders back the same', async () => {
+    const graph = new SceneGraph()
+    const motion = graph.createCollection('Motion')
+    graph.createVariable('Duration/Fast', 'TIMING', motion.id, 0.15)
+    const [first] = await renderJSX(
+      graph,
+      `<Switch.Root name="Switch" modelValue="State" transition={{ duration: { variable: "Duration/Fast" }, easing: "cubic-bezier(0.2, 0, 0, 1)" }}>
+        <Component name="State=Off" w={44} h={24}><Switch.Thumb x={2} y={2} w={20} h={20} /></Component>
+        <Component name="State=On" w={44} h={24}><Switch.Thumb x={22} y={2} w={20} h={20} /></Component>
+      </Switch.Root>`
+    )
+    const code = sceneNodeToJSX(first.id, graph)
+    expect(code).toContain('duration: { variable: "Duration/Fast" }')
+    expect(code).toContain('easing: "cubic-bezier(0.2, 0, 0, 1)"')
+    const [second] = await renderJSX(graph, code)
+    expect(readBehaviour(getNodeOrThrow(graph, second.id))?.transition).toEqual(
+      readBehaviour(getNodeOrThrow(graph, first.id))?.transition
+    )
   })
 
   test('a checkbox keeps its invalid value and invalid state through export', async () => {
@@ -242,6 +279,45 @@ describe('Reka UI elements in JSX export', () => {
     expect(code).toContain('<Tabs.Trigger')
     expect(code).toContain('<Tabs.Content')
     expect(code).not.toContain('name="Panels"')
+  })
+
+  test("a select's items and a dialog's title export as Reka writes them and render back the same", async () => {
+    const select = await render(
+      `<Select.Root name="Select">
+        <Select.Trigger><Text>Pick</Text></Select.Trigger>
+        <Select.Content>
+          <Select.Viewport>
+            <Select.Item><Text>Apple</Text></Select.Item>
+            <Select.Item><Text>Banana</Text></Select.Item>
+          </Select.Viewport>
+        </Select.Content>
+      </Select.Root>`
+    )
+    const code = sceneNodeToJSX(select.root.id, select.graph)
+    expect(code).toContain('<Select.Viewport')
+    expect(code.match(/<Select\.Item/g)).toHaveLength(2)
+    const [copy] = await renderJSX(select.graph, code)
+    expect(sceneNodeToJSX(copy.id, select.graph)).toBe(code)
+
+    const dialog = await render(
+      `<Dialog.Root name="Dialog">
+        <Dialog.Trigger><Text>Open</Text></Dialog.Trigger>
+        <Dialog.Content>
+          <Dialog.Title><Text>Edit profile</Text></Dialog.Title>
+          <Dialog.Description><Text>Save when done.</Text></Dialog.Description>
+        </Dialog.Content>
+      </Dialog.Root>`
+    )
+    expect(Object.keys(dialog.behaviour.parts).sort()).toEqual([
+      'content',
+      'description',
+      'title',
+      'trigger'
+    ])
+    expect(dialog.missing).toEqual([])
+    const dialogCode = sceneNodeToJSX(dialog.root.id, dialog.graph)
+    expect(dialogCode).toContain('<Dialog.Title')
+    expect(dialogCode).toContain('<Dialog.Description')
   })
 
   test('a Tabs.Tab component draws the triggers a tab list holds as its instances', async () => {

@@ -1,6 +1,6 @@
 {
   "name": "@open-pencil/fig",
-  "version": "0.17.0",
+  "version": "0.18.0-beta.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -53,9 +53,13 @@
   },
   "scripts": {
     "build": "bunx tsdown --config tsdown.config.ts",
+    "build:wasm": "bun scripts/wasm.ts",
     "check": "bun run typecheck && bun run test && bun run build",
+    "check:crates": "cargo deny --manifest-path crate/Cargo.toml check",
+    "check:rust": "cargo fmt --manifest-path model-gen/Cargo.toml --check && cargo clippy --manifest-path model-gen/Cargo.toml --all-targets -- -D warnings && cargo test --manifest-path model-gen/Cargo.toml && cargo run -q --manifest-path model-gen/Cargo.toml -- --check && cargo fmt --manifest-path crate/Cargo.toml --check && cargo clippy --manifest-path crate/Cargo.toml --target wasm32-unknown-unknown --profile wasm --features exports -- -D warnings && cargo clippy --manifest-path crate/Cargo.toml --profile wasm --all-targets -- -D warnings && cargo test --manifest-path crate/Cargo.toml",
     "prepack": "bun run build",
-    "test": "bun test tests",
+    "test": "bun run build:wasm && bun ../scene-graph/scripts/wasm.ts && bun test tests",
+    "test:shadow": "bun run build:wasm && bun ../scene-graph/scripts/wasm.ts && bun tests/crate/shadow/run.ts",
     "typecheck": "bunx tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {

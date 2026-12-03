@@ -1,0 +1,105 @@
+import type { LayerMotion, MotionEase } from '#dom-css/types'
+import { camelCase } from 'es-toolkit/string'
+
+import type { Easing, SceneNode } from '@open-pencil/scene-graph'
+import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
+import { easingBezier, easingSpring } from '@open-pencil/scene-graph/variables'
+
+import { layerAnimationPlan, type AnimationStop, type AnimationTarget, type StyleOf } from './plan'
+
+const round = (value: number, places = 4) => Number(value.toFixed(places))
+
+/** A CSS value as Motion takes it: a plain number as a number, such as an opacity. */
+const motionValue = (value: string | number) =>
+  typeof value === 'string' && /^-?\d*\.?\d+$/.test(value) ? Number(value) : value
+
+/**
+ * The Motion library's own transform values, each animated on its own: `x` and `y` for a move,
+ * `rotate` with the layer's own turn, `scaleX` and `scaleY`. Motion eases a stretch by a curve,
+ * so a spring between keyframes is sampled.
+ */
+export const MOTION_ANIMATION: AnimationTarget = {
+  properties(field) {
+    if (field === 'translation') return ['x', 'y']
+    if (field === 'translationX') return ['x']
+    if (field === 'translationY') return ['y']
+    if (field === 'rotation') return ['rotate']
+    if (field === 'scale') return ['scaleX', 'scaleY']
+    if (field === 'scaleX' || field === 'scaleY') return [field]
+    return []
+  },
+  transform(node, { x, y, rotation, scaleX, scaleY }) {
+    return {
+      x: round(x),
+      y: round(y),
+      rotate: round(node.rotation + rotation),
+      scaleX: round(scaleX),
+      scaleY: round(scaleY)
+    }
+  },
+  eases: (easing) => !easingSpring(easing)
+}
+
+/** A share of the timeline a hold waits before it jumps, so the jump reads as one. */
+const HOLD = 1e-4
+
+/** How Motion eases the stretch after `stop`: by its keyframe's curve, or straight. */
+function easeOf(stop: AnimationStop): MotionEase {
+  const easing = stop.easing?.easing
+  const bezier = easing && easingBezier(easing)
+  if (!bezier || easing.easing === 'LINEAR') return 'linear'
+  return [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map((value) => round(value)) as MotionEase
+}
+
+/**
+ * A layer's motion over its frame's timeline as the Motion library plays it, each value with
+ * its own keyframes. Null for a layer it cannot animate.
+ */
+export function layerMotion(options: {
+  node: SceneNode
+  timeline: MotionTimeline
+  styleOf: StyleOf
+  /** A keyframe's easing as the timeline plays it, following its Easing variable. */
+  easingOf?: (keyframe: Keyframe) => Easing
+  plays?: (target: MotionTarget) => boolean
+}): LayerMotion | null {
+  const { node, timeline, styleOf } = options
+  const { duration } = timeline
+  const groups = layerAnimationPlan({
+    node,
+    duration,
+    styleOf,
+    target: MOTION_ANIMATION,
+    easingOf: options.easingOf,
+    plays: options.plays
+  })
+  if (groups.length === 0) return null
+  const values: LayerMotion['values'] = {}
+  for (const group of groups) {
+    for (const property of group.properties) {
+      const value: LayerMotion['values'][string] = { keyframes: [], times: [], ease: [] }
+      for (const [index, stop] of group.stops.entries()) {
+        value.keyframes.push(motionValue(stop.values[property] ?? 0))
+        value.times.push(round(stop.time / duration, 6))
+        if (index === group.stops.length - 1) continue
+        const next = group.stops[index + 1]
+        // A hold keeps its value until the next keyframe, then jumps to it.
+        if (stop.easing?.easing.easing === 'HOLD') {
+          value.ease.push('linear', 'linear')
+          value.keyframes.push(motionValue(stop.values[property] ?? 0))
+          // Within the stretch however short it is, so the times stay in order.
+          const wait = Math.min(HOLD, (next.time - stop.time) / duration / 2)
+          value.times.push(round(next.time / duration - wait, 6))
+        } else value.ease.push(easeOf(stop))
+      }
+      values[property.includes('-') ? camelCase(property) : property] = value
+    }
+  }
+  return {
+    duration,
+    loop: timeline.loop,
+    autoplay: timeline.autoplay,
+    values,
+    rotate: node.rotation
+  }
+}

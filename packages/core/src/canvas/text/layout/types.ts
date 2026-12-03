@@ -1,19 +1,40 @@
 import type { LineMetrics, Paragraph } from '@open-pencil/canvaskit'
 
 import type { TextLayoutBlockLines } from '#core/canvas/text/layout/lines'
+import type { ParagraphNode } from '#core/canvas/text/paragraph/inputs'
 
-/** A list item's number or bullet, laid out on its own. */
-export interface TextLayoutMarker {
-  paragraph: Paragraph
-  kind: 'bullet' | 'number'
+/** What every list marker has: its list's size, and where layout put it. */
+interface MarkerPlacement {
   /** Font size of the list's first character, which sets the marker's distance from the text. */
   em: number
-  /** The face the marker is set in, for its glyph outlines. */
-  face: { family: string; style: string }
-  /** Where the marker is drawn and the line of the item it marks, set by layout. */
+  /** Where the marker is drawn, set by layout; see each kind for the point it names. */
   x: number
   y: number
+  /** The first line of the item it marks. */
   lineNumber: number
+}
+
+/** A list item's number or bullet, laid out on its own; `x`, `y` is its top-left. */
+export interface TextMarker extends MarkerPlacement {
+  kind: 'bullet' | 'number'
+  paragraph: Paragraph
+  /** The marker's text in its list's style, for the fonts its glyphs come from. */
+  node: ParagraphNode
+}
+
+/** A checklist item's box, drawn rather than shaped; `x`, `y` is its left edge on the baseline. */
+export interface CheckboxMarker extends MarkerPlacement {
+  kind: 'checkbox'
+  checked: boolean
+  /** The color it is drawn in: the list's first character's. */
+  color: Float32Array
+}
+
+export type TextLayoutMarker = TextMarker | CheckboxMarker
+
+/** Frees the native paragraph a number or bullet holds; a box holds none. */
+export function deleteMarker(marker: TextLayoutMarker | null | undefined): void {
+  if (marker?.kind === 'bullet' || marker?.kind === 'number') marker.paragraph.delete()
 }
 
 /** One paragraph of the text, or the whole text when it needs no paragraph layout of its own. */

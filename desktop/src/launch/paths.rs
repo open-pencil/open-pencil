@@ -76,6 +76,7 @@ fn path_ends_with_segments(candidate: &Path, suffix: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::launch::temp_tree::TempTree;
 
     #[test]
     fn suffix_matches_whole_trailing_segments() {
@@ -113,43 +114,13 @@ mod tests {
         ));
     }
 
-    /// A unique directory under the system temp dir, removed by `TempTree::drop`.
-    /// std only: the crate has no dev-dependency on a tempdir helper and one test
-    /// does not earn one.
-    struct TempTree(PathBuf);
-
-    impl TempTree {
-        fn new(tag: &str) -> Self {
-            let unique = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("clock before the epoch")
-                .as_nanos();
-            let root = std::env::temp_dir().join(format!("openpencil-{tag}-{unique}"));
-            std::fs::create_dir_all(&root).expect("create the temp tree");
-            Self(root)
-        }
-
-        fn file(&self, relative: &str) -> PathBuf {
-            let path = self.0.join(relative);
-            std::fs::create_dir_all(path.parent().expect("a parent")).expect("create dirs");
-            std::fs::write(&path, b"{}").expect("write the fixture");
-            path
-        }
-    }
-
-    impl Drop for TempTree {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     fn matches(candidate: &Path, suffix: &str) -> bool {
         path_matches_suffix(candidate.to_string_lossy().into_owned(), suffix.to_string())
     }
 
     #[test]
     fn command_matches_a_real_file_by_its_trailing_segments() {
-        let tree = TempTree::new("exact");
+        let tree = TempTree::new();
         let file = tree.file("web/design/hikyo.pen");
 
         assert!(matches(&file, "web/design/hikyo.pen"));
@@ -160,7 +131,7 @@ mod tests {
 
     #[test]
     fn command_folds_case_only_where_the_filesystem_does() {
-        let tree = TempTree::new("case");
+        let tree = TempTree::new();
         let file = tree.file("Web/Design/Hikyo.pen");
 
         assert_eq!(
@@ -175,12 +146,15 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn command_matches_a_symlinked_trailing_directory() {
-        let tree = TempTree::new("symlink");
+        let tree = TempTree::new();
         tree.file("apps/web/hikyo.pen");
-        std::fs::create_dir_all(tree.0.join("packages")).expect("create packages");
-        std::os::unix::fs::symlink(tree.0.join("apps/web"), tree.0.join("packages/web"))
-            .expect("create the symlink");
-        let through_link = tree.0.join("packages/web/hikyo.pen");
+        std::fs::create_dir_all(tree.path().join("packages")).expect("create packages");
+        std::os::unix::fs::symlink(
+            tree.path().join("apps/web"),
+            tree.path().join("packages/web"),
+        )
+        .expect("create the symlink");
+        let through_link = tree.path().join("packages/web/hikyo.pen");
 
         // Only the literal spelling carries `packages`; `canonicalize` resolves it to `apps`.
         assert!(matches(&through_link, "packages/web/hikyo.pen"));
@@ -199,7 +173,7 @@ mod tests {
 
     #[test]
     fn command_refuses_an_absolute_or_dot_dot_suffix() {
-        let tree = TempTree::new("relative");
+        let tree = TempTree::new();
         let file = tree.file("web/design/hikyo.pen");
         let absolute = file.to_string_lossy().into_owned();
 

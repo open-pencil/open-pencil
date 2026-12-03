@@ -1,0 +1,1 @@
+- Pasting layers that use library styles into a document with many styles runs faster.

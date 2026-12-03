@@ -1,5 +1,5 @@
 import { omit } from 'es-toolkit/object'
-import { isEqual } from 'es-toolkit/predicate'
+import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
 import type { CharacterStyleOverride, StyleRun, TextDecoration } from '@open-pencil/scene-graph'
 import { appendStyleRun, characterOverrides, styleRunAt } from '@open-pencil/scene-graph/text'
@@ -154,6 +154,18 @@ export function adjustRunsForDelete(
   return result
 }
 
+/**
+ * The style typed characters take from those beside them, without a binding of what the
+ * characters say: those characters show a variable, such as a spec's token, and the typed ones
+ * are the typist's own words.
+ */
+function typedStyle(style: CharacterStyleOverride): CharacterStyleOverride {
+  const bound = style.boundVariables
+  if (!bound || !('characters' in bound)) return style
+  const rest = omit(bound, ['characters'])
+  return isEmptyObject(rest) ? omit(style, ['boundVariables']) : { ...style, boundVariables: rest }
+}
+
 export function runsAfterTyping(
   runs: StyleRun[],
   textLength: number,
@@ -162,7 +174,9 @@ export function runsAfterTyping(
   typedLength: number
 ): StyleRun[] {
   const replacesSelection = end > start
-  const style = insertedStyleAt(runs, textLength, start, replacesSelection ? 'AFTER' : 'BEFORE')
+  const style = typedStyle(
+    insertedStyleAt(runs, textLength, start, replacesSelection ? 'AFTER' : 'BEFORE')
+  )
   const remaining = replacesSelection ? adjustRunsForDelete(runs, start, end - start) : runs
   return insertRunsWithStyle(remaining, start, typedLength, style)
 }

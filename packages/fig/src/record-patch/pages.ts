@@ -40,15 +40,13 @@ export function figRecordPages(
   return ids.map((id) => nearestOfType(byId, id, 'CANVAS'))
 }
 
-/**
- * The pages whose instances use these components, directly or through a component that nests
- * one of them. Their records carry overrides and sizes derived from the components.
- */
-export function figComponentUsePages(
-  records: readonly NodeChange[],
-  componentIds: readonly string[]
-): string[] {
-  const byId = recordsById(records)
+/** The records by GUID, and the instances that use each component, directly or by a swap. */
+interface ComponentUseIndex {
+  byId: ReadonlyMap<string, NodeChange>
+  instancesOf: ReadonlyMap<string, readonly string[]>
+}
+
+function componentUseIndex(records: readonly NodeChange[]): ComponentUseIndex {
   const instancesOf = new Map<string, string[]>()
   const use = (componentId: string | undefined, instanceId: string) => {
     if (!componentId) return
@@ -62,6 +60,10 @@ export function figComponentUsePages(
     use(guidKey(symbolDataOf(record)?.symbolID), id)
     for (const override of symbolOverridesOf(record)) use(guidKey(override.overriddenSymbolID), id)
   }
+  return { byId: recordsById(records), instancesOf }
+}
+
+function usePages({ byId, instancesOf }: ComponentUseIndex, componentIds: readonly string[]) {
   const nearest = (id: string, type: string) => nearestOfType(byId, id, type)
   const pages = new Set<string>()
   const visited = new Set<string>()
@@ -79,27 +81,42 @@ export function figComponentUsePages(
   return [...pages]
 }
 
+/**
+ * The pages whose instances use these components, directly or through a component that nests
+ * one of them. Their records carry overrides and sizes derived from the components.
+ */
+export function figComponentUsePages(
+  records: readonly NodeChange[],
+  componentIds: readonly string[]
+): string[] {
+  return usePages(componentUseIndex(records), componentIds)
+}
+
+/** Each archive's records and component uses, scanned once: its bytes are never written to. */
+const archiveIndexes = new WeakMap<ArrayBuffer, ComponentUseIndex>()
+
+function archiveComponentUses(bytes: ArrayBuffer): ComponentUseIndex {
+  let index = archiveIndexes.get(bytes)
+  if (!index) {
+    index = componentUseIndex(scannedRecords(bytes))
+    archiveIndexes.set(bytes, index)
+  }
+  return index
+}
+
 /** `figComponentUsePages` over an encoded archive, reading only what it needs of each record. */
 export function figArchiveComponentUsePages(
   bytes: ArrayBuffer,
   componentIds: readonly string[]
 ): string[] {
-  return figComponentUsePages(scannedRecords(bytes), componentIds)
+  return usePages(archiveComponentUses(bytes), componentIds)
 }
-
-/** Each archive's records by GUID, scanned once: an archive's bytes are never written to. */
-const archiveRecordIndexes = new WeakMap<ArrayBuffer, Map<string, NodeChange>>()
 
 /** `figRecordPages` over an encoded archive, reading only what it needs of each record. */
 export function figArchiveRecordPages(
   bytes: ArrayBuffer,
   ids: readonly string[]
 ): (string | undefined)[] {
-  let byId = archiveRecordIndexes.get(bytes)
-  if (!byId) {
-    byId = recordsById(scannedRecords(bytes))
-    archiveRecordIndexes.set(bytes, byId)
-  }
-  const index = byId
-  return ids.map((id) => nearestOfType(index, id, 'CANVAS'))
+  const { byId } = archiveComponentUses(bytes)
+  return ids.map((id) => nearestOfType(byId, id, 'CANVAS'))
 }

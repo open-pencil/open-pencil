@@ -354,7 +354,7 @@ async function exportStandaloneHTML(
   const doc = standaloneDocument(document, size)
   const stageCSS = `.op-stage{position:relative;width:${size.width}px;height:${size.height}px;overflow:hidden;background:transparent}`
   let body: string
-  let css = `${RESET_CSS}${stageCSS}`
+  let css = `${RESET_CSS}${stageCSS}${document.keyframes?.join('') ?? ''}`
 
   if (options.style === 'tailwind') {
     body = serializeHTML(doc, { style: 'tailwind' })
@@ -411,10 +411,11 @@ export async function exportHTMLBundle(
 
   if (resolvedOptions.html === 'standalone') return exportStandaloneHTML(document, resolvedOptions)
 
+  // A fragment has no stylesheet of its own, so its layers' keyframes come with it.
+  const keyframes = styleTag(document.keyframes?.join('') ?? '')
+  const html = serializeHTML(document, { style: resolvedOptions.style })
   return {
     entrypoint: 'index.html',
-    files: [
-      { path: 'index.html', content: serializeHTML(document, { style: resolvedOptions.style }) }
-    ]
+    files: [{ path: 'index.html', content: `${keyframes}${html}` }]
   }
 }

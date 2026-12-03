@@ -158,11 +158,12 @@ describe('tiles under glass', () => {
     applyInvalidations(
       { index, pageId: page.id, pictureCache: new RenderChunkPictureCache(), tileCache },
       graph,
-      [{ nodeId: stripe.id, previousBounds }],
+      [{ nodeId: stripe.id, previousBounds, layerOnly: false }],
       2
     )
-    expect(tileCache.getIfPresent({ pageId: page.id, level: 1, x: 1, y: 0 })).toBeNull()
-    expect(tileCache.getIfPresent({ pageId: page.id, level: 1, x: 0, y: 0 })).toBeNull()
+    // Both are due to be drawn again: the stripe's tile and the one the glass reads it into.
+    expect(tileCache.getIfPresent({ pageId: page.id, level: 1, x: 1, y: 0 })?.outdated).toBe(true)
+    expect(tileCache.getIfPresent({ pageId: page.id, level: 1, x: 0, y: 0 })?.outdated).toBe(true)
     index.dispose()
   })
 })

@@ -6,14 +6,20 @@
 schema_version = 2
 
 # Anyone may open the editor and shared files, and anyone may sign up: the beta is open to testers.
+# The editor works without signing in on files on the person's own device, so an agent can pair
+# with it without an account.
 [deployment]
 mode = "official"
 public_url = "https://cloud.openpencil.dev"
 indexing = "allow"
 local_editor = true
+agent_pairing = true
 # Editors from 0.17.0 on show Cloud in Settings and Home and offer sign-in; earlier ones keep the
 # waitlist they were built with.
 listing = { minimum_editor_version = "0.17.0" }
+
+# Any site may show documents shared by link and community documents in a frame.
+embedding = { enabled = true }
 
 [database]
 
@@ -74,6 +80,10 @@ endpoint = "https://billing.openpencil.dev"
 # secret, which billing holds as CLOUD_SERVICE_TOKEN.
 [internal_api]
 
+# The team dashboard (feedback.openpencil.dev) reads daily usage counts with its own token, the
+# OPENPENCIL_CLOUD_USAGE_TOKEN secret, which the feedback Worker holds as CLOUD_SERVICE_TOKEN.
+[usage_report]
+
 [email]
 transport = "cloudflare"
 from = "cloud@openpencil.dev"
@@ -128,3 +138,11 @@ tour = "9116c412-c106-4cf0-9821-6013cdb587ca"
 [error_tracking]
 provider = "posthog"
 include_ids = true
+
+# Apps such as ChatGPT, Claude, and Grok connect to accounts through OAuth and the MCP endpoint at
+# /mcp. A document an app creates has no file until an editor saves one, and desktop editors before
+# 0.18.0, the first release with hosted MCP (#2330), cannot open it; browser editors come from the
+# server and are always current. Once 0.18.0 is released, set `minimum_editor_version = "0.18.0"`
+# under [deployment], which asks older desktop apps to update.
+[oauth]
+enabled = true

@@ -1,0 +1,1 @@
+- A large layer with a shadow no longer flashes blank for a moment when something inside it changes, such as text starting or stopping being edited.

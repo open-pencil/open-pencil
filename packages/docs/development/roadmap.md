@@ -43,11 +43,12 @@ See the [changelog](https://github.com/open-pencil/open-pencil/blob/master/CHANG
 
 ### Presentations
 
-- Slides as a third kind of document beside designs and boards: a slide grid, a filmstrip, presenter view with speaker notes, and full-screen presenting from the app and a browser link.
-- Slides built from the same layers, components, variables, and libraries as designs, so a deck uses the team's design system.
-- Templates and themes, slide transitions, and live presenting in a Cloud room with a follow mode for the audience.
-- Import and export Figma Slides (`.deck`) files, and export to PDF and PowerPoint.
-- AI and MCP tools that draft a deck from an outline, a document, or a design, and keep it in the deck's theme.
+Decks, presenting with a presenter's window, slide transitions and animations, Figma Slides files, and PDF and PowerPoint export are on `master` for the next release ([Slides](/user-guide/slides)). Still to come:
+
+- Present from a browser link.
+- Templates and themes.
+- Live presenting in a Cloud room with a follow mode for the audience.
+- AI that drafts a deck from an outline, a document, or a design, and keeps it in the deck's theme.
 
 ### Website import
 
@@ -143,7 +144,7 @@ Support tiers used for prioritization:
 
 1. **Visual fidelity** — fields that change pixels in normal design exports. These get real Figma oracle fixtures, renderer tests, and visual metrics first.
 2. **Round-trip fidelity** — fields that should survive read → write → Figma import but do not need OpenPencil UI/rendering yet. These need raw-preservation and invalidation tests.
-3. **Product/runtime systems** — prototypes, libraries, FigJam, Slides, Dev Mode, CMS/AI, and media timelines. These stay schema-only or raw-preserved until OpenPencil has matching product concepts.
+3. **Product/runtime systems** — prototypes, libraries, FigJam, Dev Mode, CMS/AI, and media timelines. These stay schema-only or raw-preserved until OpenPencil has matching product concepts.
 4. **Unsafe/internal metadata** — fields that can corrupt Figma import or overwrite user edits when stale. These are filtered or preserved only with fixture evidence.
 
 ## Official Figma feature areas
@@ -215,7 +216,7 @@ Figma's design documentation groups features into these areas:
 | Vertical text alignment                              |     ✅ |      ◐ |      ✅ |                ✅ |      ✅ | Top, center, and bottom alignment are editable; imported edge-case parity needs more coverage.                                                                                                                                                    |
 | Justified text                                       |     ✅ |      ◐ |      ✅ |                ✅ |      ✅ | Justification is exposed in the typography inspector; render parity remains partial.                                                                                                                                                              |
 | Font variations / OpenType features                  |     ✅ |     ✅ |       — |                ✅ |       — | Imported `fontVariations`, common ligature/caps/numeric OpenType fields, and raw `toggledOnOTFeatures` / `toggledOffOTFeatures` are applied to CanvasKit text styles and exported; UI controls are not exposed.                                    |
-| Variables: collections/modes/aliases                 |     ✅ |      ◐ |       ◐ |                ✅ |      ✅ | Color/number/string/boolean model exists; inspector coverage is still incomplete.                                                                                                                                                                  |
+| Variables: collections/modes/aliases                 |     ✅ |      ◐ |       ◐ |                ✅ |      ✅ | Color/number/string/boolean/easing/timing model exists; inspector coverage is still incomplete.                                                                                                                                                                  |
 | Variables bound to fills/strokes                     |     ✅ |     ✅ |      ✅ |                ✅ |      ✅ | Common color bindings render and edit.                                                                                                                                                                                                             |
 | Variables bound to text/layout/visibility/effects    |      ◐ |      ◐ |       ◐ |                 ◐ |      ✅ | Text content and numeric layout bindings resolve on read; colour, numeric, text, and visibility bindings also re-resolve when a variable or mode changes, font family ones do not. Effect bindings are not modelled.                                                                                                                                                                                             |
 | Variables in prototypes / expressions / conditionals |      — |      — |       — |                 — |       — | Depends on prototype system, which is not implemented.                                                                                                                                                                                             |
@@ -223,7 +224,7 @@ Figma's design documentation groups features into these areas:
 | Prototype flows / starting points                    |      — |      — |       — |                 — |       — | Not modeled.                                                                                                                                                                                                                                       |
 | Prototype hotspots / triggers / actions              |      — |      — |       — |                 — |       — | Not modeled.                                                                                                                                                                                                                                       |
 | Prototype overlays / scroll-to                       |      — |      — |       — |                 — |       — | Not modeled.                                                                                                                                                                                                                                       |
-| Smart animate / easing / spring / duration           |      — |      — |       — |                 — |       — | Not modeled.                                                                                                                                                                                                                                       |
+| Smart animate / easing / spring / duration           |      — |      — |       — |                 — |       — | Easing and timing variables are kept, edited, and exported; a component behaviour's state transition plays them in preview and exported code. Prototype transitions and smart animate between frames are not modeled.                                                                                                                                                                                                                                       |
 | Interactive components                               |      — |      — |       — |                 — |       — | Figma's component-level prototype connections are not supported; OpenPencil's own behaviours make components run as Reka UI controls in preview.                                                                                                                                                                                           |
 | Dev Mode inspect / measurements / annotations        |      — |      ◐ |       ◐ |                 — |       ◐ | OpenPencil has CLI/MCP inspection and Option/Alt distance overlays, but not Figma Dev Mode annotations or its full UI.                                                                                                                                                                                      |
 | Code Connect / dev resources / ready-for-dev         |      — |      — |       — |                 — |       — | Not modeled.                                                                                                                                                                                                                                       |

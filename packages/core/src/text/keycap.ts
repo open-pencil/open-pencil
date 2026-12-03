@@ -1,7 +1,7 @@
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
-import type { OutlineCommand } from './font/glyphs'
+import { scaledOutline, type OutlineCommand } from './font/glyphs'
 import { KEYCAP_FRAME } from './font/keycap'
 
 /** The combining enclosing keycap, which draws a frame around the character before it. */
@@ -47,12 +47,5 @@ export function keycapFrameBounds(size: number): VisualBounds {
 
 /** The keycap frame in pixels at `size`, y down from the baseline, centred on the pen. */
 export function keycapFrame(size: number): OutlineCommand[] {
-  return KEYCAP_FRAME.map((command) => {
-    const scaled: OutlineCommand = { type: command.type }
-    for (const key of ['x', 'y', 'x1', 'y1', 'x2', 'y2'] as const) {
-      const value = command[key]
-      if (value !== undefined) scaled[key] = value * size
-    }
-    return scaled
-  })
+  return scaledOutline(KEYCAP_FRAME, size)
 }

@@ -1,0 +1,1 @@
+- Open files use less memory: layers share their empty lists and records instead of each keeping its own, about a tenth of a large design kit's memory.
