@@ -1,0 +1,1 @@
+- pen.dev 2.26 documents open with their pages, and pen.dev component variants become component sets whose instances show the variant pen.dev picks, instead of the document failing to open (#2562, #2600).
