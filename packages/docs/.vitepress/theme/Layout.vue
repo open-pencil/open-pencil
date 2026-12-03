@@ -13,7 +13,7 @@ const { page, site } = useData()
 
 /*
  * Some sections, such as Cloud, are English only. The built site redirects a translated address
- * with no page to the English one (`locale-fallbacks.ts`); this does the same where those rules
+ * with no page to the English one (`locales/fallbacks.ts`); this does the same where those rules
  * are not served, such as the dev server.
  */
 onMounted(() =>

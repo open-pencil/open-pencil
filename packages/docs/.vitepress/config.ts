@@ -14,8 +14,8 @@ import { landingPosterFingerprint } from '@open-pencil/landing-posters-tools/fin
 import { appSourceConfig } from '@open-pencil/vite-config/app-source'
 
 import { landingPreloads } from './landing-head.ts'
-import { untranslatedPageRedirects, withRedirectRules } from './locale-fallbacks.ts'
 import { docsLocales } from './locales/docs.ts'
+import { untranslatedPageRedirects, withRedirectRules } from './locales/fallbacks.ts'
 import { rootThemeConfig } from './root-theme.ts'
 import { securityTxt } from './security-txt.ts'
 import { BASE, LOCALE_PREFIXES, applyPageSeo, siteHead, withAlternateSitemapLinks } from './seo.ts'

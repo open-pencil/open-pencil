@@ -1,7 +1,10 @@
+import { parse as parseRedirects } from 'cloudflare-redirect-parser'
+import type { RedirectEntry } from 'cloudflare-redirect-parser'
+
 /** Cloudflare Pages reads at most this many plain rules from `_redirects`. */
 const STATIC_RULE_LIMIT = 2000
 
-const WILDCARD_RULE = /^\/\S*[*:]/
+const isWildcard = (rule: RedirectEntry) => /[*:]/.test(rule.from)
 
 function routeForPage(page: string): string {
   return `/${page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')}`
@@ -16,7 +19,7 @@ function routeForPage(page: string): string {
 export function untranslatedPageRedirects(
   pages: readonly string[],
   localePrefixes: readonly string[]
-): string[] {
+): RedirectEntry[] {
   const known = new Set(pages)
   const english = pages
     .filter((page) => !localePrefixes.some((locale) => page.startsWith(`${locale}/`)))
@@ -27,7 +30,7 @@ export function untranslatedPageRedirects(
       .filter((page) => !known.has(`${locale}/${page}`))
       .map((page) => {
         const route = routeForPage(page)
-        return `/${locale}${route.replace(/\/$/, '')} ${route} 302`
+        return { from: `/${locale}${route.replace(/\/$/, '')}`, to: route, status: 302 }
       })
   )
 }
@@ -35,20 +38,37 @@ export function untranslatedPageRedirects(
 /**
  * The site's `_redirects` with `rules` added ahead of its wildcard rules, which Cloudflare needs
  * last. A rule whose source the file already redirects is left out: the file's own rule wins.
+ * Cloudflare matches a source exactly, so every plain rule, the file's own included, also gets a
+ * twin for its address with a trailing slash.
  */
-export function withRedirectRules(redirects: string, rules: readonly string[]): string {
-  const lines = redirects.split('\n')
-  const sources = new Set(lines.map((line) => line.trim().split(/\s+/, 1)[0]))
-  const added = rules.filter((rule) => !sources.has(rule.split(' ', 1)[0]))
-  const plain = lines.filter((line) => line.startsWith('/') && !WILDCARD_RULE.test(line))
-  if (plain.length + added.length > STATIC_RULE_LIMIT) {
+export function withRedirectRules(redirects: string, rules: readonly RedirectEntry[]): string {
+  const existing = parseRedirects(redirects)
+  const sources = new Set(existing.map((rule) => rule.from))
+  const added: RedirectEntry[] = []
+  const add = (rule: RedirectEntry) => {
+    if (sources.has(rule.from)) return
+    sources.add(rule.from)
+    added.push(rule)
+  }
+  for (const rule of rules) add(rule)
+  for (const rule of [...existing.filter((entry) => !isWildcard(entry)), ...added]) {
+    add({ ...rule, from: `${rule.from.replace(/\/$/, '')}/` })
+  }
+  const plain = existing.filter((rule) => !isWildcard(rule)).length + added.length
+  if (plain > STATIC_RULE_LIMIT) {
     throw new Error(
-      `_redirects would hold ${plain.length + added.length} plain rules; Cloudflare Pages reads ${STATIC_RULE_LIMIT}.`
+      `_redirects would hold ${plain} plain rules; Cloudflare Pages reads ${STATIC_RULE_LIMIT}.`
     )
   }
-  const wildcard = lines.findIndex((line) => WILDCARD_RULE.test(line))
-  const at = wildcard === -1 ? lines.length : wildcard
-  return [...lines.slice(0, at), ...added, ...lines.slice(at)].join('\n')
+  const lines = redirects.split('\n')
+  const wildcard = existing.find(isWildcard)?.from
+  const found = lines.findIndex((line) => wildcard && line.trim().split(/\s+/, 1)[0] === wildcard)
+  const at = found === -1 ? lines.length : found
+  return [
+    ...lines.slice(0, at),
+    ...added.map((rule) => `${rule.from} ${rule.to} ${rule.status ?? 302}`),
+    ...lines.slice(at)
+  ].join('\n')
 }
 
 /** What `localeLink` reads of VitePress's page data and route. */

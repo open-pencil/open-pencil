@@ -4,7 +4,7 @@ import {
   localeLink,
   untranslatedPageRedirects,
   withRedirectRules
-} from '#docs-config/locale-fallbacks'
+} from '#docs-config/locales/fallbacks'
 
 /** The page the language menu is shown on, as far as `localeLink` reads it. */
 function onPage(relativePath: string, localeIndex: string, translations?: string[], hash = '') {
@@ -25,11 +25,11 @@ describe('untranslated page redirects', () => {
 
   test('sends each missing translation to its English page', () => {
     expect(untranslatedPageRedirects(pages, ['de', 'fr'])).toEqual([
-      '/de/cloud /cloud/ 302',
-      '/de/development/roadmap /development/roadmap 302',
-      '/fr/cloud /cloud/ 302',
-      '/fr/development/roadmap /development/roadmap 302',
-      '/fr/user-guide/files /user-guide/files 302'
+      { from: '/de/cloud', to: '/cloud/', status: 302 },
+      { from: '/de/development/roadmap', to: '/development/roadmap', status: 302 },
+      { from: '/fr/cloud', to: '/cloud/', status: 302 },
+      { from: '/fr/development/roadmap', to: '/development/roadmap', status: 302 },
+      { from: '/fr/user-guide/files', to: '/user-guide/files', status: 302 }
     ])
   })
 
@@ -39,30 +39,40 @@ describe('untranslated page redirects', () => {
 })
 
 describe('redirect rules added to the site file', () => {
-  test('go ahead of the wildcard rules', () => {
+  const rule = { from: '/de/x', to: '/x', status: 302 }
+
+  test('go ahead of the wildcard rules, each plain rule with a trailing-slash twin', () => {
     const file = ['# Moves', '/old /new 301', '# Sections', '/a/* /b/:splat 301', ''].join('\n')
-    expect(withRedirectRules(file, ['/de/x /x 302']).split('\n')).toEqual([
+    expect(withRedirectRules(file, [rule]).split('\n')).toEqual([
       '# Moves',
       '/old /new 301',
       '# Sections',
       '/de/x /x 302',
+      '/old/ /new 301',
+      '/de/x/ /x 302',
       '/a/* /b/:splat 301',
       ''
     ])
   })
 
   test('go at the end of a file without wildcard rules', () => {
-    expect(withRedirectRules('/old /new 301', ['/de/x /x 302'])).toBe('/old /new 301\n/de/x /x 302')
+    expect(withRedirectRules('/old/ /new 301', [rule])).toBe(
+      '/old/ /new 301\n/de/x /x 302\n/de/x/ /x 302'
+    )
   })
 
   test('leave out a source the file already redirects', () => {
-    const file = '/de/x /de/y 301\n'
-    expect(withRedirectRules(file, ['/de/x /x 302'])).toBe(file)
+    const file = '/de/x /de/y 301\n/de/x/ /de/y 301\n'
+    expect(withRedirectRules(file, [rule])).toBe(file)
   })
 
   test('refuse more plain rules than Cloudflare reads', () => {
-    const rules = Array.from({ length: 2001 }, (_, index) => `/de/${index} /${index} 302`)
-    expect(() => withRedirectRules('', rules)).toThrow('2001 plain rules')
+    const rules = Array.from({ length: 1001 }, (_, index) => ({
+      from: `/de/${index}`,
+      to: `/${index}`,
+      status: 302
+    }))
+    expect(() => withRedirectRules('', rules)).toThrow('2002 plain rules')
   })
 })
 
