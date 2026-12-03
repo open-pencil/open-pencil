@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+
+import { createEditor } from '@open-pencil/core'
+import { DEFAULT_MOTION_TIMELINE } from '@open-pencil/scene-graph/motion'
+import { easingPreset } from '@open-pencil/scene-graph/variables'
+
+/** The clock preview reads, moved by hand, in seconds. */
+let now = 100
+let clock: ReturnType<typeof spyOn> | undefined
+beforeEach(() => {
+  now = 100
+  clock = spyOn(performance, 'now').mockImplementation(() => now * 1000)
+})
+afterEach(() => clock?.mockRestore())
+
+/** An editor on a page with a looping 2 s frame and a 1 s frame that waits to be started. */
+function animated() {
+  const editor = createEditor()
+  const pageId = editor.state.currentPageId
+  const fade = {
+    opacity: {
+      operation: 'SET' as const,
+      keyframes: [
+        { time: 0, value: { type: 'FLOAT' as const, value: 0 }, easing: easingPreset('LINEAR') },
+        { time: 1, value: { type: 'FLOAT' as const, value: 1 }, easing: easingPreset('LINEAR') }
+      ]
+    }
+  }
+  const looping = editor.graph.createNode('FRAME', pageId, {
+    width: 100,
+    height: 100,
+    timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 2, loop: true, autoplay: true }
+  })
+  editor.graph.createNode('RECTANGLE', looping.id, { width: 10, height: 10, keyframeTracks: fade })
+  const waiting = editor.graph.createNode('FRAME', pageId, {
+    x: 200,
+    width: 100,
+    height: 100,
+    timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 1, loop: false, autoplay: false }
+  })
+  editor.graph.createNode('RECTANGLE', waiting.id, { width: 10, height: 10, keyframeTracks: fade })
+  return { editor, looping: looping.id, waiting: waiting.id }
+}
+
+describe("preview plays frames' timelines", () => {
+  test('a frame plays from when preview opens, starting over when it loops', () => {
+    const { editor, looping } = animated()
+    expect(editor.playTimelineTime(looping)).toBeNull()
+    editor.startPlay()
+    now += 1.5
+    expect(editor.playTimelineTime(looping)).toBeCloseTo(1.5)
+    now += 1
+    expect(editor.playTimelineTime(looping)).toBeCloseTo(0.5)
+    expect(editor.playMotionState()).toBe('playing')
+  })
+
+  test('pausing holds every timeline where it is, and playing goes on from there', () => {
+    const { editor, looping } = animated()
+    editor.startPlay()
+    now += 0.5
+    editor.togglePlayMotion()
+    expect(editor.playMotionState()).toBe('paused')
+    now += 10
+    expect(editor.playTimelineTime(looping)).toBeCloseTo(0.5)
+    editor.togglePlayMotion()
+    now += 0.25
+    expect(editor.playTimelineTime(looping)).toBeCloseTo(0.75)
+  })
+
+  test('a timeline that waits to be started stays at its start until preview is reset', () => {
+    const { editor, looping, waiting } = animated()
+    editor.startPlay()
+    now += 0.5
+    expect(editor.playTimelineTime(waiting)).toBe(0)
+    editor.resetPlay()
+    now += 0.25
+    expect(editor.playTimelineTime(waiting)).toBeCloseTo(0.25)
+    // Reset starts every timeline over.
+    expect(editor.playTimelineTime(looping)).toBeCloseTo(0.25)
+  })
+
+  test('a page without motion offers nothing to pause', () => {
+    const editor = createEditor()
+    editor.graph.createNode('FRAME', editor.state.currentPageId, { width: 10, height: 10 })
+    editor.startPlay()
+    expect(editor.playMotionState()).toBeNull()
+  })
+})
