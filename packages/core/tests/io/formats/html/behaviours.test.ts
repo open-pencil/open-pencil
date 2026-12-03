@@ -296,6 +296,26 @@ describe('controls a page marks with Reka UI elements', () => {
 })
 
 describe("a menu's listing a page marks", () => {
+  test("puts a select's group beside its loose items in the viewport it makes", async () => {
+    const item = (words: string) =>
+      `<div data-op-reka="Select.Item" style="padding:4px">${words}</div>`
+    const { graph } = await readHTMLDocument(
+      `<div data-op-component="Fruit" data-op-reka="Select.Root" data-op-behaviour="{}" style="${COLUMN}">
+        <button data-op-reka="Select.Trigger" style="${TRIGGER}">Pick</button>
+        <div data-op-reka="Select.Content" style="${COLUMN}">
+          <div data-op-reka="Select.Group" style="${COLUMN}">${item('Apple')}${item('Banana')}</div>
+          ${item('Pear')}
+        </div>
+      </div>`,
+      { components: true }
+    )
+    const instance = graph.createInstance(named(graph, 'Fruit').id, graph.getPages()[0].id)
+    if (!instance) throw new Error('No instance')
+    const [control] = behaviourControls(graph, instance.id).values()
+    expect(control?.options.map(({ text }) => text)).toEqual(['Apple', 'Banana', 'Pear'])
+    expect(control?.listing.map(({ part }) => part)).toEqual(['group'])
+  })
+
   test('marks its label, separators, and group, and keeps the group’s items in the group', async () => {
     const item = (words: string) =>
       `<div data-op-reka="DropdownMenu.Item" style="padding:4px">${words}</div>`

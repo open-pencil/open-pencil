@@ -324,7 +324,8 @@ function inListingGroup(graph: SceneGraph, node: SceneNode): boolean {
 /**
  * Holds each control's repeated parts, such as a tab's panels, in the slot of the part that
  * repeats them, once the parts are bound: a trigger the page puts in its tab list is in it
- * already, and panels written side by side under the root get a frame of their own.
+ * already, and panels written side by side under the root get a frame of their own. A menu's or
+ * a select's labels, separators, and groups go with its items, in the page's order.
  */
 function holdRepeatedParts(
   graph: SceneGraph,
@@ -335,12 +336,13 @@ function holdRepeatedParts(
   const repeated = new Map<MarkedControl, Map<string, SceneNode[]>>()
   for (const { node, type } of marked) {
     const role = rekaRole(type)
-    if (role?.role !== 'repeat' || insideInstance(graph, sources, node)) continue
+    const listed = role?.role === 'repeat' || role?.role === 'listing'
+    if (!listed || insideInstance(graph, sources, node)) continue
     const control = controlOf(graph, marks, node, type)
     if (!control) continue
     if (node.type !== 'FRAME') throw new Error(`<${type}> needs an element with a box`)
     graph.updateNode(node.id, { name: partName(type) })
-    // An item in a menu's group stays in it; the group is among the slot's items.
+    // A layer in a menu's group stays in it; the group is among the slot's items.
     if (inListingGroup(graph, node)) continue
     const byPart = repeated.get(control) ?? new Map<string, SceneNode[]>()
     byPart.set(role.container, [...(byPart.get(role.container) ?? []), node])
