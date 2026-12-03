@@ -52,6 +52,7 @@ import {
   readerCheckpoint
 } from '#core/kiwi/fig/session/document-state'
 
+import { keepCitedBlobs } from './blobs'
 import { narrowToChangedFields, type RecordWriter } from './fields'
 import { addKeptComponents, keptUsedOnUnloadedPages } from './kept'
 import { addAnimatedSlides, addTransitionSlides } from './slides'
@@ -514,19 +515,13 @@ async function buildPatch(
     runtime,
     info,
     archived.byGuid,
-    records,
+    { records, blobs: setup.blobs },
     baselineWriter(info)
   )
-  return {
-    graph,
-    patch: {
-      records: narrowed.records,
-      fields: narrowed.fields,
-      blobs: setup.blobs.slice(info.blobCount),
-      removed: plan.removed,
-      replaceVariables: plan.replaceVariables
-    }
-  }
+  const content = keepCitedBlobs(narrowed, setup.blobs.slice(info.blobCount), info.blobCount)
+  if (!content) return null
+  const { removed, replaceVariables } = plan
+  return { graph, patch: { ...content, removed, replaceVariables } }
 }
 
 const archiveImagesChecked = new WeakMap<FigArchiveAccess, Promise<boolean>>()

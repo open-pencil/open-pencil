@@ -1,5 +1,5 @@
 import { uniq } from 'es-toolkit/array'
-import { isEqual } from 'es-toolkit/predicate'
+import { isEqualWith } from 'es-toolkit/predicate'
 
 import {
   entryPathKey,
@@ -8,7 +8,7 @@ import {
   type FigRecordFieldPatch
 } from '@open-pencil/fig'
 import { derivedSymbolDataOf, symbolDataOf } from '@open-pencil/fig/instance-overrides'
-import type { FigNodeChangeExportRuntime } from '@open-pencil/fig/node-change'
+import { isBlobIndexField, type FigNodeChangeExportRuntime } from '@open-pencil/fig/node-change'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
@@ -26,6 +26,56 @@ export type RecordWriter = (
 ) => NodeChange[] | null
 
 const VARIABLE_TYPES = new Set(['VARIABLE', 'VARIABLE_SET'])
+
+/** Records as a write made them, and the blobs it made, which their blob indices name. */
+export interface WrittenRecords {
+  records: readonly NodeChange[]
+  blobs: readonly Uint8Array[]
+}
+
+/** Whether a saved value is the current one, `key` naming the field holding them. */
+type SameValue = (saved: unknown, current: unknown, key?: string) => boolean
+
+/** Whether two blobs hold the same bytes; a plain loop, as blobs run to many kilobytes. */
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
+/**
+ * Compares values of the saved write with the current one's. Each write numbers the blobs it makes
+ * after the archive's in the order it writes them, so one index can name different geometry in
+ * the two, and different indices the same, as when a layer added since is written first. An index
+ * past the archive's blobs compares by the bytes it names in its own write; the archive's own
+ * compare by index, as both writes share them.
+ */
+export function sameValueOf(
+  savedBlobs: readonly Uint8Array[],
+  blobs: readonly Uint8Array[],
+  blobCount: number
+): SameValue {
+  // One run can meet a pair of blobs more than once, so each pair's bytes are read once.
+  const compared = new Map<string, boolean>()
+  const sameBlob = (saved: number, current: number) => {
+    const pair = `${saved}:${current}`
+    const known = compared.get(pair)
+    if (known !== undefined) return known
+    const before = savedBlobs.at(saved)
+    const after = blobs.at(current)
+    const same = before && after ? sameBytes(before, after) : saved === current
+    compared.set(pair, same)
+    return same
+  }
+  const sameIndex = (saved: unknown, current: unknown, key: PropertyKey | undefined) => {
+    if (typeof key !== 'string' || !isBlobIndexField(key)) return undefined
+    if (typeof saved !== 'number' || typeof current !== 'number') return undefined
+    if (saved < blobCount || current < blobCount) return saved === current
+    return sameBlob(saved, current)
+  }
+  return (saved, current, key) =>
+    sameIndex(saved, current, key) ?? isEqualWith(saved, current, sameIndex)
+}
 
 /**
  * The document as the archive holds it, for the pages that have loaded: a copy with the layers
@@ -61,7 +111,7 @@ async function baselineRecords(
   recordOwners: ReadonlyMap<string, string>,
   guids: ReadonlySet<string>,
   write: RecordWriter
-): Promise<Map<string, NodeChange> | null> {
+): Promise<{ records: Map<string, NodeChange>; blobs: readonly Uint8Array[] } | null> {
   const baseline = archiveBaseline(source)
   if (!baseline) return null
   const graph = archivedGraph(source, baseline)
@@ -80,9 +130,12 @@ async function baselineRecords(
   )
   const records = write(graph, setup, ids)
   if (!records) return null
-  return new Map(
-    records.flatMap((record) => (record.guid ? [[guidToString(record.guid), record]] : []))
-  )
+  return {
+    records: new Map(
+      records.flatMap((record) => (record.guid ? [[guidToString(record.guid), record]] : []))
+    ),
+    blobs: setup.blobs
+  }
 }
 
 interface PathEntry {
@@ -95,7 +148,8 @@ interface PathEntry {
  */
 function entryListPatch(
   before: readonly PathEntry[],
-  after: readonly PathEntry[]
+  after: readonly PathEntry[],
+  same: SameValue
 ): FigEntryListPatch | null | undefined {
   const saved = new Map(before.map((entry) => [entryPathKey(entry.guidPath?.guids), entry]))
   const current = new Map(after.map((entry) => [entryPathKey(entry.guidPath?.guids), entry]))
@@ -105,7 +159,7 @@ function entryListPatch(
     const { guidPath, ...fields } = entry as PathEntry & Record<string, unknown>
     const previous = saved.get(key) as (PathEntry & Record<string, unknown>) | undefined
     const set = Object.fromEntries(
-      Object.entries(fields).filter(([field, value]) => !isEqual(previous?.[field], value))
+      Object.entries(fields).filter(([field, value]) => !same(previous?.[field], value, field))
     )
     const unset = previous
       ? Object.keys(previous).filter((field) => field !== 'guidPath' && !(field in fields))
@@ -127,7 +181,8 @@ function patchEntryList(
   field: string,
   saved: NodeChange,
   record: NodeChange,
-  patch: FigRecordFieldPatch
+  patch: FigRecordFieldPatch,
+  same: SameValue
 ): boolean {
   if (field === 'symbolData') {
     const before = symbolDataOf(saved)
@@ -135,14 +190,14 @@ function patchEntryList(
     if (!before || !after) return false
     const { symbolOverrides: savedOverrides = [], ...savedRest } = before
     const { symbolOverrides: overrides = [], ...rest } = after
-    if (!isEqual(savedRest, rest)) return false
-    const changed = entryListPatch(savedOverrides, overrides)
+    if (!same(savedRest, rest)) return false
+    const changed = entryListPatch(savedOverrides, overrides, same)
     if (changed === null) return false
     if (changed) patch.symbolOverrides = changed
     return true
   }
   if (field === 'derivedSymbolData' && saved.derivedSymbolData && record.derivedSymbolData) {
-    const changed = entryListPatch(derivedSymbolDataOf(saved), derivedSymbolDataOf(record))
+    const changed = entryListPatch(derivedSymbolDataOf(saved), derivedSymbolDataOf(record), same)
     if (changed === null) return false
     if (changed) patch.derivedSymbolData = changed
     return true
@@ -155,15 +210,19 @@ function patchEntryList(
  * instance's overrides and derived values are compared entry by entry, so an edit to one layer
  * leaves the entries of the others as the archive saved them.
  */
-function changedFields(saved: NodeChange, record: NodeChange): FigRecordFieldPatch | null {
+function changedFields(
+  saved: NodeChange,
+  record: NodeChange,
+  same: SameValue
+): FigRecordFieldPatch | null {
   if (!record.guid) return null
   const set: Partial<NodeChange> = {}
   const unset: string[] = []
   const patch: FigRecordFieldPatch = { guid: record.guid, set, unset }
   for (const field of uniq([...Object.keys(saved), ...Object.keys(record)])) {
     if (!(field in record)) unset.push(field)
-    else if (isEqual(saved[field], record[field])) continue
-    else if (!patchEntryList(field, saved, record, patch))
+    else if (same(saved[field], record[field], field)) continue
+    else if (!patchEntryList(field, saved, record, patch, same))
       Object.assign(set, { [field]: record[field] })
   }
   const changed =
@@ -178,36 +237,37 @@ function changedFields(saved: NodeChange, record: NodeChange): FigRecordFieldPat
  * Narrow written records the archive holds to the fields the edits changed in them. Each is
  * compared with the record the document as the archive holds it writes, so a field differs only
  * where the document does, and the rest of the record, fields OpenPencil does not model among
- * them, stays as the archive saved it. A record whose untouched copy is unavailable is written
- * whole, as before.
+ * them, stays as the archive saved it. Geometry compares by the bytes it names, not by its blob
+ * index. A record whose untouched copy is unavailable is written whole, as before.
  */
 export async function narrowToChangedFields(
   source: SceneGraph,
   runtime: FigNodeChangeExportRuntime,
   info: FigArchiveRecordInfo,
   recordOwners: ReadonlyMap<string, string>,
-  written: readonly NodeChange[],
+  written: WrittenRecords,
   write: RecordWriter
 ): Promise<{ records: NodeChange[]; fields: FigRecordFieldPatch[] }> {
   const archived = new Set(info.recordIds)
   const guids = new Set(
-    written.flatMap((record) => {
+    written.records.flatMap((record) => {
       const id = record.guid ? guidToString(record.guid) : null
       return id && archived.has(id) ? [id] : []
     })
   )
   const baseline =
     guids.size > 0 ? await baselineRecords(source, runtime, info, recordOwners, guids, write) : null
+  const same = sameValueOf(baseline?.blobs ?? [], written.blobs, info.blobCount)
   const records: NodeChange[] = []
   const fields: FigRecordFieldPatch[] = []
-  for (const record of written) {
+  for (const record of written.records) {
     const id = record.guid ? guidToString(record.guid) : null
-    const saved = id ? baseline?.get(id) : undefined
+    const saved = id ? baseline?.records.get(id) : undefined
     if (!saved || !record.guid) {
       records.push(record)
       continue
     }
-    const changed = changedFields(saved, record)
+    const changed = changedFields(saved, record, same)
     if (changed) fields.push(changed)
     // A variable the patch leaves out is dropped when variables are replaced, so it stays listed.
     else if (record.type && VARIABLE_TYPES.has(record.type))
