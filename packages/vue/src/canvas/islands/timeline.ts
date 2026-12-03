@@ -1,4 +1,5 @@
 import { useRafFn } from '@vueuse/core'
+import { uniq } from 'es-toolkit'
 import { animate } from 'motion-v'
 import { onScopeDispose } from 'vue'
 
@@ -35,6 +36,35 @@ function animation(motion: LayerMotion) {
   return { keyframes, options: { duration: motion.duration, ...options } }
 }
 
+/** Motion's transform values, which it writes as the element's `transform`. */
+const TRANSFORM_VALUES = new Set(['x', 'y', 'rotate', 'scale', 'scaleX', 'scaleY'])
+
+/** The inline style properties an animation of `values` writes. */
+const writtenProperties = (values: string[]) =>
+  uniq(
+    values.map((name) =>
+      TRANSFORM_VALUES.has(name)
+        ? 'transform'
+        : name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
+    )
+  )
+
+/**
+ * Stops an animation and gives the element back the inline style it had before, which Motion's
+ * stop would otherwise leave at the last moment played.
+ */
+function stopped(
+  element: HTMLElement | SVGElement,
+  controls: Controls,
+  before: Map<string, string>
+) {
+  controls.stop()
+  for (const [property, value] of before) {
+    if (value) element.style.setProperty(property, value)
+    else element.style.removeProperty(property)
+  }
+}
+
 /** Plays islands' layers' motion on a timeline the caller keeps. */
 export interface IslandTimeline {
   /** Whether a timeline plays, so layers with motion are given to it. */
@@ -49,9 +79,18 @@ export interface IslandTimeline {
  * and the canvas around it show the same moment. Without a time, layers rest as designed.
  */
 export function useIslandTimeline(time: () => number | null): IslandTimeline {
-  const playing = new Map<string, { element: Element; motion: LayerMotion; controls: Controls }>()
+  const playing = new Map<
+    string,
+    {
+      element: HTMLElement | SVGElement
+      motion: LayerMotion
+      controls: Controls
+      before: Map<string, string>
+    }
+  >()
   const stop = (path: string) => {
-    playing.get(path)?.controls.stop()
+    const current = playing.get(path)
+    if (current) stopped(current.element, current.controls, current.before)
     playing.delete(path)
   }
   useRafFn(() => {
@@ -70,12 +109,19 @@ export function useIslandTimeline(time: () => number | null): IslandTimeline {
       const current = playing.get(path)
       if (current?.element === element && current.motion === motion) return
       stop(path)
-      if (!element || time() === null) return
+      if (!(element instanceof HTMLElement || element instanceof SVGElement) || time() === null)
+        return
       const { keyframes, options } = animation(motion)
+      const before = new Map(
+        writtenProperties(Object.keys(keyframes)).map((property) => [
+          property,
+          element.style.getPropertyValue(property)
+        ])
+      )
       const controls = animate(element, keyframes, options)
       controls.pause()
       controls.time = time() ?? 0
-      playing.set(path, { element, motion, controls })
+      playing.set(path, { element, motion, controls, before })
     }
   }
 }
