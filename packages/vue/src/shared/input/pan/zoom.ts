@@ -28,6 +28,8 @@ export function setupPanZoom(
   // stretched pre-pinch images, drawn misplaced and in pieces in real Safari.
   const { navigate, scheduleSettle } = useNavigationSettle(editor)
   let panNavigating = false
+  // Navigation settling disposes with this scope; a fling stopped then must not settle anew.
+  let disposed = false
   /** Where and when the other finger of a pinch lifted, leaving one down; none in a plain pan. */
   let pinchEnd: PanSample | null = null
   function navigatePan() {
@@ -35,7 +37,7 @@ export function setupPanZoom(
     navigate('pan', performance.now())
   }
   function settlePan() {
-    if (!panNavigating) return
+    if (!panNavigating || disposed) return
     panNavigating = false
     scheduleSettle()
   }
@@ -201,5 +203,8 @@ export function setupPanZoom(
   // WebKit on iOS reports a two-finger pinch as gesture events as well as touches; the touch pinch
   // above already zooms and pans, so a second zoom from the gesture would fight it.
   setupGestureZoom(canvasRef, editor, zoomSpeed, () => activeTouches.length >= 2)
-  tryOnScopeDispose(momentum.stop)
+  tryOnScopeDispose(() => {
+    disposed = true
+    momentum.stop()
+  })
 }
