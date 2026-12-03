@@ -35,3 +35,25 @@ test('a nested instance copied without its instance keeps what that instance ove
   expect(pastedDot.opacity).toBe(0.4)
   expect(hasLayerOverride(graph, pastedDot, 'opacity')).toBe(true)
 })
+
+test('an instance pasted before the component it shows names the pasted component', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = graph.getPages()[0].id
+  const outer = graph.createNode('COMPONENT', page, { name: 'Outer' })
+  const part = graph.createNode('COMPONENT', outer.id, { name: 'Part' })
+  graph.createNode('RECTANGLE', part.id, { name: 'Fill' })
+  const holder = expectDefined(graph.createInstance(outer.id, page, { x: 200 }))
+  const copiedPart = expectDefined(graph.getNode(instanceLayerId(holder.id, [part.id])))
+  const shown = expectDefined(graph.createInstance(copiedPart.id, page, { y: 200 }))
+
+  editor.select([shown.id, holder.id])
+  const { snapshot } = await editor.prepareCopy()
+  editor.select([page])
+  await editor.pasteSnapshot(expectDefined(snapshot, 'snapshot'))
+  const pasted = [...editor.state.selectedIds].map((id) => expectDefined(graph.getNode(id)))
+  const pastedShown = expectDefined(pasted.find((node) => node.componentId !== outer.id))
+  const pastedHolder = expectDefined(pasted.find((node) => node.componentId === outer.id))
+
+  expect(pastedShown.componentId).toBe(instanceLayerId(pastedHolder.id, [part.id]))
+})
