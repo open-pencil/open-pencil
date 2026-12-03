@@ -153,6 +153,7 @@
   "listNone": "목록 없음",
   "listBulleted": "글머리 기호 목록",
   "listNumbered": "번호 매기기 목록",
+  "listChecklist": "체크리스트",
   "listSpacing": "목록 간격",
   "paragraphSpacing": "단락 간격",
   "paragraphIndent": "단락 들여쓰기",

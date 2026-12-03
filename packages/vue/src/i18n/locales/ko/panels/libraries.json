@@ -19,6 +19,7 @@
   },
   "libraryLicense": "{license} 라이선스",
   "libraryInstanceCount": "인스턴스: {count}",
+  "libraryChangeCount": "변경 사항: {count}",
   "libraryUpdateAvailable": "업데이트 가능",
   "applyLibraryUpdate": "업데이트 적용",
   "browseLibraries": "라이브러리 탐색",
