@@ -24,7 +24,7 @@
     "@open-pencil/landing-posters-tools": "workspace:*",
     "@open-pencil/vite-config": "workspace:*",
     "@shikijs/vitepress-twoslash": "^4.4.3",
-    "@tailwindcss/vite": "^4.3.3",
+    "@tailwindcss/vite": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vitepress": "^2.0.0-alpha.19",
     "vitepress-plugin-llms": "1.12.2",
