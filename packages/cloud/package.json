@@ -129,8 +129,8 @@
     "typecheck": "bunx vue-tsc --noEmit -p tsconfig.json && bunx vue-tsc -p src/runtime/cloudflare/tsconfig.json && bunx vue-tsc -p tsconfig.cloudflare.tests.json"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1149.0",
-    "@aws-sdk/s3-request-presigner": "^3.1149.0",
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "@better-auth/api-key": "1.7.27",
     "@better-auth/cimd": "1.7.27",
     "@better-auth/core": "1.7.27",
