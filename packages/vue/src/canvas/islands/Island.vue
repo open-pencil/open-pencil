@@ -16,6 +16,7 @@ import { DIALOG_BACKDROP, dialogOpen } from './controls/overlays'
 import { renderNode } from './render'
 import { useShadowContainer } from './shadow'
 import { createIslandState, instanceStates } from './state'
+import { useIslandTimeline } from './timeline'
 import { islandTransitions, useIslandMotion } from './transition'
 
 /**
@@ -45,6 +46,8 @@ const controls = computed(() => {
 })
 const roles = computed(() => controlRoles(controls.value))
 const motion = useIslandMotion()
+// A presented slide's timeline plays the island's layers at the moment the canvas draws.
+const timeline = useIslandTimeline(() => editor.presentationTime())
 const transitions = computed(() => {
   void editor.state.sceneVersion
   return motion.value ? islandTransitions(editor.graph, rootId, controls.value.values()) : new Map()
@@ -92,7 +95,8 @@ function Layers() {
           roles: roles.value,
           state: state.value,
           transitions: transitions.value,
-          hidden: faded
+          hidden: faded,
+          timeline
         },
         root,
         ''

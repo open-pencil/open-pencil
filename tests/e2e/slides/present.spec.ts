@@ -148,3 +148,56 @@ test('a design has no Present button; only decks present', async () => {
   await expect(editor.page.getByTestId('editor-start-preview')).toBeVisible()
   await expect(editor.page.getByTestId('slides-present')).toHaveCount(0)
 })
+
+test("a live control's layers play the slide's timeline at the moment the deck draws", async () => {
+  const [first] = await deck.open([1])
+  const ids = await createSwitch(editor.page, { nested: true })
+  await setSwitchBehaviour(editor.page, ids.setId)
+  await deck.placeOnSlide(ids.islandId, first, 400, 300)
+  // A glow beside the switch fades out and back over the first second of the slide's 2 s loop.
+  await editor.page.evaluate((islandId) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const at = (time: number, value: number) => ({
+      time,
+      value: { type: 'FLOAT' as const, value },
+      easing: { easing: 'LINEAR' as const }
+    })
+    store.graph.createNode('RECTANGLE', islandId, {
+      name: 'Glow',
+      width: 20,
+      height: 20,
+      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }],
+      keyframeTracks: { opacity: { operation: 'SET', keyframes: [at(0, 1), at(0.5, 0), at(1, 1)] } }
+    })
+  }, ids.islandId)
+  await deck.present(first)
+  await expect(island(editor.page, ids.islandId).getByRole('switch')).toBeVisible()
+  /** The presenter's time on the slide's timeline, and the glow's opacity in the island then. */
+  const sample = () =>
+    editor.page.evaluate((islandId) => {
+      const host = document.querySelector(`[data-island="${islandId}"]`)
+      const root = host?.shadowRoot ?? host
+      const glow = root?.querySelector<HTMLElement>('[data-layer="Glow"]')
+      const time = window.openPencil?.getStore?.().presentationTime() ?? null
+      return { time, opacity: glow ? Number(getComputedStyle(glow).opacity) : null }
+    }, ids.islandId)
+  // Where the track is at a time on the 2 s loop.
+  const drawn = (time: number) => {
+    const t = time % 2
+    if (t >= 1) return 1
+    return t < 0.5 ? 1 - t / 0.5 : (t - 0.5) / 0.5
+  }
+  const seen: number[] = []
+  for (let i = 0; i < 12; i++) {
+    const { time, opacity } = await sample()
+    expect(time).not.toBeNull()
+    expect(opacity).not.toBeNull()
+    // Read within a frame of the timeline's time, which moves the glow two units a second.
+    expect.soft(Math.abs((opacity ?? 0) - drawn(time ?? 0))).toBeLessThan(0.08)
+    seen.push(opacity ?? 0)
+    await editor.page.waitForTimeout(90)
+  }
+  // It moves: the samples cover its fade.
+  expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(0.3)
+})

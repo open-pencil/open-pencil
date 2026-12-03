@@ -64,3 +64,20 @@ export function segmentSpring(
   const mass = spring.mass > 0 ? spring.mass : 1
   return { natural: Math.sqrt(Math.max(0, spring.stiffness) / mass) * duration, ratio: 0 }
 }
+
+/**
+ * Where a spring stretch is at `progress` through it, from the oscillator `segmentSpring` gives:
+ * the same position `segmentProgress` reaches, as a function of progress alone.
+ */
+export function springStretchPosition(
+  spring: { natural: number; ratio: number },
+  progress: number
+): number {
+  if (progress >= 1) return 1
+  if (progress <= 0) return 0
+  const { natural, ratio } = spring
+  return springPosition(
+    { stiffness: natural * natural, damping: 2 * ratio * natural, mass: 1 },
+    progress
+  )
+}

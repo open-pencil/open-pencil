@@ -78,7 +78,7 @@ function easeOf(
 ): MotionEase {
   const easing = stop.easing && easingOf(stop.easing)
   const spring = easing && segmentSpring(easing, next.time - stop.time)
-  if (spring) return { function: springEasingSource(spring) }
+  if (spring) return { function: springEasingSource(spring), spring }
   const bezier = easing && easingBezier(easing)
   if (!bezier || easing.easing === 'LINEAR') return 'linear'
   return [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map((value) => round(value)) as MotionEase

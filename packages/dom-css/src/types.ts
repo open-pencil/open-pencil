@@ -64,8 +64,11 @@ export interface DesignDocument {
 export type MotionEase =
   | 'linear'
   | [x1: number, y1: number, x2: number, y2: number]
-  /** A spring's easing as a function's source, `(t) => …`, which Motion calls with progress. */
-  | { function: string }
+  /**
+   * A spring's easing: as a function's source, `(t) => …`, which Motion calls with progress, and
+   * as the oscillator it computes, for a page that plays the motion itself.
+   */
+  | { function: string; spring: { natural: number; ratio: number } }
 
 /**
  * A layer's motion as the Motion library plays it, by value: its keyframes, when each is
