@@ -3,7 +3,7 @@ import type { SceneGraph } from '../graph'
 import { forgetInstanceOverride, recordInstanceOverride } from '../instances'
 import { instanceLayerSource, overrideTarget } from '../instances/addressing'
 import { hasInstanceOverride } from '../instances/enclosing-overrides'
-import { INSTANCE_OVERRIDE_FIELDS } from '../instances/fields'
+import { isOverridableField } from '../instances/fields'
 import { instanceMainComponent } from '../instances/main-component'
 import {
   bindingOverrideField,
@@ -22,7 +22,7 @@ import type { SideField, SidedField } from './sides'
 type KeptValue = 'keep' | 'forget'
 
 function isInstanceOverrideField(field: string): boolean {
-  return (INSTANCE_OVERRIDE_FIELDS as readonly string[]).includes(field)
+  return isOverridableField(field)
 }
 
 /**
