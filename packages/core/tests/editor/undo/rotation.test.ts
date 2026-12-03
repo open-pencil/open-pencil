@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { createEditor, executeAtomicTool, type Editor } from '@open-pencil/core'
+import {
+  createEditor,
+  executeAtomicTool,
+  ReadOnlyLibraryDefinitionError,
+  type Editor
+} from '@open-pencil/core'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { computeLayout } from '@open-pencil/core/layout'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
@@ -278,5 +283,27 @@ describe('undo and redo of a turn move the layers its frame pins back and forth'
     editor.undoAction()
     editor.undoAction()
     expect(boxes()).toEqual(before)
+  })
+})
+
+describe('turning a layer of a read-only library component', () => {
+  test('throws before anything turns, so no layer of the batch is left turned', () => {
+    editor = createEditor()
+    const page = editor.state.currentPageId
+    const component = editor.graph.createNode('COMPONENT', page, {
+      librarySource: {
+        identity: { libraryId: 'library', assetKey: 'asset', revisionId: 'revision' },
+        sourceNodeId: 'source',
+        readOnly: true
+      }
+    })
+    const free = editor.graph.createNode('RECTANGLE', page, { width: 50, height: 50 })
+    const locked = editor.graph.createNode('RECTANGLE', component.id, { width: 50, height: 50 })
+
+    expect(() => editor.rotateNodes([free.id, locked.id], 90)).toThrow(
+      ReadOnlyLibraryDefinitionError
+    )
+    expect([free.rotation, locked.rotation]).toEqual([0, 0])
+    expect(editor.undo.canUndo).toBe(false)
   })
 })

@@ -2,6 +2,7 @@ import { compact } from 'es-toolkit'
 
 import type { SceneNode } from '@open-pencil/scene-graph'
 
+import { assertNodeEditable } from '#core/editor/capabilities'
 import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
 
@@ -43,6 +44,9 @@ export function createFlipRotateActions(ctx: EditorContext) {
     const turned = [...turns].filter(([id]) => ctx.graph.getNode(id))
     if (turned.length === 0) {
       return
+    }
+    for (const [id] of turned) {
+      assertNodeEditable(ctx.graph, id)
     }
     recordEdit(ctx, { label: 'Rotate', restoresSelection: true }, () => {
       for (const [id, turn] of turned) {
