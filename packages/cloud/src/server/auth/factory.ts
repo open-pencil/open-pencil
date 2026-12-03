@@ -96,7 +96,9 @@ export function createBetterAuthAdapter(
   const passkeys = passkey({
     rpID: new URL(config.publicURL).hostname,
     rpName: config.passkeyRPName,
-    origin: new URL(config.publicURL).origin
+    origin: new URL(config.publicURL).origin,
+    // Kysely reads `credential_id` back as `credentialId`, never the plugin's `credentialID`.
+    schema: { passkey: { fields: { credentialID: 'credentialId' } } }
   })
   const devices = deviceAuthorization({
     verificationUri: new URL('/auth/device', config.publicURL).href,
