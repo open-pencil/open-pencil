@@ -22,8 +22,9 @@ function sharedTheme() {
   const ydoc = new Y.Doc()
   const yvariables = ydoc.getMap<Y.Map<unknown>>('variables')
   const ycollections = ydoc.getMap<Y.Map<unknown>>('collections')
-  bindVariableSync({ editor, ydoc, yvariables, ycollections }).share()
-  return { graph, theme, brand, accent, ydoc }
+  const sync = bindVariableSync({ editor, ydoc, yvariables, ycollections })
+  sync.share()
+  return { graph, theme, brand, accent, ydoc, sync }
 }
 
 function peerOf(room: Y.Doc) {
@@ -48,4 +49,20 @@ test('a malformed room record marked deleted leaves its variable in the collecti
   peer.sendTo(ydoc)
 
   expect(graph.variableCollections.get(theme.id)?.variableIds).toEqual([brand.id, accent.id])
+})
+
+test('a malformed room record keeps a variable this peer deleted out of the collection', () => {
+  const { graph, theme, brand, accent, ydoc, sync } = sharedTheme()
+  graph.deleteVariable(accent.id)
+  sync.share()
+  const peer = peerOf(ydoc)
+
+  expectDefined(peer.yvariables.get(accent.id), 'accent record').set('name', 42)
+  expectDefined(peer.ycollections.get(theme.id), 'theme record').set('variableIds', [
+    brand.id,
+    accent.id
+  ])
+  peer.sendTo(ydoc)
+
+  expect(graph.variableCollections.get(theme.id)?.variableIds).toEqual([brand.id])
 })

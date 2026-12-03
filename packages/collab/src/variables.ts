@@ -85,10 +85,14 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
     return graph().variables.get(id)?.deleted === true && sentVariables.get(id)?.deleted !== true
   }
 
+  function deletedHereOverMalformedRecord(id: string): boolean {
+    return graph().variables.get(id)?.deleted === true && !isVariable(yvariables.get(id)?.toJSON())
+  }
+
   /**
    * A collection lists its live variables in order. Two peers editing the list at once each write
-   * their own, and the room keeps one, so a variable deleted in the room, or here and not yet sent,
-   * is dropped and a live one missing is added at the end, in the same order on every peer.
+   * their own, and the room keeps one, so a deleted variable is dropped and a live one missing is
+   * added at the end, in the same order on every peer.
    */
   function keepCollectionListsLive(collectionIds: Iterable<string>) {
     const { variables, variableCollections } = graph()
@@ -98,7 +102,10 @@ export function bindVariableSync({ editor, ydoc, yvariables, ycollections }: Var
         continue
       }
       const kept = collection.variableIds.filter(
-        (variableId) => !deletedInRoom(variableId) && !deletedHereUnsent(variableId)
+        (variableId) =>
+          !deletedInRoom(variableId) &&
+          !deletedHereUnsent(variableId) &&
+          !deletedHereOverMalformedRecord(variableId)
       )
       const listed = new Set(kept)
       const missing = [...variables.values()]
