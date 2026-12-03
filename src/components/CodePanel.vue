@@ -133,6 +133,8 @@ const codeLayers = useCodeLayers(source)
 
 const specSource = useSpecSource(store)
 const specCompletion = specMarkdownCompletion(specSource.names)
+/** The source shown before a spec was selected, which the panel goes back to after it. */
+let sourceBeforeSpec: CodeSource | null = null
 /** Which layer draws each block of the spec's Markdown, linking the cursor to the canvas. */
 const specBlocks = shallowRef<readonly BlockLines[] | null>(null)
 
@@ -324,7 +326,11 @@ async function regenerate(change: () => void): Promise<void> {
 
 function changeSource(next: CodeSource): Promise<void> | undefined {
   if (next === source.value) return
-  return regenerate(() => (source.value = next))
+  return regenerate(() => {
+    // Markdown is offered for a spec selected alone; one deselected meanwhile leaves none to show.
+    if (next === 'markdown' && !specSource.specId.value) return
+    source.value = next
+  })
 }
 
 function changeStyling(next: string): Promise<void> | undefined {
@@ -344,11 +350,12 @@ function showCanvas(next: CodeSource) {
   if (next === 'markdown') {
     codeLayers.showGenerated(null)
     specSource.begin()
-    void specSource.read().then(async (markdown) => {
-      if (markdown === null || source.value !== 'markdown') return markdown
-      draft.value = markdown
-      await linkSpecBlocks(markdown)
-      return markdown
+    // A read finishing after another spec was selected belongs to a session gone by.
+    void specSource.read().then(async (read) => {
+      if (!read || source.value !== 'markdown' || !specSource.isCurrent(read)) return read
+      draft.value = read.markdown
+      await linkSpecBlocks(read.markdown)
+      return read
     })
     return
   }
@@ -383,6 +390,11 @@ function followCanvas(live = false) {
   const current = source.value
   if (!editorActive.value || previewing > 0) return
   if (selectionKey.value !== followedSelection) {
+    // Markdown typed for the spec being left goes to that spec before another is shown.
+    if (current === 'markdown' && previewDue) {
+      void flushSpecMarkdown().then(() => followCanvas())
+      return
+    }
     // HTML/CSS written for the last selection is kept as it was previewed.
     if (current === 'html-css' && edited.value) void commitCurrentSession()
     if (designSession.value) designSession.value = null
@@ -405,28 +417,54 @@ function followCanvas(live = false) {
   codeEditor.value?.patchFromLayers()
 }
 
+/** Applies Markdown typed and not yet applied to the spec it was typed for, at once. */
+async function flushSpecMarkdown(): Promise<void> {
+  updateVersion += 1
+  previewDue = false
+  const markdown = draft.value
+  previewing += 1
+  try {
+    const result = await specSource.apply(markdown)
+    if (!result.ok) error.value = result.error
+  } finally {
+    previewing -= 1
+  }
+}
+
 /** A change of the spec made elsewhere, into the editor; what is typed here stays as typed. */
 function followSpecMarkdown() {
-  void specSource.changedElsewhere().then(async (markdown) => {
-    if (markdown === null || source.value !== 'markdown' || previewDue) return markdown
-    draft.value = markdown
-    await linkSpecBlocks(markdown)
-    return markdown
+  void specSource.changedElsewhere().then(async (read) => {
+    if (!read || source.value !== 'markdown' || previewDue || !specSource.isCurrent(read))
+      return read
+    draft.value = read.markdown
+    await linkSpecBlocks(read.markdown)
+    return read
   })
 }
 
 // A selected spec shows its Markdown; another selection goes back to the source shown before.
-let sourceBeforeSpec: CodeSource | null = null
+/**
+ * Shows Markdown while a spec is selected alone and the source shown before it otherwise. The
+ * last session commits first, so this is decided by what is selected once it has, however the
+ * selection changed meanwhile.
+ */
+function followSpecSelection(): Promise<void> {
+  return regenerate(() => {
+    if (specSource.specId.value) {
+      if (source.value === 'markdown') return
+      sourceBeforeSpec = source.value
+      source.value = 'markdown'
+    } else if (source.value === 'markdown') {
+      source.value = sourceBeforeSpec ?? 'design-jsx'
+      sourceBeforeSpec = null
+    }
+  })
+}
+
 watch(
   () => specSource.specId.value,
   (specId) => {
-    if (specId && source.value !== 'markdown') {
-      sourceBeforeSpec = source.value
-      void changeSource('markdown')
-    } else if (!specId && source.value === 'markdown') {
-      void changeSource(sourceBeforeSpec ?? 'design-jsx')
-      sourceBeforeSpec = null
-    }
+    if (Boolean(specId) !== (source.value === 'markdown')) void followSpecSelection()
   },
   { immediate: true }
 )

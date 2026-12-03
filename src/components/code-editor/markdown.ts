@@ -16,7 +16,13 @@ import type { Extension } from '@codemirror/state'
 export const CODE_LANGUAGES = [
   LanguageDescription.of({
     name: 'TypeScript',
-    alias: ['ts', 'tsx', 'typescript', 'js', 'jsx', 'javascript', 'mjs'],
+    alias: ['ts', 'typescript', 'js', 'javascript', 'mjs', 'cjs'],
+    // Without JSX, so `<number>value` reads as a type assertion.
+    load: async () => (await import('@codemirror/lang-javascript')).javascript({ typescript: true })
+  }),
+  LanguageDescription.of({
+    name: 'TSX',
+    alias: ['tsx', 'jsx'],
     load: async () =>
       (await import('@codemirror/lang-javascript')).javascript({ jsx: true, typescript: true })
   }),
