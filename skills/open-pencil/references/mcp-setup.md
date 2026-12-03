@@ -2,20 +2,19 @@
 
 The desktop app starts `openpencil-mcp-http` automatically in production Tauri builds when `@open-pencil/mcp` is installed globally. By default it listens on these addresses; a port set in Settings › MCP or with `OPENPENCIL_MCP_PORT` moves them, and the server writes the addresses it uses to its discovery file:
 
-- HTTP/RPC: `http://127.0.0.1:7600`
-- WebSocket bridge: `ws://127.0.0.1:7601`
+- HTTP/RPC and the WebSocket bridge: `http://127.0.0.1:7600`
 - MCP Streamable HTTP: `http://127.0.0.1:7600/mcp`
 
 ## Stdio MCP clients
 
-Use Bun by default:
+Use Bun by default, naming the package: the unscoped `openpencil-mcp` on npm is not OpenPencil's.
 
 ```json
 {
   "mcpServers": {
     "open-pencil": {
       "command": "bunx",
-      "args": ["openpencil-mcp"]
+      "args": ["-p", "@open-pencil/mcp", "openpencil-mcp"]
     }
   }
 }
@@ -33,6 +32,8 @@ If `@open-pencil/mcp` is installed globally, direct binaries also work:
 }
 ```
 
+The stdio server finds the app through the discovery file for port 7600. When the app's server uses another port, give the client the same one with `"env": { "OPENPENCIL_MCP_PORT": "7602" }` in its entry.
+
 ## HTTP / Streamable HTTP
 
 ```bash
@@ -40,7 +41,7 @@ export PORT=7600
 export OPENPENCIL_MCP_ROOT=/path/to/files     # explicitly limit filesystem access
 
 openpencil-mcp-http
-# or: bunx openpencil-mcp-http
+# or: bunx -p @open-pencil/mcp openpencil-mcp-http
 ```
 
 Authentication is enabled by default with an automatically generated token. `OPENPENCIL_MCP_AUTH_TOKEN` can supply an explicit non-empty token; an empty value disables authentication. If browser access needs CORS, set `OPENPENCIL_MCP_CORS_ORIGIN` to a trusted origin. Never combine wildcard CORS (`*`) with disabled authentication.
