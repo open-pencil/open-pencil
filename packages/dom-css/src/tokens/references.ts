@@ -1,6 +1,10 @@
 import type { Effect, SceneGraph, SceneNode, Variable } from '@open-pencil/scene-graph'
 import type { Color } from '@open-pencil/scene-graph/primitives'
-import { effectBindingTarget, type EffectBindingProperty } from '@open-pencil/scene-graph/variables'
+import {
+  effectBindingTarget,
+  LENGTH_FIELDS,
+  type EffectBindingProperty
+} from '@open-pencil/scene-graph/variables'
 
 import { collectionVariables, variableCSSNames, variableNamespace } from './names'
 import { modeAttribute } from './stylesheet'
@@ -8,37 +12,6 @@ import { variableUnit } from './values'
 
 /** The mode CSS applies for each collection, by collection id. */
 export type CSSModes = ReadonlyMap<string, string>
-
-/** Bound fields drawn as a length; any other numeric binding is unitless or not exported. */
-const LENGTH_FIELDS = new Set([
-  'width',
-  'height',
-  'minWidth',
-  'maxWidth',
-  'minHeight',
-  'maxHeight',
-  'cornerRadius',
-  'topLeftRadius',
-  'topRightRadius',
-  'bottomLeftRadius',
-  'bottomRightRadius',
-  'strokeWeight',
-  'borderTopWeight',
-  'borderBottomWeight',
-  'borderLeftWeight',
-  'borderRightWeight',
-  'fontSize',
-  'letterSpacing',
-  'lineHeight',
-  'paddingLeft',
-  'paddingRight',
-  'paddingTop',
-  'paddingBottom',
-  'itemSpacing',
-  'counterAxisSpacing',
-  'gridRowGap',
-  'gridColumnGap'
-])
 
 const LENGTH_UNITS = new Set(['px', 'rem'])
 

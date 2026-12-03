@@ -68,6 +68,8 @@ function rekaDescription(namespace: string, part: string): string {
   if (role?.role === 'root')
     return `A main component that behaves as Reka UI's ${namespace} ${part}.`
   if (role?.role === 'input') return `The text layer of a ${namespace}'s text property.`
+  if (role?.role === 'listing')
+    return `A ${role.part} among a ${namespace}'s items, which no one chooses.`
   return `The ${namespace} ${part}, drawn by a slot of its component.`
 }
 

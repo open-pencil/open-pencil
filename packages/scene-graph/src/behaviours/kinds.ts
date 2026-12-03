@@ -15,10 +15,35 @@ export const BEHAVIOUR_KINDS = [
   'tabs',
   'tab',
   'collapsible',
-  'accordion'
+  'accordion',
+  'popover',
+  'tooltip',
+  'hoverCard',
+  'dropdownMenu',
+  'select',
+  'dialog'
 ] as const
 
 export type BehaviourKind = (typeof BEHAVIOUR_KINDS)[number]
+
+/**
+ * The controls whose content opens over the design rather than in its flow: a trigger opens it,
+ * after Reka's Popover, Tooltip, HoverCard, DropdownMenu, Select, and Dialog. A design draws the
+ * content where it shows, beside the trigger or over the frame, in the component's Open variant.
+ */
+export const OVERLAY_KINDS: ReadonlySet<BehaviourKind> = new Set([
+  'popover',
+  'tooltip',
+  'hoverCard',
+  'dropdownMenu',
+  'select',
+  'dialog'
+])
+
+/** Whether a kind's content opens over the design, as `OVERLAY_KINDS` lists. */
+export function isOverlayKind(kind: BehaviourKind): boolean {
+  return OVERLAY_KINDS.has(kind)
+}
 
 /**
  * The interaction states a control can show, each drawn as a value of one variant property:
@@ -70,6 +95,11 @@ export interface BehaviourPartContract {
    * triggers, the tabs' content panels, or a group's items.
    */
   children?: string
+  /**
+   * An optional part worth binding, which authoring suggests without blocking: a dialog's
+   * title, which names it to assistive technology.
+   */
+  recommended?: true
 }
 
 export interface BehaviourContract {
@@ -94,6 +124,20 @@ const TEXT_INPUT: BehaviourContract = {
     INVALID
   ],
   parts: []
+}
+
+const OPEN: BehaviourValueContract = { id: 'open', type: 'boolean', required: false }
+
+/**
+ * An overlay: a trigger, and the content it opens, which `open` shows when bound to the
+ * component's Open variant.
+ */
+const OVERLAY: BehaviourContract = {
+  values: [OPEN, DISABLED],
+  parts: [
+    { id: 'trigger', required: true },
+    { id: 'content', required: true }
+  ]
 }
 
 /**
@@ -188,12 +232,70 @@ export const BEHAVIOUR_CONTRACTS: Readonly<Record<BehaviourKind, BehaviourContra
   accordion: {
     values: [DISABLED],
     parts: [{ id: 'items', required: true, items: true, children: 'item' }]
+  },
+  popover: OVERLAY,
+  // Opens while the pointer is over the trigger, or it has focus.
+  tooltip: OVERLAY,
+  hoverCard: OVERLAY,
+  // An item chosen in its content closes it.
+  // Each child of its content is an item, unless it is marked a label, separator, or group
+  // (`LISTING_PARTS`), whose children are items again.
+  dropdownMenu: {
+    values: OVERLAY.values,
+    parts: [
+      { id: 'trigger', required: true },
+      { id: 'content', required: true, children: 'item' }
+    ]
+  },
+  // The item chosen in its content becomes its value, which the trigger shows as a text property.
+  // As in Reka's anatomy, its items are the children of the viewport inside its content, or of
+  // the content where it draws no viewport, which Reka and Radix leave optional.
+  select: {
+    values: [OPEN, { id: 'value', type: 'text', required: false }, DISABLED],
+    parts: [
+      { id: 'trigger', required: true },
+      { id: 'content', required: true, children: 'item' },
+      { id: 'viewport', required: false, children: 'item' }
+    ]
+  },
+  // Its content opens over its frame, which a backdrop dims, and keeps focus until it closes. Its
+  // title names it to assistive technology, and its description says more.
+  dialog: {
+    values: OVERLAY.values,
+    parts: [
+      ...OVERLAY.parts,
+      { id: 'title', required: false, recommended: true },
+      { id: 'description', required: false }
+    ]
   }
 }
 
 export function behaviourContract(kind: BehaviourKind): BehaviourContract {
   return BEHAVIOUR_CONTRACTS[kind]
 }
+
+/**
+ * The part whose children are the items a menu or a select lists, as the behaviour binds its
+ * parts: the innermost bound one, so a select's viewport when bound, or else its content.
+ */
+export function listingPart(
+  kind: BehaviourKind,
+  bound: (partId: string) => boolean
+): BehaviourPartContract | undefined {
+  return BEHAVIOUR_CONTRACTS[kind].parts.findLast(
+    (part) => part.children === 'item' && !part.items && bound(part.id)
+  )
+}
+
+/**
+ * What a child of a menu's or a select's listing can be other than an item, after Reka's and
+ * Radix's `Group`, `Label`, and `Separator`. A listing can hold any number of each, so a layer
+ * is marked with its own (`readListingPart`) rather than bound to a slot; a group's children are
+ * items, labels, and separators again.
+ */
+export const LISTING_PARTS = ['group', 'label', 'separator'] as const
+
+export type ListingPart = (typeof LISTING_PARTS)[number]
 
 /** Whether a kind of control can be invalid: a form control, whose contract has `invalid`. */
 export function hasInvalidState(kind: BehaviourKind): boolean {

@@ -105,6 +105,7 @@
   "scopeFontFamily": "Família da fonte",
   "exportDesignTokens": "Exportar como tokens de design",
   "importDesignTokens": "Importar tokens de design",
+  "importDesignTokensFolder": "Importar pasta de tokens de design",
   "libraryCollection": "Biblioteca",
   "libraryCollectionHint": "De uma biblioteca. Altere no arquivo da biblioteca e publique-a novamente.",
   "addedToLibraryCollection": "Adicionada aqui. O Figma não mostra variáveis adicionadas à coleção de uma biblioteca.",

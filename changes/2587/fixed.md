@@ -1,0 +1,1 @@
+- Publishing only some changes to a library keeps its components in the library file's order, so the Assets panel no longer reorders them after an update (#2587).

@@ -38,6 +38,7 @@ import {
   subtreeVisualRectInParent,
   visibleLayerBlur
 } from './renderer/visual-bounds'
+import { drawShaderEffectFrame } from './shader-effect'
 import { isolatesInnerShadows, renderLayerShadows } from './shadows/render'
 import {
   isPathTextWithStrokeGeometry,
@@ -459,6 +460,8 @@ export function renderNode(
       try {
         applyNodeTransforms(canvas, node, overlays)
         renderLayerShadows(r, canvas, graph, node, 'behind')
+        // A Shader effect's frame stands in for the layer, with its shadows still behind it.
+        if (drawShaderEffectFrame(r, canvas, graph, node)) return
         // A frame or group's texture roughens what it and its children draw, not its shadows, and
         // its noise grains the roughened result and its inner shadows, as in Figma. A shape does
         // both itself.

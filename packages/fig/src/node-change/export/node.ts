@@ -33,7 +33,11 @@ import type { GUID, Matrix, Vector } from '@open-pencil/scene-graph/primitives'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { exportCanvasGuides } from '../canvas-guides'
-import { instanceExportAddress, snapshotInstanceGeometry } from '../instance/geometry'
+import {
+  derivedOutlines,
+  instanceExportAddress,
+  snapshotInstanceGeometry
+} from '../instance/geometry'
 import { serializeMotionPresets } from '../motion/presets/write'
 import { serializeKeyframeTracks, serializeMotionTimeline } from '../motion/write'
 import { modeledEffectIndexes } from '../paint'
@@ -72,6 +76,7 @@ import { writeOwnInstanceName } from './instance-name'
 import { mergeOverrides, serializeRuntimePropertyOverrides } from './override-claims'
 import { boundPropertyGuid, variantPropertyCopies, writtenSetProperties } from './property-copies'
 import { exportedNode } from './resolved-bindings'
+import { shaderEffectFrameRecord, withShaderEffectPlacement } from './shader-effects'
 import { hiddenSlotAssignments, slotDefinitionFields } from './slots'
 import { serializeText } from './text'
 import { applyVariableModes } from './variable-modes'
@@ -501,7 +506,15 @@ function applyInstancePayload(
     node,
     instanceGuidResolver(context, localIdCounter),
     retainedGeometry,
-    (target) => ({ size: exportNodeSize(target), transform: exportNodeTransform(context, target) })
+    (target) => ({
+      size: exportNodeSize(target),
+      transform: exportNodeTransform(context, target),
+      ...derivedOutlines(context.graph, target, (bytes) =>
+        materializeFigmaBlob({ __openPencilFigmaBlob: bytes }, context.blobs, {
+          blobIndexByHex: context.blobIndexByHex
+        })
+      )
+    })
   )
   if (node.source.fig.derivedSymbolDataLayoutVersion != null) {
     nc.derivedSymbolDataLayoutVersion = node.source.fig.derivedSymbolDataLayoutVersion
@@ -1092,7 +1105,7 @@ export function sceneNodeToKiwiWithContext(
   localIdCounter: { value: number },
   context: SceneNodeToKiwiContext
 ): KiwiNodeChange[] {
-  const node = nodeToSerialize(context, source)
+  const node = withShaderEffectPlacement(nodeToSerialize(context, source))
   const guid = getOrCreateNodeGuid(context, node.id, localIdCounter) ?? {
     sessionID: 1,
     localID: localIdCounter.value++
@@ -1161,6 +1174,14 @@ export function sceneNodeToKiwiWithContext(
     nc.pluginRelaunchData = serializePluginRelaunchData(node.pluginRelaunchData)
   }
 
+  // The frame standing in for the layer makes it transparent before a generated frame copies it.
+  const frame = shaderEffectFrameRecord(
+    context,
+    node,
+    nc,
+    () => nextSiblingOrderKey(context, node, childIndex),
+    localIdCounter
+  )
   const result: KiwiNodeChange[] = [generatedFrameRecord(context, node, nc) ?? nc]
   const children = exportedChildren(node, context)
   for (let i = 0; i < children.length; i++) {
@@ -1168,5 +1189,20 @@ export function sceneNodeToKiwiWithContext(
     for (const record of context.sceneNodeToKiwi(children[i], guid, i, localIdCounter, context))
       result.push(record)
   }
+  if (frame) result.push(frame)
   return result
+}
+
+/** The order key of the layer just above `node`, which a record placed above it goes below. */
+function nextSiblingOrderKey(
+  context: SceneNodeToKiwiContext,
+  node: SceneNode,
+  childIndex: number
+): string | null {
+  const siblings = node.parentId
+    ? context.graph.getChildren(node.parentId).filter((child) => !child.internalOnly)
+    : []
+  const at = siblings.findIndex((sibling) => sibling.id === node.id)
+  const next = at === -1 ? undefined : siblings[at + 1]
+  return next ? exportOrderKey(context, next, childIndex + 1) : null
 }

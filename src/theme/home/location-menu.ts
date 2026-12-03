@@ -1,19 +1,19 @@
 import { focusStyles } from '@open-pencil/theme'
 
 /**
- * The home tab's location picker in a narrow window, in place of the sidebar; touch-sized only
- * when the pointer is a finger.
+ * The home tab's location picker in a narrow window, in place of the sidebar, as the title of the
+ * header; touch-sized only when the pointer is a finger.
  */
 export default {
   slots: {
     trigger: [
-      'flex h-8 w-full items-center gap-2 rounded-md border border-border bg-panel-field px-2.5 text-start text-xs text-surface pointer-coarse:h-10 pointer-coarse:rounded-lg pointer-coarse:px-3 pointer-coarse:text-sm hover:bg-panel-field-hover',
+      'flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-start text-sm font-semibold text-surface pointer-coarse:h-10 pointer-coarse:text-base hover:bg-hover',
       focusStyles.ring
     ],
     icon: 'size-3.5 shrink-0 text-muted pointer-coarse:size-4',
-    label: 'min-w-0 flex-1 truncate font-medium',
+    label: 'min-w-0 truncate',
     chevron: 'size-3.5 shrink-0 text-muted pointer-coarse:size-4',
-    content: 'w-[var(--reka-dropdown-menu-trigger-width)]',
+    content: 'w-64 max-w-[calc(100vw-2rem)]',
     itemLabel: 'min-w-0 flex-1 truncate',
     count: 'shrink-0 text-2xs text-muted tabular-nums',
     check: 'size-3.5 shrink-0 text-surface',

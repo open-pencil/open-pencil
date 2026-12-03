@@ -3,8 +3,10 @@ export {
   OLDEST_FORMAT,
   readSketchArchive,
   SketchFileError,
-  type SketchArchive
+  type SketchArchive,
+  type SketchContents
 } from './archive'
+export { readSketchClipboard, SKETCH_PASTEBOARD_TYPE } from './clipboard'
 export type {
   FileFormat,
   SketchLayer,
@@ -23,6 +25,7 @@ export type {
   SketchTextAttributes,
   StyleCorners
 } from './model'
+export { sketchFontNames } from './text'
 export {
   buildSketchGraph,
   parseSketchFile,

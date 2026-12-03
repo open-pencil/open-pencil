@@ -1,5 +1,6 @@
 import * as v from 'valibot'
 
+import { LISTING_PARTS } from '../behaviours/kinds'
 import { behaviourSchema } from '../behaviours/schema'
 import type { OkHCLPayload } from '../color/okhcl'
 import { exportColorProfileSchema } from '../color/schema'
@@ -234,6 +235,11 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   okhcl: jsonPluginDataField('okhcl', 'content', okhclSchema),
   /** How a main component or component set behaves as a control in preview. */
   behaviour: jsonPluginDataField('behaviour', 'content', behaviourSchema),
+  /**
+   * What a child of a menu's or a select's listing is other than an item: a group, a label, or a
+   * separator, on that layer.
+   */
+  listingPart: textPluginDataField('listingPart', 'content', LISTING_PARTS),
   /** The icon a frame draws, such as `lucide:home`, on the frame its paths are in. */
   icon: jsonPluginDataField('icon', 'content', iconSchema),
   /** Which of an icon path's paints its icon's color sets, on each path the source drew in it. */
@@ -243,7 +249,12 @@ export const OPEN_PENCIL_PLUGIN_DATA = {
   /** One entry per paint that draws a mesh gradient, matched to its image paint by the frame's hash. */
   mesh: jsonPluginDataField('mesh', 'content', meshPaintSchema),
   /** The block a spec's sublayer draws, on each sublayer of a spec. */
-  specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema)
+  specBlock: jsonPluginDataField('specBlock', 'content', specBlockSchema),
+  /**
+   * Marks the layer a `.fig` writes for Figma to stand in for one a Shader effect draws, showing
+   * its frame; reading the file back removes it.
+   */
+  shaderFrame: jsonPluginDataField('shaderFrame', 'format', v.literal(true))
 } satisfies Record<string, PluginDataKey>
 
 const NOT_CONTENT = Object.values(OPEN_PENCIL_PLUGIN_DATA).filter(

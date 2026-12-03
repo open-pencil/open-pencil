@@ -4,6 +4,7 @@ import type {
   PageNode,
   UtilAPI
 } from '@figma/plugin-typings/plugin-api-standalone'
+import { noop } from 'es-toolkit'
 import { fromUint8Array, isValid, toUint8Array } from 'js-base64'
 
 import type { SceneGraph, SceneNode as CoreSceneNode } from '@open-pencil/scene-graph'
@@ -39,14 +40,13 @@ import {
   type FigmaFont,
   type NodeProxyHost
 } from './proxy'
+import { importShaderById, listAvailableShaders, type FigmaShader } from './shaders'
 import { FigmaStructureMethods, nodeIdOf, sceneNodeOf } from './structure'
 import type { ExportImageOptions } from './types'
 import { figmaUtil } from './util'
 import { FigmaVariablesAPI } from './variables'
 import { detachedViewport, Viewport, type FigmaViewport, type FigmaViewportHost } from './viewport'
 import { cancelScriptWaits, waitOutsideScript } from './waits'
-
-const noop = () => undefined
 
 /** What a host passes to `FigmaAPI` beyond the document. */
 /** A page's proxy, which also carries the page's selection, as a Figma page does. */
@@ -379,6 +379,21 @@ export class FigmaAPI extends FigmaStructureMethods implements NodeProxyHost {
    */
   closePlugin(message?: string): void {
     if (message) this.notify(message)
+  }
+
+  /**
+   * The shaders a script can apply: Figma's whose definitions the document holds, by their library
+   * key and version, and OpenPencil's own, the `shaders` library's components, as
+   * `openpencil.<Type>`. OpenPencil's are ready to apply once this or `importShaderById` has loaded
+   * them.
+   */
+  listAvailableShaders(): Promise<FigmaShader[]> {
+    return listAvailableShaders(this.#graph)
+  }
+
+  /** The shader `id` names, loaded so a paint or effect can apply it, as Figma imports one. */
+  importShaderById(id: string): Promise<FigmaShader> {
+    return importShaderById(this.#graph, id)
   }
 
   /** Loads every page's layers, one page after another, as Figma does in dynamic-page mode. */

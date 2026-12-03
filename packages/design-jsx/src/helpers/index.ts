@@ -12,11 +12,13 @@ import {
   innerShadow,
   layerBlur,
   noise,
+  shaderEffect,
   texture,
   type BlurEffectOptions,
   type GlassEffectOptions,
   type NoiseEffectOptions,
   type ShadowEffectOptions,
+  type ShaderEffectOptions,
   type TextureEffectOptions
 } from './effects'
 import {
@@ -83,6 +85,8 @@ const TEXTURE_OPTIONS = {
   seed: true,
   visible: true
 } satisfies OptionKeys<TextureEffectOptions>
+
+const SHADER_EFFECT_OPTIONS = { visible: true } satisfies OptionKeys<ShaderEffectOptions>
 
 const SOLID_OPTIONS = {
   opacity: true,
@@ -153,6 +157,7 @@ export function designJSXHelpers(warnings: string[]) {
     glass: checked(warnings, 'glass', glass, GLASS_OPTIONS, 0),
     noise: checked(warnings, 'noise', noise, NOISE_OPTIONS, 0),
     texture: checked(warnings, 'texture', texture, TEXTURE_OPTIONS, 0),
+    shaderEffect: checked(warnings, 'shaderEffect', shaderEffect, SHADER_EFFECT_OPTIONS, 1),
     defineVars,
     defineMode,
     designVar,

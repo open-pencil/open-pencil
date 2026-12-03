@@ -51,9 +51,6 @@ export const INSTANCE_FOLLOWED_FIELDS = [
   'connectorLineType',
   'connectorStartCap',
   'connectorEndCap',
-  'arcData',
-  'pointCount',
-  'starInnerRadius',
   'shapeWithTextType',
   'slide',
   'animation',
@@ -77,6 +74,10 @@ export const INSTANCE_SYNC_PROPS: (keyof SceneNode)[] = difference(
     'gridPosition',
     'clipsContent',
     'layoutGrids',
+    // An ellipse's arc and a polygon's or star's points are the instance's to change (desktop 126).
+    'arcData',
+    'pointCount',
+    'starInnerRadius',
     'boundVariables',
     'variableModes',
     // Applied shared styles follow the component unless an instance overrides them.

@@ -1,0 +1,1 @@
+- A vector in an instance that strokes differently from its component keeps its own stroke after the document is saved to `.fig` and reopened, instead of drawing the component's stroke outline.

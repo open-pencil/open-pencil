@@ -5,6 +5,7 @@ import {
   behaviourOwner,
   behaviourToSpec,
   readBehaviour,
+  listingEntries,
   textBinding,
   type BehaviourKind,
   type BehaviourSpec
@@ -34,7 +35,13 @@ const ROOTS: Record<BehaviourKind, [namespace: string, element: string]> = {
   accordion: ['Accordion', 'Root'],
   numberField: ['NumberField', 'Root'],
   textField: ['TextField', 'Root'],
-  textarea: ['Textarea', 'Root']
+  textarea: ['Textarea', 'Root'],
+  popover: ['Popover', 'Root'],
+  tooltip: ['Tooltip', 'Root'],
+  hoverCard: ['HoverCard', 'Root'],
+  dropdownMenu: ['DropdownMenu', 'Root'],
+  select: ['Select', 'Root'],
+  dialog: ['Dialog', 'Root']
 }
 
 /** How the layers of a component with a behaviour are written as Reka elements. */
@@ -138,14 +145,27 @@ function exportPart(
   )
   if (tag) result.tags.set(layer.id, tag)
   else result.flatten.add(layer.id)
-  for (const child of graph.getChildren(layer.id)) {
+  // A menu's group, label, or separator is written as one, and a group's children are its items
+  // again, but only in a group written as one.
+  const written = new Set<string>()
+  for (const { node: child, part, group } of listingEntries(graph, layer.id)) {
+    if (group && !written.has(group.id)) continue
+    const listingTag =
+      part !== 'item' &&
+      elementFor(namespace, (role) => role?.role === 'listing' && role.part === part)
+    if (listingTag) {
+      result.tags.set(child.id, listingTag)
+      written.add(child.id)
+      continue
+    }
     if (repeated) result.tags.set(child.id, repeated)
     const item = child.type === 'INSTANCE' ? instanceMainComponent(graph, child) : undefined
     const tag = item && itemElement(graph, namespace, item)
     if (!item || !tag) continue
     // A group's items and a tab list's tabs are written as the namespace's element of their
-    // component's kind, `RadioGroup.Item` or `Tabs.Tab`, naming their component and variant, and
-    // what the item changes in it; an item whose changes cannot be written is written as a layer.
+    // component's kind, `RadioGroup.Item` or `Tabs.Tab`, naming their component and variant,
+    // and what the item changes in it; an item whose changes cannot be written is written as
+    // a layer.
     const props = itemProps(graph, child, item, componentRef)
     if (!props) continue
     result.tags.set(child.id, tag)

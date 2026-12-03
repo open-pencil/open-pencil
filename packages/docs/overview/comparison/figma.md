@@ -46,7 +46,7 @@ OpenPencil's [AI assistant](/user-guide/ai-chat) works with your own key for Ant
 - **Maturity and polish.** Figma has been refined over many years by a large team; OpenPencil is younger and still has rough edges.
 - **Prototyping and Dev Mode.** Figma has full prototyping, presentation, and developer handoff. OpenPencil has live component behaviours and code export, without prototype flows yet.
 - **Plugins and community.** Figma has a large plugin catalogue and community files.
-- **Products beyond design.** Figma also has Slides, Sites, and Make. OpenPencil has design files and boards.
+- **Products beyond design.** Figma also has Sites and Make. OpenPencil has design files, boards, and [slide decks](/user-guide/slides) that open and save Figma Slides files.
 
 ## Which to Choose
 

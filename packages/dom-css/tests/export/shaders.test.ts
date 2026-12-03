@@ -4,8 +4,12 @@ import { serializeHTML } from '#dom-css/export/html'
 import { sceneNodeToDesignDocument } from '#dom-css/export/projection'
 import { sceneNodesToTailwindJSXWithLayers } from '#dom-css/export/tailwind-jsx'
 
-import { SceneGraph } from '@open-pencil/scene-graph'
-import { createShaderPaint, withShaderPaints } from '@open-pencil/scene-graph/shaders'
+import { SceneGraph, type Effect } from '@open-pencil/scene-graph'
+import {
+  createShaderEffect,
+  createShaderPaint,
+  withShaderPaints
+} from '@open-pencil/scene-graph/shaders'
 
 const PRESET = {
   components: [{ type: 'Aurora', props: { colorA: '#ff3300', speed: 2 } }, { type: 'FilmGrain' }]
@@ -62,5 +66,69 @@ describe('shader fills in DOM exports', () => {
     const html = serializeHTML(sceneNodeToDesignDocument(graph, id))
 
     expect(html).toContain('<img src="data:image/jpeg;base64,')
+  })
+})
+
+/** A card with a label, drawn through a Shader effect whose frame is saved. */
+function shaderEffectCard(others: Effect[] = []) {
+  const graph = new SceneGraph()
+  const { effect, shader } = createShaderEffect({ components: [{ type: 'WaveDistortion' }] })
+  graph.images.set(shader.image, FRAME)
+  const card = graph.createNode('FRAME', graph.getPages()[0].id, {
+    name: 'Card',
+    width: 200,
+    height: 120,
+    opacity: 0.5,
+    layoutMode: 'VERTICAL',
+    paddingTop: 20,
+    paddingRight: 20,
+    paddingBottom: 20,
+    paddingLeft: 20,
+    fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+    effects: [...others, effect]
+  })
+  graph.updateNode(card.id, { pluginData: withShaderPaints(card, [], [shader], card.effects) })
+  graph.createNode('TEXT', card.id, { name: 'Label', text: 'Hello' })
+  return { graph, id: card.id }
+}
+
+describe('Shader effects in DOM exports', () => {
+  test('static HTML shows the frame the effect drew in place of the layer', () => {
+    const { graph, id } = shaderEffectCard()
+    const html = serializeHTML(sceneNodeToDesignDocument(graph, id))
+
+    expect(html).toMatch(/^<img [^>]*src="data:image\/png;base64,[^"]+"/)
+    expect(html).toContain('opacity: 0.5')
+    expect(html).toContain('width: 200px')
+    expect(html).not.toContain('Hello')
+    expect(html).not.toContain('background')
+    // The frame fills the whole box, not the content box an auto layout's padding leaves.
+    expect(html).not.toContain('padding')
+  })
+
+  test('the frame keeps the drop shadow the canvas draws behind it, not the inner one it holds', () => {
+    const shadow: Effect = {
+      type: 'DROP_SHADOW',
+      color: { r: 0, g: 0, b: 0, a: 1 },
+      offset: { x: 0, y: 4 },
+      radius: 0,
+      spread: 0,
+      visible: true
+    }
+    const { graph, id } = shaderEffectCard([shadow, { ...shadow, type: 'INNER_SHADOW' }])
+    const html = serializeHTML(sceneNodeToDesignDocument(graph, id))
+
+    expect(html).toMatch(/^<img [^>]*style="[^"]*box-shadow: 0px 4px 0px 0px/)
+    expect(html).not.toContain('inset')
+  })
+
+  test('Tailwind JSX shows the frame too, since the shaders library draws over no content', () => {
+    const { graph, id } = shaderEffectCard()
+    const { code, layerIds } = sceneNodesToTailwindJSXWithLayers(graph, [id])
+
+    expect(code).toContain('<img')
+    expect(code).toContain('data:image/png')
+    expect(code).not.toContain('Hello')
+    expect(layerIds).toEqual([id])
   })
 })

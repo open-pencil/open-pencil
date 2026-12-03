@@ -105,6 +105,7 @@
   "scopeFontFamily": "Rodzina czcionek",
   "exportDesignTokens": "Eksportuj jako tokeny projektowe",
   "importDesignTokens": "Importuj tokeny projektowe",
+  "importDesignTokensFolder": "Importuj folder tokenów projektowych",
   "libraryCollection": "Biblioteka",
   "libraryCollectionHint": "Z biblioteki. Zmień to w pliku biblioteki i opublikuj ją ponownie.",
   "addedToLibraryCollection": "Dodana tutaj. Figma nie pokazuje zmiennych dodanych do kolekcji biblioteki.",

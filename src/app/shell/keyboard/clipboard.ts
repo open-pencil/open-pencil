@@ -7,15 +7,17 @@ import type { EditorStore } from '@/app/editor/active-store'
 import { isDesignClipboardHTML } from '@/app/editor/clipboard/html'
 import { getInMemoryClipboardHTML, matchingClipboardSnapshot } from '@/app/editor/clipboard/memory'
 import {
+  isFigmaSpecPaste,
   isLayerText,
   pasteClipboardHTML,
+  pasteFigmaSpec,
   pasteLayerText,
   pastePoint
 } from '@/app/editor/clipboard/paste/content'
 import { pasteWebClipboard } from '@/app/editor/clipboard/paste/web'
 import { pasteFromClipboard } from '@/app/editor/clipboard/system'
 import { browserSystemClipboard } from '@/app/editor/clipboard/system/browser'
-import { tauriSystemClipboard } from '@/app/editor/clipboard/system/tauri'
+import { pasteSketchLayers, tauriSystemClipboard } from '@/app/editor/clipboard/system/tauri'
 import type { SystemClipboard } from '@/app/editor/clipboard/system/types'
 import { isTauri } from '@/app/tauri/env'
 
@@ -75,49 +77,87 @@ export function bindEditorClipboard(store: EditorStore) {
     if (isEditing(e)) return
     e.preventDefault()
 
-    const cursorPos = cursorPosition(store)
-
-    const imageFiles = extractImageFilesFromClipboard(e)
-    if (imageFiles.length) {
-      const { x, y } = pastePoint(store, cursorPos)
-      void store.placeImageFiles(imageFiles, x, y)
+    // The event's data is read now, as it is gone once the event ends.
+    const pasted: PastedData = {
+      cursorPos: cursorPosition(store),
+      imageFiles: extractImageFilesFromClipboard(e),
+      html: e.clipboardData?.getData('text/html') ?? '',
+      text: e.clipboardData?.getData('text/plain') ?? ''
+    }
+    if (!isTauri()) {
+      pasteEventData(store, pasted)
       return
     }
-
-    // Like Figma, Paste keeps the copied position; Paste here in the canvas menu uses the cursor.
-    const html = e.clipboardData?.getData('text/html') ?? ''
-    if (html && isDesignClipboardHTML(html)) {
-      void pasteClipboardHTML(store, html)
-      return
-    }
-
-    const text = e.clipboardData?.getData('text/plain') ?? ''
-    if (isLayerText(text)) {
-      void pasteLayerText(store, text, cursorPos)
-      return
-    }
-
-    // A copy of ours whose markers the browser dropped still pastes as the copied layers.
-    if (html && matchingClipboardSnapshot(html)) {
-      void pasteClipboardHTML(store, html)
-      return
-    }
-
-    // Text and web pages from elsewhere paste as text, as in Figma, offering layers for HTML.
-    if (html || text) {
-      void pasteWebClipboard(store, { html, text }, cursorPos)
-      return
-    }
-
-    // A file copied in Finder or Explorer reaches the webview as no data at all.
-    if (isTauri()) {
-      void pasteFromClipboard(store, undefined, tauriSystemClipboard)
-      return
-    }
-
-    const memoryHTML = getInMemoryClipboardHTML()
-    if (memoryHTML) {
-      void pasteClipboardHTML(store, memoryHTML)
-    }
+    // Layers copied in Sketch come with images of them, which the event holds, and the layers in
+    // a type only the app reads, so the app looks for them first. Like our own layers, they keep
+    // the position they were copied at.
+    void pasteSketchLayers(store).then((done) => {
+      if (!done) pasteEventData(store, pasted)
+      return undefined
+    })
   })
+}
+
+/** What a paste event held, read while it lasted. */
+interface PastedData {
+  cursorPos: ReturnType<typeof cursorPosition>
+  imageFiles: File[]
+  html: string
+  text: string
+}
+
+/** Pastes what a paste event held: images, our layers, layer text, or text and web pages. */
+function pasteEventData(store: EditorStore, pasted: PastedData) {
+  const { cursorPos, imageFiles, html, text } = pasted
+  if (imageFiles.length) {
+    const { x, y } = pastePoint(store, cursorPos)
+    void store.placeImageFiles(imageFiles, x, y)
+    return
+  }
+
+  // Like Figma, Paste keeps the copied position; Paste here in the canvas menu uses the cursor.
+  if (html && isDesignClipboardHTML(html)) {
+    void pasteClipboardHTML(store, html)
+    return
+  }
+
+  // Blocks copied from a Figma Spec paste as a spec of their Markdown, else as text.
+  if (isFigmaSpecPaste({ html, text })) {
+    const pageId = store.state.currentPageId
+    void (async () => {
+      if (await pasteFigmaSpec(store, { html, text }, cursorPos)) return
+      // The text goes where the paste was made, never onto a page shown since.
+      if (store.state.currentPageId !== pageId) return
+      await pasteWebClipboard(store, { html, text }, cursorPos)
+    })()
+    return
+  }
+
+  if (isLayerText(text)) {
+    void pasteLayerText(store, text, cursorPos)
+    return
+  }
+
+  // A copy of ours whose markers the browser dropped still pastes as the copied layers.
+  if (html && matchingClipboardSnapshot(html)) {
+    void pasteClipboardHTML(store, html)
+    return
+  }
+
+  // Text and web pages from elsewhere paste as text, as in Figma, offering layers for HTML.
+  if (html || text) {
+    void pasteWebClipboard(store, { html, text }, cursorPos)
+    return
+  }
+
+  // A file copied in Finder or Explorer reaches the webview as no data at all.
+  if (isTauri()) {
+    void pasteFromClipboard(store, undefined, tauriSystemClipboard)
+    return
+  }
+
+  const memoryHTML = getInMemoryClipboardHTML()
+  if (memoryHTML) {
+    void pasteClipboardHTML(store, memoryHTML)
+  }
 }

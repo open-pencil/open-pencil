@@ -228,6 +228,7 @@ ja:panels.yAxis
 ja:panels.shaderPreset
 ja:panels.invalidShaderPreset
 ja:panels.shaderNeedsWebGPU
+ja:panels.figmaShaderEffect
 ja:recovery.sectionDescription
 ja:settings.baseURLHint
 ja:settings.invalidURL
@@ -511,6 +512,7 @@ zh-cn:variables/panel.unsupportedExpression
 zh-cn:panels.shaderPreset
 zh-cn:panels.invalidShaderPreset
 zh-cn:panels.shaderNeedsWebGPU
+zh-cn:panels.figmaShaderEffect
 ja:panels.gridSummaryGrid
 ja:statuses.figmaShows
 ja:statuses.presetHandoff
@@ -817,3 +819,13 @@ ja:panels.specMarkdownDescription
 zh-cn:panels.specEditMarkdown
 zh-cn:panels.specCopyMarkdown
 zh-cn:panels.specMarkdownDescription
+ja:menu.copyAsMarkdown
+zh-cn:menu.copyAsMarkdown
+ja:panels/motion.positionX
+ja:panels/motion.positionY
+ja:panels/motion.scaleX
+ja:panels/motion.scaleY
+zh-cn:panels/motion.positionX
+zh-cn:panels/motion.positionY
+zh-cn:panels/motion.scaleX
+zh-cn:panels/motion.scaleY

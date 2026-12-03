@@ -9,6 +9,8 @@ const ORDER_KEY_MAX = 126 // '~'
 const ORDER_KEY_MID = 'O'
 const INDEX_KEY_BASE = ORDER_KEY_MAX - ORDER_KEY_MIN + 1
 
+type SourceOrderKeys = readonly (string | null | undefined)[]
+
 /** Sorts order keys as Figma does: by plain string comparison. */
 export function compareOrderKeys(a: string, b: string): number {
   if (a === b) return 0
@@ -81,8 +83,17 @@ export function hasOrderKeyBetween(lo: string | null, hi: string | null): boolea
   return keyBetween(lo, hi) !== null
 }
 
+function hasIncreasingOrder(sourceKeys: SourceOrderKeys): sourceKeys is readonly string[] {
+  let previous = ''
+  for (const key of sourceKeys) {
+    if (!key || key <= previous) return false
+    previous = key
+  }
+  return true
+}
+
 /** Indices of the longest strictly increasing run of keys, so a moved layer re-keys alone. */
-function increasingKeyIndices(sourceKeys: ReadonlyArray<string | null | undefined>): Set<number> {
+function increasingKeyIndices(sourceKeys: SourceOrderKeys): Set<number> {
   const tails: number[] = []
   const previous = new Map<number, number>()
   for (let index = 0; index < sourceKeys.length; index++) {
@@ -120,9 +131,12 @@ export interface SiblingOrderKeyOptions {
  * share a key.
  */
 export function siblingOrderKeys(
-  sourceKeys: ReadonlyArray<string | null | undefined>,
+  sourceKeys: SourceOrderKeys,
   options: SiblingOrderKeyOptions = {}
 ): string[] {
+  // Imported siblings often keep their order while other properties change.
+  if (hasIncreasingOrder(sourceKeys)) return sourceKeys.slice()
+
   const keys: string[] = []
   let prev: string | null = null
   let pending: number[] = []

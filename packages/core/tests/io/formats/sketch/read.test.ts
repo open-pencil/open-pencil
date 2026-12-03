@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { strToU8 } from 'fflate'
+import { gzipSync, strToU8 } from 'fflate'
 
 import { IORegistry, sketchFormat } from '@open-pencil/core/io'
 import { expectDefined } from '@open-pencil/test-support/assert'
@@ -16,6 +16,8 @@ import {
   symbolMaster,
   text
 } from '@open-pencil/test-support/sketch/archive'
+
+import { readSketchClipboardLayers } from '#core/io/formats/sketch/read'
 
 const io = new IORegistry([sketchFormat])
 
@@ -52,6 +54,15 @@ describe('sketchFormat', () => {
     expect(sourceFormat).toBe('sketch')
     const text = expectDefined([...graph.getAllNodes()].find((node) => node.type === 'TEXT'))
     expect(text).toMatchObject({ fontFamily: 'Inter', fontStyle: 'SemiBold', fontWeight: 600 })
+  })
+
+  test('sets text in a font it does not embed by the face its PostScript name names', async () => {
+    const { graph } = await io.readDocument({
+      name: 'Design.sketch',
+      data: sketchArchive([text('Hello', font('InterVariable-SemiBold', 16), { name: 'Hello' })])
+    })
+    const hello = expectDefined([...graph.getAllNodes()].find((node) => node.type === 'TEXT'))
+    expect(hello).toMatchObject({ fontFamily: 'Inter', fontStyle: 'SemiBold', fontWeight: 600 })
   })
 
   test('grows an instance with the text it overrides, as Smart Layout does', async () => {
@@ -133,5 +144,22 @@ describe('sketchFormat', () => {
     await expect(
       io.readDocument({ name: 'Old.sketch', data: strToU8('SQLite format 3') })
     ).rejects.toThrow('This is not a .sketch file from Sketch 43 or later')
+  })
+})
+
+describe('readSketchClipboardLayers', () => {
+  test('sets pasted text in the face its PostScript name names, as the clipboard names no family', async () => {
+    const payload = {
+      modelVersion: 182,
+      layers: [text('Hello', font('InterVariableItalic-Bold', 16))]
+    }
+    const graph = await readSketchClipboardLayers(gzipSync(strToU8(JSON.stringify(payload))))
+    const hello = expectDefined([...graph.getAllNodes()].find((node) => node.type === 'TEXT'))
+    expect(hello).toMatchObject({
+      fontFamily: 'Inter',
+      fontStyle: 'Bold Italic',
+      fontWeight: 700,
+      italic: true
+    })
   })
 })

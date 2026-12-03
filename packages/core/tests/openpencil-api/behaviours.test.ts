@@ -62,6 +62,22 @@ describe('openpencil scripting API', () => {
     expect(readBehaviour(graph.getNode(set.id) ?? set)?.kind).toBe('switch')
   })
 
+  test('a dialog recommends a title it does not require', async () => {
+    const { result } = await run(`
+      const set = figma.currentPage.findOne((node) => node.name === 'Switch')
+      const title = figma.createFrame()
+      set.children[0].appendChild(title)
+      const dialog = openpencil.setBehaviour(set, 'dialog')
+      const untitled = dialog.toJSON()
+      dialog.bindPart('title', title)
+      return { untitled, titled: dialog.recommended }
+    `)
+    expect(result).toMatchObject({
+      untitled: { missing: ['trigger', 'content'], recommended: ['title'] },
+      titled: []
+    })
+  })
+
   test('a variant reads its set’s behaviour, and removing it leaves the component alone', async () => {
     const { graph, set, result } = await run(`
       const set = figma.currentPage.findOne((node) => node.name === 'Switch')
@@ -71,7 +87,7 @@ describe('openpencil scripting API', () => {
       openpencil.getBehaviour(set).remove()
       return [kind, openpencil.getBehaviour(set), openpencil.behaviourKinds.length]
     `)
-    expect(result).toEqual(['switch', null, 16])
+    expect(result).toEqual(['switch', null, 22])
     expect(graph.getNode(set.id)?.componentPropertyDefinitions.map((item) => item.name)).toContain(
       'State'
     )

@@ -8,7 +8,8 @@ import {
   faceLoadKey,
   namesWeight,
   normalizeFontFamily,
-  parseFontStyle
+  parseFontStyle,
+  type FontFaceStyle
 } from '@open-pencil/scene-graph/font-style'
 import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
@@ -37,6 +38,7 @@ import {
   type FontLoadedSource,
   type FontUnavailableReason,
   type HostFontLoader,
+  type HostPostScriptLookup,
   type LocalFontAccessState
 } from '#core/text/font/sources'
 import { fontStandIn, standInFont } from '#core/text/font/stand-in'
@@ -104,6 +106,7 @@ export class FontManager {
   private downloadedFontCache: DownloadedFontCache | null = null
   private fallbackUserAgent: string | undefined
   private hostFontLoader: HostFontLoader | null = null
+  private hostPostScriptLookup: HostPostScriptLookup | null = null
   private readonly hostFontRequests = new SharedReads()
   private webFonts = new WebFontResolver()
   private readonly faceListeners = new Set<(family: string, style: string) => void>()
@@ -256,6 +259,29 @@ export class FontManager {
   setHostFontLoader(loader: HostFontLoader | null): void {
     this.hostFontLoader = loader
     this.hostFontRequests.clear()
+  }
+
+  /** Lets a host that lists installed fonts find a face by the PostScript name its font gives it. */
+  setHostPostScriptLookup(lookup: HostPostScriptLookup | null): void {
+    this.hostPostScriptLookup = lookup
+  }
+
+  /**
+   * The face a PostScript name names, as design files such as Sketch's name faces, with the
+   * weight and slant it draws at: an installed face, one of the browser's local fonts once
+   * listed, or a bundled one; `null` when none is it.
+   */
+  async faceForPostScriptName(postscriptName: string): Promise<FontFaceStyle | null> {
+    const installed = await this.hostPostScriptLookup?.(postscriptName).catch((error: unknown) => {
+      // The local and bundled fonts still answer when the host cannot list its own.
+      console.warn(`Installed fonts could not be searched for "${postscriptName}":`, error)
+      return null
+    })
+    if (installed) return installed
+    const local = this.localFonts.list()?.find((font) => font.postscriptName === postscriptName)
+    // The browser lists a face by its style name alone, which gives its weight and slant.
+    if (local) return { family: local.family, style: local.style, ...parseFontStyle(local.style) }
+    return this.bundled.postScriptFace(postscriptName)
   }
 
   /** Lets a host that bundles `@open-pencil/core/assets` itself say where each file ended up. */

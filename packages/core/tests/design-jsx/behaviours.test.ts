@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderJSX } from '@open-pencil/core/design-jsx'
 import { sceneNodeToJSX } from '@open-pencil/design-jsx'
 import { SceneGraph, type SceneNode } from '@open-pencil/scene-graph'
-import { missingBindings, readBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { listingEntries, missingBindings, readBehaviour } from '@open-pencil/scene-graph/behaviours'
 import { getNodeOrThrow } from '@open-pencil/test-support/assert'
 
 async function render(jsx: string) {
@@ -279,6 +279,81 @@ describe('Reka UI elements in JSX export', () => {
     expect(code).toContain('<Tabs.Trigger')
     expect(code).toContain('<Tabs.Content')
     expect(code).not.toContain('name="Panels"')
+  })
+
+  test("a menu's labels, separators, and groups mark their layers and render back the same", async () => {
+    const menu = await render(
+      `<DropdownMenu.Root name="Menu">
+        <DropdownMenu.Trigger><Text>Open</Text></DropdownMenu.Trigger>
+        <DropdownMenu.Label><Text>My Account</Text></DropdownMenu.Label>
+        <DropdownMenu.Separator h={1} bg="#E5E5E5" />
+        <DropdownMenu.Group>
+          <DropdownMenu.Item><Text>Profile</Text></DropdownMenu.Item>
+          <DropdownMenu.Item><Text>Billing</Text></DropdownMenu.Item>
+        </DropdownMenu.Group>
+        <DropdownMenu.Separator h={1} bg="#E5E5E5" />
+        <DropdownMenu.Item><Text>Log out</Text></DropdownMenu.Item>
+      </DropdownMenu.Root>`
+    )
+    // Written under the root, they go in its content with its items.
+    const content = menu.graph.getChildren(menu.root.id).find(({ name }) => name === 'Content')
+    if (!content) throw new Error('No content')
+    expect(
+      listingEntries(menu.graph, content.id).map(({ node, part }) => `${part}:${node.name}`)
+    ).toEqual([
+      'label:Label',
+      'separator:Separator',
+      'group:Group',
+      'item:Item',
+      'item:Item',
+      'separator:Separator',
+      'item:Item'
+    ])
+    const code = sceneNodeToJSX(menu.root.id, menu.graph)
+    expect(code).toContain('<DropdownMenu.Label')
+    expect(code.match(/<DropdownMenu\.Separator/g)).toHaveLength(2)
+    expect(code).toMatch(/<DropdownMenu\.Group[^>]*>\s*<DropdownMenu\.Item/)
+    const [copy] = await renderJSX(menu.graph, code)
+    expect(sceneNodeToJSX(copy.id, menu.graph)).toBe(code)
+  })
+
+  test("a select's items and a dialog's title export as Reka writes them and render back the same", async () => {
+    const select = await render(
+      `<Select.Root name="Select">
+        <Select.Trigger><Text>Pick</Text></Select.Trigger>
+        <Select.Content>
+          <Select.Viewport>
+            <Select.Item><Text>Apple</Text></Select.Item>
+            <Select.Item><Text>Banana</Text></Select.Item>
+          </Select.Viewport>
+        </Select.Content>
+      </Select.Root>`
+    )
+    const code = sceneNodeToJSX(select.root.id, select.graph)
+    expect(code).toContain('<Select.Viewport')
+    expect(code.match(/<Select\.Item/g)).toHaveLength(2)
+    const [copy] = await renderJSX(select.graph, code)
+    expect(sceneNodeToJSX(copy.id, select.graph)).toBe(code)
+
+    const dialog = await render(
+      `<Dialog.Root name="Dialog">
+        <Dialog.Trigger><Text>Open</Text></Dialog.Trigger>
+        <Dialog.Content>
+          <Dialog.Title><Text>Edit profile</Text></Dialog.Title>
+          <Dialog.Description><Text>Save when done.</Text></Dialog.Description>
+        </Dialog.Content>
+      </Dialog.Root>`
+    )
+    expect(Object.keys(dialog.behaviour.parts).sort()).toEqual([
+      'content',
+      'description',
+      'title',
+      'trigger'
+    ])
+    expect(dialog.missing).toEqual([])
+    const dialogCode = sceneNodeToJSX(dialog.root.id, dialog.graph)
+    expect(dialogCode).toContain('<Dialog.Title')
+    expect(dialogCode).toContain('<Dialog.Description')
   })
 
   test('a Tabs.Tab component draws the triggers a tab list holds as its instances', async () => {

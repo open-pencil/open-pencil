@@ -28,6 +28,9 @@ export interface VariantLayer {
   children: Array<VariantLayer | DesignText>
 }
 
+/** What Motion plays in place of the stylesheet: the animation and the layer's turn. */
+const MOTION_PLAYED = ['animation', 'transform', 'rotate']
+
 /** Where the set places a variant, which is not the component's own style. */
 export const PLACEMENT = ['position', 'left', 'top', 'right', 'bottom', 'inset']
 
@@ -148,6 +151,7 @@ export function layersByKey(
 
 /** A merged layer starting from a variant's layer, with that layer's style as its base. */
 export function stateElement(layer: VariantLayer): StateElement {
+  const { motion } = layer.element
   return {
     type: 'element',
     key: layer.key,
@@ -155,9 +159,13 @@ export function stateElement(layer: VariantLayer): StateElement {
     name: layer.name,
     tagName: layer.element.tagName,
     attrs: { ...layer.element.attrs },
-    base: { ...layer.element.inlineStyle },
+    // A layer the Motion library plays leaves its CSS animation, and its turn, to Motion.
+    base: motion
+      ? omit({ ...layer.element.inlineStyle }, MOTION_PLAYED)
+      : { ...layer.element.inlineStyle },
     rules: [],
     shader: layer.element.shader,
+    ...(motion && { motion }),
     children: layer.children.map((child) => (child.type === 'text' ? child : stateElement(child)))
   }
 }
@@ -198,6 +206,10 @@ export function mergeVariant(
 }
 
 /** Every element of the merged tree, root first. */
+/** Whether `inner` is a layer below `outer`, which `outer` then tests itself to hold. */
+export const holdsLayer = (outer: StateElement, inner: StateElement) =>
+  outer !== inner && allElements(outer).includes(inner)
+
 export function allElements(root: StateElement, into: StateElement[] = []): StateElement[] {
   into.push(root)
   for (const child of root.children) if (child.type === 'element') allElements(child, into)

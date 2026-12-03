@@ -98,6 +98,7 @@ export const menuMessageDefaults = {
   copyAsSVG: 'Copy as SVG',
   copyAsPNG: 'Copy as PNG',
   copyAsJSX: 'Copy as JSX',
+  copyAsMarkdown: 'Copy as Markdown',
   copyNodeId: 'Copy node ID',
   copyXPath: 'Copy XPath',
   convertToVector: 'Convert to vector',

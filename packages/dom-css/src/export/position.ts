@@ -127,6 +127,17 @@ function addConstrainedPlacement(
   }
 }
 
+/** What a box draws itself, which a layer drawn as an image or an SVG draws instead. */
+const BOX_PAINT = /^(background|border|box-shadow|outline|filter|padding)/
+
+/**
+ * `style` without what the box draws or insets its content by: where the box is, its size,
+ * opacity, and transform.
+ */
+export function boxPlacement(style: DesignStyleDeclaration): DesignStyleDeclaration {
+  return Object.fromEntries(Object.entries(style).filter(([property]) => !BOX_PAINT.test(property)))
+}
+
 /**
  * The axis a layer stretches across its flow up to a maximum size on, which then aligns as its
  * parent aligns the rest, as on the canvas. CSS puts a stretched item that reaches its maximum

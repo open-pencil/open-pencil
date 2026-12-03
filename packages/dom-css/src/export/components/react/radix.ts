@@ -2,6 +2,9 @@ import { es, jsx } from '@open-pencil/emit'
 
 import type { GeneratedKind } from '../model'
 
+/** The groups, labels, and separators among a menu's or a select's items. */
+const LISTING_PARTS = { group: 'Group', label: 'Label', separator: 'Separator' }
+
 /**
  * The Radix primitive a kind renders, from the unified `radix-ui` package, and the component
  * of it each part uses. Its root takes the value two ways (`checked` and `onCheckedChange`,
@@ -37,6 +40,26 @@ export const RADIX: Record<
     parts: { root: 'Root', track: 'Track', range: 'Range', thumb: 'Thumb' }
   },
   progress: { namespace: 'Progress', parts: { root: 'Root', indicator: 'Indicator' } },
+  // An overlay's root and trigger are the design's own elements inside Radix's renderless
+  // root and trigger (`overlays.ts`); its content is Radix's, but a select's trigger is too.
+  popover: { namespace: 'Popover', parts: { content: 'Content' } },
+  tooltip: { namespace: 'Tooltip', parts: { content: 'Content' } },
+  hoverCard: { namespace: 'HoverCard', parts: { content: 'Content' } },
+  dropdownMenu: {
+    namespace: 'DropdownMenu',
+    parts: { content: 'Content', item: 'Item', ...LISTING_PARTS }
+  },
+  select: {
+    namespace: 'Select',
+    parts: {
+      trigger: 'Trigger',
+      content: 'Content',
+      viewport: 'Viewport',
+      item: 'Item',
+      ...LISTING_PARTS
+    }
+  },
+  dialog: { namespace: 'Dialog', parts: { content: 'Content' } },
   // Radix has no number or text field; these are native inputs in the design's own elements.
   numberField: null,
   textField: null,

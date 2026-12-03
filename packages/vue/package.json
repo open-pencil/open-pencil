@@ -79,11 +79,6 @@
       "import": "./dist/controls/color-model/index.js",
       "default": "./dist/controls/color-model/index.js"
     },
-    "./controls/color-variable-binding": {
-      "types": "./dist/controls/color-variable-binding/index.d.ts",
-      "import": "./dist/controls/color-variable-binding/index.js",
-      "default": "./dist/controls/color-variable-binding/index.js"
-    },
     "./controls/component-props": {
       "types": "./dist/controls/component-props/index.d.ts",
       "import": "./dist/controls/component-props/index.js",
@@ -143,11 +138,6 @@
       "types": "./dist/controls/number-expression/index.d.ts",
       "import": "./dist/controls/number-expression/index.js",
       "default": "./dist/controls/number-expression/index.js"
-    },
-    "./controls/number-variable-binding": {
-      "types": "./dist/controls/number-variable-binding/index.d.ts",
-      "import": "./dist/controls/number-variable-binding/index.js",
-      "default": "./dist/controls/number-variable-binding/index.js"
     },
     "./controls/okhcl": {
       "types": "./dist/controls/okhcl/index.d.ts",
@@ -218,11 +208,6 @@
       "types": "./dist/controls/typography/index.d.ts",
       "import": "./dist/controls/typography/index.js",
       "default": "./dist/controls/typography/index.js"
-    },
-    "./controls/variable-binding": {
-      "types": "./dist/controls/variable-binding/index.d.ts",
-      "import": "./dist/controls/variable-binding/index.js",
-      "default": "./dist/controls/variable-binding/index.js"
     },
     "./controls/variable-modes": {
       "types": "./dist/controls/variable-modes/index.d.ts",
@@ -498,9 +483,10 @@
     "@vueuse/core": "^14.4.0",
     "es-toolkit": "^1.52.0",
     "fuse.js": "^7.5.0",
+    "motion-dom": "^13.5.1",
     "nanostores": "^1.5.4",
     "reka-ui": "^2.12.0",
-    "shaders": "4.0.4",
+    "shaders": "5.0.0",
     "valibot": "^1.5.0"
   },
   "devDependencies": {

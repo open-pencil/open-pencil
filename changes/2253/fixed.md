@@ -1,0 +1,1 @@
+- The Variables dialog imports a design tokens folder, so a CLI `tokens --format dtcg` export imports through its resolver (#1927).

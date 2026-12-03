@@ -20,6 +20,18 @@ import {
 
 export type { OutlineCommand } from './harfbuzz'
 
+/** Outline commands drawn in units of `size`, such as a keycap or checkbox, scaled to pixels. */
+export function scaledOutline(commands: readonly OutlineCommand[], size: number): OutlineCommand[] {
+  return commands.map((command) => {
+    const scaled: OutlineCommand = { type: command.type }
+    for (const key of ['x', 'y', 'x1', 'y1', 'x2', 'y2'] as const) {
+      const value = command[key]
+      if (value !== undefined) scaled[key] = value * size
+    }
+    return scaled
+  })
+}
+
 export interface GlyphOutlineProbe {
   family: string
   style: string
@@ -159,6 +171,21 @@ export interface MeasuredTextLines {
   lineHeight: number
 }
 
+/**
+ * Lines a paragraph `singleLineWidth` wide takes when it wraps at `maxWidth`: as many as its
+ * width fills, each `maxWidth` wide; a paragraph that fits stays one line, rounded up to a pixel.
+ */
+export function wrappedLines(
+  singleLineWidth: number,
+  maxWidth: number | undefined,
+  lineHeight: number
+): MeasuredTextLines {
+  if (maxWidth && maxWidth > 0 && singleLineWidth > maxWidth) {
+    return { width: maxWidth, lines: Math.ceil(singleLineWidth / maxWidth), lineHeight }
+  }
+  return { width: Math.ceil(singleLineWidth), lines: 1, lineHeight }
+}
+
 export function measureTextWithFont(
   text: string,
   fontSize: number,
@@ -186,11 +213,7 @@ export function measureTextWithFont(
   }
   const singleLineWidth = units * scale + shardEms * fontSize
 
-  if (maxWidth && maxWidth > 0 && singleLineWidth > maxWidth) {
-    const lines = Math.ceil(singleLineWidth / maxWidth)
-    return { width: maxWidth, lines, lineHeight: lineH }
-  }
-  return { width: Math.ceil(singleLineWidth), lines: 1, lineHeight: lineH }
+  return wrappedLines(singleLineWidth, maxWidth, lineH)
 }
 
 /**

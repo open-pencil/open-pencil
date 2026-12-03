@@ -43,11 +43,12 @@ See the [changelog](https://github.com/open-pencil/open-pencil/blob/master/CHANG
 
 ### Presentations
 
-- Slides as a third kind of document beside designs and boards: a slide grid, a filmstrip, presenter view with speaker notes, and full-screen presenting from the app and a browser link.
-- Slides built from the same layers, components, variables, and libraries as designs, so a deck uses the team's design system.
-- Templates and themes, slide transitions, and live presenting in a Cloud room with a follow mode for the audience.
-- Import and export Figma Slides (`.deck`) files, and export to PDF and PowerPoint.
-- AI and MCP tools that draft a deck from an outline, a document, or a design, and keep it in the deck's theme.
+Decks, presenting with a presenter's window, slide transitions and animations, Figma Slides files, and PDF and PowerPoint export are on `master` for the next release ([Slides](/user-guide/slides)). Still to come:
+
+- Present from a browser link.
+- Templates and themes.
+- Live presenting in a Cloud room with a follow mode for the audience.
+- AI that drafts a deck from an outline, a document, or a design, and keeps it in the deck's theme.
 
 ### Website import
 
@@ -143,7 +144,7 @@ Support tiers used for prioritization:
 
 1. **Visual fidelity** — fields that change pixels in normal design exports. These get real Figma oracle fixtures, renderer tests, and visual metrics first.
 2. **Round-trip fidelity** — fields that should survive read → write → Figma import but do not need OpenPencil UI/rendering yet. These need raw-preservation and invalidation tests.
-3. **Product/runtime systems** — prototypes, libraries, FigJam, Slides, Dev Mode, CMS/AI, and media timelines. These stay schema-only or raw-preserved until OpenPencil has matching product concepts.
+3. **Product/runtime systems** — prototypes, libraries, FigJam, Dev Mode, CMS/AI, and media timelines. These stay schema-only or raw-preserved until OpenPencil has matching product concepts.
 4. **Unsafe/internal metadata** — fields that can corrupt Figma import or overwrite user edits when stale. These are filtered or preserved only with fixture evidence.
 
 ## Official Figma feature areas

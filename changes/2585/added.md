@@ -1,0 +1,1 @@
+- React and Vue component export play layers' Motion timelines with the Motion library: `motion/react` in React and `motion-v` in Vue, looping with the timeline (#2585).

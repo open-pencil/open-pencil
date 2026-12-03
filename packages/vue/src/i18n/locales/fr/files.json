@@ -55,6 +55,7 @@
   "recentFilesDescription": "Continuez un design ou commencez-en un nouveau.",
   "noRecentFiles": "Aucun fichier récent",
   "noRecentFilesDescription": "Les fichiers ouverts dans l’application de bureau apparaîtront ici.",
+  "noRecentFilesWorkspaceDescription": "Les fichiers ouverts depuis un espace de travail apparaîtront ici.",
   "noRecentDesigns": "Aucun design récent",
   "noRecentBoards": "Aucun tableau blanc récent",
   "noRecentSlides": "Aucune diapositive récente",

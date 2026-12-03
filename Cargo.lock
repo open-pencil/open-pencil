@@ -418,7 +418,7 @@ dependencies = [
 [[package]]
 name = "blitz-dom"
 version = "0.3.0-beta.4"
-source = "git+https://github.com/open-pencil/blitz?rev=84da6715832992a43cf2b44d4477b4ebf2cf3f78#84da6715832992a43cf2b44d4477b4ebf2cf3f78"
+source = "git+https://github.com/open-pencil/blitz?rev=a8d5f008a76f8d73818aebaf1831ff9b8166fc51#a8d5f008a76f8d73818aebaf1831ff9b8166fc51"
 dependencies = [
  "app_units",
  "atomic_refcell",
@@ -464,7 +464,7 @@ dependencies = [
 [[package]]
 name = "blitz-html"
 version = "0.3.0-beta.4"
-source = "git+https://github.com/open-pencil/blitz?rev=84da6715832992a43cf2b44d4477b4ebf2cf3f78#84da6715832992a43cf2b44d4477b4ebf2cf3f78"
+source = "git+https://github.com/open-pencil/blitz?rev=a8d5f008a76f8d73818aebaf1831ff9b8166fc51#a8d5f008a76f8d73818aebaf1831ff9b8166fc51"
 dependencies = [
  "blitz-dom",
  "blitz-traits",
@@ -475,7 +475,7 @@ dependencies = [
 [[package]]
 name = "blitz-traits"
 version = "0.3.0-beta.4"
-source = "git+https://github.com/open-pencil/blitz?rev=84da6715832992a43cf2b44d4477b4ebf2cf3f78#84da6715832992a43cf2b44d4477b4ebf2cf3f78"
+source = "git+https://github.com/open-pencil/blitz?rev=a8d5f008a76f8d73818aebaf1831ff9b8166fc51#a8d5f008a76f8d73818aebaf1831ff9b8166fc51"
 dependencies = [
  "atomic_refcell",
  "bitflags 2.13.2",
@@ -1138,7 +1138,7 @@ dependencies = [
 [[package]]
 name = "debug_timer"
 version = "0.1.3"
-source = "git+https://github.com/open-pencil/blitz?rev=84da6715832992a43cf2b44d4477b4ebf2cf3f78#84da6715832992a43cf2b44d4477b4ebf2cf3f78"
+source = "git+https://github.com/open-pencil/blitz?rev=a8d5f008a76f8d73818aebaf1831ff9b8166fc51#a8d5f008a76f8d73818aebaf1831ff9b8166fc51"
 
 [[package]]
 name = "defmt"
@@ -4185,9 +4185,9 @@ checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"
@@ -5696,7 +5696,7 @@ dependencies = [
 [[package]]
 name = "stylo_taffy"
 version = "0.3.0-beta.4"
-source = "git+https://github.com/open-pencil/blitz?rev=84da6715832992a43cf2b44d4477b4ebf2cf3f78#84da6715832992a43cf2b44d4477b4ebf2cf3f78"
+source = "git+https://github.com/open-pencil/blitz?rev=a8d5f008a76f8d73818aebaf1831ff9b8166fc51#a8d5f008a76f8d73818aebaf1831ff9b8166fc51"
 dependencies = [
  "bitflags 2.13.2",
  "stylo",

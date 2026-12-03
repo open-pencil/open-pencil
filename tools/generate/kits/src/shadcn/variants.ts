@@ -40,6 +40,9 @@ const state = (props: Props): KitState => (props.disabled === true ? 'Disabled' 
 const on = (props: Props, value: string, initial: string) =>
   (props[value] ?? props[initial]) === true ? 'On' : 'Off'
 
+/** Whether a field holds text, as it starts or as it is given: Filled, else its placeholder shows. */
+const filled = (props: Props) => ((props.value ?? props.defaultValue) ? 'On' : 'Off')
+
 /** A use the set draws no variant of: invalid, or composed with a child of its own. */
 const unlike = (props: Props) => props['aria-invalid'] === true || props.asChild === true
 
@@ -100,11 +103,12 @@ export const INSTANCES: KitInstances = {
   input: {
     Input: (props) =>
       oneOf(props, 'type', ['text', 'email', 'password', 'search'], 'text') && !unlike(props)
-        ? instance('Input', { State: state(props) })
+        ? instance('Input', { Filled: filled(props), State: state(props) })
         : null
   },
   textarea: {
-    Textarea: (props) => (unlike(props) ? null : instance('Textarea', { State: state(props) }))
+    Textarea: (props) =>
+      unlike(props) ? null : instance('Textarea', { Filled: filled(props), State: state(props) })
   },
   // A group's item is on as the group's value says, which its rendered `data-state` shows.
   'radio-group': {

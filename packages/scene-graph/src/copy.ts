@@ -18,6 +18,7 @@ import type {
   ConnectorEndpoint,
   Effect,
   DerivedTextGlyph,
+  FigmaShaderFields,
   Fill,
   GeometryPath,
   GradientStop,
@@ -40,13 +41,14 @@ export function copyFill<T extends Fill>(f: T): T {
   if (f.filters) copy.filters = { ...f.filters }
   if (f.patternSpacing) copy.patternSpacing = { ...f.patternSpacing }
   if (f.noiseSize) copy.noiseSize = { ...f.noiseSize }
-  if (f.customEffectAssetRef) {
-    copy.customEffectAssetRef = { ...f.customEffectAssetRef }
-  }
-  if (f.componentPropAssignments) {
-    copy.componentPropAssignments = structuredClone(f.componentPropAssignments)
-  }
+  copyFigmaShaderFields(f, copy)
   return copy
+}
+
+function copyFigmaShaderFields(source: FigmaShaderFields, copy: FigmaShaderFields): void {
+  if (source.customEffectAssetRef) copy.customEffectAssetRef = { ...source.customEffectAssetRef }
+  if (source.componentPropAssignments)
+    copy.componentPropAssignments = structuredClone(source.componentPropAssignments)
 }
 
 export function copyStroke(s: Stroke): Stroke {
@@ -62,6 +64,8 @@ export function copyEffect(e: Effect): Effect {
   if (e.glass) copy.glass = { ...e.glass }
   if (e.noise) copy.noise = structuredClone(e.noise)
   if (e.texture) copy.texture = structuredClone(e.texture)
+  if (e.shader) copy.shader = { ...e.shader }
+  copyFigmaShaderFields(e, copy)
   if (e.progressive) {
     copy.progressive = {
       startRadius: e.progressive.startRadius,

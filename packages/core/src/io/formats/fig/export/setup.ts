@@ -487,6 +487,9 @@ export interface FigFileExtras {
   images: Array<{ name: string; data: Uint8Array }>
 }
 
+/** The `exported_at` a written `meta.json` records: 1980-01-01, as the archive's entries do. */
+const FIG_EXPORTED_AT = new Date(Date.UTC(1980, 0, 1))
+
 export interface FigFileExtrasOptions extends FigThumbnailOptions {
   /** The page the thumbnail shows; the cover page when absent. */
   pageId?: string
@@ -519,7 +522,8 @@ export async function figFileExtras(
     backgroundColor: getPageColor(subject ? graph.getNode(subject.pageId) : undefined),
     thumbnailSize: thumbnail.size,
     renderCoordinates: thumbnail.region,
-    exportedAt: new Date()
+    // A fixed time rather than the time of the write, so the same document writes the same bytes.
+    exportedAt: FIG_EXPORTED_AT
   })
   return {
     thumbnailPNG: thumbnail.png,

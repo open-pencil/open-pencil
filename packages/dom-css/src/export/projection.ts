@@ -1,4 +1,3 @@
-import { compact } from 'es-toolkit/array'
 import { isEqual } from 'es-toolkit/predicate'
 
 import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -10,22 +9,18 @@ import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 import { DesignTokens, type CSSModes } from '../tokens/references'
 import type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
 import {
-  effectsToCSS,
   letterSpacingRoomCSS,
   letterSpacingToCSS,
   lineHeightToCSS,
   sumLengths,
   textEffectsToCSS
 } from './css'
+import { alignToCSS, justifyContentToCSS } from './flex'
 import { addGridContainer, addGridPlacement } from './grid'
-import {
-  addBackground,
-  addImageStyle,
-  addStroke,
-  strokeAsShadows,
-  type FieldCSS
-} from './paint-style'
-import { addPositioning, cappedStretch, constraintSizes, placement } from './position'
+import { animateElement, motionProjection, type MotionProjection } from './motion'
+import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
+import { addPositioning, boxPlacement, cappedStretch, constraintSizes, placement } from './position'
+import { layerShader, withShaderEffectFrame } from './shaders'
 import {
   addFlexGap,
   addOverlapMargin,
@@ -77,38 +72,12 @@ export interface CanvasMetrics {
 /** Layers whose shape only paths describe, which CSS boxes cannot draw. */
 const VECTOR_SHAPES = new Set<SceneNode['type']>(['VECTOR', 'BOOLEAN_OPERATION', 'STAR', 'POLYGON'])
 
-/** What a box draws itself, which the SVG of a vector layer draws instead. */
-const BOX_PAINT = /^(background|border|box-shadow|outline|filter)/
-
 const px = (value: number) => `${value}px`
 
 function nodeChildren(graph: SceneGraph, node: SceneNode): SceneNode[] {
   return node.childIds
     .map((id) => graph.getNode(id))
     .filter((child): child is SceneNode => child !== undefined)
-}
-
-function justifyContentToCSS(value: SceneNode['primaryAxisAlign']): string | undefined {
-  if (value === 'CENTER') return 'center'
-  if (value === 'MAX') return 'flex-end'
-  if (value === 'SPACE_BETWEEN') return 'space-between'
-  return undefined
-}
-
-/**
- * Cross-axis alignment of a container's children, or of one child. Auto layout starts children
- * at the start while flexbox stretches them, so start is written out: a child that hugs its
- * content keeps its own size.
- */
-function alignToCSS(
-  value: SceneNode['counterAxisAlign'] | SceneNode['layoutAlignSelf']
-): string | undefined {
-  if (value === 'MIN') return 'flex-start'
-  if (value === 'CENTER') return 'center'
-  if (value === 'MAX') return 'flex-end'
-  if (value === 'STRETCH') return 'stretch'
-  if (value === 'BASELINE') return 'baseline'
-  return undefined
 }
 
 /** Whether a layer sizes itself to its content along an axis, so CSS should too. */
@@ -189,19 +158,6 @@ function addCornerRadii(style: DesignStyleDeclaration, node: SceneNode, css: Fie
   }
 
   if (node.cornerRadius > 0) style['border-radius'] = css('cornerRadius', px(node.cornerRadius))
-}
-
-/**
- * The shader a layer's fill draws, which the projection keeps as the shader rather than the
- * image of its still frame: the shader of its first fill, as the projection reads one fill.
- */
-function layerShader(graph: SceneGraph, node: SceneNode): DesignElement['shader'] {
-  const fill = node.fills.at(0)
-  const shader = fill?.visible ? shaderOfPaint(node, fill) : null
-  if (!shader) return undefined
-  const bytes = graph.images.get(shader.image)
-  const frame = bytes ? imageDataURL(bytes) : undefined
-  return { preset: shader.preset, frame }
 }
 
 const POSITIONED = new Set(['relative', 'absolute', 'fixed', 'sticky'])
@@ -301,14 +257,11 @@ function styleFromSceneNode(
   const style = layerBox(graph, node, parent, css, metrics !== undefined)
   addBackground(style, node, css, profile)
   addImageStyle(style, node)
-  const shadows = strokeAsShadows(node, css, profile, {
+  const image = tagNameForNode(node) === 'img'
+  const strokeShadows = addStrokeAndEffects(style, graph, node, css, profile, {
     preview: metrics !== undefined,
-    image: tagNameForNode(node) === 'img'
+    image
   })
-  if (!shadows) addStroke(style, node, css, profile)
-  Object.assign(style, effectsToCSS(node.effects, css, profile))
-  // The stroke paints over the layer's inner shadows, as on the canvas.
-  if (shadows?.length) style['box-shadow'] = compact([...shadows, style['box-shadow']]).join(', ')
   if (node.opacity < 1) style.opacity = css('opacity', String(node.opacity))
   addCornerRadii(style, node, css)
   if (node.clipsContent) style.overflow = 'hidden'
@@ -319,7 +272,7 @@ function styleFromSceneNode(
   else if (node.layoutDirection === 'LTR' && parent && flowDirection(graph, parent) === 'RTL')
     style.direction = 'ltr'
 
-  const extra = paddingExtra(graph, node, metrics !== undefined, shadows !== undefined)
+  const extra = paddingExtra(graph, node, metrics !== undefined, strokeShadows)
   if (node.layoutMode === 'GRID') {
     addGridContainer(style, node, css)
     addPadding(style, node, css, extra)
@@ -425,7 +378,11 @@ interface ProjectionContext {
   canvasMetrics: CanvasMetrics | undefined
   shown: ReadonlySet<string> | undefined
   placeRoots: boolean
+  motion: MotionProjection
 }
+
+/** A field's CSS as its own value, never a token: the moments of a layer's motion are values. */
+const literalCSS: FieldCSS = (_field, literal) => literal
 
 /**
  * A vector layer as the renderer's `<svg>`, placed where the layer's box would be: its
@@ -439,13 +396,10 @@ function vectorDesignNode(
 ): DesignElement | null {
   const drawn = context.vectorElement?.(context.graph, node)
   if (!drawn) return null
-  const placement = Object.fromEntries(
-    Object.entries(style).filter(([property]) => !BOX_PAINT.test(property))
-  )
   return {
     ...drawn,
     attrs: { ...drawn.attrs, ...attrs },
-    inlineStyle: { ...drawn.inlineStyle, ...placement },
+    inlineStyle: { ...drawn.inlineStyle, ...boxPlacement(style) },
     sourceSceneNodeId: node.id,
     sourceSceneNode: node
   }
@@ -458,6 +412,15 @@ function sceneNodeToDesignNode(
   root: boolean
 ): DesignNode | null {
   if ((!node.visible && !context.shown?.has(node.id)) || node.internalOnly) return null
+  return withShaderEffectFrame(context.graph, node, layerDesignNode(context, node, inherited, root))
+}
+
+function layerDesignNode(
+  context: ProjectionContext,
+  node: SceneNode,
+  inherited: CSSModes,
+  root: boolean
+): DesignNode | null {
   const { graph, includeSourceIds, tokens, canvasMetrics: metrics } = context
   // A root its host places is projected alone, as a page's top-level layer is.
   const placed = (!root || context.placeRoots) && node.parentId
@@ -469,39 +432,45 @@ function sceneNodeToDesignNode(
   const profile = graph.documentColorSpace
 
   if (node.type === 'TEXT') {
-    const content = textElementContent(
+    const rtl = insideRightToLeftFrame(graph, node)
+    const textStyle = (layer: SceneNode, fieldCSS: FieldCSS) =>
+      textElementContent(
+        layer,
+        styleFromTextNode(graph, layer, parent, fieldCSS, profile, metrics, rtl),
+        profile
+      )
+    const content = textStyle(node, css)
+    return animateElement(
+      context.motion,
       node,
-      styleFromTextNode(
-        graph,
-        node,
-        parent,
-        css,
-        profile,
-        metrics,
-        insideRightToLeftFrame(graph, node)
-      ),
-      profile
+      {
+        type: 'element',
+        tagName: content.tagName,
+        attrs,
+        inlineStyle: content.style,
+        sourceSceneNodeId: node.id,
+        sourceSceneNode: node,
+        children: content.children
+      },
+      (layer) => textStyle(layer, literalCSS).style
     )
-    return {
-      type: 'element',
-      tagName: content.tagName,
-      attrs,
-      inlineStyle: content.style,
-      sourceSceneNodeId: node.id,
-      sourceSceneNode: node,
-      children: content.children
-    }
   }
+
+  const layerStyle = (layer: SceneNode, fieldCSS: FieldCSS) =>
+    styleFromSceneNode(graph, layer, parent, fieldCSS, profile, metrics)
+  const animated = (element: DesignElement, ownPaints = true) =>
+    animateElement(
+      context.motion,
+      node,
+      element,
+      (layer) => layerStyle(layer, literalCSS),
+      ownPaints
+    )
 
   // An icon is one drawing, however many paths it has.
   if (VECTOR_SHAPES.has(node.type) || readIcon(node)) {
-    const vector = vectorDesignNode(
-      context,
-      node,
-      attrs,
-      styleFromSceneNode(graph, node, parent, css, profile, metrics)
-    )
-    if (vector) return vector
+    const vector = vectorDesignNode(context, node, attrs, layerStyle(node, css))
+    if (vector) return animated(vector, false)
   }
 
   const children = nodeChildren(graph, node)
@@ -519,10 +488,10 @@ function sceneNodeToDesignNode(
     }
   }
 
-  const style = styleFromSceneNode(graph, node, parent, css, profile, metrics)
+  const style = layerStyle(node, css)
   const shader = layerShader(graph, node)
   if (shader) addShaderLayerStyle(style)
-  return {
+  return animated({
     type: 'element',
     tagName: tagNameForNode(node),
     attrs,
@@ -531,7 +500,7 @@ function sceneNodeToDesignNode(
     sourceSceneNode: node,
     children,
     shader
-  }
+  })
 }
 
 function projectionContext(
@@ -547,7 +516,20 @@ function projectionContext(
     vectorElement,
     canvasMetrics,
     shown,
-    placeRoots
+    placeRoots,
+    motion: motionProjection(graph)
+  }
+}
+
+/** A projected document: its layers, and the `@keyframes` their motion names. */
+function projectedDocument(context: ProjectionContext, children: DesignNode[]): DesignDocument {
+  const { keyframes } = context.motion
+  return {
+    type: 'document',
+    sourceGraph: context.graph,
+    tokens: context.tokens,
+    children,
+    ...(keyframes.length > 0 && { keyframes })
   }
 }
 
@@ -564,7 +546,7 @@ export function sceneGraphToDesignDocument(
         .filter((child): child is DesignNode => child !== null)
     : []
 
-  return { type: 'document', sourceGraph: graph, tokens: context.tokens, children }
+  return projectedDocument(context, children)
 }
 
 /** Project one node, including its own box, instead of the children of a root. */
@@ -592,7 +574,7 @@ export function sceneNodesToDesignDocument(
     const projected = node ? sceneNodeToDesignNode(context, node, modes, true) : null
     return projected ? [projected] : []
   })
-  return { type: 'document', sourceGraph: graph, tokens: context.tokens, children }
+  return projectedDocument(context, children)
 }
 
 export type { SceneGraphToDesignOptions as ToDesignDocumentOptions }

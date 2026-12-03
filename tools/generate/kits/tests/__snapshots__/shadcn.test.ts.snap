@@ -48,7 +48,7 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   },
   "Badge": {
     "code": {
-      "fixedWidths": 1,
+      "fixedWidths": 0,
       "longFractions": 1,
     },
     "first": null,
@@ -59,7 +59,7 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   },
   "Breadcrumb": {
     "code": {
-      "fixedWidths": 9,
+      "fixedWidths": 4,
       "longFractions": 7,
     },
     "first": null,
@@ -70,7 +70,7 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   },
   "Button": {
     "code": {
-      "fixedWidths": 2,
+      "fixedWidths": 0,
       "longFractions": 1,
     },
     "first": null,
@@ -81,7 +81,7 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   },
   "ButtonGroup": {
     "code": {
-      "fixedWidths": 3,
+      "fixedWidths": 0,
       "longFractions": 3,
     },
     "first": null,
@@ -126,24 +126,24 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   "Dialog": {
     "code": {
       "fixedWidths": 0,
-      "longFractions": 8,
+      "longFractions": 9,
     },
-    "first": null,
+    "first": "Open=On: layer 0: width 94 → 478, height 32 → 161",
     "matching": 1,
-    "offLayers": 0,
+    "offLayers": 19,
     "otherLayers": 0,
-    "variants": 1,
+    "variants": 2,
   },
   "DropdownMenu": {
     "code": {
       "fixedWidths": 0,
-      "longFractions": 11,
+      "longFractions": 12,
     },
-    "first": null,
+    "first": "Open=On: layer 0: width 57 → 281, height 32 → 162",
     "matching": 1,
-    "offLayers": 0,
+    "offLayers": 19,
     "otherLayers": 0,
-    "variants": 1,
+    "variants": 2,
   },
   "Empty": {
     "code": {
@@ -161,37 +161,37 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
       "fixedWidths": 0,
       "longFractions": 0,
     },
-    "first": null,
-    "matching": 1,
-    "offLayers": 0,
-    "otherLayers": 0,
+    "first": "Type=Default: layer 3: width 320 → 240",
+    "matching": 0,
+    "offLayers": 4,
+    "otherLayers": 1,
     "variants": 1,
   },
   "HoverCard": {
     "code": {
       "fixedWidths": 0,
-      "longFractions": 3,
+      "longFractions": 4,
     },
-    "first": null,
+    "first": "Open=On: layer 0: width 76 → 332, height 32 → 104",
     "matching": 1,
-    "offLayers": 0,
+    "offLayers": 6,
     "otherLayers": 0,
-    "variants": 1,
+    "variants": 2,
   },
   "Input": {
     "code": {
       "fixedWidths": 0,
       "longFractions": 0,
     },
-    "first": null,
-    "matching": 4,
-    "offLayers": 0,
-    "otherLayers": 0,
+    "first": "Filled=Off, State=Default: layer 2: width 36 → 218, color #737373@100 → null, text "Email" → null",
+    "matching": 0,
+    "offLayers": 4,
+    "otherLayers": 4,
     "variants": 4,
   },
   "InputGroup": {
     "code": {
-      "fixedWidths": 4,
+      "fixedWidths": 2,
       "longFractions": 2,
     },
     "first": null,
@@ -235,7 +235,7 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   },
   "Pagination": {
     "code": {
-      "fixedWidths": 7,
+      "fixedWidths": 3,
       "longFractions": 19,
     },
     "first": null,
@@ -247,13 +247,13 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   "Popover": {
     "code": {
       "fixedWidths": 0,
-      "longFractions": 2,
+      "longFractions": 3,
     },
-    "first": null,
+    "first": "Open=On: layer 0: width 114 → 402, height 32 → 62",
     "matching": 1,
-    "offLayers": 0,
+    "offLayers": 7,
     "otherLayers": 0,
-    "variants": 1,
+    "variants": 2,
   },
   "Progress": {
     "code": {
@@ -279,25 +279,14 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   },
   "Select": {
     "code": {
-      "fixedWidths": 1,
-      "longFractions": 3,
+      "fixedWidths": 0,
+      "longFractions": 20,
     },
-    "first": null,
+    "first": "State=Default, Open=On: layer 0: width 192 → 384, height 32 → 144",
     "matching": 4,
-    "offLayers": 0,
+    "offLayers": 88,
     "otherLayers": 0,
-    "variants": 4,
-  },
-  "SelectContent": {
-    "code": {
-      "fixedWidths": 4,
-      "longFractions": 6,
-    },
-    "first": null,
-    "matching": 1,
-    "offLayers": 0,
-    "otherLayers": 0,
-    "variants": 1,
+    "variants": 8,
   },
   "Separator": {
     "code": {
@@ -312,14 +301,14 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   },
   "Sheet": {
     "code": {
-      "fixedWidths": 1,
-      "longFractions": 6,
+      "fixedWidths": 0,
+      "longFractions": 7,
     },
-    "first": null,
+    "first": "Side=Right, Open=On: layer 0: width 57 → 377, height 32 → 288",
     "matching": 4,
-    "offLayers": 0,
+    "offLayers": 56,
     "otherLayers": 0,
-    "variants": 4,
+    "variants": 8,
   },
   "Skeleton": {
     "code": {
@@ -392,15 +381,15 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
       "fixedWidths": 1,
       "longFractions": 0,
     },
-    "first": null,
-    "matching": 4,
-    "offLayers": 0,
-    "otherLayers": 0,
+    "first": "Filled=Off, State=Default: layer 2: width 162 → 300, height 20 → 40, color #737373@100 → null, text "Type your message here." → null",
+    "matching": 0,
+    "offLayers": 4,
+    "otherLayers": 4,
     "variants": 4,
   },
   "Toggle": {
     "code": {
-      "fixedWidths": 1,
+      "fixedWidths": 0,
       "longFractions": 1,
     },
     "first": null,
@@ -414,15 +403,15 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
       "fixedWidths": 0,
       "longFractions": 0,
     },
-    "first": "Type=Default: layer 0: width 201 → 163",
-    "matching": 0,
-    "offLayers": 6,
+    "first": null,
+    "matching": 1,
+    "offLayers": 0,
     "otherLayers": 0,
     "variants": 1,
   },
   "ToggleGroupItem": {
     "code": {
-      "fixedWidths": 1,
+      "fixedWidths": 0,
       "longFractions": 1,
     },
     "first": null,
@@ -433,14 +422,14 @@ exports[`the shadcn/ui kit round-trips each component through React code 1`] = `
   },
   "Tooltip": {
     "code": {
-      "fixedWidths": 1,
-      "longFractions": 1,
+      "fixedWidths": 3,
+      "longFractions": 2,
     },
-    "first": null,
+    "first": "Open=On: layer 0: width 61 → 161",
     "matching": 1,
-    "offLayers": 0,
+    "offLayers": 6,
     "otherLayers": 0,
-    "variants": 1,
+    "variants": 2,
   },
 }
 `;

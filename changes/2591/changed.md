@@ -1,0 +1,1 @@
+- Saving an opened `.fig` document again writes the same bytes when nothing in it changed, instead of differing by the time of the save (#2591).

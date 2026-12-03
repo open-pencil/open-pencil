@@ -1,3 +1,5 @@
+import { isValid, toUint8Array } from 'js-base64'
+
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { computeImageHash } from '@open-pencil/scene-graph/images'
 
@@ -9,6 +11,15 @@ export interface SketchImages {
   hash(reference: FileFormat.FileRef | FileFormat.DataRef | undefined): string | undefined
 }
 
+/**
+ * An image kept inline as Base64, as the clipboard and some plugins write one, or undefined when
+ * its data is not Base64.
+ */
+function inlineBytes(reference: FileFormat.DataRef): Uint8Array | undefined {
+  const data = reference.data._data
+  return isValid(data) ? toUint8Array(data) : undefined
+}
+
 export function createImageStore(
   graph: SceneGraph,
   files: ReadonlyMap<string, Uint8Array>
@@ -17,11 +28,12 @@ export function createImageStore(
   return {
     hash(reference) {
       if (!reference) return undefined
-      // Images a document keeps inline, as some plugins write them, are not read.
-      if (reference._class !== 'MSJSONFileReference') return undefined
       const path = reference._ref
       if (hashes.has(path)) return hashes.get(path)
-      const bytes = files.get(path) ?? files.get(`${path}.png`)
+      const bytes =
+        reference._class === 'MSJSONOriginalDataReference'
+          ? inlineBytes(reference)
+          : (files.get(path) ?? files.get(`${path}.png`))
       const hash = bytes ? computeImageHash(bytes) : undefined
       if (bytes && hash) graph.images.set(hash, bytes)
       hashes.set(path, hash)

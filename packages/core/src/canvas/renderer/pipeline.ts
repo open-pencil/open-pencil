@@ -13,6 +13,7 @@ import { resolveEditorProfile } from '#core/editor/views/profile'
 import { stagedSlide } from '#core/editor/views/stage'
 import type { EditorProfile } from '#core/editor/views/types'
 import { worldRectToScreen } from '#core/geometry'
+import { motionAtPlayhead } from '#core/geometry/motion'
 import { drawPresentation } from '#core/present/draw'
 import { emitNavigationTrace } from '#core/profiler'
 
@@ -128,7 +129,7 @@ export function renderFromEditorState(
 ): void {
   const presentation = resolveEditorProfile(state).presentation
   if (presentation) {
-    Object.assign(r, { dpr, viewportWidth, viewportHeight })
+    Object.assign(r, { dpr, viewportWidth, viewportHeight, chromeMotion: undefined })
     drawPresentation(r, graph, presentation())
     return
   }
@@ -151,6 +152,11 @@ export function renderFromEditorState(
   r.navigationGeneration = state.navigation.generation
   const profile = resolveEditorProfile(state)
   const { editChrome, live, edits } = profile
+  const motion = state.motionPlayhead
+    ? motionAtPlayhead(graph, { ...state.motionPlayhead, sceneVersion: state.sceneVersion })
+    : undefined
+  // Chrome sits on layers where the open timeline draws them.
+  r.chromeMotion = editChrome ? motion : undefined
   r.pageDotGrid = profile.dotGrid
   r.sectionTitles = profile.sectionTitles
   r.editHandles = edits && profile.layerEdits === 'all'
@@ -163,12 +169,15 @@ export function renderFromEditorState(
       playIslands: live ? new Set(playIslandRoots(graph, state.currentPageId)) : undefined,
       // The Animate tab's Play moves the slide's layers through its build.
       layerMotion: state.buildPreview?.layers,
+      // The Motion timeline draws its frame at the playhead.
+      motion,
       hoveredNodeId: editChrome ? state.hoveredNodeId : null,
       showPixelGrid: showsPixelGrid(profile, state),
       showSizeLabels: state.showSizeLabels,
       gradientEdit: state.gradientEdit,
       blurRampEdit: state.blurRampEdit,
       meshEdit: state.meshEdit,
+      shaderEdit: state.shaderEdit,
       transforming: state.transforming,
       measurementMode: state.measurementMode,
       editingTextId: state.editingTextId,

@@ -48,6 +48,7 @@ describe('acceptedLocale', () => {
     expect(acceptedLocale('nl-NL, de-AT;q=0.8, en;q=0.5')).toBe('de')
     expect(acceptedLocale('zh-TW, zh-SG;q=0.9')).toBe('zh-CN')
     expect(acceptedLocale('pt-BR')).toBe('pt-BR')
+    expect(acceptedLocale('ko-KR, en;q=0.5')).toBe('ko')
     expect(acceptedLocale('fr;q=0, ja')).toBe('ja')
   })
 

@@ -1,8 +1,17 @@
 import type { Page } from '@playwright/test'
+import { gzipSync, strToU8 } from 'fflate'
 import { toUint8Array } from 'js-base64'
+
+import {
+  frame,
+  rectangle,
+  symbolInstance,
+  symbolMaster
+} from '@open-pencil/test-support/sketch/archive'
 
 import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { layerDriver } from '#tests/helpers/canvas/layers'
 import { installTauriClipboardMock } from '#tests/helpers/tauri/clipboard-mock'
 
 type PageChildSummary = {
@@ -232,6 +241,56 @@ test('Tauri paste places images copied in a file manager', async ({ page }) => {
       { name: 'mark', type: 'FRAME' }
     ])
   expect(await selectedCount(page)).toBe(2)
+  canvas.assertNoErrors()
+})
+
+test('Tauri paste builds layers copied in Sketch, with the symbols they use', async ({ page }) => {
+  const { canvas, clipboard } = await createTauriEditorPage(page)
+  // What Sketch puts under its own pasteboard type: the layers' JSON, gzip-compressed, with the
+  // symbols they use apart from them.
+  const badge = symbolMaster('badge', [rectangle({ name: 'Dot' })], { name: 'Badge' })
+  clipboard.copySketch(
+    gzipSync(
+      strToU8(
+        JSON.stringify({
+          modelVersion: 182,
+          absolutePosition: { _class: 'NSValue', type: 'point', value: '{300, 200}' },
+          layers: [
+            rectangle({ name: 'Card', frame: frame(0, 0, 120, 80) }),
+            symbolInstance('badge', {}, { name: 'Badge', frame: frame(140, 0, 100, 100) })
+          ],
+          localSymbols: { badge }
+        })
+      )
+    )
+  )
+
+  // ⌘V keeps where the layers were copied, wherever the pointer is.
+  const box = await canvas.canvas.boundingBox()
+  if (!box) throw new Error('Canvas has no bounding box')
+  await page.mouse.move(box.x + 40, box.y + 40)
+
+  // Sketch puts a picture of the layers beside them, which is all the webview's event holds.
+  await page.evaluate(
+    (png) => {
+      const data = new DataTransfer()
+      data.items.add(new File([new Uint8Array(png)], 'image.png', { type: 'image/png' }))
+      window.dispatchEvent(
+        new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+      )
+    },
+    [...ONE_PIXEL_PNG]
+  )
+
+  // The symbol comes along as its component, as a paste from another document brings one.
+  await expect
+    .poll(() => pageChildren(page))
+    .toEqual([
+      { name: 'Badge', type: 'COMPONENT' },
+      { name: 'Card', type: 'RECTANGLE' },
+      { name: 'Badge', type: 'INSTANCE' }
+    ])
+  expect(await layerDriver(() => page).position('Card')).toEqual({ x: 300, y: 200 })
   canvas.assertNoErrors()
 })
 

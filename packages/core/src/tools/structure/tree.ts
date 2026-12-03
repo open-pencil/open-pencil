@@ -3,7 +3,8 @@ import {
   nodeInputSchema,
   defineTool,
   getRawNodeOrError,
-  nodeSummary
+  nodeSummary,
+  nodeNotFound
 } from '#core/tools/schema'
 
 export const nodeAncestors = defineTool({
@@ -14,7 +15,7 @@ export const nodeAncestors = defineTool({
   input: nodeTraversalInput('Max depth to traverse'),
   execute: (figma, args) => {
     const node = figma.getNodeById(args.id)
-    if (!node) return { error: `Node "${args.id}" not found` }
+    if (!node) return nodeNotFound(args.id)
     const ancestors: { id: string; name: string; type: string }[] = []
     let current = node.parent
     let depth = 0

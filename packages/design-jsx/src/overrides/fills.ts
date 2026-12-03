@@ -5,11 +5,9 @@ import { colorToFill } from '@open-pencil/scene-graph/color'
 import { withMeshPaints, type MeshGradient, type MeshPaint } from '@open-pencil/scene-graph/mesh'
 import { paintTransformSchema } from '@open-pencil/scene-graph/paints'
 import type { Color } from '@open-pencil/scene-graph/primitives'
-import {
-  withShaderPaints,
-  type ShaderPaint,
-  type ShaderPreset
-} from '@open-pencil/scene-graph/shaders'
+import type { ShaderPaint, ShaderPreset } from '@open-pencil/scene-graph/shaders'
+
+import { withLayerShaders } from './shaders'
 
 export function isColor(value: unknown): value is Color {
   return (
@@ -106,8 +104,7 @@ export function setFills(
   })
   if (fills.length === 0) return
   o.fills = fills
-  if (shaders.length > 0)
-    o.pluginData = withShaderPaints({ pluginData: o.pluginData ?? [] }, fills, shaders)
+  if (shaders.length > 0) o.pluginData = withLayerShaders(o, shaders)
   if (meshes.length > 0)
     o.pluginData = withMeshPaints({ pluginData: o.pluginData ?? [] }, fills, meshes)
 }

@@ -63,10 +63,11 @@ describe('useExport', () => {
         return exports?.formatOptions.value.map(({ value }) => value)
       }
 
-      expect(formats([spec.id])).toContain('md')
-      expect(formats([spec.id, rect.id])).not.toContain('md')
-      expect(formats([rect.id])).not.toContain('md')
-      expect(formats([])).not.toContain('md')
+      expect(formats([spec.id])).toEqual(expect.arrayContaining(['md', 'spec']))
+      for (const ids of [[spec.id, rect.id], [rect.id], []]) {
+        expect(formats(ids)).not.toContain('md')
+        expect(formats(ids)).not.toContain('spec')
+      }
     } finally {
       app.unmount()
       editor.dispose()

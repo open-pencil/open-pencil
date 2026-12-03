@@ -16,6 +16,7 @@ export interface SidebarLabels {
   photos: string
   layers: string
   exporting: string
+  slides: string
   autoLayout: string
   components: string
   variables: string
@@ -243,6 +244,7 @@ export const EN: SidebarLabels = {
   cloudStorage: 'Cloud Storage',
   icons: 'Icons',
   photos: 'Photos',
+  slides: 'Slides',
   gettingStarted: 'Getting Started',
   responsiveCard: 'Build a Responsive Card',
   comingFromFigma: 'Coming from Figma',
@@ -282,6 +284,7 @@ export const DE: SidebarLabels = {
   cloudStorage: 'Cloud-Speicher',
   icons: 'Symbole',
   photos: 'Fotos',
+  slides: 'Folien',
   gettingStarted: 'Erste Schritte',
   responsiveCard: 'Eine responsive Karte bauen',
   comingFromFigma: 'Umstieg von Figma',
@@ -321,6 +324,7 @@ export const IT: SidebarLabels = {
   cloudStorage: 'Archiviazione cloud',
   icons: 'Icone',
   photos: 'Foto',
+  slides: 'Diapositive',
   gettingStarted: 'Per iniziare',
   responsiveCard: 'Creare una scheda adattiva',
   comingFromFigma: 'Arrivare da Figma',
@@ -360,6 +364,7 @@ export const FR: SidebarLabels = {
   cloudStorage: 'Stockage cloud',
   icons: 'Icônes',
   photos: 'Photos',
+  slides: 'Diapositives',
   gettingStarted: 'Premiers pas',
   responsiveCard: 'Créer une carte adaptative',
   comingFromFigma: 'Venir de Figma',
@@ -399,6 +404,7 @@ export const ES: SidebarLabels = {
   cloudStorage: 'Almacenamiento en la nube',
   icons: 'Iconos',
   photos: 'Fotos',
+  slides: 'Diapositivas',
   gettingStarted: 'Primeros pasos',
   responsiveCard: 'Crear una tarjeta adaptable',
   comingFromFigma: 'Si vienes de Figma',
@@ -438,6 +444,7 @@ export const PL: SidebarLabels = {
   cloudStorage: 'Przechowywanie w chmurze',
   icons: 'Ikony',
   photos: 'Zdjęcia',
+  slides: 'Slajdy',
   gettingStarted: 'Rozpoczęcie pracy',
   responsiveCard: 'Tworzenie responsywnej karty',
   comingFromFigma: 'Przejście z Figmy',
@@ -477,6 +484,7 @@ export const RU: SidebarLabels = {
   cloudStorage: 'Облачное хранилище',
   icons: 'Иконки',
   photos: 'Фото',
+  slides: 'Слайды',
   gettingStarted: 'Начало работы',
   responsiveCard: 'Адаптивная карточка',
   comingFromFigma: 'Переход с Figma',

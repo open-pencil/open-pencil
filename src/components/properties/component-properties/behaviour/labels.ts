@@ -33,7 +33,16 @@ export function useBehaviourLabels() {
         label: p.behaviourCollapsible,
         description: p.behaviourCollapsibleDescription
       },
-      accordion: { label: p.behaviourAccordion, description: p.behaviourAccordionDescription }
+      accordion: { label: p.behaviourAccordion, description: p.behaviourAccordionDescription },
+      popover: { label: p.behaviourPopover, description: p.behaviourPopoverDescription },
+      tooltip: { label: p.behaviourTooltip, description: p.behaviourTooltipDescription },
+      hoverCard: { label: p.behaviourHoverCard, description: p.behaviourHoverCardDescription },
+      dropdownMenu: {
+        label: p.behaviourDropdownMenu,
+        description: p.behaviourDropdownMenuDescription
+      },
+      select: { label: p.behaviourSelect, description: p.behaviourSelectDescription },
+      dialog: { label: p.behaviourDialog, description: p.behaviourDialogDescription }
     }
     const values: Record<string, string> = {
       value: p.behaviourValue,
@@ -52,6 +61,9 @@ export function useBehaviourLabels() {
       trigger: p.behaviourTrigger,
       content: p.behaviourContent,
       panels: p.behaviourPanels,
+      title: p.behaviourTitle,
+      description: p.behaviourDescription,
+      viewport: p.behaviourViewport,
       items: p.behaviourItems,
       increment: p.behaviourIncrement,
       decrement: p.behaviourDecrement

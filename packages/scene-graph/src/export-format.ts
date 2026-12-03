@@ -15,7 +15,8 @@ export const EXPORT_FORMAT_IDS = [
   'pdf',
   'pptx',
   'drawio',
-  'md'
+  'md',
+  'spec'
 ] as const
 
 export type ExportFormatId = (typeof EXPORT_FORMAT_IDS)[number]

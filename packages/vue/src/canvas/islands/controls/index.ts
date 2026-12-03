@@ -29,11 +29,12 @@ import {
 import { h, type Component, type VNode } from 'vue'
 
 import { groupOf, type ControlRole, type DesignElement } from '@open-pencil/dom-css/export'
-import { numberSettings } from '@open-pencil/scene-graph/behaviours'
+import { isOverlayKind, numberSettings } from '@open-pencil/scene-graph/behaviours'
 
 import type { ElementOverride, IslandRenderContext } from '#vue/canvas/islands/render'
 
 import { fieldRole, fieldRoot } from './fields'
+import { overlayListing, overlayOption, overlayPart, overlayRoot } from './overlays'
 import { chooseItem, disabled, interaction, stateOf, type RoleContext } from './shared'
 
 /** Wrap an element in a Reka part that renders through it. */
@@ -45,6 +46,7 @@ const ON_OFF: Record<string, Component> = { switch: SwitchRoot, toggle: Toggle }
 
 function root({ island, role, base }: RoleContext<Extract<ControlRole, { type: 'root' }>>): VNode {
   const { control } = role
+  if (isOverlayKind(control.kind)) return overlayRoot(island, control, base)
   const state = stateOf(island, control)
   const off = disabled(island, control)
   const pointer = interaction(state)
@@ -187,8 +189,14 @@ const SLIDER_PARTS: Record<string, { component: Component; omit: readonly string
   thumb: { component: SliderThumb, omit: ['left', 'transform'] }
 }
 
-function part({ island, role, base }: RoleContext<Extract<ControlRole, { type: 'part' }>>): VNode {
+function part({
+  island,
+  role,
+  element,
+  base
+}: RoleContext<Extract<ControlRole, { type: 'part' }>>): VNode {
   const { control } = role
+  if (isOverlayKind(control.kind)) return overlayPart(island, role, element, base)
   const sliderPart = control.kind === 'slider' ? SLIDER_PARTS[role.part] : undefined
   if (sliderPart) return asChild(sliderPart.component, {}, () => base({ omit: sliderPart.omit }))
   if (control.kind === 'switch' && role.part === 'thumb')
@@ -267,7 +275,14 @@ export function wrapRole(
       return trigger(island, role, base)
     case 'panel':
       return asChild(TabsContent, { value: String(role.index) }, () => base())
+    case 'option':
+      return overlayOption(island, role, base)
+    case 'listing':
+      return overlayListing(role, base)
     case 'text':
+      // A select's trigger shows the value chosen in it, as its label.
+      if (role.control.kind === 'select')
+        return base({ children: () => [stateOf(island, role.control).texts[role.valueId] ?? ''] })
       return fieldRole(island, role, base) ?? base()
   }
   return base()

@@ -4,6 +4,7 @@ import { serveComponent } from '#tests/helpers/dom-css/components/app'
 import {
   disclosureGraph,
   numberFieldGraph,
+  pulsingSwitchGraph,
   radioGroupGraph,
   sectionGraph,
   sliderGraph,
@@ -43,6 +44,25 @@ for (const framework of ['vue', 'react'] as const) {
       const disabled = page.locator('#disabled').getByRole('switch')
       await disabled.click({ force: true })
       await expect(disabled).toHaveAttribute('data-state', 'unchecked')
+    })
+
+    test('a layer with motion plays it with the Motion library, looping', async ({
+      page
+    }, info) => {
+      server = await serveComponent(pulsingSwitchGraph(), framework, info.outputPath('pulse'))
+      await page.goto(server.resolvedUrls?.local[0] ?? '')
+      const glow = page.locator('#enabled [class*="switch__glow"]')
+      const opacity = () => glow.evaluate((element) => Number(getComputedStyle(element).opacity))
+      // It fades out and back as the timeline loops, and the switch still works.
+      // Polled more often than the loop's second, which a backing-off poll would land in phase with.
+      const often = { intervals: [50] }
+      await expect.poll(opacity, often).toBeLessThan(0.3)
+      await expect.poll(opacity, often).toBeGreaterThan(0.7)
+      // A second fade shows it loops rather than playing once.
+      await expect.poll(opacity, often).toBeLessThan(0.3)
+      const control = page.locator('#enabled').getByRole('switch')
+      await control.click()
+      await expect(control).toHaveAttribute('data-state', 'checked')
     })
 
     test("the default story's play function turns the switch on", async ({ page }, info) => {

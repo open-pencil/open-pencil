@@ -60,7 +60,8 @@ export const getBehaviour = defineTool({
   name: 'get_behaviour',
   description:
     'Read the behaviour of a main component, component set, or variant by property and slot ' +
-    'names, with the required values and parts still missing. Without an ID, list every ' +
+    'names, with the required values and parts still missing and the optional parts still ' +
+    'recommended, such as a dialog title. Without an ID, list every ' +
     'behaviour kind with the values and parts it binds.',
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({

@@ -217,6 +217,17 @@ export interface LibraryAssetRef {
   version?: string
 }
 
+/**
+ * The Figma shader a paint or effect applies: its definition, by the Figma ID of the definition's
+ * node in the file or by its library key and version, and the values set on its properties, as
+ * `.fig` writes them. OpenPencil keeps them for Figma and draws none.
+ */
+export interface FigmaShaderFields {
+  customEffectId?: string
+  customEffectAssetRef?: LibraryAssetRef
+  componentPropAssignments?: unknown[]
+}
+
 /** Figma's adjustments of an image paint, each from -1 to 1; 0 leaves the image as it is. */
 export interface ImageFilters {
   exposure?: number
@@ -228,7 +239,7 @@ export interface ImageFilters {
   shadows?: number
 }
 
-export interface Fill {
+export interface Fill extends FigmaShaderFields {
   type: FillType
   color: Color
   opacity: number
@@ -257,9 +268,6 @@ export interface Fill {
   noiseType?: NoiseType
   density?: number
   noiseSize?: Vector
-  customEffectId?: string
-  customEffectAssetRef?: LibraryAssetRef
-  componentPropAssignments?: unknown[]
 }
 
 export type StrokeCap =
@@ -360,7 +368,20 @@ export interface TextureEffectParams {
   seed?: number
 }
 
-export interface Effect {
+/**
+ * A Shader effect draws the layer through a shader that changes what it is given, such as a blur
+ * or a ripple: `image` is the frame it last drew, which the layer's shader entry of that image
+ * names with its preset (`OPEN_PENCIL_PLUGIN_DATA.shader`), as a shader fill's image does.
+ */
+export interface ShaderEffectParams {
+  image: string
+}
+
+/**
+ * An effect. A `SHADER` effect is OpenPencil's, its frame in `shader`, or Figma's, which names its
+ * shader with the `FigmaShaderFields` and draws the layer as it is.
+ */
+export interface Effect extends FigmaShaderFields {
   type:
     | 'DROP_SHADOW'
     | 'INNER_SHADOW'
@@ -370,6 +391,7 @@ export interface Effect {
     | 'GLASS'
     | 'NOISE'
     | 'TEXTURE'
+    | 'SHADER'
   color: Color
   offset: Vector
   radius: number
@@ -385,6 +407,8 @@ export interface Effect {
   noise?: NoiseEffectParams
   /** Set on a `TEXTURE` effect, and only there. */
   texture?: TextureEffectParams
+  /** Set on a `SHADER` effect, and only there. */
+  shader?: ShaderEffectParams
 }
 
 export type ConstraintType = 'MIN' | 'CENTER' | 'MAX' | 'STRETCH' | 'SCALE'

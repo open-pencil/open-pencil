@@ -95,6 +95,31 @@ test('a new catalog tells listeners to ask for their families again', () => {
   expect(resets).toBe(1)
 })
 
+test('finds a face by PostScript name among installed fonts first, then bundled ones', async () => {
+  const manager = offlineManager()
+  expect(await manager.faceForPostScriptName('InterVariable-SemiBold')).toEqual({
+    family: 'Inter',
+    style: 'SemiBold',
+    weight: 600,
+    italic: false
+  })
+  expect(await manager.faceForPostScriptName('Helvetica-Light')).toBeNull()
+
+  const installed = { family: 'Inter Variable', style: 'SemiBold', weight: 600, italic: false }
+  manager.setHostPostScriptLookup(async (name) =>
+    name === 'InterVariable-SemiBold' ? installed : null
+  )
+  expect(await manager.faceForPostScriptName('InterVariable-SemiBold')).toEqual(installed)
+  // A host whose listing fails leaves the bundled faces to answer.
+  manager.setHostPostScriptLookup(() => Promise.reject(new Error('listing failed')))
+  expect(await manager.faceForPostScriptName('InterVariableItalic-Bold')).toEqual({
+    family: 'Inter',
+    style: 'Bold Italic',
+    weight: 700,
+    italic: true
+  })
+})
+
 test('repeated and concurrent fallback preparation reuses host font bytes', async () => {
   const manager = offlineManager()
   manager.setFallbackUserAgent('Windows')

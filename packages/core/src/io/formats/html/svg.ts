@@ -1,5 +1,5 @@
 import { XMLSerializer, type Element as XMLElement } from '@xmldom/xmldom'
-import { compact, isEmptyObject, omit } from 'es-toolkit'
+import { compact, omit } from 'es-toolkit'
 
 import type { DesignDocument, DesignElement } from '@open-pencil/dom-css'
 import { serializeNode } from '@open-pencil/dom-css/export'
@@ -28,6 +28,12 @@ import { inlineStyles } from '#core/icons/svg/presentation'
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 import { createSVGNodes } from '#core/io/formats/svg/import'
 import { parseSVGSize, parseSVGViewBox } from '#core/io/formats/svg/metadata'
+import {
+  artworkColor,
+  INITIAL_PAINT,
+  withComputedPaint
+} from '#core/io/formats/svg/styles/computed'
+import { prepareSVGStyles, withLoadedStylesheets } from '#core/io/formats/svg/styles/engine'
 import { svgViewportAttributes } from '#core/vector/vectorize/svg/transform'
 
 import { designElements } from './elements'
@@ -81,98 +87,6 @@ function outsideReferences(
     for (const next of referencedIds(target)) pending.push(next)
   }
   return [...reached.values()]
-}
-
-/** The SVG paint properties, with the computed values they start from (SVG 2 §13). */
-const INITIAL_PAINT: Readonly<Record<string, string>> = {
-  fill: 'rgb(0, 0, 0)',
-  'fill-opacity': '1',
-  'fill-rule': 'nonzero',
-  stroke: 'none',
-  'stroke-width': '1px',
-  'stroke-opacity': '1',
-  'stroke-linecap': 'butt',
-  'stroke-linejoin': 'miter',
-  'stroke-dasharray': 'none'
-}
-
-/**
- * The text properties SVG `<text>` draws with, which it inherits from the page: the root takes
- * whatever the page computed for it, since its own parent is HTML.
- */
-const TEXT_PROPERTIES = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor']
-
-const SVG_STYLE_PROPERTIES = [...Object.keys(INITIAL_PAINT), ...TEXT_PROPERTIES]
-
-/** A paint's computed value when it is the element's color, as the HTML engine reports it. */
-const CURRENT_COLOR_KEYWORD = 'currentcolor'
-
-/** The color an SVG's artwork is drawn in, and the declaration it comes from when it names one. */
-interface ArtworkColor {
-  color: string | undefined
-  reference: string | undefined
-}
-
-function artworkColor(element: DesignElement): ArtworkColor {
-  return { color: element.computedStyle?.color, reference: element.references?.color }
-}
-
-/** Whether an element takes the artwork's color, from the same declaration, so it tints it. */
-function takesArtworkColor(element: DesignElement, artwork: ArtworkColor): boolean {
-  const own = artworkColor(element)
-  return own.color === artwork.color && own.reference === artwork.reference
-}
-
-/**
- * An SVG element with the paint its page's CSS gives it written into its `style`, and its
- * children likewise. A runtime computes the CSS cascade, which may leave out presentation
- * attributes such as `fill="green"`, as the HTML engine does; so only a value that differs from
- * what the element inherits is CSS's own, and the markup draws the rest. A paint the runtime
- * computes to `currentcolor`, as the HTML engine reports it, stays `currentColor`, and an element
- * whose color is not the color the markup gives it has that color written, so only the
- * artwork's tints it. `inherited.color` is the color the markup gives, unset for the artwork's.
- */
-function withComputedPaint(
-  element: DesignElement,
-  inherited: Readonly<Partial<Record<string, string>>>,
-  artwork: ArtworkColor
-): DesignElement {
-  const style = element.computedStyle
-  const own: Partial<Record<string, string>> = {}
-  const paint: Record<string, string> = {}
-  for (const property of SVG_STYLE_PROPERTIES) {
-    const computed = style?.[property]?.trim()
-    const current = computed === CURRENT_COLOR_KEYWORD
-    const value = current ? 'currentColor' : computed
-    const parent = inherited[property]
-    own[property] = value ?? parent
-    if (value === undefined || value === parent) continue
-    paint[property] = value
-  }
-  // An element with a color of its own, even one of the same value, paints `currentColor` in it,
-  // which the markup's `color` says, so only the artwork's color tints the artwork. Inside an
-  // element the markup gives another color, the artwork's color is written too, as the markup
-  // cannot hand the artwork's back; such a paint no longer tints. `own.color` is the color the
-  // markup gives the element, unset while that is the artwork's.
-  const tints = takesArtworkColor(element, artwork) && inherited.color === undefined
-  own.color = tints ? undefined : (style?.color ?? inherited.color)
-  if (!tints && style?.color && style.color !== inherited.color) paint.color = style.color
-  return {
-    ...withStyle(element, paint),
-    children: element.children.map((child) =>
-      child.type === 'element' ? withComputedPaint(child, own, artwork) : child
-    )
-  }
-}
-
-/**
- * An element with `declarations` added to its parsed inline style, which the serializer writes
- * in place of its `style` attribute. Both runtimes parse a `style` attribute into `inlineStyle`,
- * so an element without one had no style to keep.
- */
-function withStyle(element: DesignElement, declarations: Record<string, string>): DesignElement {
-  if (isEmptyObject(declarations)) return element
-  return { ...element, inlineStyle: { ...element.inlineStyle, ...declarations } }
 }
 
 /**
@@ -365,13 +279,21 @@ export async function drawInlineSVGs(
       element.attrs.id ? [[element.attrs.id, element] as const] : []
     )
   )
-  const drawn = [...svgs].flatMap(([frameId, element]) => {
+  const sized = [...svgs].flatMap(([frameId, element]) => {
     const frame = graph.getNode(frameId)
     if (!frame || frame.width <= 0 || frame.height <= 0) return []
     const box = { width: frame.width, height: frame.height }
-    const own = elementSVG(element)
-    const markup = own ? elementSVGMarkup(own, box) : svgMarkup(element, byId, box)
-    return markup ? [{ frameId, element, box, markup, paint: own?.paint }] : []
+    return [{ frameId, element, box, own: elementSVG(element) }]
+  })
+  // An image's SVG is drawn as a file is, with its own stylesheets, as an icon or as artwork. They
+  // apply before a mask paints its shapes, so a rule cannot take the place of the mask's paint.
+  // An inline SVG's stylesheets are the page's, which `svgMarkup` writes.
+  await Promise.all(sized.flatMap(({ own }) => (own ? [prepareSVGStyles(own.markup)] : [])))
+  const drawn = sized.flatMap(({ own, ...entry }) => {
+    const markup = own
+      ? elementSVGMarkup({ ...own, markup: withLoadedStylesheets(own.markup) }, entry.box)
+      : svgMarkup(entry.element, byId, entry.box)
+    return markup ? [{ ...entry, markup, paint: own?.paint }] : []
   })
   const unnamed = drawn.filter(({ element }) => !iconName(element))
   const matched = matchIcon ? await matchIcon(unnamed.map(({ markup }) => markup)) : []

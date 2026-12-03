@@ -55,6 +55,7 @@
   "copyAsSVG": "SVGとしてコピー",
   "copyAsPNG": "PNGとしてコピー",
   "copyAsJSX": "JSXとしてコピー",
+  "copyAsMarkdown": "Markdownとしてコピー",
   "copyNodeId": "ノードIDをコピー",
   "copyXPath": "XPathをコピー",
   "convertToVector": "ベクターに変換",

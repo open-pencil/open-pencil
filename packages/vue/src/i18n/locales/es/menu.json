@@ -55,6 +55,7 @@
   "copyAsSVG": "Copiar como SVG",
   "copyAsPNG": "Copiar como PNG",
   "copyAsJSX": "Copiar como JSX",
+  "copyAsMarkdown": "Copiar como Markdown",
   "copyNodeId": "Copiar ID del nodo",
   "copyXPath": "Copiar XPath",
   "convertToVector": "Convertir a vector",

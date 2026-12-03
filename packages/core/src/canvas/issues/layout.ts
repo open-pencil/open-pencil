@@ -1,7 +1,7 @@
 import { sumBy } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import Matrix from '@open-pencil/scene-graph/matrix'
+import { transformedRectBounds, visualBoundsToRect } from '@open-pencil/scene-graph/geometry'
 import { clipsChildren } from '@open-pencil/scene-graph/node-defaults'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 
@@ -91,27 +91,8 @@ function intersect(a: Rect, b: Rect): Rect | null {
 
 /** The axis-aligned world box of a layer's rotated rectangle. */
 function worldBounds(node: SceneNode, geometry: SceneGeometry): Rect {
-  const points = Matrix.mapPoints(geometry.worldMatrix(node), [
-    0,
-    0,
-    node.width,
-    0,
-    node.width,
-    node.height,
-    0,
-    node.height
-  ])
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (let index = 0; index < points.length; index += 2) {
-    minX = Math.min(minX, points[index])
-    maxX = Math.max(maxX, points[index])
-    minY = Math.min(minY, points[index + 1])
-    maxY = Math.max(maxY, points[index + 1])
-  }
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
+  const local = { x: 0, y: 0, width: node.width, height: node.height }
+  return visualBoundsToRect(transformedRectBounds(geometry.worldMatrix(node), local))
 }
 
 /** A world box on the screen; the viewport pans and scales, so boxes stay axis-aligned. */
