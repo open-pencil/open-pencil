@@ -72,6 +72,36 @@ describe('slide builds in HTML export', () => {
     expect(root.inlineStyle?.animation).toBeDefined()
   })
 
+  test('a click step with no length still waits for its click, hidden', () => {
+    const { graph, slide } = deck()
+    const box = graph.getChildren(slide.id)[1]
+    graph.updateNode(box.id, { animation: box.animation && { ...box.animation, duration: 0 } })
+    const [, exported] = element(
+      sceneNodeToDesignDocument(graph, slide.id).children[0]
+    ).children.map(element)
+    expect(exported.attrs['data-build-step']).toBe('1')
+    expect(exported.inlineStyle?.animation).toContain('both paused')
+  })
+
+  test('a build fades a layer to its own opacity, as the presenter draws it', () => {
+    const { graph, slide } = deck()
+    const box = graph.getChildren(slide.id)[1]
+    graph.updateNode(box.id, { opacity: 0.4 })
+    const document = sceneNodeToDesignDocument(graph, slide.id)
+    const fade = document.keyframes?.find(
+      (rule) => rule.includes('box') && rule.includes('opacity')
+    )
+    expect(fade).toContain('100% { opacity: 0.4 }')
+  })
+
+  test('a layer exported without its slide plays its step, with no click to wait for', () => {
+    const { graph, slide } = deck()
+    const box = graph.getChildren(slide.id)[1]
+    const exported = element(sceneNodeToDesignDocument(graph, box.id).children[0])
+    expect(exported.attrs['data-build-step']).toBeUndefined()
+    expect(exported.inlineStyle?.animation).not.toContain('paused')
+  })
+
   test('a slide with no step waiting for a click carries no script', () => {
     const { graph, slide } = deck()
     for (const node of graph.getChildren(slide.id))

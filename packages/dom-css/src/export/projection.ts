@@ -505,7 +505,8 @@ function layerDesignNode(
 
 function projectionContext(
   graph: SceneGraph,
-  { includeSourceIds = true, tokens = true, placeRoots = true, ...rest }: SceneGraphToDesignOptions
+  { includeSourceIds = true, tokens = true, placeRoots = true, ...rest }: SceneGraphToDesignOptions,
+  roots: readonly string[]
 ): ProjectionContext {
   const { vectorElement, canvasMetrics, shown } = rest
   const designTokens = tokens ? new DesignTokens(graph) : undefined
@@ -517,7 +518,7 @@ function projectionContext(
     canvasMetrics,
     shown,
     placeRoots,
-    motion: motionProjection(graph)
+    motion: motionProjection(graph, roots)
   }
 }
 
@@ -539,7 +540,7 @@ export function sceneGraphToDesignDocument(
   options: SceneGraphToDesignOptions = {}
 ): DesignDocument {
   const root = graph.getNode(options.rootId ?? graph.rootId)
-  const context = projectionContext(graph, options)
+  const context = projectionContext(graph, options, root ? [root.id] : [])
   const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
   const children = root
     ? nodeChildren(graph, root)
@@ -568,7 +569,7 @@ export function sceneNodesToDesignDocument(
   nodeIds: readonly string[],
   options: Omit<SceneGraphToDesignOptions, 'rootId'> = {}
 ): DesignDocument {
-  const context = projectionContext(graph, options)
+  const context = projectionContext(graph, options, nodeIds)
   const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
   const children = nodeIds.flatMap((id) => {
     const node = graph.getNode(id)

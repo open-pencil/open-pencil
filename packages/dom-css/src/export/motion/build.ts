@@ -20,6 +20,9 @@ export interface BuildPlay {
   timeline: MotionTimeline
 }
 
+/** Seconds a step with no length of its own takes, so it still has a start to wait at. */
+const INSTANT = 0.001
+
 /** Shifts a track's keyframes later by `seconds`, for a layer that plays after others in its step. */
 function later(track: KeyframeTrack, seconds: number): KeyframeTrack {
   return {
@@ -36,7 +39,9 @@ function later(track: KeyframeTrack, seconds: number): KeyframeTrack {
 export function buildPlay(
   graph: SceneGraph,
   node: SceneNode,
-  stepsOf: (slideId: string) => TimedStep[]
+  stepsOf: (slideId: string) => TimedStep[],
+  /** Whether the slide is on the page, where its clicks play its steps; without it, steps play. */
+  clickable: (slideId: string) => boolean
 ): BuildPlay | null {
   const { animation } = node
   const slide = animation ? animationSlide(graph, node.id) : undefined
@@ -47,9 +52,17 @@ export function buildPlay(
     const layer = step.layers.find((each) => each.id === node.id)
     if (layer) found = { index, step, layer }
   }
-  if (!found || found.step.seconds <= 0) return null
+  if (!found) return null
   const { easing } = resolveMotion(graph, animation, node.id)
-  const tracks = layerAnimationTracks(animation, easing, found.layer.seconds)
+  // The build's fade scales the layer's own opacity, as the presenter draws it.
+  const tracks = Object.fromEntries(
+    Object.entries(layerAnimationTracks(animation, easing, found.layer.seconds)).map(
+      ([address, track]) => [
+        address,
+        address === 'opacity' ? { ...track, operation: 'SCALE' as const } : track
+      ]
+    )
+  )
   const keyed = Object.fromEntries(
     Object.entries(tracks).map(([address, track]) => [
       address,
@@ -67,14 +80,16 @@ export function buildPlay(
       )
     ])
   )
+  const onClick = found.step.onClick && clickable(slide.id)
   return {
     step: found.index,
-    onClick: found.step.onClick,
+    onClick,
     node: { ...node, keyframeTracks: keyed, motionPresets: [] },
+    // A step with no length still waits, hidden, for its click, then shows at once.
     timeline: {
-      duration: found.step.seconds,
+      duration: Math.max(found.step.seconds, INSTANT),
       loop: false,
-      autoplay: !found.step.onClick,
+      autoplay: !onClick,
       muted: true
     }
   }

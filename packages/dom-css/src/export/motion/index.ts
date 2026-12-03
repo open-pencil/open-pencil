@@ -32,17 +32,24 @@ export interface MotionProjection {
   keyframes: string[]
   /** Each slide's build, timed. */
   builds: ReturnType<typeof buildSteps>
+  /** Whether a slide is on the page, so a click on it can play its steps. */
+  onPage: (slideId: string) => boolean
   /** Whether a slide's build waits for clicks, which the page's script plays. */
   clicks: boolean
   easingCSS: (keyframe: Keyframe, nodeId: string) => string
 }
 
-export function motionProjection(graph: SceneGraph): MotionProjection {
+export function motionProjection(
+  graph: SceneGraph,
+  /** The layers the document is made of, inside which a slide's clicks play its build. */
+  roots: readonly string[]
+): MotionProjection {
   let names: Map<string, string> | undefined
   return {
     graph,
     keyframes: [],
     builds: buildSteps(graph),
+    onPage: (slideId) => graph.closest(slideId, (node) => roots.includes(node.id)) !== undefined,
     clicks: false,
     // A keyframe following an Easing variable names its token, the curve it gives beside it; a
     // variable without a token gives its curve as it is.
@@ -88,7 +95,7 @@ export function animateElement(
   /** Whether its paints are the element's own, not a drawing's inside it, such as a vector's. */
   ownPaints = true
 ): DesignElement {
-  const build = buildPlay(motion.graph, node, motion.builds)
+  const build = buildPlay(motion.graph, node, motion.builds, motion.onPage)
   if (build) return animateBuild(motion, node, element, styleOf, build)
   // A slide whose build waits for clicks is where a click plays its next step; its own motion
   // still plays.
