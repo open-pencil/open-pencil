@@ -1,5 +1,7 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
 import { createOverlay, island, startPreview } from '#tests/helpers/components/behaviours'
+import { selectNode } from '#tests/helpers/components/properties'
+import { propertySection } from '#tests/helpers/properties'
 
 const editor = useEditorSetupWithClear('/?test&no-rulers')
 
@@ -134,6 +136,39 @@ test("a menu's label and separator are no items: the keys pass them, and a press
   await expect(screen.getByRole('separator')).toHaveCount(1)
   await screen.getByText('Fruits').click()
   await expect(screen.getByRole('menu')).toBeVisible()
+})
+
+test("a layer's Role in a menu makes it a label that preview never offers, in one undo step", async () => {
+  const { frameId } = await createOverlay(editor.page, 'dropdownMenu')
+  // Apple in the open variant's content, which preview shows while the menu is open.
+  const appleId = await editor.page.evaluate(() => {
+    const graph = window.openPencil?.getStore?.()?.graph
+    const apple = [...(graph?.getAllNodes() ?? [])].find(
+      (node) =>
+        node.name === 'Apple' &&
+        graph?.closest(node.id, (each) => each.type === 'COMPONENT')?.name === 'Open=On'
+    )
+    if (!apple) throw new Error('No Apple in the open variant')
+    return apple.id
+  })
+  await selectNode(editor.page, appleId)
+  const role = propertySection(editor.page, 'Behaviour').getByRole('combobox', { name: 'Role' })
+  await expect(role).toHaveText(/Item/)
+  await role.click()
+  await editor.page.getByRole('option', { name: 'Label' }).click()
+  await expect(role).toHaveText(/Label/)
+
+  await editor.canvas.waitForRender()
+  await startPreview(editor.page)
+  const screen = island(editor.page, frameId)
+  await screen.locator('[aria-haspopup]').click()
+  await expect(screen.getByRole('menuitem')).toHaveCount(1)
+  await expect(screen.getByRole('menuitem', { name: 'Banana' })).toBeVisible()
+  await editor.page.keyboard.press('Escape')
+  await editor.page.keyboard.press('Escape')
+
+  await editor.page.keyboard.press('ControlOrMeta+z')
+  await expect(role).toHaveText(/Item/)
 })
 
 test('a dialog dims its frame behind it while open, and Escape closes it', async () => {

@@ -103,5 +103,11 @@
   "addTransition": "상태 변경 애니메이션 적용",
   "removeTransition": "상태 즉시 변경",
   "transitionDuration": "지속 시간",
-  "transitionEasing": "이징"
+  "transitionEasing": "이징",
+  "listingRole": "역할",
+  "listingItem": "항목",
+  "listingGroup": "그룹",
+  "listingLabel": "레이블",
+  "listingSeparator": "구분선",
+  "listingRoleHint": "항목만 선택할 수 있습니다. 그룹에는 항목, 레이블, 구분선이 들어갑니다."
 }

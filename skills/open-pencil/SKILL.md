@@ -199,7 +199,7 @@ openpencil eval design.fig -w -c '
 '
 ```
 
-`openpencil.behaviourKinds` lists every kind with its values and parts; `openpencil.getBehaviour(node)` reads one (a variant reads its set's), whose `recommended` lists optional parts worth binding, such as a dialog's title; `openpencil.createSlot(frame)` makes a frame a slot. The `set_behaviour`, `get_behaviour`, and `create_slot` tools do the same over MCP, and design JSX writes controls with Reka's element names (`Switch.Root`, `Switch.Thumb`).
+`openpencil.behaviourKinds` lists every kind with its values and parts; `openpencil.getBehaviour(node)` reads one (a variant reads its set's), whose `recommended` lists optional parts worth binding, such as a dialog's title; `openpencil.createSlot(frame)` makes a frame a slot; `openpencil.setListingRole(layer, role)` makes a layer of a dropdown menu's or select's listing an `item`, `group`, `label`, or `separator`. The `set_behaviour`, `get_behaviour`, `create_slot`, and `set_listing_role` tools do the same over MCP, and design JSX writes controls with Reka's element names (`Switch.Root`, `Switch.Thumb`).
 
 Comments people leave on the canvas are review feedback you can act on. Read the open ones, change the design, then answer and resolve each, naming yourself as the author:
 

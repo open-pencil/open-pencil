@@ -103,5 +103,11 @@
   "addTransition": "Анимировать смену состояний",
   "removeTransition": "Менять состояние сразу",
   "transitionDuration": "Длительность",
-  "transitionEasing": "Сглаживание"
+  "transitionEasing": "Сглаживание",
+  "listingRole": "Роль",
+  "listingItem": "Пункт",
+  "listingGroup": "Группа",
+  "listingLabel": "Подпись",
+  "listingSeparator": "Разделитель",
+  "listingRoleHint": "Выбрать можно только пункты. Группа содержит пункты, подписи и разделители."
 }

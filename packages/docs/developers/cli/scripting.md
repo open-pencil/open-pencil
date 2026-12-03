@@ -137,6 +137,7 @@ openpencil eval design.fig -w -c '
 - A behaviour has `kind`, `spec` (by name), `missing` (required values and parts still unbound), and `states`, and `bindValue(valueId, property, { on, off })`, `bindPart(partId, slotNameOrFrame)`, `setNumber(valueId, { min, max, step, default })`, and `remove()`.
 - `openpencil.behaviourKinds` lists every kind with the values and parts it binds.
 - `openpencil.createSlot(frame)` makes a frame of a main component a slot and returns its name.
+- `openpencil.getListingRole(layer)` and `openpencil.setListingRole(layer, role)` read and set what a layer of a dropdown menu's or select's listing is: `item`, `group`, `label`, or `separator`. The layer must be a child of the slot the control lists, or of a group there, in the main component.
 
 Names the component does not have fail with an error that lists the ones it has.
 
