@@ -1,5 +1,6 @@
 import { parseStyleAttribute } from '#dom-css/import/attributes/style'
 import { INLINE_TAGS } from '#dom-css/import/flow'
+import { NON_RENDERED_TAGS } from '#dom-css/import/rendered'
 import { joinAdjacentText } from '#dom-css/import/text/adjacent'
 import type { DesignDocument, DesignElement, DesignNode } from '#dom-css/types'
 import { html, parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
@@ -15,8 +16,6 @@ function isTextNode(
 ): node is DefaultTreeAdapterTypes.TextNode {
   return node.nodeName === '#text'
 }
-
-const NON_RENDERED_TAGS = new Set(['head', 'link', 'meta', 'script', 'style', 'template', 'title'])
 
 function isInlineElement(node: DefaultTreeAdapterTypes.ChildNode | undefined): boolean {
   return node !== undefined && 'tagName' in node && INLINE_TAGS.has(node.tagName.toLowerCase())
