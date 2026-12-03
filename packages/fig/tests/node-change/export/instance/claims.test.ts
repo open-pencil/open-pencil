@@ -231,7 +231,7 @@ describe('exporting an instance’s claims on its layers', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
 
     const claims = symbolDataOf(change)?.symbolOverrides ?? []
@@ -275,7 +275,7 @@ describe('exporting an instance’s claims on its layers', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
 
     const claims = symbolDataOf(change)?.symbolOverrides ?? []
@@ -309,7 +309,7 @@ describe('exporting an instance’s claims on its layers', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
 
     const claims = symbolDataOf(change)?.symbolOverrides ?? []
