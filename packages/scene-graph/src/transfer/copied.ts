@@ -2,7 +2,11 @@ import { isEqual, mapValues } from 'es-toolkit'
 
 import { componentPropertyDefinitions } from '../components/properties'
 import type { SceneGraph } from '../graph'
-import { remapInstanceOverrideState } from '../instances/overrides'
+import {
+  overriddenAssignmentId,
+  remapInstanceOverrideState,
+  type InstanceOverrideState
+} from '../instances/overrides'
 import { remapStyleRunReferences } from '../text/references'
 import type { ComponentPropertyDefinition, SceneNode } from '../types'
 
@@ -39,6 +43,13 @@ function swapPropertyIds(definitions: readonly ComponentPropertyDefinition[]): s
     .map((definition) => definition.id)
 }
 
+/** Whether an instance records a property value for an instance inside it. */
+function recordsPropertyValues(state: InstanceOverrideState): boolean {
+  for (const fields of state.layers.values())
+    for (const field of fields.keys()) if (overriddenAssignmentId(field) !== undefined) return true
+  return false
+}
+
 /** The instance-swap properties `nodes` define, whose values name components. */
 export function instanceSwapPropertyIds(nodes: Iterable<SceneNode>): Set<string> {
   return new Set([...nodes].flatMap((node) => swapPropertyIds(node.componentPropertyDefinitions)))
@@ -64,6 +75,7 @@ export function resolvedReferences(
   if (componentId !== node.componentId) changes.componentId = componentId
   const overrides = remapInstanceOverrideState(node.instanceOverrides, {
     node: (id) => resolve.layer(id, componentId),
+    swapProperty: (id) => swapProperties.has(id),
     variable: resolve.variable,
     link: resolve.link
   })
@@ -134,11 +146,17 @@ export function remapCopiedReferences(
   }
   const copies = [...mappedIds.values()].flatMap((id) => graph.getNode(id) ?? [])
   const copiedSwaps = instanceSwapPropertyIds(copies)
+  // Values an instance records for the instances inside it name properties of their components,
+  // which may be anywhere in the document.
+  let documentSwaps: Set<string> | undefined
   for (const node of copies) {
     // An instance's swap property may be defined on a component the copy leaves behind.
     const swapProperties = new Set([
       ...copiedSwaps,
-      ...swapPropertyIds(componentPropertyDefinitions(graph, node))
+      ...swapPropertyIds(componentPropertyDefinitions(graph, node)),
+      ...(recordsPropertyValues(node.instanceOverrides)
+        ? (documentSwaps ??= instanceSwapPropertyIds(graph.getAllNodes()))
+        : [])
     ])
     const changes = resolvedReferences(node, node, resolve, swapProperties)
     if (Object.keys(changes).length > 0) graph.updateNode(node.id, changes)
