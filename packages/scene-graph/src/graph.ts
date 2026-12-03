@@ -930,7 +930,8 @@ export class SceneGraph {
    * new ones created, children before parents and parents before children respectively, as a
    * subtree's deletion and creation report them; recorders see each node change before it goes,
    * and then a node created. Children that keep their ids, and connector ends naming a renamed
-   * node, follow it as updates. The document root keeps its id, and no two nodes take one id.
+   * node, follow it as updates, and observers hear the renames. The document root keeps its id,
+   * and no two nodes take one id.
    */
   renameNodes(renames: ReadonlyMap<string, string>): void {
     const plan = this.planRenames(renames)
@@ -941,6 +942,7 @@ export class SceneGraph {
       this.addRenamed(plan)
     })
     Instances.renameKeptOverrides(this, plan.sources)
+    for (const observer of this.changeObservers) observer.renamed?.(plan.sources)
   }
 
   /** What `renameNodes` changes, read before anything changes, or undefined when nothing does. */
