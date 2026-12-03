@@ -28,7 +28,7 @@ Feature-by-feature comparison of Figma Design capabilities with Open Pencil's cu
 | Custom file thumbnails | 🔲 | Saved files preview their first page, as Figma's do without a Cover page; no thumbnail picker |
 | Nudge value settings | 🔲 | Default 1px/10px; Figma allows custom small/big nudge values |
 | App menu (browser mode) | ✅ | File, Edit, View, Object, Text, Arrange menus; Tauri uses native menus |
-| AI tools | 🟡 | 126 tools in the AI chat, coding agents (ACP), and MCP; stock photos, image generation through a ChatGPT plan, and image vectorization; no AI search |
+| AI tools | 🟡 | Tools in the AI chat, coding agents (ACP), and MCP; stock photos, image generation through a ChatGPT plan, and image vectorization; no AI search |
 
 ## Layers & Shapes
 
