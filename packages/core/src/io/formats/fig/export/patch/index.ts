@@ -44,14 +44,16 @@ import { figArchive, type FigArchiveAccess } from '#core/kiwi/fig/session/archiv
 import {
   archiveBaseline,
   archiveChanges,
-  modeStateEdited,
   type ArchiveChangeSummary
 } from '#core/kiwi/fig/session/archive/changes'
-import { isReaderPagePending, readerCheckpoint } from '#core/kiwi/fig/session/document-state'
+import {
+  isReaderPagePending,
+  populateFigPage,
+  readerCheckpoint
+} from '#core/kiwi/fig/session/document-state'
 
 import { narrowToChangedFields, type RecordWriter } from './fields'
 import { addKeptComponents, keptUsedOnUnloadedPages } from './kept'
-import { loadComponentUsePages, loadRemovedModePages } from './pending-pages'
 import { addAnimatedSlides, addTransitionSlides } from './slides'
 
 /**
@@ -211,14 +213,6 @@ function addModeChangeUsers(graph: SceneGraph, add: (id: string) => unknown): vo
   }
 }
 
-function addModeStateEdits(graph: SceneGraph, add: (id: string) => unknown): void {
-  for (const node of graph.nodes.values()) {
-    if (modeStateEdited(node)) {
-      add(node.id)
-    }
-  }
-}
-
 /** The mode a layer had when the archive was saved, read up the ancestors it had then. */
 function savedModeId(
   graph: SceneGraph,
@@ -290,7 +284,6 @@ function planRecords(
   for (const id of changes.touched) add(id)
   addSetVariants(graph, changes, add)
   addModeChangeUsers(graph, add)
-  addModeStateEdits(graph, add)
   addComponentInstances(graph, records, add)
   addTransitionSlides(graph, changes, add)
   addAnimatedSlides(graph, changes, add)
@@ -332,6 +325,27 @@ function editedComponents(
     if (!graph.nodes.has(layerId)) components.add(sourceId)
   }
   return [...components]
+}
+
+/**
+ * Instances on pages not loaded yet still carry the overrides and sizes derived from their
+ * components as saved. Loading those pages lets the edits reach them, and their records follow.
+ */
+async function loadComponentUsePages(
+  graph: SceneGraph,
+  archive: FigArchiveAccess,
+  changes: ArchiveChangeSummary,
+  archived: ArchiveRecords
+): Promise<boolean> {
+  const components = editedComponents(graph, changes, archived)
+  if (components.length === 0) return false
+  let loaded = false
+  for (const pageGuid of await archive.componentPages(components)) {
+    const pageId = archived.byGuid.get(pageGuid)
+    if (pageId && isReaderPagePending(graph, pageId))
+      loaded = populateFigPage(graph, pageId) || loaded
+  }
+  return loaded
 }
 
 function writeRecords(
@@ -556,15 +570,10 @@ export async function writePatchedFigFile(
   const changes = archiveChanges(source)
   const loaded = archiveRecords(source)
   if (!archive || !changes || !loaded) return null
-  const components = editedComponents(source, changes, loaded)
-  const componentPagesLoaded = await loadComponentUsePages(
-    source,
-    archive,
-    loaded.byGuid,
-    components
-  )
-  const modePagesLoaded = await loadRemovedModePages(source, archive, loaded.byGuid)
-  const records = componentPagesLoaded || modePagesLoaded ? archiveRecords(source) : loaded
+  // Pages loaded for the components add their records, so the map is read again after them.
+  const records = (await loadComponentUsePages(source, archive, changes, loaded))
+    ? archiveRecords(source)
+    : loaded
   if (!records) return null
   const keptUsedUnloaded = await keptUsedOnUnloadedPages(source, {
     guidOf: (layerId) => records.byNode.get(layerId),

@@ -35,7 +35,6 @@ export {
 export { bytesStream, readStreamBytes, zipStream, type ZipStreamEntry } from './zip/stream'
 export {
   figArchiveComponentUsePages,
-  figArchiveModeUsePages,
   figArchiveRecordInfo,
   figArchiveRecordPages,
   figComponentUsePages,

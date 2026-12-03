@@ -12,15 +12,11 @@ import type { FigNodeChangeExportRuntime } from '@open-pencil/fig/node-change'
 import type { GUID } from '@open-pencil/kiwi/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guidToString } from '@open-pencil/kiwi/fig/guid'
-import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import type { SceneGraph } from '@open-pencil/scene-graph'
 
 import { prepareFigExport, type FigExportSetup } from '#core/io/formats/fig/export/setup'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
-import {
-  archiveBaseline,
-  modeStateEdited,
-  type ArchiveBaseline
-} from '#core/kiwi/fig/session/archive/changes'
+import { archiveBaseline, type ArchiveBaseline } from '#core/kiwi/fig/session/archive/changes'
 
 /** Writes the records of these layers, as the patch writes the document's. */
 export type RecordWriter = (
@@ -30,10 +26,6 @@ export type RecordWriter = (
 ) => NodeChange[] | null
 
 const VARIABLE_TYPES = new Set(['VARIABLE', 'VARIABLE_SET'])
-
-function savedStateKnown(baseline: ArchiveBaseline, archivedNode: SceneNode): boolean {
-  return !baseline.loadedAfterEdits.has(archivedNode.id) && !modeStateEdited(archivedNode)
-}
 
 /**
  * The document as the archive holds it, for the pages that have loaded: a copy with the layers
@@ -83,8 +75,7 @@ async function baselineRecords(
   const ids = new Set(
     [...guids].flatMap((guid) => {
       const id = recordOwners.get(guid)
-      const node = id ? graph.nodes.get(id) : undefined
-      return node && savedStateKnown(baseline, node) ? [node.id] : []
+      return id && graph.nodes.has(id) && !baseline.loadedAfterEdits.has(id) ? [id] : []
     })
   )
   const records = write(graph, setup, ids)

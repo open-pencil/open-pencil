@@ -1,4 +1,4 @@
-import { compact, uniq } from 'es-toolkit'
+import { uniq } from 'es-toolkit'
 
 import { parseFigmaClipboard } from '@open-pencil/fig/clipboard'
 import { CommittedGraphEventError, type SceneNode } from '@open-pencil/scene-graph'
@@ -14,11 +14,7 @@ import {
 } from '@open-pencil/scene-graph/instances'
 import type { Rect, Vector } from '@open-pencil/scene-graph/primitives'
 import { layerImageHashes } from '@open-pencil/scene-graph/transfer'
-import {
-  keepPastedBoundPaints,
-  releaseMissingModes,
-  type AppliedBoundPaints
-} from '@open-pencil/scene-graph/variables'
+import { keepPastedBoundPaints, type AppliedBoundPaints } from '@open-pencil/scene-graph/variables'
 
 import { prepareClipboardImport } from '#core/clipboard/fig-import'
 import { computeAllLayouts } from '#core/layout'
@@ -308,10 +304,6 @@ export function createClipboardActions(ctx: EditorContext) {
       ctx.graph.updateNode(id, { componentId: componentId ?? node.componentId, instanceOverrides })
     }
     keepPastedBoundPaints(ctx.graph, copiedIds, applied)
-    releaseMissingModes(
-      ctx.graph,
-      compact([...copiedIds.values()].map((id) => ctx.graph.getNode(id)))
-    )
     if (dependencyRootIds.length > 0) {
       const snapshots = collectSubtrees(ctx.graph, dependencyRootIds)
       ctx.undo.push({
