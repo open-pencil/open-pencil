@@ -1,3 +1,5 @@
+import { isEqual } from 'es-toolkit/predicate'
+
 import type {
   ColorProfile,
   SceneGraph,
@@ -106,7 +108,7 @@ interface ModeValueContext {
   names: ReadonlyMap<string, string>
   variables: ReadonlyMap<string, Variable>
   profile: ColorProfile
-  defaultModeOf: (variable: Variable) => string
+  modeOf: (variable: Variable) => string
 }
 
 /** One mode's value as CSS, or why it has none. */
@@ -139,7 +141,7 @@ function modeValue(
     if (followed.has(aliased.id)) {
       return { issue: 'aliases deleted variables that alias each other' }
     }
-    return deletedAliasValue(aliased, modeId, context, new Set([...followed, aliased.id]))
+    return deletedAliasValue(aliased, context, new Set([...followed, aliased.id]))
   }
   return literalCSS(variable, value, profile)
 }
@@ -147,12 +149,15 @@ function modeValue(
 /** A deleted variable has no declaration of its own, so an alias to it takes its value. */
 function deletedAliasValue(
   deleted: Variable,
-  modeId: string,
   context: ModeValueContext,
   followed: ReadonlySet<string>
 ): string | { issue: string } {
-  const ownMode = modeId in deleted.valuesByMode ? modeId : context.defaultModeOf(deleted)
-  return modeValue(deleted, deleted.valuesByMode[ownMode], ownMode, context, followed)
+  const modeId = context.modeOf(deleted)
+  const css = modeValue(deleted, deleted.valuesByMode[modeId], modeId, context, followed)
+  if (typeof css === 'string') {
+    return css
+  }
+  return { issue: `aliases deleted ${deleted.name}, which ${css.issue}` }
 }
 
 /** A value the variable holds as it is, as CSS, or why it has none. */
@@ -223,14 +228,15 @@ export function buildTokenStylesheet(
   function declare(
     variable: Variable,
     modeId: string,
-    value: VariableValue | undefined
+    value: VariableValue | undefined,
+    modeOf: (variable: Variable) => string = defaultModeOf
   ): Declaration | undefined {
     const name = names.get(variable.id) ?? variable.id
     const css = modeValue(variable, value, modeId, {
       names,
       variables: source.variables,
       profile: source.documentColorSpace ?? 'srgb',
-      defaultModeOf
+      modeOf
     })
     if (typeof css !== 'string') {
       issues.push({ message: `${variable.name} ${css.issue}`, variableId: variable.id, modeId })
@@ -270,28 +276,59 @@ export function buildTokenStylesheet(
     mode: VariableCollectionMode
   ): Declaration[] {
     const own = (variable: Variable) => variable.collectionId === collection.id
-    const valueIn = (variable: Variable) =>
-      own(variable)
-        ? (variable.valuesByMode[mode.modeId] ?? variable.valuesByMode[collection.defaultModeId])
-        : variable.valuesByMode[defaultModeOf(variable)]
+    const modeOf = (variable: Variable) =>
+      own(variable) && mode.modeId in variable.valuesByMode ? mode.modeId : defaultModeOf(variable)
+    const valueIn = (variable: Variable) => variable.valuesByMode[modeOf(variable)]
+
+    function reaches(variable: Variable, followed = new Set<string>()): string[] {
+      return variableValueReferences(valueIn(variable)).flatMap((id) => {
+        const target = source.variables.get(id)
+        if (!target?.deleted || followed.has(id)) {
+          return [id]
+        }
+        followed.add(id)
+        return [id, ...reaches(target, followed)]
+      })
+    }
+
+    const changed = new Set(
+      [...source.variables.values()]
+        .filter(
+          (variable) =>
+            variable.deleted &&
+            own(variable) &&
+            !isEqual(valueIn(variable), variable.valuesByMode[defaultModeOf(variable)])
+        )
+        .map((variable) => variable.id)
+    )
     const inMode = new Map<string, Declaration>()
     const scoped = new Map<string, Declaration>()
     for (const variable of variables.filter(own)) {
-      const declaration = declare(variable, mode.modeId, valueIn(variable))
+      const declaration = declare(variable, mode.modeId, valueIn(variable), modeOf)
       if (!declaration) continue
       inMode.set(variable.id, declaration)
-      if (declaration.value !== defaults.get(variable.id)?.value)
+      if (declaration.value !== defaults.get(variable.id)?.value) {
         scoped.set(variable.id, declaration)
+        changed.add(variable.id)
+      }
     }
+    const redeclared = (variable: Variable) =>
+      own(variable)
+        ? inMode.get(variable.id)
+        : declare(variable, defaultModeOf(variable), valueIn(variable), modeOf)
+    const chains = variables.map((variable) => ({ variable, chain: reaches(variable) }))
     for (let grew = true; grew;) {
       grew = false
-      for (const variable of variables) {
-        const references = variableValueReferences(valueIn(variable))
-        if (scoped.has(variable.id) || !references.some((target) => scoped.has(target))) continue
-        const declaration = inMode.get(variable.id) ?? defaults.get(variable.id)
-        if (!declaration) continue
-        scoped.set(variable.id, declaration)
+      for (const { variable, chain } of chains) {
+        if (changed.has(variable.id) || !chain.some((target) => changed.has(target))) {
+          continue
+        }
+        changed.add(variable.id)
         grew = true
+        const declaration = defaults.has(variable.id) ? redeclared(variable) : undefined
+        if (declaration) {
+          scoped.set(variable.id, declaration)
+        }
       }
     }
     return variables.flatMap((variable) => {

@@ -280,7 +280,75 @@ describe('token stylesheet', () => {
     const { issues } = await tokenStylesheet(graph, { format: 'css' })
 
     expect(issues.map((issue) => issue.message)).toContain(
-      'Primary aliases deleted variables that alias each other'
+      'Primary aliases deleted Blue/500, which aliases deleted Loop, which aliases deleted variables that alias each other'
+    )
+  })
+
+  test('names the deleted variable an alias reaches when that one has no value', async () => {
+    const graph = designSystem()
+    add(graph, 'primitives', 'blue-500', 'Blue/500', 'COLOR', {})
+    graph.deleteVariable('blue-500')
+
+    const { issues } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(issues.map((issue) => issue.message)).toEqual([
+      'Primary aliases deleted Blue/500, which has no value in this mode'
+    ])
+  })
+
+  test('declares an alias to a deleted variable again in the modes of that variable', async () => {
+    const graph = designSystem()
+    graph.addCollection({
+      id: 'brand',
+      name: 'Brand',
+      modes: [
+        { modeId: 'a', name: 'A' },
+        { modeId: 'b', name: 'B' }
+      ],
+      defaultModeId: 'a',
+      variableIds: []
+    })
+    add(graph, 'brand', 'accent', 'Accent', 'COLOR', { a: BLUE_500, b: BLUE_300 })
+    add(graph, 'theme', 'primary', 'Primary', 'COLOR', {
+      light: { aliasId: 'accent' },
+      dark: { aliasId: 'accent' }
+    })
+    graph.deleteVariable('accent')
+
+    const { css, issues } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(issues).toEqual([])
+    expect(css).toContain('[data-brand="b"] {\n  --color-primary: #94C4FC;\n}')
+  })
+
+  test('declares a chain through a deleted variable again where its live end changes', async () => {
+    const graph = designSystem()
+    graph.addCollection({
+      id: 'palette',
+      name: 'Palette',
+      modes: [
+        { modeId: 'x', name: 'X' },
+        { modeId: 'y', name: 'Y' }
+      ],
+      defaultModeId: 'x',
+      variableIds: []
+    })
+    add(graph, 'palette', 'live', 'Live', 'COLOR', { x: BLUE_500, y: BLUE_300 })
+    add(graph, 'theme', 'middle', 'Middle', 'COLOR', {
+      light: { aliasId: 'live' },
+      dark: { aliasId: 'live' }
+    })
+    add(graph, 'theme', 'primary', 'Primary', 'COLOR', {
+      light: { aliasId: 'middle' },
+      dark: { aliasId: 'blue-300' }
+    })
+    graph.deleteVariable('middle')
+
+    const { css, issues } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(issues).toEqual([])
+    expect(css).toContain(
+      '[data-palette="y"] {\n  --color-primary: var(--color-live);\n  --color-live: #94C4FC;\n}'
     )
   })
 
