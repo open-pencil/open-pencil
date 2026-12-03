@@ -11,11 +11,21 @@ beforeEach(() => {
   now = 100
   clock = spyOn(performance, 'now').mockImplementation(() => now * 1000)
 })
-afterEach(() => clock?.mockRestore())
+/** The editors a test opens, disposed after it whether it passes or not. */
+const opened: ReturnType<typeof createEditor>[] = []
+const open = () => {
+  const editor = createEditor()
+  opened.push(editor)
+  return editor
+}
+afterEach(() => {
+  clock?.mockRestore()
+  for (const editor of opened.splice(0)) editor.dispose()
+})
 
 /** An editor on a page with a looping 2 s frame and a 1 s frame that waits to be started. */
 function animated() {
-  const editor = createEditor()
+  const editor = open()
   const pageId = editor.state.currentPageId
   const fade = {
     opacity: {
@@ -80,7 +90,7 @@ describe("preview plays frames' timelines", () => {
   })
 
   test('a page without motion offers nothing to pause', () => {
-    const editor = createEditor()
+    const editor = open()
     editor.graph.createNode('FRAME', editor.state.currentPageId, { width: 10, height: 10 })
     editor.startPlay()
     expect(editor.playMotionState()).toBeNull()
@@ -108,6 +118,35 @@ describe("preview's frames", () => {
     await editor.switchPage(animatedPage)
     expect(await repaintsOver(editor, 120)).toBeGreaterThan(2)
     editor.stopPlay()
+  })
+
+  test('stop drawing once every timeline that plays once has ended', async () => {
+    clock?.mockRestore()
+    const editor = open()
+    const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 100,
+      height: 100,
+      timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 0.1, loop: false, autoplay: true }
+    })
+    editor.graph.createNode('RECTANGLE', frame.id, {
+      width: 10,
+      height: 10,
+      keyframeTracks: {
+        opacity: {
+          operation: 'SET',
+          keyframes: [
+            { time: 0, value: { type: 'FLOAT', value: 0 }, easing: easingPreset('LINEAR') },
+            { time: 0.1, value: { type: 'FLOAT', value: 1 }, easing: easingPreset('LINEAR') }
+          ]
+        }
+      }
+    })
+    editor.startPlay()
+    await Bun.sleep(200)
+    expect(await repaintsOver(editor, 100)).toBe(0)
+    // Reset plays it again, and it stops again at its end.
+    editor.resetPlay()
+    expect(await repaintsOver(editor, 60)).toBeGreaterThan(1)
   })
 
   test('stop drawing when preview ends or the editor is disposed', async () => {

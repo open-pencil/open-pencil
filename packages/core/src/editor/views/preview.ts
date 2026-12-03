@@ -38,6 +38,27 @@ export function previewTimelineTime(
   return timelinePosition({ ...timeline, autoplay: true }, elapsed)
 }
 
+/**
+ * Whether any frame on the page still moves on preview's clock at `now`: one that loops, or one
+ * that plays and has not reached its end. A frame held at its end, or waiting to be started, is
+ * drawn as it stands without drawing it again.
+ */
+export function previewMoving(
+  graph: SceneGraph,
+  pageId: string,
+  motion: PreviewMotion,
+  now: number
+): boolean {
+  const elapsed = (motion.pausedAt ?? now) - motion.startedAt
+  return previewFrames(graph, pageId).some((frameId) => {
+    const frame = graph.getNode(frameId)
+    if (!frame) return false
+    const timeline = motionTimeline(frame)
+    if (!timeline.autoplay && !motion.started) return false
+    return timeline.loop || elapsed < timeline.duration
+  })
+}
+
 /** How preview draws a page's animated frames at `now`, each at its own timeline's moment. */
 export function previewMotionAt(
   graph: SceneGraph,

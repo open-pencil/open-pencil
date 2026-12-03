@@ -4,7 +4,7 @@ import { nextFrame } from '#core/editor/next-frame'
 import type { EditorContext } from '#core/editor/types'
 
 import { createMotionActions } from './motion'
-import { previewFrames, previewSeconds, previewTimelineTime } from './preview'
+import { previewFrames, previewMoving, previewSeconds, previewTimelineTime } from './preview'
 import { EDIT_VIEW, resolveEditorProfile } from './profile'
 import type { CanvasView, PreviewMotion } from './types'
 
@@ -32,7 +32,8 @@ export function createCanvasViewActions(
 
   /**
    * Repaints the canvas each frame while preview plays a timeline on the page, so the canvas draws
-   * every frame's motion at its moment; stops once preview is paused, left, or has nothing to play.
+   * every frame's motion at its moment; stops once preview is paused, left, or has nothing left
+   * moving, after drawing the moment the last timeline ended on.
    */
   function playFrames(): void {
     cancelFrame?.()
@@ -41,6 +42,7 @@ export function createCanvasViewActions(
     if (view.id !== 'play' || view.motion.pausedAt !== null) return
     if (previewFrames(ctx.graph, ctx.state.currentPageId).length === 0) return
     ctx.requestRepaint()
+    if (!previewMoving(ctx.graph, ctx.state.currentPageId, view.motion, previewSeconds())) return
     cancelFrame = nextFrame(() => {
       cancelFrame = null
       playFrames()
