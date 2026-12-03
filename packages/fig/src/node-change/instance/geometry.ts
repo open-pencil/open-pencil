@@ -118,7 +118,10 @@ export function forEachExportedOverride(
       path.length === scope.prefix.length
         ? instance
         : graph.getNode(instanceLayerId(scope.owner, path))
-    if (target && !inOwnedSlot(graph, instance, target)) callback(target, field, value)
+    // The instance's own claims are its own, wherever it sits; only layers inside it can be
+    // content of a slot that it or an instance inside it owns.
+    if (target && (target === instance || !inOwnedSlot(graph, instance, target)))
+      callback(target, field, value)
   })
 }
 
