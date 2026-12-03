@@ -2,12 +2,16 @@ import { expect, test } from 'bun:test'
 
 import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
 import { sceneNodeToKiwi, FigBlobTable } from '#fig/node-change/index'
-import { snapshotInstanceGeometry } from '#fig/node-change/instance/geometry'
+import {
+  forEachExportedOverride,
+  snapshotInstanceGeometry
+} from '#fig/node-change/instance/geometry'
 
 import { materializeDocument } from '@open-pencil/fig'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { stringToGuid, UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import { SceneGraph } from '@open-pencil/scene-graph'
+import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import { expectDefined } from '@open-pencil/test-support/assert'
 function fixture() {
   const graph = new SceneGraph()
@@ -126,4 +130,29 @@ test('an outline neither an instance layer nor its component has does not surviv
   ]
 
   expect(derived().map((saved) => 'fillGeometry' in saved)).toEqual([false])
+})
+
+test('an instance placed in owned slot content declares its own overrides', () => {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const icon = graph.createNode('COMPONENT', page, { name: 'Icon' })
+  const panel = graph.createNode('COMPONENT', page, {
+    name: 'Panel',
+    componentPropertyDefinitions: [{ id: 'body', name: 'Body', type: 'SLOT', defaultValue: '' }]
+  })
+  graph.createNode('FRAME', panel.id, {
+    name: 'Body',
+    componentPropertyReferences: [{ propertyId: 'body', field: 'SLOT_CONTENT' }]
+  })
+  const instance = expectDefined(graph.createInstance(panel.id, page))
+  const slot = graph.getChildren(instance.id)[0]
+  graph.updateNode(instance.id, { componentPropertyAssignments: { body: '' } })
+  const placed = expectDefined(graph.createInstance(icon.id, slot.id))
+  graph.updateNode(placed.id, { opacity: 0.5 })
+  recordInstanceOverride(graph, placed.id, ['opacity'])
+
+  const declared: string[] = []
+  forEachExportedOverride(graph, placed, (target, field) => declared.push(`${target.id}:${field}`))
+
+  expect(declared).toEqual([`${placed.id}:opacity`])
 })
