@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconArrowRight from '~icons/lucide/arrow-right'
 import IconDownload from '~icons/lucide/download'
 import IconGithub from '~icons/lucide/github'
 import IconPenTool from '~icons/lucide/pen-tool'
@@ -39,9 +40,10 @@ const localePath = useLocalePath()
       <p class="title">{{ messages.connect.title }}</p>
       <p class="detail">{{ messages.connect.detail }}</p>
       <CopyCommand :command="LINKS.mcp" />
-      <a :href="localePath(LINKS.mcpPairing, { translated: false })">{{
-        messages.connect.guide
-      }}</a>
+      <a class="guide" :href="localePath(LINKS.mcpPairing, { translated: false })">
+        {{ messages.connect.guide }}
+        <IconArrowRight aria-hidden="true" />
+      </a>
     </aside>
   </section>
 </template>
@@ -111,10 +113,25 @@ h1 {
   background: var(--vp-c-bg);
 }
 
-.card a {
+/* Like the FAQ's and the roadmap's links to the page that says more. */
+.guide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
   color: var(--vp-c-brand-1);
   font-weight: 500;
   text-decoration: none;
+}
+
+.guide svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.2s ease;
+}
+
+.guide:hover svg {
+  transform: translateX(3px);
 }
 
 @media (max-width: 1000px) {
