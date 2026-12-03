@@ -1,0 +1,70 @@
+import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+
+const editor = useEditorSetupWithClear()
+
+// Each test opens the Code tab from the Spec section on the Design tab.
+test.beforeEach(async () => {
+  await editor.page.getByTestId('properties-tab-design').click()
+})
+
+function codeEditor() {
+  return editor.page.locator('[data-slot="code-editor"] .cm-content')
+}
+
+/** Places a spec of `markdown` and selects it, as dropping a Markdown file does. */
+function placeSpec(markdown: string): Promise<string> {
+  return editor.page.evaluate(async (text) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    const spec = await store.placeSpecMarkdown(store.state.currentPageId, { x: 0, y: 0 }, text)
+    store.select([spec.id])
+    return spec.id
+  }, markdown)
+}
+
+/** The words each block of the spec shows, in order. */
+function blockTexts(specId: string): Promise<string[]> {
+  return editor.page.evaluate((id) => {
+    const store = window.openPencil?.getStore?.()
+    if (!store) throw new Error('OpenPencil store not initialized')
+    return store.graph.getChildren(id).map((layer) => layer.text)
+  }, specId)
+}
+
+test("a spec's Markdown edits live in the Code tab, as one undo step", async () => {
+  const specId = await placeSpec('# Title\n\nWords\n')
+  await editor.page.getByTestId('spec-edit-markdown').click()
+  await expect(editor.page.getByTestId('code-panel-source')).toHaveText('Markdown')
+  await expect(codeEditor()).toContainText('# Title')
+
+  await codeEditor().click()
+  await editor.page.keyboard.press('ControlOrMeta+End')
+  await editor.page.keyboard.type('\n\nMore words')
+  await expect.poll(() => blockTexts(specId)).toEqual(['Title', 'Words', 'More words'])
+  await editor.page.keyboard.type(', typed on')
+  await expect.poll(() => blockTexts(specId)).toEqual(['Title', 'Words', 'More words, typed on'])
+
+  // The whole session goes back in one step.
+  await editor.page.evaluate(() => window.openPencil?.getStore?.().undoAction())
+  await expect.poll(() => blockTexts(specId)).toEqual(['Title', 'Words'])
+})
+
+test("an edit of the spec from elsewhere comes into the Code tab's Markdown", async () => {
+  const specId = await placeSpec('# Title\n\nWords\n')
+  await editor.page.getByTestId('spec-edit-markdown').click()
+  await expect(codeEditor()).toContainText('Words')
+  await editor.page.evaluate(
+    (id) => window.openPencil?.getStore?.().setSpecMarkdown(id, '# Title\n\nChanged elsewhere\n'),
+    specId
+  )
+  await expect(codeEditor()).toContainText('Changed elsewhere')
+})
+
+test('typing :: completes the blocks a spec draws', async () => {
+  await placeSpec('# Title\n')
+  await editor.page.getByTestId('spec-edit-markdown').click()
+  await codeEditor().click()
+  await editor.page.keyboard.press('ControlOrMeta+End')
+  await editor.page.keyboard.type('\n\n::ins')
+  await expect(editor.page.locator('.cm-tooltip-autocomplete')).toContainText('instance')
+})

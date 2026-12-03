@@ -6,6 +6,7 @@
   "sourceHTML": "HTML",
   "sourceVue": "Vue",
   "sourceReact": "React",
+  "sourceMarkdown": "Markdown",
   "styling": "Style",
   "stylingCSS": "CSS",
   "stylingTailwind": "Tailwind",

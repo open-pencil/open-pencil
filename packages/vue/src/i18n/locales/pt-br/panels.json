@@ -296,8 +296,6 @@
   "specBlocks": "Blocos",
   "specComponents": "Componentes",
   "specDivider": "Divisor",
-  "specDocumentReplaced": "O documento foi substituído enquanto isto estava aberto, então não pode ser salvo. Copie seu texto antes de fechar.",
-  "specMarkdownDescription": "Blocos que não mudam mantêm suas camadas. Use ::instance{component=\"Name\"} para uma instância de componente.",
   "sticky": "Nota adesiva",
   "stickyColor": "Cor",
   "stickyColorWhite": "Branco",

@@ -35,9 +35,11 @@ import {
   type DesignJSXEditSession,
   type DesignJSXLayerLine
 } from '@/app/code/live-preview'
+import { useSpecSource } from '@/app/code/spec/source'
 import { codeStyling } from '@/app/code/styling'
 import { starterSourceFor, type CodeSource } from '@/app/code/templates'
 import { useEditorStore } from '@/app/editor/active-store'
+import { specMarkdownCompletion } from '@/components/code-editor/markdown'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
@@ -128,7 +130,13 @@ function writeJSX() {
 }
 const codeLayers = useCodeLayers(source)
 
+const specSource = useSpecSource(store)
+const specCompletion = specMarkdownCompletion(specSource.names)
+
 const sourceOptions = computed(() => [
+  ...(specSource.specId.value
+    ? [{ value: 'markdown' as const, label: code.value.sourceMarkdown }]
+    : []),
   { value: 'design-jsx' as const, label: code.value.sourceDesignJSX },
   { value: 'html-css' as const, label: code.value.sourceHTML },
   { value: 'vue' as const, label: code.value.sourceVue },
@@ -146,6 +154,7 @@ const editorLabel = computed(() => {
   if (source.value === 'html-css') return code.value.editorHTMLCSSLabel
   if (source.value === 'vue') return code.value.sourceVue
   if (source.value === 'react') return code.value.sourceReact
+  if (source.value === 'markdown') return code.value.sourceMarkdown
   return code.value.editorDesignLabel
 })
 /** What the empty state says each generated source shows for a selection. */
@@ -215,7 +224,9 @@ async function runPreview(version: number): Promise<void> {
   let result: { ok: true } | { ok: false; error: string }
   let previewLayers: DesignJSXLayerLine[] | null = null
   try {
-    if (source.value === 'html-css') {
+    if (source.value === 'markdown') {
+      result = await specSource.apply(draft.value)
+    } else if (source.value === 'html-css') {
       result = await previewDOMCode(store, beginDOMSession(), draft.value, codeStyling.value)
     } else {
       const session = beginDesignSession()
@@ -319,6 +330,15 @@ let generation = 0
 function showCanvas(next: CodeSource) {
   const selected = [...store.state.selectedIds]
   followedSelection = selectionKey.value
+  if (next === 'markdown') {
+    codeLayers.showGenerated(null)
+    specSource.begin()
+    void specSource.read().then((markdown) => {
+      if (markdown !== null && source.value === 'markdown') draft.value = markdown
+      return markdown
+    })
+    return
+  }
   if (next === 'design-jsx') {
     const generated = generatedDesignJSX(store.graph, selected)
     codeLayers.showGenerated(generated)
@@ -361,10 +381,41 @@ function followCanvas(live = false) {
   }
   // HTML/CSS someone wrote stays as written: unlike Design JSX, it has no links to patch.
   if (current === 'html-css') return
+  // A spec's Markdown changed on the canvas, by an agent, or by a collaborator comes into the
+  // editor as a minimal change, unless typing here has yet to be applied.
+  if (current === 'markdown') {
+    if (!previewDue) followSpecMarkdown()
+    return
+  }
   // A live preview leaves the scene version alone, so it is followed whatever the version.
   if (!live && store.state.sceneVersion === previewedVersion) return
   codeEditor.value?.patchFromLayers()
 }
+
+/** The spec's Markdown now, into the editor where it differs from what is typed there. */
+function followSpecMarkdown() {
+  void specSource.read().then((markdown) => {
+    if (markdown === null || source.value !== 'markdown' || previewDue) return markdown
+    if (markdown !== draft.value) draft.value = markdown
+    return markdown
+  })
+}
+
+// A selected spec shows its Markdown; another selection goes back to the source shown before.
+let sourceBeforeSpec: CodeSource | null = null
+watch(
+  () => specSource.specId.value,
+  (specId) => {
+    if (specId && source.value !== 'markdown') {
+      sourceBeforeSpec = source.value
+      void changeSource('markdown')
+    } else if (!specId && source.value === 'markdown') {
+      void changeSource(sourceBeforeSpec ?? 'design-jsx')
+      sourceBeforeSpec = null
+    }
+  },
+  { immediate: true }
+)
 
 watch([() => store.state.sceneVersion, selectionKey, source, editorActive], () => followCanvas(), {
   immediate: true
@@ -405,7 +456,7 @@ watch(
         @update:model-value="changeSource"
       />
       <SegmentedControl
-        v-if="source !== 'design-jsx'"
+        v-if="source !== 'design-jsx' && source !== 'markdown'"
         :model-value="codeStyling"
         :options="stylingOptions"
         :label="code.styling"
@@ -458,6 +509,7 @@ watch(
         :describe-layer="source === 'design-jsx' ? codeLayers.describe : undefined"
         :layer-snippet="source === 'design-jsx' ? codeLayers.snippet : undefined"
         @active-layers="codeLayers.markActive"
+        :complete="source === 'markdown' ? specCompletion : undefined"
       />
     </div>
 
@@ -484,7 +536,7 @@ watch(
       </span>
       <div class="flex items-center gap-1">
         <AppButton
-          v-if="edited && !codeReadOnly"
+          v-if="edited && !codeReadOnly && source !== 'markdown'"
           color="neutral"
           variant="ghost"
           size="xs"

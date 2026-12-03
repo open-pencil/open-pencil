@@ -293,8 +293,6 @@
   "specBlocks": "블록",
   "specComponents": "컴포넌트",
   "specDivider": "구분선",
-  "specDocumentReplaced": "이 창이 열려 있는 동안 문서가 교체되어 저장할 수 없습니다. 닫기 전에 텍스트를 복사하세요.",
-  "specMarkdownDescription": "변경되지 않은 블록은 레이어를 유지합니다. 컴포넌트 인스턴스를 넣으려면 ::instance{component=\"Name\"}을 사용하세요.",
   "sticky": "스티커 메모",
   "stickyColor": "색상",
   "stickyColorWhite": "흰색",
