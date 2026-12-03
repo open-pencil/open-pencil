@@ -53,7 +53,10 @@ describe('motion in components', () => {
     const graph = new SceneGraph()
     const [react] = await layerComponents(graph, [hero(graph).id], 'react')
     const code = fileText(react?.files ?? [], 'Hero.tsx')
-    expect(code).toContain('import { motion } from "motion/react"')
+    expect(code).toContain('import { motion, type HTMLMotionProps } from "motion/react"')
+    // Each layer's motion is a constant beside the component, which its element takes whole.
+    expect(code).toContain('<motion.div className={styles.hero__card} {...heroCardMotion} />')
+    expect(code).toContain('} satisfies HTMLMotionProps<"div">')
     expect(code).toContain('<motion.div')
     expect(code).toContain('opacity: [0, 1, 1]')
     expect(code).toContain('x: [-40, 0, 0]')
@@ -62,7 +65,7 @@ describe('motion in components', () => {
     expect(code).toContain('ease: [[0, 0, 0.58, 1], "linear"]')
     expect(code).toContain('repeat: Infinity')
     // A layer turned at rest keeps its turn under Motion's transform.
-    expect(code).toContain('style={{ rotate: 15 }}')
+    expect(code).toContain('style: { rotate: 15 }')
     const css = fileText(react?.files ?? [], 'Hero.module.css')
     expect(css).not.toContain('animation')
     expect(css).not.toContain('rotate(15deg)')
@@ -72,10 +75,11 @@ describe('motion in components', () => {
     const graph = new SceneGraph()
     const [vue] = await layerComponents(graph, [hero(graph).id], 'vue')
     const sfc = fileText(vue?.files ?? [], 'Hero.vue')
-    expect(sfc).toContain("import { motion } from 'motion-v'")
+    expect(sfc).toContain("import { motion, type MotionProps } from 'motion-v'")
+    expect(sfc).toContain('<motion.div class="hero__card" v-bind="heroCardMotion" />')
     expect(sfc).toContain('<motion.div')
     expect(sfc).toContain('opacity: [0, 1, 1]')
-    expect(sfc).toContain(':style="({ rotate: 15 })"')
+    expect(sfc).toContain('style: { rotate: 15 }')
   })
 
   test('a timeline that waits to be started stays at its start', async () => {
@@ -86,8 +90,8 @@ describe('motion in components', () => {
     })
     const [react] = await layerComponents(graph, [frame.id], 'react')
     const code = fileText(react?.files ?? [], 'Hero.tsx')
-    expect(code).not.toContain('animate=')
-    expect(code).toContain('initial={{')
+    expect(code).not.toContain('animate:')
+    expect(code).toContain('initial: {')
     expect(code).toContain('opacity: 0')
   })
 

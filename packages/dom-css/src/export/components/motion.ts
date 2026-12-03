@@ -1,6 +1,9 @@
 import type { LayerMotion } from '#dom-css/types'
+import { camelCase } from 'es-toolkit/string'
 
 import { es } from '@open-pencil/emit'
+
+import { claimName } from '../storybook/names'
 
 /** The props a Motion element plays a layer's motion with, as expressions. */
 export interface MotionProps {
@@ -42,5 +45,42 @@ export function motionProps(motion: LayerMotion): MotionProps {
     ...played,
     transition,
     ...(turned && { style: es.object([['rotate', es.number(motion.rotate)]]) })
+  }
+}
+
+/**
+ * A layer's motion as a constant beside the markup, which its Motion element takes whole:
+ * `const cardMotion = { animate: …, transition: … } satisfies HTMLMotionProps<'div'>`. The type
+ * reads the keyframes and easings as the library takes them; the markup stays the design's.
+ */
+export function motionDeclaration(
+  motion: LayerMotion,
+  className: string,
+  type: string,
+  taken: Set<string>
+): { name: string; declaration: es.SyntaxNode } {
+  const name = claimName(`${camelCase(className) || 'layer'}Motion`, taken)
+  const props = motionProps(motion)
+  const entries = (['animate', 'initial', 'transition', 'style'] as const).flatMap((key) => {
+    const value = props[key]
+    return value ? [[key, value] as const] : []
+  })
+  return {
+    name,
+    declaration: {
+      type: 'VariableDeclaration',
+      kind: 'const',
+      declarations: [
+        {
+          type: 'VariableDeclarator',
+          id: es.identifier(name),
+          init: {
+            type: 'TSSatisfiesExpression',
+            expression: es.object(entries),
+            typeAnnotation: es.parseType(type)
+          }
+        }
+      ]
+    }
   }
 }

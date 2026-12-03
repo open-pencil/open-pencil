@@ -27,8 +27,10 @@ export interface MarkupUses {
   layers: WeakMap<es.SyntaxNode, string>
   /** Effects of the `shaders` library its layers fill with. */
   shaders: Set<string>
-  /** Whether a layer plays its motion with the Motion library. */
-  motion: boolean
+  /** The motion each layer plays with the Motion library, declared beside the component. */
+  motions: es.SyntaxNode[]
+  /** Names the module declares, which a motion's constant keeps apart from. */
+  taken: Set<string>
 }
 
 export const numeric = (name: string, value: number) =>

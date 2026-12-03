@@ -16,7 +16,7 @@ import {
   type ComponentNode,
   type GeneratedKind
 } from '../model'
-import { motionProps } from '../motion'
+import { motionDeclaration } from '../motion'
 import type { ComponentReference } from '../references'
 import {
   drawnEffects,
@@ -81,17 +81,14 @@ function motionElement(
 ): { tag: string; attributes: es.SyntaxNode[] } {
   const tag = tagOf(node, uses.kind)
   if (!node.motion || isPrimitive(node, uses.kind)) return { tag, attributes: [] }
-  uses.motion = true
-  const props = motionProps(node.motion)
-  return {
-    tag: `motion.${tag}`,
-    attributes: [
-      ...(props.animate ? [jsx.attribute('animate', jsx.container(props.animate))] : []),
-      ...(props.initial ? [jsx.attribute('initial', jsx.container(props.initial))] : []),
-      jsx.attribute('transition', jsx.container(props.transition)),
-      ...(props.style ? [jsx.attribute('style', jsx.container(props.style))] : [])
-    ]
-  }
+  const { name, declaration } = motionDeclaration(
+    node.motion,
+    node.className,
+    `HTMLMotionProps<'${tag}'>`,
+    uses.taken
+  )
+  uses.motions.push(declaration)
+  return { tag: `motion.${tag}`, attributes: [jsx.spread(es.identifier(name))] }
 }
 
 /** `disabled || undefined`, so a native root sets `data-disabled` only while disabled. */
@@ -338,7 +335,9 @@ const MODULE = es.parseModule(dedent`
 `)
 
 const ICONIFY_IMPORT = es.parseModule(`import { Icon as ${ICONIFY} } from '@iconify/react'`).body
-const MOTION_IMPORT = es.parseModule(`import { motion } from 'motion/react'`).body
+const MOTION_IMPORT = es.parseModule(
+  `import { motion, type HTMLMotionProps } from 'motion/react'`
+).body
 const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
 
 /**
@@ -362,11 +361,13 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
     layers: new WeakMap(),
     icons: false,
     shaders: new Set(),
-    motion: false
+    motions: [],
+    // The component, its props' type, and what it imports.
+    taken: new Set([component.name, `${component.name}Props`, 'styles', 'motion', 'props'])
   }
   const body = element(component.tree, uses, 1)
   const imports = [
-    ...(uses.motion ? MOTION_IMPORT : []),
+    ...(uses.motions.length > 0 ? MOTION_IMPORT : []),
     ...(uses.icons ? ICONIFY_IMPORT : []),
     ...(uses.shaders.size > 0 ? [shaderImport('shaders/react', uses.shaders)] : []),
     ...radixImport(component.kind),
@@ -398,7 +399,13 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
   const program = {
     type: 'Program',
     sourceType: 'module',
-    body: [...react, ...imports, ...(styling === 'css' ? [stylesImport] : []), ...rest]
+    body: [
+      ...react,
+      ...imports,
+      ...(styling === 'css' ? [stylesImport] : []),
+      ...uses.motions,
+      ...rest
+    ]
   }
   // Tailwind styles the markup itself; a CSS module is written beside it otherwise.
   const stylesheet =
