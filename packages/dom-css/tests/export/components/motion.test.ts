@@ -128,6 +128,20 @@ describe('motion in components', () => {
     expect(values).toEqual(values.toSorted((a, b) => a - b))
   })
 
+  test("a turned root keeps the caller's style and its own turn", async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Spinner',
+      rotation: 10,
+      width: 20,
+      height: 20,
+      keyframeTracks: { opacity: { operation: 'SET', keyframes: [at(0, 0), at(1, 1)] } }
+    })
+    const [react] = await layerComponents(graph, [frame.id], 'react')
+    const code = fileText(react?.files ?? [], 'Spinner.tsx')
+    expect(code).toContain('style={{ ...props.style, ...spinnerMotion.style }}')
+  })
+
   test('a frame without motion imports no Motion', async () => {
     const graph = new SceneGraph()
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, {

@@ -77,18 +77,28 @@ const isPrimitive = (node: ComponentElement, kind: GeneratedKind) =>
  */
 function motionElement(
   node: ComponentElement,
-  uses: MarkupUses
+  uses: MarkupUses,
+  /** Whether the element takes the caller's props, whose `style` the turn joins. */
+  spreadsProps: boolean
 ): { tag: string; attributes: es.SyntaxNode[] } {
   const tag = tagOf(node, uses.kind)
   if (!node.motion || isPrimitive(node, uses.kind)) return { tag, attributes: [] }
-  const { name, declaration } = motionDeclaration(
+  const { name, declaration, styled } = motionDeclaration(
     node.motion,
     node.className,
     `HTMLMotionProps<'${tag}'>`,
     uses.taken
   )
   uses.motions.push(declaration)
-  return { tag: `motion.${tag}`, attributes: [jsx.spread(es.identifier(name))] }
+  // The caller's style keeps its own declarations, and the layer's turn joins them.
+  const style = es.parseExpression(`({ ...props.style, ...${name}.style })`)
+  return {
+    tag: `motion.${tag}`,
+    attributes: [
+      jsx.spread(es.identifier(name)),
+      ...(styled && spreadsProps ? [jsx.attribute('style', jsx.container(style))] : [])
+    ]
+  }
 }
 
 /** `disabled || undefined`, so a native root sets `data-disabled` only while disabled. */
@@ -275,7 +285,7 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
     ...bindingAttributes(node, kind, native)
   ]
-  const played = motionElement(node, uses)
+  const played = motionElement(node, uses, root && !INPUT_PROPS[kind])
   const inline = wordsOnly(node)
   const childDepth = depth + 1
   // Radix puts an accordion item's trigger in a header, which carries the heading level: the
@@ -362,8 +372,19 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
     icons: false,
     shaders: new Set(),
     motions: [],
-    // The component, its props' type, and what it imports.
-    taken: new Set([component.name, `${component.name}Props`, 'styles', 'motion', 'props'])
+    // The component, its props' type, what it imports, and the props it takes apart.
+    taken: new Set([
+      component.name,
+      `${component.name}Props`,
+      'styles',
+      'motion',
+      'props',
+      ...component.props.map((prop) => prop.name),
+      ...component.texts.map((text) => text.name),
+      ...component.booleans.map((prop) => prop.name),
+      ...component.slots.map((slot) => slot.name),
+      ...(component.model ? [component.model, defaultOf(component.model)] : [])
+    ])
   }
   const body = element(component.tree, uses, 1)
   const imports = [

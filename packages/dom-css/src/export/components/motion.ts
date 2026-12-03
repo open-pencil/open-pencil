@@ -58,7 +58,7 @@ export function motionDeclaration(
   className: string,
   type: string,
   taken: Set<string>
-): { name: string; declaration: es.SyntaxNode } {
+): { name: string; declaration: es.SyntaxNode; styled: boolean } {
   const name = claimName(`${camelCase(className) || 'layer'}Motion`, taken)
   const props = motionProps(motion)
   const entries = (['animate', 'initial', 'transition', 'style'] as const).flatMap((key) => {
@@ -67,6 +67,7 @@ export function motionDeclaration(
   })
   return {
     name,
+    styled: props.style !== undefined,
     declaration: {
       type: 'VariableDeclaration',
       kind: 'const',
