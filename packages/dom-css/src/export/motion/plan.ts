@@ -14,7 +14,7 @@ import {
   type KeyframeValue,
   type MotionField,
   type MotionTarget,
-  type MotionTransform
+  type AnimatedLayer
 } from '@open-pencil/scene-graph/motion'
 import { appendAll } from '@open-pencil/std/arrays'
 
@@ -33,7 +33,8 @@ export type AnimatedValue = string | number
  */
 export interface AnimationTarget {
   properties(field: MotionField): string[]
-  transform(node: SceneNode, transform: MotionTransform): Record<string, AnimatedValue>
+  /** The values a layer's motion fields give, from how it is drawn at a moment. */
+  transform(node: SceneNode, layer: AnimatedLayer): Record<string, AnimatedValue>
   eases(easing: Easing): boolean
 }
 
@@ -153,7 +154,7 @@ function valuesOf(
   const layer = animatedLayer(node, valuesAt(node, tracks, time, context.easingOf), time)
   const style: Partial<Record<string, AnimatedValue>> = {
     ...context.styleOf({ ...node, ...layer.fields }),
-    ...context.target.transform(node, layer.transform)
+    ...context.target.transform(node, layer)
   }
   const rest: Partial<DesignStyleDeclaration> = context.rest
   // A property the projection leaves out is at its default then, not at the layer's own value.

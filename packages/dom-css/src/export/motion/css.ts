@@ -17,6 +17,18 @@ export interface LayerAnimationCSS {
 const round = (value: number, places = 4) => Number(value.toFixed(places))
 
 /**
+ * A trim as dashes over a path of length 1: the part from `start` to `end`, or, with a start past
+ * the end, from the start to the path's end and on from its beginning to the end, as Figma draws
+ * it. Four lengths either way, so CSS eases one into the other.
+ */
+function trimDashes(start: number, end: number): string {
+  const s = round(Math.min(1, Math.max(0, start)))
+  const e = round(Math.min(1, Math.max(0, end)))
+  const dashes = s <= e ? [0, s, round(e - s), round(1 - e)] : [e, round(s - e), round(1 - s), 0]
+  return dashes.join(' ')
+}
+
+/**
  * CSS's own transform properties: a move as `translate`, a turn with the layer's own as
  * `rotate`, a scale as `scale`. Depth, perspective, and path trims have none here. CSS eases
  * every curve, a spring as `linear()`.
@@ -26,13 +38,16 @@ export const CSS_ANIMATION: AnimationTarget = {
     if (field.startsWith('translation') && field !== 'translationZ') return ['translate']
     if (field === 'rotation') return ['rotate']
     if (field === 'scale' || field === 'scaleX' || field === 'scaleY') return ['scale']
+    // A trim draws part of each stroked path, whose length the export sets to 1.
+    if (field === 'trimStart' || field === 'trimEnd') return ['stroke-dasharray']
     return []
   },
-  transform(node, { x, y, rotation, scaleX, scaleY }) {
+  transform(node, { transform: { x, y, rotation, scaleX, scaleY }, trim }) {
     return {
       translate: `${round(x)}px ${round(y)}px`,
       rotate: `${round(node.rotation + rotation)}deg`,
-      scale: `${round(scaleX)} ${round(scaleY)}`
+      scale: `${round(scaleX)} ${round(scaleY)}`,
+      'stroke-dasharray': trimDashes(trim?.start ?? 0, trim?.end ?? 1)
     }
   },
   eases: () => true

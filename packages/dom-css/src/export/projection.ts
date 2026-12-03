@@ -17,7 +17,13 @@ import {
 } from './css'
 import { alignToCSS, justifyContentToCSS } from './flex'
 import { addGridContainer, addGridPlacement } from './grid'
-import { animateElement, BUILD_SCRIPT, motionProjection, type MotionProjection } from './motion'
+import {
+  animatableDrawing,
+  animateElement,
+  BUILD_SCRIPT,
+  motionProjection,
+  type MotionProjection
+} from './motion'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
 import { addPositioning, boxPlacement, cappedStretch, constraintSizes, placement } from './position'
 import { layerShader, withShaderEffectFrame } from './shaders'
@@ -470,7 +476,10 @@ function layerDesignNode(
   // An icon is one drawing, however many paths it has.
   if (VECTOR_SHAPES.has(node.type) || readIcon(node)) {
     const vector = vectorDesignNode(context, node, attrs, layerStyle(node, css))
-    if (vector) return animated(vector, false)
+    if (vector) {
+      const ready = animatableDrawing(node, vector, (layer) => layerStyle(layer, literalCSS))
+      return animateElement(context.motion, node, ready.drawing, ready.styleOf, ready.paints)
+    }
   }
 
   const children = nodeChildren(graph, node)

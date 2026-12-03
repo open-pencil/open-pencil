@@ -117,3 +117,72 @@ test('exported CSS plays a layer motion as the timeline draws it', async ({ page
     }
   }
 })
+
+test("exported CSS plays a vector's fill and a path trim as the timeline draws them", async ({
+  page
+}) => {
+  const graph = new SceneGraph()
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 200 })
+  const solid = (r: number, g: number, b: number) => ({
+    type: 'SOLID' as const,
+    color: { r, g, b, a: 1 },
+    opacity: 1,
+    visible: true
+  })
+  const color = (r: number, g: number, b: number) => ({
+    type: 'COLOR' as const,
+    value: { r, g, b, a: 1 }
+  })
+  const star = graph.createNode('STAR', frame.id, {
+    width: 80,
+    height: 80,
+    fills: [solid(1, 0, 0)],
+    keyframeTracks: {
+      'fills/0/color': {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: color(1, 0, 0), easing: easingPreset('LINEAR') },
+          { time: 2, value: color(0, 0, 1), easing: easingPreset('LINEAR') }
+        ]
+      }
+    }
+  })
+  const line = graph.createNode('VECTOR', frame.id, {
+    x: 100,
+    width: 80,
+    height: 40,
+    strokes: [{ ...solid(0, 0, 0), weight: 3, align: 'CENTER' as const }],
+    vectorNetwork: {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 80, y: 40 }
+      ],
+      segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+      regions: []
+    },
+    keyframeTracks: {
+      'motion/trimEnd': {
+        operation: 'SET',
+        keyframes: [at(0, 0), at(2, 1, easingPreset('LINEAR'))]
+      }
+    }
+  })
+  const { html } = await renderNodesToHTML(graph, [frame.id], { html: 'fragment' })
+  await page.setContent(`<body style="margin: 0">${html}</body>`)
+  const drawnAt = (id: string, selector: string, seconds: number) =>
+    page.locator(`[data-open-pencil-node-id="${id}"]`).evaluate(
+      (drawing, [ms, shape]) => {
+        for (const animation of drawing.getAnimations()) {
+          animation.pause()
+          animation.currentTime = ms
+        }
+        const style = getComputedStyle(drawing.querySelector(shape) ?? drawing)
+        return { fill: style.fill, dashes: style.strokeDasharray }
+      },
+      [seconds * 1000, selector] as const
+    )
+  // Halfway, the star is halfway from red to blue, and half the line is drawn.
+  expect((await drawnAt(star.id, 'polygon', 1)).fill).toBe('rgb(128, 0, 128)')
+  expect((await drawnAt(line.id, 'path', 1)).dashes).toBe('0px, 0px, 0.5px, 0.5px')
+  expect((await drawnAt(line.id, 'path', 0.5)).dashes).toBe('0px, 0px, 0.25px, 0.75px')
+})

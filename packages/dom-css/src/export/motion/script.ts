@@ -29,7 +29,7 @@ export const MOTION_ANIMATION: AnimationTarget = {
     if (field === 'scaleX' || field === 'scaleY') return [field]
     return []
   },
-  transform(node, { x, y, rotation, scaleX, scaleY }) {
+  transform(node, { transform: { x, y, rotation, scaleX, scaleY } }) {
     return {
       x: round(x),
       y: round(y),

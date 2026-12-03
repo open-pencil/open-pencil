@@ -22,6 +22,7 @@ export { BUILD_SCRIPT } from './build'
 export { layerAnimationCSS, type LayerAnimationCSS } from './css'
 export type { StyleOf } from './plan'
 export { layerMotion } from './script'
+export { animatableDrawing } from './vector'
 
 /**
  * What the projection of one document needs to animate its layers: the `@keyframes` rules its
