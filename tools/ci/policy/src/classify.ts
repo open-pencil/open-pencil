@@ -4,7 +4,7 @@ import { appendFile } from 'node:fs/promises'
 import { cloudInputs } from './cloud-inputs'
 import { classifyPaths, touchesRust } from './policy'
 import { rustInputs } from './rust-inputs'
-import { isVerifiedTree } from './verified-tree/status'
+import { verifiedRun, type VerifiedRun } from './verified-tree/status'
 
 const base = comparisonBase()
 const output = process.env.GITHUB_OUTPUT
@@ -29,9 +29,15 @@ const rust = await rustInputs(process.cwd()).catch((error: unknown) => {
   console.log(`Could not read the Rust inputs, so the Rust jobs run: ${String(error)}`)
   return 'all' as const
 })
-const scope = (await queuedTreeVerified()) ? 'verified' : classifyPaths(paths, inputs)
+const queued = await queuedRun()
+const tree = execFileSync('git', ['rev-parse', 'HEAD^{tree}']).toString('utf8').trim()
+const verified = queued?.tree === tree
+if (verified) console.log(`Tree ${tree} already passed its pull request's CI`)
+const scope = verified ? 'verified' : classifyPaths(paths, inputs)
 const runsRust = scope !== 'verified' && scope !== 'docs' && touchesRust(paths, rust)
-await appendFile(output, `scope=${scope}\nrust=${runsRust}\n`)
+// The run whose WebAssembly modules the setup takes where a cache misses (`wasm-modules`).
+const pullRequestRun = queued?.runId ?? ''
+await appendFile(output, `scope=${scope}\nrust=${runsRust}\npr-run=${pullRequestRun}\n`)
 console.log(
   `Selected ${scope} checks${runsRust ? ' with the Rust jobs' : ''} for ${paths.length} changed paths`
 )
@@ -51,21 +57,20 @@ function comparisonBase(): string | undefined {
   return parents.length === 3 ? parents[1] : process.env.CI_BASE_SHA
 }
 
-/** In the merge queue, whether the queued commit's tree already passed its pull request's CI. */
-async function queuedTreeVerified(): Promise<boolean> {
+/**
+ * In the merge queue, the queued pull request's passing CI run on its head and the tree it tested:
+ * a queued commit with that tree already passed, and another reuses what the run built.
+ */
+async function queuedRun(): Promise<VerifiedRun | undefined> {
   const { CI_EVENT, CI_HEAD_REF, GITHUB_REPOSITORY, GITHUB_TOKEN } = process.env
   if (CI_EVENT !== 'merge_group' || !CI_HEAD_REF || !GITHUB_REPOSITORY || !GITHUB_TOKEN) {
-    return false
+    return undefined
   }
-  const tree = execFileSync('git', ['rev-parse', 'HEAD^{tree}']).toString('utf8').trim()
   try {
-    const access = { repository: GITHUB_REPOSITORY, token: GITHUB_TOKEN }
-    const verified = await isVerifiedTree(access, CI_HEAD_REF, tree)
-    if (verified) console.log(`Tree ${tree} already passed its pull request's CI`)
-    return verified
+    return await verifiedRun({ repository: GITHUB_REPOSITORY, token: GITHUB_TOKEN }, CI_HEAD_REF)
   } catch (error) {
     // A failed lookup only costs the full run.
-    console.log(`Could not look up a verified tree: ${String(error)}`)
-    return false
+    console.log(`Could not look up the pull request's CI run: ${String(error)}`)
+    return undefined
   }
 }
