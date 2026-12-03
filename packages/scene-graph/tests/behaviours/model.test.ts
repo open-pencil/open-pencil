@@ -9,6 +9,7 @@ import {
   listingPart,
   missingBindings,
   readBehaviour,
+  recommendedBindings,
   withBehaviour
 } from '@open-pencil/scene-graph/behaviours'
 
@@ -82,6 +83,20 @@ describe('behaviour model', () => {
     expect(listing('select', ['content'])).toBe('content')
     expect(listing('dropdownMenu', ['content'])).toBe('content')
     expect(missingBindings(graph, set, emptyBehaviour('select'))).toEqual(['trigger', 'content'])
+  })
+
+  test('a dialog recommends a title slot without requiring it, and other kinds recommend none', () => {
+    const { graph, set } = switchSet()
+    const dialog = emptyBehaviour('dialog')
+    expect(recommendedBindings(graph, set, dialog)).toEqual(['title'])
+    expect(recommendedBindings(graph, set, { ...dialog, parts: { title: 'thumb' } })).toEqual([])
+    // A title bound to a property that is no slot is still unbound.
+    expect(recommendedBindings(graph, set, { ...dialog, parts: { title: 'state' } })).toEqual([
+      'title'
+    ])
+    expect(missingBindings(graph, set, dialog)).not.toContain('title')
+    for (const kind of ['popover', 'select', 'switch'] as const)
+      expect(recommendedBindings(graph, set, emptyBehaviour(kind))).toEqual([])
   })
 
   test('a number range that cannot be stepped through reads as no behaviour', () => {

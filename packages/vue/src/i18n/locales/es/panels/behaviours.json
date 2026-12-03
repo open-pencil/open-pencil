@@ -85,6 +85,7 @@
   "behaviourStep": "Paso",
   "behaviourStart": "Inicio",
   "behaviourNextStep": "Falta: {names}.",
+  "behaviourRecommended": "Recomendado: {names}.",
   "behaviourStatesHint": "Los aspectos de hover, pulsado, foco y deshabilitado se dibujan como variantes.",
   "behaviourAddStates": "Añadir variantes de estado",
   "behaviourButton": "Botón",

@@ -95,6 +95,11 @@ export interface BehaviourPartContract {
    * triggers, the tabs' content panels, or a group's items.
    */
   children?: string
+  /**
+   * An optional part worth binding, which authoring suggests without blocking: a dialog's
+   * title, which names it to assistive technology.
+   */
+  recommended?: true
 }
 
 export interface BehaviourContract {
@@ -258,7 +263,7 @@ export const BEHAVIOUR_CONTRACTS: Readonly<Record<BehaviourKind, BehaviourContra
     values: OVERLAY.values,
     parts: [
       ...OVERLAY.parts,
-      { id: 'title', required: false },
+      { id: 'title', required: false, recommended: true },
       { id: 'description', required: false }
     ]
   }

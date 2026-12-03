@@ -85,6 +85,7 @@
   "behaviourStep": "Passo",
   "behaviourStart": "Inizio",
   "behaviourNextStep": "Ancora da impostare: {names}.",
+  "behaviourRecommended": "Consigliato: {names}.",
   "behaviourStatesHint": "Gli aspetti hover, premuto, focus e disattivato si disegnano come varianti.",
   "behaviourAddStates": "Aggiungi varianti di stato",
   "behaviourButton": "Pulsante",

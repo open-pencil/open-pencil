@@ -85,6 +85,7 @@
   "behaviourStep": "ステップ",
   "behaviourStart": "開始値",
   "behaviourNextStep": "まだ必要: {names}。",
+  "behaviourRecommended": "推奨: {names}。",
   "behaviourStatesHint": "ホバー、押下、フォーカス、無効の見た目はバリアントとして描きます。",
   "behaviourAddStates": "状態バリアントを追加",
   "behaviourButton": "ボタン",

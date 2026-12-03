@@ -17,14 +17,10 @@ const opensLook = (rule: StateRule) =>
   rule.conditions.some((condition) => condition.type === 'state') &&
   rule.conditions.every((condition) => condition.type === 'state' || condition.type === 'prop')
 
-/** Whether a layer draws a look of its own while open, which only the trigger can test. */
-const drawsOpenLook = (element: StateElement) =>
-  element.rules.some((rule) => rule.conditions.some((condition) => condition.type === 'state'))
-
 /**
  * The control in the trigger frame a person activates: a generated component that renders a
- * button, which the frame holds alone, through frames that hold only it. None when a frame on the
- * way draws an open look, which the trigger's state could no longer reach from inside it.
+ * button, which the frame holds alone, through frames that hold only it. A frame on the way that
+ * draws an open look tests the button for it, so it never becomes a button around a button.
  */
 function focusTarget(
   frame: StateElement,
@@ -32,7 +28,6 @@ function focusTarget(
   focusable: (layer: UsedLayer) => boolean
 ): StateElement | undefined {
   for (let current = frame; ;) {
-    if (drawsOpenLook(current)) return undefined
     const only = soleElement(current)
     if (!only) return undefined
     const layer = used.get(only)
@@ -55,7 +50,8 @@ function frameAsButton(frame: StateElement): void {
  * again when the content closes: the button the trigger frame holds, or else the frame, which
  * then renders as a button itself. A select's trigger is the library's own button. The
  * trigger's open look, with the variant props it is drawn for, tests the trigger, which Reka and
- * Radix mark open, where the root renders no element to carry the state. Returns the frame that
+ * Radix mark open, where the root renders no element to carry the state: a frame around the
+ * button tests that it holds it open. Returns the frame that
  * renders as a button itself, if any; none for a component that is no overlay.
  */
 export function placeTrigger(

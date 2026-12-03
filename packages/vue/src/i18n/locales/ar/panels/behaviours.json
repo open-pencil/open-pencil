@@ -85,6 +85,7 @@
   "behaviourStep": "الخطوة",
   "behaviourStart": "البداية",
   "behaviourNextStep": "لا يزال مطلوبًا: {names}.",
+  "behaviourRecommended": "يُوصى به: {names}.",
   "behaviourStatesHint": "تُرسم مظاهر التمرير والضغط والتركيز والتعطيل كمتغيّرات شكل.",
   "behaviourAddStates": "إضافة متغيّرات الحالات",
   "behaviourButton": "زر",

@@ -85,6 +85,7 @@
   "behaviourStep": "Pas",
   "behaviourStart": "Départ",
   "behaviourNextStep": "Encore requis : {names}.",
+  "behaviourRecommended": "Recommandé : {names}.",
   "behaviourStatesHint": "Les apparences survol, pressé, focus et désactivé sont dessinées comme des variantes.",
   "behaviourAddStates": "Ajouter des variantes d’état",
   "behaviourButton": "Bouton",

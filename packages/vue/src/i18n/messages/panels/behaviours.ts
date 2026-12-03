@@ -92,6 +92,7 @@ export const behaviourPanelMessageDefaults = {
   behaviourStep: 'Step',
   behaviourStart: 'Start',
   behaviourNextStep: params('Still needed: {names}.'),
+  behaviourRecommended: params('Recommended: {names}.'),
   behaviourStatesHint: 'Hover, pressed, focus, and disabled looks are drawn as variants.',
   behaviourAddStates: 'Add state variants',
   behaviourButton: 'Button',

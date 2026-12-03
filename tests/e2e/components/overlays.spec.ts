@@ -86,6 +86,15 @@ test('the keyboard opens a select on its first item, moves among items, and choo
   await expect(trigger).toBeFocused()
 })
 
+test('the arrows leave a popover closed; only lists open on them', async () => {
+  const { trigger, apple } = await previewed('popover')
+  await trigger.focus()
+  await editor.page.keyboard.press('ArrowDown')
+  await expect(apple).toBeHidden()
+  await editor.page.keyboard.press('Enter')
+  await expect(apple).toBeVisible()
+})
+
 test('a hover card stays open while focus is in its content', async () => {
   const { trigger, apple } = await previewed('hoverCard')
   await trigger.focus()

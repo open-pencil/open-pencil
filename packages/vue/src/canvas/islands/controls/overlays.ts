@@ -134,6 +134,10 @@ const OverlayRoot = defineComponent({
   }
 })
 
+/** Whether an overlay lists items to choose, which the arrows open it on and move among. */
+const listsOptions = (control: ControlModel) =>
+  control.kind === 'select' || control.kind === 'dropdownMenu'
+
 /** Whether an overlay is a dialog, whose content a backdrop sets apart from its frame. */
 export const isDialog = (control: ControlModel) => control.kind === 'dialog'
 
@@ -214,7 +218,8 @@ export function overlayPart(
             // A trigger drawn as a frame takes Enter and Space as a button does, and a menu's or
             // a select's arrows open it on its first item, as Reka's do.
             if (event.target !== event.currentTarget || off) return
-            const arrow = event.key === 'ArrowDown' || event.key === 'ArrowUp'
+            const arrow =
+              listsOptions(control) && (event.key === 'ArrowDown' || event.key === 'ArrowUp')
             if (event.key !== 'Enter' && event.key !== ' ' && !arrow) return
             event.preventDefault()
             const overlay =
@@ -248,7 +253,11 @@ export function overlayPart(
     : { zIndex: ABOVE_BACKDROP, position: 'relative' }
   const content = base({
     style: isDialog(control) ? raised : {},
-    props: { ...contentProps(control), ...keptOpen(state, hover), onKeydown: moveAmongOptions }
+    props: {
+      ...contentProps(control),
+      ...keptOpen(state, hover),
+      onKeydown: listsOptions(control) ? moveAmongOptions : undefined
+    }
   })
   // A dialog keeps focus inside it while open, as Reka's DialogContent does.
   return isDialog(control)
@@ -272,6 +281,12 @@ function focusOption(overlay: Element | null, to: 'first' | 'last' | 1 | -1): vo
 
 /** The arrows, Home, and End move focus among a menu's or a select's items, as Reka's do. */
 function moveAmongOptions(event: KeyboardEvent): void {
+  // A field in the list, such as a filter, keeps its keys for its caret.
+  if (
+    event.target instanceof HTMLElement &&
+    event.target.closest('input, textarea, [contenteditable]')
+  )
+    return
   const moves: Partial<Record<string, 'first' | 'last' | 1 | -1>> = {
     ArrowDown: 1,
     ArrowUp: -1,

@@ -85,6 +85,7 @@
   "behaviourStep": "Шаг",
   "behaviourStart": "Старт",
   "behaviourNextStep": "Ещё нужно: {names}.",
+  "behaviourRecommended": "Рекомендуется: {names}.",
   "behaviourStatesHint": "Виды при наведении, нажатии, фокусе и отключении рисуются как варианты.",
   "behaviourAddStates": "Добавить варианты состояний",
   "behaviourButton": "Кнопка",

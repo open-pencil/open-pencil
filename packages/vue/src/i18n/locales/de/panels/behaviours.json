@@ -85,6 +85,7 @@
   "behaviourStep": "Schritt",
   "behaviourStart": "Anfangswert",
   "behaviourNextStep": "Noch nötig: {names}.",
+  "behaviourRecommended": "Empfohlen: {names}.",
   "behaviourStatesHint": "Hover-, Gedrückt-, Fokus- und Deaktiviert-Ansichten werden als Varianten gezeichnet.",
   "behaviourAddStates": "Zustandsvarianten hinzufügen",
   "behaviourButton": "Schaltfläche",

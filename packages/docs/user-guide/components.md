@@ -126,7 +126,7 @@ A behaviour turns a component into a working button, switch, slider, tab, text f
 
 </GuideLegend>
 
-**Ready** shows once the control works. Until then, a line under its name says what's missing: click it to go there.
+**Ready** shows once the control works. Until then, a line under its name says what's missing: click it to go there. A dialog without a **Title** works too, but the section recommends one, since the title names the dialog for screen readers.
 
 To try your controls, press <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> or click ▶ next to **Share**. Switches flip, sliders drag, tabs open, and text fields take typing. Popovers, menus, selects, and dialogs open from their trigger and close on <Keys mac="Esc" other="Esc" /> or a click outside, and a dialog dims the frame it's in. Draw an overlay's content where it shows in its **Open** variant, beside the trigger. Preview doesn't change your file. **Reset** puts every control back, and <Keys mac="Esc" other="Esc" /> returns to editing once no popover or dialog is open.
 

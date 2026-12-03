@@ -85,6 +85,7 @@
   "behaviourStep": "步长",
   "behaviourStart": "起始值",
   "behaviourNextStep": "仍需设置：{names}。",
+  "behaviourRecommended": "建议设置：{names}。",
   "behaviourStatesHint": "悬停、按下、焦点和禁用的外观以变体绘制。",
   "behaviourAddStates": "添加状态变体",
   "behaviourButton": "按钮",

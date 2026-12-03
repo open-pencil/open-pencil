@@ -85,6 +85,7 @@
   "behaviourStep": "Krok",
   "behaviourStart": "Początek",
   "behaviourNextStep": "Jeszcze potrzebne: {names}.",
+  "behaviourRecommended": "Zalecane: {names}.",
   "behaviourStatesHint": "Wygląd po najechaniu, wciśnięciu, fokusie i wyłączeniu rysuje się jako warianty.",
   "behaviourAddStates": "Dodaj warianty stanów",
   "behaviourButton": "Przycisk",

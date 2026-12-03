@@ -85,6 +85,7 @@
   "behaviourStep": "Passo",
   "behaviourStart": "Início",
   "behaviourNextStep": "Ainda necessário: {names}.",
+  "behaviourRecommended": "Recomendado: {names}.",
   "behaviourStatesHint": "Os visuais de passar o mouse, pressionado, foco e desabilitado são desenhados como variantes.",
   "behaviourAddStates": "Adicionar variantes de estado",
   "behaviourButton": "Botão",

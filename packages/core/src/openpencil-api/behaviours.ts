@@ -6,6 +6,7 @@ import {
   emptyBehaviour,
   missingBindings,
   readBehaviour,
+  recommendedBindings,
   withBehaviour,
   type Behaviour,
   type BehaviourKind,
@@ -96,6 +97,14 @@ export class BehaviourHandle {
     return missingBindings(this.graph, this.owner, this.stored)
   }
 
+  /**
+   * Optional parts still unbound that the control is better with, by id: a dialog's title, which
+   * names it to assistive technology. They never keep the behaviour from being complete.
+   */
+  get recommended(): string[] {
+    return recommendedBindings(this.graph, this.owner, this.stored)
+  }
+
   /** The variant property that draws interaction states, by name, or null for none. */
   get states(): string | null {
     const states = this.spec.states
@@ -157,7 +166,7 @@ export class BehaviourHandle {
   }
 
   toJSON() {
-    return { id: this.id, ...this.spec, missing: this.missing }
+    return { id: this.id, ...this.spec, missing: this.missing, recommended: this.recommended }
   }
 }
 

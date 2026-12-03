@@ -136,6 +136,12 @@ export const sizedPopoverSet = () =>
     }
   })
 
+/** A popover whose trigger frame, holding a button, is filled while open. */
+export const filledTriggerPopoverSet = () =>
+  overlaySet('popover', 'Popover', {
+    triggerFills: ({ Open }) => (Open === 'Yes' ? COLORS.on : undefined)
+  })
+
 /** A popover whose Placement property draws its content below or above its trigger. */
 export const placedPopoverSet = () =>
   overlaySet('popover', 'Popover', {
