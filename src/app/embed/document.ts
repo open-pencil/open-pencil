@@ -121,6 +121,8 @@ async function roomDocument(editor: Editor, room: CollabRoom, signal: AbortSigna
   await editor.switchPage(editor.graph.getPages()[0]?.id ?? editor.graph.rootId, { signal })
   await nextShownFrame({ signal })
   editor.zoomToFit()
+  // Shown once the fitted page is drawn, not the frame before.
+  await nextShownFrame({ signal })
 }
 
 /**

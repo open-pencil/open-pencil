@@ -5,7 +5,7 @@ import * as v from 'valibot'
 
 import { toolAnnotations } from './annotations'
 import { answering, documentLink, type MCPCaller } from './context'
-import { errorResult, jsonResult } from './results'
+import { jsonResult } from './results'
 import { toolInput } from './schema'
 
 /**
@@ -166,7 +166,6 @@ export function registerDocumentWidget(
       answering(async () => {
         // The app's own token must reach the document before it gets a ticket for it.
         const { document } = await caller.api.documents.summary({ params: { documentId } })
-        if (!document) return errorResult('Not found.')
         return jsonResult({
           name: document.name,
           url: documentLink(caller, documentId),
