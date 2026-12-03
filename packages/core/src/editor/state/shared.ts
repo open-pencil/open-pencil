@@ -21,6 +21,7 @@ export function createDefaultEditorSharedState(): EditorSharedState {
     codeFocusNodeId: null,
     presentation: null,
     buildPreview: null,
+    motionPlayhead: null,
     rulerTheme: undefined,
     selectionTheme: undefined,
     sceneVersion: 0,

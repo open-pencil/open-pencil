@@ -149,6 +149,13 @@ export const READ_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   'stopPlay',
   'togglePlay',
 
+  // Motion: watching and scrubbing a timeline; keying it changes the document
+  'clearMotionPlayhead',
+  'motionView',
+  'pauseMotion',
+  'playMotion',
+  'setMotionPlayhead',
+
   // Presenting
   'present',
   'presentFrames',
