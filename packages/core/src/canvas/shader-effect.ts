@@ -5,14 +5,13 @@ import { shaderEffectFrame } from '@open-pencil/scene-graph/shaders'
 
 import { paintFills } from './fills/paint'
 import type { SkiaRenderer } from './renderer/skia'
-import { drawOutline, withNodeOutline } from './shapes'
 
 /**
  * Draws the frame of `node`'s Shader effect in place of what the layer and its children draw,
  * since the frame is that through the shader, with the effects drawn behind the layer still drawn
- * behind it. The frame shows within the layer's shape, its rounded corners included, as Figma
- * clips its own shader effects. False, drawing nothing, until a frame is drawn, so the layer draws
- * as it is.
+ * behind it. The frame is drawn within the layer's shape already (`clipShaderEffectFrame`), so it
+ * fills the layer's box. False, drawing nothing, until a frame is drawn, so the layer draws as it
+ * is.
  */
 export function drawShaderEffectFrame(
   r: SkiaRenderer,
@@ -26,7 +25,7 @@ export function drawShaderEffectFrame(
   // A frame or group draws its shadows itself, around its children.
   if (!isLayerContainer(node)) r.renderEffects(canvas, node, graph, 'behind')
   paintFills(r, [frame], node, graph, () =>
-    withNodeOutline(r, node, (outline) => drawOutline(canvas, outline, r.fillPaint))
+    canvas.drawRect(r.ck.LTRBRect(0, 0, node.width, node.height), r.fillPaint)
   )
   return true
 }

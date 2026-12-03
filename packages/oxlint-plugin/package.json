@@ -83,7 +83,7 @@
   },
   "dependencies": {
     "@oxlint/plugins": "1.57.0",
-    "es-toolkit": "^1.52.0"
+    "es-toolkit": "^1.53.2"
   },
   "peerDependencies": {
     "oxlint": ">=1.90.0"

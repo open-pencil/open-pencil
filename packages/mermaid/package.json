@@ -36,14 +36,14 @@
     "typecheck": "bunx tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "entities": "^8.0.0",
+    "entities": "^8.1.0",
     "parse5": "^8.0.1",
     "valibot": "^1.5.0",
-    "yaml": "^2.9.0"
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@open-pencil/package-artifacts-tools": "workspace:*",
-    "@types/bun": "^1.3.14",
+    "@types/bun": "^1.4.5",
     "tsdown": "^0.22.14",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }

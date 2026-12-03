@@ -27,20 +27,21 @@ export function withShaderInput(preset: ShaderPreset, url: string): ShaderPreset
 const INPUT_ATTEMPTS = 30
 const INPUT_RETRY_MS = 16
 
-/**
- * Whether nothing shows in `source`, read through a 2D copy, as WebGPU canvases have no pixels of
- * their own.
- */
-function isBlank(source: HTMLCanvasElement | HTMLImageElement): boolean {
+/** Whether nothing shows in the pixels `context` holds. */
+function isBlank(context: CanvasRenderingContext2D): boolean {
+  const { data } = context.getImageData(0, 0, context.canvas.width, context.canvas.height)
+  for (let index = 3; index < data.length; index += 4) if (data[index] !== 0) return false
+  return true
+}
+
+/** A 2D copy of `source`, or null where the browser gives no 2D context. */
+function copyOf(source: HTMLCanvasElement | HTMLImageElement): CanvasRenderingContext2D | null {
   const copy = document.createElement('canvas')
   copy.width = source.width
   copy.height = source.height
   const context = copy.getContext('2d')
-  if (!context) return false
-  context.drawImage(source, 0, 0)
-  const { data } = context.getImageData(0, 0, copy.width, copy.height)
-  for (let index = 3; index < data.length; index += 4) if (data[index] !== 0) return false
-  return true
+  context?.drawImage(source, 0, 0)
+  return context
 }
 
 /**
@@ -55,41 +56,31 @@ async function inputShows(url: string): Promise<boolean> {
   } catch {
     return false
   }
-  return !isBlank(image)
-}
-
-/** Draws `renderer`'s still again, a frame apart, until `canvas` shows something or time is up. */
-async function redrawUntilShown(
-  renderer: {
-    renderFrame: (options: { deltaSeconds: number; waitForGpu: boolean }) => Promise<void>
-  },
-  canvas: HTMLCanvasElement,
-  isDestroyed: () => boolean
-): Promise<void> {
-  for (let attempt = 0; attempt < INPUT_ATTEMPTS && isBlank(canvas); attempt++) {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, INPUT_RETRY_MS)
-    })
-    if (isDestroyed()) return
-    await renderer.renderFrame({ deltaSeconds: 0, waitForGpu: false })
-  }
+  const copy = copyOf(image)
+  return copy !== null && !isBlank(copy)
 }
 
 /**
- * The drawn frame on `canvas`, encoded as its pixels call for. A WebGPU canvas has no pixels to
- * read, so the frame is copied to a 2D canvas first, and encoded from there.
+ * Draws `renderer`'s still and copies it from `canvas` at once. A WebGPU canvas has no pixels of
+ * its own to read, and Safari shows a frame's only until it is presented: a copy made any later,
+ * even after waiting for the GPU, is blank.
  */
-async function encodeFrame(canvas: HTMLCanvasElement): Promise<Blob | null> {
-  const copy = document.createElement('canvas')
-  copy.width = canvas.width
-  copy.height = canvas.height
-  const context = copy.getContext('2d')
-  if (!context) return null
-  context.drawImage(canvas, 0, 0)
-  const { data } = context.getImageData(0, 0, copy.width, copy.height)
+async function drawStill(
+  renderer: {
+    renderFrame: (options: { deltaSeconds: number; waitForGpu: boolean }) => Promise<void>
+  },
+  canvas: HTMLCanvasElement
+): Promise<CanvasRenderingContext2D | null> {
+  await renderer.renderFrame({ deltaSeconds: 0, waitForGpu: false })
+  return copyOf(canvas)
+}
+
+/** `still`, a drawn frame's copy, encoded as its pixels call for. */
+function encodeStill(still: CanvasRenderingContext2D): Promise<Blob | null> {
+  const { data } = still.getImageData(0, 0, still.canvas.width, still.canvas.height)
   const { type, quality } = stillFrameEncoding(data)
   return new Promise<Blob | null>((resolve) => {
-    copy.toBlob(resolve, type, quality)
+    still.canvas.toBlob(resolve, type, quality)
   })
 }
 
@@ -122,18 +113,24 @@ export function createShaderRasterizer(): ShaderRasterizer | null {
       try {
         await renderer.initialize(canvas)
         // A still frame: the clocks stay at zero. The first frame only prepares the effects'
-        // pipelines, so the one kept is the second; reading the canvas waits for the GPU.
+        // pipelines, so the one kept is the second.
         await renderer.renderFrame({ deltaSeconds: 0, waitForGpu: false })
-        await renderer.renderFrame({ deltaSeconds: 0, waitForGpu: false })
+        let still = await drawStill(renderer, canvas)
         // The library loads an input image in the background and says nothing when it has, so a
         // frame over one is drawn again until it shows something, for a while at most.
         if (inputURL && (await inputShows(inputURL)))
-          await redrawUntilShown(renderer, canvas, isDestroyed)
+          for (let attempt = 0; attempt < INPUT_ATTEMPTS && still && isBlank(still); attempt++) {
+            await new Promise<void>((resolve) => {
+              setTimeout(resolve, INPUT_RETRY_MS)
+            })
+            if (isDestroyed()) return null
+            still = await drawStill(renderer, canvas)
+          }
         if (isDestroyed()) return null
         // Without a usable GPU the renderer draws nothing and says so only here; keeping that
         // empty canvas would save a blank frame over the paint's own.
         if (renderer.getFailureReason() !== null) return null
-        const blob = await encodeFrame(canvas)
+        const blob = still && (await encodeStill(still))
         if (isDestroyed() || !blob) return null
         const bytes = new Uint8Array(await blob.arrayBuffer())
         return isDestroyed() ? null : bytes

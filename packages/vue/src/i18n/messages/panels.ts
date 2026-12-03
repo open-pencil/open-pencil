@@ -446,6 +446,7 @@ export const panelMessageDefaults = {
   invalidShaderPreset: 'Not a shaders preset',
   shaderNeedsWebGPU: 'This browser has no WebGPU, so shaders show their saved frame.',
   figmaShaderEffect: 'A Figma shader. It is kept for Figma and draws nothing here.',
+  shaderEffects: 'Shader effects',
   stops: 'Stops',
   addStop: 'Add stop',
   addShaderStops: 'Use color stops',

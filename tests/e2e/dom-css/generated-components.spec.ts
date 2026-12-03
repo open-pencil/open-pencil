@@ -1,8 +1,9 @@
 import type { ViteDevServer } from 'vite'
 
-import { serveComponent } from '#tests/helpers/dom-css/components/app'
+import { serveComponent, serveLayerComponent } from '#tests/helpers/dom-css/components/app'
 import {
   disclosureGraph,
+  drawnMotionGraph,
   numberFieldGraph,
   overlayGraph,
   pulsingSwitchGraph,
@@ -66,6 +67,59 @@ for (const framework of ['vue', 'react'] as const) {
       const control = page.locator('#enabled').getByRole('switch')
       await control.click()
       await expect(control).toHaveAttribute('data-state', 'checked')
+    })
+
+    test("a vector's paint, a line's trim, and a text stagger play with the Motion library", async ({
+      page
+    }, info) => {
+      const warnings: string[] = []
+      page.on('console', (message) => {
+        if (message.type() === 'error' || message.type() === 'warning')
+          warnings.push(message.text())
+      })
+      const { graph, frameId } = drawnMotionGraph()
+      server = await serveLayerComponent(graph, frameId, framework, info.outputPath('drawn'))
+      await page.goto(server.resolvedUrls?.local[0] ?? '')
+      const often = { intervals: [50] }
+      // The star turns from red toward blue as the 2 s timeline plays.
+      const star = page.locator('svg[class*="star"]')
+      const blue = () =>
+        star.evaluate((element) => {
+          const [, , b] = getComputedStyle(element).fill.match(/\d+/g)?.map(Number) ?? []
+          return b ?? 0
+        })
+      // Between red and blue in one sample: it moves through them, not jumps between.
+      await expect
+        .poll(async () => {
+          const value = await blue()
+          return value > 64 && value < 192
+        }, often)
+        .toBe(true)
+      // The line draws on: its shown dash grows over its length of 1.
+      const drawn = () =>
+        page.locator('svg[class*="rule"] line').evaluate((line) => {
+          const dashes = getComputedStyle(line).strokeDasharray.split(',').map(Number.parseFloat)
+          return dashes[2] ?? 0
+        })
+      await expect
+        .poll(async () => {
+          const length = await drawn()
+          return length > 0.25 && length < 0.75
+        }, often)
+        .toBe(true)
+      // The title's second word comes in after its first.
+      const words = page.locator('[class*="title"] > span')
+      await expect(words).toHaveCount(2)
+      const faded = () =>
+        words.evaluateAll((spans) => spans.map((span) => Number(getComputedStyle(span).opacity)))
+      await expect
+        .poll(async () => {
+          const [first = 0, second = 0] = await faded()
+          return first > second + 0.2
+        }, often)
+        .toBe(true)
+      // React takes SVG attributes in camelCase, so it warns of none.
+      expect(warnings.filter((text) => /Invalid DOM property/.test(text))).toEqual([])
     })
 
     test("the default story's play function turns the switch on", async ({ page }, info) => {

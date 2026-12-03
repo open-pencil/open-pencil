@@ -521,7 +521,7 @@ export async function buildSnapshot(
 ): Promise<MetricsSnapshot> {
   const now = services.now()
   const today = utcDayOf(now)
-  const end = minDate(parseDate(query.end), today) ?? today
+  const end = minDate(parseDate(query.end), today)
   const range = { start: query.start, end: end.toString() }
   const days = eachDay(parseDate(range.start), end).map(String)
   // Visits and the issue mirror are recorded once a day has ended, so today never has any.

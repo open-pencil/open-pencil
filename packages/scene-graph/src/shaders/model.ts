@@ -51,12 +51,35 @@ export function isFigmaShaderEffect(effect: Effect): boolean {
 }
 
 /**
- * The frame of `node`'s first visible Shader effect as an image fill of its box, which the
- * renderer draws in place of the layer; null without one.
+ * The frame of `node`'s Shader effects as an image fill of its box, which the renderer draws in
+ * place of the layer: the frame of its last visible one, which holds what they all draw
+ * (`shaderEffectChain`). Null without one.
  */
 export function shaderEffectFrame(node: Pick<SceneNode, 'effects'>): Fill | null {
-  const effect = node.effects.find((item) => item.type === 'SHADER' && item.visible && item.shader)
+  const effect = node.effects.findLast(
+    (item) => item.type === 'SHADER' && item.visible && item.shader
+  )
   return effect?.shader ? stillFramePaint(effect.shader.image) : null
+}
+
+/**
+ * What `node`'s visible Shader effects draw it through, in order, each taking in what the one
+ * before drew, as Figma runs a layer's shader effects: their shaders' components one after
+ * another, and the entry of the last one, whose image holds the frame. Null without one.
+ */
+export function shaderEffectChain(
+  node: Pick<SceneNode, 'effects' | 'pluginData'>
+): { shader: ShaderPaint; preset: ShaderPreset } | null {
+  const shaders = node.effects.flatMap((effect) => {
+    const shader = effect.visible ? shaderOfEffect(node, effect) : null
+    return shader ? [shader] : []
+  })
+  const last = shaders.at(-1)
+  if (!last) return null
+  return {
+    shader: last,
+    preset: { components: shaders.flatMap((shader) => shader.preset.components) }
+  }
 }
 
 /**

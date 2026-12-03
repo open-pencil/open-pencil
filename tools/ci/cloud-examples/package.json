@@ -15,7 +15,7 @@
     "@open-pencil/fig": "workspace:*",
     "@open-pencil/kit-tools": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
-    "es-toolkit": "^1.52.0",
+    "es-toolkit": "^1.53.2",
     "fflate": "^0.8.3"
   }
 }
