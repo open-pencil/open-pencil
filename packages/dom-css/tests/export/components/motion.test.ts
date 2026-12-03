@@ -115,8 +115,12 @@ describe('motion in components', () => {
       }
     })
     const [react] = await layerComponents(graph, [frame.id], 'react')
+    // The dot's opacity is the only value, so its times are the first written.
     const times = /times: \[([^\]]*)\]/.exec(fileText(react?.files ?? [], 'Blink.tsx'))?.[1]
+    expect(times).toBeDefined()
     const values = (times ?? '').split(',').map(Number)
+    // Three keyframes and the end of the timeline, each hold adding a stop before its jump.
+    expect(values).toHaveLength(6)
     expect(values).toEqual(values.toSorted((a, b) => a - b))
   })
 
