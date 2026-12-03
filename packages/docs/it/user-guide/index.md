@@ -29,8 +29,10 @@ Alcune pagine mostrano le scorciatoie per la tua tastiera, che puoi cambiare in 
 - [Strumento penna](./pen-tool) — disegnare tracciati con segmenti dritti e curvi
 - [Modifica vettoriale](./vector-edit) — cambiare i punti e le curve di un tracciato e combinare forme
 - [Modifica testo](./text-editing) — aggiungere testo e formattarlo
+- [Specifiche](/user-guide/specs) — documentazione di design in Markdown sulla tela, con componenti e variabili vivi
 - [Icone](./icons) — inserire icone da set open source e SF Symbols, e sostituirle o ricolorarle
 - [Foto](./photos) — riempire un livello con una foto stock gratuita
+- [Movimento](/user-guide/motion) — animare i livelli di un frame su una timeline e portare l'animazione in Figma e nel codice
 
 ## Creare un design system
 

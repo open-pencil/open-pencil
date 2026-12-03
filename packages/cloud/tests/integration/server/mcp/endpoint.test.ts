@@ -168,6 +168,16 @@ describe('MCP endpoint', () => {
     })
   })
 
+  test('answers the design JSX reference itself, with no editor', async () => {
+    const before = calls.length
+    await withClient(await personalToken('read'), async (client) => {
+      const result = await client.callTool({ name: 'get_authoring_reference', arguments: {} })
+      expect(result.isError).toBeFalsy()
+      expect(text(result)).toContain('# OpenPencil design authoring')
+    })
+    expect(calls).toHaveLength(before)
+  })
+
   test("creates and lists documents in the app's workspace, with links to open them", async () => {
     await withClient(appToken, async (client) => {
       const created = json(

@@ -329,6 +329,7 @@ pl:panels.framePresetCategoryTablet
 pl:panels.kerning
 pl:panels/behaviours.behaviourMin
 pl:panels/behaviours.behaviourValueField
+pl:panels/behaviours.listingSeparator
 pl:panels.shader
 pl:settings.mcp
 pl:settings.media
@@ -591,6 +592,7 @@ pt-br:files.createDesign
 pt-br:panels.autoLayout
 pt-br:panels/behaviours.behaviourPopover
 pt-br:panels/behaviours.behaviourValueField
+pt-br:panels/behaviours.listingItem
 pt-br:panels.blendModeNormal
 pt-br:panels.colorFormatHsb
 pt-br:panels.colorFormatHsl

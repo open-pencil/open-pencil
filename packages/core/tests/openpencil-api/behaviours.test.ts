@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { FigmaAPI } from '@open-pencil/core/figma-api'
 import { compileScript } from '@open-pencil/core/tools'
 import { SceneGraph } from '@open-pencil/scene-graph'
-import { readBehaviour } from '@open-pencil/scene-graph/behaviours'
+import { readBehaviour, readListingPart } from '@open-pencil/scene-graph/behaviours'
 
 /** Run a script against a fresh document with a two-variant Switch set and a thumb frame. */
 async function run(code: string) {
@@ -100,5 +100,61 @@ describe('openpencil scripting API', () => {
         openpencil.setBehaviour(set, { kind: 'switch', values: { value: 'Checked' } })
       `)
     ).rejects.toThrow('named "Checked"; the component has "State"')
+  })
+})
+
+describe('listing roles', () => {
+  /** A menu component whose Content frame, made its content slot, lists a heading and an item. */
+  const MENU = `
+    const menu = figma.createComponent()
+    menu.name = 'Menu'
+    const trigger = figma.createFrame()
+    trigger.name = 'Trigger'
+    const content = figma.createFrame()
+    content.name = 'Content'
+    menu.appendChild(trigger)
+    menu.appendChild(content)
+    const heading = figma.createText()
+    heading.name = 'Heading'
+    content.appendChild(heading)
+    const item = figma.createFrame()
+    item.name = 'Item'
+    content.appendChild(item)
+    openpencil.setBehaviour(menu, 'dropdownMenu').bindPart('trigger', trigger).bindPart('content', content)
+  `
+
+  test('a script reads and sets what a layer is in a menu’s listing', async () => {
+    const { graph, result } = await run(`
+      ${MENU}
+      const before = openpencil.getListingRole(heading)
+      openpencil.setListingRole(heading, 'label')
+      const after = openpencil.getListingRole(heading)
+      openpencil.setListingRole(item, 'item')
+      return { before, after, item: openpencil.getListingRole(item) }
+    `)
+    expect(result).toEqual({ before: 'item', after: 'label', item: 'item' })
+    const heading = [...graph.getAllNodes()].find((node) => node.name === 'Heading')
+    expect(heading && readListingPart(heading)).toBe('label')
+  })
+
+  test('a layer outside a listing, or an unknown role, fails with why', async () => {
+    const { result } = await run(`
+      ${MENU}
+      const errors = []
+      for (const attempt of [
+        () => openpencil.setListingRole(trigger, 'label'),
+        () => openpencil.setListingRole(heading, 'heading')
+      ])
+        try {
+          attempt()
+        } catch (error) {
+          errors.push(error.message)
+        }
+      return errors
+    `)
+    expect(result).toEqual([
+      expect.stringContaining('Trigger is not in a listing'),
+      expect.stringContaining('Unknown listing role heading')
+    ])
   })
 })

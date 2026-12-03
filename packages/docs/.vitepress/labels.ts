@@ -10,6 +10,7 @@ export interface SidebarLabels {
   shapes: string
   text: string
   specs: string
+  motion: string
   pen: string
   vectorEditing: string
   icons: string
@@ -231,6 +232,7 @@ export const EN: SidebarLabels = {
   shapes: 'Drawing Shapes',
   text: 'Text Editing',
   specs: 'Specs',
+  motion: 'Motion',
   pen: 'Pen Tool',
   vectorEditing: 'Vector Editing',
   layers: 'Layers & Pages',
@@ -271,6 +273,7 @@ export const DE: SidebarLabels = {
   shapes: 'Formen zeichnen',
   text: 'Textbearbeitung',
   specs: 'Specs',
+  motion: 'Motion',
   pen: 'Stiftwerkzeug',
   vectorEditing: 'Vektorbearbeitung',
   layers: 'Ebenen & Seiten',
@@ -311,6 +314,7 @@ export const IT: SidebarLabels = {
   shapes: 'Disegno forme',
   text: 'Modifica testo',
   specs: 'Specifiche',
+  motion: 'Movimento',
   pen: 'Strumento penna',
   vectorEditing: 'Modifica vettoriale',
   layers: 'Livelli e pagine',
@@ -351,6 +355,7 @@ export const FR: SidebarLabels = {
   shapes: 'Dessiner des formes',
   text: 'Édition de texte',
   specs: 'Spécifications',
+  motion: 'Animation',
   pen: 'Outil plume',
   vectorEditing: 'Édition vectorielle',
   layers: 'Calques et pages',
@@ -391,6 +396,7 @@ export const ES: SidebarLabels = {
   shapes: 'Dibujar formas',
   text: 'Edición de texto',
   specs: 'Especificaciones',
+  motion: 'Movimiento',
   pen: 'Herramienta pluma',
   vectorEditing: 'Edición vectorial',
   layers: 'Capas y páginas',
@@ -431,6 +437,7 @@ export const PL: SidebarLabels = {
   shapes: 'Rysowanie kształtów',
   text: 'Edycja tekstu',
   specs: 'Specyfikacje',
+  motion: 'Ruch',
   pen: 'Narzędzie pióro',
   vectorEditing: 'Edycja wektorów',
   layers: 'Warstwy i strony',
@@ -471,6 +478,7 @@ export const RU: SidebarLabels = {
   shapes: 'Рисование фигур',
   text: 'Редактирование текста',
   specs: 'Спецификации',
+  motion: 'Анимация',
   pen: 'Инструмент «Перо»',
   vectorEditing: 'Редактирование векторов',
   layers: 'Слои и страницы',

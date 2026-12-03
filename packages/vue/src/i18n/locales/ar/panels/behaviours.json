@@ -103,5 +103,11 @@
   "addTransition": "حرّك تغيّرات الحالة",
   "removeTransition": "غيّر الحالة فورًا",
   "transitionDuration": "المدة",
-  "transitionEasing": "التسهيل"
+  "transitionEasing": "التسهيل",
+  "listingRole": "الدور",
+  "listingItem": "عنصر",
+  "listingGroup": "مجموعة",
+  "listingLabel": "تسمية",
+  "listingSeparator": "فاصل",
+  "listingRoleHint": "يمكن اختيار العناصر فقط. تضم المجموعة عناصر وتسميات وفواصل."
 }

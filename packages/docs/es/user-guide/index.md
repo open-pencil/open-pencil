@@ -29,8 +29,10 @@ Algunas páginas muestran los atajos de tu teclado, que puedes cambiar al final 
 - [Herramienta pluma](./pen-tool) — dibujar trazados con segmentos rectos y curvos
 - [Edición vectorial](./vector-edit) — cambiar los puntos y las curvas de un trazado, y combinar formas
 - [Edición de texto](./text-editing) — añadir texto y darle estilo
+- [Especificaciones](/user-guide/specs) — documentación de diseño en Markdown en el lienzo, con componentes y variables vivos
 - [Iconos](./icons) — insertar iconos de conjuntos de código abierto y de SF Symbols, y cambiarlos o recolorearlos
 - [Fotos](./photos) — rellenar una capa con una foto de stock gratuita
+- [Movimiento](/user-guide/motion) — animar las capas de un marco en una línea de tiempo y llevar la animación a Figma y al código
 
 ## Crear un sistema de diseño
 

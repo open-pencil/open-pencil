@@ -103,5 +103,11 @@
   "addTransition": "Zustandswechsel animieren",
   "removeTransition": "Zustand sofort wechseln",
   "transitionDuration": "Dauer",
-  "transitionEasing": "Easing"
+  "transitionEasing": "Easing",
+  "listingRole": "Rolle",
+  "listingItem": "Eintrag",
+  "listingGroup": "Gruppe",
+  "listingLabel": "Beschriftung",
+  "listingSeparator": "Trennlinie",
+  "listingRoleHint": "Nur Einträge lassen sich wählen. Eine Gruppe enthält Einträge, Beschriftungen und Trennlinien."
 }

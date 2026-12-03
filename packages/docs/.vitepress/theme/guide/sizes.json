@@ -171,6 +171,22 @@
     "width": 326,
     "height": 368
   },
+  "motion/easing": {
+    "width": 287,
+    "height": 89
+  },
+  "motion/preset": {
+    "width": 287,
+    "height": 179
+  },
+  "motion/settings": {
+    "width": 272,
+    "height": 179
+  },
+  "motion/timeline": {
+    "width": 1312,
+    "height": 820
+  },
   "pen-tool/done": {
     "width": 346,
     "height": 261
@@ -238,6 +254,18 @@
   "slides/slide-view": {
     "width": 1312,
     "height": 740
+  },
+  "specs/code": {
+    "width": 1312,
+    "height": 820
+  },
+  "specs/insert": {
+    "width": 254,
+    "height": 338
+  },
+  "specs/spec": {
+    "width": 1312,
+    "height": 820
   },
   "text-editing/typography": {
     "width": 348,

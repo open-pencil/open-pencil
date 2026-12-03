@@ -397,3 +397,21 @@ export async function createOverlay(
     { kind, ...fills, slots: SLOTS, listing: LISTING }
   )
 }
+
+/** The id of the layer named `name` in the main component variant named `variant`. */
+export async function variantLayerId(page: Page, variant: string, name: string) {
+  return page.evaluate(
+    ({ variant, name }) => {
+      const graph = window.openPencil?.getStore?.()?.graph
+      if (!graph) throw new Error('OpenPencil store not initialized')
+      const layer = [...graph.getAllNodes()].find(
+        (node) =>
+          node.name === name &&
+          graph.closest(node.id, (each) => each.type === 'COMPONENT')?.name === variant
+      )
+      if (!layer) throw new Error(`No ${name} in ${variant}`)
+      return layer.id
+    },
+    { variant, name }
+  )
+}
