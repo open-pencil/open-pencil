@@ -1,6 +1,11 @@
 import { compact } from 'es-toolkit'
 
+import type { SceneNode } from '@open-pencil/scene-graph'
+
+import { recordEdit } from '#core/editor/history/edit'
 import type { EditorContext } from '#core/editor/types'
+
+export type Turn = Pick<SceneNode, 'rotation'> & Partial<Pick<SceneNode, 'x' | 'y'>>
 
 export function createFlipRotateActions(ctx: EditorContext) {
   function flipNodes(nodeIds: string[], axis: 'horizontal' | 'vertical') {
@@ -34,35 +39,31 @@ export function createFlipRotateActions(ctx: EditorContext) {
     ctx.requestRender()
   }
 
-  function setRotations(rotations: Map<string, number>) {
-    for (const [id, rotation] of rotations) {
-      ctx.graph.updateNode(id, { rotation })
+  function turnNodes(turns: Map<string, Turn>) {
+    const turned = [...turns].filter(([id]) => ctx.graph.getNode(id))
+    if (turned.length === 0) {
+      return
     }
-    const parentIds = [...rotations.keys()].map((id) => ctx.graph.getNode(id)?.parentId)
-    ctx.runLayoutForParents(compact(parentIds))
-  }
-
-  function rotateNodes(nodeIds: string[], degrees: number) {
-    if (nodeIds.length === 0) return
-
-    const originals = new Map<string, number>()
-    const finals = new Map<string, number>()
-    for (const id of nodeIds) {
-      const node = ctx.graph.getNode(id)
-      if (!node) continue
-      originals.set(id, node.rotation)
-      finals.set(id, (((node.rotation + degrees) % 360) + 360) % 360)
-    }
-    setRotations(finals)
-
-    ctx.undo.push({
-      label: 'Rotate',
-      forward: () => setRotations(finals),
-      inverse: () => setRotations(originals)
+    recordEdit(ctx, { label: 'Rotate', restoresSelection: true }, () => {
+      for (const [id, turn] of turned) {
+        ctx.graph.updateNode(id, turn)
+      }
+      const parentIds = turned.map(([id]) => ctx.graph.getNode(id)?.parentId)
+      ctx.runLayoutForParents(compact(parentIds))
     })
-
     ctx.requestRender()
   }
 
-  return { flipNodes, rotateNodes }
+  function rotateNodes(nodeIds: string[], degrees: number) {
+    const turns = new Map<string, Turn>()
+    for (const id of nodeIds) {
+      const node = ctx.graph.getNode(id)
+      if (node) {
+        turns.set(id, { rotation: (((node.rotation + degrees) % 360) + 360) % 360 })
+      }
+    }
+    turnNodes(turns)
+  }
+
+  return { flipNodes, rotateNodes, turnNodes }
 }
