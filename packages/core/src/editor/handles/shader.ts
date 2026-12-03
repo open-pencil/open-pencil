@@ -10,7 +10,11 @@ import {
 } from '@open-pencil/scene-graph/shaders'
 
 import type { ShaderEdit } from '#core/editor/types'
-import { createSceneGeometry, type RotationPreview, type ViewportTransform } from '#core/geometry'
+import {
+  createSceneGeometry,
+  type RotationPreview,
+  type ViewportTransform
+} from '#core/geometry/index'
 import {
   loadedShaderCatalog,
   type ShaderBinding,

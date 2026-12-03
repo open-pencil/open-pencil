@@ -31,7 +31,11 @@ import {
   type FigmaPaint
 } from '#core/figma-api/paints'
 import { finiteNumber } from '#core/figma-api/schema'
-import { shaderReader, type FigmaShaderEffect, type ShaderWrites } from '#core/figma-api/shaders'
+import {
+  shaderReader,
+  type FigmaShaderEffect,
+  type ShaderWrites
+} from '#core/figma-api/shaders/index'
 import { getTextStyle } from '#core/figma-api/text/style'
 import {
   effectBindings,
