@@ -31,8 +31,9 @@ async function markdown(): Promise<string> {
         icon
       />
     </div>
-    <!-- Focusable, so a table too wide for the chat scrolls with the keyboard too. -->
-    <div data-markdown="table-scroll" tabindex="0">
+    <!-- Focusable, so a table too wide for the chat scrolls with the keyboard too, and its keys
+         stay its own rather than moving the canvas's layers. -->
+    <div data-markdown="table-scroll" tabindex="0" data-scroll-region>
       <table data-markdown="table">
         <slot />
       </table>
