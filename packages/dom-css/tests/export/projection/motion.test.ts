@@ -142,6 +142,30 @@ describe('motion in CSS export', () => {
     expect(document.keyframes?.[0]).toContain('25% { scale: 2.25 1.5 }')
   })
 
+  test('scale fields set alike still multiply, so they are sampled', () => {
+    const { document } = exported({
+      keyframeTracks: {
+        'motion/scale': {
+          operation: 'SET',
+          keyframes: [
+            {
+              time: 0,
+              value: { type: 'VECTOR', value: { x: 1, y: 1 } },
+              easing: easingPreset('LINEAR')
+            },
+            {
+              time: 1,
+              value: { type: 'VECTOR', value: { x: 2, y: 2 } },
+              easing: easingPreset('LINEAR')
+            }
+          ]
+        },
+        'motion/scaleX': track('SET', at(0, 1), at(1, 2))
+      }
+    })
+    expect(document.keyframes?.[0]).toContain('25% { scale: 2.25 1.5 }')
+  })
+
   test('a sampled stretch eases as its Easing variable does', () => {
     const graph = new SceneGraph()
     const collection = graph.createCollection('Motion')

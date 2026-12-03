@@ -121,6 +121,9 @@ interface Track {
   track: KeyframeTrack
 }
 
+/** The motion fields a layer's transform multiplies together. */
+const MULTIPLIED = new Set(['motion/scale', 'motion/scaleX', 'motion/scaleY'])
+
 /** The layer's fields after `tracks` at `time`, each applied to what those before it left. */
 function valuesAt(
   node: SceneNode,
@@ -224,15 +227,16 @@ function stretchEasing(
   let easing: Keyframe | undefined
   let moving = 0
   let scales = false
-  for (const { track } of tracks) {
+  for (const { address, track } of tracks) {
     const { keyframes } = track
     const first = keyframes.at(0)
     const last = keyframes.at(-1)
     // A track before its first keyframe or after its last holds its value.
     if (!first || !last || to <= first.time || from >= last.time) continue
-    // Scales moving together multiply, which no easing between their products follows.
+    // Scales moving together multiply, which no easing between their products follows: a
+    // scale track, and the layer's scale fields, which the transform multiplies whatever sets them.
     moving++
-    scales ||= track.operation === 'SCALE'
+    scales ||= track.operation === 'SCALE' || MULTIPLIED.has(address)
     if (moving > 1 && scales) return null
     const start = keyframes.find((keyframe) => keyframe.time === from)
     const end = keyframes.find((keyframe) => keyframe.time === to)
