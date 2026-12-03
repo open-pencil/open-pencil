@@ -371,6 +371,89 @@ describe('turning a fill child of a row together with a fixed one', () => {
   })
 })
 
+describe('a layer of a read-only library component', () => {
+  function layerInComponent(readOnly: boolean) {
+    editor = createEditor()
+    const component = editor.graph.createNode('COMPONENT', editor.state.currentPageId, {
+      width: 150,
+      height: 150,
+      librarySource: {
+        identity: { libraryId: 'library', assetKey: 'asset', revisionId: 'revision' },
+        sourceNodeId: 'source',
+        readOnly
+      }
+    })
+    const a = editor.graph.createNode('RECTANGLE', component.id, {
+      x: 0,
+      y: 0,
+      width: 50,
+      height: 50
+    })
+    const b = editor.graph.createNode('RECTANGLE', component.id, {
+      x: 100,
+      y: 100,
+      width: 50,
+      height: 50
+    })
+    return { a: a.id, b: b.id }
+  }
+
+  test.each([
+    ['an editable one turns', false, true],
+    ['a read-only one does not', true, false]
+  ])('%s by its handle alone', (_name, readOnly, turns) => {
+    const { a } = layerInComponent(readOnly)
+    editor.select([a])
+    expect(press(25, -24).hit).toBe(turns)
+  })
+
+  test.each([
+    ['an editable one turns', false, true],
+    ['a read-only one does not', true, false]
+  ])('%s in a multi-selection', (_name, readOnly, turns) => {
+    const { a, b } = layerInComponent(readOnly)
+    editor.select([a, b])
+    expect(press(75, -24).hit).toBe(turns)
+  })
+
+  function makeReadOnly(layerId: string) {
+    const component = editor.graph.getNode(editor.graph.getNode(layerId)?.parentId ?? '')
+    if (!component?.librarySource) {
+      throw new Error('expected a library component')
+    }
+    editor.graph.updateNode(component.id, {
+      librarySource: { ...component.librarySource, readOnly: true }
+    })
+  }
+
+  test('a turn of one layer started before the component became read-only does not land', () => {
+    const { a } = layerInComponent(false)
+    editor.select([a])
+    const { drag } = press(25, -24)
+    if (drag?.type !== 'rotate') {
+      throw new Error('expected a rotation')
+    }
+    editor.setRotationPreview({ nodeId: a, angle: 30 })
+    makeReadOnly(a)
+
+    commitRotationDrag(editor, drag)
+    expect(place(editor.graph.getNode(a)).rotation).toBe(0)
+    expect(editor.state.rotationPreview).toBe(null)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+
+  test('a turn of several layers started before the component became read-only does not land', () => {
+    const { a, b } = layerInComponent(false)
+    const before = [place(editor.graph.getNode(a)), place(editor.graph.getNode(b))]
+    const { drag } = quarterTurnPreviewOfSelection([a, b])
+    makeReadOnly(a)
+
+    commitRotationDrag(editor, drag)
+    expect([place(editor.graph.getNode(a)), place(editor.graph.getNode(b))]).toEqual(before)
+    expect(editor.undo.canUndo).toBe(false)
+  })
+})
+
 function stretchedFramesWithPinnedLayer() {
   editor = createEditor()
   const column = editor.graph.createNode('FRAME', editor.state.currentPageId, {

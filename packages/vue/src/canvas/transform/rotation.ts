@@ -1,7 +1,7 @@
 import { compact, isEqual } from 'es-toolkit'
 import { toRaw } from 'vue'
 
-import type { Editor } from '@open-pencil/core'
+import { getNodeEditCapability, type Editor } from '@open-pencil/core'
 import { ROTATION_SNAP_DEGREES } from '@open-pencil/core/constants'
 import { createSceneGeometry } from '@open-pencil/core/geometry'
 import { computeAllLayouts } from '@open-pencil/core/layout'
@@ -23,6 +23,15 @@ function normalizeRotation(angle: number) {
   return ((((angle + 180) % 360) + 360) % 360) - 180
 }
 
+function editable(editor: Editor, nodeId: string) {
+  return getNodeEditCapability(editor.graph, nodeId).editable
+}
+
+function turnsByHand(editor: Editor, node: SceneNode) {
+  // FigJam keeps sticky notes upright, and a connector follows its ends.
+  return !node.locked && layerRotates(node) && editable(editor, node.id)
+}
+
 export function tryStartRotation(
   editor: Editor,
   setDrag: SetDrag,
@@ -33,8 +42,7 @@ export function tryStartRotation(
   if (editor.state.selectedIds.size !== 1) return false
   const id = [...editor.state.selectedIds][0]
   const node = editor.graph.getNode(id)
-  // FigJam keeps sticky notes upright, and a connector follows its ends.
-  if (!node || node.locked || !layerRotates(node)) return false
+  if (!node || !turnsByHand(editor, node)) return false
 
   const geometry = createSceneGeometry(editor.graph, editor.state.rotationPreview)
   const center = geometry.rotationOrigin(node)
@@ -95,8 +103,7 @@ function tryStartSelectionRotation(
   const members = compact(
     [...editor.state.selectedIds].map((id) => {
       const node = editor.graph.getNode(id)
-      // FigJam keeps sticky notes upright, and a connector follows its ends.
-      if (!node || node.locked || !layerRotates(node)) return undefined
+      if (!node || !turnsByHand(editor, node)) return undefined
       return { nodeId: id, placement: selectionPlacement(node, editor.graph) }
     })
   )
@@ -124,7 +131,7 @@ export function handleSelectionRotateMove(
   let delta = normalizeRotation(currentAngle - d.startAngle)
   if (shiftKey) delta = Math.round(delta / ROTATION_SNAP_DEGREES) * ROTATION_SNAP_DEGREES
   const pivot = { x: d.centerX, y: d.centerY }
-  const { members } = d
+  const members = d.members.filter(({ nodeId }) => editable(editor, nodeId))
   previewFromStart(editor, d).updateWith(
     members.map(({ nodeId }) => nodeId),
     () => {
@@ -177,7 +184,8 @@ export function commitSelectionRotation(editor: Editor, dragState: DragRotateSel
     return node ? { member, final: placeOf(node) } : null
   })
   const turned = compact(finals).filter(
-    ({ member, final }) => !isEqual(final, placeOf(member.placement.node))
+    ({ member, final }) =>
+      editable(editor, member.nodeId) && !isEqual(final, placeOf(member.placement.node))
   )
   d.preview?.cancel()
   if (turned.length === 0) {
@@ -208,7 +216,9 @@ export function commitRotationDrag(editor: Editor, d: DragRotate | DragRotateSel
     return
   }
   const preview = editor.state.rotationPreview
-  if (preview?.nodeId === d.nodeId && preview.angle !== d.origRotation) {
+  const lands =
+    preview?.nodeId === d.nodeId && preview.angle !== d.origRotation && editable(editor, d.nodeId)
+  if (lands) {
     editor.updateNodeWithUndo(d.nodeId, { rotation: preview.angle }, 'Rotate')
   }
   if (editor.state.rotationPreview === preview) editor.setRotationPreview(null)
