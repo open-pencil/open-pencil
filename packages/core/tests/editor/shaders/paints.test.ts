@@ -196,4 +196,35 @@ describe('shader frames on page preparation', () => {
     expect(phases).toContain('drawing-shaders')
     expect(editor.graph.images.get(shader.image)).toEqual(new Uint8Array([1]))
   })
+
+  test('a cancelled page drawing does not fail the drawing queued after it', async () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const node = graph.createNode('RECTANGLE', page.id, { width: 40, height: 20 })
+    const { paint, shader } = createShaderPaint(AURORA)
+    graph.updateNode(node.id, {
+      fills: [paint],
+      pluginData: withShaderPaints(node, [paint], [shader])
+    })
+    const cancelled = new AbortController()
+    const editor = createEditor({
+      shaderRasterizer: {
+        render: () => {
+          cancelled.abort()
+          return Promise.resolve(new Uint8Array([1]))
+        }
+      }
+    })
+    editor.replaceGraph(graph)
+
+    try {
+      const first = editor.drawPageShaderFrames(page.id, { signal: cancelled.signal })
+      const second = editor.drawPageShaderFrames(page.id)
+
+      await expect(first).rejects.toHaveProperty('name', 'AbortError')
+      await expect(second).resolves.toBeUndefined()
+    } finally {
+      editor.dispose()
+    }
+  })
 })
