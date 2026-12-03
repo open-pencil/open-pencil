@@ -59,7 +59,13 @@ export const REKA: Record<
   tooltip: { parts: { content: 'TooltipContent' }, model: 'open' },
   hoverCard: { parts: { content: 'HoverCardContent' }, model: 'open' },
   dropdownMenu: {
-    parts: { content: 'DropdownMenuContent', item: 'DropdownMenuItem' },
+    parts: {
+      content: 'DropdownMenuContent',
+      item: 'DropdownMenuItem',
+      group: 'DropdownMenuGroup',
+      label: 'DropdownMenuLabel',
+      separator: 'DropdownMenuSeparator'
+    },
     model: 'open'
   },
   select: {
@@ -67,7 +73,10 @@ export const REKA: Record<
       trigger: 'SelectTrigger',
       content: 'SelectContent',
       viewport: 'SelectViewport',
-      item: 'SelectItem'
+      item: 'SelectItem',
+      group: 'SelectGroup',
+      label: 'SelectLabel',
+      separator: 'SelectSeparator'
     },
     model: 'open'
   },

@@ -1,0 +1,1 @@
+- HTML import keeps a button or other box sized to its content hugging it, so a longer label grows it instead of clipping, as in the shadcn/ui kit's buttons and overlay triggers (#2593).

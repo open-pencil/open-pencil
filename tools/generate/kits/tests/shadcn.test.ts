@@ -5,8 +5,13 @@ import { roundTrip } from '#kits/round-trip/index'
 import { SHADCN_KIT } from '#kits/shadcn/kit'
 
 import { duplicateLibraryAssetKeys, publishableLibraryRoots } from '@open-pencil/core/library'
+import { behaviourControls } from '@open-pencil/dom-css/export'
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { missingBindings, readBehaviour } from '@open-pencil/scene-graph/behaviours'
+import {
+  missingBindings,
+  readBehaviour,
+  type ListingPart
+} from '@open-pencil/scene-graph/behaviours'
 import { documentThumbnail } from '@open-pencil/scene-graph/thumbnail'
 
 let graph: SceneGraph
@@ -163,6 +168,23 @@ describe('the shadcn/ui kit', () => {
       .flatMap(({ node }) => (node.type === 'TEXT' ? [node.text] : []))
     expect(texts).toContain('Edit profile')
     expect(dialog.opacity).toBe(1)
+  })
+
+  test.each<[string, ListingPart[], number]>([
+    ['Dropdown Menu', ['label', 'separator', 'group', 'separator'], 4],
+    ['Select', ['group', 'label'], 4]
+  ])("marks %s's labels, separators, and groups, which are no options", (name, parts, items) => {
+    const instance = graph.createInstance(opened(name).id, graph.getPages()[0].id)
+    if (!instance) throw new Error(`No ${name} instance`)
+    try {
+      const control = behaviourControls(graph, instance.id).get('')
+      expect(control?.listing.map(({ part }) => part)).toEqual(parts)
+      const options = control?.options.map(({ text }) => text) ?? []
+      expect(options).toHaveLength(items)
+      expect(options).not.toContain('My Account')
+    } finally {
+      graph.deleteNode(instance.id)
+    }
   })
 
   test("draws blocks as screens built from instances of the kit's components", () => {

@@ -5,13 +5,16 @@ import {
   behaviourProperties,
   booleanBinding,
   hasBehaviour,
+  groupLabel,
   isOverlayKind,
   layerPath,
+  listingEntries,
   listingPart,
   partBinding,
   readBehaviour,
   textBinding,
-  type Behaviour
+  type Behaviour,
+  type ListingPart
 } from '@open-pencil/scene-graph/behaviours'
 import { findComponentPropertyTargets } from '@open-pencil/scene-graph/components'
 import { instanceMainComponent } from '@open-pencil/scene-graph/instances'
@@ -66,6 +69,18 @@ export interface ControlModel {
    * and the words it reads, which a select takes as its value.
    */
   options: OptionModel[]
+  /** For a select or a dropdown menu, the layers of its content that are no items. */
+  listing: ListingModel[]
+}
+
+/**
+ * A group, label, or separator of a menu's or a select's content, which no one chooses. A group
+ * names the label that names it, as a layer path below the root.
+ */
+export interface ListingModel {
+  path: string
+  part: ListingPart
+  labelledBy?: string
 }
 
 /** An item of an overlay's content, which a person chooses. */
@@ -209,10 +224,17 @@ function controlModel(graph: SceneGraph, rootId: string, instance: SceneNode): C
   // The slot whose children are a menu's or a select's items: its content, or a select's viewport.
   const optionsPart = listingPart(behaviour.kind, (partId) => !!frameOf(partId))
   const optionsFrame = optionsPart && frameOf(optionsPart.id)
-  const options = (optionsFrame ? graph.getChildren(optionsFrame.id) : []).map((child) => ({
-    path: layerPath(graph, rootId, child.id),
-    text: wordsOf(graph, child)
-  }))
+  // Its groups' items are items too; its labels and separators are not.
+  const entries = optionsFrame ? listingEntries(graph, optionsFrame.id) : []
+  const options = entries.flatMap(({ node, part }) =>
+    part === 'item' ? [{ path: layerPath(graph, rootId, node.id), text: wordsOf(graph, node) }] : []
+  )
+  const listing = entries.flatMap(({ node, part }): ListingModel[] => {
+    if (part === 'item') return []
+    const path = layerPath(graph, rootId, node.id)
+    const label = part === 'group' ? groupLabel(graph, node.id) : undefined
+    return [label ? { path, part, labelledBy: layerPath(graph, rootId, label.id) } : { path, part }]
+  })
   // A collapsible's or an overlay's content shows while it is open, wherever the design hides it.
   const content =
     behaviour.kind === 'collapsible' || isOverlayKind(behaviour.kind)
@@ -230,7 +252,8 @@ function controlModel(graph: SceneGraph, rootId: string, instance: SceneNode): C
     reveal: content ? [layerPath(graph, rootId, content.id)] : panels,
     panels,
     triggers: behaviour.kind === 'tabs' ? childPaths(frameOf('list')) : [],
-    options
+    options,
+    listing
   }
 }
 

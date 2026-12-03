@@ -9,6 +9,7 @@ import type {
   DesignNode,
   DesignStyleDeclaration
 } from '@open-pencil/dom-css'
+import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { svgDataURL } from '@open-pencil/scene-graph/images'
 import { layoutSizing } from '@open-pencil/scene-graph/layout'
 import { FIXTURES } from '@open-pencil/test-support/paths'
@@ -247,6 +248,57 @@ describe('alignment the HTML engine computes', () => {
     const [column] = graph.getChildren(graph.getPages()[0].id)
     const [row] = graph.getChildren(column.id)
     expect(row).toMatchObject({ layoutAlignSelf: 'MIN', width: 40 })
+  })
+})
+
+describe('boxes sized to their content', () => {
+  const BUTTON =
+    '<button style="display:inline-flex;align-items:center;height:32px;padding:0 10px;border:1px solid #ddd">Button</button>'
+
+  /** Each axis's sizing, as `HUG/FIXED`. */
+  const sizing = (graph: SceneGraph, node: SceneNode) =>
+    `${layoutSizing(graph, node, 'HORIZONTAL')}/${layoutSizing(graph, node, 'VERTICAL')}`
+
+  function buttonOf(graph: SceneGraph): SceneNode {
+    const button = [...graph.getAllNodes()].find((node) => node.name === 'button')
+    if (!button) throw new Error('No button layer')
+    return button
+  }
+
+  test('hug their label across though the editor’s font sets it a pixel wider than the page’s', async () => {
+    for (const html of [BUTTON, `<div style="display:flex;gap:8px">${BUTTON}${BUTTON}</div>`]) {
+      const { graph } = await readHTMLDocument(html)
+      const button = buttonOf(graph)
+      const [label] = graph.getChildren(button.id)
+      // Its authored height stays fixed; its width follows the label and its padding.
+      expect(sizing(graph, button)).toBe('HUG/FIXED')
+      expect(button.width).toBe(label.width + 22)
+    }
+  })
+
+  test('keep hugging where their parent places its children at their captured boxes', async () => {
+    // Gaps of 8px and 24px, which no one spacing reproduces.
+    const { graph } = await readHTMLDocument(
+      `<div style="display:flex;gap:8px">${BUTTON}${BUTTON}<span style="margin-left:16px">${BUTTON}</span></div>`
+    )
+    const button = buttonOf(graph)
+    expect(graph.getNode(button.parentId ?? '')?.layoutMode).toBe('NONE')
+    expect(sizing(graph, button)).toBe('HUG/FIXED')
+  })
+
+  test('keep auto layout around a box out of the flow, placing it where the page did', async () => {
+    const { graph } = await readHTMLDocument(
+      `<div style="position:relative;display:inline-flex">${BUTTON}
+        <div style="position:absolute;left:0;top:100%;margin-top:8px;width:200px;height:40px;background:#eee"></div>
+      </div>`
+    )
+    const button = buttonOf(graph)
+    const root = graph.getNode(button.parentId ?? '')
+    if (!root) throw new Error('No root layer')
+    const [, content] = graph.getChildren(root.id)
+    expect(root.layoutMode).toBe('HORIZONTAL')
+    expect(sizing(graph, root)).toBe('HUG/HUG')
+    expect(content).toMatchObject({ layoutPositioning: 'ABSOLUTE', x: 0, y: 42, width: 200 })
   })
 })
 
