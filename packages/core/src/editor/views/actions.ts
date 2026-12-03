@@ -68,6 +68,8 @@ export function createCanvasViewActions(
   /** Go back to editing; the canvas draws every layer again. */
   function stopPlay(): void {
     if (ctx.state.canvasView.id === 'play') setCanvasView(EDIT_VIEW)
+    cancelFrame?.()
+    cancelFrame = null
   }
 
   function togglePlay(): void {
@@ -124,6 +126,8 @@ export function createCanvasViewActions(
 
   // Another document's layers start from their designed state, not from the old islands'.
   ctx.onEditorEvent('graph:replaced', resetPlay)
+  // Another page may have motion to play where the last had none.
+  ctx.onEditorEvent('page:changed', playFrames)
 
   return {
     leaveCanvasView,

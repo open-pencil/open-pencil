@@ -86,3 +86,37 @@ describe("preview plays frames' timelines", () => {
     expect(editor.playMotionState()).toBeNull()
   })
 })
+
+describe("preview's frames", () => {
+  /** How many repaints the editor asks for over `ms` of real time. */
+  async function repaintsOver(editor: ReturnType<typeof createEditor>, ms: number) {
+    let count = 0
+    const off = editor.onEditorEvent('repaint:requested', () => count++)
+    clock?.mockRestore()
+    await Bun.sleep(ms)
+    off()
+    return count
+  }
+
+  test('start drawing once preview turns to a page with motion', async () => {
+    const { editor } = animated()
+    const animatedPage = editor.state.currentPageId
+    const still = editor.graph.addPage('Still')
+    await editor.switchPage(still.id)
+    editor.startPlay()
+    expect(await repaintsOver(editor, 80)).toBe(0)
+    await editor.switchPage(animatedPage)
+    expect(await repaintsOver(editor, 120)).toBeGreaterThan(2)
+    editor.stopPlay()
+  })
+
+  test('stop drawing when preview ends or the editor is disposed', async () => {
+    const { editor } = animated()
+    editor.startPlay()
+    editor.stopPlay()
+    expect(await repaintsOver(editor, 80)).toBe(0)
+    editor.startPlay()
+    editor.dispose()
+    expect(await repaintsOver(editor, 80)).toBe(0)
+  })
+})

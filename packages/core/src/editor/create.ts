@@ -363,10 +363,12 @@ export function createEditor(options?: EditorOptions) {
     stopUnblockEvents()
     meshFrames.disposeMeshFrames()
     unsubscribeFromGraph()
-    // A presentation's, a build preview's, and a playing timeline's frames would go on drawing.
+    // A presentation's, a build preview's, a playing timeline's, and a preview's frames would go
+    // on drawing.
     presenting.stopPresenting()
     presenting.stopBuildPreview()
     canvasViews.clearMotionPlayhead()
+    canvasViews.stopPlay()
   }
 
   /** Releases what a document opened from a `.fig` holds: the editor's own, or one it replaced. */
