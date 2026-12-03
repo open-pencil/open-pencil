@@ -16,7 +16,8 @@ function solidFill(layer: FigmaNodeProxy) {
 }
 
 function setup(bindRow?: 'gap') {
-  const figma = new FigmaAPI(new SceneGraph())
+  const graph = new SceneGraph()
+  const figma = new FigmaAPI(graph)
   const collection = figma.variables.createVariableCollection('Tokens')
   const mode = collection.modes[0].modeId
   const gap = figma.variables.createVariable('gap', collection, 'FLOAT')
@@ -62,7 +63,7 @@ function setup(bindRow?: 'gap') {
       const layer = instance.findOne((node: FigmaNodeProxy) => node.id === entry.id)?.name
       return `${layer}: ${entry.overriddenFields.join(',')}`
     })
-  return { figma, mode, gap, other, tint, blur, row, box, instance, find, overrides }
+  return { graph, figma, mode, gap, other, tint, blur, row, box, instance, find, overrides }
 }
 
 describe('a binding undone inside an instance', () => {
@@ -120,6 +121,18 @@ describe('a binding undone inside an instance', () => {
 })
 
 describe('binding a variable inside an instance', () => {
+  // As the editor binds them: the paint or effect does not change, only what it follows.
+  test('lists a paint or an effect bound to a variable whose value it already shows', () => {
+    const { graph, mode, tint, blur, find, overrides } = setup()
+    tint.setValueForMode(mode, { ...RED, a: 1 })
+    blur.setValueForMode(mode, 4)
+    const box = find('Box').id
+    graph.bindVariable(box, 'fills/0/color', tint.id)
+    expect(overrides()).toEqual(['Box: fills'])
+    graph.bindVariable(box, 'effects/0/radius', blur.id)
+    expect(overrides()).toEqual(['Box: effects,fills'])
+  })
+
   test('claims nothing for the variable its component binds, unless another was bound first', () => {
     const { gap, other, find, overrides } = setup('gap')
     find('Row').setBoundVariable('itemSpacing', gap)

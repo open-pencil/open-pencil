@@ -247,15 +247,21 @@ function differs(node: SceneNode, source: SceneNode | undefined, field: string):
 /**
  * What the layer's binding claims keep listed whatever the values: `boundVariables` while any
  * binding Figma lists as one is claimed, even the component's own, and a field unbound in the
- * instance, which keeps the value its variable gave it (desktop 126, live).
+ * instance, which keeps the value its variable gave it; a paint or an effect bound or unbound
+ * lists its paint list or `effects` instead (desktop 126, live).
  */
 function claimedBindingFields(recorded: ReadonlySet<string>, node: SceneNode): Set<string> {
   const listed = new Set<string>()
   for (const field of recorded) {
     const binding = overriddenBindingField(field)
-    if (binding === null || !listsAsBinding(binding)) continue
-    listed.add('boundVariables')
-    if (!node.boundVariables[binding] && recorded.has(binding)) listed.add(binding)
+    if (binding === null) continue
+    const paint = paintBindingTarget(binding)
+    if (paint) listed.add(paint.list)
+    else if (effectBindingTarget(binding)) listed.add('effects')
+    else {
+      listed.add('boundVariables')
+      if (!node.boundVariables[binding] && recorded.has(binding)) listed.add(binding)
+    }
   }
   return listed
 }
@@ -275,7 +281,7 @@ function editedFields(graph: SceneGraph, node: SceneNode, root: SceneNode): stri
       : instanceLayerSource(graph, node)
   const recorded = overriddenFields(graph, node)
   const claimed = claimedBindingFields(recorded, node)
-  const fields = [...recorded]
+  const fields = [...recorded, ...claimed]
   // The instance's own size counts once it differs, as a layer that grows it makes it.
   if (node.id === root.id) fields.push('width', 'height')
   return uniq(fields).filter((field) => claimed.has(field) || differs(node, source, field))
