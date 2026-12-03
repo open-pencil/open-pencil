@@ -70,6 +70,13 @@ function tagOf(node: ComponentElement, kind: GeneratedKind): string {
   return isNativeButton(node, kind) ? 'button' : node.tag
 }
 
+/**
+ * An attribute's name as React takes it: an SVG presentation attribute such as `stroke-width`,
+ * or a namespaced one such as `xlink:href`, in camelCase; `data-` and `aria-` ones as written.
+ */
+const reactAttribute = (name: string) =>
+  /^(data|aria)-/.test(name) || !/[-:]/.test(name) ? name : camelCase(name)
+
 /** Whether a layer is drawn by a Radix primitive, which plays no motion of the design's. */
 const isPrimitive = (node: ComponentElement, kind: GeneratedKind) =>
   Boolean(node.part && RADIX[kind]?.parts[node.part])
@@ -291,7 +298,7 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     ...(node.value === undefined ? [] : [jsx.attribute('value', jsx.stringValue(node.value))]),
     ...(node.disabled ? [jsx.attribute('disabled', null)] : []),
     ...Object.entries(omit(node.attrs, ['class'])).map(([name, value]) =>
-      jsx.attribute(name, jsx.stringValue(value))
+      jsx.attribute(reactAttribute(name), jsx.stringValue(value))
     ),
     ...partAttributes(node, uses),
     ...contentPlacement(node, uses.component),
