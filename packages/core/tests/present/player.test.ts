@@ -1,15 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createDocumentGraph } from '@open-pencil/core'
-import {
-  createSlidePlayer,
-  presentedFrames,
-  presentedSlides,
-  timelinePosition
-} from '@open-pencil/core/present'
+import { createSlidePlayer, presentedFrames, timelinePosition } from '@open-pencil/core/present'
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { MotionTimeline } from '@open-pencil/scene-graph/motion'
 import {
+  presentedSlides,
   createSlide,
   defaultLayerAnimation,
   defaultSlideTransition,
