@@ -9,7 +9,9 @@ import IconListOrdered from '~icons/lucide/list-ordered'
 import IconListTodo from '~icons/lucide/list-todo'
 import IconMinus from '~icons/lucide/minus'
 import IconPilcrow from '~icons/lucide/pilcrow'
+import IconTable from '~icons/lucide/table-2'
 import IconTextQuote from '~icons/lucide/text-quote'
+import IconVariable from '~icons/lucide/variable'
 
 import type { SpecInsertKind } from '@open-pencil/vue/canvas/text-edit'
 
@@ -25,5 +27,7 @@ export const SPEC_BLOCK_ICONS: Record<SpecInsertKind, Component> = {
   quote: IconTextQuote,
   code: IconCodeXML,
   rule: IconMinus,
-  instance: IconComponent
+  instance: IconComponent,
+  tokens: IconTable,
+  token: IconVariable
 }

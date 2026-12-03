@@ -23,18 +23,21 @@ import { appendAll } from '@open-pencil/std/arrays'
 
 import { renderTree } from '#core/design-jsx/renderer'
 import { codeText } from '#core/text/markdown/read'
-import { markdownChildren } from '#core/text/markdown/tree'
+import { markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
 
 import { proseFields, SPEC_PROSE_KINDS } from './blocks'
 import {
   blockDefinitions,
   blockMarkdown,
   markdownDefinitions,
+  parseSpecBlock,
   parseSpecBlocks,
   recordedBlockTree,
   type ParsedSpecBlock
 } from './parse'
 import { codeBlock, textBlock } from './text'
+import { specTokenRef, specTokenSegments } from './tokens/inline'
+import { drawTokenTable, tokenTable } from './tokens/table'
 
 const BLOCK_NAMES: Readonly<Record<SpecBlock['kind'], string>> = {
   heading: 'Heading',
@@ -44,6 +47,7 @@ const BLOCK_NAMES: Readonly<Record<SpecBlock['kind'], string>> = {
   code: 'Code',
   rule: 'Divider',
   instance: 'Instance',
+  tokens: 'Tokens',
   raw: 'Markdown'
 }
 
@@ -75,7 +79,7 @@ function rawLayer(graph: SceneGraph, spec: SceneNode, block: SpecBlock): SceneNo
 const NO_RENDER_DATA = { frontmatter: {}, meta: {}, data: {}, props: {} }
 
 /** An instance block's props, its `:name` bindings read as JSON as Comark's renderers read them. */
-function componentProps(node: ElementNode): Record<string, unknown> {
+export function componentProps(node: ElementNode): Record<string, unknown> {
   return resolveAttributes(node[1], NO_RENDER_DATA, { parseJson: true })
 }
 
@@ -119,7 +123,13 @@ function staticBlockLayer(
     case 'paragraph':
     case 'list':
     case 'quote':
-      return textLayer(graph, spec, spec.id, block.kind, proseFields(node))
+      return textLayer(
+        graph,
+        spec,
+        spec.id,
+        block.kind,
+        proseFields(node, specTokenSegments(graph, spec.id))
+      )
     case 'code': {
       const frame = graph.createNode('FRAME', spec.id, {
         name: BLOCK_NAMES.code,
@@ -135,6 +145,16 @@ function staticBlockLayer(
         width: innerWidth(spec),
         ...specRuleFields()
       })
+    case 'tokens': {
+      const table = tokenTable(graph, markdownAttribute(node, 'collection') ?? '')
+      if (!table) return rawLayer(graph, spec, block)
+      const frame = graph.createNode('FRAME', spec.id, {
+        name: BLOCK_NAMES.tokens,
+        width: innerWidth(spec)
+      })
+      drawTokenTable(graph, frame, table)
+      return frame
+    }
     case 'raw':
       return rawLayer(graph, spec, block)
     default:
@@ -176,19 +196,34 @@ function blockKey(block: SpecBlock | null, layer: SceneNode): string {
   return block ? `${block.kind}\n${block.source}` : `layer\n${layer.id}`
 }
 
-/** A layer that was a block now gone, which a changed block of the same kind may take over. */
+/**
+ * A layer that was a block now gone, which a changed block of the same kind may take over, so
+ * what follows the layer, such as a comment's pin, follows the block: a prose block's text, or a
+ * code block's frame, its text set to the new code.
+ */
 function takeOver(
   graph: SceneGraph,
   removed: SceneNode[],
   block: ParsedSpecBlock
 ): SceneNode | null {
-  if (!block.node || !SPEC_PROSE_KINDS.has(block.kind)) return null
+  const { node } = block
+  if (!node) return null
+  const code = block.kind === 'code'
+  if (!code && !SPEC_PROSE_KINDS.has(block.kind)) return null
   const index = removed.findIndex(
-    (layer) => layer.type === 'TEXT' && readSpecBlock(layer)?.kind === block.kind
+    (layer) => layer.type === (code ? 'FRAME' : 'TEXT') && readSpecBlock(layer)?.kind === block.kind
   )
   if (index === -1) return null
   const [layer] = removed.splice(index, 1)
-  graph.updateNode(layer.id, proseFields(block.node))
+  if (code) {
+    const text = typedText(graph, layer)
+    if (text) graph.updateNode(text.id, { text: codeText(node) })
+  } else {
+    graph.updateNode(
+      layer.id,
+      proseFields(node, specTokenSegments(graph, layer.parentId ?? layer.id))
+    )
+  }
   return marked(graph, layer, block)
 }
 
@@ -406,8 +441,11 @@ function editedTree(
   if (block.kind === 'code') {
     return text.text === codeText(node) ? null : codeBlock(text.text, node)
   }
-  if (!SPEC_PROSE_KINDS.has(block.kind) || drawsAs(text, proseFields(node))) return null
-  return textBlock(text, node)
+  if (!SPEC_PROSE_KINDS.has(block.kind)) return null
+  if (drawsAs(text, proseFields(node, specTokenSegments(graph, layer.parentId ?? layer.id))))
+    return null
+  const tokenRef = specTokenRef(graph, layer.parentId ?? layer.id)
+  return textBlock({ ...text, tokenRef }, node)
 }
 
 /**
@@ -508,4 +546,51 @@ export function recordBlockMarkdown(graph: SceneGraph, layer: SceneNode, source:
   // A block over the limit would not read back; it keeps the Markdown it had.
   if (!block || block.source === source || source.length > MAX_SPEC_SOURCE_LENGTH) return
   graph.updateNode(layer.id, { pluginData: withSpecBlock(layer, { ...block, source }) })
+}
+
+/**
+ * Draws a block's layer again from the Markdown it records, as when a collaborator's typing was
+ * merged into it, and returns whether it changed: a prose block's words and marks, or a code
+ * block's code. Other blocks are drawn whole when their Markdown changes.
+ */
+export async function redrawSpecBlock(
+  graph: SceneGraph,
+  layer: SceneNode,
+  write: (draw: () => void) => void = (draw) => draw()
+): Promise<boolean> {
+  const block = readSpecBlock(layer)
+  if (!block) return false
+  const { node } = await parseSpecBlock(block.source)
+  const current = graph.getNode(layer.id)
+  if (!node || !current || readSpecBlock(current)?.source !== block.source) return false
+  if (block.kind === 'code') {
+    const text = typedText(graph, current)
+    const code = codeText(node)
+    if (!text || text.text === code) return false
+    write(() => graph.updateNode(text.id, { text: code }))
+    return true
+  }
+  if (!SPEC_PROSE_KINDS.has(block.kind) || current.type !== 'TEXT') return false
+  const fields = proseFields(node, specTokenSegments(graph, current.parentId ?? current.id))
+  if (drawsAs(current, fields)) return false
+  write(() => graph.updateNode(current.id, pick(fields, TEXT_FIELDS)))
+  return true
+}
+
+/**
+ * Draws `layer`'s static block again as a new layer in its place, as a token table does once the
+ * collection it names appears or goes; null for an instance block, which loads what it draws.
+ */
+export function replaceBlockLayer(
+  graph: SceneGraph,
+  spec: SceneNode,
+  layer: SceneNode,
+  block: ParsedSpecBlock
+): SceneNode | null {
+  const index = spec.childIds.indexOf(layer.id)
+  const fresh = appendSpecBlock(graph, spec, block)
+  if (!fresh) return null
+  graph.insertChildAt(fresh.id, spec.id, index)
+  graph.deleteNode(layer.id)
+  return fresh
 }

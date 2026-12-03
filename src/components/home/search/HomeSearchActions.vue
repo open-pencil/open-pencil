@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { templateRef } from '@vueuse/core'
-import { nextTick, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 
 import type { DocumentKind } from '@open-pencil/scene-graph'
+import { focusStyles } from '@open-pencil/theme'
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { useMessages } from '@open-pencil/vue/i18n'
+import { vTestId } from '@open-pencil/vue/testing'
 
 import { openFileDialog } from '@/app/shell/menu/use'
 import { activeTab } from '@/app/tabs'
 import { DOCUMENT_KIND_ICONS } from '@/components/document/kinds'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
@@ -30,6 +33,9 @@ const CREATE_CHOICES = [
   { kind: 'slides', label: 'createSlides', icon: DOCUMENT_KIND_ICONS.slides }
 ] as const satisfies ReadonlyArray<{ kind: DocumentKind; label: string; icon: unknown }>
 const query = defineModel<string>({ required: true })
+defineSlots<{
+  /** Where Home lists files from, as the phone header's title. */ location?: () => unknown
+}>()
 const menu = useMessages('menu')
 const files = useMessages('files')
 const { isMobile, isTouch } = useViewportKind()
@@ -53,6 +59,14 @@ function focusSearch(onCleanup: (cleanup: () => void) => void): void {
   })
 }
 
+/** The phone header keeps search behind its button until it is wanted, or a search is on. */
+const searchOpen = ref(false)
+async function openSearch(): Promise<void> {
+  searchOpen.value = true
+  await nextTick()
+  searchInput.value?.focus()
+}
+
 watch(
   () => activeTab.value?.id,
   (_id, _previousId, onCleanup) => focusSearch(onCleanup),
@@ -61,7 +75,65 @@ watch(
 </script>
 
 <template>
-  <div class="mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:items-center">
+  <!-- A phone: the place as the title, actions as icons, and what to create as one row. -->
+  <div v-if="isMobile" class="mb-5 flex flex-col gap-3" data-test-id="home-phone-header">
+    <div class="flex items-center gap-1">
+      <div class="flex min-w-0 flex-1"><slot name="location" /></div>
+      <IconButton
+        v-if="!searchOpen && !query"
+        :label="files.searchFiles"
+        :size="isTouch ? 'lg' : 'md'"
+        side="bottom"
+        data-test-id="home-search-open"
+        @click="openSearch"
+      >
+        <icon-lucide-search class="size-4" />
+      </IconButton>
+      <IconButton
+        :label="menu.open"
+        :size="isTouch ? 'lg' : 'md'"
+        side="bottom"
+        data-test-id="home-open-file"
+        @click="openFileDialog"
+      >
+        <icon-lucide-folder-open class="size-4" />
+      </IconButton>
+      <HomeJoinRoom compact :size="isTouch ? 'lg' : 'md'" />
+    </div>
+    <AppInput
+      v-if="searchOpen || query"
+      ref="searchInput"
+      v-model="query"
+      type="search"
+      name="file-search"
+      autocomplete="off"
+      size="md"
+      :density="isTouch ? 'comfortable' : 'compact'"
+      :placeholder="files.searchFiles"
+      :aria-label="files.searchFiles"
+      @blur="searchOpen = false"
+    >
+      <template #leading><icon-lucide-search class="size-4" /></template>
+    </AppInput>
+    <div class="grid grid-cols-3 gap-2">
+      <button
+        v-for="choice in CREATE_CHOICES"
+        :key="choice.kind"
+        type="button"
+        :class="[
+          'flex flex-col items-center gap-2 rounded-xl border border-border bg-panel px-2 py-4 text-xs font-medium text-surface transition-colors hover:bg-hover disabled:opacity-50',
+          focusStyles.ring
+        ]"
+        v-test-id="`home-new-${choice.kind}`"
+        :disabled="creatingDisabled"
+        @click="emit('new-document', choice.kind)"
+      >
+        <component :is="choice.icon" class="size-5 text-muted" />
+        {{ files[choice.label] }}
+      </button>
+    </div>
+  </div>
+  <div v-else class="mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:items-center">
     <AppInput
       ref="searchInput"
       v-model="query"
@@ -71,7 +143,7 @@ watch(
       class="md:flex-1"
       size="md"
       :density="isTouch ? 'comfortable' : 'compact'"
-      :placeholder="isMobile ? files.searchFiles : files.searchRecentAndStorageFiles"
+      :placeholder="files.searchRecentAndStorageFiles"
       :aria-label="files.searchFiles"
     >
       <template #leading><icon-lucide-search class="size-4" /></template>

@@ -34,7 +34,13 @@ const ROOTS: Record<BehaviourKind, [namespace: string, element: string]> = {
   accordion: ['Accordion', 'Root'],
   numberField: ['NumberField', 'Root'],
   textField: ['TextField', 'Root'],
-  textarea: ['Textarea', 'Root']
+  textarea: ['Textarea', 'Root'],
+  popover: ['Popover', 'Root'],
+  tooltip: ['Tooltip', 'Root'],
+  hoverCard: ['HoverCard', 'Root'],
+  dropdownMenu: ['DropdownMenu', 'Root'],
+  select: ['Select', 'Root'],
+  dialog: ['Dialog', 'Root']
 }
 
 /** How the layers of a component with a behaviour are written as Reka elements. */

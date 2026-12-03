@@ -82,12 +82,29 @@ function bindProperty(
   })
 }
 
-/** The text layer an element's text is: its own layer, or the only one in its box. */
+/** The blocks a field draws its text in, which may keep a box of their own for their style. */
+const FIELD_TEXT_BLOCKS = new Set(['::value', '::placeholder'])
+
+/** The name a field's bound text takes, whether a variant draws its value or its placeholder. */
+const FIELD_TEXT = '::value'
+
+/**
+ * The text layer an element's text is: its own layer, or the only one in its box, or in the
+ * block a field draws its value or placeholder in, as a disabled textarea's faded text is. A
+ * field's text is named the same in every variant, an empty field's placeholder included, so
+ * its variants draw one layer the export follows.
+ */
 function textLayer(graph: SceneGraph, node: SceneNode): SceneNode {
   if (node.type === 'TEXT') return node
-  const texts = graph.getChildren(node.id).filter((child) => child.type === 'TEXT')
+  const children = graph.getChildren(node.id)
+  const block =
+    children.length === 1 && FIELD_TEXT_BLOCKS.has(children[0].name) ? children[0] : null
+  const texts = graph.getChildren(block?.id ?? node.id).filter((child) => child.type === 'TEXT')
   if (texts.length !== 1) throw new Error(`${node.name} needs one text layer to bind its text`)
-  return texts[0]
+  const [text] = texts
+  for (const layer of block ? [block, text] : [text])
+    if (FIELD_TEXT_BLOCKS.has(layer.name)) graph.updateNode(layer.id, { name: FIELD_TEXT })
+  return text
 }
 
 function bindSlot(graph: SceneGraph, node: SceneNode, name: string): void {

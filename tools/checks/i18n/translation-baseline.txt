@@ -28,6 +28,9 @@ de:files.createBoard
 de:files.createDesign
 de:menu.text
 de:panels.mesh
+de:panels/behaviours.behaviourDialog
+de:panels/behaviours.behaviourPopover
+de:panels/behaviours.behaviourTooltip
 de:panels/libraries.communityLibraries
 de:panels/pickers.alpha
 de:panels.blendModeNormal
@@ -100,6 +103,8 @@ es:diagnostics.categoryMCP
 es:diagnostics.durationMs
 es:diagnostics.runtimeError
 es:panels.auto
+es:panels/behaviours.behaviourPopover
+es:panels/behaviours.behaviourTooltip
 es:panels/behaviours.behaviourValueField
 es:panels.blendModeColor
 es:panels.blendModeNormal
@@ -152,6 +157,8 @@ fr:pages.pageName
 fr:pages.pages
 fr:panels.meshPoint
 fr:panels.meshPoints
+fr:panels/behaviours.behaviourPopover
+fr:panels/behaviours.behaviourDescription
 fr:panels/pickers.alpha
 fr:panels.auto
 fr:panels.blendModeExclusion
@@ -250,8 +257,10 @@ it:panels.layout
 it:panels.mesh
 it:panels/behaviours.behaviourMin
 it:panels/behaviours.behaviourMax
+it:panels/behaviours.behaviourPopover
 it:panels/behaviours.behaviourStateHover
 it:panels/behaviours.behaviourStateFocus
+it:panels/behaviours.behaviourTooltip
 it:panels/behaviours.behaviourValueField
 it:panels.shader
 it:panels.variableModeAuto
@@ -308,6 +317,7 @@ pl:diagnostics.categoryRenderer
 pl:diagnostics.durationMs
 pl:panels.ai
 pl:panels.auto
+pl:panels/behaviours.behaviourPopover
 pl:panels/pickers.chroma
 pl:panels.colorFormatHsb
 pl:panels.colorFormatHsl
@@ -579,6 +589,7 @@ pt-br:diagnostics.categoryMCP
 pt-br:diagnostics.durationMs
 pt-br:files.createDesign
 pt-br:panels.autoLayout
+pt-br:panels/behaviours.behaviourPopover
 pt-br:panels/behaviours.behaviourValueField
 pt-br:panels.blendModeNormal
 pt-br:panels.colorFormatHsb
@@ -814,6 +825,10 @@ zh-cn:slides.sizeStandard
 de:panels.spec
 de:tools.spec
 de:panels.specBlock
+de:panels.specTokens
+es:panels.specTokens
+fr:panels.specTokens
+pt-br:panels.specTokens
 ko:ai.notifyTitle
 ko:ai.completions
 ko:ai.responses

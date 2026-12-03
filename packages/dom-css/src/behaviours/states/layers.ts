@@ -206,6 +206,10 @@ export function mergeVariant(
 }
 
 /** Every element of the merged tree, root first. */
+/** Whether `inner` is a layer below `outer`, which `outer` then tests itself to hold. */
+export const holdsLayer = (outer: StateElement, inner: StateElement) =>
+  outer !== inner && allElements(outer).includes(inner)
+
 export function allElements(root: StateElement, into: StateElement[] = []): StateElement[] {
   into.push(root)
   for (const child of root.children) if (child.type === 'element') allElements(child, into)

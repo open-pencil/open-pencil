@@ -11,6 +11,7 @@ export {
   readSpecMarkdown,
   recordBlockMarkdown,
   recordedSpecMarkdown,
+  redrawSpecBlock,
   renderSpecMarkdown,
   replaceSpecBlocks,
   type ReplacedSpecBlock,
@@ -53,5 +54,15 @@ export function replaceInMarkdown(markdown: string, oldText: string, newText: st
     )
   return markdown.slice(0, first) + newText + markdown.slice(first + oldText.length)
 }
+export { exportSpecBundle, type SpecBundleImage } from './bundle'
+export { rebaseEdit } from './merge'
 export { specComponents, type SpecComponent } from './components'
+export {
+  SPEC_TOKEN_FIELD,
+  specTokenRef,
+  specTokenVariables,
+  tokenOf,
+  type SpecTokenVariable
+} from './tokens/inline'
+export { redrawSpecTokens, type TokenRedrawOptions } from './tokens/redraw'
 export { SPEC_BLOCK_TYPES, specBlockType, type SpecBlockType, type SpecInsertion } from './edit'

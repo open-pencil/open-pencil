@@ -1,4 +1,4 @@
-import { omit, uniqBy } from 'es-toolkit'
+import { omit, sortBy, uniqBy } from 'es-toolkit'
 
 import { SceneGraph, type SceneNode, type VariableCollection } from '@open-pencil/scene-graph'
 import { cloneNodeProps } from '@open-pencil/scene-graph/copy'
@@ -126,17 +126,24 @@ function addSnapshotNode(
 /**
  * A revision's graph: the published components with the components they use, the published
  * styles and the styles those use, and the variables, collections, and images all of them need.
- * `assetIds` limits what is published; every publishable component, style, and collection by
- * default. Variables and collections keep their IDs, which are the source document's own.
+ * `assetIds` limits what is published, in its order; every publishable component, style, and
+ * collection by default. Variables and collections keep their IDs, which are the source
+ * document's own.
  */
 export function extractLibrarySnapshot(
   source: SceneGraph,
   assetIds?: string[],
   keepLayerIdentities = false
 ): PortableLibrarySnapshot {
-  const selected = assetIds ? new Set(assetIds) : null
+  // A revision lists its assets in the order asked for, so republishing keeps the file's order.
+  const order = assetIds ? new Map(assetIds.map((id, index) => [id, index])) : null
   const pick = <T extends { id: string }>(items: T[]): T[] =>
-    selected ? items.filter((item) => selected.has(item.id)) : items
+    order
+      ? sortBy(
+          items.filter((item) => order.has(item.id)),
+          [(item) => order.get(item.id) ?? order.size]
+        )
+      : items
   const roots = pick(publishableLibraryRoots(source))
   const publishedStyles = pick(publishableLibraryStyles(source))
   const publishedCollections = pick(publishableLibraryCollections(source))

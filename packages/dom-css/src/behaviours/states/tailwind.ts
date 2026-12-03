@@ -3,6 +3,7 @@ import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-cs
 import { compact } from 'es-toolkit/array'
 import { twirl } from 'twirlwind'
 
+import { holdsLayer } from './layers'
 import { cssName, propAttribute } from './names'
 import type { StateCondition, StateElement, StateNode, StateStyles } from './types'
 
@@ -19,8 +20,12 @@ const variantValue = (value: string) =>
  * The variant a condition adds. On the root it tests the root itself; below it, it tests the
  * root through its named group, so a control nested in another reacts only to its own root.
  */
-function variant(condition: StateCondition, group: string | null): string {
-  const on = (name: string) => (group ? `group-${name}/${group}:` : `${name}:`)
+function variant(condition: StateCondition, group: string | null, held = false): string {
+  const on = (name: string) => {
+    // A layer that holds the tested one tests it inside, as a trigger frame its button.
+    if (held) return `has-${name}:`
+    return group ? `group-${name}/${group}:` : `${name}:`
+  }
   if (condition.type === 'state') return on(`data-[state=${variantValue(condition.value)}]`)
   if (condition.type === 'disabled') return on('data-disabled')
   if (condition.type === 'invalid')
@@ -52,6 +57,8 @@ interface Groups {
   root: string
   /** A named group for each layer other than the root whose state a rule tests. */
   anchors: Map<StateElement, string>
+  /** The layer rendered outside the root, which carries the root's variant props itself. */
+  portal?: StateElement
 }
 
 /** The group a rule's conditions test from `node`, or null when they test `node` itself. */
@@ -79,8 +86,14 @@ function elementUtilities(
     ...utilities(node.base, options),
     ...node.rules.flatMap((rule) => {
       const group = testedGroup(node, rule.on, groups, isRoot)
+      const held = !!rule.on && holdsLayer(node, rule.on)
+      // A layer that is tested carries the state; the root keeps carrying the variant props.
+      const props =
+        rule.on && rule.on !== groups.portal ? testedGroup(node, undefined, groups, isRoot) : group
       const prefix = [
-        ...rule.conditions.map((condition) => variant(condition, group)),
+        ...rule.conditions.map((condition) =>
+          condition.type === 'state' ? variant(condition, group, held) : variant(condition, props)
+        ),
         ...(rule.pseudo
           ? [rule.pseudo === 'placeholder' ? 'placeholder:' : `[&::${rule.pseudo}]:`]
           : [])
@@ -130,7 +143,7 @@ export function stateTailwindClasses(
   options: StateTailwindOptions = {}
 ): Map<StateElement, string> {
   const root = cssName(styles.name, 'component')
-  const groups = { root, anchors: anchorGroups(styles.root, root) }
+  const groups = { root, anchors: anchorGroups(styles.root, root), portal: styles.portal }
   const classes = new Map<StateElement, string>()
   const visit = (node: StateNode, isRoot: boolean) => {
     if (node.type === 'text') return

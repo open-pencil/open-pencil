@@ -24,9 +24,14 @@ export {
   Button,
   Checkbox,
   Collapsible,
+  Dialog,
+  DropdownMenu,
+  HoverCard,
   NumberField,
+  Popover,
   Progress,
   RadioGroup,
+  Select,
   Slider,
   Switch,
   Tabs,
@@ -34,6 +39,7 @@ export {
   TextField,
   Toggle,
   ToggleGroup,
+  Tooltip,
   type RekaElement,
   type RekaProps
 } from './behaviours/elements'

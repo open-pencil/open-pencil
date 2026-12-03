@@ -71,4 +71,6 @@ export interface BehaviourControl {
   transition: MotionControl | null
   /** Ids of required values and parts that are still unbound, in contract order. */
   missing: string[]
+  /** Ids of optional parts worth binding that are still unbound, such as a dialog's title. */
+  recommended: string[]
 }

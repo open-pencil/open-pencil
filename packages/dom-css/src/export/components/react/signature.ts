@@ -4,6 +4,7 @@ import { es } from '@open-pencil/emit'
 
 import type { ComponentModel, GeneratedComponent, GeneratedKind } from '../model'
 import { kindParameters, type Parameter } from './fields'
+import { overlayPropsType } from './overlays'
 import { qualified, RADIX, SINGLE_PROPS } from './radix'
 
 /** `defaultChecked`: Radix's uncontrolled value, which a nested control starts from. */
@@ -30,7 +31,11 @@ const elementProps = (tag: string, motion: boolean) =>
   )
 
 /** The root's own props, or a single choice group's. */
-function rootPropsType(kind: GeneratedKind, tag: string, motion: boolean): es.SyntaxNode {
+function rootPropsType(component: ComponentModel): es.SyntaxNode {
+  const { kind, tree } = component
+  if (component.overlay) return overlayPropsType(component)
+  const tag = tree.tag
+  const motion = Boolean(tree.motion)
   const own = OWN_PROPS[kind]
   if (own) return es.parseType(own)
   // A component without a behaviour takes its root element's props.
@@ -56,7 +61,7 @@ const optional = (name: string, type: string): [string, es.SyntaxNode, boolean] 
 
 /** The root's own props, extended with the component's variant props when it has any. */
 export function propsType(component: ComponentModel): es.SyntaxNode {
-  const base = rootPropsType(component.kind, component.tree.tag, Boolean(component.tree.motion))
+  const base = rootPropsType(component)
   const own = [component.props, component.texts, component.booleans, component.slots]
   if (!component.invalid && own.every((list) => list.length === 0)) return base
   return {

@@ -84,6 +84,9 @@ function isInvalid(control: ControlModel, state: ControlState): boolean {
  * The state a control's states property shows: disabled, then invalid, which the pointer and
  * focus leave as it is, then the interactions. A disabled control the property draws no
  * disabled value for shows its invalid value, if any, or its rest value, never an interaction.
+ * Focus the property draws shows over hover, as a focused field keeps its ring under the
+ * pointer; a button only counts as focused from the keyboard, so a click does not leave it
+ * showing focus.
  */
 function interactionState(control: ControlModel, state: ControlState): InteractionState {
   const values = control.states?.values
@@ -92,6 +95,7 @@ function interactionState(control: ControlModel, state: ControlState): Interacti
   if (isInvalid(control, state) && values?.invalid !== undefined) return 'invalid'
   if (disabled) return 'rest'
   if (state.pressed) return 'pressed'
+  if (state.focused && values?.focus !== undefined) return 'focus'
   if (state.hovered) return 'hover'
   if (state.focused) return 'focus'
   return 'rest'

@@ -99,8 +99,13 @@ export interface KitMarks {
   /**
    * Props for the element that holds a component set's variants, named `name`: in rows of
    * `columns` cells of one `cell` size when given, so labels beside them line up, else wrapping.
+   * A variant sits in the middle of its cell, or at its top with `align: 'start'`, as an overlay
+   * does so the content it opens hangs below it in the cell.
    */
-  set: (name: string, options?: { columns?: number; cell?: KitCell }) => SetProps
+  set: (
+    name: string,
+    options?: { columns?: number; cell?: KitCell; align?: 'start' | 'center' }
+  ) => SetProps
   /**
    * Props that make a component a variant with these properties, in `state` when it is one of
    * them, behaving as the control its Radix root is when `behaviour` binds it. `element` names
@@ -113,6 +118,12 @@ export interface KitMarks {
   ) => VariantProps
   /** Props for an element whose text is the component's text property `name`. */
   text: (name: string) => Record<string, string>
+  /**
+   * Props for a Radix root that renders no element of its own, such as a popover's: its parts
+   * mark themselves, while the element around them, which `variant` marks with the behaviour
+   * and the root's Reka element, is the control.
+   */
+  marksParts: () => Record<string, string>
 }
 
 /** Where a kit's sources are once installed, as its own CLI or package manager lays them out. */
@@ -205,6 +216,7 @@ export function createKitMarks(attributes: {
 }): KitMarks {
   return {
     text: (name) => ({ [attributes.text]: name }),
+    marksParts: () => ({ [attributes.behaviour]: '{}' }),
     instance: (of, variant) => ({
       [attributes.instance]: of,
       ...(variant ? { [attributes.variant]: variantName(variant) } : {})
@@ -212,7 +224,7 @@ export function createKitMarks(attributes: {
     page: (name) => ({ id: `${PAGE_PREFIX}${name}` }),
     mode: (name) => ({ id: `${MODE_PREFIX}${name}` }),
     thumbnail: (page) => ({ id: `${THUMBNAIL_PREFIX}${page}` }),
-    set: (name, { columns, cell } = {}): SetProps => ({
+    set: (name, { columns, cell, align = 'center' } = {}): SetProps => ({
       [attributes.set]: name,
       style:
         columns && cell
@@ -220,7 +232,7 @@ export function createKitMarks(attributes: {
               display: 'grid',
               gridTemplateColumns: `repeat(${columns}, ${cell.width}px)`,
               gridAutoRows: `${cell.height}px`,
-              alignItems: 'center',
+              alignItems: align,
               // Each variant keeps its own size in its cell, as an app draws it.
               justifyItems: 'start'
             }

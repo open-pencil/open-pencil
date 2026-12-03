@@ -281,6 +281,45 @@ describe('Reka UI elements in JSX export', () => {
     expect(code).not.toContain('name="Panels"')
   })
 
+  test("a select's items and a dialog's title export as Reka writes them and render back the same", async () => {
+    const select = await render(
+      `<Select.Root name="Select">
+        <Select.Trigger><Text>Pick</Text></Select.Trigger>
+        <Select.Content>
+          <Select.Viewport>
+            <Select.Item><Text>Apple</Text></Select.Item>
+            <Select.Item><Text>Banana</Text></Select.Item>
+          </Select.Viewport>
+        </Select.Content>
+      </Select.Root>`
+    )
+    const code = sceneNodeToJSX(select.root.id, select.graph)
+    expect(code).toContain('<Select.Viewport')
+    expect(code.match(/<Select\.Item/g)).toHaveLength(2)
+    const [copy] = await renderJSX(select.graph, code)
+    expect(sceneNodeToJSX(copy.id, select.graph)).toBe(code)
+
+    const dialog = await render(
+      `<Dialog.Root name="Dialog">
+        <Dialog.Trigger><Text>Open</Text></Dialog.Trigger>
+        <Dialog.Content>
+          <Dialog.Title><Text>Edit profile</Text></Dialog.Title>
+          <Dialog.Description><Text>Save when done.</Text></Dialog.Description>
+        </Dialog.Content>
+      </Dialog.Root>`
+    )
+    expect(Object.keys(dialog.behaviour.parts).sort()).toEqual([
+      'content',
+      'description',
+      'title',
+      'trigger'
+    ])
+    expect(dialog.missing).toEqual([])
+    const dialogCode = sceneNodeToJSX(dialog.root.id, dialog.graph)
+    expect(dialogCode).toContain('<Dialog.Title')
+    expect(dialogCode).toContain('<Dialog.Description')
+  })
+
   test('a Tabs.Tab component draws the triggers a tab list holds as its instances', async () => {
     const graph = new SceneGraph()
     const [tab] = await renderJSX(

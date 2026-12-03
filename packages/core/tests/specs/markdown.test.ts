@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { renderTree } from '@open-pencil/core/design-jsx'
+import { renderJSX, renderTree } from '@open-pencil/core/design-jsx'
 import {
   createSpecNode,
   readSpecMarkdown,
@@ -223,6 +223,35 @@ describe('a spec draws its Markdown as one layer per block', () => {
     await renderTree(graph, Component({ name: 'Badge', w: 40, h: 20, children: Rectangle({}) }))
     const { node } = await spec('::instance{component="Badge" :w="80"}\n::\n', graph)
     expect(graph.getChildren(node.id)[0].width).toBe(80)
+  })
+
+  test('an ::instance block writes a nested instance swapped to another component', async () => {
+    const graph = makeSceneGraph()
+    await renderJSX(
+      graph,
+      `<Component name="Star" w={4} h={4} />
+       <Component name="Heart" w={6} h={6} />
+       <Component name="Card" w={40} h={20}><Instance name="Icon" of="Star" /></Component>`
+    )
+    const { node } = await spec('::instance{component="Card"}\n::\n', graph)
+    const [instance] = graph.getChildren(node.id)
+    const heart = [...graph.getAllNodes()].find((item) => item.name === 'Heart')
+    if (!heart) throw new Error('Missing Heart')
+    graph.swapInstanceComponent(graph.getChildren(instance.id)[0].id, heart.id)
+    const markdown = await readSpecMarkdown(graph, node)
+    expect(markdown).toContain('Icon:component: Heart')
+
+    const again = await spec(markdown, graph)
+    const icon = graph.getChildren(graph.getChildren(again.node.id)[0].id)[0]
+    expect(graph.getNode(icon.componentId ?? '')?.name).toBe('Heart')
+  })
+
+  test('a changed code or prose block keeps its layer, so what follows the layer follows it', async () => {
+    const { graph, node } = await spec('# Title\n\n```\na\n```\n')
+    const before = graph.getChildren(node.id).map((layer) => layer.id)
+    await renderSpecMarkdown(graph, node.id, '# Renamed\n\n```\nb\n```\n')
+    expect(graph.getChildren(node.id).map((layer) => layer.id)).toEqual(before)
+    expect(await readSpecMarkdown(graph, node)).toBe('# Renamed\n\n```\nb\n```\n')
   })
 
   test('an ::instance block naming no component shows its Markdown', async () => {

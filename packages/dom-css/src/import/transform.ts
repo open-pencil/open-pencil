@@ -35,6 +35,8 @@ export function cssTransform(style: DesignStyleDeclaration): CSSTransform | unde
     : undefined
 }
 
+const DEGREE_PRECISION = 1e6
+
 /**
  * Turns and moves a laid-out layer as its element's transform does. A layer turns and mirrors
  * about its center, so the transform's turn becomes its rotation, a mirror its flip, and how far
@@ -50,7 +52,12 @@ function applyTransform(graph: SceneGraph, node: SceneNode, transform: CSSTransf
   const flipped = a * d - b * c < 0
   // Only a turn that keeps the box's corners square becomes a rotation; a skewed box keeps none.
   const square = Math.abs(a * c + b * d) < EPSILON * Math.max(1, a * a + b * b, c * c + d * d)
-  const rotation = square ? (Math.atan2(b, flipped ? -a : a) * 180) / Math.PI : 0
+  // Read to a millionth of a degree, so 45deg is 45 and not the float its matrix rounds to,
+  // which differs between platforms.
+  const rotation = square
+    ? Math.round(((Math.atan2(b, flipped ? -a : a) * 180) / Math.PI) * DEGREE_PRECISION) /
+      DEGREE_PRECISION
+    : 0
   const origin = parseCSSTransformOrigin(transform.origin, box)
   const center = { x: box.width / 2, y: box.height / 2 }
   const aboutOrigin = Matrix.multiply(

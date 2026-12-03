@@ -7,8 +7,10 @@ import type { EditorStore } from '@/app/editor/active-store'
 import { isDesignClipboardHTML } from '@/app/editor/clipboard/html'
 import { getInMemoryClipboardHTML, matchingClipboardSnapshot } from '@/app/editor/clipboard/memory'
 import {
+  isFigmaSpecPaste,
   isLayerText,
   pasteClipboardHTML,
+  pasteFigmaSpec,
   pasteLayerText,
   pastePoint
 } from '@/app/editor/clipboard/paste/content'
@@ -116,6 +118,18 @@ function pasteEventData(store: EditorStore, pasted: PastedData) {
   // Like Figma, Paste keeps the copied position; Paste here in the canvas menu uses the cursor.
   if (html && isDesignClipboardHTML(html)) {
     void pasteClipboardHTML(store, html)
+    return
+  }
+
+  // Blocks copied from a Figma Spec paste as a spec of their Markdown, else as text.
+  if (isFigmaSpecPaste({ html, text })) {
+    const pageId = store.state.currentPageId
+    void (async () => {
+      if (await pasteFigmaSpec(store, { html, text }, cursorPos)) return
+      // The text goes where the paste was made, never onto a page shown since.
+      if (store.state.currentPageId !== pageId) return
+      await pasteWebClipboard(store, { html, text }, cursorPos)
+    })()
     return
   }
 

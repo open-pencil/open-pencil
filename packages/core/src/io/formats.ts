@@ -320,6 +320,41 @@ export const markdownFormat: IOFormatAdapter<'md'> = {
   }
 }
 
+/**
+ * A spec as a bundle `@open-pencil/comark` renders outside the editor: its Markdown with the token
+ * values, token tables, and instance images only this document knows.
+ */
+export const specBundleFormat: IOFormatAdapter<'spec'> = {
+  id: 'spec',
+  label: 'Spec bundle',
+  role: 'derived-export',
+  category: 'document',
+  extensions: ['spec.json'],
+  mimeTypes: ['application/json'],
+  support: {
+    exportSelection: true,
+    exportNode: true
+  },
+  exportsNode: (node) => node.type === 'SPEC',
+  async exportContent(request, _options, context): Promise<ExportResult> {
+    const nodeId = singleExportNode(request.target)
+    const node = nodeId ? request.graph.getNode(nodeId) : undefined
+    if (node?.type !== 'SPEC') throw new Error('Only a spec exports as a spec bundle')
+    const { exportSpecBundle } = await import('#core/specs/bundle')
+    const { renderNodePNG } = await import('./formats/raster/adapter')
+    const bundle = await exportSpecBundle(request.graph, node, (layerId) =>
+      renderNodePNG(request.graph, layerId, 2, context)
+    )
+    return {
+      format: 'spec',
+      mimeType: 'application/json',
+      extension: 'spec.json',
+      data: `${JSON.stringify(bundle, null, 2)}\n`,
+      encoding: 'utf8'
+    }
+  }
+}
+
 /** Pages or layers as a draw.io file, loading the writer only when one is saved. */
 async function writeDrawIO(graph: SceneGraph, target: DrawIOExportTarget): Promise<ExportResult> {
   const { writeDrawIOFile } = await import('@open-pencil/drawio')
@@ -547,6 +582,7 @@ export const BUILTIN_IO_FORMATS = [
   drawioFormat,
   mermaidFormat,
   markdownFormat,
+  specBundleFormat,
   pngFormat,
   jpgFormat,
   webpFormat,

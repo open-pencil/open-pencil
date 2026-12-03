@@ -75,7 +75,7 @@ const isActive = (location: HomeLocation) =>
       <icon-lucide-database v-else-if="active.kind === 'storage'" :class="ui.icon()" />
       <icon-lucide-layers v-else :class="ui.icon()" />
       <span :class="ui.label()">{{ current }}</span>
-      <icon-lucide-chevrons-up-down :class="ui.chevron()" />
+      <icon-lucide-chevron-down :class="ui.chevron()" />
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent

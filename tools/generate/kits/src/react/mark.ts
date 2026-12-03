@@ -20,10 +20,13 @@ export interface MarkAttributes {
   revealed: string
 }
 
-/** How a Radix part is marked: whether it is a root, and whether its control shows and hides it. */
+/**
+ * How a Radix part is marked: whether it is a root, and whether its control shows and hides it,
+ * everywhere or only inside a marked root, as an overlay's content is.
+ */
 export interface PartMark {
   isRoot: boolean
-  reveals: boolean
+  reveals: boolean | 'marked'
 }
 
 type Props = Record<string, unknown>
@@ -58,7 +61,7 @@ function markedPart(
       !(marks.reka in props) && (inside === namespace || (isRoot && marks.behaviour in props))
     const ownProps = (given: Props, ref: unknown): Props => {
       const result: Props = {}
-      if (reveals) {
+      if (reveals === true || (reveals === 'marked' && marked)) {
         result.forceMount = true
         result[marks.revealed] = ''
       }

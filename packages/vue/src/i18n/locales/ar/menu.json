@@ -92,6 +92,7 @@
   "copyAsSVG": "نسخ كـ SVG",
   "copyAsPNG": "نسخ كـ PNG",
   "copyAsJSX": "نسخ كـ JSX",
+  "copyAsMarkdown": "نسخ كـ Markdown",
   "copyNodeId": "نسخ معرّف العقدة",
   "copyXPath": "نسخ XPath",
   "convertToVector": "تحويل إلى متجه",

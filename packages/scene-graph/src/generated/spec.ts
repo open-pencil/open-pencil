@@ -3,7 +3,7 @@ import type { Color } from '../primitives'
 import { readSpecBlock } from '../specs/model'
 import type { SpecBlockKind } from '../specs/schema'
 import { percentLength } from '../text/lengths'
-import type { Effect, Fill, SceneNode } from '../types'
+import type { Effect, Fill, SceneNode, Stroke } from '../types'
 import type { GeneratedFrameKind } from './kind'
 
 /**
@@ -32,6 +32,10 @@ const WHITE: Color = { r: 1, g: 1, b: 1, a: 1 }
 
 function solid(color: Color): Fill {
   return { type: 'SOLID', color: { ...color }, opacity: 1, visible: true }
+}
+
+function hairline(): Stroke {
+  return { ...solid(RULE), weight: 1, align: 'INSIDE' }
 }
 
 function shadow(y: number, radius: number, alpha: number): Effect {
@@ -109,6 +113,79 @@ export function specCodeFrameFields(): Partial<SceneNode> {
     cornerRadius: SPEC_CODE_RADIUS,
     clipsContent: true,
     fills: [solid(CODE_BACKGROUND)]
+  }
+}
+
+const SPEC_TABLE_CELL_PADDING_X = 12
+const SPEC_TABLE_CELL_PADDING_Y = 8
+const SPEC_TABLE_FONT_SIZE = 14
+const SPEC_TABLE_SWATCH = 14
+
+/** A `::tokens` table: rows stacked as wide as the page, in a rounded outline. */
+export function specTableFields(): Partial<SceneNode> {
+  return {
+    layoutMode: 'VERTICAL',
+    primaryAxisSizing: 'HUG',
+    counterAxisSizing: 'FIXED',
+    layoutAlignSelf: 'STRETCH',
+    itemSpacing: 0,
+    cornerRadius: SPEC_CODE_RADIUS,
+    clipsContent: true,
+    fills: [],
+    strokes: [hairline()]
+  }
+}
+
+/** A row of a table, its cells side by side; the header row is shaded as code is. */
+export function specTableRowFields(header: boolean): Partial<SceneNode> {
+  return {
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'HUG',
+    counterAxisAlign: 'CENTER',
+    layoutAlignSelf: 'STRETCH',
+    itemSpacing: 0,
+    fills: header ? [solid(CODE_BACKGROUND)] : []
+  }
+}
+
+/** A cell of a table: an equal share of its row, its contents side by side. */
+export function specTableCellFields(): Partial<SceneNode> {
+  return {
+    layoutMode: 'HORIZONTAL',
+    primaryAxisSizing: 'FIXED',
+    counterAxisSizing: 'HUG',
+    counterAxisAlign: 'CENTER',
+    layoutGrow: 1,
+    itemSpacing: 8,
+    paddingTop: SPEC_TABLE_CELL_PADDING_Y,
+    paddingBottom: SPEC_TABLE_CELL_PADDING_Y,
+    paddingLeft: SPEC_TABLE_CELL_PADDING_X,
+    paddingRight: SPEC_TABLE_CELL_PADDING_X,
+    fills: []
+  }
+}
+
+/** A cell's words; a header's are muted and a value's set in the code face. */
+export function specTableTextFields(cell: 'header' | 'name' | 'value'): Partial<SceneNode> {
+  return {
+    fontFamily: cell === 'value' ? SPEC_CODE_FONT_FAMILY : SPEC_FONT_FAMILY,
+    fontWeight: cell === 'header' ? 600 : SPEC_FONT_WEIGHT,
+    fontSize: SPEC_TABLE_FONT_SIZE,
+    lineHeight: percentLength(150),
+    textAutoResize: 'WIDTH_AND_HEIGHT',
+    fills: [solid(cell === 'header' ? MUTED_INK : INK)]
+  }
+}
+
+/** The swatch before a colour's value in a table. */
+export function specTableSwatchFields(color: Color): Partial<SceneNode> {
+  return {
+    width: SPEC_TABLE_SWATCH,
+    height: SPEC_TABLE_SWATCH,
+    cornerRadius: 3,
+    fills: [{ type: 'SOLID', color: { ...color, a: 1 }, opacity: color.a, visible: true }],
+    strokes: [hairline()]
   }
 }
 
