@@ -12,7 +12,7 @@ const record = (entry: string) => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <div class="relative h-20 w-130 rounded-lg bg-canvas">
+    <div class="relative h-20 w-130 rounded-lg bg-canvas" data-test-id="pill-preview">
       <WorkspacePill
         mode="preview"
         document-name="Settings screen"

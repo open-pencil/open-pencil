@@ -24,8 +24,11 @@ export const States: Story = {}
 export const ResetAndLeave: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Reset' }))
-    await userEvent.click(canvas.getByRole('button', { name: /Leave preview/ }))
+    const pill = within(
+      canvasElement.querySelector<HTMLElement>('[data-test-id="pill-preview"]') ?? canvasElement
+    )
+    await userEvent.click(pill.getByRole('button', { name: 'Reset' }))
+    await userEvent.click(pill.getByRole('button', { name: /Leave preview/ }))
     await waitFor(() => expect(canvas.getByText('leave')).toBeVisible())
   }
 }
