@@ -2,6 +2,7 @@ export { behaviourArgs, type BehaviourArgs, type BooleanArg } from './args'
 export {
   behaviourControls,
   booleanOf,
+  openedControls,
   type BooleanModel,
   type ControlModel,
   type StatesModel

@@ -246,15 +246,17 @@ export async function createAccordion(page: Page) {
 /**
  * An overlay set of `kind` whose Open=On variant draws its content below the trigger, outside
  * the component, and an Off instance in a frame. A select's content holds fruits, and its trigger
- * a label bound to its value; a menu's holds items.
+ * a label bound to its value; a menu's holds items. The Off variant draws the content hidden, as
+ * the shadcn/ui kit does, unless `openOnly`, when only the Open variant draws it.
  */
 export async function createOverlay(
   page: Page,
-  kind: 'popover' | 'tooltip' | 'hoverCard' | 'dropdownMenu' | 'select' | 'dialog'
+  kind: 'popover' | 'tooltip' | 'hoverCard' | 'dropdownMenu' | 'select' | 'dialog',
+  { openOnly = false } = {}
 ) {
   const fills = { trigger: [solid(0.9, 0.9, 0.95)], content: [solid(0.2, 0.4, 1)] }
   return page.evaluate(
-    ({ kind, trigger, content, slots, listing }) => {
+    ({ kind, trigger, content, slots, listing, openOnly }) => {
       const store = window.openPencil?.getStore?.()
       if (!store) throw new Error('OpenPencil store not initialized')
       const { graph } = store
@@ -300,6 +302,8 @@ export async function createOverlay(
           height: 20,
           componentPropertyReferences: [{ propertyId: 'value', field: 'TEXT' as const }]
         })
+        variants.set(open, variant.id)
+        if (openOnly && open === 'Off') continue
         const contentFrame = graph.createNode('FRAME', variant.id, {
           name: 'Content',
           x: 0,
@@ -368,7 +372,6 @@ export async function createOverlay(
             width: 100,
             height: 20
           })
-        variants.set(open, variant.id)
       }
       // A select's viewport holds its items, and a dialog's title names it.
       const parts: Record<string, string> = { trigger: 'trigger-slot', content: 'content-slot' }
@@ -394,7 +397,7 @@ export async function createOverlay(
       graph.createInstance(closed, frame.id, { x: 20, y: 20 })
       return { frameId: frame.id }
     },
-    { kind, ...fills, slots: SLOTS, listing: LISTING }
+    { kind, ...fills, slots: SLOTS, listing: LISTING, openOnly }
   )
 }
 

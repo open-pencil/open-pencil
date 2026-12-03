@@ -4,6 +4,7 @@ import { serveComponent } from '#tests/helpers/dom-css/components/app'
 import {
   disclosureGraph,
   numberFieldGraph,
+  overlayGraph,
   pulsingSwitchGraph,
   radioGroupGraph,
   sectionGraph,
@@ -14,6 +15,8 @@ import {
 } from '#tests/helpers/dom-css/components/graphs'
 
 import { expect, test } from '../fixtures'
+
+const OVERLAYS = ['popover', 'tooltip', 'hoverCard', 'dropdownMenu', 'select', 'dialog'] as const
 
 for (const framework of ['vue', 'react'] as const) {
   test.describe(`generated ${framework} components in a browser`, () => {
@@ -74,6 +77,19 @@ for (const framework of ['vue', 'react'] as const) {
         'checked'
       )
     })
+
+    for (const kind of OVERLAYS)
+      test(`the default story's play function opens and closes a ${kind}`, async ({
+        page
+      }, info) => {
+        const served = await serveComponent(overlayGraph(kind), framework, info.outputPath(kind))
+        try {
+          await page.goto(served.resolvedUrls?.local[0] ?? '')
+          await expect(page.locator('#story')).toHaveAttribute('data-played', 'yes')
+        } finally {
+          await served.close()
+        }
+      })
 
     test('a switch in the content of a section is the generated switch, operable', async ({
       page
