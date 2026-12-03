@@ -102,15 +102,22 @@ function quoteString(value: string): string {
   return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('\n', '\\a ')}"`
 }
 
+interface ModeValueContext {
+  names: ReadonlyMap<string, string>
+  variables: ReadonlyMap<string, Variable>
+  profile: ColorProfile
+  defaultModeOf: (variable: Variable) => string
+}
+
 /** One mode's value as CSS, or why it has none. */
 function modeValue(
   variable: Variable,
   value: VariableValue | undefined,
   modeId: string,
-  names: ReadonlyMap<string, string>,
-  variables: ReadonlyMap<string, Variable>,
-  profile: ColorProfile
+  context: ModeValueContext,
+  followed: ReadonlySet<string> = new Set([variable.id])
 ): string | { issue: string } {
+  const { names, variables, profile } = context
   const expression = variable.expressions?.[modeId]
   if (expression) return expression.css
   if (value === undefined) return { issue: 'has no value in this mode' }
@@ -125,12 +132,27 @@ function modeValue(
     if (target) {
       return `var(--${target})`
     }
-    const issue = variables.get(value.aliasId)?.deleted
-      ? 'aliases a deleted variable'
-      : 'aliases a variable that does not exist'
-    return { issue }
+    const aliased = variables.get(value.aliasId)
+    if (!aliased?.deleted) {
+      return { issue: 'aliases a variable that does not exist' }
+    }
+    if (followed.has(aliased.id)) {
+      return { issue: 'aliases deleted variables that alias each other' }
+    }
+    return deletedAliasValue(aliased, modeId, context, new Set([...followed, aliased.id]))
   }
   return literalCSS(variable, value, profile)
+}
+
+/** A deleted variable has no declaration of its own, so an alias to it takes its value. */
+function deletedAliasValue(
+  deleted: Variable,
+  modeId: string,
+  context: ModeValueContext,
+  followed: ReadonlySet<string>
+): string | { issue: string } {
+  const ownMode = modeId in deleted.valuesByMode ? modeId : context.defaultModeOf(deleted)
+  return modeValue(deleted, deleted.valuesByMode[ownMode], ownMode, context, followed)
 }
 
 /** A value the variable holds as it is, as CSS, or why it has none. */
@@ -204,14 +226,12 @@ export function buildTokenStylesheet(
     value: VariableValue | undefined
   ): Declaration | undefined {
     const name = names.get(variable.id) ?? variable.id
-    const css = modeValue(
-      variable,
-      value,
-      modeId,
+    const css = modeValue(variable, value, modeId, {
       names,
-      source.variables,
-      source.documentColorSpace ?? 'srgb'
-    )
+      variables: source.variables,
+      profile: source.documentColorSpace ?? 'srgb',
+      defaultModeOf
+    })
     if (typeof css !== 'string') {
       issues.push({ message: `${variable.name} ${css.issue}`, variableId: variable.id, modeId })
       return undefined

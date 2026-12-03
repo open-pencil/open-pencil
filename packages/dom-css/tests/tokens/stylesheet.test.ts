@@ -257,13 +257,31 @@ describe('token stylesheet', () => {
     ])
   })
 
-  test('reports an alias to a deleted variable as deleted', async () => {
+  test('declares the value of a deleted variable an alias reaches, in every mode', async () => {
     const graph = designSystem()
+    graph.deleteVariable('blue-500')
+    graph.deleteVariable('blue-300')
+
+    const { css, issues } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(issues).toEqual([])
+    expect(css).toContain('--color-primary: #3B82F5;')
+    expect(css).toContain('--color-primary: #94C4FC;')
+    expect(css).not.toContain('--color-blue-')
+  })
+
+  test('reports deleted variables that alias each other', async () => {
+    const graph = designSystem()
+    add(graph, 'primitives', 'loop', 'Loop', 'COLOR', { base: { aliasId: 'blue-500' } })
+    add(graph, 'primitives', 'blue-500', 'Blue/500', 'COLOR', { base: { aliasId: 'loop' } })
+    graph.deleteVariable('loop')
     graph.deleteVariable('blue-500')
 
     const { issues } = await tokenStylesheet(graph, { format: 'css' })
 
-    expect(issues.map((issue) => issue.message)).toContain('Primary aliases a deleted variable')
+    expect(issues.map((issue) => issue.message)).toContain(
+      'Primary aliases deleted variables that alias each other'
+    )
   })
 
   test('puts namespaced tokens in @theme, so Tailwind generates utilities and mode variants', async () => {
