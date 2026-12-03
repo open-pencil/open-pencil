@@ -1,3 +1,5 @@
+import { clamp } from 'es-toolkit'
+
 import type { ViewportTransform } from '@open-pencil/core/geometry'
 import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import type { Size } from '@open-pencil/scene-graph/primitives'
@@ -56,10 +58,6 @@ export function minimapWorld(
       ? content
       : (unionVisualBounds(content, viewport) ?? viewport)
   return settled || !previous ? fitted : (unionVisualBounds(previous, fitted) ?? fitted)
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
 }
 
 /**
