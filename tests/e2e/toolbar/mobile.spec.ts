@@ -32,8 +32,19 @@ for (const animations of ['system', 'off'] as const) {
       await expect(toolbar).toHaveAttribute('role', 'toolbar')
       const tools = page.getByTestId('mobile-toolbar-tools')
       await expect(tools).toBeVisible()
-      await page.getByTestId('mobile-toolbar-next').click()
+      // Each page of tools fits the bar, so none scrolls sideways.
       const edit = page.getByTestId('mobile-toolbar-edit')
+      let toolPages = 0
+      while ((await edit.count()) === 0) {
+        // The page leaving slides out beside the one arriving; measure once it has gone.
+        await expect(tools).toHaveCount(1)
+        await expect(tools).toHaveAttribute('data-page', String(toolPages))
+        expect(await toolbar.evaluate((bar) => bar.scrollWidth - bar.clientWidth)).toBe(0)
+        toolPages++
+        await page.getByTestId('mobile-toolbar-next').click()
+        await expect(tools.or(edit).first()).toBeVisible()
+      }
+      expect(toolPages).toBeGreaterThan(1)
       await expect(edit).toBeVisible()
       await expect(tools).toHaveCount(0)
       const first = edit.getByRole('button').first()
@@ -42,7 +53,8 @@ for (const animations of ['system', 'off'] as const) {
       await first.press('ArrowRight')
       await expect(edit.getByRole('button').nth(1)).toBeFocused()
       await page.getByTestId('mobile-toolbar-prev').click()
-      await expect(tools).toBeVisible()
+      await expect(tools).toHaveCount(1)
+      await expect(tools).toHaveAttribute('data-page', String(toolPages - 1))
       await expect(edit).toHaveCount(0)
       await expect(tools.getByRole('button').first()).toHaveAttribute('aria-label', /.+/)
       canvas.assertNoErrors()

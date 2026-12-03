@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { unrefElement, useWindowSize } from '@vueuse/core'
 import { AnimatePresence, motion } from 'motion-v'
 import { ToolbarRoot } from 'reka-ui'
 import { tv } from 'tailwind-variants'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import IconChevronLeft from '~icons/lucide/chevron-left'
 import IconChevronRight from '~icons/lucide/chevron-right'
 
@@ -13,6 +15,7 @@ import {
 } from '@open-pencil/vue/primitives/Toolbar'
 import { toolbarToolTestId } from '@open-pencil/vue/testing'
 
+import { toolbarPages } from '@/app/editor/toolbar/pages'
 import { animationsEnabled } from '@/app/shell/motion'
 import { useMotionTransitions } from '@/app/shell/motion/transitions'
 import { useActionToast } from '@/app/shell/toast/action'
@@ -47,7 +50,60 @@ const emit = defineEmits<{
   setTool: [tool: Tool]
 }>()
 
-const { mobileCategory, slideDirection, hasPrev, hasNext, goPrev, goNext } = useToolbarState()
+/** Horizontal room the bar's frame takes from the screen: its side margins (`2rem`), both paging
+ * buttons (`size-7`) with their `gap-1.5`, and the bar's own padding (`px-2`) and border. */
+const BAR_CHROME = 32 + 2 * (28 + 6) + 16 + 2
+/** The `gap-0.5` between tools. */
+const TOOL_GAP = 2
+
+const { width: screenWidth } = useWindowSize()
+// The tools row is a motion component, so its element comes through `unrefElement`.
+const toolsRow = useTemplateRef('toolsRow')
+const endRow = useTemplateRef<HTMLElement>('endRow')
+/** Each tool's width as last drawn, by key; a tool not yet drawn is not here. */
+const toolWidths = shallowRef(new Map<string, number>())
+const endWidth = shallowRef(0)
+
+/** The tools on each page, so a page never scrolls sideways; all on one until they are measured. */
+const toolPageList = computed(() => {
+  const widths = tools.map((tool) => toolWidths.value.get(tool.key))
+  if (widths.some((width) => width === undefined)) return [tools]
+  const available = screenWidth.value - BAR_CHROME - endWidth.value
+  return toolbarPages(
+    widths.map((width) => width ?? 0),
+    available,
+    TOOL_GAP
+  ).map((page) => page.map((index) => tools[index]))
+})
+
+const { mobileCategory, slideDirection, hasPrev, hasNext, goPrev, goNext } = useToolbarState(
+  () => toolPageList.value.length + 2
+)
+const toolPage = computed(() =>
+  mobileCategory.value < toolPageList.value.length ? mobileCategory.value : null
+)
+const shownTools = computed(() =>
+  toolPage.value === null ? [] : (toolPageList.value[toolPage.value] ?? [])
+)
+const editCategory = computed(() => toolPageList.value.length)
+
+function measure() {
+  endWidth.value = endRow.value?.getBoundingClientRect().width ?? 0
+  const row = unrefElement(toolsRow)
+  if (!(row instanceof HTMLElement)) return
+  let changed = false
+  const next = new Map(toolWidths.value)
+  for (const element of row.querySelectorAll<HTMLElement>(':scope > [data-tool-key]')) {
+    const key = element.dataset.toolKey
+    const width = element.getBoundingClientRect().width
+    if (!key || next.get(key) === width) continue
+    next.set(key, width)
+    changed = true
+  }
+  if (changed) toolWidths.value = next
+}
+
+watch([shownTools, toolsRow], measure, { flush: 'post', immediate: true })
 const { editActions, arrangeActions } = useToolbarActions()
 const { showActionToast } = useActionToast()
 
@@ -103,9 +159,11 @@ function navigationClass(disabled: boolean) {
       >
         <AnimatePresence mode="popLayout" :custom="slideDirection">
           <motion.div
-            v-if="mobileCategory === 0"
-            key="tools"
+            v-if="toolPage !== null"
+            ref="toolsRow"
+            :key="`tools-${toolPage}`"
             data-test-id="mobile-toolbar-tools"
+            :data-page="toolPage"
             class="flex gap-0.5"
             :variants="slideVariants"
             initial="initial"
@@ -113,7 +171,7 @@ function navigationClass(disabled: boolean) {
             exit="exit"
             :transition="itemTransition"
           >
-            <template v-for="tool in tools" :key="tool.key">
+            <div v-for="tool in shownTools" :key="tool.key" :data-tool-key="tool.key" class="flex">
               <ShapeToolButton v-if="tool.key === 'SHAPE_WITH_TEXT'" mobile :ui="ui" />
 
               <ToolFlyout
@@ -143,11 +201,11 @@ function navigationClass(disabled: boolean) {
                   @click="actions.select"
                 />
               </ToolbarItem>
-            </template>
+            </div>
           </motion.div>
 
           <motion.div
-            v-else-if="mobileCategory === 1"
+            v-else-if="mobileCategory === editCategory"
             key="edit"
             data-test-id="mobile-toolbar-edit"
             class="flex gap-0.5"
@@ -185,7 +243,9 @@ function navigationClass(disabled: boolean) {
           </motion.div>
         </AnimatePresence>
         <!-- Inserting rather than drawing, in every category: commands such as placing an icon. -->
-        <slot name="end" />
+        <div ref="endRow" class="flex empty:hidden">
+          <slot name="end" />
+        </div>
       </motion.div>
     </ToolbarRoot>
 
