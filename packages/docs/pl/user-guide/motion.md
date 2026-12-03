@@ -59,9 +59,10 @@ Sekcja **Animacje** na karcie **Ruch** wymienia presety zaznaczonej warstwy. Kli
 
 ## Odtwarzanie ruchu poza edytorem
 
+- **Podgląd.** Naciśnij <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> albo kliknij ▶ obok **Udostępnij**, a każda ramka na stronie odtwarza swoją oś czasu jak na stronie internetowej, w pętli tam, gdzie się powtarza. Przycisk pauzy obok **Podgląd** zatrzymuje je wszystkie tam, gdzie są, i wznawia; **Resetuj** odtwarza je od początku i uruchamia też osie czasu, które nie startują same.
 - **Figma.** Zapisywanie i kopiowanie zachowuje klatki kluczowe, presety i sposób odtwarzania każdej osi czasu. Presety dodane lub zmienione w OpenPencil odtwarzają się w Figmie, z ustawieniami w jej panelu Motion.
 - **Prezentacje.** Prezentowanie slajdu odtwarza jego oś czasu. Aby animować slajdy prezentacji krok po kroku, użyj [karty Animuj](./slides#animowanie-slajdu).
-- **Kod.** Na karcie **Kod** HTML i Tailwind odtwarzają oś czasu jako animacje CSS, a komponenty React i Vue odtwarzają ją biblioteką Motion: `motion/react` w React i `motion-v` w Vue. Animacje wypełnienia i obrysu warstw wektorowych, presety Tekst i Ścieżka oraz pola 3D nie są jeszcze eksportowane. Zobacz [Ruch w eksportowanym kodzie](/developers/cli/exporting#motion-in-exported-code).
+- **Kod.** Na karcie **Kod** HTML i Tailwind odtwarzają oś czasu jako animacje CSS, a komponenty React i Vue odtwarzają ją biblioteką Motion: `motion/react` w React i `motion-v` w Vue. Eksportowane są też animacje wypełnienia i obrysu warstw wektorowych, przycięcia ścieżek oraz presety Tekst i Ścieżka; nie eksportuje się jeszcze tylko pól 3D. Zobacz [Ruch w eksportowanym kodzie](/developers/cli/exporting#motion-in-exported-code).
 
 ## Animowanie z pomocą AI
 

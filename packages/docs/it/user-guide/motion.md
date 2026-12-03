@@ -59,9 +59,10 @@ La sezione **Animazioni** della scheda Movimento elenca i preset del livello sel
 
 ## Riprodurre il movimento altrove
 
+- **Anteprima.** Premi <Keys mac="⌥ ⌘ ↩" other="Ctrl Alt Enter" /> o fai clic su ▶ accanto a **Condividi**, e ogni frame della pagina riproduce la sua timeline come farebbe in una pagina web, in loop dove si ripete. Il pulsante di pausa accanto ad **Anteprima** le ferma tutte dove sono e le fa ripartire; **Ripristina** le riproduce dall’inizio e avvia anche le timeline che non partono da sole.
 - **Figma.** Salvare o copiare mantiene i keyframe, i preset e il modo in cui si riproduce ogni timeline. I preset che aggiungi o modifichi in OpenPencil si riproducono in Figma, con le loro impostazioni nel suo pannello Motion.
 - **Presentazioni.** Presentare una diapositiva ne riproduce la timeline. Per animare le diapositive di una presentazione un passaggio alla volta, usa la [scheda Anima](./slides#animare-una-diapositiva).
-- **Codice.** Nella scheda **Codice**, HTML e Tailwind riproducono la timeline come animazioni CSS, e i componenti React e Vue la riproducono con la libreria Motion: `motion/react` in React e `motion-v` in Vue. Le animazioni di riempimento e contorno dei livelli vettoriali, i preset Testo e Tracciato e i campi 3D non vengono ancora esportati. Vedi [Il movimento nel codice esportato](/developers/cli/exporting#motion-in-exported-code).
+- **Codice.** Nella scheda **Codice**, HTML e Tailwind riproducono la timeline come animazioni CSS, e i componenti React e Vue la riproducono con la libreria Motion: `motion/react` in React e `motion-v` in Vue. Vengono esportati anche le animazioni di riempimento e contorno dei livelli vettoriali, i tagli dei tracciati e i preset Testo e Tracciato; solo i campi 3D non ancora. Vedi [Il movimento nel codice esportato](/developers/cli/exporting#motion-in-exported-code).
 
 ## Usare l’IA con il movimento
 
