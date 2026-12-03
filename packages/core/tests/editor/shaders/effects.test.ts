@@ -358,6 +358,37 @@ describe('a Shader effect frame within its layer’s shape', () => {
     expect(pixelAt(frame, 40, 4)).toEqual([0, 0, 255, 255])
   })
 
+  test('a stroked path’s frame shows along every stroke, its widest included', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const stroke = (weight: number) => ({ ...RED, weight, align: 'CENTER' as const })
+    const path = graph.createNode('VECTOR', page, {
+      width: 40,
+      height: 20,
+      fills: [],
+      strokes: [stroke(2), stroke(10)],
+      vectorNetwork: {
+        vertices: [
+          { x: 0, y: 10 },
+          { x: 40, y: 10 }
+        ],
+        segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+        regions: []
+      }
+    })
+
+    const frame = clipShaderEffectFrame(
+      renderer(),
+      graph,
+      path.id,
+      solidPNG({ width: 80, height: 40 }, BLUE)
+    )
+
+    // 4 px below the path: within the 10 px stroke, past the 2 px one.
+    expect(pixelAt(frame, 40, 28)).toEqual([0, 0, 255, 255])
+    expect(pixelAt(frame, 40, 38)[3]).toBe(0)
+  })
+
   test('a layer filling its box keeps the frame as drawn', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0].id
