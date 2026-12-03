@@ -6,6 +6,7 @@ import type { DocumentKind } from '@open-pencil/scene-graph'
 import { focusStyles } from '@open-pencil/theme'
 import { useViewportKind } from '@open-pencil/vue/editor/viewport-kind'
 import { useMessages } from '@open-pencil/vue/i18n'
+import { vTestId } from '@open-pencil/vue/testing'
 
 import { openFileDialog } from '@/app/shell/menu/use'
 import { activeTab } from '@/app/tabs'

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { unrefElement, useWindowSize } from '@vueuse/core'
+import { unrefElement, useResizeObserver, useWindowSize } from '@vueuse/core'
 import { AnimatePresence, motion } from 'motion-v'
 import { ToolbarRoot } from 'reka-ui'
 import { tv } from 'tailwind-variants'
@@ -50,31 +50,38 @@ const emit = defineEmits<{
   setTool: [tool: Tool]
 }>()
 
-/** Horizontal room the bar's frame takes from the screen: its side margins (`2rem`), both paging
- * buttons (`size-7`) with their `gap-1.5`, and the bar's own padding (`px-2`) and border. */
-const BAR_CHROME = 32 + 2 * (28 + 6) + 16 + 2
-/** The `gap-0.5` between tools. */
-const TOOL_GAP = 2
+/** The screen width the dock leaves clear, in rem, split between its two sides. */
+const DOCK_MARGIN_REM = 2
 
 const { width: screenWidth } = useWindowSize()
-// The tools row is a motion component, so its element comes through `unrefElement`.
+const dock = useTemplateRef<HTMLElement>('dock')
+// The paging button, the bar, and the tools row are motion components, so their elements come
+// through `unrefElement`.
+const prevButton = useTemplateRef('prevButton')
+const bar = useTemplateRef('bar')
 const toolsRow = useTemplateRef('toolsRow')
 const endRow = useTemplateRef<HTMLElement>('endRow')
 /** Each tool's width as last drawn, by key; a tool not yet drawn is not here. */
 const toolWidths = shallowRef(new Map<string, number>())
 const endWidth = shallowRef(0)
+/**
+ * What the bar's frame takes from the screen width, and the gap between tools, as drawn: they are
+ * in rem, so they follow the interface size.
+ */
+const frame = shallowRef<{ chrome: number; gap: number } | null>(null)
 
 /** The tools on each page, so a page never scrolls sideways; all on one until they are measured. */
 const orderedTools = computed(() => phoneToolOrder(tools))
 const toolPageList = computed(() => {
   const ordered = orderedTools.value
   const widths = ordered.map((tool) => toolWidths.value.get(tool.key))
-  if (widths.some((width) => width === undefined)) return [ordered]
-  const available = screenWidth.value - BAR_CHROME - endWidth.value
+  const measured = frame.value
+  if (!measured || widths.some((width) => width === undefined)) return [ordered]
+  const available = screenWidth.value - measured.chrome - endWidth.value
   return toolbarPages(
     widths.map((width) => width ?? 0),
     available,
-    TOOL_GAP
+    measured.gap
   ).map((page) => page.map((index) => ordered[index]))
 })
 
@@ -89,10 +96,49 @@ const shownTools = computed(() =>
 )
 const editCategory = computed(() => toolPageList.value.length)
 
+// A screen that splits the tools into more or fewer pages keeps Edit and Arrange where they were,
+// and a tool page that no longer exists falls back to the last one. This runs before the paging
+// state clamps its category to the new count.
+watch(
+  () => toolPageList.value.length,
+  (count, previous) => {
+    const category = mobileCategory.value
+    mobileCategory.value =
+      category < previous ? Math.max(0, Math.min(category, count - 1)) : category + count - previous
+  },
+  { flush: 'sync' }
+)
+
+function px(value: string): number {
+  return Number.parseFloat(value) || 0
+}
+
+/** The dock's side margins, both paging buttons with the dock's gaps, and the bar's padding and border. */
+function measureFrame(row: HTMLElement) {
+  const dockElement = dock.value
+  const button = unrefElement(prevButton)
+  const barElement = unrefElement(bar)
+  if (!dockElement || !(button instanceof HTMLElement) || !(barElement instanceof HTMLElement))
+    return
+  const screenMargin = DOCK_MARGIN_REM * px(getComputedStyle(document.documentElement).fontSize)
+  const dockGap = px(getComputedStyle(dockElement).columnGap)
+  const barStyle = getComputedStyle(barElement)
+  const barInset =
+    px(barStyle.paddingLeft) +
+    px(barStyle.paddingRight) +
+    px(barStyle.borderLeftWidth) +
+    px(barStyle.borderRightWidth)
+  const chrome = screenMargin + 2 * (button.getBoundingClientRect().width + dockGap) + barInset
+  const gap = px(getComputedStyle(row).columnGap)
+  const current = frame.value
+  if (current?.chrome !== chrome || current.gap !== gap) frame.value = { chrome, gap }
+}
+
 function measure() {
   endWidth.value = endRow.value?.getBoundingClientRect().width ?? 0
   const row = unrefElement(toolsRow)
   if (!(row instanceof HTMLElement)) return
+  measureFrame(row)
   let changed = false
   const next = new Map(toolWidths.value)
   for (const element of row.querySelectorAll<HTMLElement>(':scope > [data-tool-key]')) {
@@ -106,6 +152,8 @@ function measure() {
 }
 
 watch([shownTools, toolsRow], measure, { flush: 'post', immediate: true })
+// The end buttons change with the document's edits, and the paging button with the interface size.
+useResizeObserver([endRow, prevButton], measure)
 const { editActions, arrangeActions } = useToolbarActions()
 const { showActionToast } = useActionToast()
 
@@ -129,15 +177,17 @@ function navigationClass(disabled: boolean) {
 
 <template>
   <div
+    ref="dock"
     data-test-id="mobile-toolbar"
     data-canvas-obstacle
     class="fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5"
     :style="{
-      maxWidth: 'calc(100vw - 2rem)',
+      maxWidth: `calc(100vw - ${DOCK_MARGIN_REM}rem)`,
       bottom: `calc(3.5rem + env(safe-area-inset-bottom) + 0.75rem)`
     }"
   >
     <motion.button
+      ref="prevButton"
       data-test-id="mobile-toolbar-prev"
       :disabled="!hasPrev"
       :data-disabled="!hasPrev || undefined"
@@ -154,6 +204,7 @@ function navigationClass(disabled: boolean) {
 
     <ToolbarRoot as-child>
       <motion.div
+        ref="bar"
         :layout="animationsEnabled"
         data-test-id="mobile-toolbar-container"
         class="scrollbar-none relative flex h-11 min-w-0 items-center overflow-x-auto rounded-lg border border-border bg-panel px-2 shadow-lg [&>*]:shrink-0"
