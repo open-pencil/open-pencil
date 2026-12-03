@@ -70,15 +70,14 @@ describe('tile geometry', () => {
 
   test('counts the tiles of any bounds without making their keys', () => {
     const cases = [
-      { level: 2, bounds: { minX: -10, minY: -10, maxX: 260, maxY: 130 } },
-      { level: 1, bounds: { minX: 0, minY: 0, maxX: 512, maxY: 512 } },
-      { level: 0.5, bounds: { minX: 3.5, minY: -2000, maxX: 9000.25, maxY: 4100 } },
-      { level: 4, bounds: { minX: 10, minY: 10, maxX: 10, maxY: 10 } }
+      { level: 2, bounds: { minX: -10, minY: -10, maxX: 260, maxY: 130 }, tiles: 6 },
+      { level: 1, bounds: { minX: 0, minY: 0, maxX: 512, maxY: 512 }, tiles: 1 },
+      { level: 0.5, bounds: { minX: 3.5, minY: -2000, maxX: 9000.25, maxY: 4100 }, tiles: 63 },
+      { level: 4, bounds: { minX: 10, minY: 10, maxX: 10, maxY: 10 }, tiles: 1 }
     ]
-    for (const { level, bounds } of cases) {
-      expect(tileCountForWorldBounds(level, bounds)).toBe(
-        tileKeysForWorldBounds('page', level, bounds).length
-      )
+    for (const { level, bounds, tiles } of cases) {
+      expect(tileCountForWorldBounds(level, bounds)).toBe(tiles)
+      expect(tileKeysForWorldBounds('page', level, bounds)).toHaveLength(tiles)
     }
 
     expect(
