@@ -14,6 +14,30 @@ const OT_FEATURE_TAGS: ReadonlySet<string> = new Set(
   ).map((field) => field.name)
 )
 
+/**
+ * The record fields a layer's font features are kept in, with the value each holds for none.
+ * Figma writes them all in an instance claim of the features (desktop 126, saved files).
+ */
+export const FONT_FEATURE_DEFAULTS = {
+  fontVariantCommonLigatures: true,
+  fontVariantContextualLigatures: true,
+  fontVariantDiscretionaryLigatures: false,
+  fontVariantHistoricalLigatures: false,
+  fontVariantOrdinal: false,
+  fontVariantSlashedZero: false,
+  fontVariantNumericFigure: 'NORMAL',
+  fontVariantNumericSpacing: 'NORMAL',
+  fontVariantNumericFraction: 'NORMAL',
+  fontVariantCaps: 'NORMAL',
+  fontVariantPosition: 'NORMAL',
+  toggledOnOTFeatures: [],
+  toggledOffOTFeatures: []
+} as const satisfies Partial<Record<keyof NodeChange, unknown>>
+
+export type FontFeatureField = keyof typeof FONT_FEATURE_DEFAULTS
+
+export const FONT_FEATURE_FIELDS = Object.keys(FONT_FEATURE_DEFAULTS) as FontFeatureField[]
+
 const BOOLEAN_FEATURES = [
   ['fontVariantCommonLigatures', 'LIGA'],
   ['fontVariantContextualLigatures', 'CALT'],
