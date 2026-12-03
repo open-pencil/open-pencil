@@ -207,9 +207,11 @@ export function createUndoActions(ctx: EditorContext) {
       label: 'Rotate',
       forward: () => {
         ctx.graph.updateNode(nodeId, { rotation: finalRotation })
+        ctx.runLayoutForNode(nodeId)
       },
       inverse: () => {
         ctx.graph.updateNode(nodeId, { rotation: origRotation })
+        ctx.runLayoutForNode(nodeId)
       }
     })
   }

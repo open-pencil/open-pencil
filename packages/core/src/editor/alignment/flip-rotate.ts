@@ -1,3 +1,5 @@
+import { compact } from 'es-toolkit'
+
 import type { EditorContext } from '#core/editor/types'
 
 export function createFlipRotateActions(ctx: EditorContext) {
@@ -32,31 +34,31 @@ export function createFlipRotateActions(ctx: EditorContext) {
     ctx.requestRender()
   }
 
+  function setRotations(rotations: Map<string, number>) {
+    for (const [id, rotation] of rotations) {
+      ctx.graph.updateNode(id, { rotation })
+    }
+    const parentIds = [...rotations.keys()].map((id) => ctx.graph.getNode(id)?.parentId)
+    ctx.runLayoutForParents(compact(parentIds))
+  }
+
   function rotateNodes(nodeIds: string[], degrees: number) {
     if (nodeIds.length === 0) return
 
     const originals = new Map<string, number>()
+    const finals = new Map<string, number>()
     for (const id of nodeIds) {
       const node = ctx.graph.getNode(id)
       if (!node) continue
       originals.set(id, node.rotation)
-      ctx.graph.updateNode(id, { rotation: (((node.rotation + degrees) % 360) + 360) % 360 })
+      finals.set(id, (((node.rotation + degrees) % 360) + 360) % 360)
     }
-
-    const finals = new Map<string, number>()
-    for (const [id] of originals) {
-      const node = ctx.graph.getNode(id)
-      if (node) finals.set(id, node.rotation)
-    }
+    setRotations(finals)
 
     ctx.undo.push({
       label: 'Rotate',
-      forward: () => {
-        for (const [id, rot] of finals) ctx.graph.updateNode(id, { rotation: rot })
-      },
-      inverse: () => {
-        for (const [id, rot] of originals) ctx.graph.updateNode(id, { rotation: rot })
-      }
+      forward: () => setRotations(finals),
+      inverse: () => setRotations(originals)
     })
 
     ctx.requestRender()
