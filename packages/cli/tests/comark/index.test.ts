@@ -75,3 +75,12 @@ test('a document the Markdown names but the options do not is an error', async (
   })
   expect(parsing).rejects.toThrow('No document is named "other"')
 })
+
+test('a ::canvas with no layer or a height that is not a number frames the page at the default height', async () => {
+  const tree = await parseMarkdown('::canvas{doc="design" height="tall"}\n::\n', {
+    plugins: openPencil({ documents: { design: { path: 'design.fig', url: '/design.fig' } } })
+  })
+  expect(tree.nodes).toEqual([
+    ['open-pencil-canvas', { class: 'op-spec-canvas', src: '/design.fig', style: 'height:400px' }]
+  ])
+})

@@ -6,6 +6,7 @@ import type { ElementNode, MarkdownDocument, Node } from 'comark/core'
 import { renderMarkdown } from 'comark/render'
 import { visit } from 'comark/utils'
 import { omit } from 'es-toolkit'
+import * as v from 'valibot'
 
 import {
   elementProps,
@@ -20,7 +21,6 @@ import {
 import type { FigmaAPI } from '@open-pencil/core/figma-api'
 import { ALL_TOOLS } from '@open-pencil/core/tools'
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import { isRecord } from '@open-pencil/std/records'
 
 import { cliIO, editDocument } from '#cli/headless'
 import { openHeadlessFigma } from '#cli/tool-data'
@@ -49,6 +49,19 @@ const CANVAS_ELEMENT = 'canvas'
 export const OPEN_PENCIL_CANVAS = 'open-pencil-canvas'
 const CANVAS_HEIGHT = 400
 const DOC_ATTRIBUTE = 'doc'
+
+/** What `create_spec` answers once it has drawn a spec. */
+const CreatedSpec = v.object({ id: v.string() })
+/** `::spec{name}`: the spec's layer name or ID. */
+const SpecAttributes = v.object({ name: v.fallback(v.string(), '') })
+/** `::canvas{node height}`: the layer to frame, and the canvas's height in pixels. */
+const CanvasAttributes = v.object({
+  node: v.fallback(v.optional(v.string()), undefined),
+  height: v.fallback(
+    v.pipe(v.unknown(), v.transform(Number), v.number(), v.finite(), v.minValue(1)),
+    CANVAS_HEIGHT
+  )
+})
 
 interface OpenedDocument {
   graph: SceneGraph
@@ -125,9 +138,10 @@ async function referencesBundle(
   const created = await editDocument(opened.graph, () =>
     createSpecTool.execute(opened.figma, { markdown, x: 0, y: -100_000 })
   )
-  const id = isRecord(created) ? created.id : undefined
-  if (typeof id !== 'string')
+  const drawn = v.safeParse(CreatedSpec, created)
+  if (!drawn.success)
     throw new Error(`The references could not be drawn: ${JSON.stringify(created)}`)
+  const { id } = drawn.output
   try {
     return await bundleOf(opened.graph, id)
   } finally {
@@ -150,7 +164,7 @@ async function inlineSpecs(
 ): Promise<void> {
   const shown = new Map<ElementNode, Node>()
   for (const node of specs) {
-    const name = typeof node[1].name === 'string' ? node[1].name : ''
+    const { name } = v.parse(SpecAttributes, node[1])
     const specId = findSpec(opened.graph, name)
     if (!specId) {
       shown.set(node, ['code', { class: SPEC_CLASSES.missing }, name])
@@ -197,11 +211,15 @@ export function openPencil(options: OpenPencilComarkOptions): ComarkPlugin[] {
   function canvasOf(node: ElementNode, doc: string): ElementNode {
     const { url } = documentNamed(doc)
     if (!url) throw new Error(`A ::canvas of "${doc}" needs the document's url in the options`)
-    const height = Number(node[1].height) || CANVAS_HEIGHT
-    const frame = typeof node[1].node === 'string' ? { node: node[1].node } : {}
+    const { node: frame, height } = v.parse(CanvasAttributes, node[1])
     return [
       OPEN_PENCIL_CANVAS,
-      { class: SPEC_CLASSES.canvas, src: url, ...frame, style: `height:${height}px` }
+      {
+        class: SPEC_CLASSES.canvas,
+        src: url,
+        ...(frame === undefined ? {} : { node: frame }),
+        style: `height:${height}px`
+      }
     ]
   }
 
