@@ -1,8 +1,8 @@
 import type { LayerMotion, MotionEase } from '#dom-css/types'
 import { camelCase } from 'es-toolkit/string'
 
-import type { SceneNode } from '@open-pencil/scene-graph'
-import type { MotionTimeline } from '@open-pencil/scene-graph/motion'
+import type { Easing, SceneNode } from '@open-pencil/scene-graph'
+import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
 import { easingBezier, easingSpring } from '@open-pencil/scene-graph/variables'
 
 import { layerAnimationPlan, type AnimationStop, type AnimationTarget, type StyleOf } from './plan'
@@ -55,13 +55,24 @@ function easeOf(stop: AnimationStop): MotionEase {
  * A layer's motion over its frame's timeline as the Motion library plays it, each value with
  * its own keyframes. Null for a layer it cannot animate.
  */
-export function layerMotion(
-  node: SceneNode,
-  timeline: MotionTimeline,
+export function layerMotion(options: {
+  node: SceneNode
+  timeline: MotionTimeline
   styleOf: StyleOf
-): LayerMotion | null {
+  /** A keyframe's easing as the timeline plays it, following its Easing variable. */
+  easingOf?: (keyframe: Keyframe) => Easing
+  plays?: (target: MotionTarget) => boolean
+}): LayerMotion | null {
+  const { node, timeline, styleOf } = options
   const { duration } = timeline
-  const groups = layerAnimationPlan(node, duration, styleOf, MOTION_ANIMATION)
+  const groups = layerAnimationPlan({
+    node,
+    duration,
+    styleOf,
+    target: MOTION_ANIMATION,
+    easingOf: options.easingOf,
+    plays: options.plays
+  })
   if (groups.length === 0) return null
   const values: LayerMotion['values'] = {}
   for (const group of groups) {

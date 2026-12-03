@@ -7,16 +7,19 @@ import {
   hasMotion,
   keyframeEasing,
   motionTimeline,
-  type Keyframe
+  type Keyframe,
+  type MotionTarget
 } from '@open-pencil/scene-graph/motion'
 import { liveVariable } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
 import { layerAnimationCSS } from './css'
 import type { StyleOf } from './plan'
+import { layerMotion } from './script'
 
 export { layerAnimationCSS, type LayerAnimationCSS } from './css'
 export type { StyleOf } from './plan'
+export { layerMotion } from './script'
 
 /**
  * What the projection of one document needs to animate its layers: the `@keyframes` rules its
@@ -64,8 +67,8 @@ function animationName(node: SceneNode): string {
 }
 
 /**
- * Animates a projected layer as its frame's timeline plays it with CSS keyframes, collected for
- * the document. A layer that turns
+ * Animates a projected layer as its frame's timeline plays it: CSS keyframes, collected for the
+ * document, and its motion for exports that play it with the Motion library. A layer that turns
  * or scales takes its own turn as `rotate`, so the scale applies along its turned sides, as on
  * the canvas.
  */
@@ -79,15 +82,17 @@ export function animateElement(
 ): DesignElement {
   if (!hasMotion(node)) return element
   const timeline = motionTimeline(timelineOwner(motion.graph, node))
+  const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)
+  // A vector's paths draw its paints, which the box's background would not change.
+  const plays = (target: MotionTarget) => ownPaints || target.kind !== 'paint'
   const animated = layerAnimationCSS({
     node,
     timeline,
     name: animationName(node),
     styleOf,
     easingOf: (keyframe) => motion.easingCSS(keyframe, node.id),
-    resolveEasing: (keyframe) => keyframeEasing(motion.graph, node.id, keyframe),
-    // A vector's paths draw its paints, which the box's background would not change.
-    plays: (target) => ownPaints || target.kind !== 'paint'
+    resolveEasing,
+    plays
   })
   if (!animated) return element
   const style = { ...element.inlineStyle }
@@ -98,5 +103,6 @@ export function animateElement(
   }
   style.animation = animated.animation
   appendAll(motion.keyframes, animated.keyframes)
-  return { ...element, inlineStyle: style }
+  const played = layerMotion({ node, timeline, styleOf, easingOf: resolveEasing, plays })
+  return { ...element, inlineStyle: style, ...(played && { motion: played }) }
 }
