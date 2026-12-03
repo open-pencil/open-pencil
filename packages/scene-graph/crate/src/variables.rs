@@ -337,6 +337,18 @@ impl Variables {
         self.variables.values()
     }
 
+    /// Whether a mode set for a collection still picks one of its modes
+    /// (`collectionHoldsMode`): a layer keeps a mode its collection removed and resolves as if
+    /// none were set, and a collection the document lacks keeps every mode.
+    pub fn holds_mode(&self, collection: &str, mode: &str) -> bool {
+        self.collections.get(collection).is_none_or(|collection| {
+            collection
+                .modes
+                .iter()
+                .any(|candidate| candidate.id == mode)
+        })
+    }
+
     /// A collection's default mode, or none for a collection the document lacks.
     pub fn default_mode(&self, collection: &str) -> &str {
         self.collections

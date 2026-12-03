@@ -1,0 +1,1 @@
+- Layers set to a variable mode that is then deleted show their parent's mode again, with Auto in the mode picker, instead of an empty mode and unresolved colors, as in Figma (#2575).

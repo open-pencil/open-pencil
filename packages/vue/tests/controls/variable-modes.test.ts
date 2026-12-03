@@ -134,6 +134,23 @@ describe('variable mode choices', () => {
   })
 })
 
+describe('a mode removed from its collection', () => {
+  // Figma keeps the layer's mode and resolves as if it set none, so the control shows Auto.
+  test('shows Auto with the mode the layer inherits, and Auto clears it', () => {
+    const { editor, graph, theme, light, outer, node } = setup()
+    const blue = expectDefined(graph.createMode(theme.id, 'Blue'), 'Blue')
+    setVariableMode(editor, [node(outer.id)], theme.id, blue)
+    graph.removeMode(theme.id, blue)
+
+    const [choice] = variableModeChoices(editor, [node(outer.id)])
+    expect(choice?.value).toBeNull()
+    expect(choice?.inherited).toEqual({ modeId: light, name: 'Light' })
+
+    setVariableMode(editor, [node(outer.id)], theme.id, null)
+    expect(node(outer.id).variableModes).toEqual({})
+  })
+})
+
 describe('library copies in variable mode choices', () => {
   function libraryCopies() {
     const context = setup()

@@ -365,3 +365,11 @@ fn reads_a_mode_without_a_value_as_the_default_then_the_first() {
         Some(Literal::Number(2.0))
     );
 }
+
+#[test]
+fn holds_only_the_modes_a_collection_has_and_every_mode_of_one_it_lacks() {
+    let variables = Variables::new([collection("theme", &["light", "dark"])], Vec::new());
+    assert!(variables.holds_mode("theme", "dark"));
+    assert!(!variables.holds_mode("theme", "removed"));
+    assert!(variables.holds_mode("library", "any"));
+}
