@@ -4,7 +4,7 @@ import { toRaw } from 'vue'
 import { getNodeEditCapability, type Editor } from '@open-pencil/core'
 import { ROTATION_SNAP_DEGREES } from '@open-pencil/core/constants'
 import { createSceneGeometry } from '@open-pencil/core/geometry'
-import { computeAllLayouts } from '@open-pencil/core/layout'
+import { computeLayoutsAround } from '@open-pencil/core/layout'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import { placeRotatedAbout, selectionPlacement } from '@open-pencil/scene-graph/coordinate'
 import { layerRotates } from '@open-pencil/scene-graph/generated'
@@ -154,7 +154,7 @@ function previewFromStart(editor: Editor, d: DragRotateSelection) {
 
 function layOutAutoLayoutParents(editor: Editor, members: DragRotateSelection['members']) {
   for (const parentId of autoLayoutParents(editor, members)) {
-    computeAllLayouts(editor.graph, parentId)
+    computeLayoutsAround(editor.graph, parentId)
   }
 }
 

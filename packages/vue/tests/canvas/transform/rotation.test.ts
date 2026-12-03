@@ -179,6 +179,39 @@ describe('rotating auto layout children together', () => {
     expect([place(editor.graph.getNode(a.id)), place(editor.graph.getNode(b.id))]).toEqual(during)
     expect(during.map((layer) => layer.rotation)).toEqual([90, 90])
   })
+
+  test('the auto layout around their parent follows them while they turn', () => {
+    editor = createEditor()
+    const outer = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      x: 100,
+      y: 100,
+      width: 1,
+      height: 1,
+      layoutMode: 'VERTICAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'HUG'
+    })
+    const column = editor.graph.createNode('FRAME', outer.id, {
+      width: 1,
+      height: 1,
+      layoutMode: 'VERTICAL',
+      primaryAxisSizing: 'HUG',
+      counterAxisSizing: 'HUG'
+    })
+    const a = editor.graph.createNode('RECTANGLE', column.id, { width: 100, height: 20 })
+    const b = editor.graph.createNode('RECTANGLE', column.id, { width: 100, height: 30 })
+    editor.runLayoutForNode(column.id)
+    const size = (id: string) => {
+      const node = editor.graph.getNode(id)
+      return { width: node?.width, height: node?.height }
+    }
+
+    const { drag } = quarterTurnPreviewOfSelection([a.id, b.id])
+    const during = [size(column.id), size(outer.id)]
+    commitRotationDrag(editor, drag)
+    expect(during[1]).toEqual(during[0])
+    expect([size(column.id), size(outer.id)]).toEqual(during)
+  })
 })
 
 function quarterTurnPreviewOfSelection(ids: string[]) {
