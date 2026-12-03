@@ -291,6 +291,7 @@ export {
   cloudEmbedCommunityURL,
   cloudEmbedShareURL,
   parseCloudEmbedPath,
+  cloudEmbedViewURL,
   type CloudEmbedKind,
   type CloudLinkKind,
   type CloudLinkPathKind

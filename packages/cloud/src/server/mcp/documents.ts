@@ -7,6 +7,7 @@ import { toolAnnotations } from './annotations'
 import { answering, documentLink, type MCPCaller } from './context'
 import { errorResult, jsonResult } from './results'
 import { toolInput } from './schema'
+import { DOCUMENT_WIDGET_META } from './widget'
 
 const id = (description: string) => v.pipe(v.string(), v.uuid(), v.description(description))
 const documentIdSchema = id('The document, as list_documents names it.')
@@ -22,6 +23,8 @@ type DocumentTool = {
   scope: CloudTokenScope
   /** Whether it deletes or overwrites: a reviewer counts a move to Trash, though it can be undone. */
   destructive?: boolean
+  /** Whether the document it answers with is shown in the widget, where the app renders one. */
+  shows?: boolean
   input: v.ObjectSchema<v.ObjectEntries, undefined>
   run: (caller: MCPCaller, args: Record<string, unknown>) => Promise<CallToolResult>
 }
@@ -75,6 +78,7 @@ const DOCUMENT_TOOLS: DocumentTool[] = [
     description:
       'Create an empty document in a workspace. To design in it, the person opens its link in OpenPencil, and the design tools then work on it.',
     scope: 'documents:write',
+    shows: true,
     input: v.object({
       workspace_id: workspaceIdSchema,
       name: v.pipe(v.string(), v.minLength(1), v.description('The document name.')),
@@ -167,7 +171,8 @@ export function registerDocumentTools(server: McpServer, caller: MCPCaller) {
       {
         description: tool.description,
         inputSchema: toolInput(tool.input),
-        annotations: toolAnnotations(tool.scope === 'documents:read', tool.destructive ?? false)
+        annotations: toolAnnotations(tool.scope === 'documents:read', tool.destructive ?? false),
+        ...(caller.viewTicket && tool.shows ? { _meta: DOCUMENT_WIDGET_META } : {})
       },
       (args) => answering(() => tool.run(caller, args))
     )
