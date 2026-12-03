@@ -1,0 +1,1 @@
+- Saving the same document to `.fig` twice writes the same bytes, so a saved file no longer differs only by the time it was written (#2591).
