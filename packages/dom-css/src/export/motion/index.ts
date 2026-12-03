@@ -64,10 +64,15 @@ export function motionProjection(
   }
 }
 
-/** The frame whose timeline a layer plays on: the top-level layer holding it, or itself. */
+/**
+ * The frame whose timeline a layer plays on: its slide on a deck, as presenting plays a slide's
+ * own timeline, or else the top-level layer holding it, or itself.
+ */
 function timelineOwner(graph: SceneGraph, node: SceneNode): SceneNode {
   return (
-    graph.closest(node.id, (each) => graph.getNode(each.parentId ?? '')?.type === 'CANVAS') ?? node
+    graph.closest(node.id, (each) => each.type === 'SLIDE') ??
+    graph.closest(node.id, (each) => graph.getNode(each.parentId ?? '')?.type === 'CANVAS') ??
+    node
   )
 }
 

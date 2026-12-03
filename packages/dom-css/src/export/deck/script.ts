@@ -20,6 +20,9 @@ export const DECK_SCRIPT = `(() => {
   }
   const animations = (slide) => slide.getAnimations({ subtree: true })
   const waiting = (animation) => animation.effect?.target?.closest?.('[data-build-step]')
+  // Motion a timeline set not to start by itself stays paused, as the export wrote it.
+  const held = new WeakSet()
+  const authored = (animation) => animation.playState === 'paused' && !waiting(animation)
   const finite = (animation) => animation.effect?.getComputedTiming().iterations !== Infinity
   const remember = () => history.replaceState(null, '', '#' + (current + 1))
   const schedule = () => {
@@ -32,15 +35,21 @@ export const DECK_SCRIPT = `(() => {
   const hold = (slide) => {
     for (const element of slide.querySelectorAll('[data-build-step]')) element.style.animationPlayState = ''
     for (const animation of animations(slide)) {
+      if (authored(animation)) held.add(animation)
       animation.pause()
       animation.currentTime = 0
     }
   }
   const start = (slide) => {
-    for (const animation of animations(slide)) if (!waiting(animation)) animation.play()
+    for (const animation of animations(slide))
+      if (!waiting(animation) && !held.has(animation)) animation.play()
   }
   const show = (index) => {
     slides.forEach((slide, at) => slide.toggleAttribute('data-shown', at === index))
+    // The stage is as large as the slide on show, fitted to the window.
+    stage.style.width = slides[index].offsetWidth + 'px'
+    stage.style.height = slides[index].offsetHeight + 'px'
+    fit()
     current = index
     remember()
     schedule()
@@ -76,7 +85,10 @@ export const DECK_SCRIPT = `(() => {
     if (moving || current <= 0) return
     const to = slides[current - 1]
     show(current - 1)
-    for (const animation of animations(to)) finite(animation) ? animation.finish() : animation.play()
+    for (const animation of animations(to)) {
+      if (authored(animation)) continue
+      finite(animation) ? animation.finish() : animation.play()
+    }
   }
   const forward = () => {
     if (moving) return
@@ -96,8 +108,9 @@ export const DECK_SCRIPT = `(() => {
     else return
     event.preventDefault()
   })
-  fit()
-  const first = Math.min(slides.length - 1, Math.max(0, Number(location.hash.slice(1)) - 1 || 0))
+  // The slide the address names, by its number, or the first.
+  const asked = Number(location.hash.slice(1))
+  const first = Number.isInteger(asked) && asked >= 1 ? Math.min(slides.length, asked) - 1 : 0
   show(first)
   hold(slides[first])
   start(slides[first])

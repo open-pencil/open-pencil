@@ -1,4 +1,5 @@
 import type { DesignDocument, DesignElement } from '#dom-css/types'
+import { compact } from 'es-toolkit'
 
 import type { SceneGraph } from '@open-pencil/scene-graph'
 import { presentedSlides, slideGrid } from '@open-pencil/scene-graph/slides'
@@ -11,14 +12,17 @@ import { slideTransitionCSS } from './transitions'
 export { DECK_SCRIPT } from './script'
 export { slideTransitionCSS, type SlideTransitionCSS } from './transitions'
 
-/** The page's own styles: a black room with the stage in its middle, one slide shown at a time. */
+/**
+ * The page's own styles: a black room with the stage in its middle, one slide shown at a time,
+ * the stage as large as the slide on show, which the script sets.
+ */
 function deckCSS(size: { width: number; height: number }): string {
   return [
     'html,body{height:100%;overflow:hidden;background:#000}',
     '.op-deck{position:fixed;inset:0;cursor:pointer}',
     // Centred by its own middle, so scaling it to the window keeps it there.
     `.op-deck-stage{position:absolute;left:50%;top:50%;translate:-50% -50%;width:${size.width}px;height:${size.height}px;overflow:hidden}`,
-    '.op-deck-slide{position:absolute;inset:0;display:none}',
+    '.op-deck-slide{position:absolute;left:0;top:0;display:none}',
     '.op-deck-slide[data-shown]{display:block}',
     ".op-deck-slide::after{content:'';position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}",
     '@media (prefers-reduced-motion: reduce){.op-deck-slide,.op-deck-slide::after{animation:none!important}}'
@@ -36,18 +40,30 @@ export function deckDocument(
   pageId: string,
   options: Pick<SceneGraphToDesignOptions, 'vectorElement'> = {}
 ): DesignDocument | null {
-  const ids = presentedSlides(graph, pageId)
-  const first = ids[0] ? graph.getNode(ids[0]) : undefined
+  // A hidden slide is not drawn, so it is not presented either.
+  const slides = compact(presentedSlides(graph, pageId).map((id) => graph.getNode(id))).filter(
+    (slide) => slide.visible
+  )
+  const first = slides.at(0)
   if (!first) return null
   const size = { width: first.width, height: first.height }
-  // Each slide fills the stage at its own size, not where the grid places it.
+  // Each slide at its own size, not where the grid places it.
+  const ids = slides.map((slide) => slide.id)
   const projected = sceneNodesToDesignDocument(graph, ids, { ...options, placeRoots: false })
+  const drawn = new Map(
+    projected.children.flatMap((node) =>
+      node.type === 'element' && node.sourceSceneNodeId ? [[node.sourceSceneNodeId, node]] : []
+    )
+  )
   const rules: string[] = []
-  const sections = ids.flatMap((id, index): DesignElement[] => {
-    const slide = graph.getNode(id)
-    const drawn = projected.children.at(index)
-    if (!slide || drawn?.type !== 'element') return []
-    const transition = slideTransitionCSS(graph, slide, index, size)
+  const sections = slides.flatMap((slide, index): DesignElement[] => {
+    const element = drawn.get(slide.id)
+    if (!element) return []
+    const next = slides.at(index + 1) ?? slide
+    const transition = slideTransitionCSS(graph, slide, index, {
+      from: { width: slide.width, height: slide.height },
+      to: { width: next.width, height: next.height }
+    })
     appendAll(rules, transition.rules)
     return [
       {
@@ -58,7 +74,8 @@ export function deckDocument(
           'data-seconds': String(transition.seconds),
           ...(transition.delay !== null && { 'data-delay': String(transition.delay) })
         },
-        children: [drawn]
+        inlineStyle: { width: `${slide.width}px`, height: `${slide.height}px` },
+        children: [element]
       }
     ]
   })

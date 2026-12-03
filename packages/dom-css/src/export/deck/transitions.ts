@@ -35,7 +35,8 @@ export function slideTransitionCSS(
   graph: SceneGraph,
   slide: SceneNode,
   index: number,
-  size: { width: number; height: number }
+  /** The sizes of the slide left and the one coming, which each moves by fractions of. */
+  sizes: Record<'from' | 'to', { width: number; height: number }>
 ): SlideTransitionCSS {
   const transition = resolveSlideTransition(graph, slide)
   if (!transition) return { rules: [], seconds: 0, delay: null }
@@ -49,7 +50,7 @@ export function slideTransitionCSS(
   for (const role of ['from', 'to'] as const) {
     const name = `deck-${index}-${role}`
     rules.push(
-      `@keyframes ${name} { from { ${frameCSS(start[role], size)} } to { ${frameCSS(end[role], size)} } }`,
+      `@keyframes ${name} { from { ${frameCSS(start[role], sizes[role])} } to { ${frameCSS(end[role], sizes[role])} } }`,
       `@keyframes ${name}-dim { from { opacity: ${round(start[role].dim)} } to { opacity: ${round(end[role].dim)} } }`,
       `.op-deck[data-leaving="${index}"] [data-deck-role="${role}"] { animation: ${name} ${timing}; z-index: ${start.above === role ? 2 : 1} }`,
       `.op-deck[data-leaving="${index}"] [data-deck-role="${role}"]::after { animation: ${name}-dim ${timing} }`

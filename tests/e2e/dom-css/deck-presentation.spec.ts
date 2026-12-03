@@ -143,3 +143,66 @@ test('← cuts back to the slide before, every step of it played', async ({ page
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#1')
   expect(await layerOpacity(page, first.box.id)).toBe(1)
 })
+
+/** A deck of a wide slide, a hidden one, and a smaller one whose layer's motion waits to be played. */
+async function mixedDeck(page: Page, address = '') {
+  const graph = new SceneGraph()
+  const grid = createSlideGrid(graph, graph.getPages()[0].id)
+  const row = createSlideRow(graph, grid.id)
+  const wide = createSlide(graph, row.id)
+  const hidden = createSlide(graph, row.id)
+  graph.updateNode(hidden.id, { visible: false })
+  const small = createSlide(graph, row.id)
+  graph.updateNode(small.id, {
+    width: 960,
+    height: 540,
+    timeline: { duration: 1, autoplay: false, loop: false, muted: true }
+  })
+  const still = graph.createNode('RECTANGLE', small.id, {
+    name: 'Still',
+    width: 100,
+    height: 100,
+    keyframeTracks: {
+      opacity: {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: { type: 'FLOAT', value: 0.2 }, easing: easingPreset('LINEAR') },
+          { time: 1, value: { type: 'FLOAT', value: 1 }, easing: easingPreset('LINEAR') }
+        ]
+      }
+    }
+  })
+  const { html } = await renderNodesToHTML(graph, [grid.id], { html: 'standalone' })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.setContent(
+    address
+      ? html.replace(
+          '<script>',
+          `<script>history.replaceState(null, '', '${address}');</script><script>`
+        )
+      : html
+  )
+  return { wide, hidden, small, still }
+}
+
+test('each slide fits the window at its own size, and a hidden slide is passed by', async ({
+  page
+}) => {
+  const { small, still } = await mixedDeck(page)
+  expect(await page.locator('.op-deck-slide').count()).toBe(2)
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#2')
+  const box = await page.locator(`[data-open-pencil-node-id="${small.id}"]`).boundingBox()
+  // The 960 × 540 slide fills the 1280 × 720 window, as the wide one did.
+  expect(box?.width).toBeCloseTo(1280, 0)
+  expect(box?.height).toBeCloseTo(720, 0)
+  // Its layer's timeline waits to be started, as exported, after the slide arrived.
+  await page.waitForTimeout(400)
+  expect(await layerOpacity(page, still.id)).toBeCloseTo(0.2, 2)
+})
+
+test('an address that names no slide opens the first', async ({ page }) => {
+  await mixedDeck(page, '#1.5')
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#1')
+  expect(await page.locator('.op-deck-slide[data-shown]').count()).toBe(1)
+})
