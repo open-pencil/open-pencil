@@ -24,6 +24,7 @@ import { createMCPAPI, MCPAPIError, type MCPAPI } from './api'
 import type { MCPCaller } from './context'
 import { registerDesignTools, registerPairedDesignTools } from './design'
 import { registerDocumentTools } from './documents'
+import { registerGuides } from './guides'
 import { MCP_INSTRUCTIONS, PAIRED_INSTRUCTIONS } from './instructions'
 
 /** Whom a token stands for and what it may do, or null for one the API refuses. */
@@ -93,6 +94,7 @@ export function createMCPRoutes(dependencies: MCPRouteDependencies) {
             agent: { session: `pairing:${pairing.output.slice(0, 16)}` }
           })
         )
+        registerGuides(paired)
         return paired
       }
       const workspaceId = v.safeParse(v.string(), authInfo.extra?.workspaceId)
@@ -104,6 +106,7 @@ export function createMCPRoutes(dependencies: MCPRouteDependencies) {
       }
       registerDocumentTools(server, caller)
       registerDesignTools(server, caller)
+      registerGuides(server)
       return server
     },
     { onerror: dependencies.onError }
