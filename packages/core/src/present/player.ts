@@ -11,13 +11,13 @@ import {
   layerFrameAt,
   resolveSlideTransition,
   slideBuild,
-  slideRows,
-  slideSettings,
+  timedBuild,
   transitionFrames,
   type BuildStep,
   type LayerFrame,
   type ResolvedSlideTransition,
-  type SlideFrame
+  type SlideFrame,
+  type TimedStep
 } from '@open-pencil/scene-graph/slides'
 import { easingPosition, easingSeconds, resolveMotion } from '@open-pencil/scene-graph/variables'
 
@@ -44,12 +44,6 @@ export function timelinePosition(timeline: MotionTimeline, elapsed: number): num
 }
 
 /** A step's layers with when each starts and how long it plays, in seconds from the step's start. */
-interface TimedStep {
-  onClick: boolean
-  layers: { id: string; step: BuildStep['layers'][number]; start: number; seconds: number }[]
-  seconds: number
-}
-
 interface RunningTransition {
   from: string
   to: string
@@ -61,14 +55,6 @@ interface RunningTransition {
 }
 
 const STILL: SlideFrame = { x: 0, y: 0, opacity: 1, dim: 0 }
-
-/** The slides a deck on `pageId` presents, in order: skipped ones are passed by. */
-export function presentedSlides(graph: SceneGraph, pageId: string): string[] {
-  return slideRows(graph, pageId)
-    .flat()
-    .filter((slide) => !slideSettings(slide)?.skipped)
-    .map((slide) => slide.id)
-}
 
 /** The layers that present as slides on a design's page: frames and components at its top. */
 const FRAME_TYPES = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'])
@@ -127,18 +113,7 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
   }
 
   function timedSteps(slideId: string | undefined): TimedStep[] {
-    if (!slideId) return []
-    return slideBuild(graph, slideId).map((step) => {
-      let start = 0
-      const layers = step.layers.map((layer) => {
-        const motion = resolveMotion(graph, layer.animation, layer.id)
-        const seconds = easingSeconds(motion.easing, motion.duration)
-        const timed = { id: layer.id, step: layer, start, seconds }
-        start += seconds
-        return timed
-      })
-      return { onClick: step.onClick, layers, seconds: start }
-    })
+    return slideId ? timedBuild(graph, slideId) : []
   }
 
   function stepsOf(slideId: string | undefined): BuildStep[] {
@@ -288,6 +263,16 @@ export function createSlidePlayer(graph: SceneGraph, slides: readonly string[], 
      */
     animating(now: number): boolean {
       return player.moving(now) || timelineMoving(slides[index], now - shownAt)
+    },
+
+    /**
+     * Where the slide on show is on its own timeline at `now`, in seconds, or null for a slide
+     * that has none to play: what live islands on it play their layers' motion at.
+     */
+    timelineTime(now: number): number | null {
+      const slide = graph.getNode(slides[index] ?? '')
+      if (!slide || !animates(slide.id)) return null
+      return timelinePosition(motionTimeline(slide), now - shownAt)
     },
 
     /** Whether a build step or a transition is under way at `now`. */

@@ -29,8 +29,10 @@ Some pages show the shortcuts for your keyboard, which you can change at the end
 - [Pen Tool](./pen-tool) — draw paths with straight and curved segments
 - [Vector Editing](./vector-edit) — change the points and curves of a path, and combine shapes
 - [Text Editing](./text-editing) — add text and style it
+- [Specs](./specs) — design documentation in Markdown on the canvas, with live components and variables
 - [Icons](./icons) — insert icons from open-source sets and SF Symbols, and swap or recolor them
 - [Photos](./photos) — fill a layer with a free stock photo
+- [Motion](./motion) — animate a frame's layers over a timeline, and take the motion to Figma and to code
 
 ## Build a Design System
 

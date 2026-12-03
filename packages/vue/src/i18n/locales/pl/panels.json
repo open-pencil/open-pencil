@@ -487,8 +487,6 @@
   "specBlocks": "Bloki",
   "specComponents": "Komponenty",
   "specDivider": "Separator",
-  "specDocumentReplaced": "Dokument został zastąpiony, gdy to było otwarte, więc nie można tego zapisać. Skopiuj tekst przed zamknięciem.",
-  "specMarkdownDescription": "Niezmienione bloki zachowują swoje warstwy. Użyj ::instance{component=\"Name\"}, aby wstawić instancję komponentu.",
   "sticky": "Karteczka",
   "stickyColor": "Kolor",
   "stickyColorWhite": "Biały",

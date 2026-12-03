@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 
 import * as v from 'valibot'
 
-import { nodeChangeToProps, sceneNodeToKiwi } from '@open-pencil/fig/node-change'
+import { nodeChangeToProps, sceneNodeToKiwi, FigBlobTable } from '@open-pencil/fig/node-change'
 import type { NodeChange, Paint } from '@open-pencil/kiwi/fig/codec'
 import { SceneGraph } from '@open-pencil/scene-graph'
 import { repoPath } from '@open-pencil/test-support/paths'
@@ -152,7 +152,14 @@ describe('Figma rich text oracle', () => {
       textDecorationSkipInk: oracle.textDecorationSkipInk
     })
 
-    const changes = sceneNodeToKiwi(text, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])
+    const changes = sceneNodeToKiwi(
+      text,
+      { sessionID: 1, localID: 1 },
+      0,
+      { value: 2 },
+      graph,
+      new FigBlobTable()
+    )
 
     expect(changes[0].textUnderlineOffset).toEqual({ value: 5, units: 'PIXELS' })
     expect(changes[0].textDecorationSkipInk).toBe(false)

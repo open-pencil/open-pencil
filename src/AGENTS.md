@@ -25,6 +25,7 @@ Root Tauri/Vite app. Services and state live under `src/app/**`, views under `sr
 ## AI, ACP, automation, collaboration
 
 - How a chat reply runs, ends, and reports undone edits to the model, and which file owns each step, is in `packages/docs/development/ai-chat.md`; keep it current when that flow changes.
+- Example requests an empty chat offers are listed in `src/app/ai/chat/suggestions/list.ts` by document kind and group, with their text in the `ai/suggestions` catalog. List one only after an agent run on it gave a good result without extra setup, such as a photo provider key, and translate it as a person would type it in that language (`tests/app/ai/chat/suggestions/list.test.ts`).
 - `src/app/ai/tools/index.ts` binds Core ToolDefs to the active editor's `FigmaAPI`. The chat and ACP prompt compose the Core authoring reference rather than copying it (`packages/core/AGENTS.md`, Tools).
 - A chat's backends are in `src/app/ai/transports/` (the tool loop, ACP, Pi), built on one reply's lifecycle in `src/app/ai/reply/` (run, turns, undo, settle, and `stream.ts` for an agent's chat parts); every OpenPencil tool call, from the chat, MCP, or WebMCP, runs through `runEditorTool` in `src/app/ai/tools/runner.ts` (`tests/app/automation/bridge/agent-replies.test.ts`).
 - Coding agents live in `src/app/ai/agents/`: `setup/` finds and signs them in, `acp/` and `pi/` hold each protocol; a chat's agent reaches OpenPencil's MCP server through `linkChatAgent` in `src/app/integrations/mcp/link.ts`. ACP process changes require checking `desktop/capabilities/**`.

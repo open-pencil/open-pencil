@@ -394,6 +394,45 @@ export function deckDriver(page: () => Page) {
         store.setLayerAnimations([box.id], (current) => ({ ...current, phase: 'OUT' }))
         return box.id
       }, parentId)
+    },
+
+    /** A white glow inside `parentId` that fades out and back over the first second of the loop. */
+    async addFadingGlow(parentId: string): Promise<void> {
+      await page().evaluate((parentId) => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        const at = (time: number, value: number) => ({
+          time,
+          value: { type: 'FLOAT' as const, value },
+          easing: { easing: 'LINEAR' as const }
+        })
+        store.graph.createNode('RECTANGLE', parentId, {
+          name: 'Glow',
+          width: 20,
+          height: 20,
+          fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }],
+          keyframeTracks: {
+            opacity: { operation: 'SET', keyframes: [at(0, 1), at(0.5, 0), at(1, 1)] }
+          }
+        })
+      }, parentId)
+    },
+
+    /** The presenter's time on the slide's timeline, and a named layer's opacity in an island. */
+    async islandLayerAt(
+      islandId: string,
+      layer: string
+    ): Promise<{ time: number | null; opacity: number | null }> {
+      return page().evaluate(
+        ({ islandId, layer }) => {
+          const host = document.querySelector(`[data-island="${islandId}"]`)
+          const root = host?.shadowRoot ?? host
+          const found = root?.querySelector<HTMLElement>(`[data-layer="${layer}"]`)
+          const time = window.openPencil?.getStore?.().presentationTime() ?? null
+          return { time, opacity: found ? Number(getComputedStyle(found).opacity) : null }
+        },
+        { islandId, layer }
+      )
     }
   }
 }

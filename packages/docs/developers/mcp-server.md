@@ -27,7 +27,7 @@ The server enforces this on every call it sends to the app, including `POST /rpc
 
 On a Cloud server that allows it, a coding agent can design in OpenPencil in your browser with nothing installed and no account:
 
-1. Add the server's `/mcp` address to your agent, for example `claude mcp add --transport http openpencil https://cloud.example.com/mcp`.
+1. Add the server's `/mcp` address to your agent, for example `claude mcp add --transport http openpencil https://cloud.example.com/mcp` or `codex mcp add openpencil --url https://cloud.example.com/mcp`.
 2. Sign in from the agent, as with `/mcp` in Claude Code. In the browser, choose **Use without an account**, then **Allow**. OpenPencil opens beside it, paired with the agent.
 
 This takes a server that accepts [connected apps](/cloud/apps) too, and an agent that registers without a client secret, as command-line agents do. For any other agent, open **Settings → MCP → Agent in this browser** and choose **Connect an agent**: it gives a pairing token three ways, as instructions to paste into the agent, a `claude mcp add` command, and an `mcpServers` entry.
@@ -227,6 +227,13 @@ The history is shared with the person in the editor. `undo` and `redo` refuse wh
 
 Settings tools never expose credentials, AI models, MCP connections, storage, or tool access. The available keys are listed in [Controlling the App](/developers/cli/app-control#settings).
 
+### Guidance
+
+| Tool                      | Description                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `get_authoring_reference` | The [design JSX reference](/reference/design-authoring) for the connected version; read before `render` |
+| `get_codegen_prompt`      | Guidelines for turning a design into frontend code                                                      |
+
 ### Read
 
 | Tool                   | Description                                                                                                                                                      |
@@ -259,7 +266,8 @@ Settings tools never expose credentials, AI models, MCP connections, storage, or
 | `create_instance`       | Create an instance of a component                                                               |
 | `create_slot`           | Make a frame inside a main component a slot                                                     |
 | `set_behaviour`         | Make a component behave as a Reka UI control, by its property and slot names; `null` removes it |
-| `get_behaviour`         | Read a component's behaviour and what it still misses; without an ID, list every kind           |
+| `get_behaviour`         | Read a component's behaviour, what it still misses, and a menu's or select's listing entries with their roles; without an ID, list every kind |
+| `set_listing_role`      | Make a layer of a menu's or select's listing an item, group, label, or separator                |
 | `convert_to_components` | Convert an existing node into a component in-place                                              |
 
 ### Modify

@@ -17,6 +17,11 @@ export interface RecordEditOptions {
   /** False for an edit that records its own steps, such as an atomic tool's. */
   push?: boolean
   /**
+   * Steps that share this key, one after another, are one step, as the edits a source editor
+   * applies while someone types are: undo takes the whole run back.
+   */
+  coalesceKey?: string
+  /**
    * Undo selects what was selected before the edit and redo what it left selected, as Figma does
    * after Group or Ungroup, rather than clearing the selection.
    */
@@ -55,12 +60,14 @@ function changeStep(
   label: string,
   change: DocumentChange,
   selectedBefore: Set<string> | undefined,
-  selectedAfter: Set<string> | undefined
+  selectedAfter: Set<string> | undefined,
+  coalesceKey?: string
 ): UndoEntry {
   return {
     label,
     forward: () => restoreDocumentChange(ctx, change, 'after', selectedAfter),
-    inverse: () => restoreDocumentChange(ctx, change, 'before', selectedBefore)
+    inverse: () => restoreDocumentChange(ctx, change, 'before', selectedBefore),
+    ...(coalesceKey ? { coalesceKey } : {})
   }
 }
 
@@ -92,7 +99,14 @@ function begin(ctx: EditorContext, options: RecordEditOptions) {
     // An edit that changed nothing, such as a read-only script, leaves no empty step behind.
     if (!isEmptyDocumentChange(change)) {
       const selectedAfter = selectedBefore && new Set(ctx.state.selectedIds)
-      const entry = changeStep(ctx, options.label, change, selectedBefore, selectedAfter)
+      const entry = changeStep(
+        ctx,
+        options.label,
+        change,
+        selectedBefore,
+        selectedAfter,
+        options.coalesceKey
+      )
       if (options.joinStep) ctx.undo.extendLastStep(entry)
       else if (options.ownStep) ctx.undo.pushStep(entry)
       else ctx.undo.push(entry)

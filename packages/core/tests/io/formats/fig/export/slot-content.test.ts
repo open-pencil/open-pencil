@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { FigBlobTable } from '@open-pencil/fig/node-change'
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
 import { guid } from '@open-pencil/test-support/fig/guid'
 
@@ -40,7 +41,7 @@ function keep(written: NodeChange[], saved: NodeChange[], savedBlobs: Uint8Array
     { records: saved, blobs: savedBlobs },
     CANVAS,
     () => `${position++}`,
-    blobs
+    new FigBlobTable(blobs)
   )
   return { records, blobs }
 }

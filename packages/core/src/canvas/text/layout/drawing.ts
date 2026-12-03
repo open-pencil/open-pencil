@@ -48,7 +48,12 @@ function markerShift(block: TextLayoutBlock, fraction: number): number {
 
 /** The shift of the first line from `line` on that draws glyphs. */
 function firstShift(drawn: BlockDrawing | undefined, line: number): number {
-  return drawn?.lines.slice(line).find((shift) => shift !== null) ?? 0
+  if (!drawn) return 0
+  for (let index = line; index < drawn.lines.length; index++) {
+    const shift = drawn.lines[index]
+    if (shift !== null) return shift
+  }
+  return 0
 }
 
 /** Draws the block, its pieces when its lines move apart, and its marker, shifted by `drawn`. */

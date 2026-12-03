@@ -103,5 +103,11 @@
   "addTransition": "Anima i cambi di stato",
   "removeTransition": "Cambia stato subito",
   "transitionDuration": "Durata",
-  "transitionEasing": "Easing"
+  "transitionEasing": "Easing",
+  "listingRole": "Ruolo",
+  "listingItem": "Voce",
+  "listingGroup": "Gruppo",
+  "listingLabel": "Etichetta",
+  "listingSeparator": "Separatore",
+  "listingRoleHint": "Si possono scegliere solo le voci. Un gruppo contiene voci, etichette e separatori."
 }

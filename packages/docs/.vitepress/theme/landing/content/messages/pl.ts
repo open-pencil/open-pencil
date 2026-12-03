@@ -134,7 +134,9 @@ export const pl: LandingMessages = {
         { title: 'Komentarze i rozmowy głosowe we wspólnych pokojach' },
         { title: 'Interaktywne komponenty i podgląd' },
         { title: 'Linting z poprawkami jednym kliknięciem' },
-        { title: 'Prezentacje z oknem prezentera' }
+        { title: 'Prezentacje z oknem prezentera' },
+        { title: 'Specyfikacje w Markdown na płótnie' },
+        { title: 'Osie czasu animacji, jak w Figmie' }
       ]
     },
     now: {

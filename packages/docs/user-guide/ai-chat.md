@@ -32,6 +32,8 @@ The AI uses a model for each kind of work, which you can change in the model men
 
 Type what you want and press <Keys mac="Enter" other="Enter" />. The AI sees which layers are selected, so select what you mean before asking to change it.
 
+An empty chat shows what you can ask for, in your language: starting points such as **Screens** and **Components** on a blank page, and **Review**, **Adapt**, and **Handoff** first once the page has layers. Choose a group, then a request, to put it in the message field; send it or change it first. To hide them, turn off **Settings → Models → Chat → Example requests**.
+
 <GuideImage name="ai-chat/reply" alt="The AI chat beside the canvas: a request for a trip card, the edit the AI made, its answer, and the new card on the canvas" />
 
 - Type **@** to name a layer, a page, or a skill. Named layers show as chips; click one to find the layer on the canvas. The pointer button names the selected layers.
@@ -79,7 +81,7 @@ The review shows as a card, and each finding links to its layer. **Fix these** s
 
 A skill is a set of instructions for a kind of work, such as your team's brand rules, in the [Agent Skills](https://agentskills.io/specification) format: a folder with a `SKILL.md` and any files it refers to. The AI reads a skill when a request needs it. To use one yourself, type **/** and pick it.
 
-Add skills in **Settings → Skills**:
+OpenPencil comes with a **design-to-code** skill, which the AI reads when you ask it to turn a design into frontend code. Add your own in **Settings → Skills**:
 
 - **Upload** a ZIP of a skill's folder, or a single `SKILL.md`.
 - In the desktop app, skills in `.agents/skills` and `.claude/skills` folders next to the open file are found too. They stay off until you choose **Trust folder**, since a skill gives the AI instructions.

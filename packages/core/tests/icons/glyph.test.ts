@@ -140,6 +140,30 @@ describe('icon glyphs', () => {
     expect(modified()).toBe(false)
   })
 
+  test('an icon swapped in a main component reaches its instances as placed', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const component = graph.createNode('COMPONENT', page, { name: 'Button' })
+    const icon = (name: string) =>
+      buildIconData(
+        { body: name === 'icon' ? OUTLINE : LOGO, width: 24, height: 24 },
+        'test',
+        name,
+        24
+      )
+    const frame = placeIcon(graph, component.id, icon('icon'), { size: 24, color: BLACK })
+    const instance = graph.createInstance(component.id, page)
+    if (!instance) throw new Error('Expected an instance')
+
+    swapIcon(graph, frame.id, icon('other'))
+    graph.syncInstances(component.id)
+
+    const copy = graph.getChildren(instance.id)[0]
+    expect(readIcon(copy)?.name).toBe('test:other')
+    // The copy's mark describes the paths it now draws, so it exports as the icon by name.
+    expect(isIconModified(graph, copy)).toBe(false)
+  })
+
   test('rotating or fading a path is an edit', () => {
     for (const change of [{ rotation: 15 }, { opacity: 0.5 }]) {
       const { graph, frame, modified } = placed(OUTLINE)

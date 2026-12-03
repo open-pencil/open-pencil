@@ -4,6 +4,7 @@ import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-gra
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
 import { heldHugAxes, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
+import { trimsPath } from '@open-pencil/scene-graph/motion'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
 import { DesignTokens, type CSSModes } from '../tokens/references'
@@ -17,7 +18,13 @@ import {
 } from './css'
 import { alignToCSS, justifyContentToCSS } from './flex'
 import { addGridContainer, addGridPlacement } from './grid'
-import { animateElement, motionProjection, type MotionProjection } from './motion'
+import {
+  animatableDrawing,
+  animateElement,
+  BUILD_SCRIPT,
+  motionProjection,
+  type MotionProjection
+} from './motion'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
 import { addPositioning, boxPlacement, cappedStretch, constraintSizes, placement } from './position'
 import { layerShader, withShaderEffectFrame } from './shaders'
@@ -458,19 +465,23 @@ function layerDesignNode(
 
   const layerStyle = (layer: SceneNode, fieldCSS: FieldCSS) =>
     styleFromSceneNode(graph, layer, parent, fieldCSS, profile, metrics)
-  const animated = (element: DesignElement, ownPaints = true) =>
-    animateElement(
-      context.motion,
-      node,
-      element,
-      (layer) => layerStyle(layer, literalCSS),
-      ownPaints
-    )
+  const animated = (element: DesignElement) =>
+    animateElement(context.motion, node, element, (layer) => layerStyle(layer, literalCSS))
 
   // An icon is one drawing, however many paths it has.
-  if (VECTOR_SHAPES.has(node.type) || readIcon(node)) {
+  // A line its timeline trims is drawn too, for its stroke's dashes to trim.
+  if (VECTOR_SHAPES.has(node.type) || readIcon(node) || (node.type === 'LINE' && trimsPath(node))) {
     const vector = vectorDesignNode(context, node, attrs, layerStyle(node, css))
-    if (vector) return animated(vector, false)
+    if (vector) {
+      // The drawing paints the layer, not its box, as the still drawing's style says.
+      const ready = animatableDrawing(
+        node,
+        vector,
+        (layer) => boxPlacement(layerStyle(layer, literalCSS)),
+        profile
+      )
+      return animateElement(context.motion, node, ready.drawing, ready.styleOf, ready.shows)
+    }
   }
 
   const children = nodeChildren(graph, node)
@@ -505,7 +516,8 @@ function layerDesignNode(
 
 function projectionContext(
   graph: SceneGraph,
-  { includeSourceIds = true, tokens = true, placeRoots = true, ...rest }: SceneGraphToDesignOptions
+  { includeSourceIds = true, tokens = true, placeRoots = true, ...rest }: SceneGraphToDesignOptions,
+  roots: readonly string[]
 ): ProjectionContext {
   const { vectorElement, canvasMetrics, shown } = rest
   const designTokens = tokens ? new DesignTokens(graph) : undefined
@@ -517,19 +529,20 @@ function projectionContext(
     canvasMetrics,
     shown,
     placeRoots,
-    motion: motionProjection(graph)
+    motion: motionProjection(graph, roots)
   }
 }
 
 /** A projected document: its layers, and the `@keyframes` their motion names. */
 function projectedDocument(context: ProjectionContext, children: DesignNode[]): DesignDocument {
-  const { keyframes } = context.motion
+  const { keyframes, clicks } = context.motion
   return {
     type: 'document',
     sourceGraph: context.graph,
     tokens: context.tokens,
     children,
-    ...(keyframes.length > 0 && { keyframes })
+    ...(keyframes.length > 0 && { keyframes }),
+    ...(clicks && { scripts: [BUILD_SCRIPT] })
   }
 }
 
@@ -538,13 +551,17 @@ export function sceneGraphToDesignDocument(
   options: SceneGraphToDesignOptions = {}
 ): DesignDocument {
   const root = graph.getNode(options.rootId ?? graph.rootId)
-  const context = projectionContext(graph, options)
+  const layers = root ? nodeChildren(graph, root) : []
+  // The root's children are what the page holds; the root itself is not on it.
+  const context = projectionContext(
+    graph,
+    options,
+    layers.map((layer) => layer.id)
+  )
   const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
-  const children = root
-    ? nodeChildren(graph, root)
-        .map((child) => sceneNodeToDesignNode(context, child, modes, true))
-        .filter((child): child is DesignNode => child !== null)
-    : []
+  const children = layers
+    .map((child) => sceneNodeToDesignNode(context, child, modes, true))
+    .filter((child): child is DesignNode => child !== null)
 
   return projectedDocument(context, children)
 }
@@ -567,7 +584,7 @@ export function sceneNodesToDesignDocument(
   nodeIds: readonly string[],
   options: Omit<SceneGraphToDesignOptions, 'rootId'> = {}
 ): DesignDocument {
-  const context = projectionContext(graph, options)
+  const context = projectionContext(graph, options, nodeIds)
   const modes = context.tokens?.defaultModes() ?? new Map<string, string>()
   const children = nodeIds.flatMap((id) => {
     const node = graph.getNode(id)

@@ -110,5 +110,12 @@ export const behaviourPanelMessageDefaults = {
   behaviourStateDisabled: 'Disabled',
   behaviourStateInvalid: 'Invalid',
   behaviourStateUnset: 'None',
-  behaviourStateField: params('{state} state')
+  behaviourStateField: params('{state} state'),
+  /** What a layer of a menu's or a select's listing is: an item, group, label, or separator. */
+  listingRole: 'Role',
+  listingItem: 'Item',
+  listingGroup: 'Group',
+  listingLabel: 'Label',
+  listingSeparator: 'Separator',
+  listingRoleHint: 'Only items can be chosen. A group holds items, labels, and separators.'
 } as const

@@ -86,6 +86,68 @@ export function specDriver(page: () => Page) {
       )
     },
 
+    /** Setup: a spec of `markdown` at a page point, selected alone unless `select` is false; its ID. */
+    place(markdown: string, at: Vector = { x: 0, y: 0 }, select = true): Promise<string> {
+      return page().evaluate(
+        async ({ text, at, select }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          const spec = await store.placeSpecMarkdown(store.state.currentPageId, at, text)
+          store.select(select ? [spec.id] : [])
+          return spec.id
+        },
+        { text: markdown, at, select }
+      )
+    },
+
+    /** Selects a spec alone, as clicking it on the canvas does. */
+    select(specId: string): Promise<void> {
+      return page().evaluate((id) => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        store.select([id])
+      }, specId)
+    },
+
+    /** Replaces a spec's Markdown from outside the Code tab, as an agent or the canvas does. */
+    setMarkdown(specId: string, markdown: string): Promise<void> {
+      return page().evaluate(
+        async ({ specId, markdown }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          await store.setSpecMarkdown(specId, markdown)
+        },
+        { specId, markdown }
+      )
+    },
+
+    /** Undoes the newest step, as Edit → Undo does. */
+    undo(): Promise<void> {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        store.undoAction()
+      })
+    },
+
+    /** Probe: the IDs and words of a spec's block layers, in order. */
+    blocks(specId: string): Promise<{ id: string; text: string }[]> {
+      return page().evaluate((id) => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        return store.graph.getChildren(id).map((layer) => ({ id: layer.id, text: layer.text }))
+      }, specId)
+    },
+
+    /** Probe: the layer the code editor's cursor marks on the canvas, or null. */
+    codeFocus(): Promise<string | null> {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        return store.state.codeFocusNodeId
+      })
+    },
+
     /** Probe: the type and rounded height of each block of the page's first spec; null for none. */
     blockSizes(): Promise<[string, number][] | null> {
       return page().evaluate(() => {

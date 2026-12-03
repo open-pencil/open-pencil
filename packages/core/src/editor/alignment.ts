@@ -320,7 +320,7 @@ export function createAlignmentActions(ctx: EditorContext) {
     placeBoxes(nodeIds, 'Pack', (boxes) => packPositions(boxes, axis))
   }
 
-  const { flipNodes, rotateNodes } = createFlipRotateActions(ctx)
+  const { flipNodes, rotateNodes, turnNodes } = createFlipRotateActions(ctx)
   const arrange = createArrangeActions(ctx)
 
   /** Whether ELK's layouts take these layers: ones that can be tidied, sharing a parent. */
@@ -340,6 +340,7 @@ export function createAlignmentActions(ctx: EditorContext) {
     flipNodes,
     packNodes,
     rotateNodes,
-    tidyNodes
+    tidyNodes,
+    turnNodes
   }
 }

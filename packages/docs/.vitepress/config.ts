@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -15,6 +15,7 @@ import { appSourceConfig } from '@open-pencil/vite-config/app-source'
 
 import { landingPreloads } from './landing-head.ts'
 import { docsLocales } from './locales/docs.ts'
+import { untranslatedPageRedirects, withRedirectRules } from './locales/fallbacks.ts'
 import { rootThemeConfig } from './root-theme.ts'
 import { securityTxt } from './security-txt.ts'
 import { BASE, LOCALE_PREFIXES, applyPageSeo, siteHead, withAlternateSitemapLinks } from './seo.ts'
@@ -54,6 +55,8 @@ export default defineConfig({
   description:
     'Open-source, AI-native design editor. Figma alternative built from scratch with full .fig file compatibility.',
   cleanUrls: true,
+  // The contributor guide for this folder is not a page of the site.
+  srcExclude: ['AGENTS.md'],
   lastUpdated: true,
   appearance: 'dark',
 
@@ -73,9 +76,18 @@ export default defineConfig({
   transformHead: landingPreloads,
 
   // Security reports go to GitHub Security Advisories; the file's expiry moves with each build.
-  async buildEnd({ outDir }) {
+  async buildEnd({ outDir, pages }) {
     await mkdir(resolve(outDir, '.well-known'), { recursive: true })
     await writeFile(resolve(outDir, '.well-known/security.txt'), securityTxt(BASE, new Date()))
+    // A translated address with no page goes on to the English page instead of a 404.
+    const redirects = resolve(outDir, '_redirects')
+    await writeFile(
+      redirects,
+      withRedirectRules(
+        await readFile(redirects, 'utf8'),
+        untranslatedPageRedirects(pages, LOCALE_PREFIXES)
+      )
+    )
   },
 
   markdown: {

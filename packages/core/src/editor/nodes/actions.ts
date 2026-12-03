@@ -16,6 +16,7 @@ import {
   applyBoundVisibilityEdit,
   bindsVisibility
 } from '#core/editor/components/authoring/visibility-edit'
+import { recordEdit } from '#core/editor/history/edit'
 import { createLayoutModeActions } from '#core/editor/layout-mode'
 import { createNudgeActions } from '#core/editor/nudge'
 import { refitContainers, refitGroupsAroundLayers } from '#core/editor/structure/group/bounds'
@@ -124,22 +125,26 @@ export function createNodeActions(ctx: EditorContext) {
       ...textAutoResizeChanges(node, changes),
       ...pathTextEditChanges(node, changes)
     })
+    const overridden = instanceOverrideFields(node, nextChanges)
+    function apply() {
+      ctx.graph.updateNode(id, nextChanges)
+      recordInstanceOverride(ctx.graph, id, overridden)
+      runChangedLayout(id, nextChanges)
+    }
+    if ('rotation' in nextChanges) {
+      recordEdit(ctx, { label, restoresSelection: true }, apply)
+      ctx.requestRender()
+      return
+    }
     const owner = findInstanceAncestor(ctx.graph, id)
     const previousOverrides = owner
       ? cloneInstanceOverrideState(owner.instanceOverrides)
       : undefined
     const previous = pick(node, undoneFields(nextChanges)) as Partial<SceneNode>
-    const overridden = instanceOverrideFields(node, nextChanges)
-    ctx.graph.updateNode(id, nextChanges)
-    recordInstanceOverride(ctx.graph, id, overridden)
-    runChangedLayout(id, nextChanges)
+    apply()
     ctx.undo.push({
       label,
-      forward: () => {
-        ctx.graph.updateNode(id, nextChanges)
-        recordInstanceOverride(ctx.graph, id, overridden)
-        runChangedLayout(id, nextChanges)
-      },
+      forward: apply,
       inverse: () => {
         ctx.graph.updateNode(id, previous)
         if (owner && previousOverrides)

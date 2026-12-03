@@ -243,6 +243,6 @@ assets/
 - `textDecoration` → `text-decoration`
 - `textCase` → `text-transform`
 
-## Scene authoring reference
+## Editing the design
 
-The appended reference applies when inspecting or editing OpenPencil scenes, not to the target frontend framework's API.
+These guidelines cover reading a design, not changing it. Design JSX for `render` is described in the design authoring reference.

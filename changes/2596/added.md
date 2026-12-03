@@ -1,0 +1,1 @@
+- A deck exported whole as a standalone HTML page presents it: one slide at a time fitted to the window, builds and slide transitions played as on the presenter, with clicks and the arrow keys to step through and the slide in the address (#2596).

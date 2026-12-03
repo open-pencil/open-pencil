@@ -14,7 +14,9 @@ import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import {
   behaviourContract,
   behaviourOwner,
-  behaviourSpecSchema
+  behaviourSpecSchema,
+  readListingPart,
+  withListingPart
 } from '@open-pencil/scene-graph/behaviours'
 import { slotOwner } from '@open-pencil/scene-graph/slots'
 
@@ -299,16 +301,31 @@ function bindMarkedPart(
   if (insideInstance(graph, sources, node)) return
   const control = controlOf(graph, marks, node, type)
   if (!control) return
+  // A menu's group, label, or separator is marked on its layer, a box or the text it reads.
+  if (role?.role === 'listing') {
+    graph.updateNode(node.id, {
+      name: partName(type),
+      pluginData: withListingPart(node, role.part)
+    })
+    return
+  }
   if (role?.role !== 'part') throw new Error(`<${type}> is not read from HTML yet`)
   if (node.type !== 'FRAME') throw new Error(`<${type}> needs an element with a box`)
   graph.updateNode(node.id, { name: partName(type) })
   bindPart(graph, control.scope, node, role.part)
 }
 
+/** Whether a layer is in a group of a menu's or a select's listing, as its items may be. */
+function inListingGroup(graph: SceneGraph, node: SceneNode): boolean {
+  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  return !!parent && readListingPart(parent) === 'group'
+}
+
 /**
  * Holds each control's repeated parts, such as a tab's panels, in the slot of the part that
  * repeats them, once the parts are bound: a trigger the page puts in its tab list is in it
- * already, and panels written side by side under the root get a frame of their own.
+ * already, and panels written side by side under the root get a frame of their own. A menu's or
+ * a select's labels, separators, and groups go with its items, in the page's order.
  */
 function holdRepeatedParts(
   graph: SceneGraph,
@@ -319,11 +336,18 @@ function holdRepeatedParts(
   const repeated = new Map<MarkedControl, Map<string, SceneNode[]>>()
   for (const { node, type } of marked) {
     const role = rekaRole(type)
-    if (role?.role !== 'repeat' || insideInstance(graph, sources, node)) continue
+    const listed = role?.role === 'repeat' || role?.role === 'listing'
+    if (!listed || insideInstance(graph, sources, node)) continue
     const control = controlOf(graph, marks, node, type)
     if (!control) continue
-    if (node.type !== 'FRAME') throw new Error(`<${type}> needs an element with a box`)
-    graph.updateNode(node.id, { name: partName(type) })
+    // A repeated part is a box; a menu's label, separator, or group, which `bindMarkedPart`
+    // named and marked, may be the text it reads.
+    if (role.role === 'repeat') {
+      if (node.type !== 'FRAME') throw new Error(`<${type}> needs an element with a box`)
+      graph.updateNode(node.id, { name: partName(type) })
+    }
+    // A layer in a menu's group stays in it; the group is among the slot's items.
+    if (inListingGroup(graph, node)) continue
     const byPart = repeated.get(control) ?? new Map<string, SceneNode[]>()
     byPart.set(role.container, [...(byPart.get(role.container) ?? []), node])
     repeated.set(control, byPart)

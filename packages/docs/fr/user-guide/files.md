@@ -6,11 +6,19 @@ description: Ouvrez des documents et des pages web, placez des fichiers et enreg
 
 # Ouvrir et enregistrer
 
-OpenPencil ouvre et enregistre les fichiers `.fig`, le format qu’utilise Figma. Il ouvre aussi les pages web et les fichiers `.pen` de pen.dev.
+OpenPencil ouvre et enregistre les fichiers `.fig`, le format qu’utilise Figma. Il ouvre aussi les pages web, les fichiers `.pen` de pen.dev et les fichiers Sketch.
 
 ## Ouvrir un document
 
 Appuyez sur <Keys mac="⌘ O" other="Ctrl O" /> et choisissez un fichier, ou faites-en glisser un sur la fenêtre. Il s’ouvre dans un nouvel onglet.
+
+## Ouvrir un fichier Sketch
+
+Ouvrez un fichier `.sketch` comme n’importe quel autre. Ses pages et ses calques arrivent avec ses symboles et leurs instances, remplacements compris, les symboles des bibliothèques, les styles de calque et de texte partagés, et les variables de couleur. Smart Layout et les piles deviennent de l’auto-layout partout où l’auto-layout place les calques comme le fait Sketch.
+
+Le texte utilise les polices que le fichier intègre, ou à défaut la police installée, locale ou fournie du même nom. Une police introuvable partout [manque](./text-editing#quand-une-police-manque), comme dans n’importe quel fichier. Un fichier dans un format trop ancien pour s’ouvrir vous demande d’abord de l’enregistrer de nouveau dans un Sketch récent.
+
+Dans l’app de bureau sur macOS, les calques copiés dans Sketch se collent comme des calques, avec les symboles, les styles et les variables de couleur qu’ils utilisent.
 
 ## Ouvrir une page web
 
@@ -40,7 +48,7 @@ Choisissez **Fichier → Placer**, ou faites glisser le fichier sur le canevas. 
 - **Enregistrer** avec <Keys mac="⌘ S" other="Ctrl S" /> met à jour le fichier que vous avez ouvert. Les navigateurs qui ne peuvent pas écrire dans vos fichiers, comme Firefox et Safari, le téléchargent à la place.
 - **Enregistrer sous** avec <Keys mac="⇧ ⌘ S" other="Ctrl Shift S" /> vous permet de choisir un nouveau nom ou un nouvel emplacement.
 
-Les fichiers dans d’autres formats, comme `.pen`, sont enregistrés dans un nouveau fichier `.fig`, et l’original reste tel quel. Les fichiers enregistrés s’ouvrent dans Figma.
+Les fichiers dans d’autres formats, comme `.pen` et `.sketch`, sont enregistrés dans un nouveau fichier `.fig`, et l’original reste tel quel. Les fichiers enregistrés s’ouvrent dans Figma.
 
 ## Réduire la taille d’un fichier
 

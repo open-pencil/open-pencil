@@ -103,5 +103,11 @@
   "addTransition": "状態の変化をアニメーション",
   "removeTransition": "状態をすぐに変える",
   "transitionDuration": "長さ",
-  "transitionEasing": "イージング"
+  "transitionEasing": "イージング",
+  "listingRole": "役割",
+  "listingItem": "項目",
+  "listingGroup": "グループ",
+  "listingLabel": "ラベル",
+  "listingSeparator": "区切り線",
+  "listingRoleHint": "選択できるのは項目だけです。グループには項目、ラベル、区切り線を入れられます。"
 }

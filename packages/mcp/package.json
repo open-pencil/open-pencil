@@ -71,6 +71,7 @@
     "@noble/hashes": "^2.4.0",
     "@open-pencil/collab": "workspace:*",
     "@open-pencil/core": "workspace:*",
+    "@open-pencil/design-jsx": "workspace:*",
     "@open-pencil/scene-graph": "workspace:*",
     "@open-pencil/std": "workspace:*",
     "es-toolkit": "^1.52.0",

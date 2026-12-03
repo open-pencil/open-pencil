@@ -17,7 +17,7 @@ import type { Color, Rect, Size } from '@open-pencil/scene-graph/primitives'
 import { figArchiveMetaSchema, type FigArchiveMetaJSON } from '../schema'
 import { isPNG } from '../thumbnail'
 import { readZipDirectory, zipEntryContents } from '../zip/directory'
-import { bytesStream, zipStream, type ZipStreamEntry } from '../zip/stream'
+import { bytesStream, zipEntryMtime, zipStream, type ZipStreamEntry } from '../zip/stream'
 
 export interface FigImageEntry {
   name: string
@@ -343,5 +343,5 @@ export function writeFigArchive(input: WriteFigArchiveInput): Uint8Array {
   for (const entry of figArchiveEntries({ ...input, canvasFig })) {
     entries[entry.name] = entry.deflate ? entry.data : [entry.data, { level: 0 }]
   }
-  return zipSync(entries)
+  return zipSync(entries, { mtime: zipEntryMtime() })
 }

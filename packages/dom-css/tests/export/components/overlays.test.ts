@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { filledTriggerPopoverSet } from '#dom-css-tests/behaviours/fixtures/overlays'
+import {
+  filledTriggerPopoverSet,
+  menuSet,
+  selectSet
+} from '#dom-css-tests/behaviours/fixtures/overlays'
 import { exportStorybook } from '#dom-css/index'
 
 import { cssRules, fileText } from '@open-pencil/test-support/dom-css'
@@ -41,5 +45,30 @@ describe('an overlay trigger frame that draws an open look around its button', (
     expect(fileText(files, 'Popover.vue')).toMatch(
       /<div class="[^"]*has-data-\[state=open\]:bg-\[#4F45E6\][^"]*">\s*<PopoverTrigger/
     )
+  })
+})
+
+describe("a menu's or a select's groups, labels, and separators in Vue", () => {
+  test("a menu's label, separators, and group are Reka's, its group's items still items", async () => {
+    const source = fileText(
+      await exportStorybook(menuSet().graph, { framework: 'vue' }),
+      'Menu.vue'
+    )
+    expect(source).toMatch(/<DropdownMenuLabel class="menu__label">\s*<span[^>]*>My Account/)
+    expect(source).toContain('<DropdownMenuSeparator class="menu__separator" />')
+    expect(source).toMatch(
+      /<DropdownMenuGroup class="menu__group">\s*<DropdownMenuItem class="menu__profile">/
+    )
+    expect(source.match(/<DropdownMenuItem /g)).toHaveLength(3)
+  })
+
+  test("a select's group holds its label and items; a label outside a group is a layer", async () => {
+    const grouped = await exportStorybook(selectSet({ grouped: true }).graph, { framework: 'vue' })
+    const source = fileText(grouped, 'Select.vue')
+    expect(source).toMatch(
+      /<SelectGroup class="select__group">\s*<SelectLabel class="select__label">[\s\S]*<SelectItem class="select__apple" value="Apple">/
+    )
+    // Radix's select label reads the group it names, so the one outside stays the design's.
+    expect(source).toMatch(/<div class="select__heading">/)
   })
 })

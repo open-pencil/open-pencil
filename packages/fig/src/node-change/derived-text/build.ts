@@ -1,4 +1,3 @@
-import { bytesToHex } from '@noble/hashes/utils.js'
 import { groupBy } from 'es-toolkit/array'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -13,6 +12,7 @@ import {
 } from '@open-pencil/scene-graph/text'
 import { maxOf, minOf } from '@open-pencil/std/arrays'
 
+import type { FigBlobTable } from '../blobs'
 import type { PlacedTextGlyph, TextDecorationRecord } from '../export/runtime'
 import { figmaStyleName, standardStyleNamer, type StyleNamer } from '../font/style'
 import { bakeGlyphScale, encodePathCommandsBlob, type OutlineCommand } from '../path/commands'
@@ -52,8 +52,7 @@ export interface ShapedText {
 
 export interface DerivedTextBuildContext {
   digestMap: Map<string, Uint8Array>
-  blobs: Uint8Array[]
-  glyphBlobMap: Map<string, number>
+  blobs: FigBlobTable
   shapeText(node: SceneNode): ShapedText | null
   textDecorations(node: SceneNode, glyphs: readonly PlacedTextGlyph[]): TextDecorationRecord[]
   /** The name a family's font gives a face; Google Fonts' names when left out. */
@@ -62,15 +61,6 @@ export interface DerivedTextBuildContext {
 
 // Figma stores a whitespace glyph as a lone close command.
 const EMPTY_GLYPH_COMMANDS: OutlineCommand[] = [{ type: 'Z' }]
-
-function appendGlyphBlob(context: DerivedTextBuildContext, blob: Uint8Array): number {
-  const key = bytesToHex(blob)
-  const existing = context.glyphBlobMap.get(key)
-  if (existing !== undefined) return existing
-  const index = context.blobs.push(blob) - 1
-  context.glyphBlobMap.set(key, index)
-  return index
-}
 
 function fontMetaData(
   node: SceneNode,
@@ -113,8 +103,7 @@ function shapedGlyphRecords(
   context: DerivedTextBuildContext
 ): DerivedTextGlyphRecord[] {
   return glyphs.map((glyph) => ({
-    commandsBlob: appendGlyphBlob(
-      context,
+    commandsBlob: context.blobs.add(
       encodePathCommandsBlob(
         glyph.commands.length > 0 ? glyph.commands : EMPTY_GLYPH_COMMANDS,
         glyph.fontSize
@@ -239,8 +228,7 @@ function savedGlyphRecords(
       next.y === glyph.y &&
       (next.rotation ?? 0) === (glyph.rotation ?? 0)
     return {
-      commandsBlob: appendGlyphBlob(
-        context,
+      commandsBlob: context.blobs.add(
         bakeGlyphScale(
           glyph.commandsBlob,
           glyph.scaleX ?? 1,

@@ -46,23 +46,28 @@ function initialTexts(control: ControlModel): Record<string, string> {
   )
 }
 
+/** A control as it starts: as its instance is drawn. */
+function initialState(control: ControlModel): ControlState {
+  return {
+    booleans: Object.fromEntries(
+      Object.entries(control.booleans).map(([valueId, model]) => [valueId, model.designed])
+    ),
+    choice: initialChoice(control),
+    number: numberSettings(control.behaviour, 'value')?.default ?? 0,
+    texts: initialTexts(control),
+    hovered: false,
+    pressed: false,
+    focused: false
+  }
+}
+
 /** The island's controls as they start: each as its instance is drawn. */
 export function createIslandState(controls: ReadonlyMap<string, ControlModel>) {
   return reactive(
     new Map(
       [...controls.values()].map((control): [string, ControlState] => [
         control.path,
-        {
-          booleans: Object.fromEntries(
-            Object.entries(control.booleans).map(([valueId, model]) => [valueId, model.designed])
-          ),
-          choice: initialChoice(control),
-          number: numberSettings(control.behaviour, 'value')?.default ?? 0,
-          texts: initialTexts(control),
-          hovered: false,
-          pressed: false,
-          focused: false
-        }
+        initialState(control)
       ])
     )
   )
@@ -125,6 +130,12 @@ function instanceState(control: ControlModel, state: ControlState): InstanceStat
     if (value) prefer[control.states.name] = value
   }
   return { variants, prefer, properties, reveal: control.reveal }
+}
+
+/** How an overlay is shown open, as it is drawn otherwise. */
+export function openState(control: ControlModel): InstanceState {
+  const state = initialState(control)
+  return instanceState(control, { ...state, booleans: { ...state.booleans, open: true } })
 }
 
 /** How each instance of the island is shown, by layer path, for `resolvePlayState`. */

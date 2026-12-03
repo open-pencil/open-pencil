@@ -198,22 +198,6 @@ export function createUndoActions(ctx: EditorContext) {
     })
   }
 
-  function commitRotation(nodeId: string, origRotation: number) {
-    assertNodeEditable(ctx.graph, nodeId)
-    const node = ctx.graph.getNode(nodeId)
-    if (!node) return
-    const finalRotation = node.rotation
-    ctx.undo.push({
-      label: 'Rotate',
-      forward: () => {
-        ctx.graph.updateNode(nodeId, { rotation: finalRotation })
-      },
-      inverse: () => {
-        ctx.graph.updateNode(nodeId, { rotation: origRotation })
-      }
-    })
-  }
-
   function commitNodeUpdate(nodeId: string, previous: Partial<SceneNode>, label = 'Update') {
     assertNodeEditable(ctx.graph, nodeId)
     const node = ctx.graph.getNode(nodeId)
@@ -286,7 +270,6 @@ export function createUndoActions(ctx: EditorContext) {
     commitDuplicateMove,
     commitResize,
     commitGroupResize,
-    commitRotation,
     commitNodeUpdate,
     undoAction,
     redoAction,

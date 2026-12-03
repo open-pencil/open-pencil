@@ -172,7 +172,7 @@ export function getNodeLocalMatrix(n: NodePlacement, position: Vector = n) {
   }
   return matrix
 }
-export function getNodeWorldBounds(node: SceneNode) {
+export function getNodeWorldBounds(node: NodePlacement) {
   return visualBoundsToRect(transformedRectBounds(getNodeLocalMatrix(node), localBox(node)))
 }
 

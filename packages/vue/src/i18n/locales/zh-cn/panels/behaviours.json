@@ -103,5 +103,11 @@
   "addTransition": "为状态变化添加动画",
   "removeTransition": "立即切换状态",
   "transitionDuration": "时长",
-  "transitionEasing": "缓动"
+  "transitionEasing": "缓动",
+  "listingRole": "角色",
+  "listingItem": "项",
+  "listingGroup": "分组",
+  "listingLabel": "标签",
+  "listingSeparator": "分隔线",
+  "listingRoleHint": "只能选择项。分组可包含项、标签和分隔线。"
 }

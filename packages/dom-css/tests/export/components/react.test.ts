@@ -1,7 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { describe, expect, test } from 'bun:test'
 
 import {
   badgeToggleSet,
@@ -29,6 +26,7 @@ import {
 import {
   booleanPopoverSet,
   dialogSet,
+  menuSet,
   placedPopoverSet,
   popoverSet,
   selectSet,
@@ -38,80 +36,10 @@ import {
 } from '#dom-css-tests/behaviours/fixtures/overlays'
 import { plainBadgeSet } from '#dom-css-tests/behaviours/fixtures/plain'
 import { shaderBackdropSet, shaderHeroSet } from '#dom-css-tests/export/components/shader-fixtures'
-import type { ComponentStyling } from '#dom-css/export'
-import { exportStorybook } from '#dom-css/index'
-import { createElement, type ComponentType } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import ts from 'typescript'
+import { generate, render, typeErrors, type Props } from '#dom-css-tests/export/components/tsx'
+import { createElement } from 'react'
 
 import { cssRules, fileText } from '@open-pencil/test-support/dom-css'
-
-/** The packages generated code imports, linked so it resolves them as an app would. */
-const APP_PACKAGES = [
-  'react',
-  'react-dom',
-  'radix-ui',
-  '@iconify/react',
-  'shaders',
-  'storybook',
-  '@types/react'
-]
-
-const output = await mkdtemp(join(tmpdir(), 'open-pencil-react-'))
-await mkdir(join(output, 'node_modules'))
-await mkdir(join(output, 'node_modules', '@iconify'))
-await mkdir(join(output, 'node_modules', '@types'))
-for (const name of APP_PACKAGES)
-  await symlink(
-    dirname(Bun.resolveSync(`${name}/package.json`, import.meta.dir)),
-    join(output, 'node_modules', name)
-  )
-afterAll(() => rm(output, { recursive: true, force: true }))
-
-type Props = Record<string, unknown>
-
-/** Exports a fixture's set to React stories and loads the component and stories it writes. */
-async function generate(fixture: ReturnType<typeof switchSet>, styling?: ComponentStyling) {
-  const files = await exportStorybook(fixture.graph, { framework: 'react', styling })
-  const name = fixture.set.name
-  // Bun caches a folder's listing once it imports from it, so each export gets its own.
-  const folder = await mkdtemp(join(output, `${name}-`))
-  for (const file of files) await writeFile(join(folder, file.path), file.content)
-  const module: Record<string, ComponentType<Props>> = await import(join(folder, `${name}.tsx`))
-  const stories: Record<string, { args?: Props; play?: unknown }> = await import(
-    join(folder, `${name}.stories.ts`)
-  )
-  const component = module[name]
-  if (!component) throw new Error(`${name}.tsx exports no ${name}`)
-  return { files, component, stories, folder }
-}
-
-const CSS_MODULES =
-  "declare module '*.module.css' { const styles: Record<string, string>; export default styles }"
-
-/** A generated component's type errors, checked as an app's strict TypeScript would. */
-async function typeErrors(folder: string, name: string): Promise<string[]> {
-  await writeFile(join(folder, 'css-modules.d.ts'), CSS_MODULES)
-  const program = ts.createProgram(
-    [join(folder, `${name}.tsx`), join(folder, 'css-modules.d.ts')],
-    {
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-      jsx: ts.JsxEmit.ReactJSX,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      target: ts.ScriptTarget.ES2022,
-      types: []
-    }
-  )
-  return ts
-    .getPreEmitDiagnostics(program)
-    .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
-}
-
-const render = (component: ComponentType<Props>, props: Props = {}) =>
-  renderToStaticMarkup(createElement(component, props))
 
 describe('generated React plain components', () => {
   test('take variant, text, boolean, and slot properties as props, and type-check', async () => {
@@ -449,6 +377,25 @@ describe('generated React components', () => {
     )
   })
 
+  test("a menu's label, separators, and group are Radix's, and type-check", async () => {
+    const { files, component, folder } = await generate(menuSet())
+    expect(await typeErrors(folder, 'Menu')).toEqual([])
+    const source = fileText(files, 'Menu.tsx')
+    expect(source).toMatch(/<DropdownMenuPrimitive.Label className=\{styles.menu__label\}>/)
+    expect(source).toContain(
+      '<DropdownMenuPrimitive.Separator className={styles.menu__separator} />'
+    )
+    expect(source).toMatch(
+      /<DropdownMenuPrimitive.Group className=\{styles.menu__group\}>\s*<DropdownMenuPrimitive.Item className=\{styles.menu__profile\}>/
+    )
+    expect(source.match(/<DropdownMenuPrimitive.Item /g)).toHaveLength(3)
+    expect(render(component)).toContain('menu')
+    const grouped = await generate(selectSet({ grouped: true }))
+    expect(await typeErrors(grouped.folder, 'Select')).toEqual([])
+    expect(fileText(grouped.files, 'Select.tsx')).toMatch(
+      /<SelectPrimitive.Group className=\{styles.select__group\}>\s*<SelectPrimitive.Label className=\{styles.select__label\}>/
+    )
+  })
   test('a text property is a prop the bound layer draws, kept off the root element', async () => {
     const { component, stories } = await generate(labelledButtonSet())
     expect(render(component)).toMatch(/>Save</)
@@ -593,5 +540,12 @@ describe('generated React stories', () => {
     expect(meta.args).toEqual({ defaultChecked: false, disabled: false })
     expect(stories.Checked?.args).toEqual({ defaultChecked: true })
     expect(typeof stories.Default?.play).toBe('function')
+  })
+
+  test('open and close a menu and a select, which list items', async () => {
+    for (const fixture of [menuSet(), selectSet()]) {
+      const { stories } = await generate(fixture)
+      expect(typeof stories.Default?.play).toBe('function')
+    }
   })
 })

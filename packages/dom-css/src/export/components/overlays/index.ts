@@ -10,6 +10,7 @@ import {
   behaviourProperties,
   isOverlayKind,
   listingPart,
+  readListingPart,
   textBinding,
   type Behaviour
 } from '@open-pencil/scene-graph/behaviours'
@@ -135,32 +136,51 @@ function reparts(parts: Map<StateElement, string>, from: StateElement, to: State
 
 /**
  * The items a menu's content or a select's viewport, or its content without one, lists, each a
- * child of it, as its contract names them. A select's item stands for the words it reads, which
- * become the select's value, and the one layer in it that reads them all is its item text, which
- * the trigger shows.
+ * child of it or of a group in it, as its contract names them; children marked as a group,
+ * label, or separator are those parts instead. A select's item stands for the words it reads,
+ * which become the select's value, and the one layer in it that reads them all is its item
+ * text, which the trigger shows.
  */
 function contentItems(
   behaviour: Behaviour,
   parts: Map<StateElement, string>,
-  repeated: Map<StateElement, RepeatedPart>
+  repeated: Map<StateElement, RepeatedPart>,
+  layerOf: (element: StateElement) => SceneNode | undefined
 ): void {
   const frameOf = (partId: string) => [...parts].find(([, part]) => part === partId)?.[0]
   const listing = listingPart(behaviour.kind, (partId) => !!frameOf(partId))
   const list = listing && frameOf(listing.id)
-  if (!listing?.children || !list) return
-  for (const child of list.children) {
-    if (child.type !== 'element') continue
-    if (behaviour.kind !== 'select') {
-      repeated.set(child, { part: listing.children })
-      continue
+  const item = listing?.children
+  if (!item || !list) return
+  const visit = (parent: StateElement, inGroup: boolean) => {
+    for (const child of parent.children) {
+      if (child.type !== 'element') continue
+      const layer = layerOf(child)
+      const part = layer && readListingPart(layer)
+      if (part === 'group') {
+        repeated.set(child, { part })
+        visit(child, true)
+        continue
+      }
+      // Radix's select label reads the group it names, and fails outside one.
+      if (part === 'label' && behaviour.kind === 'select' && !inGroup) continue
+      if (part) {
+        repeated.set(child, { part })
+        continue
+      }
+      if (behaviour.kind !== 'select') {
+        repeated.set(child, { part: item })
+        continue
+      }
+      const value = shownWords(child)
+      repeated.set(child, { part: item, value })
+      const texts = child.children.filter(
+        (layer): layer is StateElement => layer.type === 'element' && shownWords(layer) === value
+      )
+      if (texts.length === 1) parts.set(texts[0], ITEM_TEXT)
     }
-    const value = shownWords(child)
-    repeated.set(child, { part: listing.children, value })
-    const texts = child.children.filter(
-      (layer): layer is StateElement => layer.type === 'element' && shownWords(layer) === value
-    )
-    if (texts.length === 1) parts.set(texts[0], ITEM_TEXT)
   }
+  visit(list, false)
 }
 
 /** The words a layer shows at rest, leaving out the layers other states draw in its place. */
@@ -206,7 +226,11 @@ export function overlayModel(
   reparts(parts, drawn, content)
   unwrapContent(graph, styles, content, parts)
   freePlacement(content)
-  contentItems(behaviour, parts, repeated)
+  // The content's layers are the open variant's, where the design draws it open.
+  const drawnIn = { ...styles, restId: restId ?? styles.restId }
+  contentItems(behaviour, parts, repeated, (element) =>
+    graph.getNode(restLayerOf(graph, drawnIn, element) ?? '')
+  )
   styles.portal = content
   // A dialog opens where the app places it.
   const placed = behaviour.kind !== 'dialog'

@@ -269,10 +269,13 @@ export function createShaderFrames(
     }
   }
 
-  /** Runs `work` once no other drawing is under way, so frames draw one at a time. */
+  /**
+   * Runs `work` once no other drawing is under way, so frames draw one at a time. A drawing that
+   * fails or is cancelled fails only for its own caller, not for the one waiting after it.
+   */
   async function exclusive(work: () => Promise<void>): Promise<void> {
     if (drawing) {
-      await drawing
+      await drawing.catch(() => undefined)
       return exclusive(work)
     }
     drawing = work().finally(() => {

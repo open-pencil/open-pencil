@@ -133,7 +133,9 @@ export const en: LandingMessages = {
         { title: 'Comments and voice calls in shared rooms' },
         { title: 'Interactive components and preview' },
         { title: 'Linting with one-click fixes' },
-        { title: 'Slide decks with a presenter’s window' }
+        { title: 'Slide decks with a presenter’s window' },
+        { title: 'Specs: Markdown documentation on the canvas' },
+        { title: 'Motion timelines, as in Figma' }
       ]
     },
     now: {

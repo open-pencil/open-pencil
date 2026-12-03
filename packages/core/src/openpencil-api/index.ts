@@ -17,10 +17,13 @@ import { readMarkdown } from '#core/text/markdown'
 
 import {
   getBehaviour,
+  getListingRole,
   makeSlot,
   nodeOf,
   setBehaviour,
+  setListingRole,
   type BehaviourHandle,
+  type ListingRole,
   type NodeRef
 } from './behaviours'
 import {
@@ -52,7 +55,7 @@ import {
 import { getStatus, listStatuses, setStatus, type StatusInfo } from './statuses'
 import { bindVariable, unbindVariable, type VariableRef } from './variables'
 
-export { BehaviourHandle, type NodeRef } from './behaviours'
+export { BehaviourHandle, type ListingRole, type NodeRef } from './behaviours'
 export type { NewSpec } from './specs'
 export type { StatusInfo } from './statuses'
 export type { VariableRef } from './variables'
@@ -143,6 +146,20 @@ export class OpenPencilAPI {
    */
   setBehaviour(node: NodeRef, spec: BehaviourKind | BehaviourSpec): BehaviourHandle {
     return setBehaviour(this.#graph, node, spec)
+  }
+
+  /**
+   * What a layer of a dropdown menu's or select's listing is: `item`, or a `group`, `label`,
+   * or `separator`, as Reka's and Radix's parts. The layer must be a child of the slot the
+   * control lists, or of a group there, in the main component.
+   */
+  getListingRole(node: NodeRef): ListingRole {
+    return getListingRole(this.#graph, node)
+  }
+
+  /** Make a layer of a dropdown menu's or select's listing an item, group, label, or separator. */
+  setListingRole(node: NodeRef, role: ListingRole): void {
+    setListingRole(this.#graph, node, role)
   }
 
   /** Make a frame of a main component a slot, as Create slot does; returns the slot's name. */

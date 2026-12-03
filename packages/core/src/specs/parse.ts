@@ -119,13 +119,20 @@ export function blockLines(lines: readonly string[]): string {
     .replace(/(?:\n[ \t]*)+$/, '')
 }
 
+/** The lines a block of a spec's Markdown is written on, from its first to its last with words. */
+export interface SpecBlockLines {
+  /** The block's first line, counting from 0. */
+  firstLine: number
+  /** The block's last line that is not blank, counting from 0. */
+  lastLine: number
+}
+
 /**
- * The blocks of a spec's Markdown, each with the lines it was written on and its tree in the
- * document's. Comark reads where each top-level block starts; a block runs to the line before the
- * next, so a component's closing `::` and a link definition stay with it. Read as one document, a
- * block keeps what others give it, such as a reference link's definition.
+ * Where each top-level block of `markdown` starts and its source, as the parse draws them: Comark
+ * reads where each block starts, a block runs to the line before the next, and what comes before
+ * the first, such as a link definition, which leaves no token of its own, stays with it.
  */
-export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock[]> {
+async function blockSpans(markdown: string) {
   let tokens: BlockToken[] = []
   const parsed = await parser({
     tokens: (captured) => {
@@ -136,14 +143,28 @@ export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock
   const starts = tokens.flatMap((token) =>
     token.level === 0 && token.nesting !== -1 && token.map ? [token.map[0]] : []
   )
-  // What comes before the first block, such as a link definition, which leaves no token of its
-  // own, stays with it; Markdown of no block at all stays as one block of its own.
+  // Markdown of no block at all stays as one block of its own.
   if (starts.length > 0) starts[0] = 0
   else if (markdown.trim()) starts.push(0)
-  const nodes = parsed.nodes.filter(isMarkdownElement)
-  const sources = starts.map((from, order) =>
-    blockLines(lines.slice(from, starts[order + 1] ?? lines.length))
-  )
+  const spans = starts.map((from, order) => {
+    const end = starts[order + 1] ?? lines.length
+    const source = blockLines(lines.slice(from, end))
+    let to = end - 1
+    while (to > from && !lines[to]?.trim()) to--
+    return { from, to, source }
+  })
+  return { spans, nodes: parsed.nodes.filter(isMarkdownElement) }
+}
+
+/**
+ * The blocks of a spec's Markdown, each with the lines it was written on and its tree in the
+ * document's. A block runs to the line before the next, so a component's closing `::` and a link
+ * definition stay with it. Read as one document, a block keeps what others give it, such as a
+ * reference link's definition.
+ */
+export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock[]> {
+  const { spans, nodes } = await blockSpans(markdown)
+  const sources = spans.map((span) => span.source)
   // Each top-level block is one element of the tree; should they ever differ, each is read alone.
   if (nodes.length !== sources.length)
     return Promise.all(
@@ -156,6 +177,17 @@ export async function parseSpecBlocks(markdown: string): Promise<ParsedSpecBlock
     })
   )
   return blocks.filter(({ source }) => source.trim())
+}
+
+/**
+ * The lines each block `parseSpecBlocks` reads from `markdown` is written on, in the same order,
+ * so the blocks a spec draws from it pair with them one for one.
+ */
+export async function specBlockLines(markdown: string): Promise<SpecBlockLines[]> {
+  const { spans } = await blockSpans(markdown)
+  return spans
+    .filter((span) => span.source.trim())
+    .map(({ from, to }) => ({ firstLine: from, lastLine: to }))
 }
 
 /**

@@ -103,5 +103,11 @@
   "addTransition": "Animuj zmiany stanu",
   "removeTransition": "Zmieniaj stan od razu",
   "transitionDuration": "Czas trwania",
-  "transitionEasing": "Wygładzanie"
+  "transitionEasing": "Wygładzanie",
+  "listingRole": "Rola",
+  "listingItem": "Pozycja",
+  "listingGroup": "Grupa",
+  "listingLabel": "Etykieta",
+  "listingSeparator": "Separator",
+  "listingRoleHint": "Wybrać można tylko pozycje. Grupa zawiera pozycje, etykiety i separatory."
 }
