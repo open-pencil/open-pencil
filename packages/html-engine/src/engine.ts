@@ -232,6 +232,15 @@ export class HTMLEngine {
     return size ? [[url, resource.url], `raster ${size[0]}x${size[1]}`] : null
   }
 
+  /**
+   * Marks the open document as being read until the caller's `finally` clears it, before it is
+   * opened, so nothing the layout calls, such as an option's getter, can open another over it.
+   */
+  #claim(): void {
+    if (this.#pending) throw new Error('The HTML engine is laying out another document')
+    this.#pending = true
+  }
+
   #open(html: string, options: HTMLEngineSyncLayoutOptions): void {
     checkViewport(options.viewport)
     const { width, height } = options.viewport
@@ -267,9 +276,9 @@ export class HTMLEngine {
   }
 
   async #layout(html: string, options: HTMLEngineLayoutOptions): Promise<HTMLEngineLayout> {
-    this.#open(html, options)
-    this.#pending = true
+    this.#claim()
     try {
+      this.#open(html, options)
       // Answers can ask for more, such as a stylesheet's fonts, so pump until nothing is waiting.
       const rasters = new Map<string, string>()
       for (let requests = this.#pump(); requests.length > 0; requests = this.#pump()) {
@@ -315,11 +324,15 @@ export class HTMLEngine {
    * both keeps an engine of its own for this (`createHTMLEngine`).
    */
   layoutSync(html: string, options: HTMLEngineSyncLayoutOptions): HTMLEngineLayout {
-    if (this.#pending) throw new Error('The HTML engine is laying out another document')
-    this.#open(html, options)
-    this.#failRequests()
-    // A mode can ask for more, as a background picture only it shows.
-    return this.#captureModes(options, new Map(), () => this.#failRequests())
+    this.#claim()
+    try {
+      this.#open(html, options)
+      this.#failRequests()
+      // A mode can ask for more, as a background picture only it shows.
+      return this.#captureModes(options, new Map(), () => this.#failRequests())
+    } finally {
+      this.#pending = false
+    }
   }
 
   /** Lays the document out once every resource it asks for is answered, and captures it. */

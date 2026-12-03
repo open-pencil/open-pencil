@@ -280,6 +280,30 @@ describe('the HTML engine', () => {
       )[3]
     ).toBe(6)
   })
+
+  test('lays out at once only while nothing a layout calls opens another document', async () => {
+    const engine = await createHTMLEngine()
+    const nested = () => engine.layoutSync('<div></div>', { viewport: VIEWPORT })
+    let reentry: unknown
+    const options = {
+      viewport: VIEWPORT,
+      get rootAttributes() {
+        try {
+          nested()
+        } catch (error) {
+          reentry = error
+        }
+        return { class: 'dark' }
+      }
+    }
+    const layout = engine.layoutSync('<div id="box" style="height:8px"></div>', options)
+
+    expect(reentry).toBeInstanceOf(Error)
+    expect(boxOf(layout, 'box')[3]).toBe(8)
+    // A layout that threw leaves the engine free for the next.
+    expect(() => engine.layoutSync('<div></div>', { viewport: { width: -1, height: 1 } })).toThrow()
+    expect(nested().nodes.length).toBeGreaterThan(0)
+  })
 })
 
 describe('raster image sizes', () => {
