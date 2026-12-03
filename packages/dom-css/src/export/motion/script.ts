@@ -42,28 +42,6 @@ export const MOTION_ANIMATION: AnimationTarget = {
   eases: () => true
 }
 
-const figures = (value: number) => Number(value.toPrecision(6))
-
-/**
- * A spring stretch's easing as a function's source: the damped oscillator `segmentSpring` gives,
- * over the stretch's progress, ending on 1 as the timeline's does.
- */
-export function springEasingSource(spring: { natural: number; ratio: number }): string {
-  const { natural, ratio } = spring
-  if (!(natural > 0)) return '() => 1'
-  if (ratio < 1) {
-    const damped = natural * Math.sqrt(1 - ratio * ratio)
-    const decay = ratio * natural
-    return `(t) => t >= 1 ? 1 : 1 - Math.exp(${figures(-decay)} * t) * (Math.cos(${figures(damped)} * t) + ${figures(decay / damped)} * Math.sin(${figures(damped)} * t))`
-  }
-  if (ratio === 1)
-    return `(t) => t >= 1 ? 1 : 1 - (1 + ${figures(natural)} * t) * Math.exp(${figures(-natural)} * t)`
-  const spread = natural * Math.sqrt(ratio * ratio - 1)
-  const slow = -ratio * natural + spread
-  const fast = -ratio * natural - spread
-  return `(t) => t >= 1 ? 1 : 1 + ${figures(-fast / (fast - slow))} * Math.exp(${figures(slow)} * t) + ${figures(slow / (fast - slow))} * Math.exp(${figures(fast)} * t)`
-}
-
 /** A share of the timeline a hold waits before it jumps, so the jump reads as one. */
 const HOLD = 1e-4
 
@@ -78,7 +56,7 @@ function easeOf(
 ): MotionEase {
   const easing = stop.easing && easingOf(stop.easing)
   const spring = easing && segmentSpring(easing, next.time - stop.time)
-  if (spring) return { function: springEasingSource(spring), spring }
+  if (spring) return { spring }
   const bezier = easing && easingBezier(easing)
   if (!bezier || easing.easing === 'LINEAR') return 'linear'
   return [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map((value) => round(value)) as MotionEase
@@ -118,7 +96,8 @@ export function layerMotion(options: {
         if (index === group.stops.length - 1) continue
         const next = group.stops[index + 1]
         // A hold keeps its value until the next keyframe, then jumps to it.
-        if (stop.easing?.easing.easing === 'HOLD') {
+        // By the easing the timeline plays, which an Easing variable gives while it lives.
+        if (stop.easing && easingOf(stop.easing).easing === 'HOLD') {
           value.ease.push('linear', 'linear')
           value.keyframes.push(motionValue(stop.values[property] ?? 0))
           // Within the stretch however short it is, so the times stay in order.

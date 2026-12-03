@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { springEasingSource } from '#dom-css/export/motion/script'
+import { springEasing } from '#dom-css/export/components/motion'
 
+import { es } from '@open-pencil/emit'
 import type { Easing } from '@open-pencil/scene-graph'
 import { segmentProgress, segmentSpring } from '@open-pencil/scene-graph/motion'
 import { easingPreset } from '@open-pencil/scene-graph/variables'
@@ -30,7 +31,7 @@ describe('spring easings in Motion export', () => {
       const duration = 0.8
       const fitted = segmentSpring(curve, duration)
       if (!fitted) throw new Error('Expected a spring')
-      const ease = easing(springEasingSource(fitted))
+      const ease = easing(es.printExpression(springEasing(fitted)))
       for (let step = 0; step <= 20; step++) {
         const progress = step / 20
         expect(ease(progress)).toBeCloseTo(segmentProgress(curve, progress * duration, duration), 4)

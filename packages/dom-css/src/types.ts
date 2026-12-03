@@ -65,10 +65,10 @@ export type MotionEase =
   | 'linear'
   | [x1: number, y1: number, x2: number, y2: number]
   /**
-   * A spring's easing: as a function's source, `(t) => …`, which Motion calls with progress, and
-   * as the oscillator it computes, for a page that plays the motion itself.
+   * A spring's easing, the oscillator `segmentSpring` gives over the stretch's progress, which an
+   * export writes as a function Motion calls with progress, and a page plays as one.
    */
-  | { function: string; spring: { natural: number; ratio: number } }
+  | { spring: { natural: number; ratio: number } }
 
 /**
  * A layer's motion as the Motion library plays it, by value: its keyframes, when each is
