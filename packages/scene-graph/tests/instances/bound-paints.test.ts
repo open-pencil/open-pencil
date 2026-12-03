@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { SceneGraph, type Fill, type SceneNode } from '@open-pencil/scene-graph'
-import { recordInstanceOverride } from '@open-pencil/scene-graph/instances'
+import { instanceLayerId, recordInstanceOverride } from '@open-pencil/scene-graph/instances'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 const RED: Color = { r: 1, g: 0, b: 0, a: 1 }
@@ -92,6 +92,7 @@ test('an edited copy the component wraps in a new frame keeps its edit', () => {
 
   graph.syncInstances(component.id)
 
-  expect(graph.getNode(copy.id)?.parentId).not.toBe(instance.id)
+  expect(graph.getNode(copy.id)).toBe(copy)
+  expect(copy.parentId).toBe(instanceLayerId(instance.id, [wrapper.id]))
   expect(read(copy)).toEqual({ ...RED, a: 0.3 })
 })
