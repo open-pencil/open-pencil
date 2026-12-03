@@ -250,7 +250,9 @@ test('exported CSS trims a line and a dashed stroke as the timeline draws them',
   // The line is drawn as one, half of it shown.
   expect(await halfway(line.id, 'line')).toBe('0px, 0px, 0.5px, 0.5px')
   // The dashed path keeps its dashes; its mask shows half of it.
-  expect(await halfway(dashed.id, 'path[mask]')).not.toContain('0.5px')
+  expect(
+    (await halfway(dashed.id, 'path[mask]')).split(',').map((length) => Number.parseFloat(length))
+  ).toEqual([6, 4])
   expect(await halfway(dashed.id, 'mask path')).toBe('0px, 0px, 0.5px, 0.5px')
 })
 

@@ -473,10 +473,11 @@ function layerDesignNode(
   if (VECTOR_SHAPES.has(node.type) || readIcon(node) || (node.type === 'LINE' && trimsPath(node))) {
     const vector = vectorDesignNode(context, node, attrs, layerStyle(node, css))
     if (vector) {
+      // The drawing paints the layer, not its box, as the still drawing's style says.
       const ready = animatableDrawing(
         node,
         vector,
-        (layer) => layerStyle(layer, literalCSS),
+        (layer) => boxPlacement(layerStyle(layer, literalCSS)),
         profile
       )
       return animateElement(context.motion, node, ready.drawing, ready.styleOf, ready.shows)

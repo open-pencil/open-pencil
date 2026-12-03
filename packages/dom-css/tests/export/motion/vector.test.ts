@@ -121,3 +121,12 @@ describe("a vector's paint and trims in CSS export", () => {
     expect(keyframes.match(/stroke-dasharray/g)?.length ?? 0).toBeGreaterThan(2)
   })
 })
+
+test("an animated vector fill moves the drawing's paint, never a box background", () => {
+  const { keyframes } = exported(
+    { fills: [solid(0, 0, 1)], keyframeTracks: { 'fills/0/opacity': fading } },
+    { fill: '#0000ff' }
+  )
+  expect(keyframes).toContain('fill-opacity')
+  expect(keyframes).not.toContain('background')
+})

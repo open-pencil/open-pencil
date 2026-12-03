@@ -73,19 +73,30 @@ const TRIM_MASK_DROPS = new Set([
  * A mask that shows the part of a dashed shape the trim keeps: the shape again, stroked white
  * over a length of 1, so it takes the dashes the drawing animates while the shape keeps its own.
  */
-function trimMask(id: string, shape: DesignElement): DesignElement {
+function trimMask(id: string, shape: DesignElement, node: SceneNode): DesignElement {
   const attrs = Object.fromEntries(
     Object.entries(shape.attrs).filter(([name]) => !TRIM_MASK_DROPS.has(name))
   )
+  // Over the layer and as far round it as its stroke, caps, and joins reach: a line's own box
+  // has no height for the stroke to show in.
+  const weight = Number(shape.attrs['stroke-width'] ?? 1)
+  const reach = (Number.isFinite(weight) ? weight : 1) * Math.max(2, node.strokeMiterLimit) + 1
   return {
     type: 'element',
     tagName: 'mask',
-    // Over the whole drawing: a line's own box has no height for the mask to show.
-    attrs: { id, maskUnits: 'userSpaceOnUse', x: '-50%', y: '-50%', width: '200%', height: '200%' },
+    attrs: {
+      id,
+      maskUnits: 'userSpaceOnUse',
+      x: String(-reach),
+      y: String(-reach),
+      width: String(node.width + 2 * reach),
+      height: String(node.height + 2 * reach)
+    },
     children: [
       {
         ...shape,
-        attrs: { ...attrs, fill: 'none', stroke: 'white', pathLength: '1' },
+        // Fully shown where it draws: the stroke's own opacity is the shape's to give.
+        attrs: { ...attrs, fill: 'none', stroke: 'white', 'stroke-opacity': '1', pathLength: '1' },
         children: []
       }
     ]
@@ -134,7 +145,7 @@ export function animatableDrawing(
       : { ...shape.attrs }
     if (trims && stroked(shape) && dashed(shape)) {
       const id = `${node.id.replace(/[^\w-]/g, '-')}-trim-${masks.length}`
-      masks.push(trimMask(id, shape))
+      masks.push(trimMask(id, shape, node))
       attrs.mask = `url(#${id})`
     } else if (trims && stroked(shape)) attrs.pathLength = '1'
     return { ...shape, attrs }
