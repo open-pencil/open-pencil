@@ -34,8 +34,9 @@ const listing = useListingRole()
     @set-transition="behaviour.setTransition"
     @bind-transition="behaviour.bindTransition"
   />
+  <!-- A main component inside another's menu or select has a role there besides its own behaviour. -->
   <BehaviourListingSection
-    v-else-if="listing.role.value"
+    v-if="listing.role.value"
     :listing="listing.role.value"
     @set-role="listing.setRole"
   />

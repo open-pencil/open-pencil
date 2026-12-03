@@ -1,5 +1,10 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { createOverlay, island, startPreview } from '#tests/helpers/components/behaviours'
+import {
+  createOverlay,
+  island,
+  startPreview,
+  variantLayerId
+} from '#tests/helpers/components/behaviours'
 import { selectNode } from '#tests/helpers/components/properties'
 import { propertySection } from '#tests/helpers/properties'
 
@@ -141,16 +146,7 @@ test("a menu's label and separator are no items: the keys pass them, and a press
 test("a layer's Role in a menu makes it a label that preview never offers, in one undo step", async () => {
   const { frameId } = await createOverlay(editor.page, 'dropdownMenu')
   // Apple in the open variant's content, which preview shows while the menu is open.
-  const appleId = await editor.page.evaluate(() => {
-    const graph = window.openPencil?.getStore?.()?.graph
-    const apple = [...(graph?.getAllNodes() ?? [])].find(
-      (node) =>
-        node.name === 'Apple' &&
-        graph?.closest(node.id, (each) => each.type === 'COMPONENT')?.name === 'Open=On'
-    )
-    if (!apple) throw new Error('No Apple in the open variant')
-    return apple.id
-  })
+  const appleId = await variantLayerId(editor.page, 'Open=On', 'Apple')
   await selectNode(editor.page, appleId)
   const role = propertySection(editor.page, 'Behaviour').getByRole('combobox', { name: 'Role' })
   await expect(role).toHaveText(/Item/)

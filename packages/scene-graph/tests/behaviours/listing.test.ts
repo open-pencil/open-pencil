@@ -172,6 +172,6 @@ describe('listing twins', () => {
     const [closed, open] = headings
     expect(listingTwins(graph, open).map((node) => node.id)).toEqual([closed.id, open.id])
     const lone = control('dropdownMenu')
-    expect(listingTwins(lone.graph, lone.label)).toEqual([lone.label])
+    expect(listingTwins(lone.graph, lone.label).map((node) => node.id)).toEqual([lone.label.id])
   })
 })
