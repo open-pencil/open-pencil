@@ -14,11 +14,13 @@ import { SHOTS as files } from './files.ts'
 import { SHOTS as gettingStarted } from './getting-started.ts'
 import { SHOTS as icons } from './icons.ts'
 import { SHOTS as layersAndPages } from './layers-and-pages.ts'
+import { SHOTS as motion } from './motion.ts'
 import { SHOTS as penTool } from './pen-tool.ts'
 import { SHOTS as responsiveCard } from './responsive-card.ts'
 import { SHOTS as selectionAndManipulation } from './selection-and-manipulation.ts'
 import type { Shot } from './shared.ts'
 import { SHOTS as slides } from './slides.ts'
+import { SHOTS as specs } from './specs.ts'
 import { SHOTS as textEditing } from './text-editing.ts'
 import { SHOTS as variables } from './variables.ts'
 import { SHOTS as vectorEdit } from './vector-edit.ts'
@@ -43,10 +45,12 @@ const PAGES: Record<string, Record<string, Shot>> = {
   'getting-started': gettingStarted,
   icons,
   'layers-and-pages': layersAndPages,
+  motion,
   'pen-tool': penTool,
   'responsive-card': responsiveCard,
   'selection-and-manipulation': selectionAndManipulation,
   slides,
+  specs,
   'text-editing': textEditing,
   variables,
   'vector-edit': vectorEdit
