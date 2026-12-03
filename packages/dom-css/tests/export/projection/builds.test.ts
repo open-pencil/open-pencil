@@ -54,6 +54,24 @@ describe('slide builds in HTML export', () => {
     expect(document.scripts).toHaveLength(1)
   })
 
+  test("a slide marked for its build's clicks keeps its own motion", () => {
+    const { graph, slide } = deck()
+    graph.updateNode(slide.id, {
+      keyframeTracks: {
+        opacity: {
+          operation: 'SET',
+          keyframes: [
+            { time: 0, value: { type: 'FLOAT', value: 0 }, easing: { easing: 'LINEAR' } },
+            { time: 1, value: { type: 'FLOAT', value: 1 }, easing: { easing: 'LINEAR' } }
+          ]
+        }
+      }
+    })
+    const root = element(sceneNodeToDesignDocument(graph, slide.id).children[0])
+    expect(root.attrs['data-build-slide']).toBe('')
+    expect(root.inlineStyle?.animation).toBeDefined()
+  })
+
   test('a slide with no step waiting for a click carries no script', () => {
     const { graph, slide } = deck()
     for (const node of graph.getChildren(slide.id))

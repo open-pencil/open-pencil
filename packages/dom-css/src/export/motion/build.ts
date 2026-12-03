@@ -96,9 +96,13 @@ export function buildSteps(graph: SceneGraph): (slideId: string) => TimedStep[] 
 /**
  * Plays a slide's next build step on a click on the slide, or on →, Space, or Enter for the
  * first slide with a step left: the paused layers of the lowest step start. Exported pages carry
- * it as it is, with no other script.
+ * it as it is, with no other script; fragments put on one page together each carry a copy, of
+ * which the first one listens.
  */
 export const BUILD_SCRIPT = `(() => {
+  const root = document.documentElement
+  if (root.hasAttribute('data-builds-played')) return
+  root.setAttribute('data-builds-played', '')
   const next = (slide) => {
     const waiting = [...slide.querySelectorAll('[data-build-step]')].filter((layer) =>
       getComputedStyle(layer).animationPlayState.includes('paused')

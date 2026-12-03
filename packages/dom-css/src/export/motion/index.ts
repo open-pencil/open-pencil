@@ -90,9 +90,10 @@ export function animateElement(
 ): DesignElement {
   const build = buildPlay(motion.graph, node, motion.builds)
   if (build) return animateBuild(motion, node, element, styleOf, build)
-  // A slide whose build waits for clicks is where a click plays its next step.
+  // A slide whose build waits for clicks is where a click plays its next step; its own motion
+  // still plays.
   if (node.type === 'SLIDE' && motion.builds(node.id).some((step) => step.onClick))
-    return { ...element, attrs: { ...element.attrs, 'data-build-slide': '' } }
+    element = { ...element, attrs: { ...element.attrs, 'data-build-slide': '' } }
   if (!hasMotion(node)) return element
   const timeline = motionTimeline(timelineOwner(motion.graph, node))
   const resolveEasing = (keyframe: Keyframe) => keyframeEasing(motion.graph, node.id, keyframe)

@@ -45,7 +45,7 @@ function deck() {
 
 /** A layer's opacity and horizontal move as the page shows it, its animations at `ms` if given. */
 function shown(page: Page, id: string, ms?: number) {
-  return page.locator(`[data-open-pencil-node-id="${id}"]`).evaluate((layer, at) => {
+  return page.locator(`[data-open-pencil-node-id="${id}"]`).first().evaluate((layer, at) => {
     if (at !== undefined)
       for (const animation of layer.getAnimations()) {
         animation.pause()
@@ -86,4 +86,24 @@ test('the arrow key plays the next step too', async ({ page }) => {
   await page.setContent(`<body style="margin: 0">${html}</body>`)
   await page.keyboard.press('ArrowRight')
   await expect.poll(() => shown(page, box.id)).toEqual({ opacity: 1, x: 0 })
+})
+
+test('two exported slides on one page still play one step a click', async ({ page }) => {
+  const { graph, slide, box } = deck()
+  graph.createNode('RECTANGLE', slide.id, {
+    name: 'Second box',
+    y: 500,
+    width: 200,
+    height: 100,
+    animation: defaultLayerAnimation(2)
+  })
+  const { html } = await renderNodesToHTML(graph, [slide.id], { html: 'fragment' })
+  await page.setContent(`<body style="margin: 0">${html}${html}</body>`)
+  const second = graph.getChildren(slide.id).at(-1)?.id ?? ''
+  await page
+    .locator(`[data-open-pencil-node-id="${slide.id}"]`)
+    .first()
+    .click({ position: { x: 900, y: 900 } })
+  await expect.poll(() => shown(page, box.id)).toEqual({ opacity: 1, x: 0 })
+  expect(await shown(page, second)).toEqual({ opacity: 0, x: -300 })
 })
