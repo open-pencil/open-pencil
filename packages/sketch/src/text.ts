@@ -9,13 +9,18 @@ import type {
   TextCase,
   TextDecoration
 } from '@open-pencil/scene-graph'
-import { parseFontStyle, type FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
+import { parseFontStyle, type FontFaceStyle } from '@open-pencil/scene-graph/font-style'
 import { pixelLength } from '@open-pencil/scene-graph/text'
-import { isRecord } from '@open-pencil/std/records'
 
 import type { SketchContents } from './archive'
 import { lookup } from './enums'
-import type { FileFormat, SketchFontReference, SketchLayerOf, SketchTextAttributes } from './model'
+import type {
+  FileFormat,
+  SketchFontReference,
+  SketchLayer,
+  SketchLayerOf,
+  SketchTextAttributes
+} from './model'
 import { solidPaint } from './style'
 
 /** A face's family, and its weight and slant, by the PostScript name Sketch's text names it by. */
@@ -31,14 +36,14 @@ interface FontFace {
 }
 
 /**
- * Faces by PostScript name. A host's `known` faces, such as fonts the file embeds, give their own
- * family and style. Otherwise the document's font references give the family, and the name its
+ * Faces by PostScript name. A host's `known` faces, such as fonts the file embeds or installed
+ * ones, give their own family, style, weight, and slant. Otherwise the document's font references give the family, and the name its
  * weight and slant where it follows Adobe's naming, the family without spaces, a hyphen, then the
  * style. A name neither knows stays the family, and its text draws as a missing font.
  */
 export function createFonts(
   references: readonly SketchFontReference[],
-  known: ReadonlyMap<string, FontFamilyStyle>
+  known: ReadonlyMap<string, FontFaceStyle>
 ): SketchFonts {
   const families = new Map<string, string>()
   for (const reference of references) {
@@ -47,7 +52,14 @@ export function createFonts(
   return {
     face(name) {
       const own = known.get(name)
-      if (own) return { fontFamily: own.family, fontStyle: own.style, ...weightOf(own.style) }
+      if (own) {
+        return {
+          fontFamily: own.family,
+          fontStyle: own.style,
+          fontWeight: own.weight,
+          italic: own.italic
+        }
+      }
       const family = families.get(name)
       if (!family) return { fontFamily: name, fontWeight: 400, italic: false, fontStyle: null }
       const prefix = `${family.replaceAll(' ', '')}-`
@@ -57,26 +69,34 @@ export function createFonts(
   }
 }
 
+/** The PostScript name a text's attributes set it in. */
+function fontName(attributes: SketchTextAttributes): string {
+  return attributes.MSAttributedStringFontAttribute.attributes.name
+}
+
+/** The PostScript names text in `layer` and the layers inside it is set in. */
+function layerFontNames(layer: SketchLayer, names: Set<string>): void {
+  if (layer._class === 'text') {
+    for (const run of layer.attributedString.attributes) names.add(fontName(run.attributes))
+    const encoded = layer.style?.textStyle?.encodedAttributes
+    if (encoded) names.add(fontName(encoded))
+  }
+  if ('layers' in layer) for (const child of layer.layers) layerFontNames(child, names)
+}
+
 /**
- * Every PostScript name the contents' text names a face by, in its layers, symbols, and text
- * styles, so a host can find the faces before it builds them (`createFonts`' `known`).
+ * Every PostScript name the contents' text is set in, where the reader reads it: text layers on
+ * the pages and in symbols, and the shared text styles overrides apply, so a host can find the
+ * faces before it builds them (`createFonts`' `known`).
  */
 export function sketchFontNames(contents: SketchContents): string[] {
   const names = new Set<string>()
-  const visit = (value: unknown): void => {
-    if (Array.isArray(value)) {
-      for (const item of value) visit(item)
-      return
-    }
-    if (!isRecord(value)) return
-    if (value._class === 'fontDescriptor' && isRecord(value.attributes)) {
-      const name = value.attributes.name
-      if (typeof name === 'string') names.add(name)
-      return
-    }
-    for (const item of Object.values(value)) visit(item)
+  for (const layer of contents.pages.flatMap((page) => page.layers)) layerFontNames(layer, names)
+  for (const symbol of contents.librarySymbols) layerFontNames(symbol, names)
+  for (const style of contents.textStyles) {
+    const encoded = style.value.textStyle?.encodedAttributes
+    if (encoded) names.add(fontName(encoded))
   }
-  visit([contents.pages, contents.librarySymbols, contents.layerStyles, contents.textStyles])
   return [...names]
 }
 

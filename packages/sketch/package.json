@@ -36,7 +36,6 @@
     "provenance": true
   },
   "dependencies": {
-    "@open-pencil/std": "workspace:*",
     "@sketch-hq/sketch-file-format-ts": "^6.5.0",
     "es-toolkit": "^1.52.0",
     "fflate": "^0.8.3",

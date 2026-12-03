@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFile } from 'node:fs/promises'
 
+import { faceStyleKey } from '@open-pencil/scene-graph/font-style'
 import { FONT_FIXTURES } from '@open-pencil/test-support/fonts/files'
 
 import {
@@ -177,18 +178,22 @@ describe('installedPostScriptFace', () => {
   test("finds a variable font's named instance by its PostScript name", async () => {
     expect(installedPostScriptFace(await faces(), 'InterVariable-SemiBold')).toEqual({
       family: 'Inter Variable',
-      style: 'SemiBold'
+      style: 'SemiBold',
+      weight: 600,
+      italic: false
     })
   })
 
   test('finds a static face by the PostScript name its font gives it', async () => {
     expect(installedPostScriptFace(await faces(), 'Inter-SemiBold')).toEqual({
       family: 'Inter',
-      style: 'SemiBold'
+      style: 'SemiBold',
+      weight: 600,
+      italic: false
     })
   })
 
-  test('keeps the slant of an italic font whose instances name only their weight', () => {
+  test("gives an italic font's instances its slant, whatever their names say", () => {
     const italic = installed({
       family: 'Flex',
       style: 'Italic',
@@ -202,20 +207,20 @@ describe('installedPostScriptFace', () => {
     })
     expect(installedPostScriptFace([italic], 'Flex-BoldItalic')).toEqual({
       family: 'Flex',
-      style: 'Bold Italic'
+      style: 'Bold',
+      weight: 700,
+      italic: true
     })
-    expect(installedPostScriptFace([italic], 'Flex-Italic')).toEqual({
-      family: 'Flex',
-      style: 'Italic'
-    })
-    // An instance with a name of its own keeps it, as only that name loads it.
     expect(installedPostScriptFace([italic], 'Flex-BoldDisplayItalic')).toEqual({
       family: 'Flex',
-      style: 'Bold Display'
+      style: 'Bold Display',
+      weight: 700,
+      italic: true
     })
-    // The face loads under each style found.
-    expect(installedFaceRank(italic, 'Bold Italic')).not.toBeNull()
-    expect(installedFaceRank(italic, 'Bold Display')).not.toBeNull()
+    // Text set in them loads them by the keys drawing asks for.
+    const key = (fontStyle: string) => faceStyleKey({ fontWeight: 700, italic: true, fontStyle })
+    expect(installedFaceRank(italic, key('Bold'))).not.toBeNull()
+    expect(installedFaceRank(italic, key('Bold Display'))).not.toBeNull()
   })
 
   test('finds nothing for a name no installed face has', async () => {

@@ -99,22 +99,24 @@ test('finds a face by PostScript name among installed fonts first, then bundled 
   const manager = offlineManager()
   expect(await manager.faceForPostScriptName('InterVariable-SemiBold')).toEqual({
     family: 'Inter',
-    style: 'SemiBold'
+    style: 'SemiBold',
+    weight: 600,
+    italic: false
   })
   expect(await manager.faceForPostScriptName('Helvetica-Light')).toBeNull()
 
+  const installed = { family: 'Inter Variable', style: 'SemiBold', weight: 600, italic: false }
   manager.setHostPostScriptLookup(async (name) =>
-    name === 'InterVariable-SemiBold' ? { family: 'Inter Variable', style: 'SemiBold' } : null
+    name === 'InterVariable-SemiBold' ? installed : null
   )
-  expect(await manager.faceForPostScriptName('InterVariable-SemiBold')).toEqual({
-    family: 'Inter Variable',
-    style: 'SemiBold'
-  })
+  expect(await manager.faceForPostScriptName('InterVariable-SemiBold')).toEqual(installed)
   // A host whose listing fails leaves the bundled faces to answer.
   manager.setHostPostScriptLookup(() => Promise.reject(new Error('listing failed')))
   expect(await manager.faceForPostScriptName('InterVariableItalic-Bold')).toEqual({
     family: 'Inter',
-    style: 'Bold Italic'
+    style: 'Bold Italic',
+    weight: 700,
+    italic: true
   })
 })
 

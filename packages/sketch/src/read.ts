@@ -1,5 +1,5 @@
 import { SceneGraph } from '@open-pencil/scene-graph'
-import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
+import type { FontFaceStyle } from '@open-pencil/scene-graph/font-style'
 import { copySources } from '@open-pencil/scene-graph/instances'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
@@ -13,10 +13,10 @@ import { createFonts } from './text'
 
 export interface SketchReadOptions {
   /**
-   * The family and style of faces by the PostScript names the document's text uses, as the host
-   * knows them, such as from the fonts the file embeds. Others are named from the document.
+   * The faces the document's text names by PostScript name, as the host knows them, such as the
+   * fonts the file embeds or installed ones. Others are named from the document.
    */
-  fonts?: ReadonlyMap<string, FontFamilyStyle>
+  fonts?: ReadonlyMap<string, FontFaceStyle>
 }
 
 export interface SketchReadResult {

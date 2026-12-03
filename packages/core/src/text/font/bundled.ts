@@ -1,4 +1,4 @@
-import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
+import { parseFontStyle, type FontFaceStyle } from '@open-pencil/scene-graph/font-style'
 import { DEADLINE_MS } from '@open-pencil/std/timing'
 
 import { IS_BROWSER } from '#core/constants'
@@ -41,17 +41,26 @@ function interPostScriptName(prefix: string, weight: string): string {
  * The bundled faces by the PostScript names their fonts give them, which design files name faces
  * by, each with the family and style that loads it (`packages/core/tests/text/font/bundled.test.ts`).
  */
-const BUNDLED_POSTSCRIPT_NAMES: ReadonlyMap<string, FontFamilyStyle> = new Map([
-  ...INTER_WEIGHTS.map((weight): [string, FontFamilyStyle] => [
-    interPostScriptName('InterVariable', weight),
-    { family: 'Inter', style: weight }
-  ]),
-  ...INTER_WEIGHTS.map((weight): [string, FontFamilyStyle] => [
-    interPostScriptName('InterVariableItalic', weight),
-    { family: 'Inter', style: italicInstance(weight) }
-  ]),
-  ['NotoNaskhArabic-Regular', { family: 'Noto Naskh Arabic', style: 'Regular' }]
+const BUNDLED_POSTSCRIPT_NAMES: ReadonlyMap<string, FontFaceStyle> = new Map([
+  ...INTER_WEIGHTS.map((weight) => bundledFace('InterVariable', weight, 'Inter', weight)),
+  ...INTER_WEIGHTS.map((weight) =>
+    bundledFace('InterVariableItalic', weight, 'Inter', italicInstance(weight))
+  ),
+  [
+    'NotoNaskhArabic-Regular',
+    { family: 'Noto Naskh Arabic', style: 'Regular', weight: 400, italic: false }
+  ]
 ])
+
+/** A bundled Inter instance by its PostScript name, at the weight and slant its name gives. */
+function bundledFace(
+  prefix: string,
+  weight: string,
+  family: string,
+  style: string
+): [string, FontFaceStyle] {
+  return [interPostScriptName(prefix, weight), { family, style, ...parseFontStyle(style) }]
+}
 
 /**
  * Maps a bundled font's file name (`InterVariable.ttf`) to the URL a browser fetches it from.
@@ -78,7 +87,7 @@ export class BundledFonts {
   }
 
   /** The bundled face a PostScript name names, or `null` for one not bundled. */
-  postScriptFace(postscriptName: string): FontFamilyStyle | null {
+  postScriptFace(postscriptName: string): FontFaceStyle | null {
     return BUNDLED_POSTSCRIPT_NAMES.get(postscriptName) ?? null
   }
 

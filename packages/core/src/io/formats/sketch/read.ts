@@ -1,5 +1,5 @@
 import type { SceneGraph } from '@open-pencil/scene-graph'
-import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
+import type { FontFaceStyle } from '@open-pencil/scene-graph/font-style'
 import {
   buildSketchGraph,
   readSketchArchive,
@@ -31,8 +31,8 @@ function embeddedFonts(archive: SketchArchive): EmbeddedFont[] {
  */
 async function sketchFaces(
   contents: SketchContents,
-  known: ReadonlyMap<string, FontFamilyStyle>
-): Promise<Map<string, FontFamilyStyle>> {
+  known: ReadonlyMap<string, FontFaceStyle>
+): Promise<Map<string, FontFaceStyle>> {
   const unknown = sketchFontNames(contents).filter((name) => !known.has(name))
   const found = await Promise.all(
     unknown.map(async (name) => [name, await fontManager.faceForPostScriptName(name)] as const)
@@ -49,7 +49,7 @@ async function sketchFaces(
  */
 async function buildSketchLayers(
   contents: SketchContents,
-  fonts: ReadonlyMap<string, FontFamilyStyle> = new Map()
+  fonts: ReadonlyMap<string, FontFaceStyle> = new Map()
 ): Promise<SceneGraph> {
   const { graph, skipped, overriddenTexts } = buildSketchGraph(contents, {
     fonts: await sketchFaces(contents, fonts)

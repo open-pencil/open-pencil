@@ -6,6 +6,7 @@
 import { sortBy, uniq } from 'es-toolkit'
 
 import {
+  type FontFaceStyle,
   type FontFamilyStyle,
   namesWeight,
   namesWidth,
@@ -115,29 +116,25 @@ export function describeInstalledFace(data: ArrayBuffer): InstalledFaceTraits | 
 }
 
 /**
- * The family and style of the installed face a PostScript name names, as `loadInstalledFace`
- * loads it: a face's own, or a variable font's named instance; `null` when none is it.
+ * The installed face a PostScript name names, as `loadInstalledFace` loads it, with the weight
+ * and slant it draws at: a face's own, or a variable font's named instance, which is italic
+ * where its face is; `null` when none is it.
  */
 export function installedPostScriptFace(
   faces: readonly InstalledFaceTraits[],
   postscriptName: string
-): FontFamilyStyle | null {
+): FontFaceStyle | null {
   for (const face of faces) {
     const instance = face.instances.find((named) => named.postscriptName === postscriptName)
-    if (instance) return { family: face.family, style: slantedStyle(face, instance.name) }
+    if (instance) {
+      const italic = face.italic || parseFontStyle(instance.name).italic
+      return { family: face.family, style: instance.name, weight: instance.weight, italic }
+    }
   }
   const face = faces.find((installed) => installed.postscriptName === postscriptName)
-  return face ? { family: face.family, style: slantedStyle(face, face.style) } : null
-}
-
-/**
- * A style of `face` that says it is italic where the face is, as an italic font's instance named
- * `Bold` is `Bold Italic`, so text set in it keeps its slant. A name of its own, such as
- * `Bold Display`, stays as it is, since only that name loads its instance.
- */
-function slantedStyle(face: InstalledFaceTraits, style: string): string {
-  if (!face.italic || parseFontStyle(style).italic || !namesWeight(style)) return style
-  return style === 'Regular' ? 'Italic' : `${style} Italic`
+  return face
+    ? { family: face.family, style: face.style, weight: face.weight, italic: face.italic }
+    : null
 }
 
 /** The standard weight nearest to `weight`; a tie goes to the lighter one. */

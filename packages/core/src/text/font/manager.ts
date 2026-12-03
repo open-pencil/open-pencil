@@ -9,7 +9,7 @@ import {
   namesWeight,
   normalizeFontFamily,
   parseFontStyle,
-  type FontFamilyStyle
+  type FontFaceStyle
 } from '@open-pencil/scene-graph/font-style'
 import { DEADLINE_MS, withDeadline } from '@open-pencil/std/timing'
 
@@ -267,15 +267,20 @@ export class FontManager {
   }
 
   /**
-   * The family and style of the face a PostScript name names, as design files such as Sketch's
-   * name faces: an installed face, one of the browser's local fonts once listed, or a bundled
-   * one; `null` when none is it.
+   * The face a PostScript name names, as design files such as Sketch's name faces, with the
+   * weight and slant it draws at: an installed face, one of the browser's local fonts once
+   * listed, or a bundled one; `null` when none is it.
    */
-  async faceForPostScriptName(postscriptName: string): Promise<FontFamilyStyle | null> {
-    const installed = await this.hostPostScriptLookup?.(postscriptName).catch(() => null)
+  async faceForPostScriptName(postscriptName: string): Promise<FontFaceStyle | null> {
+    const installed = await this.hostPostScriptLookup?.(postscriptName).catch((error: unknown) => {
+      // The local and bundled fonts still answer when the host cannot list its own.
+      console.warn(`Installed fonts could not be searched for "${postscriptName}":`, error)
+      return null
+    })
     if (installed) return installed
     const local = this.localFonts.list()?.find((font) => font.postscriptName === postscriptName)
-    if (local) return { family: local.family, style: local.style }
+    // The browser lists a face by its style name alone, which gives its weight and slant.
+    if (local) return { family: local.family, style: local.style, ...parseFontStyle(local.style) }
     return this.bundled.postScriptFace(postscriptName)
   }
 
