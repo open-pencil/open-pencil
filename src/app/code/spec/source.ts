@@ -1,7 +1,12 @@
 import { countBy } from 'es-toolkit'
 import { computed } from 'vue'
 
-import { readSpecMarkdown, specBlockLines, specComponents } from '@open-pencil/core/specs'
+import {
+  readSpecMarkdown,
+  rebaseEdit,
+  specBlockLines,
+  specComponents
+} from '@open-pencil/core/specs'
 import { specBlockLayers } from '@open-pencil/scene-graph/specs'
 import { lookupVariable } from '@open-pencil/scene-graph/variables'
 import { errorMessage } from '@open-pencil/std/errors'
@@ -93,15 +98,25 @@ export function useSpecSource(store: EditorStore) {
 
   /**
    * Draws the session's spec from `markdown`, its unchanged blocks keeping their layers: the
-   * spec it was typed for, whatever is selected by the time it applies.
+   * spec it was typed for, whatever is selected by the time it applies. A change made elsewhere
+   * since the editor last saw the spec, such as a collaborator's edit of another block, is kept:
+   * what was typed is made again on top of it, and the Markdown drawn is returned to show.
    */
-  async function apply(markdown: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  async function apply(
+    markdown: string
+  ): Promise<{ ok: true; markdown: string } | { ok: false; error: string }> {
     const target = session
-    if (!target) return { ok: true }
+    if (!target) return { ok: true, markdown }
     try {
-      await store.setSpecMarkdown(target.specId, markdown, { coalesceKey: target.coalesceKey })
+      const now = await current()
+      const base = known
+      const merged =
+        now && base !== null && now.markdown !== base
+          ? rebaseEdit(base, markdown, now.markdown)
+          : markdown
+      await store.setSpecMarkdown(target.specId, merged, { coalesceKey: target.coalesceKey })
       if (session === target) known = (await current())?.markdown ?? null
-      return { ok: true }
+      return { ok: true, markdown: merged }
     } catch (reason) {
       return { ok: false, error: errorMessage(reason) }
     }

@@ -40,7 +40,6 @@ import { codeStyling } from '@/app/code/styling'
 import { starterSourceFor, type CodeSource } from '@/app/code/templates'
 import { useEditorStore } from '@/app/editor/active-store'
 import type { BlockLines } from '@/components/code-editor/layers/blocks'
-import { specMarkdownCompletion } from '@/components/code-editor/markdown'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppCopyButton from '@/components/ui/button/AppCopyButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
@@ -132,7 +131,6 @@ function writeJSX() {
 const codeLayers = useCodeLayers(source)
 
 const specSource = useSpecSource(store)
-const specCompletion = specMarkdownCompletion(specSource.names)
 /** The source shown before a spec was selected, which the panel goes back to after it. */
 let sourceBeforeSpec: CodeSource | null = null
 /** Which layer draws each block of the spec's Markdown, linking the cursor to the canvas. */
@@ -237,8 +235,12 @@ async function runPreview(version: number): Promise<void> {
   try {
     if (source.value === 'markdown') {
       const markdown = draft.value
-      result = await specSource.apply(markdown)
-      if (result.ok) await linkSpecBlocks(markdown)
+      const applied = await specSource.apply(markdown)
+      // A change made elsewhere meanwhile was kept; it shows unless more was typed since.
+      if (applied.ok && applied.markdown !== markdown && draft.value === markdown)
+        draft.value = applied.markdown
+      if (applied.ok) await linkSpecBlocks(applied.markdown)
+      result = applied
     } else if (source.value === 'html-css') {
       result = await previewDOMCode(store, beginDOMSession(), draft.value, codeStyling.value)
     } else {
@@ -561,7 +563,7 @@ watch(
         :describe-layer="source === 'design-jsx' ? codeLayers.describe : undefined"
         :layer-snippet="source === 'design-jsx' ? codeLayers.snippet : undefined"
         @active-layers="codeLayers.markActive"
-        :complete="source === 'markdown' ? specCompletion : undefined"
+        :completion-names="source === 'markdown' ? specSource.names : undefined"
         :block-links="source === 'markdown' ? specBlocks : null"
       />
     </div>

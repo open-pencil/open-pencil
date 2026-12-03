@@ -44,7 +44,8 @@ const linkedBlocks = StateField.define<readonly LinkedBlock[]>({
     return blocks.flatMap((block) => {
       const from = tr.changes.mapPos(block.from, 1)
       const to = tr.changes.mapPos(block.to, -1)
-      return from <= to ? [{ ...block, from, to }] : []
+      // A block whose text was deleted links nothing, so the cursor there marks no layer.
+      return from < to ? [{ ...block, from, to }] : []
     })
   }
 })

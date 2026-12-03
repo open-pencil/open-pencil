@@ -107,3 +107,16 @@ test('Markdown typed for one spec is applied to it, though another spec is selec
   await expect(codeEditor()).toContainText('# Second')
   await expect(codeEditor()).not.toContainText('Typed for the first')
 })
+
+test("typing still being applied keeps another block's change made elsewhere", async () => {
+  const specId = await openMarkdown('# Title\n\nWords\n')
+  await expect(codeEditor()).toContainText('Words')
+  await codeEditor().getByText('Words').click()
+  await editor.page.keyboard.press('End')
+  await editor.page.keyboard.type(' typed here')
+  // Before the typing applies, as a collaborator's edit of the title would arrive.
+  await spec.setMarkdown(specId, '# Title changed elsewhere\n\nWords\n')
+  await expect.poll(() => texts(specId)).toEqual(['Title changed elsewhere', 'Words typed here'])
+  await expect(codeEditor()).toContainText('# Title changed elsewhere')
+  await expect(codeEditor()).toContainText('Words typed here')
+})

@@ -3,8 +3,7 @@ import {
   autocompletion,
   closeBrackets,
   closeBracketsKeymap,
-  completionKeymap,
-  type CompletionSource
+  completionKeymap
 } from '@codemirror/autocomplete'
 import {
   defaultKeymap,
@@ -52,7 +51,11 @@ import {
 } from '@/components/code-editor/layers/links'
 import { fromLayers, layerPatch } from '@/components/code-editor/layers/patch'
 import { staleAttributes } from '@/components/code-editor/layers/stale'
-import { specMarkdown } from '@/components/code-editor/markdown'
+import {
+  specMarkdown,
+  specMarkdownCompletion,
+  type SpecMarkdownNames
+} from '@/components/code-editor/markdown'
 import type { CodeEditorLanguage } from '@/components/code-editor/types'
 import { useCodeMirror } from '@/components/code-editor/useCodeMirror'
 import { codeEditorTheme } from '@/theme/code/editor'
@@ -67,7 +70,7 @@ const {
   autofocus = false,
   describeLayer,
   layerSnippet,
-  complete,
+  completionNames,
   blockLinks = null
 } = defineProps<{
   modelValue: string
@@ -84,8 +87,8 @@ const {
   describeLayer?: (nodeId: string) => DesignJSXElement | null
   /** Design JSX for a layer added on the canvas, with the layer of each element. */
   layerSnippet?: LayerSnippet
-  /** What completes Markdown, such as the document's components a spec's blocks name. */
-  complete?: CompletionSource
+  /** The document's names Markdown completes, such as the components a spec's blocks name. */
+  completionNames?: () => SpecMarkdownNames
   /** The lines of each Markdown block and the layer drawing it; `null` when none is linked. */
   blockLinks?: readonly BlockLines[] | null
 }>()
@@ -107,7 +110,12 @@ let externalUpdate = false
 
 function languageExtensions(language: CodeEditorLanguage): Extension {
   if (language === 'markdown')
-    return [specMarkdown(), autocompletion({ override: complete ? [complete] : [] })]
+    return [
+      specMarkdown(),
+      autocompletion({
+        override: completionNames ? [specMarkdownCompletion(completionNames)] : []
+      })
+    ]
   if (language === 'html-css' || language === 'vue') return html()
   return [
     javascript({ jsx: true, typescript: true }),
