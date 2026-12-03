@@ -45,6 +45,21 @@ describe('readDesignTokenImport', () => {
     expect(mode.tokens.some((token) => token.value === '#2563eb')).toBe(true)
   })
 
+  test('a picked folder that is hidden still imports, while hidden entries inside it do not', async () => {
+    const bundle = await readDesignTokenImport([
+      pickedFile('tokens.resolver.json', JSON.stringify(resolver), '.tokens/tokens.resolver.json'),
+      pickedFile(
+        'Mode 1.tokens.json',
+        JSON.stringify(primitiveMode),
+        '.tokens/Primitive/Mode 1.tokens.json'
+      ),
+      pickedFile('stale.tokens.json', '{', '.tokens/.cache/stale.tokens.json')
+    ])
+
+    expect(bundle.issues).toEqual([])
+    expect(bundle.collections.map((collection) => collection.name)).toEqual(['Primitive'])
+  })
+
   test('a zip picked on its own still unpacks as a token archive', async () => {
     const archive = zipSync({
       'tokens.resolver.json': strToU8(JSON.stringify(resolver)),

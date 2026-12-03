@@ -63,6 +63,12 @@ export async function exportDesignTokenArchive(store: EditorStore): Promise<void
     toast.warning(notificationMessages.get().designTokensAmbiguous({ names: names(ambiguous) }))
 }
 
+/** A file's path below the folder it was picked in: that folder may be hidden, its entries not. */
+function insidePickedFolder(file: File): string {
+  const path = file.webkitRelativePath
+  return path ? path.slice(path.indexOf('/') + 1) : file.name
+}
+
 /**
  * Picked files as token sources: JSON as it is, archives unpacked. A folder's files keep their
  * paths inside it, which is how a resolver's `$ref`s and per-folder collections find them.
@@ -79,7 +85,7 @@ async function readDesignTokenFiles(files: readonly File[]): Promise<DesignToken
       })
       for (const [name, bytes] of Object.entries(archive))
         sources.push({ path: name, text: strFromU8(bytes) })
-    } else if (isTokenFile(path)) {
+    } else if (isTokenFile(insidePickedFolder(file))) {
       sources.push({ path, text: await file.text() })
     }
   }
