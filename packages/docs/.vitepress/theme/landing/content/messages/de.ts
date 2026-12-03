@@ -134,7 +134,9 @@ export const de: LandingMessages = {
         { title: 'Kommentare und Sprachanrufe in geteilten Räumen' },
         { title: 'Interaktive Komponenten und Vorschau' },
         { title: 'Linting mit Korrekturen per Klick' },
-        { title: 'Präsentationen mit Referentenfenster' }
+        { title: 'Präsentationen mit Referentenfenster' },
+        { title: 'Specs: Markdown-Dokumentation auf der Arbeitsfläche' },
+        { title: 'Motion-Zeitleisten wie in Figma' }
       ]
     },
     now: {

@@ -29,8 +29,10 @@ Certaines pages affichent les raccourcis de votre clavier, que vous pouvez chang
 - [Outil plume](./pen-tool) — dessiner des tracés avec des segments droits et courbes
 - [Édition vectorielle](./vector-edit) — modifier les points et les courbes d’un tracé, et combiner des formes
 - [Édition de texte](./text-editing) — ajouter du texte et le mettre en forme
+- [Spécifications](/user-guide/specs) — documentation de design en Markdown sur le canevas, avec des composants et des variables vivants
 - [Icônes](./icons) — insérer des icônes issues de jeux open source et des SF Symbols, puis les remplacer ou les recolorer
 - [Photos](./photos) — remplir un calque avec une photo libre de droits
+- [Animation](/user-guide/motion) — animer les calques d'un cadre sur une timeline, et emporter l'animation dans Figma et dans le code
 
 ## Créer un design system
 

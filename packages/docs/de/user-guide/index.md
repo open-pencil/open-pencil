@@ -29,8 +29,10 @@ Einige Seiten zeigen die Tastenkürzel für deine Tastatur, die du am Ende der S
 - [Stiftwerkzeug](./pen-tool) — Pfade mit geraden und gebogenen Segmenten zeichnen
 - [Vektorbearbeitung](./vector-edit) — die Punkte und Kurven eines Pfads ändern und Formen kombinieren
 - [Textbearbeitung](./text-editing) — Text hinzufügen und gestalten
+- [Specs](/user-guide/specs) — Designdokumentation in Markdown auf der Arbeitsfläche, mit lebendigen Komponenten und Variablen
 - [Symbole](./icons) — Symbole aus Open-Source-Sets und SF Symbols einfügen, austauschen oder umfärben
 - [Fotos](./photos) — eine Ebene mit einem kostenlosen Stockfoto füllen
+- [Motion](/user-guide/motion) — die Ebenen eines Rahmens auf einer Zeitleiste animieren und die Animation nach Figma und in Code mitnehmen
 
 ## Designsystem aufbauen
 

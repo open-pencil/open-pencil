@@ -29,8 +29,10 @@ Niektóre strony pokazują skróty dla Twojej klawiatury, którą możesz zmieni
 - [Narzędzie pióro](./pen-tool) — rysowanie ścieżek z prostymi i zakrzywionymi odcinkami
 - [Edycja wektorów](./vector-edit) — zmiana punktów i krzywych ścieżki oraz łączenie kształtów
 - [Edycja tekstu](./text-editing) — dodawanie tekstu i nadawanie mu stylu
+- [Specyfikacje](/user-guide/specs) — dokumentacja projektu w Markdown na płótnie, z żywymi komponentami i zmiennymi
 - [Ikony](./icons) — wstawianie ikon z otwartych zestawów i SF Symbols oraz ich podmiana i zmiana koloru
 - [Zdjęcia](./photos) — wypełnianie warstwy darmowym zdjęciem stockowym
+- [Ruch](/user-guide/motion) — animowanie warstw ramki na osi czasu oraz przenoszenie animacji do Figmy i kodu
 
 ## Budowanie systemu projektowego
 

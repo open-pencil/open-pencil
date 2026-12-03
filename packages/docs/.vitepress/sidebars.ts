@@ -86,7 +86,9 @@ export const docsSidebar = (
       // Not translated yet: every locale links the English page.
       { text: labels.specs, link: '/user-guide/specs' },
       { text: labels.icons, link: `${prefix}/user-guide/icons` },
-      { text: labels.photos, link: `${prefix}/user-guide/photos` }
+      { text: labels.photos, link: `${prefix}/user-guide/photos` },
+      // Not translated yet: every locale links the English page.
+      { text: labels.motion, link: '/user-guide/motion' }
     ]
   },
   {
