@@ -23,13 +23,17 @@ export default {
     copy: 'flex h-6 shrink-0 items-center bg-hover text-muted'
   },
   variants: {
-    // The text holding the copy button ends its last paragraph in room for it, as a chat leaves
-    // room for a message's time, so the button never covers a word; a full last line puts that
-    // room on a line of its own.
+    // The text holding the copy button leaves room for it, as a chat leaves room for a message's
+    // time, so the button never covers a word: at the end of a last paragraph, heading, or list
+    // item, where a full last line puts the room on a line of its own, and under a last block
+    // that ends in no line of text, such as a code block or a table.
     copies: {
       true: {
-        bubble:
-          "[&_.markdown-content>p:last-child]:after:inline-block [&_.markdown-content>p:last-child]:after:w-6 [&_.markdown-content>p:last-child]:after:content-['']"
+        bubble: [
+          "[&_.markdown-content>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:inline-block [&_.markdown-content>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:w-6 [&_.markdown-content>:is(p,h1,h2,h3,h4,h5,h6):last-child]:after:content-['']",
+          "[&_.markdown-content>:is(ul,ol):last-child>li:last-child]:after:inline-block [&_.markdown-content>:is(ul,ol):last-child>li:last-child]:after:w-6 [&_.markdown-content>:is(ul,ol):last-child>li:last-child]:after:content-['']",
+          'has-[.markdown-content>:last-child:not(p,h1,h2,h3,h4,h5,h6,ul,ol)]:pb-8'
+        ]
       },
       false: {}
     },
