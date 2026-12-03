@@ -8,7 +8,7 @@ import {
   type UnencodedOverrideField
 } from '#fig/instance-overrides/fields'
 import { symbolDataOf } from '#fig/instance-overrides/types'
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { FigBlobTable, sceneNodeToKiwi } from '#fig/node-change/index'
 import { FIGMA_AUTO_DECORATION_LENGTH } from '#fig/node-change/text/values'
 
 import type { NodeChange } from '@open-pencil/kiwi/fig/codec'
@@ -84,7 +84,7 @@ describe('an instance unlocked from its component’s aspect ratio', () => {
       0,
       { value: 2 },
       graph,
-      []
+      new FigBlobTable()
     )
     const claims = symbolDataOf(change)?.symbolOverrides ?? []
     expect(claims.map(({ targetAspectRatio }) => targetAspectRatio)).toEqual([{}])
@@ -217,7 +217,7 @@ function records(claim: Partial<NodeChange>, target: number, scale = 1): NodeCha
 
 /** The instance's claim on its one claimed layer as this package writes it back. */
 function writtenClaim(graph: SceneGraph, instance: SceneNode): Record<string, unknown> {
-  const [change] = sceneNodeToKiwi(instance, guid(2), 0, { value: 100 }, graph, [])
+  const [change] = sceneNodeToKiwi(instance, guid(2), 0, { value: 100 }, graph, new FigBlobTable())
   const claims = (symbolDataOf(change)?.symbolOverrides ?? []).filter(
     (claim) => claim.guidPath?.guids?.length === 1 && claim.name === undefined
   )
