@@ -1,11 +1,7 @@
 import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
+import { blurReach, widestBlurRadius } from '@open-pencil/scene-graph/blur'
 import { getNodeLocalMatrix, getWorldMatrix } from '@open-pencil/scene-graph/coordinate'
-import {
-  blurReach,
-  unionVisualBounds,
-  type VisualBounds,
-  widestBlurRadius
-} from '@open-pencil/scene-graph/geometry'
+import { unionVisualBounds, type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import Matrix, { type Mat3 } from '@open-pencil/scene-graph/matrix'
 import type { Rect } from '@open-pencil/scene-graph/primitives'
 

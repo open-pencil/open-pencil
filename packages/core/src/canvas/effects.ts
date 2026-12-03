@@ -1,6 +1,7 @@
 import type { Canvas, ImageFilter, MaskFilter, Path } from '@open-pencil/canvaskit'
 import type { Effect, SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { blurSigma, type VisualBounds } from '@open-pencil/scene-graph/geometry'
+import { blurSigma } from '@open-pencil/scene-graph/blur'
+import { type VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { isLayerContainer } from '@open-pencil/scene-graph/node-defaults'
 import type { Vector } from '@open-pencil/scene-graph/primitives'
 
