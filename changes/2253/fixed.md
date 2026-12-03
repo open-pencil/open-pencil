@@ -1,1 +1,1 @@
-- Importing a design tokens folder now resolves the references in tokens.resolver.json, so a CLI dtcg export imports as its collections and modes.
+- The Variables dialog imports a design tokens folder, so a CLI `tokens --format dtcg` export imports through its resolver (#1927).
