@@ -130,6 +130,14 @@ export function createCanvasViewActions(
   ctx.onEditorEvent('graph:replaced', resetPlay)
   // Another page may have motion to play where the last had none.
   ctx.onEditorEvent('page:changed', playFrames)
+  // A timeline changed while preview stood still, such as one lengthened past where it ended,
+  // may move again; a change to the document is what can do that.
+  let sceneVersion = -1
+  ctx.onEditorEvent('render:requested', (versions) => {
+    if (versions.sceneVersion === sceneVersion) return
+    sceneVersion = versions.sceneVersion
+    if (!cancelFrame) playFrames()
+  })
 
   return {
     leaveCanvasView,

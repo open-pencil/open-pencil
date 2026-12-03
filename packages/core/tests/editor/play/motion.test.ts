@@ -149,6 +149,36 @@ describe("preview's frames", () => {
     expect(await repaintsOver(editor, 60)).toBeGreaterThan(1)
   })
 
+  test('draw again when a timeline that had ended is lengthened', async () => {
+    clock?.mockRestore()
+    const editor = open()
+    const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
+      width: 100,
+      height: 100,
+      timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 0.1, loop: false, autoplay: true }
+    })
+    editor.graph.createNode('RECTANGLE', frame.id, {
+      width: 10,
+      height: 10,
+      keyframeTracks: {
+        opacity: {
+          operation: 'SET',
+          keyframes: [
+            { time: 0, value: { type: 'FLOAT', value: 0 }, easing: easingPreset('LINEAR') },
+            { time: 5, value: { type: 'FLOAT', value: 1 }, easing: easingPreset('LINEAR') }
+          ]
+        }
+      }
+    })
+    editor.startPlay()
+    await Bun.sleep(200)
+    expect(await repaintsOver(editor, 60)).toBe(0)
+    editor.updateNode(frame.id, {
+      timeline: { ...DEFAULT_MOTION_TIMELINE, duration: 10, loop: false, autoplay: true }
+    })
+    expect(await repaintsOver(editor, 80)).toBeGreaterThan(2)
+  })
+
   test('stop drawing when preview ends or the editor is disposed', async () => {
     const { editor } = animated()
     editor.startPlay()
