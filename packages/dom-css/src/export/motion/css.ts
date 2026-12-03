@@ -50,7 +50,11 @@ export const CSS_ANIMATION: AnimationTarget = {
       'stroke-dasharray': trimDashes(trim?.start ?? 0, trim?.end ?? 1)
     }
   },
-  eases: () => true
+  eases: () => true,
+  // A trim whose start passes its end changes which dashes draw it, which easing the dashes from
+  // one form to the other does not follow.
+  continuous: (from, to) =>
+    !from.trim || !to.trim || from.trim.start <= from.trim.end === to.trim.start <= to.trim.end
 }
 
 function keyframesRule(
