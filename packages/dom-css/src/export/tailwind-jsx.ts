@@ -3,6 +3,7 @@ import type { SceneGraph } from '@open-pencil/scene-graph'
 import type { ShaderComponent, ShaderPreset } from '@open-pencil/scene-graph/shaders'
 
 import type { DesignDocument, DesignElement, DesignNode } from '../types'
+import { reactAttribute } from './attributes'
 import { shaderEffectAttributes } from './components/shaders'
 import { SHADER_UTILITIES } from './components/styling'
 import { mergeClassNames, serializeTailwindClasses } from './html'
@@ -10,21 +11,6 @@ import { sceneNodeToDesignDocument, type SceneGraphToDesignOptions } from './pro
 
 /** Engine services the projection takes, such as drawing vector layers as SVG. */
 type ProjectionServices = Pick<SceneGraphToDesignOptions, 'vectorElement'>
-
-/** HTML attribute names that JSX spells differently. */
-const JSX_ATTRIBUTE_NAMES: Record<string, string> = {
-  class: 'className',
-  for: 'htmlFor',
-  'xlink:href': 'xlinkHref'
-}
-
-/** React spells SVG's dashed attributes in camel case, such as `fillRule`; data and ARIA stay. */
-function jsxAttributeName(name: string): string {
-  const named = JSX_ATTRIBUTE_NAMES[name]
-  if (named) return named
-  if (name.startsWith('data-') || name.startsWith('aria-')) return name
-  return name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())
-}
 
 /**
  * Scene text layers become paragraphs, whose margins Tailwind's preflight removes; text laid
@@ -43,7 +29,7 @@ function attributes(node: DesignElement, themeVariables: readonly string[]): Syn
     ['className', mergeClassNames(className, serializeTailwindClasses(node, themeVariables))]
   ]
   return entries.flatMap(([key, value]) =>
-    value === undefined ? [] : [jsx.attribute(jsxAttributeName(key), jsx.stringValue(value))]
+    value === undefined ? [] : [jsx.attribute(reactAttribute(key), jsx.stringValue(value))]
   )
 }
 

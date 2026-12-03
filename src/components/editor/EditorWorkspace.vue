@@ -194,6 +194,8 @@ const { pending: roomPending } = useRoomActions()
                 mode="preview"
                 :document-name="store.state.documentName"
                 :shortcut="formatShortcut(appMenuShortcut('toggle-preview')) ?? ''"
+                :motion="store.playMotionState()"
+                @toggle-motion="store.togglePlayMotion()"
                 @reset="store.resetPlay()"
                 @leave="store.stopPlay()"
               />

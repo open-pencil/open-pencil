@@ -1,0 +1,1 @@
+- React and Vue export play path trims and text staggers with Motion (#2625).

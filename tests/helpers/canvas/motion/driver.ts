@@ -54,6 +54,19 @@ export function motionDriver(page: () => Page) {
       )
     },
 
+    /** Where preview is on a frame's timeline, or null outside preview. */
+    async previewTime(frame: string): Promise<number | null> {
+      return page().evaluate(
+        (id) => window.openPencil?.getStore?.().playTimelineTime(id) ?? null,
+        frame
+      )
+    },
+
+    /** Whether preview plays the page's motion, holds it paused, or has none to play. */
+    async previewMotion(): Promise<'playing' | 'paused' | null> {
+      return page().evaluate(() => window.openPencil?.getStore?.().playMotionState() ?? null)
+    },
+
     /** Where a layer stands on its parent's x axis. */
     async x(id: string): Promise<number | undefined> {
       return page().evaluate((id) => window.openPencil?.getStore?.().graph.getNode(id)?.x, id)

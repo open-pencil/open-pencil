@@ -1,7 +1,12 @@
 import type { DesignStyleDeclaration } from '#dom-css/types'
 
 import type { Easing, SceneNode } from '@open-pencil/scene-graph'
-import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
+import type {
+  AnimatedLayer,
+  Keyframe,
+  MotionTarget,
+  MotionTimeline
+} from '@open-pencil/scene-graph/motion'
 
 import { layerAnimationPlan, type AnimationTarget, type StyleOf } from './plan'
 
@@ -29,6 +34,14 @@ function trimDashes(start: number, end: number): string {
 }
 
 /**
+ * Whether a trim's dashes ease from one moment to the other as the trim does: not when its start
+ * passes its end, which changes which dashes draw it.
+ */
+export function trimContinuous(from: AnimatedLayer, to: AnimatedLayer): boolean {
+  return !from.trim || !to.trim || from.trim.start <= from.trim.end === to.trim.start <= to.trim.end
+}
+
+/**
  * CSS's own transform properties: a move as `translate`, a turn with the layer's own as
  * `rotate`, a scale as `scale`. Depth, perspective, and path trims have none here. CSS eases
  * every curve, a spring as `linear()`.
@@ -51,10 +64,7 @@ export const CSS_ANIMATION: AnimationTarget = {
     }
   },
   eases: () => true,
-  // A trim whose start passes its end changes which dashes draw it, which easing the dashes from
-  // one form to the other does not follow.
-  continuous: (from, to) =>
-    !from.trim || !to.trim || from.trim.start <= from.trim.end === to.trim.start <= to.trim.end
+  continuous: trimContinuous
 }
 
 function keyframesRule(

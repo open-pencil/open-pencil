@@ -16,5 +16,7 @@
   "previewing": "Pré-visualizando",
   "startPreview": "Pré-visualizar ({shortcut})",
   "resetPreview": "Redefinir",
+  "pausePreview": "Pausar movimento",
+  "playPreview": "Reproduzir movimento",
   "leavePreview": "Sair da pré-visualização ({shortcut})"
 }
