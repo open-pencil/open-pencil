@@ -245,4 +245,4 @@ assets/
 
 ## Editing the design
 
-These guidelines cover reading a design. Before changing one with `render`, read the design authoring reference (`get_authoring_reference` over MCP).
+These guidelines cover reading a design, not changing it. Design JSX for `render` is described in the design authoring reference.

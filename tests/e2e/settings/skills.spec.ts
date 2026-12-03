@@ -55,5 +55,6 @@ test('a file that holds no skill is refused', async ({ page }) => {
   await openSkills(page)
   await upload(page, 'notes.zip', Buffer.from(zipSync({ 'README.md': strToU8('# Notes') })))
   await expect(page.getByRole('alert')).toBeVisible()
-  await expect(page.locator('[data-item]')).toHaveCount(0)
+  // Only the skill OpenPencil ships is listed.
+  await expect(page.locator('[data-item]:not([data-item="design-to-code"])')).toHaveCount(0)
 })

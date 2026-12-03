@@ -411,6 +411,7 @@
   "skillsFolderUntrusted": "Confía en su carpeta para usar esta habilidad.",
   "skillsAgentsSource": "Habilidades compartidas de agentes",
   "skillsClaudeSource": "Habilidades de Claude Code",
+  "skillsBuiltInSource": "Integradas",
   "skillsNoUploads": "Aún no hay habilidades subidas.",
   "skillsNoneInFolder": "No hay habilidades en esta carpeta.",
   "skillsProblems": "Algunas carpetas no se pudieron leer como habilidades",

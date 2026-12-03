@@ -1,0 +1,1 @@
+- The AI chat comes with a built-in `design-to-code` skill that it loads when asked to turn a design into frontend code; switch it off or replace it with your own in Settings → Skills.

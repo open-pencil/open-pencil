@@ -79,7 +79,7 @@ The review shows as a card, and each finding links to its layer. **Fix these** s
 
 A skill is a set of instructions for a kind of work, such as your team's brand rules, in the [Agent Skills](https://agentskills.io/specification) format: a folder with a `SKILL.md` and any files it refers to. The AI reads a skill when a request needs it. To use one yourself, type **/** and pick it.
 
-Add skills in **Settings → Skills**:
+OpenPencil comes with a **design-to-code** skill, which the AI reads when you ask it to turn a design into frontend code. Add your own in **Settings → Skills**:
 
 - **Upload** a ZIP of a skill's folder, or a single `SKILL.md`.
 - In the desktop app, skills in `.agents/skills` and `.claude/skills` folders next to the open file are found too. They stay off until you choose **Trust folder**, since a skill gives the AI instructions.

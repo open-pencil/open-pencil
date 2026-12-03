@@ -411,6 +411,7 @@
   "skillsFolderUntrusted": "Faites confiance à son dossier pour utiliser cette compétence.",
   "skillsAgentsSource": "Compétences partagées des agents",
   "skillsClaudeSource": "Compétences de Claude Code",
+  "skillsBuiltInSource": "Intégrées",
   "skillsNoUploads": "Aucune compétence importée pour l’instant.",
   "skillsNoneInFolder": "Aucune compétence dans ce dossier.",
   "skillsProblems": "Certains dossiers n’ont pas pu être lus comme des compétences",
