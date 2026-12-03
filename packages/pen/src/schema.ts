@@ -1,8 +1,9 @@
 import * as v from 'valibot'
 
 /**
- * The `.pen` document as pen.dev writes it (schema 2.21), plus the older forms still found in
- * files: the object `stroke` of 2.8 and `icon_font` nodes. Properties typed `…OrVariable` hold a
+ * The `.pen` document as pen.dev writes it (schema 2.26, whose top-level layers are pages), plus
+ * the older forms still found in files: top-level layers without pages, the object `stroke` of
+ * 2.8, and `icon_font` nodes. Properties typed `…OrVariable` hold a
  * `$name` reference in place of the value. Enumerated values stay strings so a value this reader
  * does not know falls back to the default instead of rejecting the document.
  */
@@ -119,6 +120,19 @@ const paddingSchema = v.union([
 ])
 const cornerRadiusSchema = v.union([numSchema, v.array(numSchema)])
 
+/** A variant's value on each axis it names, as a variant's `reusable` and a ref's `variant` give. */
+const variantSchema = v.record(strSchema, strSchema)
+
+/**
+ * Whether a layer is a component: `true`, a variant's values inside a `variants` node, or a
+ * `variants` node's axes, each with its values, the first the default.
+ */
+const reusableSchema = v.union([
+  v.boolean(),
+  variantSchema,
+  v.record(strSchema, v.array(strSchema))
+])
+
 /** Every property a node, or an override of one, can carry. */
 const nodeFields = {
   name: v.optional(strSchema),
@@ -127,7 +141,7 @@ const nodeFields = {
   y: v.optional(v.number()),
   width: v.optional(sizeSchema),
   height: v.optional(sizeSchema),
-  reusable: v.optional(v.boolean()),
+  reusable: v.optional(reusableSchema),
   theme: v.optional(v.record(strSchema, strSchema)),
   enabled: v.optional(boolSchema),
   opacity: v.optional(numSchema),
@@ -183,7 +197,8 @@ const nodeFields = {
   iconFontName: v.optional(strSchema),
   iconFontFamily: v.optional(strSchema),
 
-  ref: v.optional(strSchema)
+  ref: v.optional(strSchema),
+  variant: v.optional(variantSchema)
 }
 
 export type NodeFields = v.InferOutput<v.ObjectSchema<typeof nodeFields, undefined>>
@@ -263,5 +278,6 @@ export type PenLegacyStroke = v.InferOutput<typeof legacyStrokeSchema>
 export type PenEffect = v.InferOutput<typeof effectSchema>
 export type PenSides = v.InferOutput<typeof sidesSchema>
 export type PenNumber = v.InferOutput<typeof numSchema>
+export type PenVariant = v.InferOutput<typeof variantSchema>
 
 export const penFileSchema = v.pipe(v.string(), v.parseJson(), penDocumentSchema)
