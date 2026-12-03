@@ -217,10 +217,14 @@ describe('shader frames on page preparation', () => {
     })
     editor.replaceGraph(graph)
 
-    const first = editor.drawPageShaderFrames(page.id, { signal: cancelled.signal })
-    const second = editor.drawPageShaderFrames(page.id)
+    try {
+      const first = editor.drawPageShaderFrames(page.id, { signal: cancelled.signal })
+      const second = editor.drawPageShaderFrames(page.id)
 
-    await expect(first).rejects.toHaveProperty('name', 'AbortError')
-    await expect(second).resolves.toBeUndefined()
+      await expect(first).rejects.toHaveProperty('name', 'AbortError')
+      await expect(second).resolves.toBeUndefined()
+    } finally {
+      editor.dispose()
+    }
   })
 })
