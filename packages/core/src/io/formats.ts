@@ -297,7 +297,8 @@ export const markdownFormat: IOFormatAdapter<'md'> = {
     const graph = new SceneGraph()
     const page = graph.getPages().at(0)
     if (!page) throw new Error('A new document has no page')
-    const title = input.name?.replace(/\.(md|markdown)$/i, '')
+    // A command-line tool names the file by its path; only the file's own name is the title.
+    const title = input.name ? filename(input.name) : undefined
     if (title) graph.updateNode(page.id, { name: title })
     // Drawn, its fonts prepared, and laid out, as a script's spec is.
     const { createSpec } = await import('#core/openpencil-api/specs')
