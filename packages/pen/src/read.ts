@@ -2,12 +2,13 @@ import * as v from 'valibot'
 
 import { SceneGraph } from '@open-pencil/scene-graph'
 import type { FontFamilyStyle } from '@open-pencil/scene-graph/font-style'
+import { ownLayerId } from '@open-pencil/scene-graph/instances'
 import { internalCanvas } from '@open-pencil/scene-graph/shared-styles'
 
 import { pathNetwork } from './geometry'
 import { removeUnusedIconComponents } from './icons'
 import { createImageStore } from './images'
-import { importedComponentsInUse, withImports, type PenImports } from './imports'
+import { importedComponentsInUse, withImports, withLayerIds, type PenImports } from './imports'
 import { inLayerThemes, populateInstances } from './instances'
 import { spreadAround } from './layout'
 import { createSceneNode, redrawIconAtLaidOutSize, type Build, type PenIconSource } from './nodes'
@@ -87,15 +88,24 @@ export function parsePenDocument(json: string): PenDocument {
   return parsed.output
 }
 
-/** Builds the scene graph of a document `parsePenDocument` read. */
-export function buildPenGraph(doc: PenDocument, options: PenReadOptions = {}): SceneGraph {
+/**
+ * Builds the scene graph of a document `parsePenDocument` read. Its layers keep their pen.dev
+ * IDs, escaped where one could read as a path inside an instance (`ownLayerId`).
+ */
+export function buildPenGraph(read: PenDocument, options: PenReadOptions = {}): SceneGraph {
   const graph = new SceneGraph()
+  const doc = withLayerIds(read, ownLayerId)
 
   for (const page of graph.getPages(true)) {
     graph.deleteNode(page.id)
   }
 
-  const imports = options.imports ?? new Map<string, PenDocument>()
+  const imports = new Map(
+    [...(options.imports ?? [])].map(([alias, imported]) => [
+      alias,
+      withLayerIds(imported, ownLayerId)
+    ])
+  )
   const build: Build = {
     graph,
     ctx: buildVarContext(graph, withImports(doc, imports)),
