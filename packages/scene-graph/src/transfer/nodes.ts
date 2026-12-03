@@ -78,6 +78,7 @@ export function prepareNodeTransfer(
     variable,
     collection: (id) => refs.collections.get(id),
     property: (id) => refs.properties.get(id),
+    swapProperty: (id) => refs.propertyTypes.get(id) === 'INSTANCE_SWAP',
     style: (id) => refs.styles.get(id) ?? id,
     mode: (id) => refs.modes.get(id) ?? id,
     link

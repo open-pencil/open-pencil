@@ -1,6 +1,6 @@
 import { STYLE_LINK_FIELDS } from '#scene-graph/fields/styles'
 import { remapStyleRunReferences } from '#scene-graph/text/references'
-import type { StyleRun } from '#scene-graph/types'
+import type { SceneNode, StyleRun } from '#scene-graph/types'
 import { mapKeys, mapValues } from 'es-toolkit/object'
 
 import { overridePathKey, parseOverridePathKey } from '../layer-ids'
@@ -137,6 +137,12 @@ export interface InstanceOverrideReferenceMapper {
   variable: (id: string) => string
   collection?: (id: string) => string | undefined
   property?: (id: string) => string | undefined
+  /**
+   * Whether a component property, by its id before `property` renames it, is an instance swap,
+   * whose values name components and are renamed by `node`; other values, such as text, stay.
+   * Without it no property value is renamed.
+   */
+  swapProperty?: (id: string) => boolean
   /** The styles recorded values link to, for a transfer that brings its own copies of them. */
   style?: (id: string) => string
   /** The variable modes recorded values set, for a transfer that renames them. */
@@ -157,10 +163,27 @@ function isStringRecord(value: unknown): value is Record<string, string> {
   )
 }
 
+/** A recorded id with the identity it names renamed, by what its field claims. */
+function remapRecordedId(
+  field: string,
+  value: string,
+  references: InstanceOverrideReferenceMapper
+): string {
+  const { style, mode } = references
+  if (field === 'componentId') return references.node(value)
+  const property = overriddenAssignmentId(field)
+  if (property !== undefined)
+    return value && references.swapProperty?.(property) ? references.node(value) : value
+  if (overriddenBindingField(field) !== null) return references.variable(value)
+  if (variableModeOverrideCollection(field) !== undefined && mode) return mode(value)
+  if (style && (STYLE_LINK_FIELDS as readonly string[]).includes(field)) return style(value)
+  return value
+}
+
 /**
- * A recorded value with the identities it names renamed: the component a swap shows, bound
- * variables, linked styles, set modes, and the layers text links name. Other values, such as
- * text, stay as they are.
+ * A recorded value with the identities it names renamed: the component a swap or an instance
+ * swap property shows, bound variables, linked styles, set modes, and the layers text links
+ * name. Other values, such as text, stay as they are.
  */
 function remapOverrideValue(
   field: string,
@@ -168,13 +191,7 @@ function remapOverrideValue(
   references: InstanceOverrideReferenceMapper
 ): unknown {
   const { style, mode, collection, link } = references
-  if (typeof value === 'string') {
-    if (field === 'componentId') return references.node(value)
-    if (overriddenBindingField(field) !== null) return references.variable(value)
-    if (variableModeOverrideCollection(field) !== undefined && mode) return mode(value)
-    if (style && (STYLE_LINK_FIELDS as readonly string[]).includes(field)) return style(value)
-    return value
-  }
+  if (typeof value === 'string') return remapRecordedId(field, value, references)
   if (field === 'boundVariables' && isStringRecord(value))
     return mapValues(value, (id) => references.variable(id))
   if (field === 'variableModes' && isStringRecord(value)) {
@@ -188,6 +205,27 @@ function remapOverrideValue(
       node: link
     })
   return structuredClone(value)
+}
+
+/**
+ * Whether a component property is an instance swap, by the definitions `nodes` hold, for
+ * `InstanceOverrideReferenceMapper.swapProperty`. The definitions are read on the first ask, so
+ * a remap that meets no property value reads none.
+ */
+export function instanceSwapLookup(
+  nodes: () => Iterable<Pick<SceneNode, 'componentPropertyDefinitions'>>
+): (propertyId: string) => boolean {
+  let ids: Set<string> | undefined
+  return (propertyId) => {
+    ids ??= new Set(
+      [...nodes()].flatMap((node) =>
+        node.componentPropertyDefinitions.flatMap((definition) =>
+          definition.type === 'INSTANCE_SWAP' ? [definition.id] : []
+        )
+      )
+    )
+    return ids.has(propertyId)
+  }
 }
 
 const ASSIGNMENT_OVERRIDE_PREFIX = 'componentPropertyAssignments/'
