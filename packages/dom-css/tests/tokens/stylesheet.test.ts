@@ -352,6 +352,67 @@ describe('token stylesheet', () => {
     )
   })
 
+  test('gives a deleted collection no mode scope of its own', async () => {
+    const graph = designSystem()
+    graph.addCollection({
+      id: 'old',
+      name: 'Old',
+      modes: [
+        { modeId: 'old-light', name: 'Light' },
+        { modeId: 'old-dark', name: 'Dark' }
+      ],
+      defaultModeId: 'old-light',
+      variableIds: []
+    })
+    add(graph, 'old', 'old-ink', 'Ink', 'COLOR', { 'old-light': INK, 'old-dark': WHITE })
+    add(graph, 'theme', 'text', 'Text', 'COLOR', {
+      light: { aliasId: 'old-ink' },
+      dark: { aliasId: 'old-ink' }
+    })
+    graph.deleteCollection('old')
+
+    const { css } = await tokenStylesheet(graph, { format: 'tailwind' })
+
+    expect(css).toContain('@custom-variant dark (')
+    expect(css).not.toContain('theme-dark')
+    expect(css).not.toContain('/* Old: Dark */')
+  })
+
+  test('declares an alias again where a deleted variable it reaches changes its expression', async () => {
+    const graph = designSystem()
+    add(
+      graph,
+      'space',
+      'base-gap',
+      'Base gap',
+      'FLOAT',
+      { comfortable: 8, compact: 8 },
+      {
+        unit: 'px',
+        expressions: {
+          compact: { css: 'clamp(4px, 1vw, 8px)' }
+        }
+      }
+    )
+    add(
+      graph,
+      'theme',
+      'card-gap',
+      'Card gap',
+      'FLOAT',
+      {
+        light: { aliasId: 'base-gap' },
+        dark: { aliasId: 'base-gap' }
+      },
+      { unit: 'px' }
+    )
+    graph.deleteVariable('base-gap')
+
+    const { css } = await tokenStylesheet(graph, { format: 'css' })
+
+    expect(css).toMatch(/@media \(max-width: 640px\) \{[^}]*--card-gap: clamp\(4px, 1vw, 8px\);/)
+  })
+
   test('puts namespaced tokens in @theme, so Tailwind generates utilities and mode variants', async () => {
     const { css, issues } = await tokenStylesheet(designSystem(), { format: 'tailwind' })
     expect(issues).toEqual([])

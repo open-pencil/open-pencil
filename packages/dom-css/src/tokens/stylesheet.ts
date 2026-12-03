@@ -160,6 +160,10 @@ function deletedAliasValue(
   return { issue: `aliases deleted ${deleted.name}, which ${css.issue}` }
 }
 
+function modeContent(variable: Variable, modeId: string) {
+  return { value: variable.valuesByMode[modeId], expression: variable.expressions?.[modeId] }
+}
+
 /** A value the variable holds as it is, as CSS, or why it has none. */
 function literalCSS(
   variable: Variable,
@@ -297,7 +301,10 @@ export function buildTokenStylesheet(
           (variable) =>
             variable.deleted &&
             own(variable) &&
-            !isEqual(valueIn(variable), variable.valuesByMode[defaultModeOf(variable)])
+            !isEqual(
+              modeContent(variable, modeOf(variable)),
+              modeContent(variable, defaultModeOf(variable))
+            )
         )
         .map((variable) => variable.id)
     )
@@ -338,7 +345,7 @@ export function buildTokenStylesheet(
   }
 
   const scopes: ModeScope[] = []
-  for (const collection of collections) {
+  for (const collection of collections.filter((candidate) => !candidate.deleted)) {
     for (const mode of collection.modes) {
       if (mode.modeId === collection.defaultModeId) continue
       const condition = mode.condition ?? defaultModeCondition(collection, mode)
