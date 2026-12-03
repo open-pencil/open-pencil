@@ -123,3 +123,35 @@ test('cancelling an open while its shader frames are drawn keeps the document it
     liveEditor.dispose()
   }
 })
+
+test('an open whose document a newer open replaced while its shader frames are drawn fails as cancelled', async () => {
+  const imported = new SceneGraph()
+  const page = imported.getPages()[0]
+  if (!page) throw new Error('Expected imported page')
+  const node = imported.createNode('RECTANGLE', page.id, { width: 40, height: 20 })
+  const { paint, shader } = createShaderPaint({ components: [{ type: 'Aurora' }] })
+  imported.updateNode(node.id, {
+    fills: [paint],
+    pluginData: withShaderPaints(node, [paint], [shader])
+  })
+  const newer = new SceneGraph()
+  const liveEditor = createEditor({ graph: new SceneGraph(), skipInitialGraphSetup: true })
+  const controller = createEditorPreparationController(
+    createInitialAppEditorState(liveEditor.graph.rootId)
+  )
+  const preparation = controller.begin({ kind: 'document-open' })
+  liveEditor.setShaderRasterizer({
+    render: () => {
+      preparation.cancel()
+      liveEditor.replaceGraph(newer)
+      return Promise.resolve(new Uint8Array([1]))
+    }
+  })
+
+  try {
+    await expect(applyImportedDocument(liveEditor, imported, preparation)).rejects.toBeDefined()
+    expect(liveEditor.graph).toBe(newer)
+  } finally {
+    liveEditor.dispose()
+  }
+})
