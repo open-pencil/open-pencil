@@ -125,10 +125,16 @@ export function variableModeChoices(
       label: labels.get(collection.id) ?? collection.name,
       library: isLibraryCollection(collection),
       modes: collection.modes.map((mode) => ({ modeId: mode.modeId, name: mode.name })),
-      value: shared(targets.map((target) => target.variableModes[collection.id] ?? null)),
+      value: shared(targets.map((target) => heldMode(collection, target))),
       inherited: inherited === MIXED ? null : modeOption(collection, inherited)
     }
   })
+}
+
+/** The mode a target sets in a collection, or null (Auto) where it sets none or one since removed. */
+function heldMode(collection: VariableCollection, target: SceneNode): string | null {
+  const modeId = target.variableModes[collection.id]
+  return modeId && modeOption(collection, modeId) ? modeId : null
 }
 
 function setsModeIn(targets: SceneNode[], collection: VariableCollection): boolean {

@@ -90,6 +90,7 @@
   "copyAsSVG": "Copiar como SVG",
   "copyAsPNG": "Copiar como PNG",
   "copyAsJSX": "Copiar como JSX",
+  "copyAsMarkdown": "Copiar como Markdown",
   "copyNodeId": "Copiar ID do nó",
   "copyXPath": "Copiar XPath",
   "convertToVector": "Converter em vetor",

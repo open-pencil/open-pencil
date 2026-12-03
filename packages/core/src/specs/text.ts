@@ -28,6 +28,8 @@ import {
 } from '#core/text/markdown/read'
 import { isMarkdownElement, markdownAttribute, markdownChildren } from '#core/text/markdown/tree'
 
+import { tokenOf, type SpecTokenWriting } from './tokens/inline'
+
 type Style = CharacterStyleOverride
 
 /** The text fields a block's Markdown sets, and reads back from. */
@@ -37,7 +39,14 @@ export type SpecText = Pick<SceneNode, 'text' | 'styleRuns' | 'textParagraphs'>
 export type SpecTextBase = Pick<SceneNode, 'fontFamily' | 'fontWeight' | 'italic'>
 
 /** The text of a whole text layer, with its own style. */
-export type SpecTextLayer = SpecText & SpecTextBase
+export type SpecTextLayer = SpecText &
+  SpecTextBase & {
+    /** How each token is written back (`specTokenRef`); left out, as stored, one per stretch. */
+    tokenRef?: (token: string) => SpecTokenWriting
+  }
+
+/** How a block reads `:token{…}`, from the graph its spec is in (`specTokenSegments`). */
+export type SpecTokenReader = NonNullable<MarkdownStyles['token']>
 
 /** A weight heavier than a block's own `weight`, which its bold words take. */
 export function heavierWeight(weight: number): number {
@@ -48,10 +57,11 @@ export function heavierWeight(weight: number): number {
  * How a spec's block in `weight` styles what Markdown marks: its block sets a heading's size and
  * a quote's italic, and bold is heavier than the block, so a heading's bold words show.
  */
-export function specStyles(weight: number): MarkdownStyles {
+export function specStyles(weight: number, token?: SpecTokenReader): MarkdownStyles {
   return {
     bold: (style) => ({ ...style, fontWeight: heavierWeight(weight) }),
-    ...SPEC_MARK_STYLES
+    ...SPEC_MARK_STYLES,
+    token
   }
 }
 
@@ -72,8 +82,12 @@ const SPEC_MARK_STYLES: Omit<MarkdownStyles, 'bold'> = {
  * italic, strikethrough, inline code in the spec's monospace face, underlined links, task boxes,
  * and lists as paragraphs.
  */
-export function blockText(node: ElementNode, base: SpecTextBase): SpecText {
-  return paragraphsText(markdownParagraphs([node], specStyles(base.fontWeight)), (style) =>
+export function blockText(
+  node: ElementNode,
+  base: SpecTextBase,
+  token?: SpecTokenReader
+): SpecText {
+  return paragraphsText(markdownParagraphs([node], specStyles(base.fontWeight, token)), (style) =>
     ownStyle(style, base)
   )
 }
@@ -85,6 +99,8 @@ interface Marks {
   strike: boolean
   code: boolean
   link: string | null
+  /** The variable or reference the characters show as a token (`tokenOf`). */
+  token: string | null
 }
 
 function marksOf(style: Style, text: SpecTextLayer): Marks {
@@ -97,7 +113,8 @@ function marksOf(style: Style, text: SpecTextLayer): Marks {
     italic: (style.italic ?? text.italic) && !text.italic,
     strike: style.textDecoration === 'STRIKETHROUGH',
     code,
-    link: style.hyperlink?.type === 'URL' ? style.hyperlink.value : null
+    link: style.hyperlink?.type === 'URL' ? style.hyperlink.value : null,
+    token: tokenOf(style)
   }
 }
 
@@ -107,7 +124,8 @@ function sameMarks(a: Marks, b: Marks): boolean {
     a.italic === b.italic &&
     a.strike === b.strike &&
     a.code === b.code &&
-    a.link === b.link
+    a.link === b.link &&
+    a.token === b.token
   )
 }
 
@@ -121,16 +139,58 @@ function marked(text: string, marks: Marks): Node[] {
   if (plain || !words) return [text]
   const before = text.slice(0, text.length - text.trimStart().length)
   const after = text.slice(text.trimEnd().length)
-  let node: Node = marks.code ? ['code', {}, words] : words
-  if (marks.italic) node = ['em', {}, node]
-  if (marks.bold) node = ['strong', {}, node]
-  if (marks.strike) node = ['del', {}, node]
-  if (marks.link) node = ['a', { href: marks.link }, node]
-  return compact([before, node, after])
+  return compact([before, wrapped(marks.code ? ['code', {}, words] : words, marks), after])
+}
+
+/** `node` inside the emphasis, strikethrough, and link its characters are marked with. */
+function wrapped(node: Node, marks: Marks): Node {
+  let result = node
+  if (marks.italic) result = ['em', {}, result]
+  if (marks.bold) result = ['strong', {}, result]
+  if (marks.strike) result = ['del', {}, result]
+  if (marks.link) result = ['a', { href: marks.link }, result]
+  return result
+}
+
+/**
+ * Writes a line's stretches, each token once per occurrence: an occurrence draws `shows`, so a
+ * stretch of two adjacent occurrences writes two tokens, and words typed inside one are written
+ * after it, its other part being the same token.
+ */
+function tokenLine(tokenRef: (token: string) => SpecTokenWriting) {
+  const nodes: Node[] = []
+  /** The token an occurrence of which is drawn only in part so far, and that part. */
+  let open: { token: string; seen: string } | null = null
+  function add(text: string, marks: Marks) {
+    const token = marks.token
+    if (!token) {
+      appendAll(nodes, marked(text, marks))
+      return
+    }
+    const { name, shows } = tokenRef(token)
+    let rest = text
+    if (open?.token === token && shows.startsWith(open.seen + rest)) {
+      open.seen += rest
+      if (open.seen === shows) open = null
+      return
+    }
+    open = null
+    while (rest) {
+      nodes.push(wrapped(['token', { name }], marks))
+      if (shows && rest.startsWith(shows)) {
+        rest = rest.slice(shows.length)
+        continue
+      }
+      if (shows.startsWith(rest)) open = { token, seen: rest }
+      break
+    }
+  }
+  return { nodes, add }
 }
 
 /** Each line of a text as inline nodes, with its paragraph's style. */
 function textLines(text: SpecTextLayer): { nodes: Node[]; paragraph: TextParagraphStyle }[] {
+  const tokenRef = text.tokenRef ?? ((token: string) => ({ name: token, shows: '' }))
   const styles: Style[] = Array.from({ length: text.text.length }, () => ({}))
   for (const run of text.styleRuns) {
     for (let index = run.start; index < Math.min(run.start + run.length, styles.length); index++)
@@ -138,17 +198,17 @@ function textLines(text: SpecTextLayer): { nodes: Node[]; paragraph: TextParagra
   }
   let start = 0
   return text.text.split('\n').map((line, index) => {
-    const nodes: Node[] = []
+    const written = tokenLine(tokenRef)
     let from = 0
     for (let offset = 1; offset <= line.length; offset++) {
       const previous = marksOf(styles[start + offset - 1] ?? {}, text)
       if (offset < line.length && sameMarks(previous, marksOf(styles[start + offset] ?? {}, text)))
         continue
-      appendAll(nodes, marked(line.slice(from, offset), previous))
+      written.add(line.slice(from, offset), previous)
       from = offset
     }
     start += line.length + 1
-    return { nodes, paragraph: text.textParagraphs[index] ?? PLAIN_PARAGRAPH }
+    return { nodes: written.nodes, paragraph: text.textParagraphs[index] ?? PLAIN_PARAGRAPH }
   })
 }
 

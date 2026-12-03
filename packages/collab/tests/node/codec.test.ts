@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { decodeNodeFromYjs } from '#collab/node-codec'
+import { decodeNodeFromYjs } from '#collab/node/codec'
 import * as Y from 'yjs'
 
 import type { Fill } from '@open-pencil/scene-graph'

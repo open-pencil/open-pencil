@@ -469,6 +469,8 @@
   "spec": "Spécification",
   "specEditMarkdown": "Modifier le Markdown",
   "specCopyMarkdown": "Copier le Markdown",
+  "specTokens": "Tokens",
+  "openVariable": "Ouvrir la variable",
   "specBlock": "Bloc",
   "specParagraph": "Paragraphe",
   "specHeading": "Titre {level}",

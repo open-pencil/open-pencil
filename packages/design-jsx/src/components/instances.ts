@@ -1,4 +1,4 @@
-import { isEmptyObject, isUndefined, mapValues, omitBy, pick } from 'es-toolkit'
+import { isEmptyObject, isUndefined, mapValues, omitBy, partition, pick } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
 import { INSTANCE_OVERRIDE_FIELDS } from '@open-pencil/scene-graph/instances'
@@ -173,6 +173,9 @@ export async function renderInstanceNode(
  */
 const OVERRIDE_FIELDS = new Set<string>(INSTANCE_OVERRIDE_FIELDS)
 
+/** The `overrides` field that swaps a nested instance: `{ 'Icon:component': 'Heart' }`. */
+const SWAP_KEY = 'component'
+
 /** What kind of value a field holds, as an override's value must match it. */
 function kind(value: unknown): string {
   if (Array.isArray(value)) return 'a list'
@@ -200,8 +203,10 @@ function sameKind(current: unknown, value: unknown): boolean {
  * `childName:prop` (e.g. 'label:text', 'icon:fills'); the child is resolved by
  * name among the instance's descendants, before any override renames one, and the
  * value is applied to both the child node and the instance's overrides record so
- * component sync keeps it. A name several descendants share is an error; a key that names no
- * layer, a field an instance cannot override, or a value of another kind is skipped with a warning.
+ * component sync keeps it. `childName:component` swaps a nested instance to the component it
+ * names, first, so the other keys name the layers the swap brings. A name several descendants
+ * share is an error; a key that names no layer, a field an instance cannot override, or a value
+ * of another kind is skipped with a warning.
  */
 function applyInstanceOverrides(
   graph: SceneGraph,
@@ -214,33 +219,54 @@ function applyInstanceOverrides(
   const entries = Object.entries(overridesProp)
   if (entries.length === 0) return
 
-  const descendants: SceneNode[] = []
-  const walk = (id: string) => {
-    const node = graph.getNode(id)
-    if (!node) return
-    descendants.push(node)
-    for (const cid of node.childIds) walk(cid)
+  const descendants = (): SceneNode[] => {
+    const found: SceneNode[] = []
+    const walk = (id: string) => {
+      const node = graph.getNode(id)
+      if (!node) return
+      found.push(node)
+      for (const cid of node.childIds) walk(cid)
+    }
+    for (const cid of instance.childIds) walk(cid)
+    return found
   }
-  for (const cid of instance.childIds) walk(cid)
-
   const skip = (key: string, reason: string) => {
     warnings.push(`overrides key "${key}" ${reason}; it is ignored.`)
     return []
   }
-  // A layer's name may hold a colon; a field's never does.
-  const targets = entries.flatMap(([key, value]) => {
-    const sep = key.lastIndexOf(':')
-    if (sep === -1) return skip(key, 'is not layer:field')
-    const childName = key.slice(0, sep)
-    const prop = key.slice(sep + 1)
-    if (!OVERRIDE_FIELDS.has(prop))
-      return skip(key, `names ${prop}, which an instance cannot override`)
-    const matches = descendants.filter((n) => n.name === childName)
+  const named = (layers: SceneNode[], key: string, childName: string) => {
+    const matches = layers.filter((n) => n.name === childName)
     if (matches.length > 1)
       throw new Error(
         `overrides key ${key} is ambiguous: ${matches.length} layers are named ${childName}`
       )
-    const child = matches.at(0)
+    return matches.at(0)
+  }
+  // A layer's name may hold a colon; a field's never does.
+  const keyed = entries.flatMap(([key, value]) => {
+    const sep = key.lastIndexOf(':')
+    if (sep === -1) return skip(key, 'is not layer:field')
+    return [{ key, value, childName: key.slice(0, sep), prop: key.slice(sep + 1) }]
+  })
+  const [swapKeys, fieldKeys] = partition(keyed, (entry) => entry.prop === SWAP_KEY)
+
+  // `Layer:component` swaps a nested instance to the component it names, as Figma's swap does.
+  // A swap brings the layers of the component it swaps to, which the other keys then name.
+  const before = descendants()
+  const swaps = swapKeys.flatMap(({ key, value, childName }) => {
+    const child = named(before, key, childName)
+    if (child?.type !== 'INSTANCE') return skip(key, `names no nested instance "${childName}"`)
+    const component = resolveComponent(graph, { component: value })
+    if (!component) return skip(key, 'names no component')
+    return [{ child, component }]
+  })
+  for (const { child, component } of swaps) graph.swapInstanceComponent(child.id, component.id)
+
+  const layers = swaps.length > 0 ? descendants() : before
+  const targets = fieldKeys.flatMap(({ key, value, childName, prop }) => {
+    if (!OVERRIDE_FIELDS.has(prop))
+      return skip(key, `names ${prop}, which an instance cannot override`)
+    const child = named(layers, key, childName)
     if (!child) return skip(key, `names no layer "${childName}" in the instance`)
     const current: unknown = child[prop as keyof SceneNode]
     if (!sameKind(current, value))
@@ -256,7 +282,7 @@ function applyInstanceOverrides(
     graph.updateNode(child.id, { [prop]: value })
     setInstanceOverride(instance.instanceOverrides, instance.id, child.id, prop, value)
   }
-  if (targets.length > 0) {
+  if (swaps.length > 0 || targets.length > 0) {
     graph.updateNode(instance.id, { instanceOverrides: instance.instanceOverrides })
   }
 }

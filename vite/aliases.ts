@@ -71,6 +71,15 @@ export function createOpenPencilAliases(rootDir: string, options: { cloud?: bool
       find: /^@open-pencil\/cloud\/(contract|client|email)$/,
       replacement: resolve(rootDir, 'packages/cloud/src/$1/index.ts')
     },
+    { find: '#comark', replacement: resolve(rootDir, 'packages/comark/src') },
+    {
+      find: /^@open-pencil\/comark$/,
+      replacement: resolve(rootDir, 'packages/comark/src/index.ts')
+    },
+    {
+      find: /^@open-pencil\/comark\/vue$/,
+      replacement: resolve(rootDir, 'packages/comark/src/vue.ts')
+    },
     { find: '#emit', replacement: resolve(rootDir, 'packages/emit/src') },
     {
       find: /^@open-pencil\/emit$/,

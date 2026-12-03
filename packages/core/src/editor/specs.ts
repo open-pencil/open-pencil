@@ -16,6 +16,8 @@ import {
   parseSpecBlocks,
   queueSpecBlocks,
   recordBlockMarkdown,
+  redrawSpecBlock,
+  rebaseEdit,
   specBlockOf,
   specBlockState
 } from '#core/specs'
@@ -46,31 +48,101 @@ function changesMarkdown(block: SceneNode, changes: object): boolean {
  */
 export function createSpecMarkdownRecorder(ctx: EditorContext) {
   const pending = new Set<string>()
+  /** Blocks a collaborator's change reached, drawn again from their merged Markdown. */
+  const merged = new Set<string>()
+  /** Blocks whose typing Comark is still writing, by how many passes are writing it. */
+  const recording = new Map<string, number>()
+  /** Blocks a collaborator's change reached while their own typing was still being recorded. */
+  const waiting = new Set<string>()
+  /**
+   * The Markdown each block's unrecorded typing started from, which a collaborator's change that
+   * arrives before it is recorded is merged against.
+   */
+  const bases = new Map<string, string>()
 
   async function record(layerId: string) {
     const graph = ctx.graph
     const layer = graph.getNode(layerId)
     if (!layer) return
+    recording.set(layerId, (recording.get(layerId) ?? 0) + 1)
+    try {
+      const shown = specBlockState(graph, layer)
+      const base = bases.get(layerId) ?? readSpecBlock(layer)?.source ?? ''
+      const typed = await blockLayerMarkdown(graph, layer)
+      const current = graph.getNode(layerId)
+      // A block changed again meanwhile was scheduled again, and that pass records it.
+      if (ctx.graph !== graph || !current || !isEqual(specBlockState(graph, current), shown)) return
+      // A collaborator's typing that arrived meanwhile stays: the typing here is made again on it,
+      // and the block draws both once this pass ends.
+      const arrived = readSpecBlock(current)?.source ?? base
+      const source = rebaseEdit(base, typed, arrived)
+      graph.runOutsideEdits(() => recordBlockMarkdown(graph, current, source))
+      bases.delete(layerId)
+      if (source !== typed) waiting.add(layerId)
+    } finally {
+      const left = (recording.get(layerId) ?? 1) - 1
+      if (left > 0) recording.set(layerId, left)
+      else recording.delete(layerId)
+      if (left === 0 && waiting.delete(layerId)) schedule(merged, layerId)
+    }
+  }
+
+  /** Whether typing in the block is still to be recorded, which a redraw would draw over. */
+  function typing(layerId: string): boolean {
+    return pending.has(layerId) || recording.has(layerId)
+  }
+
+  /**
+   * A collaborator's change brings the block's Markdown, merged character by character with this
+   * peer's, so the block is drawn from it rather than recording its text over it. Typing here
+   * that is not recorded yet is recorded first, and the block is drawn after it.
+   */
+  async function redraw(layerId: string) {
+    const graph = ctx.graph
+    const layer = graph.getNode(layerId)
+    if (!layer) return
+    if (typing(layerId)) {
+      waiting.add(layerId)
+      return
+    }
     const shown = specBlockState(graph, layer)
-    const source = await blockLayerMarkdown(graph, layer)
-    const current = graph.getNode(layerId)
-    // A block changed again meanwhile was scheduled again, and that pass records it.
-    if (ctx.graph !== graph || !current || !isEqual(specBlockState(graph, current), shown)) return
-    graph.runOutsideEdits(() => recordBlockMarkdown(graph, current, source))
+    const changed = await redrawSpecBlock(graph, layer, (draw) => {
+      const current = graph.getNode(layerId)
+      if (typing(layerId) || !current || !isEqual(specBlockState(graph, current), shown)) {
+        waiting.add(layerId)
+        return
+      }
+      graph.runOutsideEdits(draw)
+    })
+    if (!changed || ctx.graph !== graph) return
+    if (layer.parentId) ctx.runLayoutForNode(layer.parentId)
+    ctx.requestRender()
   }
 
   function flush() {
     const ids = [...pending]
+    const fromPeers = [...merged]
     pending.clear()
+    merged.clear()
     for (const id of ids) void record(id)
+    for (const id of fromPeers) void redraw(id)
+  }
+
+  function schedule(into: Set<string>, layerId: string) {
+    if (pending.size === 0 && merged.size === 0) queueMicrotask(flush)
+    into.add(layerId)
   }
 
   ctx.onEditorEvent('node:updated', (id, changes) => {
     const node = ctx.graph.getNode(id)
     const found = node && specBlockOf(ctx.graph, node)
-    if (!found || !changesMarkdown(found.layer, changes)) return
-    if (pending.size === 0) queueMicrotask(flush)
-    pending.add(found.layer.id)
+    if (!found) return
+    const peer = ctx.graph.isApplyingPeerChanges
+    if (!peer && !changesMarkdown(found.layer, changes)) return
+    // Typing starts from the Markdown the block records now, before any collaborator changes it.
+    if (!peer && !bases.has(found.layer.id))
+      bases.set(found.layer.id, readSpecBlock(found.layer)?.source ?? '')
+    schedule(peer ? merged : pending, found.layer.id)
   })
 }
 

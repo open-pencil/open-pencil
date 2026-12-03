@@ -92,6 +92,7 @@
   "copyAsSVG": "SVG로 복사",
   "copyAsPNG": "PNG로 복사",
   "copyAsJSX": "JSX로 복사",
+  "copyAsMarkdown": "Markdown으로 복사",
   "copyNodeId": "노드 ID 복사",
   "copyXPath": "XPath 복사",
   "convertToVector": "벡터로 변환",

@@ -10,7 +10,11 @@ import {
   getInMemoryClipboardHTML,
   setInMemoryClipboardPayload
 } from '@/app/editor/clipboard/memory'
-import { pasteClipboardHTML, pasteLayerText } from '@/app/editor/clipboard/paste/content'
+import {
+  pasteClipboardHTML,
+  pasteFigmaSpec,
+  pasteLayerText
+} from '@/app/editor/clipboard/paste/content'
 import { pasteWebClipboard } from '@/app/editor/clipboard/paste/web'
 import type {
   BrowserClipboardIO,
@@ -113,6 +117,7 @@ async function pasteSelection(
       await pasteClipboardHTML(store, html, cursorPos)
       return 'pasted'
     }
+    if (html && text && (await pasteFigmaSpec(store, { html, text }, cursorPos))) return 'pasted'
     if (text && (await pasteLayerText(store, text, cursorPos))) return 'pasted'
     // Text and web pages from elsewhere paste as text, as ⌘V pastes them.
     if (html || text) {

@@ -1,0 +1,1 @@
+- Design JSX writes an instance whose nested instance was swapped to another component as an `'Icon:component': 'Heart'` override, and `<Instance overrides>` applies one, instead of exporting the instance as the frame it draws.
