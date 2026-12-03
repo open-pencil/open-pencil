@@ -16,6 +16,7 @@ import {
   type ComponentNode,
   type GeneratedKind
 } from '../model'
+import { motionProps } from '../motion'
 import type { ComponentReference } from '../references'
 import {
   drawnEffects,
@@ -64,6 +65,32 @@ function tagOf(node: ComponentElement, kind: GeneratedKind): string {
   const part = node.part ? radix?.parts[node.part] : undefined
   if (radix && part) return `${PRIMITIVE(radix.namespace)}.${part}`
   return isNativeButton(node, kind) ? 'button' : node.tag
+}
+
+/** Whether a layer is drawn by a Radix primitive, which plays no motion of the design's. */
+const isPrimitive = (node: ComponentElement, kind: GeneratedKind) =>
+  Boolean(node.part && RADIX[kind]?.parts[node.part])
+
+/**
+ * A layer with motion as a Motion element of its tag, playing its keyframes on its frame's
+ * timeline; a layer a Radix primitive draws keeps its tag.
+ */
+function motionElement(
+  node: ComponentElement,
+  uses: MarkupUses
+): { tag: string; attributes: es.SyntaxNode[] } {
+  const tag = tagOf(node, uses.kind)
+  if (!node.motion || isPrimitive(node, uses.kind)) return { tag, attributes: [] }
+  uses.motion = true
+  const props = motionProps(node.motion)
+  return {
+    tag: `motion.${tag}`,
+    attributes: [
+      jsx.attribute('animate', jsx.container(props.animate)),
+      jsx.attribute('transition', jsx.container(props.transition)),
+      ...(props.style ? [jsx.attribute('style', jsx.container(props.style))] : [])
+    ]
+  }
 }
 
 /** `disabled || undefined`, so a native root sets `data-disabled` only while disabled. */
@@ -250,6 +277,7 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
     ...bindingAttributes(node, kind, native)
   ]
+  const played = motionElement(node, uses)
   const inline = wordsOnly(node)
   const childDepth = depth + 1
   // Radix puts an accordion item's trigger in a header, which carries the heading level: the
@@ -267,8 +295,8 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
   const shader = node.shader ? [shaderCanvas(node.shader, uses, childDepth)] : []
   const drawn = drawing(
     jsx.element(
-      tagOf(node, kind),
-      attributes,
+      played.tag,
+      [...attributes, ...played.attributes],
       [...shader, ...(node.slot ? [slotContent(node.slot, content, childDepth)] : content)],
       depth,
       inline
@@ -309,6 +337,7 @@ const MODULE = es.parseModule(dedent`
 `)
 
 const ICONIFY_IMPORT = es.parseModule(`import { Icon as ${ICONIFY} } from '@iconify/react'`).body
+const MOTION_IMPORT = es.parseModule(`import { motion } from 'motion/react'`).body
 const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
 
 /**
@@ -331,10 +360,12 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
     components: new Set(),
     layers: new WeakMap(),
     icons: false,
-    shaders: new Set()
+    shaders: new Set(),
+    motion: false
   }
   const body = element(component.tree, uses, 1)
   const imports = [
+    ...(uses.motion ? MOTION_IMPORT : []),
     ...(uses.icons ? ICONIFY_IMPORT : []),
     ...(uses.shaders.size > 0 ? [shaderImport('shaders/react', uses.shaders)] : []),
     ...radixImport(component.kind),

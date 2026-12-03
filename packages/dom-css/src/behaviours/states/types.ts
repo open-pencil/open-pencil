@@ -1,4 +1,4 @@
-import type { DesignElement, DesignStyleDeclaration, DesignText } from '#dom-css/types'
+import type { DesignElement, DesignStyleDeclaration, DesignText, LayerMotion } from '#dom-css/types'
 
 /**
  * What must hold on a control's root for a variant to show. Reka and Radix set `data-state`
@@ -54,6 +54,8 @@ export interface StateElement {
   rules: StateRule[]
   /** The shader the layer fills with at rest, as the projection keeps it. */
   shader?: DesignElement['shader']
+  /** Its motion on its frame's timeline, which a component plays with the Motion library. */
+  motion?: LayerMotion
   children: StateNode[]
 }
 

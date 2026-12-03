@@ -1,0 +1,91 @@
+import { describe, expect, test } from 'bun:test'
+
+import { layerComponents } from '#dom-css/export'
+
+import { SceneGraph } from '@open-pencil/scene-graph'
+import type { Keyframe } from '@open-pencil/scene-graph/motion'
+import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { fileText } from '@open-pencil/test-support/dom-css'
+
+const at = (time: number, value: number, easing = easingPreset('LINEAR')): Keyframe => ({
+  time,
+  value: { type: 'FLOAT', value },
+  easing
+})
+const fill = [
+  { type: 'SOLID' as const, color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }
+]
+
+/** A 2 s looping hero whose card fades in, slides, and turns, and whose dot is turned at rest. */
+function hero(graph: SceneGraph) {
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+    name: 'Hero',
+    width: 480,
+    height: 320,
+    fills: fill
+  })
+  graph.createNode('RECTANGLE', frame.id, {
+    name: 'Card',
+    width: 120,
+    height: 80,
+    fills: fill,
+    keyframeTracks: {
+      opacity: { operation: 'SET', keyframes: [at(0, 0), at(0.5, 1, easingPreset('OUT_CUBIC'))] },
+      'motion/translationX': { operation: 'OFFSET', keyframes: [at(0, -40), at(1, 0)] },
+      'motion/rotation': { operation: 'OFFSET', keyframes: [at(0, 0), at(1, -90)] }
+    }
+  })
+  graph.createNode('ELLIPSE', frame.id, {
+    name: 'Dot',
+    rotation: 15,
+    width: 40,
+    height: 40,
+    fills: fill,
+    keyframeTracks: {
+      'motion/translationY': { operation: 'OFFSET', keyframes: [at(0, 0), at(2, 20)] }
+    }
+  })
+  return frame
+}
+
+describe('motion in components', () => {
+  test('React plays a layer motion with Motion elements on the frame timeline', async () => {
+    const graph = new SceneGraph()
+    const [react] = await layerComponents(graph, [hero(graph).id], 'react')
+    const code = fileText(react?.files ?? [], 'Hero.tsx')
+    expect(code).toContain('import { motion } from "motion/react"')
+    expect(code).toContain('<motion.div')
+    expect(code).toContain('opacity: [0, 1, 1]')
+    expect(code).toContain('x: [-40, 0, 0]')
+    // Figma's counterclockwise turn is a clockwise `rotate`.
+    expect(code).toContain('rotate: [0, 90, 90]')
+    expect(code).toContain('ease: [[0, 0, 0.58, 1], "linear"]')
+    expect(code).toContain('repeat: Infinity')
+    // A layer turned at rest keeps its turn under Motion's transform.
+    expect(code).toContain('style={{ rotate: 15 }}')
+    const css = fileText(react?.files ?? [], 'Hero.module.css')
+    expect(css).not.toContain('animation')
+    expect(css).not.toContain('rotate(15deg)')
+  })
+
+  test('Vue plays it with motion-v', async () => {
+    const graph = new SceneGraph()
+    const [vue] = await layerComponents(graph, [hero(graph).id], 'vue')
+    const sfc = fileText(vue?.files ?? [], 'Hero.vue')
+    expect(sfc).toContain("import { motion } from 'motion-v'")
+    expect(sfc).toContain('<motion.div')
+    expect(sfc).toContain('opacity: [0, 1, 1]')
+    expect(sfc).toContain(':style="({ rotate: 15 })"')
+  })
+
+  test('a frame without motion imports no Motion', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Still',
+      width: 10,
+      height: 10
+    })
+    const [react] = await layerComponents(graph, [frame.id], 'react')
+    expect(fileText(react?.files ?? [], 'Still.tsx')).not.toContain('motion')
+  })
+})

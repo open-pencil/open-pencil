@@ -21,6 +21,7 @@ import {
   type ComponentNode,
   type GeneratedKind
 } from './model'
+import { motionProps } from './motion'
 import type { ComponentReference } from './references'
 import {
   drawnEffects,
@@ -232,6 +233,8 @@ interface TemplateUses {
   layers: WeakMap<vue.VueElement, string>
   /** Effects of the `shaders` library its layers fill with. */
   shaders: Set<string>
+  /** Whether a layer plays its motion with the Motion library. */
+  motion: boolean
   /** A ref per nested control drawn on, which its `v-model` binds. */
   models: { name: string }[]
   taken: Set<string>
@@ -325,10 +328,23 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
       : templateNode(child, uses)
   )
   const children = node.shader ? [shaderCanvas(node.shader, uses), ...content] : content
+  const tag = reka ?? (button ? 'button' : node.tag)
+  // A layer with motion is a Motion element of its tag; one Reka draws keeps its part.
+  const played = node.motion && !reka ? motionProps(node.motion) : null
+  if (played) uses.motion = true
   return drawing(
     vue.element(
-      reka ?? (button ? 'button' : node.tag),
-      elementAttributes(node, uses, { native, button }),
+      played ? `motion.${tag}` : tag,
+      [
+        ...elementAttributes(node, uses, { native, button }),
+        ...(played
+          ? [
+              vue.bound('animate', played.animate),
+              vue.bound('transition', played.transition),
+              ...(played.style ? [vue.bound('style', played.style)] : [])
+            ]
+          : [])
+      ],
       // A slot frame shows what the caller passes, or the design's content.
       node.slot
         ? [
@@ -441,6 +457,7 @@ function scriptImports(uses: TemplateUses): es.SyntaxNode[] {
   const helpers = compact([uses.sliderValues && 'computed', uses.models.length > 0 && 'ref'])
   return [
     ...(helpers.length > 0 ? [namedImport(helpers, 'vue')] : []),
+    ...(uses.motion ? [namedImport(['motion'], 'motion-v')] : []),
     ...(uses.icons ? [namedImport(['Icon'], '@iconify/vue', () => ICONIFY)] : []),
     ...(uses.reka.size > 0 ? [namedImport([...uses.reka].sort(), 'reka-ui')] : []),
     ...(uses.shaders.size > 0 ? [shaderImport('shaders/vue', uses.shaders)] : []),
@@ -525,6 +542,7 @@ export const vueComponent: ComponentGenerator = async (component, options = {}) 
     components: new Set(),
     icons: false,
     shaders: new Set(),
+    motion: false,
     models: [],
     // Refs share the script with the component's own props and model.
     taken

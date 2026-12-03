@@ -68,6 +68,39 @@ export function switchGraph(graph?: SceneGraph): SceneGraph {
   )
 }
 
+/**
+ * A switch whose variants draw a glow that fades out and back over a looping 1 s timeline, on
+ * the switch's own timeline, which the component plays with the Motion library.
+ */
+export function pulsingSwitchGraph(): SceneGraph {
+  const graph = switchGraph()
+  const linear = { easing: 'LINEAR' as const }
+  for (const variant of [...graph.getAllNodes()].filter((node) => node.type === 'COMPONENT')) {
+    graph.updateNode(variant.id, {
+      timeline: { duration: 1, autoplay: true, loop: true, muted: false }
+    })
+    graph.createNode('FRAME', variant.id, {
+      name: 'Glow',
+      x: 0,
+      y: 0,
+      width: 4,
+      height: 4,
+      fills: fill(1, 1, 1),
+      keyframeTracks: {
+        opacity: {
+          operation: 'SET',
+          keyframes: [
+            { time: 0, value: { type: 'FLOAT', value: 1 }, easing: linear },
+            { time: 0.5, value: { type: 'FLOAT', value: 0 }, easing: linear },
+            { time: 1, value: { type: 'FLOAT', value: 1 }, easing: linear }
+          ]
+        }
+      }
+    })
+  }
+  return graph
+}
+
 /** A radio group of two radios, each labelled through the radio's text property, the first chosen. */
 export function radioGroupGraph(): SceneGraph {
   const graph = controlSet(
