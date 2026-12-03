@@ -8,12 +8,18 @@ export const fr: LandingMessages = {
     download: 'Télécharger',
     github: 'GitHub'
   },
+  connect: {
+    title: 'Designez depuis Claude, ChatGPT ou votre agent de code',
+    detail:
+      'Ajoutez cette adresse comme connecteur, puis demandez un design. Gratuit, sans compte.',
+    guide: 'Guide de configuration'
+  },
   loading: 'Chargement de l’éditeur',
   features: {
     figma: {
       title: 'Ouvrez ce que vous avez déjà',
       detail:
-        'OpenPencil lit directement les fichiers .fig : pages, composants, instances, variables et auto layout arrivent en calques modifiables, et vous pouvez réenregistrer en .fig. Collez du SVG ou ouvrez du HTML et du CSS, et ils deviennent aussi des calques, disposés comme un navigateur les dispose.',
+        'OpenPencil lit directement les fichiers .fig : pages, composants, instances, variables et auto layout arrivent en calques modifiables, et vous pouvez réenregistrer en .fig. Les fichiers Sketch s’ouvrent aussi, avec leurs symboles et leurs styles partagés. Collez du SVG ou ouvrez du HTML et du CSS, et ils deviennent aussi des calques, disposés comme un navigateur les dispose.',
       hint: 'Voici la visite de l’app elle-même, un vrai fichier .fig. Ouvrez un chapitre dans les calques et explorez.'
     },
     design: {
@@ -31,20 +37,26 @@ export const fr: LandingMessages = {
     interactive: {
       title: 'Des composants qui fonctionnent',
       detail:
-        'Donnez un comportement à un composant, comme un interrupteur, une case à cocher, un curseur, des onglets ou un champ de texte, et l’aperçu l’exécute comme un vrai contrôle Reka UI. Les variantes deviennent ses états, et les mêmes composants s’exportent vers Storybook avec des contrôles cliquables.',
+        'Donnez un comportement à un composant, comme un interrupteur, un curseur, des onglets, un champ de texte, une liste déroulante, un popover ou une boîte de dialogue, et l’aperçu l’exécute comme un vrai contrôle Reka UI. Les variantes deviennent ses états, et les mêmes composants s’exportent vers Storybook avec des contrôles cliquables.',
       hint: 'Ce canevas est en aperçu : lancez la lecture, faites glisser la barre de progression, activez la lecture aléatoire. Quittez l’aperçu pour modifier.'
     },
     tokens: {
       title: 'Les variables sont des design tokens',
       detail:
-        'Couleurs, espacements et typographie vivent dans des collections avec des modes et se modifient comme des tokens. Le code exporté écrit les valeurs liées comme propriétés personnalisées CSS, si bien que le code reprend les noms du design.',
+        'Couleurs, espacements, typographie, courbes d’accélération et durées vivent dans des collections avec des modes et se modifient comme des tokens. Le code exporté écrit les valeurs liées comme propriétés personnalisées CSS, si bien que le code reprend les noms du design.',
       hint: 'Chaque lecteur lit la collection Theme dans son propre mode. Changez la valeur d’un token et les deux suivent.'
     },
     shaders: {
       title: 'Des remplissages qui bougent',
       detail:
-        'Un shader est un remplissage comme un autre : choisissez-le dans le sélecteur de remplissage, empilez des effets, réglez leurs curseurs ou collez un preset de shaders.com. Les fichiers en gardent une image fixe, pour s’ouvrir partout, et l’aperçu le joue.',
+        'Un shader est un remplissage comme un autre : choisissez-le dans le sélecteur de remplissage, empilez des effets, réglez leurs curseurs ou collez un preset de shaders.com. Ajouté comme effet, un shader filtre le calque et tout ce qu’il contient. Les fichiers en gardent une image fixe, pour s’ouvrir partout, et l’aperçu le joue.',
       hint: 'Ce canevas est en aperçu, c’est pourquoi les shaders bougent. Quittez l’aperçu, sélectionnez un carré et ouvrez son remplissage.'
+    },
+    slides: {
+      title: 'Présentez et animez',
+      detail:
+        'Les présentations sont aussi des documents : les fichiers Figma Slides s’ouvrent, se modifient et s’enregistrent, avec notes de l’orateur, transitions, apparitions et fenêtre du présentateur. Chaque cadre accepte une timeline d’animation avec des keyframes et les presets de Figma, exportée en keyframes CSS ou en code Motion pour React et Vue.',
+      hint: 'Choisissez une diapositive dans le bandeau, puis déplacez ou modifiez ce que vous voulez.'
     },
     linting: {
       title: 'Linting',
@@ -107,7 +119,8 @@ export const fr: LandingMessages = {
       },
       {
         title: 'Formats ouverts',
-        detail: 'Exportez en .fig, PDF, PPTX, SVG, HTML et JSX. Partir reste toujours possible.'
+        detail:
+          'Ouvre les fichiers .fig, Sketch et .pen. Exportez en .fig, PDF, PPTX, SVG, HTML et JSX. Partir reste toujours possible.'
       },
       {
         title: 'Sous licence MIT',
@@ -134,82 +147,31 @@ export const fr: LandingMessages = {
         { title: 'Commentaires et appels vocaux dans les salles partagées' },
         { title: 'Composants interactifs et aperçu' },
         { title: 'Linting avec corrections en un clic' },
-        { title: 'Présentations avec fenêtre du présentateur' },
+        { title: 'Présentations compatibles avec Figma Slides' },
         { title: 'Spécifications en Markdown sur le canevas' },
-        { title: 'Timelines d’animation, comme dans Figma' }
+        { title: 'Timelines d’animation, comme dans Figma' },
+        { title: 'Fichiers Sketch' },
+        { title: 'Couleurs Display P3' },
+        { title: 'Dégradés de maillage et effets de shader' },
+        { title: 'Bibliothèques dans Cloud et issues de la communauté' },
+        { title: 'ChatGPT, Claude et Grok connectés à Cloud' },
+        { title: 'L’éditeur et les documents partagés, intégrés à votre site' },
+        { title: 'Une mini-carte du canevas' }
       ]
     },
     now: {
       label: 'En cours',
       entries: [
         {
-          title: 'Couleurs Display P3',
-          detail:
-            'Les documents sont dessinés et exportés dans leur profil colorimétrique, comme dans Figma.'
-        },
-        {
           title: 'Importer des sites web',
           detail:
             'Des pages ouvertes depuis une URL plus fidèles au navigateur, en plusieurs tailles de fenêtre.'
-        },
-        {
-          title: 'OpenPencil sur Android',
-          detail: 'L’éditeur sur les téléphones, tablettes et appareils pliables Android.'
         }
       ]
     },
     next: {
       label: 'Ensuite',
-      leads: [
-        {
-          title: 'OpenPencil sur votre téléphone',
-          detail:
-            'Une application compagnon pour iOS et Android, et l’éditeur lui-même sur téléphones et tablettes.',
-          features: [
-            {
-              title: 'Application compagnon',
-              detail:
-                'Ouvrez vos fichiers Cloud, suivez une salle en direct et répondez aux commentaires et aux agents.'
-            },
-            {
-              title: 'Aperçu sur l’appareil',
-              detail: 'Affichez un cadre du bureau sur votre téléphone pendant que vous designez.'
-            },
-            {
-              title: 'Designer sur tablette',
-              detail:
-                'Saisie tactile et au stylet, avec des panneaux pensés pour les petits écrans.'
-            },
-            {
-              title: 'Les mêmes documents',
-              detail: 'L’éditeur et le Cloud que vous utilisez déjà, pas une application à part.'
-            }
-          ]
-        },
-        {
-          title: 'Présentations',
-          detail: 'Modèles, présentation en direct dans un salon et présentations créées par IA.',
-          features: [
-            {
-              title: 'Modèles et thèmes',
-              detail: 'Commencez une présentation à partir d’un modèle et gardez-la dans un thème.'
-            },
-            {
-              title: 'Présenter dans un salon',
-              detail: 'Présentez en direct dans un salon Cloud, avec un public qui suit.'
-            },
-            {
-              title: 'Présenter depuis un lien',
-              detail: 'Ouvrez une présentation depuis un lien et présentez-la dans le navigateur.'
-            },
-            {
-              title: 'Présentations par IA',
-              detail:
-                'Rédigez une présentation à partir d’un plan ou d’un document, dans son thème.'
-            }
-          ]
-        }
-      ],
+      leads: [],
       entries: [
         {
           title: 'Authentification unique',
@@ -225,14 +187,18 @@ export const fr: LandingMessages = {
       label: 'Plus tard',
       entries: [
         {
+          title: 'Applications iOS et Android',
+          detail: 'Une application compagnon, et l’éditeur lui-même sur téléphone et tablette.'
+        },
+        {
           title: 'Design systems gouvernés',
           detail: 'Proposer, relire, publier et migrer.'
         },
         {
-          title: 'Éditeur intégrable',
-          detail: 'Placez l’éditeur de cette page dans votre propre produit.'
-        },
-        { title: 'Prototypage', detail: 'Connexions, transitions et superpositions entre cadres.' }
+          title: 'Prototypage avancé',
+          detail:
+            'Parcours entre écrans, état et logique, jusqu’à ce que le prototype soit votre application.'
+        }
       ]
     }
   },
@@ -265,6 +231,66 @@ export const fr: LandingMessages = {
       {
         title: 'Auto-hébergez-le',
         detail: 'Faites tourner le même serveur sur votre infrastructure, sous licence Apache 2.0.'
+      }
+    ]
+  },
+  faq: {
+    title: 'Questions',
+    items: [
+      {
+        question: 'Peut-il remplacer Figma ?',
+        answer:
+          'Pour concevoir des interfaces, oui : cadres, auto layout, composants, variables, tableaux blancs, présentations et animations fonctionnent comme dans Figma, et les fichiers .fig s’ouvrent et s’enregistrent dans les deux sens, pour migrer un projet à la fois ; les fichiers Sketch s’ouvrent aussi. Les composants fonctionnent comme de vrais contrôles, les overlays s’ouvrent et les timelines se jouent dans l’aperçu ; des parcours de prototype plus complets sont sur la feuille de route.',
+        more: 'Venir de Figma'
+      },
+      {
+        question: 'Est-ce gratuit ?',
+        answer:
+          'L’app est gratuite et open source sous licence MIT, sans compte et sans période d’essai. OpenPencil Cloud est facultatif : il démarre gratuitement avec 300 Mo, et les offres payantes ajoutent du stockage et des crédits IA.',
+        more: 'Voir les offres'
+      },
+      {
+        question: 'Faut-il une clé d’API ou des crédits IA ?',
+        answer:
+          'Pas si vous payez déjà un agent. Claude Code, Codex, Cursor et les autres clients MCP pilotent OpenPencil avec votre abonnement, et OpenPencil ne facture rien. Le chat intégré prend votre propre clé chez n’importe quel fournisseur, ou les crédits d’une offre Cloud.',
+        more: 'Modèles et fournisseurs'
+      },
+      {
+        question:
+          'Puis-je l’utiliser avec Claude ou ChatGPT plutôt qu’avec leurs propres outils de design ?',
+        answer:
+          'Oui. Ajoutez l’adresse de Cloud comme connecteur et l’assistant conçoit sur un vrai canevas : ce qu’il crée, ce sont des calques modifiables que vous pouvez retoucher à la main, garder comme fichier et exporter en .fig, en code ou en PDF.',
+        more: 'Connecter un agent'
+      },
+      {
+        question: 'Où vont mes fichiers ?',
+        answer:
+          'Nulle part, sauf si vous le décidez. Les documents sont des fichiers sur votre disque. Un agent associé sans compte modifie le document ouvert dans votre navigateur, et le serveur ne garde aucun design. Les fichiers n’arrivent dans Cloud que si vous les y enregistrez, et vous pouvez héberger ce serveur vous-même.',
+        more: 'Confidentialité'
+      },
+      {
+        question: 'Avec quels agents fonctionne-t-il ?',
+        answer:
+          'Claude Code, Cursor, Windsurf, Codex, Gemini CLI et tout autre client MCP, ainsi que ChatGPT, Claude et Grok via un connecteur. Ils ont les mêmes outils que l’agent intégré.',
+        more: 'Agents de code'
+      },
+      {
+        question: 'Comment un design arrive-t-il dans mon code ?',
+        answer:
+          'Sélectionnez un calque et copiez-le en composant Vue ou React, en HTML, en Tailwind ou en design JSX, avec les variables écrites en propriétés personnalisées CSS. Les composants s’exportent en stories Storybook, et la CLI exporte le même code en CI.',
+        more: 'Exporter'
+      },
+      {
+        question: 'Où fonctionne-t-il ?',
+        answer:
+          'En application de bureau sur macOS, Windows et Linux, et dans tout navigateur récent, sans rien installer.',
+        more: 'Télécharger'
+      },
+      {
+        question: 'Comment se compare-t-il à Penpot, Paper ou pen.dev ?',
+        answer:
+          'Chacun a sa propre page, écrite d’après ce que les outils font aujourd’hui, y compris là où ils sont en avance.',
+        more: 'Comparatifs'
       }
     ]
   },

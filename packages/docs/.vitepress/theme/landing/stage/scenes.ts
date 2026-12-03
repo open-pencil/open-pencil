@@ -1,6 +1,8 @@
 import { BOARD_NAME, BOARD_SECTION } from '@open-pencil/demo-tools/board/names'
 import { CHAPTERS, sectionName, type TourChapter } from '@open-pencil/demo-tools/chapters'
+import { DECK_NAME, DECK_STAGE_SLIDE } from '@open-pencil/demo-tools/deck/names'
 import type { SceneNode } from '@open-pencil/scene-graph'
+import { slideRows } from '@open-pencil/scene-graph/slides'
 
 import { fetchOfficialExample, fetchOfficialTour } from '@/app/cloud/community/tour'
 import { followAppTheme } from '@/app/demo/theme'
@@ -201,11 +203,30 @@ async function board(store: EditorStore): Promise<void> {
   frameStage(store, node, { toolbar: true })
 }
 
+/**
+ * The gallery's launch deck, opened as any `.deck` file is, so the stage is a deck with its
+ * filmstrip, on its cover.
+ */
+async function deck(store: EditorStore): Promise<void> {
+  const bytes = await fetchOfficialExample(DECK_NAME)
+  if (!bytes) throw new Error(`The gallery has no "${DECK_NAME}"`)
+  await store.openFigFile(new File([Uint8Array.from(bytes)], `${DECK_NAME}.deck`))
+  // By its place in the deck: a layer on a slide can share a slide's name.
+  const node = slideRows(store.graph, store.state.currentPageId)
+    .flat()
+    .find((slide) => slide.name === DECK_STAGE_SLIDE)
+  if (!node) throw new Error(`"${DECK_NAME}" has no "${DECK_STAGE_SLIDE}" slide`)
+  store.focusSlide(node.id)
+  store.select([node.id])
+  frameStage(store, node)
+}
+
 export type SceneBuilder = (store: EditorStore) => Promise<void>
 
 export const SCENES = {
   figma,
   board,
+  deck,
   // The main player's cover selected: a rectangle large enough to show its corner handles on
   // hover, in a row of instances that each bring their own cover through the artwork slot.
   slots: (store) =>

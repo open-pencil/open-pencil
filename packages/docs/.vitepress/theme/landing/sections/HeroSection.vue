@@ -2,9 +2,13 @@
 import IconDownload from '~icons/lucide/download'
 import IconGithub from '~icons/lucide/github'
 import IconPenTool from '~icons/lucide/pen-tool'
+import IconClaude from '~icons/simple-icons/claude'
+import IconCursor from '~icons/simple-icons/cursor'
+import IconOpenAI from '~icons/simple-icons/openai'
 
 import { LINKS } from '../content/links'
 import { useLandingMessages, useLocalePath } from '../content/messages'
+import CopyCommand from '../download/CopyCommand.vue'
 import ActionButton from '../ui/ActionButton.vue'
 
 const messages = useLandingMessages()
@@ -13,24 +17,41 @@ const localePath = useLocalePath()
 
 <template>
   <section class="hero">
-    <h1>{{ messages.hero.title }}</h1>
-    <p class="lede">{{ messages.hero.lede }}</p>
-    <div class="landing-actions">
-      <ActionButton :href="LINKS.app" :icon="IconPenTool" primary>
-        {{ messages.hero.open }}
-      </ActionButton>
-      <ActionButton :href="localePath(LINKS.downloadPage)" :icon="IconDownload">
-        {{ messages.hero.download }}
-      </ActionButton>
-      <ActionButton :href="LINKS.github" :icon="IconGithub">{{
-        messages.hero.github
-      }}</ActionButton>
+    <div class="main">
+      <h1>{{ messages.hero.title }}</h1>
+      <p class="lede">{{ messages.hero.lede }}</p>
+      <div class="landing-actions">
+        <ActionButton :href="LINKS.app" :icon="IconPenTool" primary>
+          {{ messages.hero.open }}
+        </ActionButton>
+        <ActionButton :href="localePath(LINKS.downloadPage)" :icon="IconDownload">
+          {{ messages.hero.download }}
+        </ActionButton>
+        <ActionButton :href="LINKS.github" :icon="IconGithub">{{
+          messages.hero.github
+        }}</ActionButton>
+      </div>
     </div>
+
+    <!-- For a visitor who already has an assistant: what it does here, and the address to add. -->
+    <aside class="card">
+      <div class="icons" aria-hidden="true"><IconClaude /><IconOpenAI /><IconCursor /></div>
+      <p class="title">{{ messages.connect.title }}</p>
+      <p class="detail">{{ messages.connect.detail }}</p>
+      <CopyCommand :command="LINKS.mcp" />
+      <a :href="localePath(LINKS.mcpPairing, { translated: false })">{{
+        messages.connect.guide
+      }}</a>
+    </aside>
   </section>
 </template>
 
 <style scoped>
 .hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 348px;
+  gap: 40px;
+  align-items: center;
   padding-top: 72px;
 }
 
@@ -47,6 +68,60 @@ h1 {
   color: var(--vp-c-text-2);
   font-size: clamp(16px, 2vw, 19px);
   line-height: 1.55;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 18px;
+  background: var(--vp-c-bg-soft);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.icons {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 6px;
+  color: var(--vp-c-text-1);
+}
+
+.icons svg {
+  width: 20px;
+  height: 20px;
+}
+
+.title {
+  color: var(--vp-c-text-1);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.detail {
+  color: var(--vp-c-text-2);
+}
+
+.card :deep(.command) {
+  display: flex;
+  margin-top: 6px;
+  background: var(--vp-c-bg);
+}
+
+.card a {
+  color: var(--vp-c-brand-1);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+@media (max-width: 1000px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
 }
 
 @media (max-width: 860px) {
