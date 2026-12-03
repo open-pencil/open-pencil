@@ -5,7 +5,11 @@ import { getCanvasKit } from '@open-pencil/core/canvaskit'
 import { SceneGraph, type Effect, type Fill } from '@open-pencil/scene-graph'
 import { copyEffects } from '@open-pencil/scene-graph/copy'
 import type { Size } from '@open-pencil/scene-graph/primitives'
-import { shaderOfEffect, type ShaderPreset } from '@open-pencil/scene-graph/shaders'
+import {
+  shaderEffectFrame,
+  shaderOfEffect,
+  type ShaderPreset
+} from '@open-pencil/scene-graph/shaders'
 import { expectDefined } from '@open-pencil/test-support/assert'
 
 import { SkiaRenderer } from '#core/canvas/renderer/skia'
@@ -123,17 +127,114 @@ describe('shader effects', () => {
     expect(read().effects).toEqual([SHADOW])
   })
 
-  test('a selected layer whose Shader effect is in another row keeps its one Shader effect', () => {
-    const { editor, id, read } = setup()
-    const other = editor.graph.createNode('RECTANGLE', expectDefined(read().parentId), {
-      effects: [SHADOW, SHADOW]
-    })
-    editor.setShaderEffect([other.id], 1, WAVE)
-    editor.setShaderEffect([id, other.id], 0, TWIRL)
+  test('a layer draws through each of its Shader effects in turn, into the last one’s frame', async () => {
+    const { editor, id, drawn, read } = setup()
+    editor.updateNodeWithUndo(id, { effects: [SHADOW, SHADOW, SHADOW] })
+    editor.setShaderEffect([id], 1, WAVE)
+    editor.setShaderEffect([id], 2, TWIRL)
+    await editor.settleShaderFrames()
 
-    expect(read().effects[0].type).toBe('SHADER')
-    const effects = expectDefined(editor.graph.getNode(other.id)).effects
-    expect(effects.map((effect) => effect.type)).toEqual(['DROP_SHADOW', 'SHADER'])
+    expect(drawn.map(({ preset }) => preset)).toEqual([
+      { components: [...WAVE.components, ...TWIRL.components] }
+    ])
+    const [wave, twirl] = read()
+      .effects.slice(1)
+      .map((effect) => expectDefined(shaderOfEffect(read(), effect), 'shader'))
+    expect(wave.preset).toEqual(WAVE)
+    expect(twirl.preset).toEqual(TWIRL)
+    expect(shaderEffectFrame(read())?.imageHash).toBe(twirl.image)
+    expect(editor.graph.images.has(twirl.image)).toBe(true)
+
+    // Hidden, the last one leaves the frame to the one before, drawn without it.
+    editor.updateNodeWithUndo(id, {
+      effects: read().effects.map((effect, index) =>
+        index === 2 ? { ...effect, visible: false } : effect
+      )
+    })
+    await editor.settleShaderFrames()
+    expect(drawn.at(-1)?.preset).toEqual(WAVE)
+    expect(shaderEffectFrame(read())?.imageHash).toBe(wave.image)
+  })
+
+  test('a preset of several shaders becomes one Shader effect each', () => {
+    const { editor, id, read } = setup()
+    editor.setShaderEffects([id], [WAVE, TWIRL])
+
+    const effects = read().effects
+    expect(effects.map((effect) => effect.type)).toEqual(['DROP_SHADOW', 'SHADER', 'SHADER'])
+    const presets = effects.map((effect) => shaderOfEffect(read(), effect)?.preset)
+    expect(presets).toEqual([undefined, WAVE, TWIRL])
+
+    editor.undoAction()
+    expect(read().effects).toEqual([SHADOW])
+  })
+
+  test('fewer shaders leave the first Shader effects their images, and remove the rest with their variables', () => {
+    const { editor, id, read } = setup()
+    editor.setShaderEffects([id], [WAVE, TWIRL])
+    editor.updateNodeWithUndo(id, {
+      effects: [...read().effects.slice(1), SHADOW],
+      boundVariables: {
+        'effects/1/radius': 'twirl-radius',
+        'effects/2/color': 'shadow-color',
+        'effects/2/radius': 'shadow-radius'
+      },
+      variableBindingScales: { 'effects/1/radius': 3, 'effects/2/radius': 2 }
+    })
+    const first = expectDefined(shaderOfEffect(read(), read().effects[0]), 'first').image
+
+    editor.setShaderEffects([id], [TWIRL])
+
+    expect(read().effects.map((effect) => effect.type)).toEqual(['SHADER', 'DROP_SHADOW'])
+    const kept = expectDefined(shaderOfEffect(read(), read().effects[0]), 'kept')
+    expect(kept).toMatchObject({ image: first, preset: TWIRL })
+    expect(read().boundVariables).toEqual({
+      'effects/1/color': 'shadow-color',
+      'effects/1/radius': 'shadow-radius'
+    })
+    expect(read().variableBindingScales).toEqual({ 'effects/1/radius': 2 })
+  })
+
+  test('shaders split from a hidden Shader effect stay hidden', () => {
+    const { editor, id, read } = setup()
+    editor.setShaderEffect([id], 0, { components: [...WAVE.components, ...TWIRL.components] })
+    editor.updateNodeWithUndo(id, { effects: [{ ...read().effects[0], visible: false }] })
+
+    editor.setShaderEffects([id], [WAVE, TWIRL])
+
+    expect(read().effects.map((effect) => effect.visible)).toEqual([false, false])
+  })
+
+  test('settling waits for a frame whose drawing has started', async () => {
+    const { editor, id, read } = setup()
+    // The render starts, and finishes only when `finish` is called.
+    let finish: (() => void) | undefined
+    const rendering = new Promise<void>((started) => {
+      editor.setShaderRasterizer({
+        render: (_preset, size) =>
+          new Promise((resolve) => {
+            finish = () => resolve(solidPNG(size, [0, 0, 255]))
+            started()
+          })
+      })
+    })
+    editor.setShaderEffect([id], 0, WAVE)
+    await rendering
+
+    let done = false
+    const settled = (async () => {
+      await editor.settleShaderFrames()
+      done = true
+    })()
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20)
+    })
+    expect(done).toBe(false)
+    finish?.()
+    await settled
+
+    const shader = expectDefined(shaderOfEffect(read(), read().effects[0]), 'shader')
+    expect(editor.graph.images.has(shader.image)).toBe(true)
   })
 
   test('takes in the layer upright, opaque, without its shadow, at the frame’s size', async () => {
