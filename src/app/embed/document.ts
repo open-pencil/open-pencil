@@ -102,7 +102,7 @@ const ROOM_DOCUMENT_TIMEOUT_MS = 20_000
 function until(
   subscribe: (handler: () => void) => () => void,
   ready: () => boolean,
-  signal: AbortSignal
+  { deadline, signal }: { deadline: number; signal: AbortSignal }
 ): Promise<void> {
   if (ready()) return Promise.resolve()
   return new Promise<void>((resolve, reject) => {
@@ -118,7 +118,10 @@ function until(
     const stop = subscribe(() => {
       if (ready()) done()
     })
-    const timer = setTimeout(() => done(new EmbedUnavailableError()), ROOM_DOCUMENT_TIMEOUT_MS)
+    const timer = setTimeout(
+      () => done(new EmbedUnavailableError()),
+      Math.max(0, deadline - Date.now())
+    )
     signal.addEventListener('abort', aborted, { once: true })
   })
 }
@@ -129,6 +132,8 @@ function until(
  * none has a new document, which is empty. A relay that never answers leaves the embed unavailable.
  */
 async function roomDocument(editor: Editor, room: CollabRoom, signal: AbortSignal) {
+  // One budget for both: the relay answering, and the document arriving after it.
+  const wait = { deadline: Date.now() + ROOM_DOCUMENT_TIMEOUT_MS, signal }
   let synced = false
   await until(
     (handler) =>
@@ -137,9 +142,15 @@ async function roomDocument(editor: Editor, room: CollabRoom, signal: AbortSigna
         handler()
       }),
     () => synced,
-    signal
+    wait
   )
-  if (room.roomHasDocument()) await until(room.onChange, () => room.hasDocument(), signal)
+  if (room.roomHasDocument()) {
+    await until(
+      (handler) => room.onChange(handler),
+      () => room.hasDocument(),
+      wait
+    )
+  }
   await editor.switchPage(editor.graph.getPages()[0]?.id ?? editor.graph.rootId, { signal })
   await nextShownFrame({ signal })
   editor.zoomToFit()
