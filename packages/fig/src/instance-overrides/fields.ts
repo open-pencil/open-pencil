@@ -1,8 +1,11 @@
-import { groupBy } from 'es-toolkit'
+import { groupBy, mapValues } from 'es-toolkit'
 
 import { UNSET_GUID } from '@open-pencil/kiwi/fig/guid'
 import type { SceneNode } from '@open-pencil/scene-graph'
 import type { InstanceField, OverridableField } from '@open-pencil/scene-graph/instances'
+
+import { FONT_FEATURE_DEFAULTS, type FontFeatureField } from '../node-change/font/features'
+import { FIGMA_AUTO_DECORATION_LENGTH } from '../node-change/text/values'
 
 /** The style reference Figma writes for a style an instance has cleared. */
 export const CLEARED_STYLE = { guid: { ...UNSET_GUID } }
@@ -31,6 +34,23 @@ export interface OverrideField {
    * explicitly so a claim of the default still overrides the component.
    */
   readonly absent?: unknown
+}
+
+type FontFeatureClaims = {
+  readonly [K in FontFeatureField]: {
+    readonly scene: readonly ['fontFeatures']
+    readonly kind: 'node'
+    readonly absent: (typeof FONT_FEATURE_DEFAULTS)[K]
+  }
+}
+
+/** Font features claim every record field they are kept in, as Figma writes them together. */
+function fontFeatureClaims(): FontFeatureClaims {
+  return mapValues(FONT_FEATURE_DEFAULTS, (absent) => ({
+    scene: ['fontFeatures'] as const,
+    kind: 'node' as const,
+    absent
+  })) as FontFeatureClaims
 }
 
 /** Raw override fields an instance owner may claim, keyed by their Kiwi name. */
@@ -106,6 +126,14 @@ export const OVERRIDE_FIELDS = {
   effects: { scene: ['effects'], kind: 'node', absent: [] },
   locked: { scene: ['locked'], kind: 'node', absent: false },
   layoutGrids: { scene: ['layoutGrids'], kind: 'node', absent: [] },
+  // An empty vector clears both axes (Preline, material3, and nuxtui claims).
+  minSize: { scene: ['minWidth', 'minHeight'], kind: 'node', absent: {} },
+  maxSize: { scene: ['maxWidth', 'maxHeight'], kind: 'node', absent: {} },
+  // Claimed whichever way it goes, though a record writes it only to reverse (desktop 126, live).
+  stackWrap: { scene: ['layoutWrap'], kind: 'scalar' },
+  stackReverseZIndex: { scene: ['itemReverseZIndex'], kind: 'scalar' },
+  frameMaskDisabled: { scene: ['clipsContent'], kind: 'node', absent: true },
+  styleIdForGrid: { scene: ['gridStyleId'], kind: 'node', absent: CLEARED_STYLE },
   // An instance that clears a style the component applies claims the unset GUID (desktop 126).
   styleIdForFill: { scene: ['fillStyleId'], kind: 'node', absent: CLEARED_STYLE },
   styleIdForStrokeFill: { scene: ['strokeStyleId'], kind: 'node', absent: CLEARED_STYLE },
@@ -125,6 +153,25 @@ export const OVERRIDE_FIELDS = {
   paragraphSpacing: { scene: ['paragraphSpacing'], kind: 'node', absent: 0 },
   textCase: { scene: ['textCase'], kind: 'node', absent: 'ORIGINAL' },
   textDecoration: { scene: ['textDecoration'], kind: 'node', absent: 'NONE' },
+  ...fontFeatureClaims(),
+  // Written as the layer's own record writes them (desktop 126, live clipboard).
+  paragraphIndent: { scene: ['paragraphIndent'], kind: 'node', absent: 0 },
+  listSpacing: { scene: ['listSpacing'], kind: 'node', absent: 0 },
+  hangingList: { scene: ['hangingList'], kind: 'node', absent: false },
+  leadingTrim: { scene: ['leadingTrim'], kind: 'node', absent: 'NONE' },
+  textDecorationStyle: { scene: ['textDecorationStyle'], kind: 'node', absent: 'SOLID' },
+  textDecorationThickness: {
+    scene: ['textDecorationThickness'],
+    kind: 'node',
+    absent: FIGMA_AUTO_DECORATION_LENGTH
+  },
+  textUnderlineOffset: {
+    scene: ['textUnderlineOffset'],
+    kind: 'node',
+    absent: FIGMA_AUTO_DECORATION_LENGTH
+  },
+  textDecorationFillPaints: { scene: ['textDecorationFills'], kind: 'node', absent: [] },
+  textDecorationSkipInk: { scene: ['textDecorationSkipInk'], kind: 'node', absent: true },
   textAlignHorizontal: { scene: ['textAlignHorizontal'], kind: 'node' },
   textAlignVertical: { scene: ['textAlignVertical'], kind: 'node' },
   textTruncation: { scene: ['textTruncation'], kind: 'node', absent: 'DISABLED' },
@@ -165,33 +212,21 @@ function rawFieldsOfKind<K extends OverrideField['kind']>(kind: K): RawFieldOfKi
  */
 export const UNCLAIMED_OVERRIDE_FIELDS = {
   boundVariables: 'claimed binding by binding, as paints or variable consumption entries',
-  minWidth: 'no claim encoding yet',
-  maxWidth: 'no claim encoding yet',
-  minHeight: 'no claim encoding yet',
-  maxHeight: 'no claim encoding yet',
-  layoutMode: 'no claim encoding yet',
-  layoutDirection: 'no claim encoding yet',
-  layoutWrap: 'no claim encoding yet',
-  strokesIncludedInLayout: 'no claim encoding yet',
-  gridTemplateColumns: 'no claim encoding yet',
-  gridTemplateRows: 'no claim encoding yet',
-  gridColumnGap: 'no claim encoding yet',
-  gridRowGap: 'no claim encoding yet',
-  itemReverseZIndex: 'no claim encoding yet',
-  gridPosition: 'no claim encoding yet',
-  clipsContent: 'no claim encoding yet',
-  gridStyleId: 'no claim encoding yet',
-  paragraphIndent: 'no claim encoding yet',
-  textDecorationStyle: 'no claim encoding yet',
-  textDecorationThickness: 'no claim encoding yet',
-  textUnderlineOffset: 'no claim encoding yet',
-  textDecorationFills: 'no claim encoding yet',
-  textDecorationSkipInk: 'no claim encoding yet',
-  fontFeatures: 'no claim encoding yet',
-  textDirection: 'no claim encoding yet',
-  leadingTrim: 'no claim encoding yet',
-  listSpacing: 'no claim encoding yet',
-  hangingList: 'no claim encoding yet'
+  // Figma's plugin API leaves a layer inside an instance in its component's layout mode, and
+  // writes no claim for whether its strokes take room (desktop 126, live); no saved file holds a
+  // claim of either.
+  layoutMode: 'Figma writes no claim for it (desktop 126, live), nor does any saved file',
+  strokesIncludedInLayout:
+    'Figma writes no claim for it (desktop 126, live), nor does any saved file',
+  // OpenPencil keeps these in plugin data, which Figma has no claim for.
+  layoutDirection: 'kept in OpenPencil plugin data, which claims do not carry',
+  textDirection: 'kept in OpenPencil plugin data, which claims do not carry',
+  // The reader and writer keep no grid layout on any record yet.
+  gridTemplateColumns: 'grid layout is not read from or written to .fig records yet',
+  gridTemplateRows: 'grid layout is not read from or written to .fig records yet',
+  gridColumnGap: 'grid layout is not read from or written to .fig records yet',
+  gridRowGap: 'grid layout is not read from or written to .fig records yet',
+  gridPosition: 'grid layout is not read from or written to .fig records yet'
 } as const satisfies Partial<Record<OverridableField, string>>
 
 /** Overridable fields neither claimed nor listed as unclaimed; `never` while every one is. */

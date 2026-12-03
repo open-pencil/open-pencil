@@ -2,7 +2,11 @@
 //! `packages/fig/src/instance-overrides/style/cleared.ts`).
 
 use crate::index::NO_GUID;
-use crate::model::{NodeChange, NodeField, Number, NumberUnits, StyleId, TextCase, TextDecoration};
+use crate::model::{
+    FontVariantCaps, FontVariantNumericFigure, FontVariantNumericFraction,
+    FontVariantNumericSpacing, FontVariantPosition, NodeChange, NodeField, Number, NumberUnits,
+    StyleId, TextCase, TextDecoration,
+};
 
 /// The fields each style reference gives a layer (`STYLE_GOVERNED_FIELDS`).
 const GOVERNED: &[(NodeField, &[NodeField])] = &[
@@ -30,6 +34,15 @@ const GOVERNED: &[(NodeField, &[NodeField])] = &[
             NodeField::TextCase,
             NodeField::FontVariantCommonLigatures,
             NodeField::FontVariantContextualLigatures,
+            NodeField::FontVariantDiscretionaryLigatures,
+            NodeField::FontVariantHistoricalLigatures,
+            NodeField::FontVariantOrdinal,
+            NodeField::FontVariantSlashedZero,
+            NodeField::FontVariantNumericFigure,
+            NodeField::FontVariantNumericSpacing,
+            NodeField::FontVariantNumericFraction,
+            NodeField::FontVariantCaps,
+            NodeField::FontVariantPosition,
             NodeField::ToggledOnOtFeatures,
             NodeField::ToggledOffOtFeatures,
             NodeField::ParagraphSpacing,
@@ -79,6 +92,35 @@ fn set_absent(node: &mut NodeChange, field: NodeField) -> bool {
         NodeField::TextDecoration => node.set_text_decoration(Some(TextDecoration::None)),
         NodeField::TextCase => node.set_text_case(Some(TextCase::Original)),
         NodeField::ParagraphSpacing => node.set_paragraph_spacing(Some(0.0)),
+        NodeField::ParagraphIndent => node.set_paragraph_indent(Some(0.0)),
+        NodeField::ListSpacing => node.set_list_spacing(Some(0.0)),
+        NodeField::FontVariantCommonLigatures => node.set_font_variant_common_ligatures(Some(true)),
+        NodeField::FontVariantContextualLigatures => {
+            node.set_font_variant_contextual_ligatures(Some(true));
+        }
+        NodeField::FontVariantDiscretionaryLigatures => {
+            node.set_font_variant_discretionary_ligatures(Some(false));
+        }
+        NodeField::FontVariantHistoricalLigatures => {
+            node.set_font_variant_historical_ligatures(Some(false));
+        }
+        NodeField::FontVariantOrdinal => node.set_font_variant_ordinal(Some(false)),
+        NodeField::FontVariantSlashedZero => node.set_font_variant_slashed_zero(Some(false)),
+        NodeField::FontVariantNumericFigure => {
+            node.set_font_variant_numeric_figure(Some(FontVariantNumericFigure::Normal));
+        }
+        NodeField::FontVariantNumericSpacing => {
+            node.set_font_variant_numeric_spacing(Some(FontVariantNumericSpacing::Normal));
+        }
+        NodeField::FontVariantNumericFraction => {
+            node.set_font_variant_numeric_fraction(Some(FontVariantNumericFraction::Normal));
+        }
+        NodeField::FontVariantCaps => node.set_font_variant_caps(Some(FontVariantCaps::Normal)),
+        NodeField::FontVariantPosition => {
+            node.set_font_variant_position(Some(FontVariantPosition::Normal));
+        }
+        NodeField::ToggledOnOtFeatures => node.set_toggled_on_ot_features(Some(Vec::new())),
+        NodeField::ToggledOffOtFeatures => node.set_toggled_off_ot_features(Some(Vec::new())),
         NodeField::Effects => node.set_effects(Some(Vec::new())),
         NodeField::LayoutGrids => node.set_layout_grids(Some(Vec::new())),
         _ => return false,
