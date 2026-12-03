@@ -70,12 +70,16 @@ export function ownerProtection(
 
 const NOTHING_RECORDED: ReadonlyMap<string, unknown> = new Map()
 
-/** What the owner records for a copy. */
+/**
+ * What the owner records for a copy. A layer of the instance's own that a swap matched by name
+ * has no path, and the owner's own record is not its.
+ */
 function recordedAt(context: CopyScope, copy: SceneNode): ReadonlyMap<string, unknown> {
   const { layers } = context.owner.instanceOverrides
-  return layers.size === 0
+  const path = copyPath(copy)
+  return layers.size === 0 || path.length === 0
     ? NOTHING_RECORDED
-    : instanceOverridesAt(context.owner.instanceOverrides, copyPath(copy))
+    : instanceOverridesAt(context.owner.instanceOverrides, path)
 }
 
 /**
