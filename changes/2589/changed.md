@@ -1,0 +1,1 @@
+- On phones, Home leads with a compact header and a row of Design, Board and Slides tiles, and the editor toolbar splits its tools into pages that fit the screen instead of scrolling sideways (#2589).
