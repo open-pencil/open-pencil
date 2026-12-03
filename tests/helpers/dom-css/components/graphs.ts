@@ -388,3 +388,75 @@ export function textFieldGraph(): SceneGraph {
     })
   return graph
 }
+
+/**
+ * A 2 s looping frame whose star turns from red to blue, whose line draws itself on by a trim,
+ * and whose title comes in word by word by a text stagger: what a layer's component plays with
+ * the Motion library beyond moves and fades.
+ */
+export function drawnMotionGraph(): { graph: SceneGraph; frameId: string } {
+  const graph = new SceneGraph()
+  const linear = { easing: 'LINEAR' as const }
+  const color = (r: number, g: number, b: number) => ({
+    type: 'COLOR' as const,
+    value: { r, g, b, a: 1 }
+  })
+  const float = (value: number) => ({ type: 'FLOAT' as const, value })
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+    name: 'Hero',
+    width: 400,
+    height: 200
+  })
+  graph.createNode('STAR', frame.id, {
+    name: 'Star',
+    width: 80,
+    height: 80,
+    fills: fill(1, 0, 0),
+    keyframeTracks: {
+      'fills/0/color': {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: color(1, 0, 0), easing: linear },
+          { time: 2, value: color(0, 0, 1), easing: linear }
+        ]
+      }
+    }
+  })
+  graph.createNode('LINE', frame.id, {
+    name: 'Rule',
+    x: 100,
+    y: 40,
+    width: 120,
+    height: 0,
+    strokes: [{ ...fill(0, 0, 0)[0], weight: 3, align: 'CENTER' }],
+    keyframeTracks: {
+      'motion/trimEnd': {
+        operation: 'SET',
+        keyframes: [
+          { time: 0, value: float(0), easing: linear },
+          { time: 2, value: float(1), easing: linear }
+        ]
+      }
+    }
+  })
+  graph.createNode('TEXT', frame.id, {
+    name: 'Title',
+    y: 100,
+    text: 'Hi there',
+    width: 200,
+    height: 30,
+    motionPresets: [
+      {
+        kind: 'text_stagger',
+        offset: 0,
+        settings: {
+          textDelayGrouping: 'WORD',
+          opacityEnabled: true,
+          duration: 1,
+          easing: linear
+        }
+      }
+    ]
+  })
+  return { graph, frameId: frame.id }
+}
