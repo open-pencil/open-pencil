@@ -4,8 +4,10 @@ import { es } from '@open-pencil/emit'
 
 /** The props a Motion element plays a layer's motion with, as expressions. */
 export interface MotionProps {
-  /** Each value's keyframes. */
-  animate: es.SyntaxNode
+  /** Each value's keyframes, played as the element mounts, when the timeline starts by itself. */
+  animate?: es.SyntaxNode
+  /** Each value at the timeline's start, where a timeline that waits to be started stays. */
+  initial?: es.SyntaxNode
   /** Each value's timing: the timeline's duration, when each keyframe is reached, its easing. */
   transition: es.SyntaxNode
   /** The layer's own turn, which Motion's transform would otherwise replace. */
@@ -13,12 +15,12 @@ export interface MotionProps {
 }
 
 /**
- * A layer's motion as a Motion element's `animate`, `transition`, and `style`: every value on
- * the frame's timeline, starting over with it when it loops.
+ * A layer's motion as a Motion element's props: every value's keyframes in `animate` on the
+ * frame's timeline, starting over with it when it loops, or, for a timeline that waits to be
+ * started, its start in `initial`, as CSS export leaves it paused.
  */
 export function motionProps(motion: LayerMotion): MotionProps {
   const entries = Object.entries(motion.values)
-  const animate = es.object(entries.map(([name, value]) => [name, es.json(value.keyframes)]))
   const transition = es.object(
     entries.map(([name, value]) => [
       name,
@@ -30,9 +32,14 @@ export function motionProps(motion: LayerMotion): MotionProps {
       ])
     ])
   )
+  const played = motion.autoplay
+    ? { animate: es.object(entries.map(([name, value]) => [name, es.json(value.keyframes)])) }
+    : {
+        initial: es.object(entries.map(([name, value]) => [name, es.json(value.keyframes[0] ?? 0)]))
+      }
   const turned = motion.rotate !== 0 && !Object.hasOwn(motion.values, 'rotate')
   return {
-    animate,
+    ...played,
     transition,
     ...(turned && { style: es.object([['rotate', es.number(motion.rotate)]]) })
   }

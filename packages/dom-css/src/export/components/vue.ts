@@ -339,7 +339,8 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
         ...elementAttributes(node, uses, { native, button }),
         ...(played
           ? [
-              vue.bound('animate', played.animate),
+              ...(played.animate ? [vue.bound('animate', played.animate)] : []),
+              ...(played.initial ? [vue.bound('initial', played.initial)] : []),
               vue.bound('transition', played.transition),
               ...(played.style ? [vue.bound('style', played.style)] : [])
             ]

@@ -78,6 +78,48 @@ describe('motion in components', () => {
     expect(sfc).toContain(':style="({ rotate: 15 })"')
   })
 
+  test('a timeline that waits to be started stays at its start', async () => {
+    const graph = new SceneGraph()
+    const frame = hero(graph)
+    graph.updateNode(frame.id, {
+      timeline: { duration: 2, autoplay: false, loop: true, muted: false }
+    })
+    const [react] = await layerComponents(graph, [frame.id], 'react')
+    const code = fileText(react?.files ?? [], 'Hero.tsx')
+    expect(code).not.toContain('animate=')
+    expect(code).toContain('initial={{')
+    expect(code).toContain('opacity: 0')
+  })
+
+  test('a hold right before the next keyframe keeps the times in order', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Blink',
+      width: 10,
+      height: 10
+    })
+    const hold = { easing: 'HOLD' as const }
+    graph.createNode('RECTANGLE', frame.id, {
+      name: 'Dot',
+      width: 4,
+      height: 4,
+      keyframeTracks: {
+        opacity: {
+          operation: 'SET',
+          keyframes: [
+            at(0, 1),
+            { time: 0.0001, value: { type: 'FLOAT', value: 0 }, easing: hold },
+            { time: 0.00015, value: { type: 'FLOAT', value: 1 }, easing: hold }
+          ]
+        }
+      }
+    })
+    const [react] = await layerComponents(graph, [frame.id], 'react')
+    const times = /times: \[([^\]]*)\]/.exec(fileText(react?.files ?? [], 'Blink.tsx'))?.[1]
+    const values = (times ?? '').split(',').map(Number)
+    expect(values).toEqual(values.toSorted((a, b) => a - b))
+  })
+
   test('a frame without motion imports no Motion', async () => {
     const graph = new SceneGraph()
     const frame = graph.createNode('FRAME', graph.getPages()[0].id, {

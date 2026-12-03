@@ -67,6 +67,8 @@ export interface LayerMotion {
   duration: number
   /** Whether it starts over when it ends. */
   loop: boolean
+  /** Whether it starts by itself; one that does not waits at its start. */
+  autoplay: boolean
   values: Record<string, { keyframes: (string | number)[]; times: number[]; ease: MotionEase[] }>
   /** The layer's own turn, in degrees, which Motion's transform must keep. */
   rotate: number

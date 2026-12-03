@@ -86,7 +86,8 @@ function motionElement(
   return {
     tag: `motion.${tag}`,
     attributes: [
-      jsx.attribute('animate', jsx.container(props.animate)),
+      ...(props.animate ? [jsx.attribute('animate', jsx.container(props.animate))] : []),
+      ...(props.initial ? [jsx.attribute('initial', jsx.container(props.initial))] : []),
       jsx.attribute('transition', jsx.container(props.transition)),
       ...(props.style ? [jsx.attribute('style', jsx.container(props.style))] : [])
     ]

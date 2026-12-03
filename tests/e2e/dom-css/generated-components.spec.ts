@@ -54,8 +54,12 @@ for (const framework of ['vue', 'react'] as const) {
       const glow = page.locator('#enabled [class*="switch__glow"]')
       const opacity = () => glow.evaluate((element) => Number(getComputedStyle(element).opacity))
       // It fades out and back as the timeline loops, and the switch still works.
-      await expect.poll(opacity).toBeLessThan(0.3)
-      await expect.poll(opacity).toBeGreaterThan(0.7)
+      // Polled more often than the loop's second, which a backing-off poll would land in phase with.
+      const often = { intervals: [50] }
+      await expect.poll(opacity, often).toBeLessThan(0.3)
+      await expect.poll(opacity, often).toBeGreaterThan(0.7)
+      // A second fade shows it loops rather than playing once.
+      await expect.poll(opacity, often).toBeLessThan(0.3)
       const control = page.locator('#enabled').getByRole('switch')
       await control.click()
       await expect(control).toHaveAttribute('data-state', 'checked')

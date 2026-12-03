@@ -80,18 +80,26 @@ export function layerMotion(options: {
       const value: LayerMotion['values'][string] = { keyframes: [], times: [], ease: [] }
       for (const [index, stop] of group.stops.entries()) {
         value.keyframes.push(motionValue(stop.values[property] ?? 0))
-        value.times.push(round(stop.time / duration))
+        value.times.push(round(stop.time / duration, 6))
         if (index === group.stops.length - 1) continue
         const next = group.stops[index + 1]
         // A hold keeps its value until the next keyframe, then jumps to it.
         if (stop.easing?.easing.easing === 'HOLD') {
           value.ease.push('linear', 'linear')
           value.keyframes.push(motionValue(stop.values[property] ?? 0))
-          value.times.push(round(next.time / duration - HOLD, 6))
+          // Within the stretch however short it is, so the times stay in order.
+          const wait = Math.min(HOLD, (next.time - stop.time) / duration / 2)
+          value.times.push(round(next.time / duration - wait, 6))
         } else value.ease.push(easeOf(stop))
       }
       values[property.includes('-') ? camelCase(property) : property] = value
     }
   }
-  return { duration, loop: timeline.loop, values, rotate: node.rotation }
+  return {
+    duration,
+    loop: timeline.loop,
+    autoplay: timeline.autoplay,
+    values,
+    rotate: node.rotation
+  }
 }
