@@ -1,7 +1,7 @@
 import type { VisualBounds } from '@open-pencil/scene-graph/geometry'
 import { LIST_CHECKBOX_SIZE } from '@open-pencil/scene-graph/text'
 
-import type { GlyphOutlineSource, OutlineCommand } from './font/glyphs'
+import { scaledOutline, type GlyphOutlineSource, type OutlineCommand } from './font/glyphs'
 
 // A checklist item's box, in em with y down from the baseline, its left edge at the pen. Its size,
 // stroke, and corners follow the ▢ FigJam types for `[ ] ` in Inter, measured at 24 px: a square
@@ -148,14 +148,7 @@ const CHECKED_BOX: readonly OutlineCommand[] = [
 
 /** The box of a checklist item at `size`, open or ticked, its left edge at the pen. */
 export function checkboxOutline(size: number, checked: boolean): OutlineCommand[] {
-  return (checked ? CHECKED_BOX : OPEN_BOX).map((command) => {
-    const scaled: OutlineCommand = { type: command.type }
-    for (const key of ['x', 'y', 'x1', 'y1', 'x2', 'y2'] as const) {
-      const value = command[key]
-      if (value !== undefined) scaled[key] = value * size
-    }
-    return scaled
-  })
+  return scaledOutline(checked ? CHECKED_BOX : OPEN_BOX, size)
 }
 
 /** The box `checkboxOutline(size)` draws in, y down from the baseline. */
