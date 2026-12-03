@@ -45,7 +45,7 @@ async function waitForRenderer(document: CoverDocument): Promise<Renderer | null
   return closedDocuments.has(document) ? null : document.renderer
 }
 
-function tilesMayCoverSavedFile(
+function shownPageMayCoverSavedFile(
   document: CoverDocument,
   renderer: Renderer,
   pageId: string
@@ -67,7 +67,7 @@ export async function coverFromShownTiles(
 ): Promise<Uint8Array | null> {
   const attempts = Math.ceil(limitMs / WAIT_STEP_MS)
   for (let attempt = 0; attempt < attempts; attempt++) {
-    if (!tilesMayCoverSavedFile(document, renderer, pageId)) {
+    if (!shownPageMayCoverSavedFile(document, renderer, pageId)) {
       return null
     }
     const covered = document.canvasRenderers.some((canvas) => canvas.tiledSceneCovered)
@@ -95,6 +95,9 @@ async function cacheOpenedFigCover(path: string, document: CoverDocument): Promi
     if (!closedDocuments.has(document)) {
       console.warn('[Recent files] Thumbnail skipped because the renderer was unavailable')
     }
+    return
+  }
+  if (!shownPageMayCoverSavedFile(document, renderer, subject.pageId)) {
     return
   }
   const tilesShowMoreThanCover =

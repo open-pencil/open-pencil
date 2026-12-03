@@ -136,6 +136,7 @@ describe('cover from the shown canvas', () => {
 
   test('reads the tiles the editor drew after a change that redraws nothing', () => {
     const editor = createEditor()
+    cleanups.push(() => editor.dispose())
     const pageId = editor.state.currentPageId
     for (let index = 0; index < 6; index++) {
       editor.graph.createNode('RECTANGLE', pageId, {
@@ -325,6 +326,20 @@ describe('cover jobs', () => {
     await promiseTimeout(PROMPT_MS)
 
     expect(sceneDraw).toHaveBeenCalled()
+  })
+
+  test('draws no cover of a document edited while it waited for its renderer', async () => {
+    const chosen = openedDocument({ drawn: false })
+    chooseFrameAsThumbnail(chosen.document.graph, chosen.pageId)
+    chosen.document.renderer = null
+    const sceneDraw = spyOn(chosen.renderer, 'withoutTextEdit')
+    refreshOpenedFigCover('C:/Designs/edited.fig', chosen.document)
+    cleanups.push(() => forgetOpenedFigCover(chosen.document))
+    chosen.edit()
+    chosen.document.renderer = chosen.renderer
+    await promiseTimeout(500)
+
+    expect(sceneDraw).not.toHaveBeenCalled()
   })
 
   test('a second request for a file whose tab is still open is skipped', async () => {
