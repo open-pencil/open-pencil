@@ -33,7 +33,7 @@ export const programmableSidebar = (
     items: [
       { text: 'Vue SDK', link: `${prefix}/developers/sdk/` },
       { text: 'Native JavaScript APIs', link: '/developers/native-api' },
-      { text: 'Spec bundles', link: '/developers/spec-bundles/' }
+      { text: 'Designs in Markdown', link: '/developers/comark/' }
     ]
   }
 ]
