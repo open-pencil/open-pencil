@@ -105,6 +105,7 @@
   "scopeFontFamily": "글꼴 패밀리",
   "exportDesignTokens": "디자인 토큰으로 내보내기",
   "importDesignTokens": "디자인 토큰 가져오기",
+  "importDesignTokensFolder": "디자인 토큰 폴더 가져오기",
   "libraryCollection": "라이브러리",
   "libraryCollectionHint": "라이브러리에서 가져왔습니다. 라이브러리 파일에서 수정한 뒤 다시 게시하세요.",
   "addedToLibraryCollection": "여기에서 추가되었습니다. 라이브러리 컬렉션에 추가된 변수는 Figma에 표시되지 않습니다.",
