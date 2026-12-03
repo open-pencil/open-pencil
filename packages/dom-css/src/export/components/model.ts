@@ -10,6 +10,7 @@ import { allElements } from '#dom-css/behaviours/states/layers'
 import { ownerVariants, restLayerOf, stateStyles } from '#dom-css/behaviours/states/model'
 import { layerClassNames, propAttribute } from '#dom-css/behaviours/states/names'
 import type { StateElement, StateStyles } from '#dom-css/behaviours/states/types'
+import type { LayerMotion } from '#dom-css/types'
 import { camelCase } from 'es-toolkit/string'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
@@ -137,6 +138,8 @@ export interface ComponentElement {
   focusable?: boolean
   /** The shader the layer fills with, which plays behind its content. */
   shader?: ShaderLayer
+  /** Its motion on its frame's timeline, played by a Motion element. */
+  motion?: LayerMotion
   children: ComponentNode[]
 }
 

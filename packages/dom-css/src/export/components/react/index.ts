@@ -16,6 +16,7 @@ import {
   type ComponentNode,
   type GeneratedKind
 } from '../model'
+import { motionDeclaration } from '../motion'
 import { holdsItemText } from '../overlays'
 import type { ComponentReference } from '../references'
 import {
@@ -67,6 +68,40 @@ function tagOf(node: ComponentElement, kind: GeneratedKind): string {
   const part = node.part ? radix?.parts[node.part] : undefined
   if (radix && part) return `${PRIMITIVE(radix.namespace)}.${part}`
   return isNativeButton(node, kind) ? 'button' : node.tag
+}
+
+/** Whether a layer is drawn by a Radix primitive, which plays no motion of the design's. */
+const isPrimitive = (node: ComponentElement, kind: GeneratedKind) =>
+  Boolean(node.part && RADIX[kind]?.parts[node.part])
+
+/**
+ * A layer with motion as a Motion element of its tag, playing its keyframes on its frame's
+ * timeline; a layer a Radix primitive draws keeps its tag.
+ */
+function motionElement(
+  node: ComponentElement,
+  uses: MarkupUses,
+  /** Whether the element takes the caller's props, whose `style` the turn joins. */
+  spreadsProps: boolean
+): { tag: string; attributes: es.SyntaxNode[] } {
+  const tag = tagOf(node, uses.kind)
+  if (!node.motion || isPrimitive(node, uses.kind)) return { tag, attributes: [] }
+  const { name, declaration, styled } = motionDeclaration(
+    node.motion,
+    node.className,
+    `HTMLMotionProps<'${tag}'>`,
+    uses.taken
+  )
+  uses.motions.push(declaration)
+  // The caller's style keeps its own declarations, and the layer's turn joins them.
+  const style = es.parseExpression(`({ ...props.style, ...${name}.style })`)
+  return {
+    tag: `motion.${tag}`,
+    attributes: [
+      jsx.spread(es.identifier(name)),
+      ...(styled && spreadsProps ? [jsx.attribute('style', jsx.container(style))] : [])
+    ]
+  }
 }
 
 /**
@@ -265,6 +300,7 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
     jsx.attribute('className', classValue(classNameOf(node, root, uses))),
     ...bindingAttributes(node, kind, native)
   ]
+  const played = motionElement(node, uses, root && !INPUT_PROPS[kind])
   const inline = wordsOnly(node)
   // An overlay's Radix parts that render no element go around the design's.
   const at = depth + overlayDepth(node, uses.component)
@@ -287,7 +323,13 @@ function designElement(node: ComponentElement, uses: MarkupUses, depth: number):
   const items = wrapsText ? [itemText(content, at + 1)] : content
   const body = node.slot ? [slotContent(node.slot, content, childDepth)] : items
   const drawn = drawing(
-    jsx.element(tagOf(node, kind), attributes, [...shader, ...body], at, inline),
+    jsx.element(
+      played.tag,
+      [...attributes, ...played.attributes],
+      [...shader, ...body],
+      at,
+      inline
+    ),
     node.layerId,
     uses
   )
@@ -325,6 +367,9 @@ const MODULE = es.parseModule(dedent`
 `)
 
 const ICONIFY_IMPORT = es.parseModule(`import { Icon as ${ICONIFY} } from '@iconify/react'`).body
+const MOTION_IMPORT = es.parseModule(
+  `import { motion, type HTMLMotionProps } from 'motion/react'`
+).body
 const IMPORT_COMPONENT = es.parseModule(`import { $Component } from '$path'`)
 
 /**
@@ -347,10 +392,25 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
     components: new Set(),
     layers: new WeakMap(),
     icons: false,
-    shaders: new Set()
+    shaders: new Set(),
+    motions: [],
+    // The component, its props' type, what it imports, and the props it takes apart.
+    taken: new Set([
+      component.name,
+      `${component.name}Props`,
+      'styles',
+      'motion',
+      'props',
+      ...component.props.map((prop) => prop.name),
+      ...component.texts.map((text) => text.name),
+      ...component.booleans.map((prop) => prop.name),
+      ...component.slots.map((slot) => slot.name),
+      ...(component.model ? [component.model, defaultOf(component.model)] : [])
+    ])
   }
   const body = element(component.tree, uses, 1)
   const imports = [
+    ...(uses.motions.length > 0 ? MOTION_IMPORT : []),
     ...(uses.icons ? ICONIFY_IMPORT : []),
     ...(uses.shaders.size > 0 ? [shaderImport('shaders/react', uses.shaders)] : []),
     ...radixImport(component.kind),
@@ -382,7 +442,13 @@ export const reactComponent: ComponentGenerator = async (drawn, options = {}) =>
   const program = {
     type: 'Program',
     sourceType: 'module',
-    body: [...react, ...imports, ...(styling === 'css' ? [stylesImport] : []), ...rest]
+    body: [
+      ...react,
+      ...imports,
+      ...(styling === 'css' ? [stylesImport] : []),
+      ...uses.motions,
+      ...rest
+    ]
   }
   // Tailwind styles the markup itself; a CSS module is written beside it otherwise.
   const stylesheet =

@@ -209,7 +209,9 @@ Inside a generated component, an instance of another component generated in the 
 
 A layer filled with a shader plays it behind its content with the `shaders` library's `<Shader>` from `shaders/vue` or `shaders/react`, each effect a child with the preset's props and telemetry off (`disableTelemetry`); browsers without WebGPU show nothing in its place.
 
-Its stories render the component, and a play function clicks the control and checks its state, so the Storybook project needs `reka-ui` or `radix-ui` installed, and `@iconify/vue` or `@iconify/react` when components hold icons, and `shaders` when layers fill with shaders.
+A layer that moves on its frame's Motion timeline plays it with the Motion library: a `motion.div` (or the layer's own tag) from `motion-v` in Vue or `motion/react` in React, with `animate` holding each value's keyframes and `transition` their times, easings, and the timeline's duration, repeating when the timeline loops. Moves, turns, and scales are Motion's own `x`, `y`, `rotate`, `scaleX`, and `scaleY`, each with its own timing; a spring between keyframes is sampled. A layer a Reka or Radix part draws keeps its part and does not animate; the rest of what HTML export leaves out (above) is left out here too.
+
+Its stories render the component, and a play function clicks the control and checks its state, so the Storybook project needs `reka-ui` or `radix-ui` installed, and `@iconify/vue` or `@iconify/react` when components hold icons, `shaders` when layers fill with shaders, and `motion-v` or `motion` when layers move on a Motion timeline.
 
 Stories carry `parameters.design` entries for [`@storybook/addon-designs`](https://github.com/storybookjs/addon-designs):
 

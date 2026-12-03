@@ -19,17 +19,29 @@ const OWN_PROPS: Partial<Record<GeneratedKind, string>> = {
   textarea: "ComponentProps<'textarea'>"
 }
 
+/**
+ * An element's props, less those a Motion element types its own way, such as `onDrag` with
+ * Motion's pan info, for a root that plays its motion with one.
+ */
+const elementProps = (tag: string, motion: boolean) =>
+  es.parseType(
+    motion
+      ? `Omit<ComponentProps<'${tag}'>, 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'>`
+      : `ComponentProps<'${tag}'>`
+  )
+
 /** The root's own props, or a single choice group's. */
 function rootPropsType(component: ComponentModel): es.SyntaxNode {
   const { kind, tree } = component
   if (component.overlay) return overlayPropsType(component)
   const tag = tree.tag
+  const motion = Boolean(tree.motion)
   const own = OWN_PROPS[kind]
   if (own) return es.parseType(own)
   // A component without a behaviour takes its root element's props.
-  if (kind === 'plain') return es.parseType(`ComponentProps<'${tag}'>`)
+  if (kind === 'plain') return elementProps(tag, motion)
   const radix = RADIX[kind]
-  if (!radix) return es.parseType("ComponentProps<'button'>")
+  if (!radix) return elementProps('button', motion)
   const single = SINGLE_PROPS[kind]
   if (single)
     return es.fill(es.parseType("Omit<$Props, 'type'>"), {

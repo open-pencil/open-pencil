@@ -1,0 +1,155 @@
+import { describe, expect, test } from 'bun:test'
+
+import { layerComponents } from '#dom-css/export'
+
+import { SceneGraph } from '@open-pencil/scene-graph'
+import type { Keyframe } from '@open-pencil/scene-graph/motion'
+import { easingPreset } from '@open-pencil/scene-graph/variables'
+import { fileText } from '@open-pencil/test-support/dom-css'
+
+const at = (time: number, value: number, easing = easingPreset('LINEAR')): Keyframe => ({
+  time,
+  value: { type: 'FLOAT', value },
+  easing
+})
+const fill = [
+  { type: 'SOLID' as const, color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }
+]
+
+/** A 2 s looping hero whose card fades in, slides, and turns, and whose dot is turned at rest. */
+function hero(graph: SceneGraph) {
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+    name: 'Hero',
+    width: 480,
+    height: 320,
+    fills: fill
+  })
+  graph.createNode('RECTANGLE', frame.id, {
+    name: 'Card',
+    width: 120,
+    height: 80,
+    fills: fill,
+    keyframeTracks: {
+      opacity: { operation: 'SET', keyframes: [at(0, 0), at(0.5, 1, easingPreset('OUT_CUBIC'))] },
+      'motion/translationX': { operation: 'OFFSET', keyframes: [at(0, -40), at(1, 0)] },
+      'motion/rotation': { operation: 'OFFSET', keyframes: [at(0, 0), at(1, -90)] }
+    }
+  })
+  graph.createNode('ELLIPSE', frame.id, {
+    name: 'Dot',
+    rotation: 15,
+    width: 40,
+    height: 40,
+    fills: fill,
+    keyframeTracks: {
+      'motion/translationY': { operation: 'OFFSET', keyframes: [at(0, 0), at(2, 20)] }
+    }
+  })
+  return frame
+}
+
+describe('motion in components', () => {
+  test('React plays a layer motion with Motion elements on the frame timeline', async () => {
+    const graph = new SceneGraph()
+    const [react] = await layerComponents(graph, [hero(graph).id], 'react')
+    const code = fileText(react?.files ?? [], 'Hero.tsx')
+    expect(code).toContain('import { motion, type HTMLMotionProps } from "motion/react"')
+    // Each layer's motion is a constant beside the component, which its element takes whole.
+    expect(code).toContain('<motion.div className={styles.hero__card} {...heroCardMotion} />')
+    expect(code).toContain('} satisfies HTMLMotionProps<"div">')
+    expect(code).toContain('<motion.div')
+    expect(code).toContain('opacity: [0, 1, 1]')
+    expect(code).toContain('x: [-40, 0, 0]')
+    // Figma's counterclockwise turn is a clockwise `rotate`.
+    expect(code).toContain('rotate: [0, 90, 90]')
+    expect(code).toContain('ease: [[0, 0, 0.58, 1], "linear"]')
+    expect(code).toContain('repeat: Infinity')
+    // A layer turned at rest keeps its turn under Motion's transform.
+    expect(code).toContain('style: { rotate: 15 }')
+    const css = fileText(react?.files ?? [], 'Hero.module.css')
+    expect(css).not.toContain('animation')
+    expect(css).not.toContain('rotate(15deg)')
+  })
+
+  test('Vue plays it with motion-v', async () => {
+    const graph = new SceneGraph()
+    const [vue] = await layerComponents(graph, [hero(graph).id], 'vue')
+    const sfc = fileText(vue?.files ?? [], 'Hero.vue')
+    expect(sfc).toContain("import { motion, type MotionProps } from 'motion-v'")
+    expect(sfc).toContain('<motion.div class="hero__card" v-bind="heroCardMotion" />')
+    expect(sfc).toContain('<motion.div')
+    expect(sfc).toContain('opacity: [0, 1, 1]')
+    expect(sfc).toContain('style: { rotate: 15 }')
+  })
+
+  test('a timeline that waits to be started stays at its start', async () => {
+    const graph = new SceneGraph()
+    const frame = hero(graph)
+    graph.updateNode(frame.id, {
+      timeline: { duration: 2, autoplay: false, loop: true, muted: false }
+    })
+    const [react] = await layerComponents(graph, [frame.id], 'react')
+    const code = fileText(react?.files ?? [], 'Hero.tsx')
+    expect(code).not.toContain('animate:')
+    expect(code).toContain('initial: {')
+    expect(code).toContain('opacity: 0')
+  })
+
+  test('a hold right before the next keyframe keeps the times in order', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Blink',
+      width: 10,
+      height: 10
+    })
+    const hold = { easing: 'HOLD' as const }
+    graph.createNode('RECTANGLE', frame.id, {
+      name: 'Dot',
+      width: 4,
+      height: 4,
+      keyframeTracks: {
+        opacity: {
+          operation: 'SET',
+          keyframes: [
+            at(0, 1),
+            { time: 0.0001, value: { type: 'FLOAT', value: 0 }, easing: hold },
+            { time: 0.00015, value: { type: 'FLOAT', value: 1 }, easing: hold }
+          ]
+        }
+      }
+    })
+    const [react] = await layerComponents(graph, [frame.id], 'react')
+    // The dot's opacity is the only value, so its times are the first written.
+    const times = /times: \[([^\]]*)\]/.exec(fileText(react?.files ?? [], 'Blink.tsx'))?.[1]
+    expect(times).toBeDefined()
+    const values = (times ?? '').split(',').map(Number)
+    // Three keyframes and the end of the timeline, each hold adding a stop before its jump.
+    expect(values).toHaveLength(6)
+    expect(values).toEqual(values.toSorted((a, b) => a - b))
+  })
+
+  test("a turned root keeps the caller's style and its own turn", async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Spinner',
+      rotation: 10,
+      width: 20,
+      height: 20,
+      keyframeTracks: { opacity: { operation: 'SET', keyframes: [at(0, 0), at(1, 1)] } }
+    })
+    const [react] = await layerComponents(graph, [frame.id], 'react')
+    const code = fileText(react?.files ?? [], 'Spinner.tsx')
+    expect(code).toContain('style={{ ...props.style, ...spinnerMotion.style }}')
+  })
+
+  test('a frame without motion imports no Motion', async () => {
+    const graph = new SceneGraph()
+    const frame = graph.createNode('FRAME', graph.getPages()[0].id, {
+      name: 'Still',
+      width: 10,
+      height: 10
+    })
+    const [react] = await layerComponents(graph, [frame.id], 'react')
+    expect(fileText(react?.files ?? [], 'Still.tsx')).not.toContain('motion')
+  })
+})
