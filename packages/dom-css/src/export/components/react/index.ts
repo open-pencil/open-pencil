@@ -1,10 +1,10 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
+import { reactAttribute } from '#dom-css/export/attributes'
 import dedent from 'dedent'
 import { compact } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
 import { camelCase } from 'es-toolkit/string'
-import { find, hastToReact, html, svg } from 'property-information'
 
 import { es, jsx } from '@open-pencil/emit'
 import type { ShaderComponent } from '@open-pencil/scene-graph/shaders'
@@ -69,17 +69,6 @@ function tagOf(node: ComponentElement, kind: GeneratedKind): string {
   const part = node.part ? radix?.parts[node.part] : undefined
   if (radix && part) return `${PRIMITIVE(radix.namespace)}.${part}`
   return isNativeButton(node, kind) ? 'button' : node.tag
-}
-
-/**
- * An attribute's name as React takes it, as hast's JSX runtime names it: a known HTML or SVG
- * attribute by its property (`strokeWidth`, `xlinkHref`, `tabIndex`), with React's own spellings
- * where they differ (`strokeDasharray`); `data-`, `aria-`, and unknown ones, such as SVG's
- * `white-space`, as written.
- */
-function reactAttribute(name: string): string {
-  const known = [find(svg, name), find(html, name)].find((info) => info.space)
-  return known ? (hastToReact[known.property] ?? known.property) : name
 }
 
 /** Whether a layer is drawn by a Radix primitive, which plays no motion of the design's. */
