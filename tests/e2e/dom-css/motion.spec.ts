@@ -193,6 +193,67 @@ test("exported CSS plays a vector's fill and a path trim as the timeline draws t
   expect((await drawnAt(line.id, 'path', 0.5)).dashes).toBe('0px, 0px, 0.25px, 0.75px')
 })
 
+test('exported CSS trims a line and a dashed stroke as the timeline draws them', async ({
+  page
+}) => {
+  const graph = new SceneGraph()
+  const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 400, height: 200 })
+  const stroke = (dashPattern: number[] = []) => ({
+    type: 'SOLID' as const,
+    color: { r: 0, g: 0, b: 0, a: 1 },
+    opacity: 1,
+    visible: true,
+    weight: 3,
+    align: 'CENTER' as const,
+    dashPattern
+  })
+  const trimEnd = {
+    'motion/trimEnd': {
+      operation: 'SET' as const,
+      keyframes: [at(0, 0), at(2, 1, easingPreset('LINEAR'))]
+    }
+  }
+  const line = graph.createNode('LINE', frame.id, {
+    width: 120,
+    height: 0,
+    strokes: [stroke()],
+    keyframeTracks: trimEnd
+  })
+  const dashed = graph.createNode('VECTOR', frame.id, {
+    y: 60,
+    width: 120,
+    height: 0,
+    strokes: [stroke([6, 4])],
+    vectorNetwork: {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 120, y: 0 }
+      ],
+      segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+      regions: []
+    },
+    keyframeTracks: trimEnd
+  })
+  const { html } = await renderNodesToHTML(graph, [frame.id], { html: 'fragment' })
+  await page.setContent(`<body style="margin: 0">${html}</body>`)
+  /** Halfway: the dashes the trim draws, and the stroke's own dashes, on the layer's shape. */
+  const halfway = (id: string, selector: string) =>
+    page.locator(`[data-open-pencil-node-id="${id}"]`).evaluate((drawing, shape) => {
+      for (const animation of drawing.getAnimations()) {
+        animation.pause()
+        animation.currentTime = 1000
+      }
+      const found = drawing.querySelector(shape)
+      if (!found) throw new Error(`No ${shape}`)
+      return getComputedStyle(found).strokeDasharray
+    }, selector)
+  // The line is drawn as one, half of it shown.
+  expect(await halfway(line.id, 'line')).toBe('0px, 0px, 0.5px, 0.5px')
+  // The dashed path keeps its dashes; its mask shows half of it.
+  expect(await halfway(dashed.id, 'path[mask]')).not.toContain('0.5px')
+  expect(await halfway(dashed.id, 'mask path')).toBe('0px, 0px, 0.5px, 0.5px')
+})
+
 test("exported CSS moves a text stagger's pieces as the timeline draws them", async ({ page }) => {
   const graph = new SceneGraph()
   const frame = graph.createNode('FRAME', graph.getPages()[0].id, { width: 600, height: 200 })

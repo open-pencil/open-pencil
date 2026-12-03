@@ -2,7 +2,8 @@ import type { DesignElement, DesignNode, DesignStyleDeclaration } from '#dom-css
 import { uniq } from 'es-toolkit'
 
 import type { ColorProfile, SceneNode } from '@open-pencil/scene-graph'
-import { hasMotion } from '@open-pencil/scene-graph/motion'
+import { hasMotion, trimsPath } from '@open-pencil/scene-graph/motion'
+import { appendAll } from '@open-pencil/std/arrays'
 
 import { cssColor } from '../css'
 import type { StyleOf } from './plan'
@@ -56,15 +57,50 @@ const paintsTrack = (address: string) => /^(fills|strokes)\/0\//.test(address)
 
 const stroked = (shape: DesignElement) =>
   Object.hasOwn(shape.attrs, 'stroke') && shape.attrs.stroke !== 'none'
+const dashed = (shape: DesignElement) => Object.hasOwn(shape.attrs, 'stroke-dasharray')
+
+/** What a shape's own attributes say about how it is drawn, not about where it is or its paint. */
+const TRIM_MASK_DROPS = new Set([
+  ...PAINT_ATTRIBUTES,
+  'id',
+  'mask',
+  'clip-path',
+  'stroke-dasharray',
+  'stroke-dashoffset'
+])
+
+/**
+ * A mask that shows the part of a dashed shape the trim keeps: the shape again, stroked white
+ * over a length of 1, so it takes the dashes the drawing animates while the shape keeps its own.
+ */
+function trimMask(id: string, shape: DesignElement): DesignElement {
+  const attrs = Object.fromEntries(
+    Object.entries(shape.attrs).filter(([name]) => !TRIM_MASK_DROPS.has(name))
+  )
+  return {
+    type: 'element',
+    tagName: 'mask',
+    // Over the whole drawing: a line's own box has no height for the mask to show.
+    attrs: { id, maskUnits: 'userSpaceOnUse', x: '-50%', y: '-50%', width: '200%', height: '200%' },
+    children: [
+      {
+        ...shape,
+        attrs: { ...attrs, fill: 'none', stroke: 'white', pathLength: '1' },
+        children: []
+      }
+    ]
+  }
+}
 
 /**
  * A drawing ready to animate as its layer does: when every shape is painted with one solid fill
  * and one stroke, as a one-paint vector draws, the paint moves from the shapes to the drawing,
  * which they inherit it from, so its fill and stroke tracks play on the drawing; and when the
- * layer trims its strokes, each stroked shape takes a length of 1 for the dashes that trim it.
- * A drawing whose stroke is a saved outline, filled rather than stroked, keeps its paint and
- * draws in full, as does one whose stroke has its own dashes. Returns the drawing, the style of
- * the layer at a moment that animation compares, and what of its paint plays.
+ * layer trims its strokes, each stroked shape takes a length of 1 for the dashes that trim it,
+ * or, dashed itself, a mask that does. A drawing whose stroke is a saved outline, filled rather
+ * than stroked, keeps its paint and draws in full: the vector renderer strokes a trimmed layer's
+ * path instead (`trimsPath`). Returns the drawing, the style of the layer at a moment that
+ * animation compares, and what of its paint plays.
  */
 export function animatableDrawing(
   node: SceneNode,
@@ -85,12 +121,9 @@ export function animatableDrawing(
       shapes.every((shape) => solid(shape.attrs[name]))
   )
   const paints = !outlined && uniform && shapes.length > 0 && addresses.some(paintsTrack)
-  const trims =
-    !outlined &&
-    shapes.some(stroked) &&
-    !shapes.some((shape) => Object.hasOwn(shape.attrs, 'stroke-dasharray')) &&
-    addresses.some((address) => address.startsWith('motion/trim'))
+  const trims = !outlined && shapes.some(stroked) && trimsPath(node)
   if (!paints && !trims) return still
+  const masks: DesignElement[] = []
   const changed = withShapes(drawing, (shape) => {
     const attrs = paints
       ? Object.fromEntries(
@@ -99,10 +132,15 @@ export function animatableDrawing(
           )
         )
       : { ...shape.attrs }
-    if (trims && stroked(shape)) attrs.pathLength = '1'
+    if (trims && stroked(shape) && dashed(shape)) {
+      const id = `${node.id.replace(/[^\w-]/g, '-')}-trim-${masks.length}`
+      masks.push(trimMask(id, shape))
+      attrs.mask = `url(#${id})`
+    } else if (trims && stroked(shape)) attrs.pathLength = '1'
     return { ...shape, attrs }
   })
   if (changed.type !== 'element') return still
+  appendAll(changed.children, masks)
   const painted: StyleOf = paints
     ? (layer) => ({ ...styleOf(layer), ...paintStyle(layer, profile) })
     : styleOf

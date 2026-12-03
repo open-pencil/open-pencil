@@ -4,6 +4,7 @@ import type { ColorProfile, SceneGraph, SceneNode } from '@open-pencil/scene-gra
 import { readIcon } from '@open-pencil/scene-graph/icons'
 import { imageDataURL } from '@open-pencil/scene-graph/images'
 import { heldHugAxes, layoutSizingInParent } from '@open-pencil/scene-graph/layout'
+import { trimsPath } from '@open-pencil/scene-graph/motion'
 import { shaderOfPaint } from '@open-pencil/scene-graph/shaders'
 
 import { DesignTokens, type CSSModes } from '../tokens/references'
@@ -468,7 +469,8 @@ function layerDesignNode(
     animateElement(context.motion, node, element, (layer) => layerStyle(layer, literalCSS))
 
   // An icon is one drawing, however many paths it has.
-  if (VECTOR_SHAPES.has(node.type) || readIcon(node)) {
+  // A line its timeline trims is drawn too, for its stroke's dashes to trim.
+  if (VECTOR_SHAPES.has(node.type) || readIcon(node) || (node.type === 'LINE' && trimsPath(node))) {
     const vector = vectorDesignNode(context, node, attrs, layerStyle(node, css))
     if (vector) {
       const ready = animatableDrawing(

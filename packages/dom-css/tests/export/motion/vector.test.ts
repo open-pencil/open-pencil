@@ -88,13 +88,21 @@ describe("a vector's paint and trims in CSS export", () => {
     expect(keyframes).not.toContain('stroke-dasharray')
   })
 
-  test('a dashed stroke keeps its own dashes, untrimmed', () => {
-    const { path, keyframes } = exported(
+  test('a dashed stroke keeps its own dashes, trimmed through a mask', () => {
+    const { svg, path, keyframes } = exported(
       { strokes: [line(1, 0, 0)], keyframeTracks: { 'motion/trimEnd': fading } },
       { fill: 'none', stroke: '#ff0000', 'stroke-dasharray': '4 2' }
     )
+    expect(path.attrs['stroke-dasharray']).toBe('4 2')
     expect(path.attrs.pathLength).toBeUndefined()
-    expect(keyframes).not.toContain('stroke-dasharray')
+    const mask = svg.children.find(
+      (child): child is DesignElement => child.type === 'element' && child.tagName === 'mask'
+    )
+    expect(path.attrs.mask).toBe(`url(#${mask?.attrs.id})`)
+    const shown = element(mask?.children[0])
+    expect(shown.attrs).toMatchObject({ d: 'M0 0L20 20', stroke: 'white', pathLength: '1' })
+    expect(shown.attrs['stroke-dasharray']).toBeUndefined()
+    expect(keyframes).toContain('stroke-dasharray')
   })
 
   test('a trim whose end passes its start is sampled across the crossing', () => {
