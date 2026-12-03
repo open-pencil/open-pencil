@@ -59,4 +59,17 @@ describe('overrides a variant switch keeps for a layer it removes', () => {
     expect(shown().boundVariables.itemSpacing).toBe(gap.id)
     expect(shown().variableBindingScales.itemSpacing).toBe(2)
   })
+
+  // Sync and new copies leave a size to layout, but a layer a switch brings back shows the size
+  // its owner kept for it, as it showed before the switch removed it.
+  test('bring back a resized layer at the size its owner records', () => {
+    const { graph, shown, switchAway } = switchable()
+    graph.updateNode(shown().id, { width: 80 })
+    recordInstanceOverride(graph, shown().id, ['width'])
+
+    switchAway()
+
+    expect(shown().width).toBe(80)
+    expect(shown().height).toBe(20)
+  })
 })

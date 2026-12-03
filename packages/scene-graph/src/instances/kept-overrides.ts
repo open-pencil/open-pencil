@@ -4,6 +4,7 @@ import { omitBy } from 'es-toolkit/object'
 import { isEmptyObject, isEqual, isPlainObject } from 'es-toolkit/predicate'
 
 import { reapplyComponentPropertyAssignments } from '../components/properties'
+import { SIZE_FIELDS } from '../fields/geometry'
 import type { SceneGraph } from '../graph'
 import type { SceneNode } from '../types'
 import { instanceLayerSource } from './addressing'
@@ -13,6 +14,7 @@ import { overridePathKey } from './layer-ids'
 import { instanceMainComponent } from './main-component'
 import { bindingOverrideField, instanceOverridesAt, overriddenAssignmentId } from './overrides'
 import {
+  appliedOverrideValue,
   layerOverrideValue,
   overrideValueChanges,
   recordedBindingChanges
@@ -201,6 +203,15 @@ function giveOverrides(scope: OverrideScope, copy: SceneNode, kept: KeptOverride
       (field) => driven.has(field)
     )
   )
+  // A layer a switch brings back shows the size it was given, which sync and new copies leave to
+  // layout, unless a variable it binds gives it one.
+  for (const field of SIZE_FIELDS) {
+    const bound = (changes.boundVariables ?? node.boundVariables)[field]
+    if (fields.has(field) && !bound && !driven.has(field))
+      Object.assign(changes, {
+        [field]: appliedOverrideValue(field, fields.get(field), node.componentScale)
+      })
+  }
   const assignments = recordedAssignments(fields)
   if (assignments) {
     changes.componentPropertyAssignments = { ...node.componentPropertyAssignments, ...assignments }
