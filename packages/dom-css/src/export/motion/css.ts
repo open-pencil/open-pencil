@@ -1,0 +1,97 @@
+import type { DesignStyleDeclaration } from '#dom-css/types'
+
+import type { Easing, SceneNode } from '@open-pencil/scene-graph'
+import type { Keyframe, MotionTarget, MotionTimeline } from '@open-pencil/scene-graph/motion'
+
+import { layerAnimationPlan, type AnimationTarget, type StyleOf } from './plan'
+
+/** The CSS timing function of the stretch that arrives at `keyframe`. */
+export type EasingCSSOf = (keyframe: Keyframe) => string
+
+/** A layer's animation as CSS: its `animation` value and the `@keyframes` rules it names. */
+export interface LayerAnimationCSS {
+  animation: string
+  keyframes: string[]
+}
+
+const round = (value: number, places = 4) => Number(value.toFixed(places))
+
+/**
+ * CSS's own transform properties: a move as `translate`, a turn with the layer's own as
+ * `rotate`, a scale as `scale`. Depth, perspective, and path trims have none here. CSS eases
+ * every curve, a spring as `linear()`.
+ */
+export const CSS_ANIMATION: AnimationTarget = {
+  properties(field) {
+    if (field.startsWith('translation') && field !== 'translationZ') return ['translate']
+    if (field === 'rotation') return ['rotate']
+    if (field === 'scale' || field === 'scaleX' || field === 'scaleY') return ['scale']
+    return []
+  },
+  transform(node, { x, y, rotation, scaleX, scaleY }) {
+    return {
+      translate: `${round(x)}px ${round(y)}px`,
+      rotate: `${round(node.rotation + rotation)}deg`,
+      scale: `${round(scaleX)} ${round(scaleY)}`
+    }
+  },
+  eases: () => true
+}
+
+function keyframesRule(
+  name: string,
+  rules: { offset: number; declarations: DesignStyleDeclaration; easing?: string }[]
+): string {
+  const body = rules
+    .map(({ offset, declarations, easing }) => {
+      const lines = Object.entries(declarations).map(([property, value]) => `${property}: ${value}`)
+      if (easing) lines.push(`animation-timing-function: ${easing}`)
+      return `${round(offset * 100, 3)}% { ${lines.join('; ')} }`
+    })
+    .join(' ')
+  return `@keyframes ${name} { ${body} }`
+}
+
+/**
+ * A layer's motion as CSS animations over its frame's timeline, one `@keyframes` for each group
+ * of tracks writing a property in common. Null for a layer CSS cannot animate.
+ */
+export function layerAnimationCSS(options: {
+  node: SceneNode
+  timeline: MotionTimeline
+  name: string
+  styleOf: StyleOf
+  easingOf: EasingCSSOf
+  /** A keyframe's easing as the timeline plays it, following its Easing variable. */
+  resolveEasing?: (keyframe: Keyframe) => Easing
+  plays?: (target: MotionTarget) => boolean
+}): LayerAnimationCSS | null {
+  const { node, timeline, name, styleOf, easingOf } = options
+  const { duration } = timeline
+  const groups = layerAnimationPlan({
+    node,
+    duration,
+    styleOf,
+    target: CSS_ANIMATION,
+    easingOf: options.resolveEasing,
+    plays: options.plays
+  })
+  if (groups.length === 0) return null
+  const animations: string[] = []
+  const keyframes: string[] = []
+  for (const [index, group] of groups.entries()) {
+    const groupName = groups.length === 1 ? name : `${name}-${index + 1}`
+    const rules = group.stops.map(({ time, values, easing }) => ({
+      offset: time / duration,
+      declarations: Object.fromEntries(
+        Object.entries(values).map(([property, value]) => [property, String(value)])
+      ),
+      ...(easing && { easing: easingOf(easing) })
+    }))
+    keyframes.push(keyframesRule(groupName, rules))
+    const iterations = timeline.loop ? 'infinite' : '1'
+    const paused = timeline.autoplay ? '' : ' paused'
+    animations.push(`${groupName} ${round(duration, 3)}s linear ${iterations} both${paused}`)
+  }
+  return { animation: animations.join(', '), keyframes }
+}

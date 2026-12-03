@@ -66,6 +66,7 @@ export const filesMessageDefaults = {
   recentFilesDescription: 'Continue working on a design or start a new one.',
   noRecentFiles: 'No recent files yet',
   noRecentFilesDescription: 'Files you open in the desktop app will appear here.',
+  noRecentFilesWorkspaceDescription: 'Files you open from a workspace will appear here.',
   noRecentDesigns: 'No recent designs',
   noRecentBoards: 'No recent boards',
   noRecentSlides: 'No recent slides',

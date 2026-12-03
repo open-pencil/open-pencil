@@ -53,7 +53,7 @@ This reference describes scene creation, not React DOM output. Use the `render` 
 - An `Instance` sets text, boolean, and swap properties by name, the way it picks a variant: `<Instance of="Note" State="Done" Message="Updated review" Pinned={false} />`. `properties` takes the same values keyed by property ID or name, for names that are not JSX identifiers or that design JSX already uses, such as `name`. Only instances accept `properties`.
 - `exposed` on an `Instance` in a component shows that instance's own properties on the component's instances, as Figma's "Expose properties from nested instances" does; the instance's component needs properties to expose. An outer instance gives an exposed instance its variant and properties as an object under the exposed layer's name: `<Instance of="Card" Title="Welcome" Action={{ Variant: 'Secondary', Label: 'Save' }} />`, or `properties={{ Action: { … } }}`.
 - Instance assignments take `true` / `false` or the native `'true'` / `'false'` for BOOLEAN properties, and a component's name, ID, or `ref()` for swaps, as `of` does, whether set as a prop or in `properties`. Assignments persist through component synchronization; unknown IDs and invalid values fail rather than silently creating inert overrides. Select variants through component-set variant props, not through instance property assignments.
-- An exported `Instance` has no children: its layers are its component's. What it changes in them is in `overrides`, keyed by the layer's name in the component and the scene field, with the field's value: `overrides={{ 'Dot:fills': [...] }}`. A name several of its layers share is an error; a key that names no layer, a field an instance cannot override, or a value of another kind is skipped with a warning. Change per-instance content through properties rather than `overrides`. An instance whose changes cannot be written that way exports as the `Frame` it draws.
+- An exported `Instance` has no children: its layers are its component's. What it changes in them is in `overrides`, keyed by the layer's name in the component and the scene field, with the field's value: `overrides={{ 'Dot:fills': [...] }}`. `'Icon:component': 'Heart'` swaps the nested instance `Icon` to the component it names, as `of` names one, before the other keys, which then name the layers it brings. A name several of its layers share is an error; a key that names no layer, a field an instance cannot override, or a value of another kind is skipped with a warning. Change per-instance content through properties rather than `overrides`. An instance whose changes cannot be written that way exports as the `Frame` it draws.
 - Reuse existing local or library components before recreating them. Keep meaningful text, visibility, and swap properties exposed rather than hand-editing cloned child nodes.
 - Explicit instance `w` / `h` replace the inherited sizing mode on that axis; omitted dimensions retain the main component's sizing. Authored overrides survive component synchronization. Distinguish those placement constraints from the main component's default size, and verify actual bounds in narrower parents. Do not compensate for a sizing mismatch with guessed heights, clipping, or manually positioned siblings.
 
@@ -74,6 +74,23 @@ This reference describes scene creation, not React DOM output. Use the `render` 
     <Switch.Thumb x={22} y={2} w={20} h={20} rounded={10} bg="#FFFFFF" />
   </Component>
 </Switch.Root>
+```
+
+## Motion
+
+- A frame's timeline animates the layers in it, as Figma's Motion does. `timeline={{ duration: 2, loop: true, autoplay: true }}` on the top-level frame sets how long it runs and how it plays; left out, it runs 2 s and loops.
+- `keyframes` on any layer animates its fields, keyed by what they animate: a layer field (`opacity`, `width`, `cornerRadius`, padding and gaps), a motion field (`translationX`, `translationY`, `rotation` in counterclockwise degrees, `scale` as `{ x, y }`, `scaleX`, `scaleY`), or a paint's or effect's field by its address (`fills/0/color`, `effects/0/radius`). Each is a list of `{ time, value, easing }` in seconds; `easing` shapes the stretch arriving at the keyframe and is written as a transition's is. Moves and turns add to the layer's own place and scales multiply it; `{ operation: "set", keyframes }` replaces the field instead.
+- `presets={[{ kind: "opacity", offset: 0.2, settings: { duration: 0.6 } }]}` applies Figma's motion presets (`position`, `scale`, `rotation`, `size`, `opacity`, `path`) from `offset` seconds, each setting left out taking the preset's default.
+- HTML and Tailwind export play the motion as CSS keyframes over the timeline.
+
+```tsx
+<Frame name="Hero" w={480} h={320} bg="#FFFFFF" timeline={{ duration: 1.5, loop: false }}>
+  <Frame name="Card" x={40} y={40} w={200} h={120} rounded={16} bg="#3B6CF6" keyframes={{
+    opacity: [{ time: 0, value: 0 }, { time: 0.6, value: 1, easing: "ease-out" }],
+    translationY: [{ time: 0, value: 24 }, { time: 0.6, value: 0, easing: "GENTLE_SPRING" }]
+  }} />
+  <Ellipse name="Dot" x={300} y={200} w={60} h={60} bg="#FF6633" presets={[{ kind: "scale", offset: 0.4 }]} />
+</Frame>
 ```
 
 ## Verification

@@ -65,6 +65,7 @@ export function componentTree(
     slot: labels.slotOf.get(node),
     shader: shaderLayer(node, className, labels.shaders.get(node)),
     ...(labels.focusable === node ? { focusable: true } : {}),
+    ...(node.motion && { motion: node.motion }),
     // A bound text layer draws its prop in place of the design's words and their runs.
     children: text
       ? [{ type: 'textProp', name: text }]

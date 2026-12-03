@@ -1,6 +1,7 @@
 import { createSpecActions, createSpecMarkdownRecorder } from '#core/editor/specs'
 import { createSpecBlockActions, type SpecBlockTextEditing } from '#core/editor/specs/blocks'
 import { createSpecFormattingActions, type SpecFormattingEditing } from '#core/editor/specs/format'
+import { createSpecTokenSync } from '#core/editor/specs/tokens'
 import type { EditorContext } from '#core/editor/types'
 
 /**
@@ -12,6 +13,7 @@ export function createSpecEditing(
   editing: SpecBlockTextEditing & SpecFormattingEditing
 ) {
   createSpecMarkdownRecorder(ctx)
+  createSpecTokenSync(ctx)
   return {
     ...createSpecActions(ctx),
     ...createSpecBlockActions(ctx, editing),

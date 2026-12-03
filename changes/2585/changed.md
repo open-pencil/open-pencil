@@ -1,0 +1,1 @@
+- The Code tab writes generated HTML and components with Tailwind utilities by default; CSS stays one click away and is remembered (#2585).

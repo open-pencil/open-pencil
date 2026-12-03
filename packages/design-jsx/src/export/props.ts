@@ -22,6 +22,7 @@ import {
   formatTracks,
   getNodeContext
 } from './helpers'
+import { collectMotionProps } from './motion'
 import { collectEffectProps, collectFillProps, collectStrokeProps } from './paints'
 import { collectStateProps } from './state'
 import type { JSXProp } from './value'
@@ -374,6 +375,7 @@ export function collectProps(
   }
   collectShapeNodeProps(node, props)
   collectStateProps(node, ctx, props, variables)
+  collectMotionProps(node, graph, props)
 
   return withPropertyBindings(props, node, graph, reference)
 }

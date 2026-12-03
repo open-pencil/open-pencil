@@ -48,6 +48,8 @@ export interface MarkdownStyles {
   quote: (style: Style) => Style
   code: (style: Style) => Style
   link: (style: Style, href: string) => Style
+  /** A `:token{…}` component as the characters it shows; left out, its words as they are. */
+  token?: (attributes: Record<string, unknown>, style: Style) => Segment[]
 }
 
 export const BOLD = 700
@@ -144,6 +146,8 @@ function inline(nodes: readonly Node[], style: Style, styles: MarkdownStyles): S
       }
       case 'input':
         return [{ text: isChecked(node) ? TASK_DONE : TASK_OPEN, style }]
+      case 'token':
+        return styles.token ? styles.token(node[1], style) : inline(children, style, styles)
       default:
         return inline(children, style, styles)
     }

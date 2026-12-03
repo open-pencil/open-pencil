@@ -33,6 +33,8 @@ import {
   textForBlock,
   type SpecTextLayer
 } from './text'
+import { SPEC_TOKEN_FIELD, specTokenRef, TOKEN_SWATCH } from './tokens/inline'
+import { SPEC_TOKENS_COMPONENT } from './tokens/table'
 
 /**
  * A run of a spec's blocks replaced by others, and where typing goes on: in `blocks[focus]`,
@@ -61,7 +63,8 @@ export function proseBlock(graph: SceneGraph, layer: SceneNode): ProseBlock | nu
   if (!block || !SPEC_PROSE_KINDS.has(block.kind) || layer.type !== 'TEXT') return null
   const spec = layer.parentId ? graph.getNode(layer.parentId) : undefined
   if (spec?.type !== 'SPEC') return null
-  return { layer, block, text: layer, index: spec.childIds.indexOf(layer.id) }
+  const text = { ...layer, tokenRef: specTokenRef(graph, spec.id) }
+  return { layer, block, text, index: spec.childIds.indexOf(layer.id) }
 }
 
 /** Characters `from` to `to` of a text, with their styles and the styles of their lines. */
@@ -413,12 +416,43 @@ export type SpecInsertion =
   | { kind: 'block'; type: SpecBlockType }
   | { kind: 'rule' }
   | { kind: 'instance'; of: string }
+  | { kind: 'tokens'; collection: string }
+  | { kind: 'token'; variableId: string }
 
-/** The tree of a divider or an instance block, which Comark writes as `---` or `::instance`. */
-function insertedTree(insertion: Exclude<SpecInsertion, { kind: 'block' }>): ElementNode {
-  return insertion.kind === 'rule'
-    ? ['hr', {}]
-    : [SPEC_INSTANCE_COMPONENT, { component: insertion.of }]
+/** The tree of a block the `/` menu inserts after the words: a divider, an instance, or a table. */
+function insertedTree(
+  insertion: Exclude<SpecInsertion, { kind: 'block' } | { kind: 'token' }>
+): ElementNode {
+  if (insertion.kind === 'rule') return ['hr', {}]
+  if (insertion.kind === 'instance') return [SPEC_INSTANCE_COMPONENT, { component: insertion.of }]
+  return [SPEC_TOKENS_COMPONENT, { collection: insertion.collection }]
+}
+
+/**
+ * A token typed in place of the `/` and what follows it: a character bound to the variable, which
+ * the block writes as `:token{…}` and draws again as the variable's value, the caret after it.
+ */
+async function insertedToken(
+  prose: ProseBlock,
+  slash: number,
+  caret: number,
+  variableId: string
+): Promise<SpecBlockEdit | null> {
+  const { block, text, index } = prose
+  const original = await recordedBlockTree(block)
+  if (!original) return null
+  const after = sliceText(text, caret, text.text.length)
+  const token: SpecTextLayer = {
+    ...text,
+    text: TOKEN_SWATCH,
+    styleRuns: [
+      { start: 0, length: 1, style: { boundVariables: { [SPEC_TOKEN_FIELD]: variableId } } }
+    ],
+    textParagraphs: []
+  }
+  const tree = textBlock(joinText(joinText(sliceText(text, 0, slash), token), after), original)
+  const edited = await written(tree, await blockDefinitions(block.source))
+  return { index, count: 1, blocks: [edited], focus: { block: 0, tail: after.text.length } }
 }
 
 /**
@@ -432,6 +466,7 @@ export async function insertSpecBlock(
   caret: number,
   insertion: SpecInsertion
 ): Promise<SpecBlockEdit | null> {
+  if (insertion.kind === 'token') return insertedToken(prose, slash, caret, insertion.variableId)
   const { block, text, index } = prose
   const rest = joinText(sliceText(text, 0, slash), sliceText(text, caret, text.text.length))
   const original = await recordedBlockTree(block)

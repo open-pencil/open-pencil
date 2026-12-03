@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { tv } from 'tailwind-variants'
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import type { VariableTokenFields } from '@open-pencil/core'
 import type { TokenStylesheetFormat } from '@open-pencil/dom-css/export'
@@ -54,6 +54,8 @@ import panelTheme, {
   TOKENS_PANEL_SIDEBAR_WIDTH
 } from '@/theme/variables/panel'
 
+/** `focus` asks to show one variable: its collection opens and it is selected, nothing hiding it. */
+const { focus = null } = defineProps<{ focus?: { variableId: string } | null }>()
 const emit = defineEmits<{ copy: [format: TokenStylesheetFormat]; export: [] }>()
 
 const messages = useMessages('variables/panel')
@@ -248,6 +250,22 @@ watch(selectedIds, (ids) => {
   if (ids.length === 1) openDetail({ kind: 'token', id: ids[0] })
   else openDetail({ kind: 'bulk' })
 })
+
+watch(
+  () => focus,
+  async (request) => {
+    const variable = request ? editor.graph.variables.get(request.variableId) : undefined
+    if (!variable) return
+    ctx.searchTerm.value = ''
+    groupFilter.value = null
+    typeFilter.value = []
+    ctx.activeCollectionId.value = variable.collectionId
+    // Switching collections clears the selection, so the variable is selected after it does.
+    await nextTick()
+    selectedIds.value = [variable.id]
+  },
+  { immediate: true }
+)
 
 function openDetail(detail: CompactDetail) {
   compactDetail.value = detail

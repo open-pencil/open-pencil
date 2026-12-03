@@ -56,6 +56,62 @@ export function specDriver(page: () => Page) {
       )
     },
 
+    /** Setup: a colour variable named `name` in a collection named `collection`; its ID. */
+    addColorVariable(collection: string, name: string, color: { r: number; g: number; b: number }) {
+      return page().evaluate(
+        ({ collection, name, color }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          const owner =
+            store.graph.getLiveCollections().find((item) => item.name === collection) ??
+            store.graph.createCollection(collection)
+          return store.graph.createVariable(name, 'COLOR', owner.id, { ...color, a: 1 }).id
+        },
+        { collection, name, color }
+      )
+    },
+
+    /** Edits a colour variable's value in its collection's default mode, as the dialog does. */
+    setColorVariable(id: string, color: { r: number; g: number; b: number }) {
+      return page().evaluate(
+        ({ id, color }) => {
+          const store = window.openPencil?.getStore?.()
+          if (!store) throw new Error('OpenPencil store not initialized')
+          const variable = store.graph.variables.get(id)
+          const collection = variable && store.graph.variableCollections.get(variable.collectionId)
+          if (!collection) throw new Error(`Missing variable ${id}`)
+          store.updateVariableValue(id, collection.defaultModeId, { ...color, a: 1 })
+        },
+        { id, color }
+      )
+    },
+
+    /** Probe: the type and rounded height of each block of the page's first spec; null for none. */
+    blockSizes(): Promise<[string, number][] | null> {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        if (!store) throw new Error('OpenPencil store not initialized')
+        const spec = store.graph
+          .getChildren(store.state.currentPageId)
+          .find((node) => node.type === 'SPEC')
+        if (!spec) return null
+        return store.graph
+          .getChildren(spec.id)
+          .map((layer): [string, number] => [layer.type, Math.round(layer.height)])
+      })
+    },
+
+    /** Probe: whether every text's faces are ready on the canvas, so its layout has settled. */
+    fontsReady(): Promise<boolean> {
+      return page().evaluate(() => {
+        const store = window.openPencil?.getStore?.()
+        const renderer = store?.renderer
+        if (!store || !renderer) return false
+        const texts = [...store.graph.getAllNodes()].filter((node) => node.type === 'TEXT')
+        return texts.every((node) => renderer.nodeFontReadiness(node) === 'ready')
+      })
+    },
+
     /** Probe: the page point of a spec block's first line, `x` units in from its left. */
     blockPoint(specId: string, index: number, x = 40): Promise<Vector> {
       return page().evaluate(

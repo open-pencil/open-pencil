@@ -1,4 +1,4 @@
-import { partition } from 'es-toolkit'
+import { compact, countBy } from 'es-toolkit'
 
 import type { Editor } from '@open-pencil/core'
 import {
@@ -14,14 +14,18 @@ import { fuzzySearch } from '#vue/shared/search/fuzzy'
 type PanelMessages = MessagesOf<'panels'>
 
 /** What a row of the `/` menu shows a glyph for: a block type, a divider, or a component. */
-export type SpecInsertKind = SpecBlockType | 'rule' | 'instance'
+export type SpecInsertKind = SpecBlockType | 'rule' | 'instance' | 'tokens' | 'token'
+
+/** The sections of the `/` menu, in the order it lists them. */
+export const SPEC_INSERT_SECTIONS = ['blocks', 'components', 'tokens'] as const
+export type SpecInsertSection = (typeof SPEC_INSERT_SECTIONS)[number]
 
 /** A row of the `/` menu: what it inserts, under its section. */
 export interface SpecInsertOption {
   id: string
   kind: SpecInsertKind
   label: string
-  section: 'blocks' | 'components'
+  section: SpecInsertSection
   /** Words that find the row besides its name, such as its Markdown or an English name. */
   keywords: readonly string[]
   insertion: SpecInsertion
@@ -43,7 +47,9 @@ export function specBlockTypeLabels(panels: PanelMessages): Record<SpecBlockType
 }
 
 /** What else finds each block: its Markdown, and English names whatever the interface's language. */
-const KEYWORDS: Readonly<Record<Exclude<SpecInsertKind, 'instance'>, readonly string[]>> = {
+const KEYWORDS: Readonly<
+  Record<Exclude<SpecInsertKind, 'instance' | 'tokens' | 'token'>, readonly string[]>
+> = {
   paragraph: ['paragraph', 'text', 'p'],
   heading1: ['heading 1', 'h1', '#', 'title'],
   heading2: ['heading 2', 'h2', '##'],
@@ -92,12 +98,45 @@ export function specInsertOptions(
     keywords: [],
     insertion: { kind: 'instance' as const, of: component.of }
   }))
-  const all = [...blocks, ...components]
   const term = query.trim()
-  // Best match first within each section, blocks before components, as the menu lists them.
+  const all = [...blocks, ...components, ...tokenOptions(store, term !== '')]
+  // Best match first within each section, the sections in the menu's order.
   const found = term ? fuzzySearch(all, ['label', 'keywords'], term) : all
-  const [blockRows, componentRows] = partition(found, (option) => option.section === 'blocks')
-  return [...blockRows, ...componentRows]
+  return SPEC_INSERT_SECTIONS.flatMap((section) =>
+    found.filter((option) => option.section === section)
+  )
+}
+
+/**
+ * The `/` menu's tokens: each collection, inserting a table of its variables, and, once something
+ * is typed to find one by, each variable, inserting its value in the words.
+ */
+function tokenOptions(store: Editor, searching: boolean): SpecInsertOption[] {
+  const collections = store.graph.getLiveCollections()
+  const names = new Map(collections.map((collection) => [collection.id, collection.name]))
+  const shared = countBy(collections, (collection) => collection.name)
+  const tables = collections.map((collection) => ({
+    id: `tokens:${collection.id}`,
+    kind: 'tokens' as const,
+    label: collection.name,
+    section: 'tokens' as const,
+    keywords: ['tokens', 'variables', 'table'],
+    // A name another collection shares would find neither, so the table names its ID.
+    insertion: {
+      kind: 'tokens' as const,
+      collection: shared[collection.name] === 1 ? collection.name : collection.id
+    }
+  }))
+  if (!searching) return tables
+  const variables = store.graph.getLiveVariables().map((variable) => ({
+    id: `token:${variable.id}`,
+    kind: 'token' as const,
+    label: variable.name,
+    section: 'tokens' as const,
+    keywords: compact([names.get(variable.collectionId), 'token']),
+    insertion: { kind: 'token' as const, variableId: variable.id }
+  }))
+  return [...tables, ...variables]
 }
 
 /** The keys the open `/` menu takes from the text: Enter and Tab pick, the arrows highlight. */

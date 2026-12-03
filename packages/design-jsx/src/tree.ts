@@ -1,4 +1,5 @@
 import type { Effect, Fill } from '@open-pencil/scene-graph'
+import type { KeyframesSpec, PresetSpec, TimelineSpec } from '@open-pencil/scene-graph/motion'
 import type { Color } from '@open-pencil/scene-graph/primitives'
 
 import type { ComponentProperty } from './components/properties'
@@ -161,6 +162,16 @@ export type StyleProps = {
   shadow?: string
   blur?: number
   effects?: Effect[]
+  /**
+   * Keyframes by the field they animate: a layer field (`opacity`), a motion field
+   * (`translationX`, `rotation`, `scale`), or a paint's or effect's (`fills/0/color`), each a
+   * list of `{ time, value, easing }` in seconds, or `{ operation, keyframes }`.
+   */
+  keyframes?: KeyframesSpec
+  /** The motion presets the layer applies, each with its start and the settings it changes. */
+  presets?: PresetSpec[]
+  /** On a frame: how its timeline plays, `{ duration, loop, autoplay }`. */
+  timeline?: TimelineSpec
 
   size?: number | DesignVariable
   fontSize?: number | DesignVariable

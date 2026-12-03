@@ -8,6 +8,7 @@ export const MAX_SPEC_SOURCE_LENGTH = 1_000_000
  * - prose (`heading`, `paragraph`, `list`, `quote`) is a text edited in place;
  * - `code` is a text in a code frame; `rule` a line;
  * - `instance` is an instance of the component its `::instance` names;
+ * - `tokens` is a table of the variables of the collection its `::tokens` names, by mode;
  * - `raw` is Markdown a spec has no layer for, such as a table or an unknown component, shown
  *   as its source and kept as written.
  */
@@ -19,6 +20,7 @@ export const SPEC_BLOCK_KINDS = [
   'code',
   'rule',
   'instance',
+  'tokens',
   'raw'
 ] as const
 

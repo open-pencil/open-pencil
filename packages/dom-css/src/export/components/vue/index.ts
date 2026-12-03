@@ -21,6 +21,7 @@ import {
   type ComponentNode,
   type GeneratedKind
 } from '../model'
+import { motionDeclaration } from '../motion'
 import type { ComponentReference } from '../references'
 import {
   drawnEffects,
@@ -184,6 +185,8 @@ interface TemplateUses {
   layers: WeakMap<vue.VueElement, string>
   /** Effects of the `shaders` library its layers fill with. */
   shaders: Set<string>
+  /** The motion each layer plays with the Motion library, declared in the script. */
+  motions: es.SyntaxNode[]
   /** A ref per nested control drawn on, which its `v-model` binds. */
   models: { name: string }[]
   taken: Set<string>
@@ -283,10 +286,20 @@ function designElement(node: ComponentElement, uses: TemplateUses): vue.VueEleme
     ...(node.shader ? [shaderCanvas(node.shader, uses)] : []),
     ...itemText(node, uses.component, content, uses.reka)
   ]
+  const tag = reka ?? (button ? 'button' : node.tag)
+  // A layer with motion is a Motion element of its tag; one Reka draws keeps its part.
+  const played =
+    node.motion && !reka
+      ? motionDeclaration(node.motion, node.className, `MotionProps<'${tag}'>`, uses.taken)
+      : null
+  if (played) uses.motions.push(played.declaration)
   const drawn = drawing(
     vue.element(
-      reka ?? (button ? 'button' : node.tag),
-      elementAttributes(node, uses, { native, button }),
+      played ? `motion.${tag}` : tag,
+      [
+        ...elementAttributes(node, uses, { native, button }),
+        ...(played ? [vue.spread(identifier(played.name))] : [])
+      ],
       // A slot frame shows what the caller passes, or the design's content.
       node.slot
         ? [
@@ -405,6 +418,7 @@ function namedImport(names: readonly string[], source: string, local = (name: st
 }
 
 const IMPORT_COMPONENT = es.parseModule(`import $Component from '$path'`)
+const MOTION_IMPORT = es.parseModule(`import { motion, type MotionProps } from 'motion-v'`).body
 const MODEL_REF = es.parseModule('const $name = ref(true)')
 
 /** What the script imports: Vue's helpers, Iconify, Reka, and other generated components. */
@@ -412,6 +426,7 @@ function scriptImports(uses: TemplateUses): es.SyntaxNode[] {
   const helpers = compact([uses.sliderValues && 'computed', uses.models.length > 0 && 'ref'])
   return [
     ...(helpers.length > 0 ? [namedImport(helpers, 'vue')] : []),
+    ...(uses.motions.length > 0 ? MOTION_IMPORT : []),
     ...(uses.icons ? [namedImport(['Icon'], '@iconify/vue', () => ICONIFY)] : []),
     ...(uses.reka.size > 0 ? [namedImport([...uses.reka].sort(), 'reka-ui')] : []),
     ...(uses.shaders.size > 0 ? [shaderImport('shaders/vue', uses.shaders)] : []),
@@ -465,7 +480,8 @@ function script(component: ComponentModel, uses: TemplateUses): es.SyntaxNode {
       ...props,
       ...modelDeclaration(component, uses),
       ...overlayModels(component),
-      ...refs
+      ...refs,
+      ...uses.motions
     ]
   }
 }
@@ -497,6 +513,7 @@ export const vueComponent: ComponentGenerator = async (component, options = {}) 
     components: new Set(),
     icons: false,
     shaders: new Set(),
+    motions: [],
     models: [],
     // Refs share the script with the component's own props and model.
     taken

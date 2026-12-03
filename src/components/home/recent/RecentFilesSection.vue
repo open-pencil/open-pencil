@@ -11,6 +11,7 @@ import DocumentEntry from '@/components/home/document/DocumentEntry.vue'
 import type { DocumentKindFilter } from '@/components/home/document/filter'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
+import { IS_TAURI } from '@/constants'
 
 /** The recent files, as a grid or a list, with the files `documents` keeps of them. */
 const { workspace, documents, query } = defineProps<{
@@ -61,7 +62,11 @@ function formattedDate(updatedAt: string): string {
         <h1 class="text-base font-semibold">{{ files.recentFiles }}</h1>
         <p class="mt-0.5 text-xs text-muted">{{ files.recentFilesDescription }}</p>
       </div>
-      <div class="col-span-2 flex items-center justify-end gap-1 sm:col-span-1">
+      <!-- Filtering and arranging nothing would only be noise before the first file. -->
+      <div
+        v-if="hasRecentFiles"
+        class="col-span-2 flex items-center justify-end gap-1 sm:col-span-1"
+      >
         <AppSelect
           v-model="kind"
           :label="files.fileKind"
@@ -124,7 +129,10 @@ function formattedDate(updatedAt: string): string {
       class="rounded-lg border border-dashed border-border px-4 py-4 text-center sm:py-6"
     >
       <p class="text-xs font-medium">{{ files.noRecentFiles }}</p>
-      <p class="mt-1 text-xs text-muted">{{ files.noRecentFilesDescription }}</p>
+      <!-- The browser remembers only workspace files; a local file it opens has no path to reopen. -->
+      <p class="mt-1 text-xs text-muted">
+        {{ IS_TAURI ? files.noRecentFilesDescription : files.noRecentFilesWorkspaceDescription }}
+      </p>
     </div>
 
     <!-- Recent files are all of another kind than the filter shows. -->
