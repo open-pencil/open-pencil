@@ -56,6 +56,9 @@ function valueOfSpec(
       throw new Error(`"${key}" takes numbers, not "${value}"`)
     return { type: 'COLOR', value: parseColor(value, graph.documentColorSpace) }
   }
+  const pair =
+    target.kind === 'motion' && (target.field === 'translation' || target.field === 'scale')
+  if (!pair) throw new Error(`"${key}" takes numbers, not an { x, y } pair`)
   return { type: 'VECTOR', value: { x: value.x, y: value.y } }
 }
 

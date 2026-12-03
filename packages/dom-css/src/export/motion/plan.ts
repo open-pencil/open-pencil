@@ -1,0 +1,249 @@
+import type { DesignStyleDeclaration } from '#dom-css/types'
+import { isEqual, uniq } from 'es-toolkit'
+
+import type { Easing, SceneNode } from '@open-pencil/scene-graph'
+import {
+  animatedLayer,
+  applyKeyframeOperation,
+  layerTracks,
+  motionBaseValue,
+  motionTarget,
+  trackValueAt,
+  type Keyframe,
+  type KeyframeTrack,
+  type KeyframeValue,
+  type MotionField,
+  type MotionTransform
+} from '@open-pencil/scene-graph/motion'
+
+/** How finely a stretch the target cannot ease as the timeline does is sampled, steps a second. */
+const SAMPLES_PER_SECOND = 30
+
+/** A layer's projected style with some of its fields changed, for one moment of its motion. */
+export type StyleOf = (node: SceneNode) => DesignStyleDeclaration
+
+/** A value a property takes at a stop: CSS text, or a number a script animates. */
+export type AnimatedValue = string | number
+
+/**
+ * How an animation target writes a layer's motion transform: the properties each motion field
+ * moves, their values for a transform, and which easings it can ease a stretch by.
+ */
+export interface AnimationTarget {
+  properties(field: MotionField): string[]
+  transform(node: SceneNode, transform: MotionTransform): Record<string, AnimatedValue>
+  eases(easing: Easing): boolean
+}
+
+/** A moment of a group's animation, what its properties are then, and how it eases to the next. */
+export interface AnimationStop {
+  time: number
+  values: Record<string, AnimatedValue>
+  /** The keyframe whose easing shapes the stretch to the next stop, or null for straight. */
+  easing: Keyframe | null
+}
+
+/** Tracks that write a property in common, played together, and their stops. */
+export interface AnimationGroup {
+  properties: string[]
+  stops: AnimationStop[]
+}
+
+/** Values for properties a projection leaves out at their default, so a stop can name them. */
+const PROPERTY_REST: Readonly<Partial<Record<string, string>>> = {
+  opacity: '1',
+  'box-shadow': 'none',
+  filter: 'none',
+  'backdrop-filter': 'none',
+  'background-color': 'transparent',
+  'border-radius': '0px',
+  'border-top-left-radius': '0px',
+  'border-top-right-radius': '0px',
+  'border-bottom-left-radius': '0px',
+  'border-bottom-right-radius': '0px',
+  gap: '0px',
+  'row-gap': '0px',
+  'column-gap': '0px',
+  'padding-top': '0px',
+  'padding-right': '0px',
+  'padding-bottom': '0px',
+  'padding-left': '0px'
+}
+
+interface Track {
+  address: string
+  track: KeyframeTrack
+}
+
+/** The layer's fields after `tracks` at `time`, each applied to what those before it left. */
+function valuesAt(node: SceneNode, tracks: Track[], time: number): Map<string, KeyframeValue> {
+  const values = new Map<string, KeyframeValue>()
+  for (const { address, track } of tracks) {
+    const target = motionTarget(address)
+    const base = values.get(address) ?? (target && motionBaseValue(node, target))
+    const value = trackValueAt(track, time)
+    if (base && value) values.set(address, applyKeyframeOperation(track, base, value))
+  }
+  return values
+}
+
+/** The values `properties` take on the layer as `tracks` draw it at `time`. */
+function valuesOf(
+  node: SceneNode,
+  tracks: Track[],
+  time: number,
+  properties: string[],
+  context: PlanContext
+): Record<string, AnimatedValue> {
+  const layer = animatedLayer(node, valuesAt(node, tracks, time), time)
+  const style: Partial<Record<string, AnimatedValue>> = {
+    ...context.styleOf({ ...node, ...layer.fields }),
+    ...context.target.transform(node, layer.transform)
+  }
+  const rest: Partial<DesignStyleDeclaration> = context.rest
+  return Object.fromEntries(
+    properties.map((property) => [
+      property,
+      style[property] ?? rest[property] ?? PROPERTY_REST[property] ?? 'initial'
+    ])
+  )
+}
+
+interface PlanContext {
+  styleOf: StyleOf
+  rest: DesignStyleDeclaration
+  target: AnimationTarget
+}
+
+/** The properties a track changes: those its motion field moves, or its keyframes change. */
+function trackProperties(node: SceneNode, entry: Track, context: PlanContext): string[] {
+  const target = motionTarget(entry.address)
+  if (!target) return []
+  if (target.kind === 'motion') return context.target.properties(target.field)
+  const { rest } = context
+  const changed = new Set<string>()
+  for (const keyframe of entry.track.keyframes) {
+    const layer = animatedLayer(node, valuesAt(node, [entry], keyframe.time))
+    const style = context.styleOf({ ...node, ...layer.fields })
+    for (const property of uniq([...Object.keys(style), ...Object.keys(rest)]))
+      if (style[property] !== rest[property]) changed.add(property)
+  }
+  return [...changed]
+}
+
+interface TrackGroup {
+  tracks: Track[]
+  properties: string[]
+}
+
+function groupTracks(entries: { track: Track; properties: string[] }[]): TrackGroup[] {
+  const order = new Map(entries.map((entry, index) => [entry.track, index]))
+  const groups: TrackGroup[] = []
+  for (const { track, properties } of entries) {
+    const joined = groups.filter((group) =>
+      group.properties.some((property) => properties.includes(property))
+    )
+    const tracks = [...joined.flatMap((each) => each.tracks), track]
+    // Merged groups keep the tracks' own order, which is the order they apply in.
+    tracks.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
+    for (const each of joined) groups.splice(groups.indexOf(each), 1)
+    groups.push({
+      tracks,
+      properties: uniq([...joined.flatMap((each) => each.properties), ...properties])
+    })
+  }
+  return groups
+}
+
+/**
+ * The keyframe whose easing the target can ease the stretch from `from` to `to` by as the tracks
+ * play it, `still` when no track moves through it, or null when it cannot: a track moving
+ * through it without keyframes at both ends, tracks easing it differently, or an easing the
+ * target has none of.
+ */
+function stretchEasing(
+  tracks: Track[],
+  from: number,
+  to: number,
+  target: AnimationTarget
+): Keyframe | null | 'still' {
+  let easing: Keyframe | undefined
+  for (const { track } of tracks) {
+    const { keyframes } = track
+    const first = keyframes.at(0)
+    const last = keyframes.at(-1)
+    // A track before its first keyframe or after its last holds its value.
+    if (!first || !last || to <= first.time || from >= last.time) continue
+    const start = keyframes.find((keyframe) => keyframe.time === from)
+    const end = keyframes.find((keyframe) => keyframe.time === to)
+    if (!start || !end || !target.eases(end.easing)) return null
+    if (
+      easing &&
+      (!isEqual(easing.easing, end.easing) || easing.easingVariableId !== end.easingVariableId)
+    )
+      return null
+    easing = end
+  }
+  return easing ?? 'still'
+}
+
+/** The moments a group's stops are at, and the easing of the stretch after each. */
+function groupMoments(
+  group: TrackGroup,
+  duration: number,
+  target: AnimationTarget
+): { time: number; easing: Keyframe | null }[] {
+  const times = uniq([
+    0,
+    duration,
+    ...group.tracks.flatMap(({ track }) => track.keyframes.map((keyframe) => keyframe.time))
+  ])
+    .filter((time) => time >= 0 && time <= duration)
+    .sort((a, b) => a - b)
+  const moments: { time: number; easing: Keyframe | null }[] = []
+  for (let index = 0; index < times.length; index++) {
+    const time = times[index]
+    if (index === times.length - 1) {
+      moments.push({ time, easing: null })
+      continue
+    }
+    const next = times[index + 1]
+    const easing = stretchEasing(group.tracks, time, next, target)
+    if (easing !== null) {
+      moments.push({ time, easing: easing === 'still' ? null : easing })
+      continue
+    }
+    // The target cannot ease this stretch as the timeline does: it is sampled, straight between.
+    const steps = Math.max(2, Math.ceil((next - time) * SAMPLES_PER_SECOND))
+    for (let step = 0; step < steps; step++)
+      moments.push({ time: time + ((next - time) * step) / steps, easing: null })
+  }
+  return moments
+}
+
+/**
+ * A layer's motion over `duration` seconds of its frame's timeline, as a target animates it:
+ * tracks writing a property in common play as one group, each stretch eased by its keyframe's
+ * easing, or sampled where the target cannot ease it as the timeline does. Empty for a layer
+ * the target cannot animate.
+ */
+export function layerAnimationPlan(
+  node: SceneNode,
+  duration: number,
+  styleOf: StyleOf,
+  target: AnimationTarget
+): AnimationGroup[] {
+  const context: PlanContext = { styleOf, rest: styleOf(node), target }
+  const entries = layerTracks(node)
+    .map(([address, track]) => ({ address, track }))
+    .map((track) => ({ track, properties: trackProperties(node, track, context) }))
+    .filter(({ properties }) => properties.length > 0)
+  return groupTracks(entries).map((group) => ({
+    properties: group.properties,
+    stops: groupMoments(group, duration, target).map(({ time, easing }) => ({
+      time,
+      values: valuesOf(node, group.tracks, time, group.properties, context),
+      easing
+    }))
+  }))
+}

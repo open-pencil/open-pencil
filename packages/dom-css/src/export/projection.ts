@@ -17,7 +17,7 @@ import {
 } from './css'
 import { alignToCSS, justifyContentToCSS } from './flex'
 import { addGridContainer, addGridPlacement } from './grid'
-import { addLayerAnimation, motionProjection, type MotionProjection } from './motion'
+import { animateElement, motionProjection, type MotionProjection } from './motion'
 import { addBackground, addImageStyle, addStrokeAndEffects, type FieldCSS } from './paint-style'
 import { addPositioning, boxPlacement, cappedStretch, constraintSizes, placement } from './position'
 import { layerShader, withShaderEffectFrame } from './shaders'
@@ -440,35 +440,31 @@ function layerDesignNode(
         profile
       )
     const content = textStyle(node, css)
-    addLayerAnimation(
+    return animateElement(
       context.motion,
-      graph,
       node,
-      content.style,
+      {
+        type: 'element',
+        tagName: content.tagName,
+        attrs,
+        inlineStyle: content.style,
+        sourceSceneNodeId: node.id,
+        sourceSceneNode: node,
+        children: content.children
+      },
       (layer) => textStyle(layer, literalCSS).style
     )
-    return {
-      type: 'element',
-      tagName: content.tagName,
-      attrs,
-      inlineStyle: content.style,
-      sourceSceneNodeId: node.id,
-      sourceSceneNode: node,
-      children: content.children
-    }
   }
 
   const layerStyle = (layer: SceneNode, fieldCSS: FieldCSS) =>
     styleFromSceneNode(graph, layer, parent, fieldCSS, profile, metrics)
-  const animated = (style: DesignStyleDeclaration) => {
-    addLayerAnimation(context.motion, graph, node, style, (layer) => layerStyle(layer, literalCSS))
-    return style
-  }
+  const animated = (element: DesignElement) =>
+    animateElement(context.motion, node, element, (layer) => layerStyle(layer, literalCSS))
 
   // An icon is one drawing, however many paths it has.
   if (VECTOR_SHAPES.has(node.type) || readIcon(node)) {
-    const vector = vectorDesignNode(context, node, attrs, animated(layerStyle(node, css)))
-    if (vector) return vector
+    const vector = vectorDesignNode(context, node, attrs, layerStyle(node, css))
+    if (vector) return animated(vector)
   }
 
   const children = nodeChildren(graph, node)
@@ -486,10 +482,10 @@ function layerDesignNode(
     }
   }
 
-  const style = animated(layerStyle(node, css))
+  const style = layerStyle(node, css)
   const shader = layerShader(graph, node)
   if (shader) addShaderLayerStyle(style)
-  return {
+  return animated({
     type: 'element',
     tagName: tagNameForNode(node),
     attrs,
@@ -498,7 +494,7 @@ function layerDesignNode(
     sourceSceneNode: node,
     children,
     shader
-  }
+  })
 }
 
 function projectionContext(

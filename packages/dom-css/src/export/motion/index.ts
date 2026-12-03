@@ -1,21 +1,26 @@
 import { collectionVariables, variableCSSNames } from '#dom-css/tokens/names'
 import { easingToCSS } from '#dom-css/tokens/values'
-import type { DesignStyleDeclaration } from '#dom-css/types'
+import type { DesignElement } from '#dom-css/types'
 
 import type { SceneGraph, SceneNode } from '@open-pencil/scene-graph'
-import { motionTimeline, type Keyframe } from '@open-pencil/scene-graph/motion'
+import { hasMotion, motionTimeline, type Keyframe } from '@open-pencil/scene-graph/motion'
 import { liveVariable } from '@open-pencil/scene-graph/variables'
 import { appendAll } from '@open-pencil/std/arrays'
 
-import { layerAnimationCSS, type StyleOf } from './keyframes'
+import { layerAnimationCSS } from './css'
+import type { StyleOf } from './plan'
+import { layerMotion } from './script'
 
-export { layerAnimationCSS, type LayerAnimationCSS, type StyleOf } from './keyframes'
+export { layerAnimationCSS, type LayerAnimationCSS } from './css'
+export type { StyleOf } from './plan'
+export { layerMotion } from './script'
 
 /**
  * What the projection of one document needs to animate its layers: the `@keyframes` rules its
  * layers name, written once each, and the CSS names of the Easing variables keyframes follow.
  */
 export interface MotionProjection {
+  graph: SceneGraph
   keyframes: string[]
   easingCSS: (keyframe: Keyframe) => string
 }
@@ -23,6 +28,7 @@ export interface MotionProjection {
 export function motionProjection(graph: SceneGraph): MotionProjection {
   let names: Map<string, string> | undefined
   return {
+    graph,
     keyframes: [],
     // A keyframe following an Easing variable names its token, its own easing beside it.
     easingCSS(keyframe) {
@@ -57,27 +63,28 @@ function animationName(node: SceneNode): string {
 }
 
 /**
- * Animates `style`, the layer's projected style, as its frame's timeline plays it, and collects
- * the `@keyframes` it names. A layer that turns or scales takes its own turn as `rotate`, so the
- * scale applies along its turned sides, as on the canvas.
+ * Animates a projected layer as its frame's timeline plays it: CSS keyframes, collected for the
+ * document, and its motion for exports that play it with the Motion library. A layer that turns
+ * or scales takes its own turn as `rotate`, so the scale applies along its turned sides, as on
+ * the canvas.
  */
-export function addLayerAnimation(
+export function animateElement(
   motion: MotionProjection,
-  graph: SceneGraph,
   node: SceneNode,
-  style: DesignStyleDeclaration,
+  element: DesignElement,
   styleOf: StyleOf
-): void {
-  if (Object.keys(node.keyframeTracks).length === 0 && node.motionPresets.length === 0) return
+): DesignElement {
+  if (!hasMotion(node)) return element
+  const timeline = motionTimeline(timelineOwner(motion.graph, node))
   const animated = layerAnimationCSS({
-    graph,
     node,
-    timeline: motionTimeline(timelineOwner(graph, node)),
+    timeline,
     name: animationName(node),
     styleOf,
     easingOf: motion.easingCSS
   })
-  if (!animated) return
+  if (!animated) return element
+  const style = { ...element.inlineStyle }
   const turns = animated.keyframes.some((rule) => /\b(rotate|scale):/.test(rule))
   if (turns && node.rotation !== 0 && style.transform === `rotate(${node.rotation}deg)`) {
     delete style.transform
@@ -85,4 +92,6 @@ export function addLayerAnimation(
   }
   style.animation = animated.animation
   appendAll(motion.keyframes, animated.keyframes)
+  const played = layerMotion(node, timeline, styleOf)
+  return { ...element, inlineStyle: style, ...(played && { motion: played }) }
 }

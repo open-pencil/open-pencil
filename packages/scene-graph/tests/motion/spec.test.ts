@@ -63,6 +63,17 @@ describe('motion specs', () => {
     })
   })
 
+  test('a pair is only a move or a scale', () => {
+    const graph = new SceneGraph()
+    expect(() =>
+      keyframeTracksFromSpec(graph, { opacity: [{ time: 0, value: { x: 0, y: 1 } }] })
+    ).toThrow('"opacity" takes numbers, not an { x, y } pair')
+    expect(
+      keyframeTracksFromSpec(graph, { scale: [{ time: 0, value: { x: 1, y: 2 } }] })['motion/scale']
+        ?.operation
+    ).toBe('SCALE')
+  })
+
   test('a timeline writes only what differs from the defaults', () => {
     expect(timelineFromSpec({ loop: false })).toEqual({ ...DEFAULT_MOTION_TIMELINE, loop: false })
     expect(timelineToSpec({ ...DEFAULT_MOTION_TIMELINE, duration: 3 })).toEqual({ duration: 3 })
