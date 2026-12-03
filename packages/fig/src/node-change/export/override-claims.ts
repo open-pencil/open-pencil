@@ -116,8 +116,6 @@ interface ClaimInput {
   context: SceneNodeToKiwiContext
   instance: SceneNode
   target: SceneNode
-  /** The recorded override value, when the override stored one. */
-  value: unknown
   /** The target's own record, written once however many of its fields are claimed. */
   nodeFields: () => KiwiNodeChange
 }
@@ -163,7 +161,7 @@ function rawClaim(
   raw: string,
   definition: OverrideField,
   field: keyof SceneNode,
-  { context, instance, target, value, nodeFields }: ClaimInput
+  { context, instance, target, nodeFields }: ClaimInput
 ): Omit<KiwiSymbolOverridePayload, 'guidPath'> | undefined {
   switch (definition.kind) {
     case 'node': {
@@ -178,9 +176,9 @@ function rawClaim(
     case 'visible':
       return { visible: target.visible }
     case 'text': {
-      // The characters with their styled ranges and lines, as the layer's own record writes them.
-      const characters = field === 'text' && typeof value === 'string' ? value : target.text
-      return { textData: { ...nodeFields().textData, characters } }
+      // The characters with their styled ranges and lines, as the layer's own record writes them;
+      // the claimed layer shows the recorded text unless an assignment outranks it.
+      return { textData: { ...nodeFields().textData, characters: target.text } }
     }
     case 'text-style':
       return {
@@ -325,13 +323,13 @@ export function serializeRuntimePropertyOverrides(
     }
     return layer
   }
-  forEachExportedOverride(context.graph, instance, (target, field, value) => {
+  forEachExportedOverride(context.graph, instance, (target, field) => {
     // The record names the component an instance shows; only its layers' swaps are claims.
     if (target === instance && field === 'componentId') return
     const address = addressOf(target)
     if (!address) return
     const claim = overrideClaim(
-      { context, instance, target: claimedOf(target), value, records, writeNodeFields },
+      { context, instance, target: claimedOf(target), records, writeNodeFields },
       field,
       address,
       localIdCounter
