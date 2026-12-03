@@ -16,7 +16,16 @@ function isTextNode(
   return node.nodeName === '#text'
 }
 
-const NON_RENDERED_TAGS = new Set(['head', 'link', 'meta', 'script', 'style', 'template', 'title'])
+/** Elements a page holds that draw nothing of their own. */
+export const NON_RENDERED_TAGS = new Set([
+  'head',
+  'link',
+  'meta',
+  'script',
+  'style',
+  'template',
+  'title'
+])
 
 function isInlineElement(node: DefaultTreeAdapterTypes.ChildNode | undefined): boolean {
   return node !== undefined && 'tagName' in node && INLINE_TAGS.has(node.tagName.toLowerCase())
